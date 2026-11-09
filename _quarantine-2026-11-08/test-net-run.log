@@ -1,0 +1,56 @@
+=== test-net: реални сокети (WS релей) + Lockstep D=3 ===
+[staya E2E-A_2P_1_2MS-7] nova, seed=7, N=2
+[staya E2E-A_2P_1_2MS-7] +1 (1/2)
+[staya E2E-A_2P_1_2MS-7] +1 (2/2)
+[staya E2E-A_2P_1_2MS-7] starta s 2 na kartata
+DBG handshake ok 1793531493842
+A:2P чист лаг 1-2ms: N=2 рундове=115 tickове=89/89 swallowed=[][] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-B_2P_8MS-7] nova, seed=7, N=2
+[staya E2E-B_2P_8MS-7] +1 (1/2)
+[staya E2E-B_2P_8MS-7] +1 (2/2)
+[staya E2E-B_2P_8MS-7] starta s 2 na kartata
+DBG handshake ok 1793531493995
+B:2P висок лаг до 8ms: N=2 рундове=339 tickове=89/89 swallowed=[][] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-C_2P_398_400] nova, seed=7, N=2
+[staya E2E-C_2P_398_400] +1 (1/2)
+[staya E2E-C_2P_398_400] +1 (2/2)
+[staya E2E-C_2P_398_400] starta s 2 na kartata
+DBG handshake ok 1793531494439
+C:2P дупки 398-400 (3-те копия на tick 400) → заздравяват се: N=2 рундове=114 tickове=89/89 swallowed=[][] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-D_4P_6MS-13] nova, seed=13, N=4
+[staya E2E-D_4P_6MS-13] +1 (1/4)
+[staya E2E-D_4P_6MS-13] +1 (2/4)
+[staya E2E-D_4P_6MS-13] +1 (3/4)
+[staya E2E-D_4P_6MS-13] +1 (4/4)
+[staya E2E-D_4P_6MS-13] starta s 4 na kartata
+DBG handshake ok 1793531494598
+r400 t=136/136/136/136 lead=0 infl=
+r800 t=277/276/276/276 lead=1 infl=
+r1200 t=424/423/423/423 lead=1 infl=
+D:4P чист лаг до 6ms: N=4 рундове=1279 tickове=451/451/451/451 swallowed=[][][][] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-E_4P_3_200_-] nova, seed=777, N=4
+[staya E2E-E_4P_3_200_-] +1 (1/4)
+[staya E2E-E_4P_3_200_-] +1 (2/4)
+[staya E2E-E_4P_3_200_-] +1 (3/4)
+[staya E2E-E_4P_3_200_-] +1 (4/4)
+[staya E2E-E_4P_3_200_-] starta s 4 na kartata
+DBG handshake ok 1793531496408
+[staya E2E-E_4P_3_200_-] място 3 е свободно от тик 203 (поток 203 кода) — играта продължава
+r400 t=202/202/202/200 lead=2 infl=
+r800 t=399/398/398/200 lead=199 infl=
+r1200 t=582/581/581/200 lead=382 infl=
+E:4P дроп на клиент 3 при тик 200 → продължава до край: N=4 рундове=1484 tickове=717/717/717/200 swallowed=[][][][] prefixBad=-1 hashBad=false maxLead=517 ДОКРАЙ без дивергенция
+[staya E2E-F_4P_1_3_300] nova, seed=777, N=4
+[staya E2E-F_4P_1_3_300] +1 (1/4)
+[staya E2E-F_4P_1_3_300] +1 (2/4)
+[staya E2E-F_4P_1_3_300] +1 (3/4)
+[staya E2E-F_4P_1_3_300] +1 (4/4)
+[staya E2E-F_4P_1_3_300] starta s 4 na kartata
+DBG handshake ok 1793531498415
+r400 t=163/163/163/163 lead=0 infl=
+[staya E2E-F_4P_1_3_300] място 3 е свободно от тик 301 (поток 256 кода) — играта продължава
+r800 t=320/321/320/300 lead=21 infl=
+r1200 t=490/490/490/300 lead=190 infl=
+r1600 t=650/650/651/300 lead=351 infl=
+F:4P едностранна дупка към 1 + мъртва седалка 3 @300: N=4 рундове=1772 tickове=717/717/717/300 swallowed=[][][][] prefixBad=-1 hashBad=false maxLead=417 ДОКРАЙ без дивергенция
+PASS:test-net 0 дивергенции през реални WS сокети (N=2/4, лаг, загуби)

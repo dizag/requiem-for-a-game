@@ -1,0 +1,9 @@
+HOST SERVER : http://0.0.0.0:8766 — другата машина отваря http://<IP-na-hosta>:8766
+оглед: curl http://127.0.0.1:8766/debug  ·  дупка: /drop?room=X&to=1&n=8
+[staya DROPFIX2] nova, seed=777, N=4
+[staya DROPFIX2] +1 (1/4)
+[staya DROPFIX2] +1 (2/4)
+[staya DROPFIX2] +1 (3/4)
+[staya DROPFIX2] +1 (4/4)
+[staya DROPFIX2] start, seed=777
+[staya DROPFIX2] място 3 е свободно от тик 203 (поток 203 кода) — играта продължава

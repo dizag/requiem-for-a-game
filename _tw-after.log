@@ -1,0 +1,13 @@
+{"seed":7919,"state":"over","tick":14003,"dots0":253,"pct":49,"ghostsEnd":5,"deaths":1,"ms":512,"loopErr":""}
+{"seed":15838,"state":"over","tick":12168,"dots0":400,"pct":46,"ghostsEnd":5,"deaths":1,"ms":1340,"loopErr":""}
+{"seed":23757,"state":"over","tick":59511,"dots0":307,"pct":97.1,"ghostsEnd":5,"deaths":1,"ms":2154,"loopErr":""}
+{"seed":31676,"state":"over","tick":15183,"dots0":255,"pct":45.9,"ghostsEnd":5,"deaths":1,"ms":526,"loopErr":""}
+{"seed":39595,"state":"over","tick":14785,"dots0":424,"pct":57.3,"ghostsEnd":5,"deaths":1,"ms":2797,"loopErr":""}
+{"seed":47514,"state":"over","tick":10951,"dots0":237,"pct":49.8,"ghostsEnd":5,"deaths":1,"ms":565,"loopErr":""}
+{"seed":55433,"state":"over","tick":9489,"dots0":244,"pct":45.1,"ghostsEnd":5,"deaths":1,"ms":414,"loopErr":""}
+{"seed":63352,"state":"play","tick":200000,"dots0":329,"pct":88.8,"ghostsEnd":5,"deaths":0,"ms":6357,"loopErr":""}
+{"seed":71271,"state":"over","tick":21428,"dots0":233,"pct":52.4,"ghostsEnd":5,"deaths":1,"ms":692,"loopErr":""}
+{"seed":79190,"state":"over","tick":11477,"dots0":426,"pct":49.5,"ghostsEnd":5,"deaths":1,"ms":1526,"loopErr":""}
+{"seed":87109,"state":"over","tick":5522,"dots0":372,"pct":24.7,"ghostsEnd":3,"deaths":1,"ms":609,"loopErr":""}
+{"seed":95028,"state":"play","tick":200000,"dots0":267,"pct":83.1,"ghostsEnd":5,"deaths":0,"ms":6329,"loopErr":""}
+WINS 0/12  N=1  maze=50x70 dens=0.15

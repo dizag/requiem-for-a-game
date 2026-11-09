@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ЛАБИРИНТ-СКРОЛЕР — Пакман с две бутона (v3 ядро: 20 Hz tick, fixed-point)</title>
+<style>
+  html,body{margin:0;background:#05070f;color:#dfe6ff;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  .wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 6px 22px}
+  #hud{display:flex;justify-content:space-between;width:460px;max-width:96vw;font-size:13px;letter-spacing:.4px}
+  #hud b{color:#ffd94a}
+  canvas{background:#070b1a;border:2px solid #23306b;border-radius:8px;touch-action:manipulation;
+    max-width:96vw;max-height:52vh;width:auto;height:auto}
+  .btns{display:flex;gap:14px;width:460px;max-width:96vw}
+  .btns button{flex:1;padding:20px 0;font:inherit;font-size:19px;font-weight:700;letter-spacing:1px;
+    color:#0a0e1c;background:linear-gradient(#ffd94a,#e0a800);border:0;border-radius:12px;cursor:pointer}
+  .btns button:active{transform:translateY(2px);filter:brightness(1.25)}
+  #hint{font-size:12px;color:#7f8ab8;text-align:center;max-width:460px;line-height:1.5}
+  #lobby{width:460px;max-width:96vw;font-size:13px;display:none}
+  #lobby .row{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:9px 10px;margin:4px 0;width:100%;text-align:left;font:inherit;font-size:13px;
+    background:#0b1130;color:#dfe6ff;border:1px solid #2b3d9e;border-radius:10px;cursor:pointer}
+  #lobby .row.dead{opacity:.45;cursor:default}
+  #lobby .bar{display:flex;gap:6px;margin:4px 0}
+  #lobby .bar button{flex:1;padding:9px 2px;font:inherit;font-size:12px;font-weight:700;
+    color:#0a0e1c;background:linear-gradient(#ffd94a,#e0a800);border:0;border-radius:10px;cursor:pointer}
+  #lobby input{flex:1;min-width:0;font:inherit;font-size:13px;background:#0b1130;
+    color:#dfe6ff;border:1px solid #2b3d9e;border-radius:10px;padding:8px}
+  #lobby .err{color:#ff8a8a;padding:4px 2px;line-height:1.4}
+  /* MENU v2: модалът за избор на режим. Фиксиран OVER страницата — няма
+     скролване по телефона; списъкът скроли ВЪТРЕ в панела (max-height). */
+  #menu{position:fixed;inset:0;z-index:30;display:none;align-items:center;
+    justify-content:center;background:rgba(3,5,12,.86);padding:12px}
+  #menu.show{display:flex}
+  #menu .panel{width:min(92vw,430px);max-height:94vh;max-height:94dvh;overflow:auto;
+    display:flex;flex-direction:column;gap:9px;background:#0b1130;
+    border:2px solid #2b3d9e;border-radius:16px;padding:14px}
+  #menu h2{margin:0;font-size:15px;letter-spacing:1px;text-align:center;color:#ffd94a}
+  #menu .nickrow{display:flex;gap:6px}
+  #menu input{flex:1;min-width:0;font:inherit;font-size:16px;background:#05070f;
+    color:#dfe6ff;border:1px solid #2b3d9e;border-radius:10px;padding:11px}
+  #menu .big{padding:17px 0;font:inherit;font-size:17px;font-weight:700;letter-spacing:1px;
+    color:#0a0e1c;background:linear-gradient(#ffd94a,#e0a800);border:0;border-radius:12px;
+    cursor:pointer;text-align:center}
+  #menu .big.alt,#menu .bar button.alt{background:linear-gradient(#5f7cff,#33409e);color:#eef2ff}
+  #menu #roomList{display:flex;flex-direction:column;gap:6px}
+  #menu .row{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:13px 12px;text-align:left;font:inherit;font-size:14px;font-weight:700;
+    background:#05070f;color:#dfe6ff;border:1px solid #2b3d9e;border-radius:12px;cursor:pointer}
+  #menu .row.dead{opacity:.4;cursor:default}
+  #menu .bar{display:flex;gap:6px}
+  #menu .bar button{flex:1;padding:14px 2px;font:inherit;font-size:13px;font-weight:700;
+    color:#0a0e1c;background:linear-gradient(#ffd94a,#e0a800);border:0;border-radius:10px;cursor:pointer}
+  #menu .err{color:#ff8a8a;font-size:12px;line-height:1.4}
+  /* Ниски телефони (~640px): всичко без скрол — плочата се свива,
+     разредката и бутоните се съкращават. */
+  @media (max-height:720px){
+    .wrap{padding:6px;gap:5px}
+    canvas{max-height:46vh}
+    .btns{gap:8px}
+    .btns button{padding:13px 0;font-size:17px}
+    .netbar{gap:5px;font-size:12px}
+    .netbar input{padding:6px 8px}
+    .tip{font-size:11px}
+  }
+</style>
+</head>
+<body>
+<div id="menu"></div>
+<div class="wrap">
+  <div id="hud">
+    <span>ТОЧКИ <b id="score">0</b> · ДУХОВЕ <b id="nghosts">0</b></span>
+    <span>ДО ИЗХОД <b id="prog">0%</b></span>
+  </div>
+  <canvas id="cv" width="460" height="640"></canvas>
+  <div class="btns">
+    <button id="bL">◐ ЗАВИЙ НАЛЯВО</button>
+    <button id="bR">ЗАВИЙ НАДЯСНО ◑</button>
+  </div>
+  <div class="btns" id="netbar">
+    <button id="bSolo" style="font-size:14px">СОЛО</button>
+    <input id="room" value="LAB" maxlength="12" aria-label="стая"
+      style="flex:1;font:inherit;font-size:14px;text-align:center;background:#0b1130;color:#dfe6ff;border:1px solid #2b3d9e;border-radius:12px">
+    <button id="bNet" style="font-size:14px">МРЕЖА → в стаята</button>
+  </div>
+  <div id="lobby"></div>
+  <div id="netstat" style="font-size:12px;color:#9fb0e8;text-align:center;max-width:460px">
+    Мрежа: хостът пуска «node net-server.js», гостът отваря http://IP-on-hosta:8766
+    и вписва същото име на стая. Двата прозореца играят ЕДНА игра.</div>
+  <div id="hint">Бутон = записва посока (два последователни = 180° назад). Записът се
+изпълнява НА СРЕДАТА на следващата клетка. Ядрото е общо с тестовете:
+pacman-core.js — фиксирани tick-ове по 50 ms и мили-клетки, за P2P lockstep.
+Дух те хване = край. Цел: ВСИЧКИ точки по картата. Натисни за старт.</div>
+</div>
+
+<script src="pacman-core.js"></script>
+<script src="net-lockstep.js"></script>
+<script src="net-catchup.js"></script>
+<script>
+"use strict";
+/* ==================== СТЕЛО (само вход + рендер + loop) ================
+   Физиката ЖИВЕЕ В pacman-core.js — общ файл за браузъра и node-тестовете
+   (План 3.1). Този файл НЕ решава движението: той
+   - зарежда ядрото и създава света (соло: seed по избор, после от лоби);
+   - трупа реалното време и го консумира на ЦЯЛИ tick-ове по 50 ms (План
+     3.2: край на дробните dt/ctMs стъпки);
+   - превръща двата бутона в кодове за tick-а: 1=ляво, 2=дясно, 3=dbl 180°.
+     Двойното натискане си остава САМО тук, във входния слой — ядрото вижда
+     само код (правилото от v2: веригите от turn() на ботовете не са dbl).
+   node харнесите зареждат pacman-core.js ПРЕЗ този скрипт (global.PacCore). */
+
+const W = 460, H = 640;
+const CELL = 34;
+const ANCHOR = { x: W / 2, y: 500 };
+const S = 1000;                      // мащаб на ядрото: 1000 mc = 1 клетка
+const TICK = 50;                     // ms на tick (= CORE.TICK_MS)
+/* v3: целта е целият лабиринт, не разстояние — START_Y/WIN_DIST отпаднаха */
+const DIRS = [[0,-1],[1,0],[0,1],[-1,0]]; // N E S W
+
+const CORE = (typeof PacCore !== "undefined") ? PacCore
+           : (typeof globalThis !== "undefined" ? globalThis.PacCore : null);
+if (!CORE) throw new Error("pacman-core.js не е зареден");
+
+/* ==================== МРЕЖА (lockstep през WebSocket релей) =============
+   Един прозорец = един играч. Хостът пуска: node net-server.js (собствен
+   релей на 8766); гостът отваря http://<IP-on-hosta>:8766. Няма лоби-
+   сървър в облака — само директен IP. Input delay 3 тика (150 ms);
+   INPUT batch-ите покриват [T..T+2] (3 копия на tick — TCP не губи, но
+   при лош wifi е безплатна застраховка). Липсващ вход = общ стал, не
+   разминаване; tickHash на 5 тика = аларма за десинхрон. */
+const LS = (typeof NetLS !== "undefined") ? NetLS : null;
+let NET = null;                        // {ws, ls, dead, gone, ownH, send}
+/* Самоличност per-tab, САМО в паметта (без диск): споделеният localStorage
+   беше капан — два таба на един машинен профил си презаписваха ключа и
+   връщащият играч сочеше чужда седалка (3 Nov 2026). Затова нулев диск:
+   никъде в кода няма localStorage/sessionStorage. Пълно презареждане =
+   нова сесия; само прекъсната връзка без reload пази самоличността. */
+var CID = (typeof crypto !== "undefined" && crypto.randomUUID)
+  ? crypto.randomUUID()
+  : ("c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+let HERO = 0;                          // моят герой (за камерата/HUD)
+
+const WIRE_MAX = 300;                  // броещи се кадри в optel-а на страницата
+function netSend(m){
+  if (!NET || !NET.ws || NET.ws.readyState !== 1) return;
+  const w = NET.wire;
+  if (w.length >= WIRE_MAX) w.splice(0, 60);
+  const n = w.length;
+  if (NET.drop) { w.push({ d: "tx-", t: m.t, tk: m.tick, src: m.src, n: n });
+                  NET.dropN++; return; }
+  w.push({ d: "tx", t: m.t, tk: m.tick, src: m.src, n: n });
+  NET.ws.send(JSON.stringify(m));
+}
+function netStatus(s){ const e = el("netstat"); if (e) e.textContent = s; }
+
+function netDead(msg){
+  if (!NET || NET.dead) return;
+  NET.dead = true;
+  world.msg = msg;                       // централният банер го показва
+  netStatus(msg);
+  // Мъртва/изгубена връзка насредready или игра: веднага модалът със
+  // списъка — СОЛО там = чист реейл, нов опит = друга стая без презареждане.
+  if (typeof document !== "undefined" && el("menu") &&
+      typeof location !== "undefined" && location.protocol !== "file:")
+    openMenu("rooms");
+}
+
+/* НИКЪТ: САМО в паметта (без localStorage — правилото: нулев диск, zero
+   disk). Пътува с join/create само за показване; автентикация няма. */
+let NICK = "";
+function myNick(){ return (NICK || "").trim().slice(0, 20); }
+function netStart(code, url, opts){
+  opts = opts || {};
+  if (!LS){ netStatus("грешка: net-lockstep.js не е зареден"); return; }
+  if (typeof WebSocket === "undefined"){ netStatus("грешка: тук няма WebSocket"); return; }
+  // Кодът на стаята носи и броя играчи: "ЛАБ@4" = четирима на една карта.
+  // Без "@" остава двама. Броя задава първият, който влезе: той или напише
+  // "@N" в полето, или пусне виртуалните клиенти с --n=.
+  // Празно поле = общата площадка на този адрес: стига да знаеш IP-то.
+  // "ЛАБ@4" = собствена маса на четирима. Тава: 6 места (PAC_N у релето).
+  let n = opts.create ? 4 : 2, room = String(code || "").trim().toUpperCase();
+  if (!room) { room = "ЛАБ"; }
+  const at = room.indexOf("@");
+  if (at > 0) {
+    n = Math.max(2, Math.min(16, Math.round(+room.slice(at + 1) || (opts.create ? 4 : 2))));
+    room = room.slice(0, at);
+  } else if (opts.create) {
+    n = 4;
+  }
+  const resumeSeat = opts.resumeSeat;
+  NET = { ws: null, ls: null, dead: false, gone: false, ownH: new Map(),
+          stalled: false, forceH: false, waiting: false, waitSince: 0,
+          hiddenAt: 0, wire: [], drop: false, dropN: 0, room: room,
+          rc: 0, seat: -1 };
+  const ws = new WebSocket(url || "ws://" + location.host + "/room");
+  NET.ws = ws;
+  ws.onopen = () => {
+    if (resumeSeat != null){
+      // P2 resume: първото съобщение е {t:"resume"} вместо join. Без
+      // 3-секундния авто-старт (рундът си тече) и без чакане на още
+      // играчи — релето връща седалката с bundle или отказ.
+      netStatus("връщане в седалка " + resumeSeat + " · стая " + room + "…");
+      ws.send(JSON.stringify({ t: "resume", room: room, seat: resumeSeat,
+                             id: CID }));
+      return;
+    }
+    netStatus("свързан — чакам още " + (n - 1) + " в стая " + room +
+              " (" + n + " на карта)…");
+    ws.send(JSON.stringify({ t: opts.create ? "create" : "join",
+                             room: room, N: n, nick: myNick(),
+                             id: CID,
+                             ...(opts.watch ? { watch: true } : {}),
+                             ...(MAPDECL ? { map: MAPDECL } : {}) }));
+    // След 3 s пускам картата с каквито са дошли. Иначе маса за шестима
+    // чака шестима и никога не тръгва; а изчаканият тик е смятан от релето.
+    setTimeout(() => { try { ws.send(JSON.stringify({ t: "start" })); }
+                      catch (e) {} }, 3000);
+  };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (err){ return; }
+    if (NET) { if (NET.wire.length >= WIRE_MAX) NET.wire.splice(0, 60);
+               NET.wire.push({ d: "rx", t: m.t, tk: m.tick, src: m.src,
+                               n: NET.wire.length }); }
+    if (m.t === "welcome") return netInit(m);
+    if (m.t === "nick"){ netStatus("НИКЪТ „" + m.taken + "“ е зает тук — играеш " +
+                  "като „" + m.use + "“ (смени го от лобито)"); return; }
+    if (m.t === "roomGone"){ netDead("СТАЯТА ЗАКРИ (собственикът направи нова) — " +
+                  "R или СОЛО за нова"); return; }
+    if (m.t === "full"){ netStatus(m.runд ? "рундът тече — играеш сам до" +
+                  " следващия" : "стаята е пълна"); NET.dead = true; return; }
+    if (m.t === "C"){
+      if (m.refused){ NET.dead = true;
+        netStatus("НЯМА ЗА Догонване: " + m.refused + " — R за нова"); return; }
+      /* P2 resume: C с маркер `seat` = завърнах се на СВОЯТА седалка.
+         Светът идва от snapshot + реплей на опашката, lock-ът влиза ОТ
+         СРЕДАТА на потока (resumeAt), HERO = моята седалка — клавишите
+         работят веднага. Десинхронът се хваща по-нататък по H-хешовете
+         (банер, не тиха фалшива игра). */
+      if (m.seat !== undefined){
+        try {
+          newWorld(m.seed >>> 0, m.N);
+          // resume не минава през netInit — проверката за карта е тук,
+          // ПРЕДИ restore: позициите от чужд лабиринт кацат в стени.
+          if (m.mapId && world.mazeId() !== m.mapId){
+            NET.dead = true;
+            netStatus("СЧУПЕН RESUME: different map (стая " + m.mapId +
+                      " ≠ твоето " + world.mazeId() + ") — общ линк");
+            return;
+          }
+          world.restore(m.snap);
+          // Референдните хешове на бандела = реплеят на релето над СЪЩИЯ
+          // поток. Сравнение само на еднакви тикове; разлика = стоп, не
+          // тиха игра в отровен свят (преди тук нямаше нито една проверка).
+          const refR = new Map((m.hs || []).map(r => [r[0], r]));
+          for (let t = m.T0; t < m.C; t++){
+            const f = new Array(m.N).fill(0);
+            for (let s = 0; s < m.N; s++){
+              const row = (m.tail || [])[s] || [];
+              const v = row[t - m.T0];
+              if (v) f[s] = v | 0;
+            }
+            // герой на освободена седалка слиза точно на обявения тик —
+            // същото правило, което помпата прилага надолу по веригата
+            for (const pr of (m.out || []))
+              if (pr[1] === t){ const hh = world.heroes[pr[0]];
+                                if (hh){ hh.alive = false; hh.moving = false; } }
+            world.stepTick(f);
+            if (refR.has(t) && refR.get(t)[1] !== world.tickHash()){
+              NET.dead = true;
+              netStatus("СЧУПЕН RESUME: разлика в потока @" + t +
+                        " — R за нова");
+              return;
+            }
+          }
+          const R = (m.resumeAt != null) ? m.resumeAt : m.C;
+          NET.ls = LS.createLock({ me: m.seat, N: m.N, send: netSend,
+                                   startTick: m.C });
+          for (const pr of (m.out || [])){
+            if (pr[0] === m.seat) continue; // сидалката ми е ЖИВА от R
+            NET.ls.out.set(pr[0], pr[1]);
+            NET.ls.retiring.set(pr[0], pr[1]);
+          }
+          if (R > m.C) NET.ls.reviveAt.set(m.seat, R);
+          NET.ls.resumeAt(m.C);
+          HERO = m.seat; NET.seat = m.seat;
+          try { closeMenu(); } catch (e) {}
+          netStatus("ВРЪЩАМЕ СЕ · седалка " + m.seat +
+                    " · догоних до тик " + m.C);
+        } catch (err){ NET.dead = true;
+          netStatus("СЧУПЕН RESUME: " + err.message + " — R за нова"); }
+        return;
+      }
+      // late-join v1 (P3-lite): bundle-ът от архива става наблюдаване без
+      // седалка. Святът се възстановява от snapshot, каскадата от опашката
+      // минава наведнъж, после помпата продължава на живо. HERO=-1 и
+      // празен press = само слушам; desync при догонване = банер, не тишина.
+      try {
+        newWorld(m.seed >>> 0, m.N);
+        const watch = window.NetCatchup.createWatcher({
+          PacCore: CORE, world: world, seed: m.seed >>> 0, N: m.N,
+          mapId: m.mapId,
+          T0: m.T0, C: m.C, snap: m.snap, tail: m.tail, out: m.out,
+          hs: m.hs, cap: 3000 });
+        if (!watch.desync) watch.stepReady(3000);
+        if (watch.desync){ NET.dead = true;
+          netStatus("ДЕСИНХРОН при догонване · " + watch.desync + " — R за нова");
+          return; }
+        NET.ls = watch; NET.watch = true; HERO = -1;
+        netStatus("НАБЛЮДАТЕЛ · догоних " + watch.steps +
+                  " тика · слушам живия поток");
+      } catch (err){ NET.dead = true;
+        netStatus("ДОГОНВАНЕТО Е СЧУПЕНО: " + err.message + " — R за нова"); }
+      return;
+    }
+    if (m.t === "V" || m.t === "peer"){
+      // Първо ПРАВИЛОТО, после бележката. От обявения тик свободното място
+      // дава 0 по правило, а не на сляпо — и затова светът не спира.
+      if (NET && NET.ls && m.t === "V"){
+        NET.ls.onMsg(m);
+        netStatus("място " + m.seat + " е свободно от тик " + m.from +
+                  " — продължаваме без него");
+      }
+      return;
+    }
+    if (NET && NET.ls){
+      NET.ls.onMsg(m);
+      if (m.t === "H" && NET.ownH.has(m.tick) && NET.ownH.get(m.tick) !== m.h)
+        netDead("ДЕСИНХРОН @tick " + m.tick + " — R за нова");
+    }
+  };
+  ws.onerror = () => netStatus("връзката с " + (url || "host") + " е отказана");
+  // Затворен канал насред игра: ако страницата ОЩЕ Е ТАЗИ СЪЩАТ и знае
+  // седалката си (памет, не диск), тя опитва до 2-ра связка и resume по
+  // id. Презаредена страница не знае нищо и не Resume-ва — тя е нов
+  // посетител. Няма връзка = банер, не тишина.
+  ws.onclose = () => {
+    if (!NET || NET.dead) return;
+    if (!NET.watch && NET.seat >= 0 && world.state === "play" && NET.rc < 2){
+      NET.rc++;
+      netStatus("връзката падна — опит " + NET.rc +
+                " за връщане на седалка " + NET.seat + "…");
+      setTimeout(() => {
+        if (!NET || NET.dead || world.state !== "play") return;
+        let w2 = null;
+        try { w2 = new (typeof WebSocket !== "undefined" ? WebSocket :
+                       (typeof window !== "undefined" && window.WebSocket))
+                     (url || "ws://" + location.host + "/room"); }
+        catch (e) { w2 = null; }
+        if (!w2){ netDead("няма връзка — R за нова"); return; }
+        NET.ws = w2;
+        w2.onopen = () => {
+          if (NET && !NET.dead && NET.ws === w2){
+            try { w2.send(JSON.stringify({ t: "resume", room: NET.room,
+                                           seat: NET.seat, id: CID })); }
+            catch (e) {}
+          }
+        };
+        w2.onmessage = ws.onmessage;
+        w2.onerror = ws.onerror;
+        w2.onclose = ws.onclose;
+      }, 600);
+      return;
+    }
+    netDead("връзката затвори — R за нова");
+  };
+}
+
+function netInit(m){
+  if (MAZE_ERR){      // без карта НЕ играем на генератор: у всеки би бил различен свят
+    netDead("КАРТАТА НЕ Е ЗАРЕДЕНА: " + MAZE_ERR + " — общ линк, през http");
+    return;
+  }
+  // Сензор за карта (Етап 2): чакалнята свършва, ако картите не съвпадат.
+  // Стрингът е RESOLVE-нат (файл/dims) и от двете страни — директно сравним.
+  if (String(m.map || "") !== MAPDECL){
+    netDead("КАРТАТА Е РАЗЛИЧНА: стаята играе „" + (m.map || "генератор") +
+            "“, а тук е „" + (MAPDECL || "генератор") +
+            "“ — пратете общ линк (един линк = един свят)");
+    return;
+  }
+  newWorld(m.seed >>> 0, m.N);
+  HERO = m.role;
+  NET.ls = LS.createLock({ me: m.role, N: m.N, send: netSend });
+  NET.ls.preload();                      // първите 3 тика = без завои
+  world.start();
+  NET.seat = m.role;   // за reconnect без reload (в паметта, не на диск)
+  netStatus("ИГРАЕ СЕ · роля " + m.role + " от " + m.N + " · seed " + (m.seed >>> 0));
+}
+
+/* ==================== ЛОБИ v1 (план A.3/A.4) ====================
+   МРЕЖА → вече НЕ влиза бързо: първо fetch("/rooms") на всеки 2 s (докато
+   панелът е отворен) + СЪЗДАЙ + ОПРЕСНИ +「по код」. Тап на чакаща стая =
+   netStart(код); течаща/пълна се показва сива. Ръчният код в #room си
+   остава (бутона «по код» + директния __PAC.net.open за e2e-тата). Профил:
+   ник САМО в паметта (променливата NICK) — пътува с join/create (само за
+   показване, автентикация няма — локална мрежа). На file:// панелът няма как да зареди
+   списък: там бНет действа като преди — директен netStart по кода. */
+const LOBBY = { open: false, timer: 0, data: [], err: "" };
+
+function lEsc(s){ return String(s).replace(/[<>&"]/g, "·"); }
+
+function lobbyHtml(){
+  const roomEl = (typeof document !== "undefined")
+                   ? document.getElementById("room") : null;
+  const roomV = roomEl ? String(roomEl.value || "").trim() : "";
+  const rows = LOBBY.data.map(r => {
+    const hasSeats = r.players < r.N;
+    const joinable = hasSeats;
+    const watch = !hasSeats;
+    return '<button class="row' + (joinable || watch ? "" : " dead") + '"' +
+      ((joinable ? ' data-x="join"' : watch ? ' data-x="watch"' : "") +
+       (joinable || watch ? ' data-code="' + lEsc(r.code) + '"' : "")
+       + '>') +
+      '<span>' + lEsc(r.name || r.code) + ' · ' + lEsc(r.code) + '</span>' +
+      '<span>' + r.players + '/' + r.N + ' · ' + lEsc(r.state) +
+      (hasSeats && r.state === "тече" ? ' · влез' : (watch ? ' · наблюдавай' : '')) + '</span></button>';
+  }).join("");
+  let h = '<div class="bar"><input id="nickEdit" maxlength="20" '
+        + 'placeholder="НИК за профила" value="' + lEsc(myNick()) + '">'
+        + '<button data-x="saveNick">НИК+</button></div>';
+  if (roomV) h += '<div class="bar"><button data-x="code">ВЛЕЗ ПО КОД: '
+                + lEsc(roomV) + '</button></div>';
+  h += rows || '<div class="err">няма чакащи стаи — Създай нова или ОПРЕСНИ</div>';
+  h += '<div class="bar"><button data-x="create">СЪЗДАЙ (моят лабиринт)</button>'
+     + '<button data-x="refresh">ОПРЕСНИ</button>'
+     + '<button data-x="close">ЗАТВОРИ</button></div>';
+  if (LOBBY.err) h += '<div class="err">' + lEsc(LOBBY.err) + '</div>';
+  return h;
+}
+
+function drawLobby(){
+  const box = (typeof document !== "undefined") ? document.getElementById("lobby") : null;
+  if (!box) return;
+  // Пази фокуса: при презареждане на списъка полето се ПРЕСЪЗДАВА и фокусът
+  // отлита — писалът ник се губи. Връщаме го след innerHTML.
+  const hadFocus = document.activeElement && document.activeElement.id === "nickEdit";
+  box.innerHTML = lobbyHtml(); box.style.display = "block";
+  if (hadFocus) { const f = document.getElementById("nickEdit"); if (f) f.focus(); }
+  LOBBY.open = true;
+}
+
+function closeLobby(){
+  LOBBY.open = false;
+  if (LOBBY.timer) { clearInterval(LOBBY.timer); LOBBY.timer = 0; }
+  const box = (typeof document !== "undefined") ? document.getElementById("lobby") : null;
+  if (box) box.style.display = "none";
+}
+
+function fetchRooms(done){
+  if (typeof fetch !== "function") { done(null); return; }
+  fetch("/rooms", { cache: "no-store" })
+    .then(r => r.ok ? r.json() : [])
+    .then(l => done(Array.isArray(l) ? l : null, null))
+    .catch(e => done(null, e));
+}
+
+function refreshLobby(){
+  fetchRooms((list, err) => {
+    if (!LOBBY.open) return;
+    if (list) LOBBY.data = list;
+    LOBBY.err = err ? "няма връзка със списъка: " + err.message
+                    : (list ? "" : "няма връзка със списъка");
+    drawLobby();
+  });
+}
+
+function openLobby(){
+  if (typeof document === "undefined") return false;
+  if (location.protocol === "file:" || typeof fetch !== "function") return false;
+  LOBBY.data = []; LOBBY.err = "";
+  drawLobby();
+  // фокус върху НИК полето: писането започва веднага (клавишите вече не се крадат)
+  setTimeout(() => { const i = document.getElementById("nickEdit");
+                     if (i && LOBBY.open) i.focus(); }, 0);
+  refreshLobby();
+  if (!LOBBY.timer) LOBBY.timer = setInterval(() => {
+    if (LOBBY.open && !NET) refreshLobby();
+    else if (!LOBBY.open) { clearInterval(LOBBY.timer); LOBBY.timer = 0; }
+  }, 2000);
+  return true;
+}
+
+function createCode(){
+  let base = (myNick() || "ГОСТ").toUpperCase().replace(/[^0-9A-ZА-Я_-]/g, "");
+  if (!base) base = "ГОСТ";
+  base = base.slice(0, 10) + "МАЗЕ";
+  let code = base, k = 2;
+  while (LOBBY.data.some(r => r.code === code || r.code === code + "@4")) code = base + "-" + (k++);
+  return code + "@4";
+}
+
+function lobbyClick(e){
+  const b = (e.target && e.target.closest) ? e.target.closest("[data-x]") : null;
+  if (!b) return;
+  const x = b.getAttribute("data-x");
+  if (x === "saveNick"){
+    const inp = document.getElementById("nickEdit");
+    if (inp) NICK = (inp.value || "").trim().slice(0, 20);   // само в паметта
+    refreshLobby();
+  } else if (x === "refresh") refreshLobby();
+  else if (x === "close") closeLobby();
+  else if (x === "join"){
+    closeLobby(); netStart(b.getAttribute("data-code")); }
+  else if (x === "watch"){
+    closeLobby(); netStart(b.getAttribute("data-code"), null, { watch: true }); }
+  else if (x === "create") { closeLobby(); netStart(createCode(), null, { create: true }); }
+  else if (x === "code") {
+    const el2 = document.getElementById("room");
+    const v = el2 ? String(el2.value || "").trim() : "";
+    if (v) { closeLobby(); netStart(v); }
+  }
+}
+
+/* ==================== MENU v2 (модал, без скрол по телефона) ===========
+   Отваря се на зареждане и когато те убият/излезеш. position:fixed OVER
+   страницата — бутоните са под палеца без скролване; списъкът със стаи
+   скроли САМО вътре в панела. НИКЪТ се записва сам при всяка клавиша и
+   полето е ИЗВЪН презарежданата lista: старият долен панел си прерисува
+   innerHTML-а на всеки 2 s и изтриваше наполовина написания ник.
+   Режими: 'main' = СОЛО / МРЕЖА; 'rooms' = списък + СЪЗДАЙ (политва на
+   2 s, докато няма включена игра). */
+const MENU = { open: false, mode: "main", timer: 0, data: [], err: "" };
+
+function menuNickRow(){
+  return '<div class="nickrow"><input id="menuNick" maxlength="20" '
+       + 'placeholder="НИК (запазва се сам)" value="' + lEsc(myNick()) + '"></div>';
+}
+function roomRows(){
+  return MENU.data.map(r => {
+    const hasSeats = r.players < r.N;
+    const joinable = hasSeats;
+    const watch = !hasSeats;
+    return '<button class="row' + (joinable || watch ? "" : " dead") + '"' +
+      ((joinable ? ' data-x="join"' : watch ? ' data-x="watch"' : "") +
+       (joinable || watch ? ' data-code="' + lEsc(r.code) + '"' : "")
+       + '>') +
+      '<span>' + lEsc(r.name || r.code) + '</span><span>' +
+      r.players + '/' + r.N + ' · ' + lEsc(r.state) +
+      (hasSeats && r.state === "тече" ? ' · влез' : (watch ? ' · наблюдавай' : '')) + '</span></button>';
+  }).join("");
+}
+function roomListHtml(){
+  return roomRows() || '<div class="err">' + lEsc(
+    MENU.err || "няма чакащи стаи — СЪЗДАЙ нова или ОПРЕСНИ") + '</div>';
+}
+function menuHtml(title){
+  if (MENU.mode === "rooms")
+    return '<h2>МРЕЖА — ИЗБЕРИ СТАЯ</h2>' + menuNickRow() +
+      '<div id="roomList">' + roomListHtml() + '</div>' +
+      '<div class="bar"><button data-x="create">СЪЗДАЙ СТАЯ</button>' +
+      '<button data-x="refresh">ОПРЕСНИ</button></div>' +
+      '<div class="bar"><button class="alt" data-x="solo">СОЛО</button>' +
+      '<button class="alt" data-x="back">НАЗАД</button></div>';
+  return '<h2>' + lEsc(title || "ИЗБЕРИ РЕЖИМ") + '</h2>' + menuNickRow() +
+    '<button class="big" data-x="solo">СОЛО ИГРА</button>' +
+    '<button class="big alt" data-x="rooms">МРЕЖА — ИЗБЕРИ СТАЯ</button>';
+}
+function drawMenu(title){
+  const box = el("menu"); if (!box) return;
+  box.innerHTML = '<div class="panel">' + menuHtml(title) + '</div>';
+  box.className = "show";
+  MENU.open = true;
+}
+function drawRoomList(){                       // САМО списъкът: никулът и
+  const box = el("menu");                      // фокусът по input-а остават
+  if (!box || !MENU.open || MENU.mode !== "rooms") return;
+  const list = box.querySelector("#roomList");
+  if (!list) { drawMenu(); return; }
+  list.innerHTML = roomListHtml();
+}
+function stopMenuTimer(){ if (MENU.timer){ clearInterval(MENU.timer); MENU.timer = 0; } }
+function refreshRooms(){
+  fetchRooms((list, err) => {
+    if (!MENU.open || MENU.mode !== "rooms") return;
+    if (list) MENU.data = list;
+    MENU.err = err ? "няма връзка със списъка: " + err.message
+                   : (list ? "" : "няма връзка със списъка");
+    drawRoomList();
+  });
+}
+function openMenu(mode, title){
+  if (typeof document === "undefined" || !el("menu")) return;
+  MENU.open = true; MENU.mode = mode || "main"; MENU.data = []; MENU.err = "";
+  drawMenu(title);
+  stopMenuTimer();
+  if (MENU.mode === "rooms"){
+    refreshRooms();
+    MENU.timer = setInterval(() => {
+      if (!MENU.open || MENU.mode !== "rooms" || NET) stopMenuTimer();
+      else refreshRooms();
+    }, 2000);
+  }
+}
+function closeMenu(){
+  MENU.open = false; stopMenuTimer();
+  const box = el("menu"); if (box) box.className = "";
+}
+function menuJoin(code, opts){
+  if (NET){ location.reload(); return; }  // стар/мъртъв сокет = чист реейл
+  closeMenu();
+  netStart(code, null, opts);
+}
+function menuClick(e){
+  const b = (e.target && e.target.closest) ? e.target.closest("[data-x]") : null;
+  if (!b) return;
+  const x = b.getAttribute("data-x");
+  if (x === "solo"){
+    if (NET) location.reload();            // мрежа (жива или мъртва) = реейл
+    else { closeMenu(); startGame(); }
+  }
+  else if (x === "rooms") openMenu("rooms");
+  else if (x === "back") openMenu("main");
+  else if (x === "refresh") refreshRooms();
+  else if (x === "join")
+    menuJoin(b.getAttribute("data-code"));
+  else if (x === "watch")
+    menuJoin(b.getAttribute("data-code"), { watch: true });
+  else if (x === "create") menuJoin(createCode(), { create: true });
+}
+/* Край на игра (убиха ме / излязох) или зареждане: модалът, не авто-старт.
+   Жива мрежова игра = без модал (там решенията са на релето). Мъртъв NET =
+   списък със стаи; соло = избор СОЛО/МРЕЖА. */
+function openEndMenu(){
+  if (NET && !NET.dead) return;
+  if (!MENU.open) openMenu(NET ? "rooms" : "main");
+}
+
+/* Мрежови помпи: времето НЕ се трупа, докато няма пълен frame — строг
+   lockstep без разминаване. Сталът е ОБЩА ПАУЗА (План 4.3), не край: при
+   липсващ вход спираме, искаме кода по NACK (net-lockstep.js) и продължаваме
+   на нормална скорост, ако дойде — acc се нулира, затова няма превъртане.
+   Чак след deadMs (10 s) без нищо → прекъсване. Скрият ли табa, помпите
+   спират и пращаме 'p' keepalive: фоновият режим не е мрежова грешка. */
+let noteAt = 0;
+function waitNote(st, T){
+  const n = Date.now();
+  if (n - noteAt < 200) return;
+  noteAt = n;
+  netStatus((NET.ls && NET.ls.held ? "ПРОТИВНИКЪТ Е НА ПАУЗА "
+                                   : "ИЗЧАКВАМ ПРОТИВНИКА ")
+            + ((n - NET.waitSince) / 1000).toFixed(1) + "s · тик " + T);
+}
+
+function runNet(ms){
+  if (!NET || NET.dead || world.state !== "play") return;
+  const ls = NET.ls;
+  if (!ls) return;
+  if (typeof document !== "undefined" && document.hidden){ acc = 0; return; }
+  acc += ms;
+  if (acc > 4 * TICK) acc = 4 * TICK;     // засечка != натрупано sim време
+  let guard = 0;
+  while (acc >= TICK && world.state === "play" && guard++ < 8){
+    const T = world.tick;
+    const st = ls.status(T);
+    if (ls.desync)
+      return netDead("ДЕСИНХРОН · наблюдението спира — R за нова");
+    if (st === "ok"){
+      if (NET.stalled){                    // подновяване след общия стал
+        NET.stalled = false; NET.waiting = false; NET.forceH = true;
+        netStatus("ПРОДЪЛЖАВАМЕ · тик " + T);
+      }
+    } else {
+      if (st.indexOf("dead") === 0)
+        netDead("ПРЕКЪСНА ВРЪЗКАТА · " + st.slice(5) + " — R за нова");
+      else {
+        NET.stalled = true;
+        if (!NET.waiting){ NET.waiting = true; NET.waitSince = Date.now(); }
+        waitNote(st, T);
+      }
+      acc = 0;
+      break;
+    }
+    acc -= TICK;
+    const f = ls.frame(T);
+    // мъртва седалка: героят слиза от сцената на общия тик (обявен от
+    // релето), не когато новината е дошла — духовете трябва да го
+    // загубят едновременно и по двата края
+    if (ls.retiring)
+      for (const [seat, tk] of ls.retiring)
+        if (tk === T) { const hh = world.heroes[seat];
+                        if (hh) { hh.alive = false; hh.moving = false; } }
+    if (ls.reviveAt)
+      for (const [seat, tk] of ls.reviveAt)
+        if (tk === T) { const hh = world.heroes[seat];
+                        if (hh) { hh.alive = true; hh.moving = false; } }
+    world.stepTick(f);
+    ls.advance();
+    ls.batchAfterStep(T);
+    if (T % 5 === 4 || NET.forceH){        // десинхрон-аларма (5 тика + стал)
+      NET.forceH = false;
+      const h = world.tickHash();
+      NET.ownH.set(T, h);
+
+      if (NET.ownH.size > 1200){
+        const ks = Array.from(NET.ownH.keys());
+        for (let i = 0; i < 600; i++) NET.ownH.delete(ks[i]);
+      }
+      for (let p = 0; p < ls.N; p++){
+        if (p === ls.me) continue;
+        const ph = ls.hIn.get(T + "," + p);
+        if (ph !== undefined && ph !== h)
+          return netDead("ДЕСИНХРОН @tick " + T + " — R за нова");
+      }
+      if (ls.me >= 0) netSend({ t: "H", tick: T, h: h, src: ls.me });
+    }
+  }
+}
+
+const el = id => (typeof document !== "undefined" && document.getElementById)
+  ? document.getElementById(id) : null;
+
+/* ---------- светът и входният слой ---------- */
+let world = null, camA = 0;
+let MAZE_ERR = "";                       // зареден ли е ?maze= (празно = ОК)
+let pending = [];                    // изчакващи кодове за героя 0
+let tapT = -9e9, tapDir = -99;
+let acc = 0;                         // трупач на sim ms (loop + харнес)
+
+/* Layout-карти (mazes/*.txt): ?maze=pacman или ?maze=<файл>.txt.
+   Синхр. XHR + кеш: restart/harness не чакат отново; файлът е общ за
+   всички играчи (един линк!). file:// блокира XHR → MAZE_ERR и мрежата
+   НЕ тръгва — различен свят у двамата = десинхрон, по-добре банер. */
+const MAZE_FILES = { pacman: "pacman-28x31.txt", weave: "weave-50x70.txt" };
+// Декларация за сензора (Етап 2): какво е ТУК, resolve-нато до файл/dims.
+// Релето слага mapId в bundle-а, watcher-ът го сравнява — тук стрингът
+// влиза в join-а, за да се види несъвпадението ОЩЕ в чакалнята.
+const MAPDECL = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    const mz = (q.get("maze") || "").trim().toLowerCase();
+    const m = /^(\d{1,3})x(\d{1,3})$/i.exec(mz);
+    if (m) return m[1] + "x" + m[2];
+    if (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mz))
+      return MAZE_FILES[mz] || (/\.(txt|lay)$/.test(mz) ? mz : mz + ".txt");
+  } catch (e) {}
+  return "";
+})();
+const LAYOUTS = {};                      // файл -> текст или null
+function loadLayout(file){
+  if (file in LAYOUTS) return LAYOUTS[file];
+  let txt = null;
+  try {
+    if (typeof XMLHttpRequest === "function"){
+      const xr = new XMLHttpRequest();
+      xr.open("GET", "mazes/" + file, false);   // синхр. — малък файл
+      xr.send();
+      if (xr.status === 200 && xr.responseText) txt = xr.responseText;
+    }
+  } catch (e){ /* file:// или мъртъв сървър */ }
+  LAYOUTS[file] = txt;
+  return txt;
+}
+
+function newWorld(seed, nH){
+  const opts = {};
+  MAZE_ERR = "";
+  if (seed !== undefined) opts.seed = seed >>> 0;
+  if (nH && nH > 1) opts.nHeroes = nH;
+  // ?maze=50x70 &dots=0.3 — променят формата/гъстотата. Ако ги ползвате,
+  // пратете НА ВСИЧКИ ЕДИН и същ линк: различен параметър = различен свят!
+  if (typeof location !== "undefined" && location.search){
+    const q = new URLSearchParams(location.search);
+    const mz = (q.get("maze") || "").trim().toLowerCase();
+    const m = /^(\d{1,3})x(\d{1,3})$/i.exec(mz);
+    if (m){ opts.cols = +m[1]; opts.rows = +m[2]; }
+    else if (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mz)){
+      const file = MAZE_FILES[mz] || (/\.(txt|lay)$/.test(mz) ? mz : mz + ".txt");
+      const txt = loadLayout(file);
+      if (txt) opts.layout = txt;
+      else MAZE_ERR = "\"" + mz + "\" → mazes/" + file + " не е заредена";
+    }
+    const dv = parseFloat(q.get("dots"));
+    if (dv > 0 && dv <= 1) opts.density = dv;
+  }
+  try { world = CORE.createWorld(opts); }
+  catch (e){                           // счупен файл → генератор + видим банер
+    opts.layout = undefined; MAZE_ERR = String(e.message || e);
+    world = CORE.createWorld(opts);
+  }
+  camA = 0; pending = []; tapT = -9e9; tapDir = -99; acc = 0;
+}
+function startGame(){
+  if (NET){ if (NET.dead || NET.watch) location.reload(); return; }  // мрежа: R = нова игра
+  if (world.state === "over" || world.state === "win") newWorld();
+  world.start();
+}
+
+function tapTurn(dir){
+  if (world.state !== "play"){ openEndMenu(); return; }
+  const gap = world.simMs - tapT;    // часовникът НА СИМУЛАЦИЯТА, не Date.now
+  const dbl = (gap >= 0 && gap < 350 && tapDir === dir);
+  tapT = world.simMs; tapDir = dir;
+  const code = dbl ? 3 : (dir < 0 ? 1 : 2);
+  if (NET && NET.ls){ NET.ls.press(code); return; }   // мрежа: запис с delay
+  if (dbl) pending = [3];            // замества записа: незабавен обрат
+  else if (pending.length < 8) pending.push(dir < 0 ? 1 : 2);
+}
+
+/* Консумирай ЦЯЛОТО sim време на цели tick-ове. Един код на tick —
+   човешката ръка не натиска 20 пъти в секунда; queue-ът пази редa. */
+function runSim(ms){
+  acc += ms;
+  while (acc >= TICK && world.state === "play"){
+    acc -= TICK;
+    const code = pending.length ? pending.shift() : 0;
+    world.stepTick([code]);
+  }
+  if (world.state !== "play"){ pending = []; acc = 0; }
+  return world.loopErr;
+}
+
+/* ================= РЕНДЕР (декорация; чете mc и дели на S) =============
+   Истинските позиции са мили-клетки; цялата картина минава през ЕДНА
+   трансформация. Камерата изостава ~105 ms — тя не чете физиката. */
+function render(dt){
+  const cv = el("cv");
+  if (!cv || !cv.getContext || !world) return;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  const hero = world.heroes[HERO] || world.heroes[0];
+  if (!hero) return;
+
+  if (Math.abs(hero.camTarget - camA) < 0.003) camA = hero.camTarget;
+  else camA += (hero.camTarget - camA) * (1 - Math.exp(-(dt || 16) / 105));
+  const c = Math.cos(camA), s = Math.sin(camA);
+
+  ctx.fillStyle = "#070b1a";
+  ctx.fillRect(0, 0, W, H);
+
+  const px = hero.x / S, py = hero.y / S;
+  ctx.save();
+  ctx.translate(ANCHOR.x, ANCHOR.y);
+  ctx.rotate(camA);
+  ctx.translate(-px * CELL, -py * CELL);
+  const R = 14;
+  const x0 = Math.floor(px - R), x1 = Math.ceil(px + R);
+  const y0 = Math.floor(py - R), y1 = Math.ceil(py + R);
+  ctx.fillStyle = "#2b3d9e";
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++){
+      if (x < 0 || x >= world.COLS || y < 0 || y >= world.ROWS) continue;
+      if (world.maze[y * world.COLS + x] !== 1) continue;  // row-major
+      ctx.fillRect(x * CELL - CELL / 2, y * CELL - CELL / 2, CELL - 1, CELL - 1);
+    }
+  ctx.fillStyle = "#ffd94a";
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++){
+      if (!world.dots.has(x * 1000 + y)) continue;
+      ctx.beginPath(); ctx.arc(x * CELL, y * CELL, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  // енерджъри: едри пулсиращи точки (като оригиналния Пакман)
+  const epulse = 6.5 + 1.6 * Math.sin(world.simMs / 120);
+  ctx.fillStyle = "#fff2b0";
+  for (const k of (world.energ || [])){
+    const ex = (k / 1000) | 0, ey = k % 1000;
+    if (Math.abs(ex - px) > R + 1 || Math.abs(ey - py) > R + 1) continue;
+    ctx.beginPath(); ctx.arc(ex * CELL, ey * CELL, epulse, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  const toScreen = (wx, wy) => [ANCHOR.x + (wx - px) * CELL * c - (wy - py) * CELL * s,
+                                ANCHOR.y + (wx - px) * CELL * s + (wy - py) * CELL * c];
+
+  /* духове: кръгло тяло + очи по посоката (ЕКРАННИ координати).
+     С активен енерджър са „страни" — светлосини/бели, класически поглед. */
+  const anyPow = world.heroes.some(h => h.alive && h.pow > 0);
+  for (const g of world.ghosts){
+    const p = toScreen(g.x / S, g.y / S);
+    if (p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30) continue;
+    // Изяден дух = само „очи" (класиката): тялото липсва, очите се рисуват.
+    if (!g.eaten){
+      ctx.fillStyle = anyPow
+        ? (((world.simMs >> 7) & 1) ? "#3d5cff" : "#e8eeff")
+        : (world.pal || {ghost:["#ff4040"]}).ghost[(g.ci || 0) % 6];
+      ctx.beginPath(); ctx.arc(p[0], p[1], 12, 0, Math.PI * 2); ctx.fill();
+    }
+    const d = DIRS[g.h];
+    const ex = d[0] * c - d[1] * s, ey = d[0] * s + d[1] * c;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(p[0] + ex * 4 - ey * 3.6, p[1] + ey * 4 + ex * 3.6, 3.2, 0, 7);
+    ctx.arc(p[0] + ex * 4 + ey * 3.6, p[1] + ey * 4 - ex * 3.6, 3.2, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = "#081018";
+    ctx.beginPath();
+    ctx.arc(p[0] + ex * 6 - ey * 3.6, p[1] + ey * 6 + ex * 3.6, 1.5, 0, 7);
+    ctx.arc(p[0] + ex * 6 + ey * 3.6, p[1] + ey * 6 - ex * 3.6, 1.5, 0, 7);
+    ctx.fill();
+  }
+
+  /* Другите играчи. Без този блок N>2 е неиграемо: те мърдат герои, които
+     никой не вижда (досега се чертаеха само духове + моят Пако). Моят си
+     остава на ANCHOR (камерата е моя), чуждите минават през toScreen.
+     Един цвят на играч + етикет П2/П3 — за да се разбере кой е кой. */
+  if (world.nHeroes > 1){
+    const PAL = (world.pal || {player:["#ffd94a"]}).player;
+    for (let i = 0; i < world.heroes.length; i++){
+      const h = world.heroes[i];
+      if (i === HERO || !h.alive) continue;
+      const p = toScreen(h.x / S, h.y / S);
+      if (p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30) continue;
+      const d = DIRS[h.h];
+      // посока в ЕКРАННИ координати: картата се върти на camA.ъгълът отива
+      // директно в rotate — устата е центрирана около локалното +x (виж
+      // блока за моя Пако, той ползва rotate(-π/2) = същото правило).
+      const ang = Math.atan2(d[0] * s + d[1] * c, d[0] * c - d[1] * s);
+      const mo = 0.2 + 0.5 * Math.abs(Math.sin((world.simMs + i * 41) / 110));
+      ctx.save();
+      ctx.translate(p[0], p[1]);
+      ctx.rotate(ang);
+      ctx.fillStyle = h.pow > 0 ? "#fff2b0" : PAL[i % PAL.length];
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 13, mo, Math.PI * 2 - mo);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      if (h.done) continue;
+      ctx.fillStyle = PAL[i % PAL.length];
+      ctx.font = "700 11px ui-monospace,monospace";
+      ctx.fillText("П" + (i + 1), p[0] + 13, p[1] - 9);
+    }
+  }
+
+  /* Пакман: винаги тук, винаги сочи нагоре */
+  const mouth = 0.2 + 0.5 * Math.abs(Math.sin(world.simMs / 110));
+  ctx.save();
+  ctx.translate(ANCHOR.x, ANCHOR.y);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = hero.pow > 0 ? "#fff2b0"
+                               : ((world.pal || {player:["#ffd94a"]}).player)[HERO % 6];
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, 15, mouth, Math.PI * 2 - mouth);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = "rgba(255,217,74,.35)";
+  ctx.beginPath();
+  ctx.moveTo(ANCHOR.x, 16); ctx.lineTo(ANCHOR.x - 8, 32); ctx.lineTo(ANCHOR.x + 8, 32);
+  ctx.closePath(); ctx.fill();
+
+  /* ЗАПИСАТА посока се вижда ВЕДНАГА при натискането */
+  if (world.state === "play" && hero.want !== hero.h){
+    const dw = (hero.want - hero.h + 4) % 4;
+    ctx.fillStyle = "rgba(255,217,74,.95)";
+    ctx.font = "700 13px ui-monospace,monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(dw === 1 ? "ЗАПИС: ДЯСНО ▸" : dw === 3 ? "ЗАПИС: ЛЯВО ◂"
+                                                          : "ЗАПИС: НАЗАД ⇄",
+                 W - 12, H - 14);
+    ctx.textAlign = "left";
+  }
+  if (world.state === "play" && !hero.moving){
+    ctx.fillStyle = "rgba(255,90,90,.95)";
+    ctx.font = "700 13px ui-monospace,monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("СТЕНА — ЗАВИЙ ИЛИ 2×БУТОН = НАЗАД", W / 2, H - 14);
+    ctx.textAlign = "left";
+  }
+
+  /* МИНИКАРТА (радар, без ротация). В режим арена (≤56×74) — ЦЯЛАТА карта
+     с ВСИЧКИ играчи; при по-големи форми — прозорец 25 напред + 13 назад.
+     Героите са с етикет П2..Пn; извън прозореца — стрелка + разстояние, за
+     да се вижда веднага дали другият е в СЪЩИЯ свят, само далеч. */
+  const FULL = world.COLS <= 56 && world.ROWS <= 74;
+  const MM = FULL ? 2 : 3, MX = 10, MY = 10;
+  const FWD = FULL ? 0 : 25, BACK = FULL ? 0 : 13;
+  const MH = FULL ? world.ROWS - 1 : FWD + BACK;
+  const MW = FULL ? world.COLS : 15;
+  const ROFF = FULL ? 0 : Math.round(py) - FWD;
+  ctx.fillStyle = "rgba(5,7,15,.85)";
+  ctx.fillRect(MX - 2, MY - 2, MW * MM + 4, (MH + 1) * MM + 4);
+  for (let dy = 0; dy <= MH; dy++){
+    const y = ROFF + dy;
+    if (y < 0 || y >= world.ROWS) continue;
+    for (let x = 0; x < MW; x++){
+      if (!world.cell(x, y)){
+        ctx.fillStyle = "#1a2450";
+        ctx.fillRect(MX + x * MM, MY + dy * MM, MM, MM);
+      }
+    }
+  }
+  for (const g of world.ghosts){
+    const gy = Math.round(g.y / S), gx = Math.round(g.x / S);
+    const ry = gy - ROFF;
+    if (ry < 0 || ry > MH || gx < 0 || gx >= world.COLS) continue;
+    ctx.fillStyle = "#ff4040";
+    ctx.fillRect(MX + gx * MM - 1, MY + ry * MM - 1, MM + 2, MM + 2);
+  }
+  const HPAL = (world.pal || { player: ["#ffd94a"] }).player;
+  ctx.font = "7px monospace";
+  for (let i = 0; i < world.heroes.length; i++){
+    if (i === HERO) continue;
+    const h = world.heroes[i];
+    if (!h || !h.alive) continue;
+    const gx = Math.round(h.x / S), gy = Math.round(h.y / S);
+    const ry = gy - ROFF;
+    ctx.fillStyle = HPAL[i % HPAL.length];
+    if (ry >= 0 && ry <= MH && gx >= 0 && gx < world.COLS){
+      ctx.fillRect(MX + gx * MM - 1, MY + ry * MM - 1, MM + 2, MM + 2);
+      ctx.fillText("П" + (i + 1), MX + gx * MM + 3, MY + ry * MM + 3);
+    } else {
+      const yy = ry < 0 ? MY + 8 : MY + MH * MM - 8;
+      const xx = MX + 12 + i * 34;
+      ctx.beginPath();
+      ctx.moveTo(xx, yy + (ry < 0 ? -6 : 6));
+      ctx.lineTo(xx - 5, yy + (ry < 0 ? 2 : -2));
+      ctx.lineTo(xx + 5, yy + (ry < 0 ? 2 : -2));
+      ctx.closePath(); ctx.fill();
+      ctx.fillText("П" + (i + 1) + " " + Math.abs(gy - Math.round(py)) + "п",
+                   xx + 7, yy + 3);
+    }
+  }
+  ctx.font = "10px monospace";
+  ctx.fillStyle = "#ffd94a";
+  const OY = FULL ? Math.round(py) - ROFF : FWD;
+  ctx.fillRect(MX + Math.round(px) * MM - 1, MY + OY * MM - 1, MM + 2, MM + 2);
+
+  /* червен рафт при близък дух */
+  let near = 99;
+  for (const g of world.ghosts){
+    const dd = Math.abs(g.x - hero.x) / S + Math.abs(g.y - hero.y) / S;
+    if (dd < near) near = dd;
+  }
+  if (near <= 5 && world.state === "play"){
+    ctx.strokeStyle = "rgba(255,60,60," + (0.35 + 0.5 * Math.abs(Math.sin(Date.now() / 180))).toFixed(2) + ")";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.lineWidth = 1;
+  }
+
+  /* централно съобщение */
+  const txt = world.state === "ready" ? "Натисни КОПЧЕ или Интервал за старт" : world.msg;
+  if (txt){
+    ctx.fillStyle = "rgba(3,5,12,.78)";
+    ctx.fillRect(0, H / 2 - 46, W, 92);
+    ctx.fillStyle = world.state === "win" ? "#5dff8f" : (world.state === "over" ? "#ff5a5a" : "#cfe0ff");
+    ctx.font = "700 19px ui-monospace,monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(txt, W / 2, H / 2);
+    if (world.state !== "ready"){
+      ctx.font = "14px ui-monospace,monospace";
+      ctx.fillStyle = "#9fb0e8";
+      ctx.fillText("копче / Интервал = нова игра", W / 2, H / 2 + 30);
+    }
+    ctx.textAlign = "left";
+  }
+  updateHud();
+}
+
+function updateHud(){
+  const s = el("score"), n = el("nghosts"), p = el("prog");
+  const hero = world.heroes[HERO] || world.heroes[0];
+  if (s) s.textContent = hero.score;
+  if (n) n.textContent = world.ghosts.length;
+  if (p) p.textContent = (world.dots0
+    ? Math.round((world.dots0 - world.dots.size) / world.dots0 * 100) : 100)
+    + "% ТОЧКИ";
+}
+
+/* ---------- главен цикъл: REAL time → цели tick-ове ==================
+   Ако rAF замре (shadow tab), watchdog на setInterval помпа на всеки
+   40 ms. Засечка не променя света: натрупаното време влиза като същите
+   50 ms tick-ове, каквито и тестите пускат. */
+newWorld();
+if (MAZE_ERR)          // solo file:// или 404: банерът се вижда, не тишина
+  netStatus("КАРТАТА НЕ Е ЗАРЕДЕНА: " + MAZE_ERR + " — пуснете през net-server (http)");
+// Зареждане: модалът Е веднага (преди трябваше скрол до бутона на телефона).
+/* Етап B вход: ?room=CODE пуска мрежата директно от линка, без модал;
+   ?seat=N = resume на увиснала/освободена седалка (BACK). Линкът е ОБЩ
+   за всички — ако стаята е с фиксирана карта, ?maze= тоже трябва да има
+   (различен свят = банер по mapId, не тих десинхрон). На file:// няма
+   реле — модал като преди. Без параметри = нищо не се променя. */
+const URL_NET = (() => {
+  try {
+    if (typeof location === "undefined" || !location.search ||
+        location.protocol === "file:") return null;
+    const q = new URLSearchParams(location.search);
+    const code = (q.get("room") || "").trim().toUpperCase();
+    if (!code) return null;
+    const seat = parseInt(q.get("seat"), 10);
+    return { code: code,
+             opts: (Number.isInteger(seat) && seat >= 0 && seat < 16)
+                   ? { resumeSeat: seat } : null };
+  } catch (e){ return null; }
+})();
+if (typeof document !== "undefined" && el("menu") &&
+    typeof location !== "undefined" && location.protocol !== "file:"){
+  if (URL_NET){
+    // СЪЩИят resume/join път, който харнесът ползва през __open. Светът
+    // го идва от bundle-а (resume) или от welcome (join); дотогава
+    // runNet стои на мира (ls = null), помпата бърса напразно.
+    netStart(URL_NET.code, null, URL_NET.opts || {});
+  } else openMenu("main");
+}
+/* Resume-ът НЯМА дисково паметене (DESIGN-layers-v2): самоличността е
+   в паметта на таблицата (CID + NET.seat). Презаредена страница е нов
+   посетител; спрялата връзка без reload се възстановява сама (onclose). */
+if (typeof document !== "undefined" && document.addEventListener){
+  if (typeof requestAnimationFrame === "function" &&
+      typeof performance !== "undefined" && performance.now){
+    let prev = performance.now(), lastFrameWall = prev, lastT = prev;
+    function pumpFrame(dt){
+      try { (NET ? runNet : runSim)(Math.min(250, dt)); render(dt); }
+      catch (e){ world.loopErr = String(e && e.stack || e); }  // жив sim
+      // Убиха ме / излязох: пука модалът за избор (само при преход към
+      // край — не всяка frame). Мъртъв NET: същото, но директно списък.
+      if (world.state === "over" || world.state === "win") openEndMenu();
+    }
+    (function raf(){
+      requestAnimationFrame(t => {
+        lastFrameWall = performance.now();
+        const dt = Math.min(100, Math.max(0, t - prev)); prev = t;
+        pumpFrame(dt);
+        raf();
+      });
+    })();
+    setInterval(() => {
+      const now = performance.now();
+      if (now - lastFrameWall > 600){
+        lastFrameWall = now;
+        const dt = Math.min(100, now - lastT) || 40;
+        lastT = now;
+        pumpFrame(dt);
+      }
+    }, 40);
+  }
+}
+
+/* ---------- скрит таб = пауза, не мрежова грешка =========================
+   Фоновият таб в Chrome се забавя (rAF спира, таймерите се режат). Затова
+   помпите там стоят, а на противника пращаме 'p' keepalive на всеки 2 s:
+   той чака (общата пауза важи до 60 s), вместо да обяви прекъсване. ---------- */
+if (typeof document !== "undefined" && document.addEventListener){
+  let keepT = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (!NET || NET.dead || !NET.ls) return;
+    if (document.hidden){
+      NET.hiddenAt = Date.now();
+      netSend({ t: "p", on: 1, src: NET.ls.me });
+      // Таймерът живее САМО докато табът е скрит. На зареждане няма таймер:
+      // иначе node харнесите (test-render-smoke) не могат да приключат, а
+      // един висящ event loop е по-скъп от един keepalive.
+      if (!keepT) keepT = setInterval(() => {
+        if (document.hidden === false || !NET || NET.dead || !NET.ls){
+          clearInterval(keepT); keepT = 0; return;
+        }
+        netSend({ t: "p", on: 1, src: NET.ls.me });
+      }, 2000);
+      return;
+    }
+    if (keepT){ clearInterval(keepT); keepT = 0; }
+    const gap = Date.now() - (NET.hiddenAt || 0);
+    if (gap > NET.ls.deadMs){
+      // Духане на буферни тика срещу вече мъртъв противник е само илюзия, че
+      // играем. След 10 s без наши входове мачът е приключил — казваме го.
+      netDead("ПРОТИВНИКЪТ Е СПРЯЛ (бил си на пауза " +
+              (gap / 1000).toFixed(0) + " s) — R за нова");
+      return;
+    }
+    netSend({ t: "p", on: 0, src: NET.ls.me });
+    NET.waiting = false; NET.stalled = false;
+  });
+}
+
+/* ---------- бутони + клавиатура (ЧОВЕШКИЯТ входен слой) ---------- */
+if (typeof document !== "undefined" && document.addEventListener){
+  const bL = document.getElementById("bL"), bR = document.getElementById("bR");
+  const go = fn => e => { e.preventDefault(); fn(); };
+  if (bL) bL.addEventListener("pointerdown", go(() => tapTurn(-1)));
+  if (bR) bR.addEventListener("pointerdown", go(() => tapTurn(+1)));
+  const cvEl = document.getElementById("cv");
+  if (cvEl) cvEl.addEventListener("pointerdown", go(() => { if (world.state !== "play") openEndMenu(); }));
+  document.addEventListener("keydown", e => {
+    // Клавишите за управление са НЕактивни: (а) когато фокусът е в текстово
+    // поле (НИК/код се пишат на мира), (б) докато модалът/лобито е отворено —
+    // управлението се активира чак СЛЕД избора на какво ще се играе.
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" ||
+              t.isContentEditable)) return;
+    if (typeof LOBBY !== "undefined" && LOBBY.open) return;
+    if (MENU.open) return;
+    const k = e.key.toLowerCase();
+    if (k === "arrowleft" || k === "a"){ tapTurn(-1); e.preventDefault(); }
+    else if (k === "arrowright" || k === "d"){ tapTurn(+1); e.preventDefault(); }
+    else if (k === " " || k === "enter" || k === "r"){ openEndMenu(); e.preventDefault(); }
+  });
+  /* Мрежата: бутоните под копчетата. СОЛО прекъсва връзка и презарежда. */
+  const bNet = document.getElementById("bNet");
+  const bSolo = document.getElementById("bSolo");
+  const lobbyBox = document.getElementById("lobby");
+  if (lobbyBox) lobbyBox.addEventListener("click", lobbyClick);
+  const menuBox = document.getElementById("menu");
+  if (menuBox){
+    menuBox.addEventListener("click", menuClick);
+    // НИКЪТ: памет само (NICK), нулев диск. Полетата го четат през myNick().
+    menuBox.addEventListener("input", e => {
+      if (e.target && e.target.id === "menuNick")
+        NICK = String(e.target.value || "").slice(0, 20);
+    });
+  }
+  if (bNet) bNet.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    // Мъртъв сокет (готов/затваря се) = няма връзка: пускаме бутона отново,
+    // иначе един осукан опит блокира МРЕЖА завинаги до презареждане.
+    if (NET && NET.ws && NET.ws.readyState >= 2) NET = null;
+    if (NET) return;
+    // На file:// (няма fetch/сървър) бНет действа като преди — директен
+    // netStart по кода; иначе всичко минава през модала (без скролване).
+    if (location.protocol === "file:" || typeof fetch !== "function"){
+      const code = ((document.getElementById("room") || {}).value || "LAB").trim() || "LAB";
+      netStart(code);
+      return;
+    }
+    if (!MENU.open || MENU.mode === "rooms") openMenu("rooms");
+    else refreshRooms();
+  });
+  if (bSolo) bSolo.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    if (!NET) return;
+    if (NET.ws && NET.ws.readyState === 1 && !NET.dead) {
+      try { NET.ws.send(JSON.stringify({ t: "leave" })); } catch (e2) {}
+    }
+    // СОЛО = изход от мрежата. Ако ?room/?seat останат в линка, reload
+    // веднага вкарва отново в стаята (или в отказ) — бутора става примка.
+    // Махаме само тях; ?maze/?dots си остават (общ.map = общ линк!).
+    let href = null;
+    try {
+      if (location.search){
+        const q = new URLSearchParams(location.search);
+        q.delete("room"); q.delete("seat");
+        const s = q.toString();
+        href = location.pathname + (s ? "?" + s : "");
+      }
+    } catch (e2){ href = null; }
+    if (href !== null && location.replace) location.replace(href);
+    else location.reload();
+  });
+}
+
+/* ---------- тестово гърло (v2-съвместими мерни единици: клетки/ms) ----
+   snap/ghostsRaw връщат КЛЕТКИ (делить на S), step яжда sim ms като
+   цели tick-ове, traceOn дава iterator с координати в клетки. turn() е
+   ПОСОКОВИЯТ API: мърда want веднага, без dbl-детекция (бот вериги!). */
+if (typeof window !== "undefined"){
+  window.__PAC = {
+    CELL, ANCHOR,
+    init(seed){ newWorld(seed); },
+    maze(){ return world.COLS + "x" + world.ROWS + ":" +
+      (() => { let h = 2166136261 >>> 0;
+               for (let i = 0; i < world.maze.length; i++){
+                 h ^= world.maze[i]; h = Math.imul(h, 16777619) >>> 0; }
+               return h >>> 0; })(); },   // за e2e: еднакарва ли е картата?
+    start(){ startGame(); },
+    turn(dir){
+      if (!world || world.state !== "play"){ startGame(); return; }
+      const h = world.heroes[0];
+      h.lastTurnDir = dir;
+      h.want = (h.want + (dir < 0 ? 3 : 1)) % 4;
+    },
+    tapTurn,
+    step(ms){ return runSim(ms); },
+    net: {   // харнес-кука за двата browser e2e (една машина ≠ две машини)
+      // closeMenu: харнесът подминава модала — той не бива да остава
+      // визуално отгоре, когато тестът пуска мрежата директно.
+      open(code, url, opts){ newWorld(); HERO = 0; NET = null; closeMenu(); netStart(code || "E2E", url, opts); },
+      stat(){ return NET ? { tick: world.tick, state: world.state, dead: NET.dead,
+              gone: NET.gone, hero: HERO, acc: acc, stall: NET.stalled,
+              exec: NET.ls ? NET.ls.execTick : -1,
+              paused: NET.ls ? NET.ls.paused : false,
+              held: NET.ls ? NET.ls.held : false,
+              hash: world.tickHash() } : null; },
+      leave(){
+        if (NET && NET.ws && NET.ws.readyState === 1){
+          try { NET.ws.send(JSON.stringify({ t: "leave" })); } catch (e) {}
+        }
+      },
+      tap(dir){ tapTurn(dir); },
+      // --- observability (за мен и за регресионния тест, не за играча) ---
+      wire(n){ return NET ? NET.wire.slice(-(n || 30)) : []; },
+      drop(b){ if (NET) NET.drop = !!b; },
+      // цялата вектор-позиция: за сравнение между машина/браузър на ЕДНАКВИ
+      // тикове. x/y са само моят герой — при N>2 това не стига.
+      probe(){ const h = world && world.heroes && world.heroes[HERO];
+        if (!NET || !h) return { tick: world ? world.tick : -1, ready: false };
+        return { tick: world.tick, state: world.state, dead: NET.dead,
+                 hero: HERO,
+                 hs: world.heroes.map(q => [+(q.x / S).toFixed(2),
+                                            +(q.y / S).toFixed(2),
+                                            q.alive ? 1 : 0]),
+                 x: +(h.x / S).toFixed(2), y: +(h.y / S).toFixed(2), dir: h.h,
+                 hash: world.tickHash(), exec: NET.ls ? NET.ls.execTick : -1,
+                 lead: NET.ls ? (world.tick - NET.ls.execTick) : 0,
+                 paused: NET.ls ? NET.ls.paused : false,
+                 held: NET.ls ? NET.ls.held : false,
+                 stall: NET.stalled, dropN: NET.dropN,
+                 sent: NET.wire.filter(w => w.d === "tx").length,
+                 got: NET.wire.filter(w => w.d === "rx").length,
+                 hist: Array.from(NET.ownH || []).slice(-60),
+                 tail: NET.wire.slice(-20) }; }
+    },
+    st: () => world.state,
+    msg: () => world.msg,
+    cell(x, y){ return world.cell(Math.round(x), Math.round(y)); },
+    err: () => world.loopErr,
+    snap(){
+      const h = world.heroes[0];
+      return { state: world.state, x: h.x / S, y: h.y / S, h: h.h,
+               want: h.want, moving: h.moving, camA, camTarget: h.camTarget,
+               score: h.score, dist: world.dots0 - world.dots.size };
+    },
+    ghostsRaw: () => world.ghosts.map(g => ({ x: g.x / S, y: g.y / S, h: g.h,
+                                              moving: g.moving, rest: g.rest })),
+    ghostSet(i, x, y, h, rest){ world.ghostSet(i, x, y, h, rest); },
+    setPos(x, y, h){ world.setPos(0, x, y, h); },
+    traceOn(){
+      world.trace = [];
+      const conv = () => world.trace.map(([x0, y0, x1, y1, side]) =>
+        [x0 / S, y0 / S, x1 / S, y1 / S, side]);
+      return {
+        get length(){ return world.trace.length; },
+        filter(f){ return conv().filter(f); },
+        map(f){ return conv().map(f); },
+        find(f){ return conv().find(f); },
+        some(f){ return conv().some(f); },
+        slice(a, b){ return conv().slice(a, b); },
+        forEach(f){ conv().forEach(f); },
+        [Symbol.iterator](){ return conv()[Symbol.iterator](); }
+      };
+    }
+  };
+}
+</script>
+</body>
+</html>

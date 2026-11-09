@@ -1,0 +1,2 @@
+HOST SERVER : http://0.0.0.0:8766 — другата машина отваря http://<IP-na-hosta>:8766
+оглед: curl http://127.0.0.1:8766/debug  ·  дупка: /drop?room=X&to=1&n=8

@@ -1,0 +1,857 @@
+// net-server.js — host релей: servira страницата + прехвърля входове по WS.
+// НЯМА игра логика тук — само стая (2-4 играча), seed и relay. Light lobby.
+// Стартиране на хоста: node net-server.js  (след това: http://<IP-на-хоста>:8766)
+//
+// Наблюдение (заменi игрока/агентa, който диагностикува):
+//   GET /rooms            — списък за лобито: [{code,name,host,players,N,
+//                           state: „чака“|„тече“, age}] — само !started за join
+//   GET /debug            — всички стаи: бройки + последни кадри
+//   GET /debug?room=CODE  — само една стая
+//   GET /drop?room=CODE&to=IDX&n=8  — ЕДНОСТРАННА дупка: следващите 8 кадъра
+//       към играч IDX се изхвърлят от релето. n=0 spira. Така се тества
+//       едностранен загубен канал, без да се пипа браузерът.
+"use strict";
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+const PacCore = require("./pacman-core.js");
+const Catchup = require("./net-catchup.js");
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json",
+  ".txt": "text/plain; charset=utf-8",   // layout-картите (mazes/*.txt)
+};
+const LOG_MAX = Number(process.env.PAC_LOG || 400);   // кадри на стая
+const ARCH_MAX = 3;                                    // архивирани стаи
+// MAXN = макс. клиенти в една карта. Не е протоколно ограничение: при N клиента
+// всеки праща до всеки (N*(N-1) кадъра на тик), затова таванът е транспортен.
+// Вдига се с PAC_N=0 (без лимит) или PAC_N=24.
+const MAXN = Number(process.env.PAC_N || 16);  // макс. места на карта
+/* P2 resume (DESIGN-resume-p2 D1): прозорец за ВРЪЩАНЕ на изчезнал
+   играч — седалката виси с поддържана обща пауза, после е дупка.
+   PAC_RESUME_MS=0 връща старото поведение (мгновена дупка) — за
+   регресията; 15 s стигат за F5 + replay (мерено 0.4–1.5 s). */
+const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? 15000
+                              : process.env.PAC_RESUME_MS);
+const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS чака 60 s)
+// LOBBY_MS: колко време стаята изчаква изостаналите, след като някой е
+// поискал старт. 3-секундният авто-старт на страницата убиваше масите:
+// вторият играч не успяваше да напише адреса и попадаше в «рунд тече».
+// 25 s бяха прекалено: сам самотен създател гледаше готовност цяла
+// минута. 10 s стигат за написване на адреса, а копчето в готовността
+// сега праща {t:"start",now:1} — натиснатото копче съкращава и това.
+const LOBBY_MS = Number(process.env.PAC_LOBBY || 10000);
+
+function pushLog(r, e) {
+  r.log.push(e);
+  if (r.log.length > LOG_MAX) r.log.splice(0, 100);
+}
+
+/* Поддържана обща пауза: LS на чакащите държи "held" до 60 s, стига
+   keepalive-ът да идва. Без него изчакването се яде от 10-секундния
+   drop-бюджет (репро B: двамата чакат и умират на 10.5 s). */
+function pauseSend(r, seat, on) {
+  const msg = JSON.stringify({ t: "p", on: on ? 1 : 0, src: seat });
+  for (const p of r.players) if (p !== null && p.readyState === 1) p.send(msg);
+  for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(msg);
+}
+
+/* Стар V-път (MECH §2): дупка + правило. Потокът на мъртвия до края на
+   покритието C, после "0 от C+1" — заедно, не на сляпо. Служи и на
+   close (преди старт / изключен прозорец), и на изтичането на прозореца,
+   и на отказал resume. */
+function releaseSeat(r, seat) {
+  const a = r.arch && r.arch.get(seat);
+  let cov = -1;
+  if (a) for (const t of a.keys()) if (t > cov) cov = t;
+  // Седалка БЕЗ реален поток (ново поемане, което е угаснало): дупката
+  // е от сегашния ръб, не от тик 0 — V от 0 би бил "кърпа на миналото"
+  // и всеки LS би я прочел като desync. Правилото и без това важи там.
+  const from = cov >= 0 ? cov + 1 : r.maxT + 1;
+  const codes = [];
+  const start = Math.max(0, cov - 255);
+  // Дупки вътре в прозореца (нефинализирани entria) се пълнят със 0 —
+  // от общия запис са, не нагодени на клиента.
+  for (let t = start; t <= cov; t++) codes.push((a && a.get(t)) || 0);
+  r.free = r.free || new Set();
+  r.free.add(seat);
+  spanOpen(r, seat, from);            // напускането отваря нов интервал
+  const msg = JSON.stringify({ t: "V", seat: seat, from: from, codes: codes });
+  for (const p of r.players)
+    if (p !== null && p.readyState === 1) p.send(msg);
+  for (const wt of (r.watch || []))
+    if (wt.readyState === 1) wt.send(msg);
+  pushLog(r, { q: ++r.seq, t: "V+STREAM", от: "релето", седалка: seat,
+               отТик: from, поток: codes.length });
+  console.log("[stая " + r.code + "] място " + seat +
+              " е свободно от тик " + from + " (поток " + codes.length +
+              " кода) — играта продължава");
+}
+
+/* ВРЕМЕВА ЛИНИЯ НА СЦЕНАТА. r.vac: седалка -> списък [от, до] интервали,
+   в които мястото е било дупка (героят не стъпва на сцената); до = null
+   значи дупката е все още отворена.
+   Защо не се вади от архива: архивът помни КАКВИ кодове са минали, но не и
+   ДАЛИ героят е бил на сцената, когато са минали. Единичното „from =
+   последен запис + 1“ описва само ПОСЛЕДНАТА вакантност, а при повторно
+   поет стол мястото е било дупка и ОТ нулата. Доказано от
+   _v9-work/probe-scope.js: 178 от 420 общи тика с различен модел
+   жив/мъртъв, първият от тик 0, при едни и същи входове. Затова списъкът
+   се трума там, където вакантността реално се променя, и се предава
+   целия (net-catchup.js го чете). */
+function spanOpen(r, seat, at) {
+  r.vac = r.vac || new Map();
+  let list = r.vac.get(seat);
+  if (!list) r.vac.set(seat, (list = []));
+  if (list.length && list[list.length - 1][1] === null)
+    return false;                     // дупката вече е отворена — не се удвоява
+  list.push([at, null]);
+  return true;
+}
+function spanClose(r, seat, at) {
+  const list = r.vac && r.vac.get(seat);
+  if (!list || !list.length) return false;
+  const last = list[list.length - 1];
+  if (last[1] !== null) return false; // няма открита дупка за затваряне
+  last[1] = at;
+  return true;
+}
+
+function doStart(r) {
+  if (r.lobbyTimer) { clearTimeout(r.lobbyTimer); r.lobbyTimer = null; }
+  if (r.started) return;
+  const live = r.players.filter((p) => p && p.readyState === 1);
+  if (live.length < 1) return;
+  r.started = true;
+  if (!r.hot) {
+    r.N = live.length;
+    r.players = live;
+    live.forEach((pl, i) => pl.__idx = i);
+  }
+  /* HOT (Model E): броят на картата НЕ се свива до дошлите. Непоеманите
+     места са обявени дупки от тик 0 (V без поток = правило, не кърпа).
+     welcome ПЪРВИ, после V-тата: без създаден LS към V-а правилото би се
+     изгубило, а то е единният източник на истина за празните седалки. */
+  r.free = r.free || new Set();
+  const holes = [];
+  for (let s = 0; s < r.N; s++) {
+    const p = r.players[s];
+    if (p && p.readyState === 1) continue;
+    r.players[s] = null;
+    r.free.add(s);
+    spanOpen(r, s, 0);                // горещо объявена дупка: от самото начало
+    holes.push(s);
+  }
+  const outs = r.players.filter(Boolean);
+  outs.forEach((pl) =>
+    pl.send(JSON.stringify({ t: "welcome", role: pl.__idx, seed: r.seed,
+                             N: r.N, map: r.map || undefined,
+                             nick: pl.nick || "" })));
+  for (const s of holes) {
+    const msg = JSON.stringify({ t: "V", seat: s, from: 0, codes: [] });
+    for (const q of outs) q.send(msg);
+    for (const wt of (r.watch || []))
+      if (wt.readyState === 1) wt.send(msg);
+    pushLog(r, { q: ++r.seq, t: "V+DECL", seat: s });
+  }
+  console.log("[staya " + r.code + "] starta s " + outs.length + "/" + r.N +
+              (r.hot ? " na kartata (hot, dupki ot 0)" : " na kartata"));
+}
+
+/* ЧЕСТЕН СПИСЪК (8 Nov 2026): сталинг стая рекламираше столове и
+   наблюдение, а всяко влизане получаваше отказ — дупка в архива
+   (играта е на сталинг). Долното е евтино ОГЛЕДАЛО на
+   buildBundle-отказите върху архивите на живите седалки: свободните
+   места не спират влизането (там важи нулата по правило, не потокът).
+   Живот на решението = презареждането на списъка (2 s): стая, излязла
+   от сталинг, се завръща в менюто сама. */
+function joinFeasible(r) {
+  const free = r.free || new Set();
+  const arch = r.arch || new Map();
+  for (let s = 0; s < r.N; s++) {
+    if (free.has(s)) continue;
+    const a = arch.get(s);
+    if (!a || a.size === 0) return false;   // жив и мълчи = нищо за догонване
+    const keys = Array.from(a.keys()).sort((x, y) => x - y);
+    let c = 0;
+    for (const k of keys) {
+      if (k < c) continue;
+      if (k === c) c++;
+      else return false;                    // дупка = стал, не догонване
+    }
+  }
+  return true;
+}
+
+function startServer(port) {
+  const ROOT = __dirname;
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url || "/", "http://x");
+    let p = decodeURIComponent(u.pathname);
+
+    // ---- лоби: списък на стаите (read-only; план A.1) ----
+    if (p === "/rooms") {
+      const list = [];
+      for (const r of rooms.values()) {
+        const live = r.players.filter((q) => q && q.readyState === 1).length;
+        if (!live) continue;
+        const e = { code: r.code, name: r.name || r.code, host: r.host || "",
+                    players: live, N: r.N,
+                    state: r.started ? "тече" : "чака",
+                    age: Math.round((Date.now() - (r.born || 0)) / 100) / 10 };
+        if (r.started) {
+          if (!joinFeasible(r)) { e.join = false; list.push(e); continue; }
+          e.join = true;
+          if (r.hot) {
+            /* G2: в горещата стая лобито трябва да вижда КОИ места са свободни
+               (обявените дупки от r.free), не само че липсват играчи — иначе
+               изборът на стол насред рунда е сляп пад върху първата дупка.
+               Седалка с пауза-прозорец (pending) не се предлага: тя още
+               „принадлежи" на загиналия; заета от жив socket също не. */
+            const holes = [];
+            for (let s = 0; s < r.N; s++) {
+              if (!r.free || !r.free.has(s)) continue;
+              if (r.pending && r.pending.has(s)) continue;
+              const q = r.players[s];
+              if (q && q.readyState === 1) continue;
+              holes.push(s);
+            }
+            if (holes.length) e.holes = holes;
+          }
+        }
+        list.push(e);
+      }
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
+                           "Cache-Control": "no-store" });
+      res.end(JSON.stringify(list));
+      return;
+    }
+
+    // ---- наблюдение (преди статичните файлове) ----
+    if (p === "/debug" || p === "/drop") {
+      const out = {};
+      if (p === "/drop") {
+        const code = (u.searchParams.get("room") || "DEFAULT").toUpperCase();
+        const r = rooms.get(code);
+        if (!r) { res.writeHead(404); res.end('{"error":"няма такава стая"}'); return; }
+        r.dropTo = Number(u.searchParams.get("to"));
+        r.dropLeft = Math.max(0, Number(u.searchParams.get("n") || 0));
+        out.ok = true; out.staya = code; out.dropTo = r.dropTo;
+        out.dropLeft = r.dropLeft;
+      } else {
+        const only = u.searchParams.get("room");
+        const dump = (r) => ({
+          стая: r.code, seed: r.seed, N: r.N,
+          дупка: { към: r.dropTo, остава: r.dropLeft },
+          играчи: r.players.filter(Boolean).map((ws) => ({
+            idx: ws.__idx, ник: ws.nick || "", готов: ws.readyState === 1,
+            приети: ws.rx || 0, препратени: ws.tx || 0,
+            изхвърлени_за_него: ws.dropFor || 0,
+          })),
+          последниКадри: r.log.slice(-(Number(u.searchParams.get("n") || 40))),
+        });
+        out.стаи = Array.from(rooms.values())
+          .filter((r) => !only || r.code === only.toUpperCase()).map(dump);
+        out.архив = ARCH.slice(-ARCH_MAX);      // затворени стаи — за оглед ПОСЛЕ
+      }
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
+                           "Cache-Control": "no-store" });
+      res.end(JSON.stringify(out));
+      return;
+    }
+
+    if (p === "/") p = "/pacman-scroll-maze.html";
+    const f = path.normalize(path.join(ROOT, p.replace(/^\/+/, "")));
+    if (!f.startsWith(ROOT + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) {
+      res.writeHead(404); res.end("404"); return;
+    }
+    res.writeHead(200, {
+      "Content-Type": MIME[path.extname(f)] || "application/octet-stream",
+      "Cache-Control": "no-store",
+    });
+    fs.createReadStream(f).pipe(res);
+  });
+  const wss = new WebSocketServer({ server: srv, path: "/room" });
+  const rooms = new Map();
+  const ARCH = [];
+  // G4 (v9): регистри на ЗАКРИТИТЕ стаи (wipe/killRoom). Стар линк не трябва
+  // мълчаливо да вдига НОВ свят върху освободения код: играчът по линка очаква
+  // чуждия (завършил) лабиринт и без регистра би играл на нов seed, мислейки
+  // че е заедно с други. `join` в прозореца ENDED_MS след закриване получава
+  // отказ с причина; `create` със същия код прави нова стая както преди
+  // (собственикът Я иска — това не е погрешен линк). PAC_ENDED_MS=0 връща
+  // старото поведение за регресионните пускания.
+  const ended = new Map();   // код -> {at, seed}
+  const ENDED_MS = Number(process.env.PAC_ENDED_MS == null ? 60000
+                             : process.env.PAC_ENDED_MS);
+  // Лоби v1: една стая на играч (Adit). Map: ник (малки букви) -> неговата
+  // стая. Nova стая ОТ същия ник изтрива старата (ovъррайт, не отказ).
+  const nickRooms = new Map();
+  const killRoom = (r, why) => {
+    // resume-прозорците угасват заедно със стаята — иначе таймерите биха
+    // дръпнали keepalive/V към мъртва стая
+    if (r.pending) {
+      for (const pd of r.pending.values()) {
+        clearInterval(pd.iv);
+        clearTimeout(pd.timer);
+      }
+      r.pending = new Map();
+    }
+    rooms.delete(r.code);
+    ended.set(r.code, { at: Date.now(), seed: r.seed });
+    if (ended.size > 64) ended.delete(ended.keys().next().value);
+    for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
+    const doomed = r.players.slice();
+    r.players = [];
+    for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
+    r.watch = [];
+    for (const p of doomed) {
+      p.room = null;              // close handler-ът да не пипа затворена стая
+      if (p.readyState === 1) {
+        try { p.send(JSON.stringify({ t: "roomGone", room: r.code, why: why })); }
+        catch (e) {}
+        try { p.close(); } catch (e) {}
+      }
+    }
+    ARCH.push({ стая: r.code, seed: r.seed, затворена: true, причина: why,
+                кадри: r.log.slice(-120) });
+    if (ARCH.length > ARCH_MAX) ARCH.shift();
+    console.log("[staya " + r.code + "] закрита: " + why);
+  };
+
+  const MAZES = __dirname + "/mazes";
+  // Сензор за карта: стаята декларира картата при create/join. Bundle-ът
+  // строи референтния свят ВЪРХУ нея — без това snapshot-ите на фиксирани
+  // карти се смятаха срещу default генератор (грешен свят по жиците).
+  // Липсващ файл = отказ с причина, не гадане (фалшивият свят е по-лош
+  // от менюто). Празна декларация = генератор (старото поведение).
+  const mapOptsOf = (r) => {
+    const mp = r.map || "";
+    if (!mp) return {};
+    const d = /^(\d{1,3})x(\d{1,3})$/.exec(mp);
+    if (d) return { cols: +d[1], rows: +d[2] };
+    if (!/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mp)) return {};
+    const file = (/\.(txt|lay)$/.test(mp)) ? mp : mp + ".txt";
+    try { return { layout: fs.readFileSync(MAZES + "/" + file, "utf8") }; }
+    catch (e) { return null; }
+  };
+
+  /* Поемане на седалка насред рунда (v9): ЕДИН път и за ВРЪЩАНЕ (собствен
+     стол след пауза), и за НОВО поемане (запознал се играч поема обявена
+     дупка). Светът идва от архива (snapshot + опашка), а възкресението е на
+     ОБЩ тик: при седалка със записан поток BACK-ът тръга веднага от maxT+25,
+     при безпоточна седалка изчаква ПЪРВИЯ ѝ вход (r.takers). Няма „аз влязох
+     сега, а вие ме чакайте": часовник на влизането няма. Отказът е истинска
+     причина в {t:"C"} — никога кърпа с нули (фалшив свят е по-лош от менюто). */
+  function giveSeat(r, ws, seat, pd, back) {
+    const mo = mapOptsOf(r);
+    if (mo === null) {
+      if (pd) pd.release();
+      ws.send(JSON.stringify({ t: "C", refused: "стаята е на карта „" +
+        r.map + "“, а релето не намери mazes/ файла ѝ" }));
+      return false;
+    }
+    const b = Catchup.buildBundle(r, PacCore, mo);
+    if (!b.ok) {
+      // дупка или отровен архив: отказваме, играта не замира заради отказ
+      if (pd) pd.release();
+      ws.send(JSON.stringify({ t: "C", refused: b.why }));
+      return false;
+    }
+    if (pd) {
+      r.pending.delete(seat);
+      clearInterval(pd.iv);
+      clearTimeout(pd.timer);
+      pauseSend(r, seat, 0);        // паузата пада — играта тръгва
+    }
+    const old = r.players[seat];
+    if (old) { try { old.terminate(); } catch (e) {} }
+    r.players[seat] = ws;
+    ws.room = r; ws.idx = seat; ws.__idx = seat;
+    ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
+    b.msg.seat = seat;              // маркер: поемане на седалка, не наблюдение
+    if (back) {
+      if (r.free) r.free.delete(seat);
+      // Дупката се затваря от общ тик: нулите спират, входът ПAKI се чака.
+      const backAt = r.maxT + 25;
+      const hadStream = r.arch.has(seat) && r.arch.get(seat).size > 0;
+      if (hadStream) {
+        spanClose(r, seat, backAt);   // дупката свършва на общия тик
+        const backMsg = JSON.stringify({ t: "BACK", seat: seat, from: backAt });
+        for (const p of r.players)
+          if (p !== null && p !== ws && p.readyState === 1) p.send(backMsg);
+        for (const w of (r.watch || []))
+          if (w.readyState === 1) w.send(backMsg);
+        b.msg.resumeAt = backAt;    // страницата подравнява возобновяването
+        pushLog(r, { q: ++r.seq, t: "BACK", seat: seat, from: backAt });
+      } else {
+        // Нов поемател: BACK-ът изчаква ПЪРВИЯ вход, за да кацнат всички на
+        // един и същи тик ( reviveAt = backAt и при него).
+        r.takers = r.takers || new Map();
+        r.takers.set(seat, { ws: ws, at: backAt });
+        pushLog(r, { q: ++r.seq, t: "TAKE", seat: seat, at: backAt });
+      }
+    }
+    const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
+    pushLog(r, { q: ++r.seq, t: "RESUME", seat: seat,
+                 надб: kb + "KB T0=" + b.T0 + " tail=" + (b.C - b.T0) });
+    // Фразата „се възстановява" е част от договора с .py гейта: той чака
+    // точно нея (wait_log), за да разбере, че resume-бандълът е тръгнал.
+    // Премахната беше при въвеждането на етикета поемане/resume, и четирите
+    // rejoin-гейта останаха червени по тази причина, а не защото входът не
+    // е кацнал.
+    console.log("[stая " + r.code + "] " + (back ? "поемане" : "resume") +
+                ": седалка " + seat + " се възстановява (" + kb + "KB, T0=" +
+                b.T0 + ", опашка " + (b.C - b.T0) + " кода) — паузата пада");
+    ws.send(JSON.stringify(b.msg));
+    /* Закъснелият трябва да получи и ПРАВИЛОТО за останалите вакантни места.
+       Без тях той чака вход от седалка, която никога няма да проговори:
+       10 s мълчание = мъртъв свят, а заедно с него умират и останалите,
+       защото чакат него (хванато от _v9-work/probe-take-seat.js: късият
+       паникьосва на stall:3, двойката на stall:2). Пращат се СЛЕД C, не
+       преди него — LS на клиента ражда чак при C, преди него V-тата се
+       изгубват. from = b.C, не 0: отговореният минал поток идва в tail-а
+       на bundle-а, а here от C напред мястото дава 0 по правило. */
+    const stillFree = [];
+    for (let s = 0; s < r.N; s++) {
+      if (s === seat) continue;
+      const q = r.players[s];
+      if (q && q.readyState === 1) continue;
+      const a = r.arch && r.arch.get(s);
+      // Седалка СЪС записан поток бандълът го обявява сам през {t:"out"}
+      // (страницата :280-284 го слага в ls.out/retiring от тика на напускане).
+      // Втори V за него е излишен и би преименувап „retiring" от C — затова
+      // тук минават само местата, за които НИКОЙ друг не знае правилото.
+      if (a && a.size) continue;
+      stillFree.push(s);
+    }
+    if (stillFree.length) {
+      for (const s of stillFree)
+        ws.send(JSON.stringify({ t: "V", seat: s, from: b.C, codes: [] }));
+      pushLog(r, { q: ++r.seq, t: "V+FORJOIN", seat: seat,
+                   дупки: stillFree.join(",") + "@" + b.C });
+    }
+    return true;
+  }
+
+  wss.on("connection", (ws) => {
+    ws.room = null; ws.idx = -1;
+    ws.on("message", (buf) => {
+      let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
+      // Самоличност per-tab (keepa self in page memory, no disk).
+      if (typeof m.id === "string" && m.id && !ws.cid)
+        ws.cid = m.id.slice(0, 40);
+      if (m.t === "join" || m.t === "create") {
+        if (ws.room) return;
+        // Лоби v1 (план A.2): 'create' е отделно съобщение — не се бърка с
+        // join към съществуващ код. Никът идва от профила на клиента; без
+        // ник стаята е анонимна КАКТО ПРЕДИ (test-net/test-resume го правят).
+        const isCreate = m.t === "create";
+        const nick0 = String(m.nick || "").trim().slice(0, 20);
+        const code = String(m.room || (isCreate && nick0
+                           ? nick0.toUpperCase() + "МАЗЕ" : "DEFAULT"))
+                       .slice(0, 16).toUpperCase();
+        const nk = nick0.toLowerCase();
+        let r = rooms.get(code);
+        if (isCreate && r &&
+            !r.players.some((q) => q && q.readyState === 1)) {
+          // 'create' по мъртъв код = НОВ свят, не настаняване в гробището:
+          // без живи сокет-и там няма срещу кого да се играе, а старият seed
+          // ражда „различни лабиринти“ между прозорците. Стаята се закрива
+          // и се маркира като приключила — последвал join получава честен
+          // отказ, а не тиха замръзнала карта.
+          killRoom(r, "нов мазе по същия код");
+          r = null;
+        }
+        if (!r && !isCreate && ENDED_MS > 0) {
+          const en = ended.get(code);
+          if (en && Date.now() - en.at < ENDED_MS) {
+            // Линкът е за СВЪРШИЛА стая — честен отказ, не нов свят с нов
+            // seed, който прилича на поемане на чуждия лабиринт.
+            ws.send(JSON.stringify({ t: "C", refused: "стаята „" + code +
+                "“ приключи — линкът е за завършил рунд (R за нова)" }));
+            console.log("[stая " + code + "] join към приключила стая — отказ (" +
+                        Math.round((Date.now() - en.at) / 1000) + " s след края)");
+            return;
+          }
+        }
+        if (!r) {
+          // Една стая на играч (Adit): новата стая на НОСИТЕЛЯ замества
+          // старата му — старата се закрива (ws-овете ѝ чуват "roomGone").
+          // При join към ЧУЖДА стая той е гост — не пипаме неговата собствена.
+          if (nk && nickRooms.get(nk) && nickRooms.get(nk) !== code) {
+            const old = rooms.get(nickRooms.get(nk));
+            if (old) killRoom(old, "собственикът направи нова стая");
+          }
+          if (nk) nickRooms.set(nk, code);
+          // Броя играчи го КАЗВА първият, който отваря картата (код "ЛАБ@4"
+          // или --n=4). По-рано беше резба 2..4 — трима+ клиенти нямаха шанс.
+          const nSeat = Math.max(2, Math.min(MAXN || 9999,
+                                       Math.round(Number(m.N) || 2)));
+          // HOT по подразбиране (v9): местата на картата НЕ се свиват до
+          // дошлите — непостъпилите са обявени дупки от тик 0 и се поемат
+          // и насред рунда. PAC_HOT=0 връща старото поведение за регресиите.
+          const hotOn = (m.hot != null) ? !!m.hot
+                        : (process.env.PAC_HOT === undefined ? true
+                           : Number(process.env.PAC_HOT) !== 0);
+          r = {
+            code: code,
+            seed: (m.seed >>> 0) || crypto.randomBytes(4).readUInt32BE(0),
+            N: nSeat,
+            hot: hotOn,
+            players: hotOn ? new Array(nSeat).fill(null) : [],
+            log: [], seq: 0, dropTo: -1, dropLeft: 0,
+            maxT: 0, started: false, born: Date.now(), lobbyTimer: null,
+            arch: new Map(),   // седалка -> Map(тик -> код): архивът на
+                               // мъртвия се излъчва при напускане
+            vac: new Map(),    // седалка -> интервали без герой (виж spanOpen)
+            name: nick0 ? nick0 + " лабиринт" : code,   // план A.4
+            host: nick0,
+            map: String(m.map || "").slice(0, 40).toLowerCase(),
+          };
+          rooms.set(code, r);
+          // нов свят по същия код = нов живот: старият белег „приключила“
+          // не бива да виси над жива стая (marker-ът важи само когато стаята
+          // я няма — тук я има)
+          ended.delete(code);
+          console.log("[staya " + code + "] nova, seed=" + r.seed + ", N=" + r.N +
+                      (nick0 ? " · стопанин " + nick0 : ""));
+        }
+        if (r.started) {
+          /* v9 (G2): в HOT стаята местата остават ОТВОРЕНИ и насред рунда.
+             Който казва „искам да играя", поема обявена дупка през СЪЩИя път
+             като resume-а (giveSeat → BACK/takers, общ тик на възкресение),
+             вместо да се свива до наблюдател. m.watch = изрично „само
+             гледам" и заобикаля поемането. Няма свободна седалка или архивът
+             е дупка = отказ с причина, после наблюдение — без кърпа. */
+          if (r.hot && !m.watch) {
+            for (let sIdx = 0; sIdx < r.N; sIdx++) {
+              if (!r.free || !r.free.has(sIdx)) continue;
+              const occ = r.players[sIdx];
+              if (occ && occ.readyState === 1) continue;
+              if (giveSeat(r, ws, sIdx, null, true)) {
+                console.log("[stая " + code + "] late join: " +
+                  (nick0 || "гост") + " поема седалка " + sIdx +
+                  " (hot · насред рунд · тик " + r.maxT + ")");
+              }
+              return;
+            }
+          }
+          // late-join v1 (MECH §2, P3-lite): ако няма какво да се поеме,
+          // закъснелият Е наблюдател без седалка. Bundle-ът се сглобява ОТ
+          // АРХИВА: snapshot на T0 + опашка до последно пълно покритие.
+          // Дупка или твърде къс архив = ОТКАЗ, никога кърпа с нули.
+          const mo = mapOptsOf(r);
+          if (mo === null) {
+            pushLog(r, { q: ++r.seq, t: "C", refused: "карта " + r.map });
+            ws.send(JSON.stringify({ t: "C", refused: "стаята е на карта „" +
+              r.map + "“, а релето не намери mazes/ файла ѝ" }));
+            console.log("[stая " + code + "] late join: отказ — карта " + r.map);
+            return;
+          }
+          const b = Catchup.buildBundle(r, PacCore, mo);
+          if (!b.ok) {
+            pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+            console.log("[staya " + code + "] late join: отказ — " + b.why);
+            ws.send(JSON.stringify({ t: "C", refused: b.why }));
+            return;
+          }
+          ws.watch = true; ws.room = r;
+          (r.watch = r.watch || []).push(ws);
+          const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
+          pushLog(r, { q: ++r.seq, t: "C", надб: kb + "KB T0=" + b.T0 +
+                        " tail=" + (b.C - b.T0) });
+          console.log("[stая " + code + "] late join: bundle " + kb +
+                      "KB (T0=" + b.T0 + ", опашка " + (b.C - b.T0) +
+                      " кода) — наблюдател без седалка");
+          ws.send(JSON.stringify(b.msg));
+          return;
+        }
+        let seat;
+        if (r.hot) {
+          seat = -1;
+          for (let sIdx = 0; sIdx < r.N; sIdx++) {
+            const p = r.players[sIdx];
+            if (!p || p.readyState !== 1) { seat = sIdx; break; }
+          }
+        } else {
+          seat = r.players.length;
+          if (seat >= r.N) seat = -1;
+        }
+        if (seat < 0) {
+          ws.send(JSON.stringify({ t: "full", runд: false }));
+          return;
+        }
+        // Уникалност на ника в стаята (план A.2): сблъсък -> авто-суфикс
+        // "#k" + сигнал {t:"nick"} към клиента (уникалността е задължителна,
+        // суфиксът е уговореният избор).
+        let nick = nick0;
+        if (nick) {
+          const taken = new Set();
+          for (const p of r.players) if (p && p.nick) taken.add(p.nick.toLowerCase());
+          if (taken.has(nick.toLowerCase())) {
+            let k = 2;
+            while (taken.has(nick0.toLowerCase() + "#" + k)) k++;
+            nick = nick0 + "#" + k;
+            ws.send(JSON.stringify({ t: "nick", taken: nick0, use: nick }));
+          }
+        }
+        ws.nick = nick;
+        ws.room = r; ws.idx = seat; ws.__idx = seat;
+        ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
+        if (r.hot) r.players[seat] = ws;
+        else r.players.push(ws);
+        const nLive = r.players.filter((p) => p && p.readyState === 1).length;
+        console.log("[staya " + code + "] +1 (" + nLive + "/" + r.N + ")");
+        if (!r.hot && r.players.length === r.N) doStart(r);
+        if (r.hot && nLive === r.N) doStart(r);
+        return;
+      }
+      // 'start' = "пусни с каквито има". Без него стаята с 6 места чака
+      // шестима и solos-ът никога не тръгва. Броят на картата става колкото
+      // са на масата ВЕЧЕ; закъснелите влизат в следващия рунд.
+      if (m.t === "start" && ws.room) {
+        const r = ws.room;
+        if (r.started) return;
+        const live = r.players.filter((p) => p && p.readyState === 1);
+        if (live.length < 1) return;
+        // ЧОВЕШКИ СТАРТ (8 ное 2026): копчето/клавишът в готовността праща
+        // now:1 — човек, който е натиснал, иска игра сега, не да гледа
+        // празен екран до изтичане на прозореца. Закъснелите не се
+        // заключват: в гореща стая стол се поема и насред рунда.
+        if (m.now) { doStart(r); return; }
+        // НЕПЪЛНА маса: не пустай играта веднага. Изчакай до LOBBY_MS от
+        // раждането на стаята — за да има шанс вторият/третият, който си
+        // пише адреса, да влезе в СЕГАЩНИЯ рунд с един и същи seed.
+        if (live.length < r.N && Date.now() - (r.born || 0) < LOBBY_MS) {
+          if (!r.lobbyTimer) {
+            r.lobbyTimer = setTimeout(() => {
+              r.lobbyTimer = null; doStart(r);
+            }, LOBBY_MS - (Date.now() - (r.born || 0)));
+          }
+          return;
+        }
+        doStart(r);
+        return;
+      }
+      /* P2 resume: връщащият се играч праща ПЪРВОТО съобщение на новия
+         socket вместо join — ако седалката му все още виси (прозорец).
+         Отговорът е bundle като на наблюдател (snapshot + опашка) + маркер
+         seat; страницата влиза в ИГРА от средата на потока (resumeAt).
+         Няма прозорец / жив окупатор / счупен архив = отказ — без кърпи:
+         фалшивият свят е по-лош от менюто (урок 0.2516). */
+      if (m.t === "resume") {
+        const code = String(m.room || "DEFAULT").toUpperCase();
+        const r = rooms.get(code);
+        const seat = Math.round(Number(m.seat));
+        if (!r || !r.started) {
+          ws.send(JSON.stringify({ t: "C", refused: "няма течаща стая " + code +
+                                  " — resume става само насред рунд" }));
+          return;
+        }
+        if (!(seat >= 0 && seat < r.N)) {
+          ws.send(JSON.stringify({ t: "C", refused: "невалиден седалка " + m.seat }));
+          return;
+        }
+        const old = r.players[seat];
+        if (old && old !== ws && old.readyState === 1) {
+          ws.send(JSON.stringify({ t: "C", refused: "седалка " + seat +
+                                  " е заета от жив играч" }));
+          return;
+        }
+        const pd = r.pending && r.pending.get(seat);
+        // BACK-режим (DESIGN-hotjoin-v1): изтекъл прозорец ≠ отказ. Седалка
+        // в r.free е дупка с ПЪЛЕН архив (нулите са обявено правило).
+        // Връщането затваря дупката от общ тик C и връща героя; нулите
+        // преди C остават изиграни — никой не кърпи минало.
+        const back = !pd && r.free && r.free.has(seat);
+        if (!pd && !back) {
+          ws.send(JSON.stringify({ t: "C", refused: "седалка " + seat +
+                                  " не виси — прозорецът изтече или никога " +
+                                  "не е имало играч на нея" }));
+          return;
+        }
+        giveSeat(r, ws, seat, pd, back);
+        return;
+      }
+      if (m.t === "leave" && ws.room && ws.idx >= 0) {
+        const r = ws.room, seat = ws.idx;
+        if (r.players[seat] === ws) {
+          ws.left = true;
+          if (r.takers && r.takers.get(seat) && r.takers.get(seat).ws === ws) {
+            r.takers.delete(seat);
+            r.players[seat] = null;
+            if (r.free) r.free.add(seat);
+          } else {
+            if (r.pending && r.pending.has(seat)) {
+              const pd = r.pending.get(seat);
+              r.pending.delete(seat);
+              clearInterval(pd.iv);
+              clearTimeout(pd.timer);
+              pauseSend(r, seat, 0);
+            }
+            releaseSeat(r, seat);
+          }
+          try { ws.close(); } catch (e) {}
+        }
+        return;
+      }
+      // 'N' = NACK (искат се закъснели входове) — без него дупката е фатална.
+      if ((m.t === "I" || m.t === "F" || m.t === "H" || m.t === "p" ||
+           m.t === "N") && ws.room) {
+        const r = ws.room;
+        if (ws.watch) return;   // наблюдателят само слуша; вход от него няма
+        ws.rx = (ws.rx || 0) + 1; ws.lastRx = Date.now();
+        if (typeof m.tick === "number" && m.tick > r.maxT) r.maxT = m.tick;
+        if (r.takers && (m.t === "I" || m.t === "F")) {
+          const tk = r.takers.get(ws.idx);
+          if (tk && tk.ws === ws) {
+            // Първият вход на поемателя: дупката се затваря от общ тик.
+            const at = Math.max(tk.at, r.maxT + 25);
+            r.takers.delete(ws.idx);
+            r.free.delete(ws.idx);
+            spanClose(r, ws.idx, at);  // поемателят проговори: дупката свърши
+            const backMsg = JSON.stringify({ t: "BACK", seat: ws.idx, from: at });
+            // BACK-ът отива и към поемателя: на неговата страница няма
+            // ls.out за СВОЯТА седалка (тя е в replay-а), затова revive-ът
+            // му идва от същия общ тик, а не от локачен часовник.
+            for (const p of r.players)
+              if (p !== null && p.readyState === 1) p.send(backMsg);
+            for (const w of (r.watch || []))
+              if (w.readyState === 1) w.send(backMsg);
+            pushLog(r, { q: ++r.seq, t: "BACK", seat: ws.idx, from: at });
+          }
+        }
+        // Архив на входовете: всичко, което мина през релето, е и това,
+        // което останалите са МОГЛИ да получат (входовете пътуват само
+        // през релето). При напускане този архив става потокът на мъртвия.
+        if ((m.t === "I" || m.t === "F") && r.arch) {
+          let a = r.arch.get(ws.idx);
+          if (!a) { a = new Map(); r.arch.set(ws.idx, a); }
+          if (m.t === "I" && Array.isArray(m.codes))
+            for (let i = 0; i < m.codes.length; i++) a.set(m.tick + i, m.codes[i] | 0);
+          else if (m.t === "F") a.set(m.tick, m.code | 0);
+        }
+        const to = [];
+        for (const p of r.players) {
+          if (p === ws || !p || p.readyState !== 1) continue;
+          if (r.free && r.free.has(p.__idx) &&
+              !(r.takers && r.takers.has(p.__idx))) continue; // мъртвият не
+              // слуша; поемателят на дупка е жив клиент — целият свят му
+              // тръбва (резюме-бундълът свършва на C, после редовете идват
+              // по нормалния път)
+          if (r.dropLeft > 0 && p.__idx === r.dropTo) {
+            r.dropLeft--; p.dropFor = (p.dropFor || 0) + 1;
+            pushLog(r, { q: ++r.seq, t: "DROP", от: ws.idx, към: p.__idx,
+                         tk: m.tick, м: m.t });
+            continue;
+          }
+          p.send(JSON.stringify(m));
+          p.tx = (p.tx || 0) + 1;
+          to.push(p.__idx);
+        }
+        // Наблюдателите слушат ПЪЛНИЯ поток без drop-игри: те са
+        // дублиращата проверка на играта, не състезатели.
+        for (const wt of (r.watch || [])) {
+          if (wt === ws || wt.readyState !== 1) continue;
+          wt.send(JSON.stringify(m));
+          wt.tx = (wt.tx || 0) + 1;
+        }
+        pushLog(r, { q: ++r.seq, t: m.t, от: ws.idx, към: to, tk: m.tick });
+      }
+    });
+    ws.on("close", () => {
+      const r = ws.room; if (!r) return;
+      if (ws.watch) {
+        // наблюдател: няма седалка, няма V-правило — просто си отива
+        const wi = (r.watch || []).indexOf(ws);
+        if (wi >= 0) r.watch.splice(wi, 1);
+        return;
+      }
+      const seat = ws.idx;
+      if (r.players[seat] !== ws) return;   // заменен socket (resume-замяна)
+      const allGone = () => r.players.every((p) => !p || p.readyState !== 1);
+      const wipe = () => {
+        rooms.delete(r.code);
+        ended.set(r.code, { at: Date.now(), seed: r.seed });
+        if (ended.size > 64) ended.delete(ended.keys().next().value);
+        for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
+        r.watch = [];
+        for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
+        // Запаметяваме огледа: иначе след като затворя браузерите, няма какво
+        // да чета, а точно тогава ми трябва (кое отиде и кое не).
+        ARCH.push({ стая: r.code, seed: r.seed, затворена: true,
+                    кадри: r.log.slice(-120) });
+        if (ARCH.length > ARCH_MAX) ARCH.shift();
+        console.log("[staya " + r.code + "] prazna → zabravena");
+      };
+      if (ws.left) {
+        if (allGone()) wipe();
+        return;
+      }
+      if (r.takers && r.takers.get(seat) && r.takers.get(seat).ws === ws) {
+        // Поемателят си отиде без нито един вход: BACK не е бил изпратен,
+        // дупката продължава по правило. Седалката остава свободна и може
+        // да се поеме отново (от същия след презареждане или от друг).
+        r.takers.delete(seat);
+        r.players[seat] = null;
+        if (r.free) r.free.add(seat);
+        if (allGone()) wipe();
+        return;
+      }
+      if (!r.started || RESUME_MS <= 0){
+        // Стара схема: веднага дупка + правило (MECH §2). До старт няма
+        // какво да чака; PAC_RESUME_MS=0 я връща за регресионните тествания.
+        releaseSeat(r, seat);
+        if (allGone()) wipe();
+        return;
+      }
+      /* P2 resume (DESIGN-resume-p2 D1–D3): седалката НЕ умира веднага.
+         W секунди поддържана обща пауза + право {t:"resume"} да върне
+         играча на МЯСТОТО. Изтече ли прозорецът — стар V-път. Масов F5
+         (всички едновременно) не трие стаята: тя живее, докато последният
+         прозорец се затвори, после wipe. Без keepalive паузата се яде от
+         10-сек. drop-бюджет и играта умира (репро B). */
+      r.pending = r.pending || new Map();
+      if (!r.pending.has(seat)) {
+        const pd = { iv: 0, timer: 0, release: null,
+                         cid: ws.cid || "" };
+        const release = () => {
+          if (rooms.get(r.code) !== r) return;      // стаята вече я няма
+          if (!r.pending.has(seat)) return;         // вече освободена
+          r.pending.delete(seat);
+          clearInterval(pd.iv);
+          clearTimeout(pd.timer);
+          pauseSend(r, seat, 0);
+          releaseSeat(r, seat);
+          if (allGone()) wipe();
+        };
+        pd.release = release;
+        pd.timer = setTimeout(release, RESUME_MS);
+        r.pending.set(seat, pd);
+        pauseSend(r, seat, 1);
+        pd.iv = setInterval(() => pauseSend(r, seat, 1), PAUSE_KEEP_MS);
+        pushLog(r, { q: ++r.seq, t: "PEND", seat: seat, ms: RESUME_MS });
+        console.log("[stая " + r.code + "] седалка " + seat + " увисна — " +
+                    "resume прозорец " + (RESUME_MS / 1000) + " s (обща " +
+                    "пауза); после дупка");
+      }
+      if (allGone() && r.pending.size === 0) wipe();
+    });
+  });
+  return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));
+}
+
+if (require.main === module) {
+  const PORT = Number(process.env.PAC_PORT || 8766);
+  startServer(PORT).then(() => {
+    console.log("HOST SERVER : http://0.0.0.0:" + PORT +
+      " — другата машина отваря http://<IP-na-hosta>:" + PORT);
+    console.log("оглед: curl http://127.0.0.1:" + PORT + "/debug  ·  дупка: /drop?room=X&to=1&n=8");
+  });
+}
+module.exports = { startServer };

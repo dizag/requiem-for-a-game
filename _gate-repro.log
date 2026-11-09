@@ -1,0 +1,26 @@
+
+=== Т1 паднала връзка без reload → авто-връщане ===
+[staya РЕПРО-А] nova, seed=2190186878, N=2
+[staya РЕПРО-А] +1 (1/2)
+[staya РЕПРО-А] +1 (2/2)
+[staya РЕПРО-А] starta s 2 na kartata
+след старт: A={"tick":0,"state":"play","dead":false,"gone":false,"hero":0,"acc":0,"stall":false,"exec":0,"paused":false,"held":false,"hash":1575693396} B={"tick":0,"state":"play","dead":false,"gone":false,"hero":1,"acc":0,"stall":false,"exec":0,"paused":false,"held":false,"hash":1575693396}
+[stая РЕПРО-А] седалка 0 увисна — resume прозорец 15 s (обща пауза); после дупка
+[stая РЕПРО-А] resume: седалка 0 се възстановява (2.7KB, T0=0, опашка 105 кода) — паузата пада
+  падна при тик 102; веднага след resume: {"tick":105,"state":"play","dead":false,"gone":false,"hero":0,"acc":0,"stall":true,"exec":105,"paused":false,"held":false,"hash":208845853}
+  край: A={"tick":163,"state":"play","dead":false,"gone":false,"hero":0,"acc":0,"stall":false,"exec":163,"paused":false,"held":false,"hash":569694281} B={"tick":162,"state":"play","dead":false,"gone":false,"hero":1,"acc":0,"stall":true,"exec":162,"paused":true,"held":false,"hash":3680813982}
+  → ЗЕЛЕНО: прибра се на седалката, играта продължи
+
+=== Т2 чужд посетител насред рунда ===
+[staya РЕПРО-Б] nova, seed=2219530208, N=2
+[staya РЕПРО-Б] +1 (1/2)
+[staya РЕПРО-Б] +1 (2/2)
+[staya РЕПРО-Б] starta s 2 na kartata
+[stая РЕПРО-Б] седалка 0 увисна — resume прозорец 15 s (обща пауза); после дупка
+[stая РЕПРО-Б] resume: седалка 0 се възстановява (2.8KB, T0=0, опашка 105 кода) — паузата пада
+[stая РЕПРО-Б] late join: bundle 2.8KB (T0=0, опашка 105 кода) — наблюдател без седалка
+  C wire: tx join id=cmw0ry | rx C | rx I@95 | rx H@102 | rx I@96 | rx I@97
+  край: B={"tick":162,"state":"play","dead":false,"gone":false,"hero":1,"acc":0,"stall":true,"exec":162,"paused":true,"held":false,"hash":3708852518} C={"tick":162,"state":"play","dead":false,"gone":false,"hero":-1,"acc":0,"stall":true,"exec":57,"held":false,"hash":3708852518}
+  → ЗЕЛЕНО: наблюдателят гледа, играта живее
+
+И ДВАТА ЗЕЛЕНИ

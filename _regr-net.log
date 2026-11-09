@@ -1,0 +1,128 @@
+=== test-net: реални сокети (WS релей) + Lockstep D=3 ===
+[staya E2E-A_2P_1_2MS-7] nova, seed=7, N=2
+[staya E2E-A_2P_1_2MS-7] +1 (1/2)
+[staya E2E-A_2P_1_2MS-7] +1 (2/2)
+[staya E2E-A_2P_1_2MS-7] starta s 2 na kartata
+DBG handshake ok 1793652340178
+r400 t=358/358 lead=0 infl=
+r800 t=711/709 lead=2 infl=
+r1200 t=1058/1058 lead=0 infl=
+r1600 t=1393/1393 lead=0 infl=
+r2000 t=1757/1756 lead=1 infl=
+r2400 t=2118/2117 lead=1 infl=
+r2800 t=2487/2487 lead=0 infl=
+A:2P чист лаг 1-2ms: N=2 рундове=2921 tickове=2600/2600 swallowed=[][] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-B_2P_8MS-7] nova, seed=7, N=2
+[staya E2E-B_2P_8MS-7] +1 (1/2)
+[staya E2E-B_2P_8MS-7] +1 (2/2)
+[staya E2E-B_2P_8MS-7] starta s 2 na kartata
+DBG handshake ok 1793652344429
+r400 t=109/110 lead=1 infl=
+r800 t=235/234 lead=1 infl=
+r1200 t=353/354 lead=1 infl=
+r1600 t=465/465 lead=0 infl=
+r2000 t=587/589 lead=2 infl=
+r2400 t=702/704 lead=2 infl=
+r2800 t=815/816 lead=1 infl=
+r3200 t=932/932 lead=0 infl=
+r3600 t=1045/1043 lead=2 infl=
+r4000 t=1152/1150 lead=2 infl=
+r4400 t=1259/1259 lead=0 infl=
+r4800 t=1372/1371 lead=1 infl=
+r5200 t=1485/1486 lead=1 infl=
+r5600 t=1594/1594 lead=0 infl=
+r6000 t=1712/1713 lead=1 infl=
+r6400 t=1837/1836 lead=1 infl=
+r6800 t=1952/1949 lead=3 infl=
+r7200 t=2076/2076 lead=0 infl=
+r7600 t=2188/2188 lead=0 infl=
+r8000 t=2310/2309 lead=1 infl=
+r8400 t=2433/2434 lead=1 infl=
+r8800 t=2549/2548 lead=1 infl=
+B:2P висок лаг до 8ms: N=2 рундове=8967 tickове=2600/2600 swallowed=[][] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-C_2P_398_400] nova, seed=7, N=2
+[staya E2E-C_2P_398_400] +1 (1/2)
+[staya E2E-C_2P_398_400] +1 (2/2)
+[staya E2E-C_2P_398_400] starta s 2 na kartata
+DBG handshake ok 1793652357016
+r400 t=339/339 lead=0 infl=
+r800 t=680/681 lead=1 infl=
+r1200 t=1015/1016 lead=1 infl=
+r1600 t=1350/1349 lead=1 infl=
+r2000 t=1685/1685 lead=0 infl=
+r2400 t=2039/2039 lead=0 infl=
+r2800 t=2381/2381 lead=0 infl=
+C:2P дупки 398-400 (3-те копия на tick 400) → заздравяват се: N=2 рундове=3048 tickове=2600/2600 swallowed=[398 399 400][898 899 900] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-D_4P_6MS-13] nova, seed=13, N=4
+[staya E2E-D_4P_6MS-13] +1 (1/4)
+[staya E2E-D_4P_6MS-13] +1 (2/4)
+[staya E2E-D_4P_6MS-13] +1 (3/4)
+[staya E2E-D_4P_6MS-13] +1 (4/4)
+[staya E2E-D_4P_6MS-13] starta s 4 na kartata
+DBG handshake ok 1793652361222
+r400 t=142/142/142/143 lead=1 infl=
+r800 t=292/292/292/294 lead=2 infl=
+r1200 t=431/431/431/431 lead=0 infl=
+r1600 t=580/580/580/581 lead=1 infl=
+r2000 t=723/723/724/723 lead=1 infl=
+r2400 t=871/872/871/871 lead=1 infl=
+r2800 t=1012/1012/1012/1012 lead=0 infl=
+r3200 t=1162/1162/1162/1162 lead=0 infl=
+r3600 t=1303/1303/1303/1303 lead=0 infl=
+r4000 t=1442/1442/1442/1443 lead=1 infl=
+r4400 t=1576/1576/1576/1576 lead=0 infl=
+r4800 t=1713/1713/1713/1714 lead=1 infl=
+r5200 t=1858/1858/1858/1858 lead=0 infl=
+r5600 t=1996/1996/1996/1997 lead=1 infl=
+r6000 t=2138/2139/2138/2138 lead=1 infl=
+r6400 t=2279/2279/2279/2279 lead=0 infl=
+r6800 t=2428/2428/2428/2430 lead=2 infl=
+r7200 t=2566/2566/2566/2566 lead=0 infl=
+D:4P чист лаг до 6ms: N=4 рундове=7308 tickове=2600/2600/2600/2600 swallowed=[][][][] prefixBad=-1 hashBad=false maxLead=3 ДОКРАЙ без дивергенция
+[staya E2E-E_4P_3_200_-] nova, seed=777, N=4
+[staya E2E-E_4P_3_200_-] +1 (1/4)
+[staya E2E-E_4P_3_200_-] +1 (2/4)
+[staya E2E-E_4P_3_200_-] +1 (3/4)
+[staya E2E-E_4P_3_200_-] +1 (4/4)
+[staya E2E-E_4P_3_200_-] starta s 4 na kartata
+DBG handshake ok 1793652371501
+r400 t=196/196/196/196 lead=0 infl=
+[staya E2E-E_4P_3_200_-] място 3 е свободно от тик 201 (поток 201 кода) — играта продължава
+r800 t=384/384/384/200 lead=184 infl=
+r1200 t=574/573/573/200 lead=374 infl=
+r1600 t=772/772/773/200 lead=573 infl=
+r2000 t=975/975/975/200 lead=775 infl=
+r2400 t=1183/1183/1183/200 lead=983 infl=
+r2800 t=1382/1381/1381/200 lead=1182 infl=
+r3200 t=1586/1587/1586/200 lead=1387 infl=
+r3600 t=1781/1781/1781/200 lead=1581 infl=
+r4000 t=1976/1976/1978/200 lead=1778 infl=
+r4400 t=2184/2184/2184/200 lead=1984 infl=
+r4800 t=2382/2382/2382/200 lead=2182 infl=
+r5200 t=2587/2587/2587/200 lead=2387 infl=
+E:4P дроп на клиент 3 при тик 200 → продължава до край: N=4 рундове=5232 tickове=2600/2600/2600/200 swallowed=[][][][] prefixBad=-1 hashBad=false maxLead=2400 ДОКРАЙ без дивергенция
+[staya E2E-F_4P_1_3_300] nova, seed=777, N=4
+[staya E2E-F_4P_1_3_300] +1 (1/4)
+[staya E2E-F_4P_1_3_300] +1 (2/4)
+[staya E2E-F_4P_1_3_300] +1 (3/4)
+[staya E2E-F_4P_1_3_300] +1 (4/4)
+[staya E2E-F_4P_1_3_300] starta s 4 na kartata
+DBG handshake ok 1793652378632
+r400 t=165/165/165/165 lead=0 infl=
+[staya E2E-F_4P_1_3_300] място 3 е свободно от тик 302 (поток 256 кода) — играта продължава
+r800 t=330/329/329/300 lead=30 infl=
+r1200 t=499/500/499/300 lead=200 infl=
+r1600 t=666/668/666/300 lead=368 infl=
+r2000 t=833/834/833/300 lead=534 infl=
+r2400 t=1002/1002/1003/300 lead=703 infl=
+r2800 t=1178/1177/1177/300 lead=878 infl=
+r3200 t=1348/1350/1348/300 lead=1050 infl=
+r3600 t=1518/1518/1518/300 lead=1218 infl=
+r4000 t=1682/1681/1681/300 lead=1382 infl=
+r4400 t=1849/1848/1848/300 lead=1549 infl=
+r4800 t=2019/2019/2021/300 lead=1721 infl=
+r5200 t=2181/2182/2181/300 lead=1882 infl=
+r5600 t=2355/2355/2355/300 lead=2055 infl=
+r6000 t=2525/2525/2525/300 lead=2225 infl=
+F:4P едностранна дупка към 1 + мъртва седалка 3 @300: N=4 рундове=6175 tickове=2600/2600/2600/300 swallowed=[][][][] prefixBad=-1 hashBad=false maxLead=2300 ДОКРАЙ без дивергенция
+PASS:test-net 0 дивергенции през реални WS сокети (N=2/4, лаг, загуби)

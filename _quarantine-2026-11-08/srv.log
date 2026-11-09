@@ -1,0 +1,26 @@
+HOST SERVER :http://0.0.0.0:8766 — другата машина отваря http://<IP-na-hosta>:8766
+[staya E2E1] nova, seed=57518818, N=2
+[staya E2E1] +1 (1/2)
+[staya E2E1] +1 (2/2)
+[staya E2E1] start, seed=57518818
+[staya E2E1] prazna → zabravena
+[staya LAB] nova, seed=1962163254, N=2
+[staya LAB] +1 (1/2)
+[staya LAB] prazna → zabravena
+[staya LAB] nova, seed=3860709608, N=2
+[staya LAB] +1 (1/2)
+[staya E2E5] nova, seed=3392087241, N=2
+[staya E2E5] +1 (1/2)
+[staya E2E5] +1 (2/2)
+[staya E2E5] start, seed=3392087241
+[staya LAB] prazna → zabravena
+[staya E2E6] nova, seed=2175226760, N=2
+[staya E2E6] +1 (1/2)
+[staya E2E6] +1 (2/2)
+[staya E2E6] start, seed=2175226760
+[staya LAB] nova, seed=3428857793, N=2
+[staya LAB] +1 (1/2)
+[staya E2E7] nova, seed=731781756, N=2
+[staya E2E7] +1 (1/2)
+[staya E2E7] +1 (2/2)
+[staya E2E7] start, seed=731781756

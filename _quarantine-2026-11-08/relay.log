@@ -1,0 +1,39 @@
+HOST SERVER : http://0.0.0.0:8766 — другата машина отваря http://<IP-na-hosta>:8766
+оглед: curl http://127.0.0.1:8766/debug  ·  дупка: /drop?room=X&to=1&n=8
+[staya DROP3] nova, seed=4242, N=4
+[staya DROP3] +1 (1/4)
+[staya DROP3] +1 (2/4)
+[staya DROP3] +1 (3/4)
+[staya DROP3] +1 (4/4)
+[staya DROP3] start, seed=4242
+[staya DROP3] място 3 е свободно от тик 224 — играта продължава
+[staya DROP3] място 2 е свободно от тик 228 — играта продължава
+[staya DROP3] място 0 е свободно от тик 228 — играта продължава
+[staya DROP3] prazna → zabravena
+[staya DROP3] място 1 е свободно от тик 228 — играта продължава
+[staya DROP3] prazna → zabravena
+[staya BASE4] nova, seed=777, N=4
+[staya BASE4] +1 (1/4)
+[staya BASE4] +1 (2/4)
+[staya BASE4] +1 (3/4)
+[staya BASE4] +1 (4/4)
+[staya BASE4] start, seed=777
+[staya BASE4] място 3 е свободно от тик 409 — играта продължава
+[staya BASE4] място 0 е свободно от тик 409 — играта продължава
+[staya BASE4] prazna → zabravena
+[staya BASE4] място 1 е свободно от тик 409 — играта продължава
+[staya BASE4] prazna → zabravena
+[staya BASE4] място 2 е свободно от тик 409 — играта продължава
+[staya BASE4] prazna → zabravena
+[staya DROPFIX] nova, seed=777, N=4
+[staya DROPFIX] +1 (1/4)
+[staya DROPFIX] +1 (2/4)
+[staya DROPFIX] +1 (3/4)
+[staya DROPFIX] +1 (4/4)
+[staya DROPFIX] start, seed=777
+[staya DROPFIX] място 3 е свободно от тик 224 — играта продължава
+[staya DROPFIX] място 2 е свободно от тик 228 — играта продължава
+[staya DROPFIX] място 0 е свободно от тик 228 — играта продължава
+[staya DROPFIX] prazna → zabravena
+[staya DROPFIX] място 1 е свободно от тик 228 — играта продължава
+[staya DROPFIX] prazna → zabravena

@@ -1,0 +1,17 @@
+HOST SERVER : http://0.0.0.0:8766 — другата машина отваря http://<IP-na-hosta>:8766
+оглед: curl http://127.0.0.1:8766/debug  ·  дупка: /drop?room=X&to=1&n=8
+[staya ZZT3] nova, seed=2835659506, N=2 · стопанин aa
+[staya ZZT3] +1 (1/2)
+[staya ZZT3] +1 (2/2)
+[staya ZZT3] starta s 2 na kartata
+[staya ZZT3] late join: отказ — седалка 0 няма записан вход-стррийм
+[staya ZZT3] място 0 е свободно от тик 0 (поток 0 кода) — играта продължава
+[staya ZZT3] prazna → zabravena
+[staya ZZT3] място 1 е свободно от тик 0 (поток 0 кода) — играта продължава
+[staya ZZT3] prazna → zabravena
+[staya ZМАЗЕ] nova, seed=533216737, N=2 · стопанин z
+[staya ZМАЗЕ] +1 (1/2)
+[staya ZМАЗЕ] +1 (2/2)
+[staya ZМАЗЕ] starta s 2 na kartata
+[staya ZМАЗЕ] място 1 е свободно от тик 559 (поток 256 кода) — играта продължава
+[stая ZМАЗЕ] late join: bundle 4.8KB (T0=0, опашка 684 кода) — наблюдател без седалка

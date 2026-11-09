@@ -1,0 +1,14 @@
+HOST SERVER : http://0.0.0.0:8798 — другата машина отваря http://<IP-na-hosta>:8798
+оглед: curl http://127.0.0.1:8798/debug  ·  дупка: /drop?room=X&to=1&n=8
+[staya DROP3REPRO] nova, seed=777, N=4
+[staya DROP3REPRO] +1 (1/4)
+[staya DROP3REPRO] +1 (2/4)
+[staya DROP3REPRO] +1 (3/4)
+[staya DROP3REPRO] +1 (4/4)
+[staya DROP3REPRO] start, seed=777
+[staya DROP3REPRO] място 3 е свободно от тик 224 — играта продължава
+[staya DROP3REPRO] място 2 е свободно от тик 228 — играта продължава
+[staya DROP3REPRO] място 0 е свободно от тик 228 — играта продължава
+[staya DROP3REPRO] prazna → zabravena
+[staya DROP3REPRO] място 1 е свободно от тик 228 — играта продължава
+[staya DROP3REPRO] prazna → zabravena

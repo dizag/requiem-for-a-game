@@ -1,0 +1,40 @@
+=== test-rooms: лоби v1 (списък/създател/една стая/ници/детерминизъм) ===
+[staya ALPH] nova, seed=3801810687, N=2 · стопанин ALICE
+[staya ALPH] +1 (1/2)
+PASS  S11 ALPH се появява в /rooms  [{"code":"ALPH","name":"ALICE лабиринт","host":"ALICE","players":1,"N":2,"state":"чака","age":0.1}]
+PASS  S12 име/стопанин/бройка/състояние/възраст — точни  [{"code":"ALPH","name":"ALICE лабиринт","host":"ALICE","players":1,"N":2,"state":"чака","age":0.1}]
+PASS  S13 в списъка няма фантоми (без празни стаи)
+[staya ALPH] +1 (2/2)
+[staya ALPH] starta s 2 na kartata
+PASS  S21 пълна стая тръгва веднага (двама welcome)
+PASS  S22 общ seed, различни седалки, ниците стигат до welcome  [[{"t":"welcome","role":0,"seed":3801810687,"N":2,"nick":"ALICE"},{"t":"welcome","role":1,"seed":3801810687,"N":2,"nick":"BOBO"}]]
+PASS  S23 течащата стая е маркурана „тече“ (не за клик)  [{"code":"ALPH","name":"ALICE лабиринт","host":"ALICE","players":2,"N":2,"state":"тече","age":0.2}]
+PASS  S24 трети към течаща стая получава само 'full'  [[{"t":"full","runд":true}]]
+[staya ALPH] закрита: собственикът направи нова стая
+[staya ALPH2] nova, seed=2660531053, N=2 · стопанин ALICE
+[staya ALPH2] +1 (1/2)
+PASS  S31 старата стая изчезна от /rooms  [["ALPH2"]]
+PASS  S32 новата стая на същия играч се появи  [{"code":"ALPH2","name":"ALICE лабиринт","host":"ALICE","players":1,"N":2,"state":"чака","age":0.2}]
+PASS  S33 гостът в старата стая чу 'roomGone'  [["welcome","roomGone"]]
+PASS  S34 списъкът си остава без фантоми
+[staya DUPL] nova, seed=3496524067, N=3 · стопанин Sasha
+[staya DUPL] +1 (1/3)
+[staya DUPL] +1 (2/3)
+PASS  S41 дублиран ник (главни/малки) -> {t:nick} + суфикс #2  [{"t":"nick","taken":"sasha","use":"sasha#2"}]
+[staya DUPL] +1 (3/3)
+[staya DUPL] starta s 3 na kartata
+PASS  S42 вторият сблъсък си намира уникално име  [{"t":"nick","taken":"SASHA#2","use":"SASHA#2#2"}]
+PASS  S43 стаята не се чупи — и тримата на игра (3/3 -> старт)  [["nick","welcome"]]
+[staya QUIET] nova, seed=3255393284, N=2
+[staya QUIET] +1 (1/2)
+[staya QUIET] +1 (2/2)
+[staya QUIET] starta s 2 na kartata
+PASS  S44 анонимно join (без ник) = КАКТО ПРЕДИ: 2 клинета, 0 предупреждения  [["welcome"]]
+[staya DETERM] nova, seed=424242, N=2 · стопанин DETEKT1
+[staya DETERM] +1 (1/2)
+[staya DETERM] +1 (2/2)
+[staya DETERM] starta s 2 na kartata
+PASS  S51 create/join handshake мина през лобито-пътя (двамата на игра)  [ready=true/true]
+PASS  S51b и двата свята са създадени
+PASS  S52 200 тика: равни кадри (prefix) + равни H + равен краен tickHash  [tickове=200/200 prefixBad=-1 desync@-1 без стал hash=618037282/618037282]
+PASS:test-rooms лоби v1 — списъкът е вярен, едната стая е вярна, детерминизмът e непокътнат

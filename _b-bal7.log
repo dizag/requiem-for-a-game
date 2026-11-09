@@ -1,0 +1,52 @@
+A default (5 духа cap): WIN=0 DEAD=8 TIMEOUT=4 avgPct=67.0 avgT=31343
+  s1 over t=11536 dots0=253 pct=48.6
+  s2 play t=60000 dots0=400 pct=98.5
+  s3 play t=60000 dots0=307 pct=83.4
+  s4 over t=18284 dots0=255 pct=56.9
+  s5 over t=19795 dots0=424 pct=66.7
+  s6 play t=60000 dots0=237 pct=88.2
+  s7 over t=17302 dots0=244 pct=76.2
+  s8 over t=19410 dots0=329 pct=76.6
+  s9 over t=24972 dots0=233 pct=54.5
+  s10 over t=9711 dots0=426 pct=38.7
+  s11 over t=15110 dots0=372 pct=57.3
+  s12 play t=60000 dots0=267 pct=58.4
+B maxGhosts=4: WIN=0 DEAD=8 TIMEOUT=4 avgPct=71.3 avgT=34188
+  s1 play t=60000 dots0=253 pct=71.9
+  s2 over t=21402 dots0=400 pct=79.0
+  s3 over t=12809 dots0=307 pct=56.4
+  s4 over t=16372 dots0=255 pct=67.5
+  s5 over t=26809 dots0=424 pct=82.5
+  s6 play t=60000 dots0=237 pct=67.5
+  s7 over t=20236 dots0=244 pct=70.9
+  s8 play t=60000 dots0=329 pct=83.9
+  s9 over t=33661 dots0=233 pct=70.8
+  s10 play t=60000 dots0=426 pct=98.6
+  s11 over t=7704 dots0=372 pct=32.0
+  s12 over t=31264 dots0=267 pct=74.9
+C maxGhosts=3: WIN=0 DEAD=2 TIMEOUT=10 avgPct=79.8 avgT=52602
+  s1 play t=60000 dots0=253 pct=63.2
+  s2 play t=60000 dots0=400 pct=98.3
+  s3 play t=60000 dots0=307 pct=90.9
+  s4 play t=60000 dots0=255 pct=67.8
+  s5 play t=60000 dots0=424 pct=99.3
+  s6 play t=60000 dots0=237 pct=87.3
+  s7 play t=60000 dots0=244 pct=79.5
+  s8 over t=19710 dots0=329 pct=82.7
+  s9 play t=60000 dots0=233 pct=50.2
+  s10 play t=60000 dots0=426 pct=99.1
+  s11 over t=11522 dots0=372 pct=45.2
+  s12 play t=60000 dots0=267 pct=94.0
+D maxGhosts=3 + scatter walk: WIN=0 DEAD=7 TIMEOUT=5 avgPct=73.4 avgT=46829
+  s1 over t=33173 dots0=253 pct=42.3
+  s2 over t=6940 dots0=400 pct=21.8
+  s3 play t=60000 dots0=307 pct=67.1
+  s4 play t=60000 dots0=255 pct=92.2
+  s5 over t=54462 dots0=424 pct=99.1
+  s6 play t=60000 dots0=237 pct=88.6
+  s7 over t=47431 dots0=244 pct=86.1
+  s8 over t=55900 dots0=329 pct=57.4
+  s9 play t=60000 dots0=233 pct=74.2
+  s10 over t=45688 dots0=426 pct=99.1
+  s11 over t=18357 dots0=372 pct=66.7
+  s12 play t=60000 dots0=267 pct=86.9

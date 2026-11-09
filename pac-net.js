@@ -1,0 +1,379 @@
+"use strict";
+/* pac-net.js — МРЕЖА (lockstep през WebSocket релей): транспортът и
+   помпите на КЛИЕНТА. Сервърната половина е в net-server.js.
+   Един прозорец = един играч. Хостът пуска: node net-server.js (собствен
+   релей на 8766); гостът отваря http://<IP-on-hosta>:8766. Няма лоби-
+   сървър в облака — само директен IP. Input delay 3 тика (150 ms);
+   INPUT batch-ите покриват [T..T+2] (3 копия на tick — TCP не губи, но
+   при лош wifi е безплатна застраховка). Липсващ вход = общ стал, не
+   разминаване; tickHash на 5 тика = аларма за десинхрон. */
+const LS = (typeof NetLS !== "undefined") ? NetLS : null;
+let NET = null;                        // {ws, ls, dead, gone, ownH, send}
+/* Самоличност per-tab, САМО в паметта (без диск): споделеният localStorage
+   беше капан — два таба на един машинен профил си презаписваха ключа и
+   връщащият играч сочеше чужда седалка (3 Nov 2026). Затова нулев диск:
+   никъде в кода няма localStorage/sessionStorage. Пълно презареждане =
+   нова сесия; само прекъсната връзка без reload пази самоличността. */
+var CID = (typeof crypto !== "undefined" && crypto.randomUUID)
+  ? crypto.randomUUID()
+  : ("c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+let HERO = 0;                          // моят герой (за камерата/HUD)
+
+const WIRE_MAX = 300;                  // броещи се кадри в optel-а на страницата
+function netSend(m){
+  if (!NET || !NET.ws || NET.ws.readyState !== 1) return;
+  const w = NET.wire;
+  if (w.length >= WIRE_MAX) w.splice(0, 60);
+  const n = w.length;
+  if (NET.drop) { w.push({ d: "tx-", t: m.t, tk: m.tick, src: m.src, n: n });
+                  NET.dropN++; return; }
+  w.push({ d: "tx", t: m.t, tk: m.tick, src: m.src, n: n });
+  NET.ws.send(JSON.stringify(m));
+}
+function netStatus(s){ const e = el("netstat"); if (e) e.textContent = s; }
+
+/* ЧОВЕШКИ СТАРТ (8 ное 2026): натиснатото копче или клавиш по време на
+   готовност не е нищожно действие — пращаме now:1 на сървъра и мазето
+   тръгва веднага, без да изчаква прозореца от 10 s. Без човешко натискане
+   прозорецът си стои: той е шансът за човека, който си пише адреса. */
+function netStartNow(){
+  if (!NET || NET.dead || NET.watch || NET.ls) return;
+  if (NET.jumpSent) return;
+  if (!NET.ws || NET.ws.readyState !== 1) return;
+  if (!world || world.state !== "ready") return;
+  NET.jumpSent = true;
+  netStatus("ПУСКАМ ВЕДНАГА · чакаме мазето от сървъра…");
+  try { NET.ws.send(JSON.stringify({ t: "start", now: 1 })); } catch (e) {}
+}
+
+function netDead(msg){
+  if (!NET || NET.dead) return;
+  NET.dead = true;
+  world.msg = msg;                       // централният банер го показва
+  netStatus(msg);
+  // Мъртва/изгубена връзка насред игра или веднага след нея: модалът със
+  // списъка — СОЛО там = чист реейл, нов опит = друга стая без презареждане.
+  if (typeof document !== "undefined" && el("menu") &&
+      typeof location !== "undefined" && location.protocol !== "file:")
+    openMenu("rooms");
+}
+
+/* НИКЪТ: САМО в паметта (без localStorage — правилото: нулев диск, zero
+   disk). Пътува с join/create само за показване; автентикация няма. */
+let NICK = "";
+function myNick(){ return (NICK || "").trim().slice(0, 20); }
+function netStart(code, url, opts){
+  opts = opts || {};
+  if (!LS){ netStatus("грешка: net-lockstep.js не е зареден"); return; }
+  if (typeof WebSocket === "undefined"){ netStatus("грешка: тук няма WebSocket"); return; }
+  // Кодът на стаята носи и броя играчи: "ЛАБ@4" = четирима на една карта.
+  // Без "@" остава двама. Броя задава първият, който влезе: той или напише
+  // "@N" в полето, или пусне виртуалните клиенти с --n=.
+  // Празно поле = общата площадка на този адрес: стига да знаеш IP-то.
+  // "ЛАБ@4" = собствена маса на четирима. Таванът е 16 места — това е
+  // транспортният таван на релето (PAC_N), НЕ препоръка: броят призраци
+  // расте заедно с обявения брой герои, затова @N се избира за масата.
+  let n = opts.create ? 4 : 2, room = String(code || "").trim().toUpperCase();
+  if (!room) { room = "ЛАБ"; }
+  const at = room.indexOf("@");
+  if (at > 0) {
+    n = Math.max(2, Math.min(16, Math.round(+room.slice(at + 1) || (opts.create ? 4 : 2))));
+    room = room.slice(0, at);
+  } else if (opts.create) {
+    n = 4;
+  }
+  const resumeSeat = opts.resumeSeat;
+  NET = { ws: null, ls: null, dead: false, gone: false, ownH: new Map(),
+          stalled: false, forceH: false, waiting: false, waitSince: 0,
+          hiddenAt: 0, wire: [], drop: false, dropN: 0, room: room,
+          rc: 0, seat: -1 };
+  const ws = new WebSocket(url || "ws://" + location.host + "/room");
+  NET.ws = ws;
+  ws.onopen = () => {
+    if (resumeSeat != null){
+      // P2 resume: първото съобщение е {t:"resume"} вместо join. Без
+      // 3-секундния авто-старт (рундът си тече) и без чакане на още
+      // играчи — релето връща седалката с bundle или отказ.
+      netStatus("връщане в седалка " + resumeSeat + " · стая " + room + "…");
+      ws.send(JSON.stringify({ t: "resume", room: room, seat: resumeSeat,
+                             id: CID }));
+      return;
+    }
+    netStatus(opts.create
+      ? "ТВОЯТ МАЗЕ (" + room + ", " + n + " места) — тръгва след 3 s; "
+        + "играеш веднага, други влизат по всяко време"
+      : "влизане в стая " + room + " (" + n + " на карта)…");
+    ws.send(JSON.stringify({ t: opts.create ? "create" : "join",
+                             room: room, N: n, nick: myNick(),
+                             id: CID,
+                             ...(opts.watch ? { watch: true } : {}),
+                             ...(MAPDECL ? { map: MAPDECL } : {}) }));
+    // След 3 s пускам картата с каквито са дошли. Иначе маса за шестима
+    // чака шестима и никога не тръгва; а изчаканият тик е смятан от релето.
+    setTimeout(() => { try { ws.send(JSON.stringify({ t: "start" })); }
+                      catch (e) {} }, 3000);
+  };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (err){ return; }
+    if (NET) { if (NET.wire.length >= WIRE_MAX) NET.wire.splice(0, 60);
+               NET.wire.push({ d: "rx", t: m.t, tk: m.tick, src: m.src,
+                               n: NET.wire.length }); }
+    if (m.t === "welcome") return netInit(m);
+    if (m.t === "nick"){ netStatus("НИКЪТ „" + m.taken + "“ е зает тук — играеш " +
+                  "като „" + m.use + "“ (смени го от лобито)"); return; }
+    if (m.t === "roomGone"){ netDead("СТАЯТА ЗАКРИ (собственикът направи нова) — " +
+                  "R или СОЛО за нова"); return; }
+    if (m.t === "full"){ netDead("СТАЯТА Е ПЪЛНА ИЛИ РУНДЪТ ТЕЧЕ БЕЗ МЕСТА — " +
+                  "избери друга стая или си направи нов мазе"); return; }
+    if (m.t === "C"){
+      if (m.refused){ netDead("ВЛИЗАНЕТО ОТКАЗА: " + m.refused +
+                  " — избери друга стая или си направи нов мазе"); return; }
+      /* P2 resume: C с маркер `seat` = завърнах се на СВОЯТА седалка.
+         Светът идва от snapshot + реплей на опашката, lock-ът влиза ОТ
+         СРЕДАТА на потока (resumeAt), HERO = моята седалка — клавишите
+         работят веднага. Десинхронът се хваща по-нататък по H-хешовете
+         (банер, не тиха фалшива игра). */
+      if (m.seat !== undefined){
+        try {
+          newWorld(m.seed >>> 0, m.N);
+          // resume не минава през netInit — проверката за карта е тук,
+          // ПРЕДИ restore: позициите от чужд лабиринт кацат в стени.
+          if (m.mapId && world.mazeId() !== m.mapId){
+            netDead("СЧУПЕН RESUME: different map (стая " + m.mapId +
+                    " ≠ твоето " + world.mazeId() + ") — общ линк");
+            return;
+          }
+          world.restore(m.snap);
+          // Референдните хешове на бандела = реплеят на релето над СЪЩИЯ
+          // поток. Сравнение само на еднакви тикове; разлика = стоп, не
+          // тиха игра в отровен свят (преди тук нямаше нито една проверка).
+          const refR = new Map((m.hs || []).map(r => [r[0], r]));
+          /* ВРЕМЕВА ЛИНИЯ НА СЦЕНАТА [седалка, тик, жив?]. Единичното
+             „мястото е свободно от тик N" описва само ПОСЛЕДНАТА вакантност:
+             при стол, поет повторно след напуснал, то възкресява героя от
+             тик 0 и репликата гледа фалшив свят — 178 от 420 тика се
+             различават в _v9-work/probe-scope.js. Линията идва от стаята и е СЪЩАТА,
+             по която е строен еталонът в hs — затова проверката долу най-
+             сетне сравнява два еднакви свята, а не две еднакви грешки. */
+          const tlR = new Map();
+          for (const e of (m.tl || [])){
+            let a = tlR.get(e[1]);
+            if (!a) tlR.set(e[1], (a = []));
+            a.push(e);
+          }
+          for (let t = m.T0; t < m.C; t++){
+            const f = new Array(m.N).fill(0);
+            for (let s = 0; s < m.N; s++){
+              const row = (m.tail || [])[s] || [];
+              const v = row[t - m.T0];
+              if (v) f[s] = v | 0;
+            }
+            // герой на освободена седалка слиза точно на обявения тик —
+            // същото правило, което помпата прилага надолу по веригата
+            const evs = tlR.size ? tlR.get(t) : null;
+            if (evs) for (const e of evs){ const hh = world.heroes[e[0]];
+                              if (hh){ hh.alive = !!e[2]; hh.moving = false; } }
+            else for (const pr of (m.out || []))
+              if (pr[1] === t){ const hh = world.heroes[pr[0]];
+                                if (hh){ hh.alive = false; hh.moving = false; } }
+            world.stepTick(f);
+            if (refR.has(t) && refR.get(t)[1] !== world.tickHash()){
+              netDead("СЧУПЕН RESUME: разлика в потока @" + t +
+                      " — избери друга стая");
+              return;
+            }
+          }
+          const R = (m.resumeAt != null) ? m.resumeAt : m.C;
+          NET.ls = LS.createLock({ me: m.seat, N: m.N, send: netSend,
+                                   startTick: m.C });
+          for (const pr of (m.out || [])){
+            if (pr[0] === m.seat) continue; // сидалката ми е ЖИВА от R
+            NET.ls.out.set(pr[0], pr[1]);
+            NET.ls.retiring.set(pr[0], pr[1]);
+          }
+          if (R > m.C) NET.ls.reviveAt.set(m.seat, R);
+          NET.ls.resumeAt(m.C);
+          HERO = m.seat; NET.seat = m.seat;
+          try { closeMenu(); } catch (e) {}
+          netStatus("ВРЪЩАМЕ СЕ · седалка " + m.seat +
+                    " · догоних до тик " + m.C);
+        } catch (err){ netDead("СЧУПЕН RESUME: " + err.message +
+                               " — избери друга стая"); }
+        return;
+      }
+      // late-join v1 (P3-lite): bundle-ът от архива става наблюдаване без
+      // седалка. Святът се възстановява от snapshot, каскадата от опашката
+      // минава наведнъж, после помпата продължава на живо. HERO=-1 и
+      // празен press = само слушам; desync при догонване = банер, не тишина.
+      try {
+        newWorld(m.seed >>> 0, m.N);
+        const watch = window.NetCatchup.createWatcher({
+          PacCore: CORE, world: world, seed: m.seed >>> 0, N: m.N,
+          mapId: m.mapId,
+          T0: m.T0, C: m.C, snap: m.snap, tail: m.tail, out: m.out,
+          tl: m.tl, hs: m.hs, cap: 3000 });
+        if (!watch.desync) watch.stepReady(3000);
+        if (watch.desync){ netDead("ДЕСИНХРОН при догонване · " + watch.desync +
+                                   " — избери друга стая"); return; }
+        NET.ls = watch; NET.watch = true; HERO = -1;
+        netStatus("НАБЛЮДАТЕЛ · догоних " + watch.steps +
+                  " тика · слушам живия поток");
+      } catch (err){ netDead("ДОГОНВАНЕТО Е СЧУПЕНО: " + err.message +
+                             " — избери друга стая"); }
+      return;
+    }
+    if (m.t === "V" || m.t === "peer"){
+      // Първо ПРАВИЛОТО, после бележката. От обявения тик свободното място
+      // дава 0 по правило, а не на сляпо — и затова светът не спира.
+      if (NET && NET.ls && m.t === "V"){
+        NET.ls.onMsg(m);
+        netStatus("място " + m.seat + " е свободно от тик " + m.from +
+                  " — продължаваме без него");
+      }
+      return;
+    }
+    if (NET && NET.ls){
+      NET.ls.onMsg(m);
+      if (m.t === "H" && NET.ownH.has(m.tick) && NET.ownH.get(m.tick) !== m.h)
+        netDead("ДЕСИНХРОН @tick " + m.tick + " — R за нова");
+    }
+  };
+  ws.onerror = () => netStatus("връзката с " + (url || "host") + " е отказана");
+  // Затворен канал насред игра: ако страницата ОЩЕ Е ТАЗИ СЪЩАТ и знае
+  // седалката си (памет, не диск), тя опитва до 2-ра связка и resume по
+  // id. Презаредена страница не знае нищо и не Resume-ва — тя е нов
+  // посетител. Няма връзка = банер, не тишина.
+  ws.onclose = () => {
+    if (!NET || NET.dead) return;
+    if (!NET.watch && NET.seat >= 0 && world.state === "play" && NET.rc < 2){
+      NET.rc++;
+      netStatus("връзката падна — опит " + NET.rc +
+                " за връщане на седалка " + NET.seat + "…");
+      setTimeout(() => {
+        if (!NET || NET.dead || world.state !== "play") return;
+        let w2 = null;
+        try { w2 = new (typeof WebSocket !== "undefined" ? WebSocket :
+                       (typeof window !== "undefined" && window.WebSocket))
+                     (url || "ws://" + location.host + "/room"); }
+        catch (e) { w2 = null; }
+        if (!w2){ netDead("няма връзка — R за нова"); return; }
+        NET.ws = w2;
+        w2.onopen = () => {
+          if (NET && !NET.dead && NET.ws === w2){
+            try { w2.send(JSON.stringify({ t: "resume", room: NET.room,
+                                           seat: NET.seat, id: CID })); }
+            catch (e) {}
+          }
+        };
+        w2.onmessage = ws.onmessage;
+        w2.onerror = ws.onerror;
+        w2.onclose = ws.onclose;
+      }, 600);
+      return;
+    }
+    netDead("връзката затвори — R за нова");
+  };
+}
+
+function netInit(m){
+  if (MAZE_ERR){      // без карта НЕ играем на генератор: у всеки би бил различен свят
+    netDead("КАРТАТА НЕ Е ЗАРЕДЕНА: " + MAZE_ERR + " — общ линк, през http");
+    return;
+  }
+  // Сензор за карта (Етап 2): чакалнята свършва, ако картите не съвпадат.
+  // Стрингът е RESOLVE-нат (файл/dims) и от двете страни — директно сравним.
+  if (String(m.map || "") !== MAPDECL){
+    netDead("КАРТАТА Е РАЗЛИЧНА: стаята играе „" + (m.map || "генератор") +
+            "“, а тук е „" + (MAPDECL || "генератор") +
+            "“ — пратете общ линк (един линк = един свят)");
+    return;
+  }
+  newWorld(m.seed >>> 0, m.N);
+  HERO = m.role;
+  NET.ls = LS.createLock({ me: m.role, N: m.N, send: netSend });
+  NET.ls.preload();                      // първите 3 тика = без завои
+  world.start();
+  NET.seat = m.role;   // за reconnect без reload (в паметта, не на диск)
+  netStatus("ИГРАЕ СЕ · роля " + m.role + " от " + m.N + " · seed " + (m.seed >>> 0));
+}
+
+/* Мрежови помпи: времето НЕ се трупа, докато няма пълен frame — строг
+   lockstep без разминаване. Сталът е ОБЩА ПАУЗА (План 4.3), не край: при
+   липсващ вход спираме, искаме кода по NACK (net-lockstep.js) и продължаваме
+   на нормална скорост, ако дойде — acc се нулира, затова няма превъртане.
+   Чак след deadMs (10 s) без нищо → прекъсване. Скрият ли табa, помпите
+   спират и пращаме 'p' keepalive: фоновият режим не е мрежова грешка. */
+let noteAt = 0;
+function waitNote(st, T){
+  const n = Date.now();
+  if (n - noteAt < 200) return;
+  noteAt = n;
+  netStatus((NET.ls && NET.ls.held ? "ПРОТИВНИКЪТ Е НА ПАУЗА "
+                                   : "ИЗЧАКВАМ ПРОТИВНИКА ")
+            + ((n - NET.waitSince) / 1000).toFixed(1) + "s · тик " + T);
+}
+
+function runNet(ms){
+  if (!NET || NET.dead || world.state !== "play") return;
+  const ls = NET.ls;
+  if (!ls) return;
+  if (typeof document !== "undefined" && document.hidden){ acc = 0; return; }
+  acc += ms;
+  if (acc > 4 * TICK) acc = 4 * TICK;     // засечка != натрупано sim време
+  let guard = 0;
+  while (acc >= TICK && world.state === "play" && guard++ < 8){
+    const T = world.tick;
+    const st = ls.status(T);
+    if (ls.desync)
+      return netDead("ДЕСИНХРОН · наблюдението спира — R за нова");
+    if (st === "ok"){
+      if (NET.stalled){                    // подновяване след общия стал
+        NET.stalled = false; NET.waiting = false; NET.forceH = true;
+        netStatus("ПРОДЪЛЖАВАМЕ · тик " + T);
+      }
+    } else {
+      if (st.indexOf("dead") === 0)
+        netDead("ПРЕКЪСНА ВРЪЗКАТА · " + st.slice(5) + " — R за нова");
+      else {
+        NET.stalled = true;
+        if (!NET.waiting){ NET.waiting = true; NET.waitSince = Date.now(); }
+        waitNote(st, T);
+      }
+      acc = 0;
+      break;
+    }
+    acc -= TICK;
+    const f = ls.frame(T);
+    // мъртва седалка: героят слиза от сцената на общия тик (обявен от
+    // релето), не когато новината е дошла — духовете трябва да го
+    // загубят едновременно и по двата края
+    if (ls.retiring)
+      for (const [seat, tk] of ls.retiring)
+        if (tk === T) { const hh = world.heroes[seat];
+                        if (hh) { hh.alive = false; hh.moving = false; } }
+    if (ls.reviveAt)
+      for (const [seat, tk] of ls.reviveAt)
+        if (tk === T) { const hh = world.heroes[seat];
+                        if (hh) { hh.alive = true; hh.moving = false; } }
+    world.stepTick(f);
+    ls.advance();
+    ls.batchAfterStep(T);
+    if (T % 5 === 4 || NET.forceH){        // десинхрон-аларма (5 тика + стал)
+      NET.forceH = false;
+      const h = world.tickHash();
+      NET.ownH.set(T, h);
+
+      if (NET.ownH.size > 1200){
+        const ks = Array.from(NET.ownH.keys());
+        for (let i = 0; i < 600; i++) NET.ownH.delete(ks[i]);
+      }
+      for (let p = 0; p < ls.N; p++){
+        if (p === ls.me) continue;
+        const ph = ls.hIn.get(T + "," + p);
+        if (ph !== undefined && ph !== h)
+          return netDead("ДЕСИНХРОН @tick " + T + " — R за нова");
+      }
+      if (ls.me >= 0) netSend({ t: "H", tick: T, h: h, src: ls.me });
+    }
+  }
+}
