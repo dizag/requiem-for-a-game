@@ -1,0 +1,25 @@
+test-pacman.js                   зелен 
+test-net.js                      зелен 
+test-dual.js                     зелен 
+test-hotjoin-unit.js             зелен 
+_probe-catchup.js                зелен PROBE
+test-catchup.js                  зелен 
+_probe-hydrate.js                зелен 
+test-hydrate.js                  зелен 
+test-hydrate-net.js              ЧЕРВЕН (изход 1) 
+test-layer-chain.js              зелен 
+test-rooms.js                    зелен 
+test-arena.js                    зелен 
+test-bot3.js                     зелен 
+test-rejoin-page.js              зелен 
+test-render-smoke.js             зелен 
+test-win.js                      зелен 
+_v9-work/probe-take-seat.js      зелен PROBE
+_v9-work/probe-reseat.js         ЧЕРВЕН (изход 1) PROBE
+_v9-work/probe-scope.js          зелен PROBE
+_v9-work/probe-seatpick.js       зелен PROBE
+_v9-work/probe-arch.js           зелен PROBE
+
+червени:
+test-hydrate-net.js              ЧЕРВЕН (изход 1) 
+_v9-work/probe-reseat.js         ЧЕРВЕН (изход 1) PROBE
