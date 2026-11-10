@@ -46,6 +46,75 @@ const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS
 // и 4 от бързите), си остават със собствения прозорец.
 const LOBBY_MS = Number(process.env.PAC_LOBBY || 0);
 
+/* ---------- КЪДЕ Е ВСЕКОЕ ТАБЛО: релето СМЯТА, вместо да гадае ----------
+   И двете места, които затваряха дупка, смятаха от `r.maxT + 25`. При
+   1250 ms път обявяването кацаше В МИНАЛОТО на таблото, а неговото правило
+   тогава е да ОТКАЖЕ (net-lockstep.js:318), а не да кърпи — и трите табла
+   се разцепваха. Първата сметка за числата тук („7 + 12.5 + 12.5 ≈ 32″)
+   беше грешна и падна при меренето на 10 ное 2026 (сондаж 9,
+   dump9-R9fix): бързото табло Т0 НЕ е заставало нито веднъж през рунда
+   (20 тика/сек от началото до края); в мига на обявяването то е на тик
+   75, а BACK-ът „от тик 84“ каца 625 ms по-късно на тик 87 и е отказен.
+   Истинската нужда при 1250 ms път е 26 тика, съставени така:
+     1) 12.5 — позицията от кадъра е от мига на ПУСКАНЕ, а релето я чее
+        чак след един път натам; дотодетът таблицето е напреднало.
+     2) 12.5 — вторият път (реле → табло), през който то продължава напред.
+     3) +1 — правилното е „СТРИКТНО по-голям“ от изпълнявания тик.
+   Значи резервът не е число на око, а два пътя по бюджета LINK + строгата
+   единица. LINK = PAC_LINK_MS е бюджетът ЕДИН ПОСОК (по подразбиране
+   700 ms = целият път до 1400 ms е покриT); при 50 ms/тик той дава
+   2·14 + 1 = 29 тика. На бърз канал разликата спрямо старите 25 е
+   няколко тика липсващ герой за поемане; в замяна скалата от ~1000 ms
+   се мести над 1400 ms. Старото `maxT + 25` остава като долна граница
+   (тя покрива и кацането при поемателя, чийто собствен кадър вдига maxT)
+   — никъде световете не стават по-несъгласни отпреди. */
+const TICK_MS = 50;   // един тик = 50 ms реално време (TICK в страницата)
+const DLY = 3;        // D = закъснение на входа (net-lockstep.js)
+const TAIL = 8;       // B = пълният прозорец от кодове в един кадър
+const LINK_MS = Number(process.env.PAC_LINK_MS == null ? 700
+                        : process.env.PAC_LINK_MS);
+const MARGIN = Number(process.env.PAC_MARGIN == null
+      ? Math.ceil(2 * LINK_MS / TICK_MS) + 1   // двата пътя + строгото +1
+      : Number(process.env.PAC_MARGIN));        // PAC_MARGIN го отменя право
+const STALE_MS = Number(process.env.PAC_STALE_MS == null ? 3000 : process.env.PAC_STALE_MS);
+
+/* Един кадър нагоре може да каЖЕ КЪДЕ е таблицето. Пълният кадър с кодове
+   носи [T−B+1 .. T+D], затова изпълнението в мига на пускането е
+   tick + дължина − 1 − D + 1 (страницата вика advance() ПРЕДИ
+   batchAfterStep — pac-net.js:361-362). Късите кадри с 4 кода са отговори
+   на NACK = минали тикове, НИКАКВО доказателство за позиция. N-кадрът е
+   обратното: таблицето чака липсващ вход и на изчакване НЕ мърда
+   (pac-net.js:344 нулира натрупаното време), значи то е на тика, който
+   пишет. */
+function notePos(ws, m) {
+  let ex;
+  if (m.t === "I" && Array.isArray(m.codes) && m.codes.length >= TAIL)
+    ex = m.tick + m.codes.length - 1 - DLY + 1;
+  else if (m.t === "N" && typeof m.tick === "number") ex = m.tick;
+  else return;
+  if (ws.pos === undefined || ex > ws.pos) { ws.pos = ex; ws.posAt = Date.now(); }
+  else if (ex === ws.pos) ws.posAt = Date.now();  // същият фронт = живо, но стои
+}
+
+/* Общият тик на възкресение, измерен. `skip` = таблицето, което поема
+   седалката: то е ОТЗАД (току-що наваксва), не е мярка за светa.
+   Долният ред дава ГОРНА граница на това къде може да е живото табло в
+   МИГА, в който обявяването ще кацне у него: точната позиция от кадъра
+   + времето, което кадърът е пътувал натам, + времето до таблото, + 1. */
+function revivalTick(r, now, skip) {
+  let est = r.maxT, unknown = 0;
+  for (const p of r.players) {
+    if (p === null || p === skip || p.readyState !== 1) continue;
+    if (p.pos === undefined || now - p.posAt > STALE_MS) { unknown++; continue; }
+    const e = p.pos + (now - p.posAt) / TICK_MS;   // максимална възможна скорост
+    if (e > est) est = e;
+  }
+  const measured = Math.ceil(est) + MARGIN;  // резервът Е двата пътя + 1
+  const guess = r.maxT + 25;     // старото число: остава като долна граница
+  return { at: Math.max(measured, guess), measured: measured,
+           guess: guess, unknown: unknown };
+}
+
 function pushLog(r, e) {
   r.log.push(e);
   if (r.log.length > LOG_MAX) r.log.splice(0, 100);
@@ -343,8 +412,9 @@ function startServer(port) {
   /* Поемане на седалка насред рунда (v9): ЕДИН път и за ВРЪЩАНЕ (собствен
      стол след пауза), и за НОВО поемане (запознал се играч поема обявена
      дупка). Светът идва от архива (snapshot + опашка), а възкресението е на
-     ОБЩ тик: при седалка със записан поток BACK-ът тръга веднага от maxT+25,
-     при безпоточна седалка изчаква ПЪРВИЯ ѝ вход (r.takers). Няма „аз влязох
+     ОБЩ тик: при седалка със записан поток BACK-ът тръга веднага от
+     измерената граница на живите (revivalTick), при безпоточна седалка
+     изчаква ПЪРВИЯ ѝ вход (r.takers). Няма „аз влязох
      сега, а вие ме чакайте": часовник на влизането няма. Отказът е истинска
      причина в {t:"C"} — никога кърпа с нули (фалшив свят е по-лош от менюто). */
   function giveSeat(r, ws, seat, pd, back) {
@@ -377,7 +447,9 @@ function startServer(port) {
     if (back) {
       if (r.free) r.free.delete(seat);
       // Дупката се затваря от общ тик: нулите спират, входът ПAKI се чака.
-      const backAt = r.maxT + 25;
+      // Тикът НЕ е гадане: той е измерената граница на живите табла + резерв.
+      const rev = revivalTick(r, Date.now(), ws);
+      const backAt = rev.at;
       const hadStream = r.arch.has(seat) && r.arch.get(seat).size > 0;
       if (hadStream) {
         spanClose(r, seat, backAt);   // дупката свършва на общия тик
@@ -387,7 +459,9 @@ function startServer(port) {
         for (const w of (r.watch || []))
           if (w.readyState === 1) w.send(backMsg);
         b.msg.resumeAt = backAt;    // страницата подравнява возобновяването
-        pushLog(r, { q: ++r.seq, t: "BACK", seat: seat, from: backAt });
+        pushLog(r, { q: ++r.seq, t: "BACK", seat: seat, from: backAt,
+                     мерен: rev.measured, граница: rev.guess,
+                     бездоказ: rev.unknown });
       } else {
         // Нов поемател: BACK-ът изчаква ПЪРВИЯ вход, за да кацнат всички на
         // един и същи тик ( reviveAt = backAt и при него).
@@ -709,11 +783,18 @@ function startServer(port) {
         if (ws.watch) return;   // наблюдателят само слуша; вход от него няма
         ws.rx = (ws.rx || 0) + 1; ws.lastRx = Date.now();
         if (typeof m.tick === "number" && m.tick > r.maxT) r.maxT = m.tick;
+        notePos(ws, m);        // от тук релето знае КОЙ КЪДЕ е (виж по-горе)
         if (r.takers && (m.t === "I" || m.t === "F")) {
           const tk = r.takers.get(ws.idx);
           if (tk && tk.ws === ws) {
-            // Първият вход на поемателя: дупката се затваря от общ тик.
-            const at = Math.max(tk.at, r.maxT + 25);
+            // Първият вход на поемателя: дупката се затваря от общ тик,
+            // СМЯТАН от измерените позиции на живите, а не от 25 на око.
+            const rev = revivalTick(r, Date.now(), ws);
+            const at = Math.max(tk.at, rev.at);
+            console.log("[stая " + r.code + "] BACK за седалка " + ws.idx +
+                        " от тик " + at + " · измерено " + rev.measured +
+                        " · долна граница " + rev.guess +
+                        " · табла без доказателство: " + rev.unknown);
             r.takers.delete(ws.idx);
             r.free.delete(ws.idx);
             spanClose(r, ws.idx, at);  // поемателят проговори: дупката свърши
@@ -725,7 +806,9 @@ function startServer(port) {
               if (p !== null && p.readyState === 1) p.send(backMsg);
             for (const w of (r.watch || []))
               if (w.readyState === 1) w.send(backMsg);
-            pushLog(r, { q: ++r.seq, t: "BACK", seat: ws.idx, from: at });
+            pushLog(r, { q: ++r.seq, t: "BACK", seat: ws.idx, from: at,
+                         мерен: rev.measured, граница: rev.guess,
+                         бездоказ: rev.unknown });
           }
         }
         // Архив на входовете: всичко, което мина през релето, е и това,

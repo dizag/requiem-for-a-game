@@ -192,6 +192,21 @@ function netStart(code, url, opts){
             if (pr[0] === m.seat) continue; // сидалката ми е ЖИВА от R
             NET.ls.out.set(pr[0], pr[1]);
             NET.ls.retiring.set(pr[0], pr[1]);
+            // Тройката [seat, from, to] обявява затворена дупка: героят се
+            // връща на `to` и оттам насетне входът се чака. Без края
+            // таблицето чака вход от седалка, отдавна заета отново, а без
+            // reviveAt героят остава махнат завинаги. BACK-ът за това
+            // обявяване е изпратен веднъж при поемането и не се повтаря.
+            if (pr.length > 2 && pr[2] != null){
+              NET.ls.outTo.set(pr[0], pr[2]);
+              if (pr[2] > m.C) NET.ls.reviveAt.set(pr[0], pr[2]);
+            } else {
+              // Двойка = отворена дупка: тя отменя предишен край (типично
+              // при повторно поет стол) — все едно жив V обяви наново
+              // отворена дупка, каквото vacant() вече прави по другия път.
+              NET.ls.outTo.delete(pr[0]);
+              NET.ls.reviveAt.delete(pr[0]);
+            }
           }
           if (R > m.C) NET.ls.reviveAt.set(m.seat, R);
           NET.ls.resumeAt(m.C);

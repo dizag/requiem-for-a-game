@@ -143,10 +143,15 @@
     //    _v9-work/probe-scope.js — 178 от 420 тика с различен модел).
     //    Едното число остав като fallback за стаи, построени на ръка
     //    (тестове), за да не се разпадне старият път.
+    // Изходен формат: [seat, from] = ОТВОРЕН прозорец (край не се знае);
+    // [seat, from, to] = ЗАТВОРЕН — героят се връща на `to`.
     const out = [];
     const stage = new Map();                        // тик -> [[седалка, жив?]]
     const putEv = (t, s, alive) => {
-      if (t < 0 || t >= C) return;                  // над C идва по live-канала
+      if (t < 0) return;
+      // Събитие над C също пътува — в tl. BACK-ът за него се изпраща ЕДНЪЖ
+      // при поемането и НЕ се повтаря към кацналия по-късно; без тик-а на
+      // връщане трите табла се различават от него нататък.
       let a = stage.get(t);
       if (!a) stage.set(t, (a = []));
       a.push([s, alive]);
@@ -159,6 +164,7 @@
           putEv(sp[0], s, 0);                       // героят слиза
           if (sp[1] === null) { out.push([s, sp[0]]); continue; }
           putEv(sp[1], s, 1);                       // и се връща на общ тик
+          out.push([s, sp[0], sp[1]]);              // затворен прозорец с край
         }
       }
     } else {
@@ -187,7 +193,15 @@
     } catch (e) {
       return { ok: false, why: "свят не се построи: " + e.message };
     }
-    const ruleAt = new Map(out);   // седалка -> от-тик на нулата-правило
+    // openAt = нулата-правило („не чакай вход") само за ОТВОРЕНИ прозорци.
+    // Затворените нямат какво да забраняват: краят им се знае, а стриймът
+    // вътре е или записан, или пуст. Тук m.out е само двойки [s, from].
+    const openAt = new Map();
+    for (const e of out) if (e.length === 2) openAt.set(e[0], e[1]);
+    const zeroAt = (s, t) => {
+      const from = openAt.get(s);
+      return from !== undefined && t >= from;
+    };
     const applyStage = (ww, t) => {
       const es = stage.get(t);
       if (!es) return;
@@ -206,8 +220,7 @@
       applyStage(w, t);
       const f = [];
       for (let s = 0; s < N; s++) {
-        const from = ruleAt.get(s);
-        if (from !== undefined && t >= from) { f.push(0); continue; }  // V-поток
+        if (zeroAt(s, t)) { f.push(0); continue; }  // V-поток
         const a = arch.get(s);
         const c = a && a.get(t);
         // Записаният код минава такъв, какъвто е — и вътре в празния
@@ -227,7 +240,7 @@
     const tail = [];
     for (let s = 0; s < N; s++) {
       const a = arch.get(s);
-      const from = ruleAt.get(s);
+      const from = openAt.get(s);
       const end = from !== undefined ? Math.min(from, C) : C;
       const row = [];
       for (let t = T0; t < end; t++) {
@@ -265,8 +278,7 @@
         applyStage(rw, t);
         const f = new Array(N).fill(0);
         for (let s = 0; s < N; s++) {
-          const from = ruleAt.get(s);
-          if (from !== undefined && t >= from) continue;   // правило 0
+          if (zeroAt(s, t)) continue;   // правило 0
           const v = tail[s][t - T0];
           if (v === undefined)
             return { ok: false,
@@ -292,6 +304,20 @@
 
   // ---------- страната на закъснелия наблюдател ----------
   // opts = {seed, N, T0, C, snap, tail, out, cap?, world?, now?}
+  // unpackRules = двете форми на изходния „out". Двойката [seat, from] е
+  // ОТВОРЕН прозорец (край не се знае); тройката [seat, from, to] е
+  // ЗАТВОРЕН — героят се връща на `to`. Повторно отвореният прозорец
+  // (жив V) изтрива предишния край — като vacant() по страницата.
+  function unpackRules(list) {
+    const out = new Map(), outTo = new Map();
+    for (const e of (list || [])) {
+      if (!e || e.length < 2) continue;
+      out.set(e[0], e[1]);
+      if (e.length > 2 && e[2] != null) outTo.set(e[0], e[2]);
+      else outTo.delete(e[0]);
+    }
+    return { out: out, outTo: outTo };
+  }
   function createWatcher(opts) {
     const Core = opts.PacCore || PacCore;
     const w = opts.world || Core.createWorld(
@@ -304,7 +330,7 @@
                        ", local=" + w.mazeId() + " — общ линк, не два свята",
                cmp: 0, bad: 0, cursor: opts.T0, steps: 0,
                feed: function () {}, stepReady: function () { return 0; },
-               out: new Map(opts.out || []), retiring: new Map(),
+               out: unpackRules(opts.out).out, retiring: new Map(),
                rowReady: function () { return false; } };
     }
     if (opts.T0 > 0) w.restore(opts.snap); else w.start();
@@ -319,8 +345,9 @@
         r[s] = row[i] | 0;
       }
     }
-    const out = new Map(opts.out || []);    // седалка -> от-тик на правилото
-    const outTo = new Map();                // seat -> краен тик (BACK)
+    const ru = unpackRules(opts.out);       // wire ->правило + край
+    const out = ru.out;                     // седалка -> от-тик на правилото
+    const outTo = ru.outTo;                 // seat -> краен тик на дупката
     const reviveAt = new Map();             // seat -> тик на възкресение
     const retiring = new Map();
     for (const [s, from] of out) if (from >= opts.T0) retiring.set(s, from);
