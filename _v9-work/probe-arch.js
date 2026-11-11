@@ -16,6 +16,8 @@
    node _v9-work/probe-arch.js */
 "use strict";
 process.env.PAC_ENDED_MS = "60000";   // константите се четат при require-а
+process.env.PAC_ARCH = "3";           // зондирa пръстена, не стойността:
+                                      // капачетата са env-ове (default 100)
 const { WebSocket } = require("ws");
 const { startServer } = require("../net-server.js");
 const PORT = 8802;

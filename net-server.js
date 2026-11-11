@@ -26,7 +26,12 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",   // layout-картите (mazes/*.txt)
 };
 const LOG_MAX = Number(process.env.PAC_LOG || 400);   // кадри на стая
-const ARCH_MAX = 3;                                    // архивирани стаи
+// G5/B4 (11 ное 2026): пръстенът на огледа вече е 100 стаи (беше 3 — при
+// 4-та стая огледът След края се самотосваше). Пазителят е общ таван в
+// байтове: при надхвърляне най-старата стая пада първа, независимо от броя.
+// PAC_ARCH / PAC_ARCH_BYTES ги променят.
+const ARCH_MAX = Number(process.env.PAC_ARCH || 100);
+const ARCH_BYTES = Number(process.env.PAC_ARCH_BYTES || 4000000);
 // MAXN = макс. клиенти в една карта. Не е протоколно ограничение: при N клиента
 // всеки праща до всеки (N*(N-1) кадъра на тик), затова таванът е транспортен.
 // Вдига се с PAC_N=0 (без лимит) или PAC_N=24.
@@ -348,6 +353,17 @@ function startServer(port) {
   const wss = new WebSocketServer({ server: srv, path: "/room" });
   const rooms = new Map();
   const ARCH = [];
+  let archBytes = 0;
+  // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове. Смята се
+  // точно, без гадаве: влизането добавя своите байтове, излизането ги вади.
+  const archPush = (entry) => {
+    const n = JSON.stringify(entry).length;
+    ARCH.push(entry); archBytes += n;
+    while (ARCH.length > ARCH_MAX ||
+           (archBytes > ARCH_BYTES && ARCH.length > 1)) {
+      archBytes -= JSON.stringify(ARCH.shift()).length;
+    }
+  };
   // G4 (v9): регистри на ЗАКРИТИТЕ стаи (wipe/killRoom). Стар линк не трябва
   // мълчаливо да вдига НОВ свят върху освободения код: играчът по линка очаква
   // чуждия (завършил) лабиринт и без регистра би играл на нов seed, мислейки
@@ -387,9 +403,8 @@ function startServer(port) {
         try { p.close(); } catch (e) {}
       }
     }
-    ARCH.push({ стая: r.code, seed: r.seed, затворена: true, причина: why,
-                кадри: r.log.slice(-120) });
-    if (ARCH.length > ARCH_MAX) ARCH.shift();
+    archPush({ стая: r.code, seed: r.seed, затворена: true, причина: why,
+               кадри: r.log.slice(-120) });
     console.log("[staya " + r.code + "] закрита: " + why);
   };
 
@@ -876,9 +891,8 @@ function startServer(port) {
         for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
         // Запаметяваме огледа: иначе след като затворя браузерите, няма какво
         // да чета, а точно тогава ми трябва (кое отиде и кое не).
-        ARCH.push({ стая: r.code, seed: r.seed, затворена: true,
-                    кадри: r.log.slice(-120) });
-        if (ARCH.length > ARCH_MAX) ARCH.shift();
+        archPush({ стая: r.code, seed: r.seed, затворена: true,
+                   кадри: r.log.slice(-120) });
         console.log("[staya " + r.code + "] prazna → zabravena");
       };
       if (ws.left) {
