@@ -63,7 +63,19 @@
       "Bash(ps -eo pid,etime,command)",
       "Read(//Users/dizag/projects/**)",
       "Bash(tmutil listlocalsnapshots *)",
-      "Bash(xargs -0 -I{} du -h \"{}\")"
+      "Bash(xargs -0 -I{} du -h \"{}\")",
+      "Bash(awk -F/ '{print $1}')",
+      "Bash(lsof -nP -iTCP:8766)",
+      "Bash(ps -eo pid,lstart,comm,args)",
+      "Bash(command -v timeout gtimeout)",
+      "Bash(command -v npx)",
+      "Bash(command -v docker)",
+      "Bash(docker --version)",
+      "Bash(timeout 15 docker info --format '{{.ServerVersion}}')",
+      "Bash(command -v podman orbctl)",
+      "Bash(cd *)",
+      "Bash(python3 -c \"import playwright; print\\('YES', playwright.__file__\\)\")",
+      "Bash(python3 *)"
     ]
   }
 }

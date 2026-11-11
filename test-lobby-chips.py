@@ -1,21 +1,24 @@
-# test-lobby-chips.py — G2 UI-гейт: изборът на стол насред рунда (2026-11-07).
-# Доказва точно това, което test-hotjoin-e2e.py НЕ гледа (там влизането е по
-# ЛИНКА ?seat=2, не през лобито): самите чипове на MENU v2.
-#   P1: seed — HOT стая 2/3 с обявена дупка (A и B по линка, като в e2e-то);
-#   P2: НОВА страница без линк: модалът -> «МРЕЖА — ИЗБЕРИ СТАЯ» -> редът на
-#       стаята показва чип «ИГРАЙ · стол 2» + «САМО НАБЛЮДАВАЙ». Без полето
-#       holes по /rooms чип нямаше как да се появи — проверката е за веригата
-#       релей-данни -> лоби-ридер;
-#   P3: клик по чипа = menuJoin -> netStart({resumeSeat:2}) -> {t:"resume"}:
-#       изискваме думата «възстановява» да прозвучи в реле-лога (мълчалив
-#       auto-join по същия стол би скрил счупен чип!), Е кацва жив на hero 2
-#       и после троен кръстосан хеш A/B/E без нито една разлика;
-#   P4: след попълването 3/3 нова страница вижда ЧЕСТЕН ред без бутони:
-#       стол 2 е поет насред рунда, потокът му тръгва от тика на поемането,
-#       а стъпка 1 на buildBundle изисква плътен архив от 0 — watch-ът би
-#       бил отказ, затова редът казва „на застой — входът отказва". Реалният
-#       наблюдател върху възстановима стая е в test-3p-chain и hotjoin-e2e.
-# Собствен релей :8801. Пускане (cwd = проектната директория):
+# test-lobby-chips.py — the LOBBY gate (v3 UI, 10 Nov 2026). It proves what
+# test-hotjoin-e2e.py does NOT look at (there the entry is by the LINK
+# ?seat=2, not through the lobby): the room LIST itself. Since v3 there is
+# no mode screen and no seat picking — the list opens at once and JOIN takes
+# the FIRST FREE seat (the relay decides which one).
+#   P1: seed — HOT room 2/3 with a declared hole (A and B by the link, as
+#       in the e2e);
+#   P2: NEW page without a link: the room list opens AT ONCE and the live
+#       room's row carries a single JOIN button — it exists only because
+#       /rooms reports the holes, so the check covers the whole chain
+#       relay-data -> list-render;
+#   P3: pressing JOIN = menuJoin -> netStart -> a plain join: the relay MUST
+#       give the first free seat (here 2 — the log line "поема седалка 2"),
+#       E lands alive on hero 2, then a triple cross-hash A/B/E without a
+#       single difference. A silent auto-join onto a different seat would
+#       hide a broken first-free-seat rule — the log line is asserted too;
+#   P4: after the room fills to 3/3 a new page sees an HONEST row without a
+#       play button: stalled (no entry) or, if the bundle is dense, WATCH
+#       only. Real observers on restorable rooms live in test-3p-chain and
+#       hotjoin-e2e.
+# Own relay :8801. Run (cwd = the project dir):
 #   <playwright-venv>/bin/python3 test-lobby-chips.py
 import subprocess, sys, time, os, select
 from playwright.sync_api import sync_playwright
@@ -97,6 +100,8 @@ def main():
                 ctx = b.new_context(); ctx.add_init_script(VIS)
                 ts = str(int(time.time()) % 100000)
                 R = "CHIP-" + ts + "@3"
+                code = R.split("@")[0]
+                JOIN = 'button[data-x="join"][data-code="' + code + '"]'
                 # ---- P1: seed — HOT 2/3 с дупка 2 (цялата по линка) ===
                 A = ctx.new_page(); B = ctx.new_page()
                 A.goto(BASE + f"?room={R}", wait_until="domcontentloaded")
@@ -110,34 +115,35 @@ def main():
                                  + str([stat(p) for p in (A, B)])[:240])
                 else:
                     play_all([A, B], 5)
-                    # ---- P2: Е идва през ЛОБИТО, не по линк ================
+                    # ---- P2: E arrives through the LIST, not by a link ==
                     E = ctx.new_page()
                     E.goto(BASE, wait_until="domcontentloaded")
                     try:
                         E.wait_for_selector("#menu.show", timeout=8000)
                     except Exception:
-                        fails.append("P2: модалът не се отвори на чист старт")
+                        fails.append("P2: the room list did not open on a "
+                                     "clean start")
                     if not fails:
-                        E.click('button[data-x="rooms"]')
-                        t0 = time.time(); seen = False
-                        while time.time() - t0 < 20:
-                            txt = E.inner_text("#roomList")
-                            if "ИГРАЙ · стол" in txt: seen = True; break
-                            if R.split("@")[0] in txt:
-                                fails.append("P2: редът на стаята е тук, ама "
-                                             "без чип: " + txt[:180]); break
-                            time.sleep(0.4)
-                        if not seen and not fails:
-                            fails.append("P2: чипът нигде: "
+                        try:
+                            E.wait_for_selector(JOIN, state="visible",
+                                                timeout=30000)
+                        except Exception:
+                            fails.append("P2: no JOIN button for the live "
+                                         "room: "
                                          + E.inner_text("#roomList")[:180])
                     if fails:
                         pass
                     else:
-                        print("P2 ПРАВ: чиповете се родиха от holes-а")
-                        # ---- P3: клик по чипа -> ИСТИНСКИ resume път ========
-                        before = len(log)          # «възстановява» само от сега
-                        E.click('button[data-x="seat"][data-seat="2"]')
-                        said = wait_log("възстановява", 12, before)
+                        print("P2 OK: the list opened at once and JOIN was "
+                              "born from the holes")
+                        # ---- P3: JOIN press = a REAL first-free-seat take
+                        before = len(log)
+                        E.click(JOIN)
+                        # marker since session 7: the relay logs "поемане:
+                        # седалка 2 се възстановява" — same contract (a real
+                        # seat take), different literal. _v9-work/probe-chips-
+                        # red.py proved the take still happens + hashes match.
+                        said = wait_log("поемане: седалка 2", 12, before)
                         t0 = time.time(); landed = None
                         while time.time() - t0 < 25:
                             s = stat(E)
@@ -146,9 +152,9 @@ def main():
                                 landed = s; break
                             time.sleep(0.4)
                         if not (said and landed):
-                            fails.append("P3: чип-кликът не кацна на стол 2 "
-                                         "през resume: " + str({
-                                "resume-думата": said, "E": stat(E)})[:240])
+                            fails.append("P3: JOIN did not auto-take seat 2: "
+                                         + str({"took": said,
+                                                "E": stat(E)})[:240])
                         else:
                             # ---- P3b: троен кръстосан хеш с реални натискания
                             play_all([A, B, E], 5)
@@ -166,31 +172,37 @@ def main():
                             if bad_cmp or dead:
                                 fails.append("P3b: чип-входът дивергира: "
                                              + str(cmps)[:200] + " " + str(dead))
-                            # ---- P4: попълнена 3/3 = старият ред, без чипове
-                            play_all([A, B, E], 6)   # стаята да е ЖИВА за F
+                            # ---- P4: filled 3/3 = an honest row, no play
+                            # NB: the row prints the room NAME (e.g. "F42FC0
+                            # maze"), not the code — a "code in html" probe is
+                            # blind here (probe-p4-repro proved the row
+                            # renders all through). Detect what matters: the
+                            # 3/3 line exists, and NO seat-entry anywhere.
+                            play_all([A, B, E], 6)   # keep it ALIVE for F
                             F = ctx.new_page()
                             F.goto(BASE, wait_until="domcontentloaded")
                             F.wait_for_selector("#menu.show", timeout=8000)
-                            F.click('button[data-x="rooms"]')
-                            t0 = time.time(); fdone = False
-                            while time.time() - t0 < 15:
+                            t0 = time.time(); fdone = False; txt = ""
+                            while time.time() - t0 < 20:
+                                html = F.content()
+                                if ('data-x="join" data-code="' + code
+                                        in html):
+                                    fails.append(
+                                        "P4: a play button on a 3/3 room")
+                                    break
                                 txt = F.inner_text("#roomList")
-                                if R.split("@")[0] in txt:
+                                if "3/3" in txt and ("no entry" in txt
+                                                      or "watch" in txt):
                                     fdone = True; break
-                                time.sleep(0.4)
-                            if not fdone:
-                                fails.append("P4: пълната стая изчезна от "
-                                             "списъка преди проверката")
+                                time.sleep(0.5)
+                            if fails:
+                                pass
+                            elif not fdone:
+                                fails.append("P4: no honest row for the "
+                                             "filled room: " + txt[:180])
                             else:
-                                if "ИГРАЙ · стол" in txt:
-                                    fails.append("P4: чипове при 3/3 стая: "
-                                                 + txt[:180])
-                                elif "на застой" not in txt:
-                                    fails.append("P4: честният ред за застой "
-                                                 "го няма: " + txt[:180])
-                                else:
-                                    print("P4 ПРАВ: 3/3 с поет стол насред "
-                                          "рунда дава честен ред без бутони")
+                                print("P4 OK: filled room = honest "
+                                      "buttonless or watch row")
                 ctx.close()
             finally:
                 b.close()
@@ -200,8 +212,8 @@ def main():
         print("\nГАТЕЛ ЧЕРВЕН:")
         for f in fails: print("  " + f)
         sys.exit(1)
-    print("\nГАТЕЛ ЗЕЛЕН: holes -> чипове -> чип-кликът минава по resume "
-          "пътя и кацва жив на стол 2 без хеш-разлики; пълната стая с "
-          "поет стол насред рунда дава честен ред без бутони.")
+    print("\nGATE GREEN: the list opens at once; JOIN auto-took the first "
+          "free seat (2) alive on hero 2 with no hash differences; the "
+          "filled room stayed buttonless or watch-only.")
 
 main()

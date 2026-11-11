@@ -54,7 +54,8 @@ const msg = (c, t) => c.msgs.find((m) => m.t === t);
   let L = await rooms();
   let e = find(L, "ALPH");
   check(!!e, "S11 ALPH се появява в /rooms", JSON.stringify(e || null));
-  check(!!e && e.name === "ALICE лабиринт" && e.host === "ALICE" &&
+  check(!!e && e.name === "ALICE maze" && e.host === "ALICE" &&
+        e.hid === "GUEST" &&
         e.players === 1 && e.N === 2 && e.state === "чака" && typeof e.age === "number",
         "S12 име/стопанин/бройка/състояние/възраст — точни", JSON.stringify(e || null));
   check(!find(L, "DEFAULT"), "S13 в списъка няма фантоми (без празни стаи)");

@@ -18,10 +18,10 @@ function render(dt){
     ctx.fillStyle = "#cfe0ff";
     ctx.font = "700 19px ui-monospace,monospace";
     ctx.textAlign = "center";
-    ctx.fillText("ЧАКАМЕ СТАРТА НА МАЗЕТО", W / 2, H / 2);
+    ctx.fillText("WAITING FOR THE MAZE TO START", W / 2, H / 2);
     ctx.font = "14px ui-monospace,monospace";
     ctx.fillStyle = "#9fb0e8";
-    ctx.fillText("копче / Интервал = тръгва сега", W / 2, H / 2 + 30);
+    ctx.fillText("button / Space = start now", W / 2, H / 2 + 30);
     ctx.textAlign = "left";
     return;
   }
@@ -32,8 +32,8 @@ function render(dt){
   else camA += (hero.camTarget - camA) * (1 - Math.exp(-(dt || 16) / 105));
   const c = Math.cos(camA), s = Math.sin(camA);
 
-  ctx.fillStyle = "#04070f";
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#0b1826";     // плочникът вдигнат от #04070f — за да се
+  ctx.fillRect(0, 0, W, H);      // чете сенката под скалите (валидирано 10.11)
   if (ctx.createRadialGradient){       // винетка: центърът диша, ръбовете потъват
     const vg = ctx.createRadialGradient(W / 2, H / 2 - 60, H * 0.28, W / 2, H / 2, H * 0.78);
     if (vg && vg.addColorStop){
@@ -51,27 +51,73 @@ function render(dt){
   const R = 14;
   const x0 = Math.floor(px - R), x1 = Math.ceil(px + R);
   const y0 = Math.floor(py - R), y1 = Math.ceil(py + R);
-  /* Неон стени: широк cyan тен (блясък) -> наситено ядро -> горещ контур.
-     Три пълни path-а вместо стотици сенки: цената е на кадър, не на cell. */
-  let walls = null;
+  /* Релеф (10 ное 2026): стената е ЕДНА скална маса, не „квадратчета“.
+     Старият вид рисуваше всяка клетка като отделно квадратче с дупки по
+     половин пиксел — шахмат, по който окото не чете терен. Сега, по
+     образеца на редакторите за карти (StarCraft):
+     1) тъмен тен около масата — подът „хлътва“ под скалата;
+     2) тяло на масата: правоъгълниците се припокриват с 0.8 px — без шева
+        между съседни клетки, масата е едно цяло;
+     3) по една на всеки 4 клетки тъмна плака — текстурата идва от hash на
+        (x,y), един е кадър при всички табла и не зависи от времето;
+     4) контур САМО по ръба към под (не по всяка клетка!): широко тъмно
+        сшеване и отгоре тънка светла ръб-линия — повдигнат скален венец.
+         ВНИМАНИЕ за пикселните проверки: никоя нова боя не влиза в прозореца
+     r(50..100), g>190, b>235, в който се брои cyan-ът на играч №2. */
+  const HALF = CELL / 2;
+  const wallC = [];      // стени в обсега: центрове (x,y)
+  const plateC = [];     // подбрани клетки за тъмна плака
+  const edgeS = [];      // ръбове към под: x1,y1,x2,y2
+  const notWall = (x, y) =>
+    x < 0 || x >= world.COLS || y < 0 || y >= world.ROWS ||
+    world.maze[y * world.COLS + x] !== 1;
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++){
-      if (x < 0 || x >= world.COLS || y < 0 || y >= world.ROWS) continue;
-      if (world.maze[y * world.COLS + x] !== 1) continue;  // row-major
-      if (!walls) walls = [];
-      walls.push(x * CELL - CELL / 2, y * CELL - CELL / 2);
+      if (notWall(x, y)) continue;
+      const cx = x * CELL, cy = y * CELL;
+      wallC.push(cx, cy);
+      if (((x * 73 + y * 151) & 3) === 1) plateC.push(cx, cy);
+      // страна без стена-съсед влиза в контура с „застъпка“ 1.4 px в
+      // двата края — за да се затваря ъгълът на масата
+      if (notWall(x, y - 1))
+        edgeS.push(cx - HALF - 1.4, cy - HALF, cx + HALF + 1.4, cy - HALF);
+      if (notWall(x, y + 1))
+        edgeS.push(cx - HALF - 1.4, cy + HALF, cx + HALF + 1.4, cy + HALF);
+      if (notWall(x - 1, y))
+        edgeS.push(cx - HALF, cy - HALF - 1.4, cx - HALF, cy + HALF + 1.4);
+      if (notWall(x + 1, y))
+        edgeS.push(cx + HALF, cy - HALF - 1.4, cx + HALF, cy + HALF + 1.4);
     }
-  if (walls){
-    ctx.fillStyle = "rgba(46,224,255,0.09)";          // тен
-    for (let i = 0; i < walls.length; i += 2)
-      ctx.fillRect(walls[i] - 3.5, walls[i + 1] - 3.5, CELL + 6, CELL + 6);
-    ctx.fillStyle = "#0c2c5e";                          // ядро
-    for (let i = 0; i < walls.length; i += 2)
-      ctx.fillRect(walls[i], walls[i + 1], CELL - 1, CELL - 1);
-    ctx.strokeStyle = "rgba(120,240,255,.5)";           // горещ контур
-    ctx.lineWidth = 1;
-    for (let i = 0; i < walls.length; i += 2)
-      ctx.strokeRect(walls[i] + .5, walls[i + 1] + .5, CELL - 2, CELL - 2);
+  if (wallC.length){
+    ctx.beginPath();                              // 1) тен
+    for (let i = 0; i < wallC.length; i += 2)
+      ctx.rect(wallC[i] - HALF - 3, wallC[i + 1] - HALF - 3, CELL + 6, CELL + 6);
+    ctx.fillStyle = "rgba(0,0,0,.5)";
+    ctx.fill();
+    ctx.beginPath();                              // 2) тяло на масата
+    for (let i = 0; i < wallC.length; i += 2)
+      ctx.rect(wallC[i] - HALF - .4, wallC[i + 1] - HALF - .4, CELL + .8, CELL + .8);
+    ctx.fillStyle = "#2d5476";
+    ctx.fill();
+    ctx.beginPath();                              // 3) тъмни плаки
+    for (let i = 0; i < plateC.length; i += 2)
+      ctx.rect(plateC[i] - HALF - .4, plateC[i + 1] - HALF - .4, CELL + .8, CELL + .8);
+    ctx.fillStyle = "rgba(0,0,0,.16)";
+    ctx.fill();
+    if (edgeS.length){
+      ctx.beginPath();                            // 4) ръб: шева + светлинка
+      for (let i = 0; i < edgeS.length; i += 4){
+        ctx.moveTo(edgeS[i], edgeS[i + 1]);
+        ctx.lineTo(edgeS[i + 2], edgeS[i + 3]);
+      }
+      ctx.strokeStyle = "rgba(2,6,12,.62)";       // шевът: седи и върху дъното,
+      ctx.lineWidth = 4;                          // и върху скалата
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(150,214,246,.30)";  // светлата ръб-линия отгоре
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
   }
   /* Точки: ЕДИН path с меко cyan сияние под златното ядро — две fill-а
      за целия екран, после сенката се вдига. */
@@ -165,7 +211,7 @@ function render(dt){
       if (h.done) continue;
       ctx.fillStyle = PAL[i % PAL.length];
       ctx.font = "700 11px ui-monospace,monospace";
-      ctx.fillText("П" + (i + 1), p[0] + 13, p[1] - 9);
+      ctx.fillText("P" + (i + 1), p[0] + 13, p[1] - 9);
     }
   }
 
@@ -200,8 +246,8 @@ function render(dt){
     ctx.fillStyle = "#7dfcff";
     ctx.font = "700 13px ui-monospace,monospace";
     ctx.textAlign = "right";
-    ctx.fillText(dw === 1 ? "ЗАПИС: ДЯСНО ▸" : dw === 3 ? "ЗАПИС: ЛЯВО ◂"
-                                                          : "ЗАПИС: НАЗАД ⇄",
+    ctx.fillText(dw === 1 ? "QUEUED: RIGHT ▸" : dw === 3 ? "QUEUED: LEFT ◂"
+                                                          : "QUEUED: BACK ⇄",
                  W - 12, H - 14);
     ctx.textAlign = "left";
   }
@@ -209,7 +255,7 @@ function render(dt){
     ctx.fillStyle = "rgba(255,90,90,.95)";
     ctx.font = "700 13px ui-monospace,monospace";
     ctx.textAlign = "center";
-    ctx.fillText("СТЕНА — ЗАВИЙ ИЛИ 2×БУТОН = НАЗАД", W / 2, H - 14);
+    ctx.fillText("WALL — TURN OR 2×TAP = BACK", W / 2, H - 14);
     ctx.textAlign = "left";
   }
 
@@ -232,8 +278,8 @@ function render(dt){
     if (y < 0 || y >= world.ROWS) continue;
     for (let x = 0; x < MW; x++){
       if (!world.cell(x, y)){
-        ctx.fillStyle = "rgba(70,150,255,.4)";
-        ctx.fillRect(MX + x * MM, MY + dy * MM, MM, MM);
+        ctx.fillStyle = "rgba(74,140,186,.55)";   // стени = стоманено-сивкава
+        ctx.fillRect(MX + x * MM, MY + dy * MM, MM, MM); // скала, като долу
       }
     }
   }
@@ -255,7 +301,7 @@ function render(dt){
     ctx.fillStyle = HPAL[i % HPAL.length];
     if (ry >= 0 && ry <= MH && gx >= 0 && gx < world.COLS){
       ctx.fillRect(MX + gx * MM - 1, MY + ry * MM - 1, MM + 2, MM + 2);
-      ctx.fillText("П" + (i + 1), MX + gx * MM + 3, MY + ry * MM + 3);
+      ctx.fillText("P" + (i + 1), MX + gx * MM + 3, MY + ry * MM + 3);
     } else {
       const yy = ry < 0 ? MY + 8 : MY + MH * MM - 8;
       const xx = MX + 12 + i * 34;
@@ -264,7 +310,7 @@ function render(dt){
       ctx.lineTo(xx - 5, yy + (ry < 0 ? 2 : -2));
       ctx.lineTo(xx + 5, yy + (ry < 0 ? 2 : -2));
       ctx.closePath(); ctx.fill();
-      ctx.fillText("П" + (i + 1) + " " + Math.abs(gy - Math.round(py)) + "п",
+      ctx.fillText("P" + (i + 1) + " " + Math.abs(gy - Math.round(py)) + "c",
                    xx + 7, yy + 3);
     }
   }
@@ -293,7 +339,7 @@ function render(dt){
   /* централно съобщение */
   const txt = world.state === "ready"
     ? (typeof NET !== "undefined" && NET && NET.dead
-       ? world.msg : "Натисни КОПЧЕ или Интервал за старт")
+       ? world.msg : "Press BUTTON or Space to start")
     : world.msg;
   if (txt){
     ctx.fillStyle = "rgba(2,5,16,.82)";
@@ -310,7 +356,7 @@ function render(dt){
     if (world.state !== "ready"){
       ctx.font = "14px ui-monospace,monospace";
       ctx.fillStyle = "#9fb0e8";
-      ctx.fillText("копче / Интервал = нова игра", W / 2, H / 2 + 30);
+      ctx.fillText("button / Space = new game", W / 2, H / 2 + 30);
     }
     ctx.textAlign = "left";
   }
@@ -324,5 +370,5 @@ function updateHud(){
   if (n) n.textContent = world.ghosts.length;
   if (p) p.textContent = (world.dots0
     ? Math.round((world.dots0 - world.dots.size) / world.dots0 * 100) : 100)
-    + "% ТОЧКИ";
+    + "% DOTS";
 }

@@ -9,7 +9,7 @@
    50 ms tick-ове, каквито и тестите пускат. */
 newWorld();
 if (MAZE_ERR)          // solo file:// или 404: банерът се вижда, не тишина
-  netStatus("КАРТАТА НЕ Е ЗАРЕДЕНА: " + MAZE_ERR + " — пуснете през net-server (http)");
+  netStatus("MAP NOT LOADED: " + MAZE_ERR + " — run it through net-server (http)");
 // Зареждане: модалът Е веднага (преди трябваше скрол до бутона на телефона).
 /* Етап B вход: ?room=CODE пуска мрежата директно от линка, без модал;
    ?seat=N = resume на увиснала/освободена седалка (BACK). Линкът е ОБЩ
@@ -36,7 +36,7 @@ if (typeof document !== "undefined" && el("menu") &&
     // го идва от bundle-а (resume) или от welcome (join); дотогава
     // runNet стои на мира (ls = null), помпата бърса напразно.
     netStart(URL_NET.code, null, URL_NET.opts || {});
-  } else openMenu("main");
+  } else openMenu();
 }
 /* Resume-ът НЯМА дисково паметене (DESIGN-layers-v2): самоличността е
    в паметта на таблицата (CID + NET.seat). Презаредена страница е нов

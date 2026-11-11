@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="bg">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ЛАБИРИНТ-СКРОЛЕР — Пакман с две бутона (v3 ядро: 20 Hz tick, fixed-point)</title>
+<title>SCROLL MAZE — two-button pacman (online rooms)</title>
 <style>
   html,body{margin:0;color:#cfe0ff;
     background:#04060d radial-gradient(120% 80% at 50% -12%,#0b1533 0%,rgba(11,21,51,0) 60%);
@@ -50,6 +50,8 @@
     background:#030614;color:#cfe0ff;border:1px solid rgba(77,242,255,.28);border-radius:12px;cursor:pointer}
   #menu .row:hover{border-color:rgba(77,242,255,.7);box-shadow:0 0 12px rgba(77,242,255,.25)}
   #menu .row.dead{opacity:.4;cursor:default}
+  #menu .row.mine{border-color:rgba(255,94,200,.55);background:#160821}
+  #menu .row.mine:hover{border-color:rgba(255,94,200,.85)}
   #menu .bar{display:flex;gap:6px}
   #menu .bar button{flex:1;padding:14px 2px;font:inherit;font-size:13px;font-weight:700;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer;
@@ -70,16 +72,16 @@
 <div id="menu"></div>
 <div class="wrap">
   <div id="hud">
-    <span>ТОЧКИ <b id="score">0</b> · ДУХОВЕ <b id="nghosts">0</b></span>
-    <span>ДО ИЗХОД <b id="prog">0%</b></span>
+    <span>SCORE <b id="score">0</b> · GHOSTS <b id="nghosts">0</b></span>
+    <span>DOTS EATEN <b id="prog">0%</b></span>
   </div>
   <canvas id="cv" width="460" height="640"></canvas>
   <div class="btns">
-    <button id="bL">◐ ЗАВИЙ НАЛЯВО</button>
-    <button id="bR">ЗАВИЙ НАДЯСНО ◑</button>
+    <button id="bL">◐ TURN LEFT</button>
+    <button id="bR">TURN RIGHT ◑</button>
   </div>
   <div class="btns" id="netbar">
-    <button id="bSolo" style="font-size:14px">ИЗЛЕЗ ОТ ИГРАТА (меню)</button>
+    <button id="bSolo" style="font-size:14px">EXIT GAME (menu)</button>
   </div>
   <div id="netstat" style="font-size:12px;color:#9fb0e8;text-align:center;max-width:460px"></div>
 </div>

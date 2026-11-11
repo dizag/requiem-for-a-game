@@ -269,6 +269,7 @@ function startServer(port) {
         const live = r.players.filter((q) => q && q.readyState === 1).length;
         if (!live) continue;
         const e = { code: r.code, name: r.name || r.code, host: r.host || "",
+                    hid: r.hid || "",
                     players: live, N: r.N,
                     state: r.started ? "тече" : "чака",
                     age: Math.round((Date.now() - (r.born || 0)) / 100) / 10 };
@@ -557,11 +558,15 @@ function startServer(port) {
           // Една стая на играч (Adit): новата стая на НОСИТЕЛЯ замества
           // старата му — старата се закрива (ws-овете ѝ чуват "roomGone").
           // При join към ЧУЖДА стая той е гост — не пипаме неговата собствена.
-          if (nk && nickRooms.get(nk) && nickRooms.get(nk) !== code) {
-            const old = rooms.get(nickRooms.get(nk));
+          const who = (ws.cid || nk || "").toLowerCase();
+          // v3 identity rule: a player is his auto CID (typed name is only
+          // a label). Raw clients without id fall back to the nick, so the
+          // old test protocol (S3/S4) keys exactly as before.
+          if (who && nickRooms.get(who) && nickRooms.get(who) !== code) {
+            const old = rooms.get(nickRooms.get(who));
             if (old) killRoom(old, "собственикът направи нова стая");
           }
-          if (nk) nickRooms.set(nk, code);
+          if (who) nickRooms.set(who, code);
           // Броя играчи го КАЗВА първият, който отваря картата (код "ЛАБ@4"
           // или --n=4). По-рано беше резба 2..4 — трима+ клиенти нямаха шанс.
           const nSeat = Math.max(2, Math.min(MAXN || 9999,
@@ -583,8 +588,10 @@ function startServer(port) {
             arch: new Map(),   // седалка -> Map(тик -> код): архивът на
                                // мъртвия се излъчва при напускане
             vac: new Map(),    // седалка -> интервали без герой (виж spanOpen)
-            name: nick0 ? nick0 + " лабиринт" : code,   // план A.4
+            name: nick0 ? nick0 + " maze" : code,   // план A.4 (UI is EN)
             host: nick0,
+            hid: (String(ws.cid || "").replace(/[^0-9a-f]/gi, "")
+                  .slice(0, 6).toUpperCase() || "GUEST"),
             map: String(m.map || "").slice(0, 40).toLowerCase(),
           };
           rooms.set(code, r);

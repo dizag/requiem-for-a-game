@@ -1,170 +1,195 @@
 "use strict";
-/* pac-rooms.js — СТАИТЕ И МЕНЮТО: четене на /rooms от релето, генериране
-   на код за нова стая и модалът MENU v2 (избор СОЛО / МРЕЖА / списък със
-   стаи). Транспортът е в pac-net.js; тук само се решава КОЯ стая и как. */
-
-/* ЛОБИ v1 е ИЗТРИТ (2026-11-08): отдавна не се рисуваше — openLobby нямаше
-   нито един вик, а единственият път, който вдигаше display на кутията,
-   минаваше през него. Живият избор на стая е модалът MENU v2 отдолу; ръчният
-   код влиза само през ?room= линк или __PAC.net.open за e2e-тата. Наследници
-   от стария куп: lEsc, fetchRooms (живи — refreshRooms ги вика) и createCode
-   (жив — menuClick); списъкът за дедупа на кода вече е MENU.data. */
+/* pac-rooms.js — ROOMS & MENU: reads /rooms from the relay and draws the
+   ONE menu there is: the room list. (10 Nov 2026, Adit:) the mode-select
+   screen and the solo game are GONE — a page that opens goes straight to
+   the list; a page with ?room= goes straight into that room. There is no
+   seat picker either: entering a room takes the FIRST free seat (the relay
+   decides; a room with no free seat can only be watched). Identity is
+   automatic: every tab carries an ID from its CID; the name field only
+   MAPS a display name to that ID — memory only, zero disk.
+   The transport lives in pac-net.js; this file only answers WHICH room and
+   HOW (join/watch). A room the client knows to be a husk (join===false)
+   gets no button. */
 function lEsc(s){ return String(s).replace(/[<>&"]/g, "·"); }
 
 function fetchRooms(done){
   if (typeof fetch !== "function") { done(null); return; }
-  fetch("/rooms", { cache: "no-store" })
-    .then(r => r.ok ? r.json() : [])
-    .then(l => done(Array.isArray(l) ? l : null, null))
+  fetch("/rooms", { cache: "no-store" })           // NEVER cache the list:
+    .then(r => r.ok ? r.json() : [])                // a stale room must not
+    .then(l => done(Array.isArray(l) ? l : null, null)) // look joinable
     .catch(e => done(null, e));
 }
 
+/* IDENTITY: a short human label cut from the per-tab CID. The FULL CID is
+   what the room protocol carries (hello/join/resume); the label only makes
+   two players with the same typed name distinguishable. Reload = new ID by
+   design (the no-disk rule is Adit's, and a disk nickname would recreate
+   the one-nick-two-rooms fight he just banned). */
+function myId(){
+  const s = String(typeof CID !== "undefined" ? CID : "0")
+    .replace(/[^0-9a-f]/gi, "").slice(0, 6).toUpperCase();
+  return s || "GUEST";
+}
+
+/* A room code that is mine: name (or "GUEST") + my ID, so two tabs typing
+   the same name never fight over one map. The "@4" tail = seats per map;
+   the relay starts the game at 2+ players. */
 function createCode(){
-  let base = (myNick() || "ГОСТ").toUpperCase().replace(/[^0-9A-ZА-Я_-]/g, "");
-  if (!base) base = "ГОСТ";
-  base = base.slice(0, 10) + "МАЗЕ";
+  let base = (myNick() || "GUEST").toUpperCase().replace(/[^0-9A-Z_-]/g, "");
+  if (!base) base = "GUEST";
+  base = base.slice(0, 9) + "-" + myId().slice(0, 4);
   let code = base, k = 2;
-  while (MENU.data.some(r => r.code === code || r.code === code + "@4")) code = base + "-" + (k++);
+  while (MENU.data.some(r => r.code === code || r.code === code + "@4"))
+    code = base + "-" + (k++);
   return code + "@4";
 }
 
-/* ==================== MENU v2 (модал, без скрол по телефона) ===========
-   Отваря се на зареждане и когато те убият/излезеш. position:fixed OVER
-   страницата — бутоните са под палеца без скролване; списъкът със стаи
-   скроли САМО вътре в панела. НИКЪТ се записва сам при всяка клавиша и
-   полето е ИЗВЪН презарежданата lista: старият долен панел си прерисува
-   innerHTML-а на всеки 2 s и изтриваше наполовина написания ник.
-   Режими: 'main' = СОЛО / МРЕЖА; 'rooms' = списък + СЪЗДАЙ (политва на
-   2 s, докато няма включена игра). */
-const MENU = { open: false, mode: "main", timer: 0, data: [], err: "" };
+/* MENU stays open until a game starts; the list refreshes every 2 s while
+   it is open. MY.code = the room this tab opened (memory only). */
+const MENU = { open: false, timer: 0, data: [], err: "" };
+const MY = { code: "" };
 
-function menuNickRow(){
-  return '<div class="nickrow"><input id="menuNick" maxlength="20" '
-       + 'placeholder="НИК (запазва се сам)" value="' + lEsc(myNick()) + '"></div>';
+function roomState(r){ return r.state === "тече" ? "live" : "waiting"; }
+
+function myRow(){
+  if (!MY.code)
+    return '<button class="row mine" data-x="create">' +
+      '<span>MY ROOM — open a private maze</span>' +
+      '<span>you play at once · others can join</span></button>';
+  const r = MENU.data.find(x => x.code === MY.code);
+  if (!r || r.join === false)
+    return '<button class="row mine" data-x="create">' +
+      '<span>MY ROOM — finished</span>' +
+      '<span>press to open a new one</span></button>';
+  const play = r.state !== "тече" ? r.players < r.N
+             : (r.holes && r.holes.length) > 0 || r.players < r.N;
+  return '<button class="row mine" data-x="' + (play ? "join" : "watch") +
+    '" data-code="' + lEsc(r.code) + '">' +
+    '<span>MY ROOM · ' + lEsc(r.code) + '</span><span>' +
+    r.players + '/' + r.N + ' · ' + roomState(r) +
+    (play ? ' · press to take a seat' : ' · press to watch') +
+    '</span></button>';
 }
 function roomRows(){
-  return MENU.data.map(r => {
-    /* G2: течаща ГОРЕЩА стая изпраща списък „holes" — кой точно стол е
-       свободен. Играчът си избира стол и кацва НАД него (чрез доказано
-       работния път {t:"resume", seat}); без „holes" (старо реле, студен
-       режим) работи старата логика долу. Номерът е протоколен (0-тен),
-       същият като в ?seat=N. */
-    /* Честен списък: стая на застой (релето би отказал влизането) не
-       предлага нито стол, нито наблюдение — редът е само информационен. */
-    if (r.join === false){
-      return '<div class="row dead"><span>' + lEsc(r.name || r.code) +
-        '</span><span>' + r.players + '/' + r.N +
-        ' · на застой — входът отказва</span></div>';
-    }
-    if (r.state === "тече" && r.holes && r.holes.length){
-      const chips = r.holes.map(s =>
-        '<button data-x="seat" data-code="' + lEsc(r.code) +
-        '" data-seat="' + s + '">ИГРАЙ · стол ' + s + '</button>').join("") +
+  /* One action per row (Adit: no seat choosing). JOIN means "take the
+     FIRST free seat" — the relay decides which one that is; a room with no
+     free seat offers WATCH only (a plain join there answers 'full'). */
+  return MENU.data.filter(r => r.code !== MY.code).map(r => {
+    const name = lEsc(r.name || r.code) +
+      (r.hid ? " · #" + lEsc(r.hid) : "");
+    const info = r.players + '/' + r.N + ' · ' + roomState(r);
+    if (r.join === false)
+      return '<div class="row dead"><span>' + name + '</span><span>' +
+        info + ' · stalled — no entry</span></div>';
+    const play = r.state !== "тече" ? r.players < r.N
+               : (r.holes && r.holes.length) > 0;
+    if (!play)
+      return '<button class="row" data-x="watch" data-code="' +
+        lEsc(r.code) + '">' + '<span>' + name + '</span><span>' + info +
+        ' · full — press to watch</span></button>';
+    if (r.state === "тече")
+      return '<div class="row"><button data-x="join" data-code="' +
+        lEsc(r.code) + '">' + name + ' · ' + info +
+        ' · press to take a seat</button>' +
         '<button class="alt" data-x="watch" data-code="' + lEsc(r.code) +
-        '">САМО НАБЛЮДАВАЙ</button>';
-      return '<div class="row"><span>' + lEsc(r.name || r.code) +
-        '</span><span>' + r.players + '/' + r.N +
-        ' · тече · избери стол</span></div>' +
-        '<div class="bar">' + chips + '</div>';
-    }
-    const hasSeats = r.players < r.N;
-    const joinable = hasSeats;
-    const watch = !hasSeats;
-    return '<button class="row' + (joinable || watch ? "" : " dead") + '"' +
-      ((joinable ? ' data-x="join"' : watch ? ' data-x="watch"' : "") +
-       (joinable || watch ? ' data-code="' + lEsc(r.code) + '"' : "")
-       + '>') +
-      '<span>' + lEsc(r.name || r.code) + '</span><span>' +
-      r.players + '/' + r.N + ' · ' + lEsc(r.state) +
-      (hasSeats && r.state === "тече" ? ' · влез' : (watch ? ' · наблюдавай' : '')) + '</span></button>';
+        '">WATCH</button></div>';
+    return '<button class="row" data-x="join" data-code="' + lEsc(r.code) +
+      '">' + '<span>' + name + '</span><span>' + info +
+      ' · press to take a seat</span></button>';
   }).join("");
 }
 function roomListHtml(){
-  return roomRows() || '<div class="err">' + lEsc(
-    MENU.err || "няма чакащи стаи — СЪЗДАЙ нова или ОПРЕСНИ") + '</div>';
+  const err = MENU.err ? '<div class="err">' + lEsc(MENU.err) + '</div>' : "";
+  const list = myRow() + roomRows();
+  return err + (list ||
+    '<div class="err">no rooms from the relay — press REFRESH</div>');
 }
-function menuHtml(title){
-  if (MENU.mode === "rooms")
-    return '<h2>МРЕЖА — ИЗБЕРИ СТАЯ</h2>' + menuNickRow() +
-      '<div id="roomList">' + roomListHtml() + '</div>' +
-      '<div class="bar"><button data-x="create">СЪЗДАЙ СТАЯ</button>' +
-      '<button data-x="refresh">ОПРЕСНИ</button></div>' +
-      '<div class="bar"><button class="alt" data-x="solo">СОЛО</button>' +
-      '<button class="alt" data-x="back">НАЗАД</button></div>';
-  return '<h2>' + lEsc(title || "ИЗБЕРИ РЕЖИМ") + '</h2>' + menuNickRow() +
-    '<button class="big" data-x="solo">СОЛО ИГРА</button>' +
-    '<button class="big" data-x="create">МРЕЖА: НОВ МАЗЕ — ИГРАЯ ВЕДНАГА</button>' +
-    '<button class="big alt" data-x="rooms">МРЕЖА: ЧУЖД МАЗЕ (на живо)</button>';
+function identityRow(){
+  /* The name input sits ABOVE the list and is NOT repainted by the 2 s
+     refresh (only #roomList is) — the caret stays put. It maps a display
+     name onto my auto ID; leaving it empty plays me under the ID itself. */
+  return '<div class="nickrow"><input id="menuNick" maxlength="20" ' +
+    'placeholder="display name — maps to ID ' + lEsc(myId()) +
+    ' (optional)" value="' + lEsc(myNick()) + '"></div>';
 }
-function drawMenu(title){
-  const box = el("menu"); if (!box) return;
-  box.innerHTML = '<div class="panel">' + menuHtml(title) + '</div>';
-  box.className = "show";
-  MENU.open = true;
+function menuHtml(){
+  return '<h2>ROOMS · YOU: ' + lEsc(myId()) +
+    (myNick() ? ' · ' + lEsc(myNick()) : '') + '</h2>' +
+    identityRow() +
+    '<div id="roomList">' + roomListHtml() + '</div>' +
+    '<div class="bar"><button data-x="refresh">REFRESH</button>' +
+    '<button class="alt" data-x="close">CLOSE MENU</button></div>';
 }
-function drawRoomList(){                       // САМО списъкът: никулът и
-  const box = el("menu");                      // фокусът по input-а остават
-  if (!box || !MENU.open || MENU.mode !== "rooms") return;
-  const list = box.querySelector("#roomList");
-  if (!list) { drawMenu(); return; }
-  list.innerHTML = roomListHtml();
+function drawMenu(){
+  /* The HTML ships #menu as an empty div — the WHOLE menu lives in it,
+     repainted on open; the 2 s refresh then only swaps #roomList. */
+  const m = document.getElementById("menu");
+  if (!m) return;
+  m.innerHTML = menuHtml();
+  // NOTE: the click listener lives in pac-keys.js (menuBox
+  // listener) — attaching it here too made EVERY click fire
+  // menuClick TWICE: join + immediate 'NET exists' reload.
 }
-function stopMenuTimer(){ if (MENU.timer){ clearInterval(MENU.timer); MENU.timer = 0; } }
+function drawRoomList(){
+  if (!MENU.open) { clearInterval(MENU.timer); MENU.timer = 0; return; }
+  const el = document.getElementById("roomList");
+  if (el) el.innerHTML = roomListHtml();
+}
 function refreshRooms(){
+  if (!MENU.open || NET) { clearInterval(MENU.timer); MENU.timer = 0; return; }
   fetchRooms((list, err) => {
-    if (!MENU.open || MENU.mode !== "rooms") return;
+    if (!MENU.open) return;
+    MENU.err = list ? "" : "no rooms from the relay — is the server up?";
     if (list) MENU.data = list;
-    MENU.err = err ? "няма връзка със списъка: " + err.message
-                   : (list ? "" : "няма връзка със списъка");
     drawRoomList();
   });
 }
-function openMenu(mode, title){
-  if (typeof document === "undefined" || !el("menu")) return;
-  MENU.open = true; MENU.mode = mode || "main"; MENU.data = []; MENU.err = "";
-  drawMenu(title);
-  stopMenuTimer();
-  if (MENU.mode === "rooms"){
-    refreshRooms();
-    MENU.timer = setInterval(() => {
-      if (!MENU.open || MENU.mode !== "rooms" || NET) stopMenuTimer();
-      else refreshRooms();
-    }, 2000);
-  }
+function openMenu(){
+  const m = document.getElementById("menu");
+  if (!m) return;
+  MENU.open = true;
+  m.classList.add("show");
+  drawMenu();
+  clearInterval(MENU.timer);
+  MENU.timer = setInterval(refreshRooms, 2000);
+  refreshRooms();
 }
 function closeMenu(){
-  MENU.open = false; stopMenuTimer();
-  const box = el("menu"); if (box) box.className = "";
+  MENU.open = false;
+  clearInterval(MENU.timer); MENU.timer = 0;
+  const m = document.getElementById("menu");
+  if (m) m.classList.remove("show");
 }
 function menuJoin(code, opts){
-  if (NET){ location.reload(); return; }  // стар/мъртъв сокет = чист реейл
+  if (NET){ location.reload(); return; }   // an old socket = a broken one
   closeMenu();
   netStart(code, null, opts);
 }
 function menuClick(e){
-  const b = (e.target && e.target.closest) ? e.target.closest("[data-x]") : null;
+  const b = e.target && e.target.closest ? e.target.closest("[data-x]") : null;
   if (!b) return;
+  e.preventDefault();
   const x = b.getAttribute("data-x");
-  if (x === "solo"){
-    if (NET) location.reload();            // мрежа (жива или мъртва) = реейл
-    else { closeMenu(); startGame(); }
+  if (x === "refresh") refreshRooms();
+  else if (x === "close") closeMenu();
+  else if (x === "create"){
+    const code = createCode();
+    MY.code = code.split("@")[0];
+    menuJoin(code, { create: true });
   }
-  else if (x === "rooms") openMenu("rooms");
-  else if (x === "back") openMenu("main");
-  else if (x === "refresh") refreshRooms();
-  else if (x === "join")
-    menuJoin(b.getAttribute("data-code"));
-  else if (x === "watch")
-    menuJoin(b.getAttribute("data-code"), { watch: true });
-  else if (x === "seat")
-    menuJoin(b.getAttribute("data-code"),
-             { resumeSeat: +b.getAttribute("data-seat") });
-  else if (x === "create") menuJoin(createCode(), { create: true });
+  else if (x === "join" || x === "watch"){
+    const code = b.getAttribute("data-code");
+    if (!code) return;
+    menuJoin(code, x === "watch" ? { watch: true } : {});
+  }
 }
-/* Край на игра (убиха ме / излязох) или зареждане: модалът, не авто-старт.
-   Жива мрежова игра = без модал (там решенията са на релето). Мъртъв NET =
-   списък със стаи; соло = избор СОЛО/МРЕЖА. */
 function openEndMenu(){
+  /* End of a round (or a dead NET): the player lands back on the LIST.
+     A live NET must not be re-entered through a stale list — that path
+     reloads the page instead (menuJoin). */
   if (NET && !NET.dead) return;
-  if (!MENU.open) openMenu(NET ? "rooms" : "main");
+  if (!MENU.open) openMenu();
+}
+if (typeof window !== "undefined"){
+  window.__PAC_HOOKS = { drawRoomList, refreshRooms, openMenu, closeMenu };
 }
