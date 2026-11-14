@@ -194,6 +194,27 @@ function spanClose(r, seat, at) {
   last[1] = at;
   return true;
 }
+/* Правило 0 в ЗАТВОРЕНА дупка [от, до): там кодът на мястото Е 0 за ВСИЧКИ.
+   Поемателят (нов или върнат) започва от C < до и праща свои кодове за
+   тиковете преди общото възкресение. Таблата не чакат дупката (outAt) и
+   прилагат кода само ако е кацнал ПРЕДИ тяхната стъпка — едно табло вижда
+   кода, друго вижда 0 (_v9-work/probe-reseat.js, ~1 от 4: тик 326
+   P0=0,0,2,0 ≠ P1=0,0,0,0). Героят е мъртъв, светът не се разцепва, но
+   кадърът е различен. Релето е единственият път на входа и на архива, затова
+   нулира тук: живите и опашката на бандъла получават една и съща нула. */
+function zeroInHole(r, seat, m) {
+  const list = r.vac && r.vac.get(seat);
+  if (!list || !list.length) return;
+  const inHole = (t) => {
+    for (const sp of list)
+      if (sp[1] !== null && t >= sp[0] && t < sp[1]) return true;
+    return false;
+  };
+  if (m.t === "I" && Array.isArray(m.codes)) {
+    for (let i = 0; i < m.codes.length; i++)
+      if (m.codes[i] && inHole(m.tick + i)) m.codes[i] = 0;
+  } else if (m.t === "F" && m.code && inHole(m.tick)) m.code = 0;
+}
 
 function doStart(r) {
   if (r.lobbyTimer) { clearTimeout(r.lobbyTimer); r.lobbyTimer = null; }
@@ -836,6 +857,7 @@ function startServer(port) {
         // Архив на входовете: всичко, което мина през релето, е и това,
         // което останалите са МОГЛИ да получат (входовете пътуват само
         // през релето). При напускане този архив става потокът на мъртвия.
+        if (m.t === "I" || m.t === "F") zeroInHole(r, ws.idx, m);
         if ((m.t === "I" || m.t === "F") && r.arch) {
           let a = r.arch.get(ws.idx);
           if (!a) { a = new Map(); r.arch.set(ws.idx, a); }

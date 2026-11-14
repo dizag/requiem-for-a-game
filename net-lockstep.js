@@ -53,6 +53,8 @@
     // commit на MY вход за бъдещ tick; по-късен от прозореца = отхвърлен
     ls.commitOwn = function (tick, code) {
       if (tick < ls.execTick) return false;
+      const rv = ls.reviveAt.get(ls.me);   // дупка до възкресението = 0
+      if (rv !== undefined && tick < rv) code = 0;
       ls.own.set(tick, code);
       if (tick <= ls.sentThrough)    // batch-ът, който го покриваше, е минал
         send({ t: "F", tick: tick, code: code, src: ls.me });
@@ -170,7 +172,12 @@
 
     ls.frame = function (T) {
       const f = new Array(ls.N).fill(0);
-      f[ls.me] = ls.own.get(T) || 0;
+      // Поемател преди общото възкресение: мястото му още е дупка за
+      // всички останали, а там кодът е 0 по правило (релето нулира и
+      // препратеното, net-server.js zeroInHole). Собственият кадър следва
+      // същото правило, иначе само поемателят прилага кода си.
+      const rv = ls.reviveAt.get(ls.me);
+      f[ls.me] = (rv !== undefined && T < rv) ? 0 : (ls.own.get(T) || 0);
       ls.own.delete(T);
       for (let p = 0; p < ls.N; p++) {
         if (p === ls.me) continue;
