@@ -5,6 +5,8 @@
 //      непознат режим хвърля; serialize/restore носят режима (и кулите).
 //   T  кули: 4 ъглови кули — правило, не-точка, енерджъри в tick 0, вземане,
 //      layerChecksums покриват conquest-суфикса.
+//   W  къси случайни енерджъри; победа = 4 кули + всички точки.
+//   F  провал → изчакване (coolTicks) → нулиране на лабиринта → нов опит.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -204,16 +206,14 @@ else {
   const t2 = w.cq.towers[2].key, tx = (t2 / 1000) | 0, ty = t2 % 1000;
   w.start();
   const h = w.heroes[0];
-  let pv = h.pow, maxSet = 0;
-  Object.defineProperty(h, "pow", { configurable: true, enumerable: true,
-    get(){ return pv; }, set(v){ if (v > maxSet) maxSet = v; pv = v; } });
+  const pt = trackPow(h);
   const s0 = h.score, d0 = w.dots.size;
   w.setPos(0, tx, ty, w.DIRS.findIndex(v => w.cell(tx + v[0], ty + v[1])));
   w.stepTick([0]);
   const dotsEaten = d0 - w.dots.size;
   ok(w.cq.towers[2].taken === true && w.cq.towers.filter(t => t.taken).length === 1,
      "T5 towers[2].taken (само тя)");
-  ok(maxSet === POW_MS && h.pow > 0, "T5 h.pow е зададено = POW_MS", "зададено " + maxSet + " сега " + h.pow);
+  ok(pt.max === POW_MS && h.pow > 0, "T5 h.pow е зададено = POW_MS", "зададено " + pt.max + " сега " + h.pow);
   ok(h.score - s0 === 100 + 10 * dotsEaten, "T5 score +100 за кулата",
      "Δ=" + (h.score - s0) + " точки " + dotsEaten);
   ok(!w.energ.has(t2), "T5 кулата излезе от w.energ");
@@ -258,7 +258,7 @@ else {
 // ---------- W: къси случайни енерджъри + победа = завладяване (Task 3) ------
 const POW_SHORT_MS = 4000;
 const CQ_WIN = "ЛАБИРИНТЪТ Е ТВОЙ", CL_WIN = "ИЗХОД! ВСИЧКИ ТОЧКИ ОБРАНИ";
-// свободна достижима клетка: не кула, не точка, не енерджър, далеч от `far`
+// достижима клетка: не кула, не енерджър (точка може да е), далеч от `far`
 function freeCell(w, far){
   for (let y = 1; y < w.ROWS - 1; y++)
     for (let x = 1; x < w.COLS - 1; x++){
@@ -303,17 +303,17 @@ for (const [mode, exp] of [["conquest", POW_SHORT_MS], ["classic", POW_MS]]){
   ok(w.dots.size === 0 && w.cq.towers.filter(t => t.taken).length === 3 && w.state === "play",
      "W2 всички точки + 3 кули → state=play", "state=" + w.state + " dots=" + w.dots.size);
   ok(w.conquered !== true, "W2 conquered още не е true");
-  const q0 = w.snapshot().slice(w.snapshot().indexOf("|Q"));
   eatAt(w, T[3]);
   ok(w.state === "win" && w.msg === CQ_WIN && w.conquered === true,
      "W3 4-тата кула → win, \"" + CQ_WIN + "\", conquered", "state=" + w.state + " msg=" + w.msg);
-  const q1 = w.snapshot().slice(w.snapshot().indexOf("|Q"));
   // conquered влиза в cqSnap: същата маска с/без флага → различен суфикс
   const wf = createWorld({ seed: 1, mode: "conquest" });
   wf.restore(w.serialize());
   const flagOnly = wf.snapshot();
   wf.conquered = false;
-  ok(flagOnly !== wf.snapshot(), "W3 conquered влиза в cqSnap (snapshot)", q0 + " → " + q1);
+  const noFlag = wf.snapshot();
+  ok(flagOnly !== noFlag, "W3 conquered влиза в cqSnap (snapshot)",
+     flagOnly.slice(flagOnly.indexOf("|Q")) + " срещу " + noFlag.slice(noFlag.indexOf("|Q")));
   ok(createWorld({ seed: 9, mode: "conquest" }).conquered === false, "W3 нов conquest-свят: conquered=false");
   const b = createWorld({ seed: 1, mode: "conquest" });
   b.restore(w.serialize());
@@ -364,7 +364,8 @@ for (const [mode, exp] of [["conquest", POW_SHORT_MS], ["classic", POW_MS]]){
   ctl.restore(w.serialize());
   ctl.dots = new Set([freeCell(ctl, [last])]);
   eatAt(ctl, last);
-  ok(ctl.state === "over" && !ctl.heroes[0].alive, "W6 контрола: духът на клетката убива", "state=" + ctl.state);
+  // (Task 4: смърт в conquest = провал на опита → "cool", не "over")
+  ok(ctl.state === "cool" && !ctl.heroes[0].alive, "W6 контрола: духът на клетката убива", "state=" + ctl.state);
   eatAt(w, last);
   ok(w.state === "win" && w.msg === CQ_WIN && w.conquered === true,
      "W6 смърт в същия substep като последната точка → победата стои", "state=" + w.state + " msg=" + w.msg);
@@ -398,6 +399,203 @@ for (const [tag, opts] of [["pacman", { seed: 5, mode: "conquest", layout: PACMA
      "не-кули " + n0 + " → макс " + mx + ", първи на тик " + firstAt + ", energ=" + w.energ.size);
   ok(mx === 5 && w.cq.towers.every(t => w.energ.has(t.key)),
      "W7 " + tag + " таванът = 5 не-кули, кулите не се броят", "макс " + mx + " energ=" + w.energ.size);
+}
+
+// ---------- F: провал → изчакване → нулиране → нов опит (Task 4) ----------
+const COOLDOWN_TICKS = 600, CQ_FAIL = "ОПИТЪТ ПРОПАДНА";
+const cq = w => w.cq || {};
+// духът 0 сяда върху безправния герой 0 → смърт в първия substep
+function killHero(w){
+  const h = w.heroes[0];
+  h.pow = 0;
+  w.ghostSet(0, h.x / 1000, h.y / 1000, 0, 1e9);
+  const t0 = w.tick;
+  w.stepTick([0]);
+  return t0;
+}
+function movers(w){
+  return JSON.stringify([w.heroes.map(h => [h.x, h.y, h.h, h.want, h.moving, h.pow]),
+                         w.ghosts.map(g => [g.x, g.y, g.h, g.rest, g.moving])]);
+}
+// опит: взема кула 0 (точки/кула/score се пипат), после умира; връща t0
+function failAttempt(w){
+  const T = w.cq.towers.map(t => t.key);
+  eatAt(w, T[0]);
+  return killHero(w);
+}
+function runTo(w, tk){ let n = 0; while (w.tick < tk && n++ < 100000) w.stepTick([1]); }
+// след нулиране светът = началото: точки (същия ред), енерджъри, кули,
+// брой духове, герои на старта, опашката за поява
+function checkReset(w, fresh, tag, attempt){
+  ok(w.state === "ready" && cq(w).attempt === attempt, tag + " state=ready, attempt=" + attempt,
+     "state=" + w.state + " attempt=" + cq(w).attempt);
+  ok(JSON.stringify([...w.dots]) === JSON.stringify([...fresh.dots]), tag + " точките = началните (същия ред)",
+     w.dots.size + " срещу " + fresh.dots.size);
+  ok(JSON.stringify([...w.energ]) === JSON.stringify([...fresh.energ]), tag + " енерджърите = началните",
+     [...w.energ] + " срещу " + [...fresh.energ]);
+  ok(w.cq.towers.every(t => t.taken === false), tag + " кулите са невзети");
+  ok(w.ghosts.length === fresh.ghosts.length && w.ghosts.every(g => !g.eaten),
+     tag + " броят духове = началния", w.ghosts.length + " срещу " + fresh.ghosts.length);
+  const h = w.heroes[0], f = fresh.heroes[0];
+  ok(h.x === f.x && h.y === f.y && h.h === f.h && h.alive && h.score === 0 && h.pow === 0 && !h.moving,
+     tag + " героят е на старта, жив, score 0, pow 0", JSON.stringify([h.x, h.y, h.h, h.alive, h.score, h.pow]));
+  ok(JSON.stringify(w.spawnQueue) === JSON.stringify(fresh.spawnQueue), tag + " опашката за поява = началната");
+  ok(cq(w).coolUntil === -1 && w.ct === fresh.ct && w.frt === false, tag + " coolUntil=-1, ct=CT0, frt=false");
+}
+for (const [tag, opts] of [["gen seed1", { seed: 1, mode: "conquest" }],
+                           ["pacman", { seed: 5, mode: "conquest", layout: PACMAN }]]){
+  const w = createWorld(opts);
+  const fresh = createWorld(opts);
+  ok(cq(w).attempt === 1 && cq(w).coolUntil === -1, "F0 " + tag + " нов свят: attempt=1, coolUntil=-1");
+  w.start(); freezeGhosts(w);
+  // F1 смърт → cool
+  const t0 = failAttempt(w);
+  ok(w.cq.towers[0].taken && w.heroes[0].score > 0, "F1 " + tag + " преди смъртта: кула взета, score>0");
+  ok(w.state === "cool" && w.msg === CQ_FAIL && cq(w).coolUntil === t0 + COOLDOWN_TICKS,
+     "F1 " + tag + " смърт от дух → cool, \"" + CQ_FAIL + "\", coolUntil = tick + 600",
+     "state=" + w.state + " msg=" + w.msg + " coolUntil=" + cq(w).coolUntil + " t0=" + t0);
+  const m0 = movers(w), r0 = w.dots.size;
+  let still = true;
+  for (let t = 0; t < 300; t++){
+    w.stepTick([1 + (t % 3)]);
+    if (movers(w) !== m0 || w.state !== "cool" || w.dots.size !== r0) still = false;
+  }
+  ok(still && w.tick === t0 + 301, "F1 " + tag + " в cool нищо не мърда, тиковете вървят", "tick=" + w.tick);
+  runTo(w, cq(w).coolUntil - 1);
+  ok(w.state === "cool", "F1 " + tag + " на coolUntil-1 още е cool");
+  // F2 на coolUntil → reset
+  w.stepTick([0]);
+  ok(w.tick === t0 + COOLDOWN_TICKS, "F2 " + tag + " reset точно на coolUntil", "tick=" + w.tick);
+  checkReset(w, fresh, "F2 " + tag, 2);
+  // F3 още два провала подред → всеки reset = F2
+  for (let a = 3; a <= 4; a++){
+    w.start(); freezeGhosts(w);
+    ok(w.state === "play", "F3 " + tag + " start() от ready → play (опит " + (a - 1) + ")");
+    failAttempt(w);
+    ok(w.state === "cool", "F3 " + tag + " провал " + (a - 1) + " → cool");
+    runTo(w, cq(w).coolUntil);
+    checkReset(w, fresh, "F3 " + tag + " опит " + a, a);
+  }
+}
+// F4 serialize на coolUntil-100 → restore в свеж свят; 1500 тика в синхрон
+{
+  const opts = { seed: 3, mode: "conquest" };
+  const a = createWorld(opts);
+  a.start();
+  failAttempt(a);
+  const cu = cq(a).coolUntil;
+  runTo(a, cu - 100);
+  const b = createWorld(opts);
+  b.restore(a.serialize());
+  ok(b.state === "cool" && cq(b).coolUntil === cu && b.tickHash() === a.tickHash(),
+     "F4 restore по средата на cool: същият state/coolUntil/hash");
+  const r = mulberry32(77);
+  let same = true, at = -1, resets = 0, plays = 0;
+  for (let t = 0; t < 1500; t++){
+    if (a.state === "ready"){ a.start(); b.start(); }   // ready не тиктака
+    const f = [r() < 0.8 ? 0 : 1 + ((r() * 3) | 0)];
+    a.stepTick(f); b.stepTick(f);
+    if (a.state === "play") plays++;
+    if (a.tick === cu) resets++;
+    if (same && a.tickHash() !== b.tickHash()){ same = false; at = a.tick; }
+  }
+  ok(same && resets === 1 && plays > 0, "F4 1500 тика през reset-а и новия опит: tickHash еднакъв всеки тик",
+     same ? "attempt=" + cq(a).attempt + " state=" + a.state + " play-тика=" + plays : "разминаване на тик " + at);
+}
+// F5 последната точка + 4-те кули в същия substep, в който дух докосва героя → win
+{
+  const w = createWorld({ seed: 2, mode: "conquest" });
+  w.start(); freezeGhosts(w);
+  const T = w.cq.towers.map(t => t.key);
+  const last = [...w.dots].find(k => T.every(t => Math.abs(((k / 1000) | 0) - ((t / 1000) | 0)) + Math.abs(k % 1000 - t % 1000) > 4));
+  onlyDot(w, last);
+  for (let i = 0; i < 4; i++) eatAt(w, T[i]);
+  w.heroes[0].pow = 0;
+  w.ghostSet(0, (last / 1000) | 0, last % 1000, 0, 1e9);
+  eatAt(w, last);
+  ok(w.state === "win" && w.conquered === true && cq(w).coolUntil === -1,
+     "F5 смърт в substep-а на победата → win, не cool", "state=" + w.state + " coolUntil=" + cq(w).coolUntil);
+}
+// F6 два свята, същият seed, същата скриптирана смърт → еднакви хашове през reset-а
+{
+  const opts = { seed: 4, mode: "conquest", layout: PACMAN };
+  const a = createWorld(opts), b = createWorld(opts);
+  let same = true, at = -1;
+  const step = f => { a.stepTick(f); b.stepTick(f); if (same && a.tickHash() !== b.tickHash()){ same = false; at = a.tick; } };
+  a.start(); b.start();
+  for (let t = 0; t < 30; t++) step([t % 4 ? 0 : 2]);
+  killHero(a); killHero(b);
+  if (a.tickHash() !== b.tickHash()){ same = false; at = a.tick; }
+  const cu = cq(a).coolUntil;
+  while (a.tick < cu) step([0]);
+  ok(a.state === "ready" && b.state === "ready", "F6 и двата свята са в ready след reset-а");
+  for (let t = 0; t < 5; t++) step([1]);      // ready: tick стои, входът не се чете
+  a.start(); b.start();
+  for (let t = 0; t < 400; t++) step([t % 6 ? 0 : 1]);
+  ok(same, "F6 два свята, еднаква смърт → еднакъв tickHash през reset-а",
+     same ? "attempt=" + cq(a).attempt + " state=" + a.state : "разминаване на тик " + at);
+  ok(cq(a).attempt >= 2, "F6 reset-ът е станал", "attempt=" + cq(a).attempt);
+}
+// F7 attempt и coolUntil влизат в snapshot/tickHash; start-копието — не
+{
+  const a = createWorld({ seed: 1, mode: "conquest" }), b = createWorld({ seed: 1, mode: "conquest" });
+  b.cq.attempt = 2;
+  ok(a.snapshot() !== b.snapshot() && a.tickHash() !== b.tickHash(), "F7 attempt влиза в snapshot/tickHash");
+  const c = createWorld({ seed: 1, mode: "conquest" });
+  c.cq.coolUntil = 123;
+  ok(a.snapshot() !== c.snapshot(), "F7 coolUntil влиза в snapshot/tickHash");
+  const d = createWorld({ seed: 1, mode: "conquest" });
+  d.cq.start = null;
+  ok(a.tickHash() === d.tickHash(), "F7 start-копието не се хешира (константа)");
+  const s = JSON.parse(a.serialize());
+  ok(s.cq && s.cq.start && Array.isArray(s.cq.start.dots) && s.cq.start.dots.length === a.dots0,
+     "F7 serialize носи start-копието");
+}
+// F8 coolTicks: conquest-опция, default 600, положително цяло; пътува в serialize
+{
+  const w = createWorld({ seed: 1, mode: "conquest", coolTicks: 40 });
+  w.start(); freezeGhosts(w);
+  const t0 = killHero(w);
+  ok(w.state === "cool" && cq(w).coolUntil === t0 + 40, "F8 coolTicks:40 → coolUntil = tick + 40",
+     "coolUntil=" + cq(w).coolUntil + " t0=" + t0);
+  runTo(w, t0 + 40);
+  ok(w.state === "ready" && cq(w).attempt === 2, "F8 reset след 40 тика", "state=" + w.state);
+  // късен влизащ: свят с default-а, restore → носи 40
+  const b = createWorld({ seed: 1, mode: "conquest" });
+  b.restore(w.serialize());
+  b.start(); freezeGhosts(b);
+  const t1 = killHero(b);
+  ok(b.state === "cool" && cq(b).coolUntil === t1 + 40, "F8 coolTicks пътува в serialize/restore",
+     "coolUntil=" + cq(b).coolUntil + " t1=" + t1);
+  for (const bad of [0, -5, 1.5, "40", NaN, null]){
+    let e = null;
+    try { createWorld({ seed: 1, mode: "conquest", coolTicks: bad }); } catch (x){ e = x; }
+    ok(!!e && /^coolTicks: /.test(e.message), "F8 coolTicks:" + JSON.stringify(bad) + " хвърля",
+       e ? e.message : "не хвърли");
+  }
+  const wc = createWorld({ seed: 1 });
+  ok(!("cw" in JSON.parse(wc.serialize())) && wc.cq === null, "F8 classic: без cq в serialize");
+}
+// F9 restore е строг: conquest-снап без cq или без start-копие хвърля
+{
+  const w = createWorld({ seed: 1, mode: "conquest" });
+  for (const [tag, mut] of [["без cq", d => { delete d.cq; }],
+                            ["без cq.start", d => { delete d.cq.start; }]]){
+    const d = JSON.parse(w.serialize()); mut(d);
+    const t = createWorld({ seed: 1, mode: "conquest" });
+    const before = t.tickHash();
+    let e = null;
+    try { t.restore(JSON.stringify(d)); } catch (x){ e = x; }
+    ok(!!e && /^restore: /.test(e.message) && t.tickHash() === before,
+       "F9 conquest-снап " + tag + " хвърля, светът непокътнат", e ? e.message : "не хвърли");
+  }
+}
+// F10 classic: смърт = "over" (непроменено)
+{
+  const w = createWorld({ seed: 1 });
+  w.start(); freezeGhosts(w);
+  killHero(w);
+  ok(w.state === "over" && w.cq === null, "F10 classic смърт → over", "state=" + w.state);
 }
 
 console.log(fail === 0 ? "== TEST-CONQUEST: ВСИЧКО ЗЕЛЕНО ==" : "== TEST-CONQUEST: " + fail + " FAIL-a ==");

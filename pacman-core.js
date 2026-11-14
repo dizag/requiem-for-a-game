@@ -34,6 +34,7 @@ const HPOW = 1100;           // ‰ скорост на героя в power-пр
 const POW_MS = 8000;         // прозорче на енерджъра (от вдигането)
 const POW_SHORT_MS = 4000;   // conquest: случаен (не-кула) енерджър = късо прозорче
 const RECHARGE_TICKS = 1200; // периодично появяване на бонус (до 5 в света)
+const COOLDOWN_TICKS = 600;  // conquest: изчакване след провал (30 s), после reset
 const CHASE_MC = 14 * SCALE;
 /* Scatter като оригинала: на всеки SCT_PERIOD тика има SCT_WINDOW тика,
    в които духовете НЕ преследват (разсейка). Без него 4 духовe при 92%
@@ -138,6 +139,13 @@ function createWorld(opts){
   if (MODE !== "classic" && MODE !== "conquest")
     throw new Error("mode: непознат режим " + JSON.stringify(opts.mode) +
                     " (classic|conquest)");
+  // conquest: изчакване след провал в тикове (страницата/релето го подават);
+  // невалидно = отказ като при mode. В classic не се ползва.
+  if (opts.coolTicks !== undefined &&
+      !(Number.isInteger(opts.coolTicks) && opts.coolTicks > 0))
+    throw new Error("coolTicks: трябва да е положително цяло число, дадено " +
+                    JSON.stringify(opts.coolTicks));
+  const COOLT = (opts.coolTicks === undefined) ? COOLDOWN_TICKS : opts.coolTicks;
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
   // тегленията — последователността е бит-идентична с преди (няма отместване
   // на seed-калибрираните сценарии; проверено с _hyg-probe.js срещу
@@ -603,6 +611,13 @@ function createWorld(opts){
       if (h.alive) anyAlive = true;
       if (h.done) anyDone = true;
     }
+    if (!anyAlive && w.cq){
+      // conquest: смъртта е провал на опита — стаята остава, светът чака
+      // coolTicks тика и се нулира (tick → resetAttempt)
+      w.state = "cool"; w.msg = "ОПИТЪТ ПРОПАДНА";
+      w.cq.coolUntil = w.tick + w.cq.coolTicks;
+      return;
+    }
     if (!anyAlive){
       w.state = anyDone ? "win" : "over";
       w.msg = anyDone ? "ИЗХОД! ПОБЕДИ ЛАБИРИНТА" : "КРАЙ — ВСИЧКИ ХВЪНАТИ";
@@ -784,6 +799,12 @@ function createWorld(opts){
   /* ---------- tick: входът влиза ПЪРВИ, после 10 substep-а -------------
      frame = масив кодове по герой (0..3); отсъстващ/undefined = 0. */
   function tick(frame){
+    if (w.state === "cool"){
+      // conquest-изчакване: тиковете вървят, нищо не се движи и не се чете вход
+      w.tick++;
+      if (w.tick >= w.cq.coolUntil) resetAttempt();
+      return;
+    }
     if (w.state !== "play") return;
     // периодичен енерджър: на всеки RECHARGE_TICKS тика (ако има място)
     if (w.tick % RECHARGE_TICKS === 0) spawnEnerg(6);
@@ -826,8 +847,38 @@ function createWorld(opts){
       return { key, taken: false };
     });
   }
+  // attempt — номер на опита (1..); coolUntil — тик на reset-а, -1 извън cool;
+  // coolTicks — константа на стаята; start — копие на началото на опита
+  // (попълва се в края на createWorld). coolTicks и start са константи след
+  // create: пътуват в serialize, но НЕ се хешират (cqSnap ги пропуска).
   function initConquest(){
-    return { towers: findTowers() };
+    return { towers: findTowers(), attempt: 1, coolUntil: -1,
+             coolTicks: COOLT, start: null };
+  }
+  function takeStart(){
+    return {
+      dots: [...w.dots], en: [...w.energ],
+      he: w.heroes.map(h => ({...h})),
+      dq: w.spawnQueue.map(q => q.slice()),
+      n0: w.ghosts.length,
+    };
+  }
+  // светът се връща в изходно положение (спецификация §3.4); духовете се
+  // раждат наново през rnd() — детерминистично, веригата е обща за всички
+  function resetAttempt(){
+    const st = w.cq.start;
+    w.dots = new Set(st.dots);
+    w.energ = new Set(st.en);
+    for (const t of w.cq.towers) t.taken = false;
+    w.heroes = st.he.map(h => ({...h}));     // старт, жив, pow 0, score 0
+    w.spawnQueue = st.dq.map(q => q.slice());
+    w.ghosts = [];
+    w.gsI = 0;
+    for (let i = 0; i < st.n0; i++) spawnGhost();
+    w.ct = CT0; w.frt = false;
+    w.cq.coolUntil = -1;
+    w.cq.attempt++;
+    w.state = "ready"; w.msg = "";
   }
   function isTower(key){
     if (!w.cq) return -1;
@@ -839,7 +890,8 @@ function createWorld(opts){
     if (!w.cq) return "";
     let m = 0;                                     // 4-битова маска на взетите
     for (let i = 0; i < w.cq.towers.length; i++) if (w.cq.towers[i].taken) m |= 1 << i;
-    return "|Q" + m + (w.conquered ? "C" : "");
+    return "|Q" + m + "," + w.cq.attempt + "," + w.cq.coolUntil +
+           (w.conquered ? "C" : "");
   }
 
   /* ---------- хук за тестове/мрежа: snapshot и hash --------------------*/
@@ -910,6 +962,9 @@ function createWorld(opts){
     const mo = (d.mo === undefined) ? "classic" : d.mo;
     if (mo !== "classic" && mo !== "conquest")
       throw new Error("mode: непознат режим в снапа " + JSON.stringify(d.mo));
+    // conquest-снап без cq/start-копие е повреден — отказ, не гадаене
+    if (mo === "conquest" && (!d.cq || !d.cq.start))
+      throw new Error("restore: conquest-снап без " + (d.cq ? "cq.start" : "cq"));
     w.tick = d.tick; w.state = d.state; w.msg = d.msg;
     w.simMs = d.simMs; w.ct = d.ct; w.loopErr = d.loopErr;
     if (d.gsI !== null && d.gsI !== undefined) w.gsI = d.gsI;
@@ -925,8 +980,7 @@ function createWorld(opts){
     for (let i = 0; i < d.rn; i++) _r0();
     rndN = d.rn;
     w.mode = mo;
-    w.cq = (mo !== "conquest") ? null
-         : d.cq ? JSON.parse(JSON.stringify(d.cq)) : initConquest();
+    w.cq = (mo !== "conquest") ? null : JSON.parse(JSON.stringify(d.cq));
     w.conquered = d.cw === true;
   }
 
@@ -977,6 +1031,7 @@ function createWorld(opts){
   // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта;
   // в conquest ъгловите са кулите — без случайни (classic rnd() не се мести)
   if (!L && !w.cq) for (let i = 0; i < 4; i++) spawnEnerg(10);
+  if (w.cq) w.cq.start = takeStart();         // начало на опита (за resetAttempt)
 
   w.pal = { player: PLAYER_PAL, ghost: GHOST_PAL };
   w.start = function(){
