@@ -47,6 +47,23 @@ function netStartNow(){
   try { NET.ws.send(JSON.stringify({ t: "start", now: 1 })); } catch (e) {}
 }
 
+/* Conquest: after a failed attempt the core resets itself to "ready" at
+   cq.coolUntil and the stream stops (runNet steps only play/cool, so no
+   tick is spent while the world waits). The start key starts the next
+   attempt LOCALLY, at the same tick — nothing goes on the wire. Every
+   replay of the stream (relay bundle, watcher, resume below) does the same
+   via cqAutoStart: a conquest world found in "ready" is started before the
+   next frame. Ticks do not advance in "ready", so the wait's length never
+   enters the stream and all replays agree. Classic: w.cq is null, no-op. */
+function cqAutoStart(w){ if (w && w.cq && w.state === "ready") w.start(); }
+function netStartAttempt(){
+  if (!NET || NET.dead || NET.watch || !NET.ls) return false;
+  if (!world || !world.cq || world.state !== "ready") return false;
+  world.start(); acc = 0;
+  netStatus("ATTEMPT " + world.cq.attempt + " · go");
+  return true;
+}
+
 function netDead(msg){
   if (!NET || NET.dead) return;
   NET.dead = true;
@@ -192,6 +209,7 @@ function netStart(code, url, opts){
             // герой на освободена седалка слиза точно на обявения тик —
             // същото правило, което помпата прилага надолу по веригата
             const evs = tlR.size ? tlR.get(t) : null;
+            cqAutoStart(world);       // conquest: next attempt (see above)
             if (evs) for (const e of evs){ const hh = world.heroes[e[0]];
                               if (hh){ hh.alive = !!e[2]; hh.moving = false; } }
             else for (const pr of (m.out || []))
@@ -284,12 +302,14 @@ function netStart(code, url, opts){
   // посетител. Няма връзка = банер, не тишина.
   ws.onclose = () => {
     if (!NET || NET.dead) return;
-    if (!NET.watch && NET.seat >= 0 && world.state === "play" && NET.rc < 2){
+    const live = () => world.state === "play" ||
+                       (world.cq && world.state === "cool");
+    if (!NET.watch && NET.seat >= 0 && live() && NET.rc < 2){
       NET.rc++;
       netStatus("connection dropped — attempt " + NET.rc +
                 " to return to seat " + NET.seat + "…");
       setTimeout(() => {
-        if (!NET || NET.dead || world.state !== "play") return;
+        if (!NET || NET.dead || !live()) return;
         let w2 = null;
         try { w2 = new (typeof WebSocket !== "undefined" ? WebSocket :
                        (typeof window !== "undefined" && window.WebSocket))
@@ -374,15 +394,18 @@ function waitNote(st, T){
             + ((n - NET.waitSince) / 1000).toFixed(1) + "s · tick " + T);
 }
 
+// conquest "cool": ticks run (nothing moves) until the core resets itself
+const netSteps = () => world.state === "play" ||
+                       (world.cq && world.state === "cool");
 function runNet(ms){
-  if (!NET || NET.dead || world.state !== "play") return;
+  if (!NET || NET.dead || !netSteps()) return;
   const ls = NET.ls;
   if (!ls) return;
   if (typeof document !== "undefined" && document.hidden){ acc = 0; return; }
   acc += ms;
   if (acc > 4 * TICK) acc = 4 * TICK;     // засечка != натрупано sim време
   let guard = 0;
-  while (acc >= TICK && world.state === "play" && guard++ < 8){
+  while (acc >= TICK && netSteps() && guard++ < 8){
     const T = world.tick;
     const st = ls.status(T);
     if (ls.desync)
@@ -419,6 +442,13 @@ function runNet(ms){
     world.stepTick(f);
     ls.advance();
     ls.batchAfterStep(T);
+    // Conquest won: the creator's page (a seat, never a watcher) tells the
+    // relay ONCE — {t:"conquered", tick, hash}; the relay sets the owner.
+    if (world.state === "win" && world.conquered && !NET.cqSent &&
+        !NET.watch && NET.seat >= 0 && ls.me === NET.seat){
+      NET.cqSent = true;
+      netSend({ t: "conquered", tick: world.tick, hash: world.tickHash() });
+    }
     if (T % 5 === 4 || NET.forceH){        // десинхрон-аларма (5 тика + стал)
       NET.forceH = false;
       const h = world.tickHash();

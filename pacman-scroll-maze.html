@@ -13,6 +13,9 @@
   #hud{display:flex;justify-content:space-between;width:460px;max-width:96vw;font-size:13px;letter-spacing:.6px;
     color:#8fa8e8;text-shadow:0 0 8px rgba(80,220,255,.25)}
   #hud b{color:#4df2ff;text-shadow:0 0 7px rgba(77,242,255,.75)}
+  /* conquest (MY MAZE): one line under the HUD, filled from conquestView() */
+  #cqhud{width:460px;max-width:96vw;font-size:13px;letter-spacing:.6px;text-align:center;
+    color:#ffd27a;text-shadow:0 0 8px rgba(255,190,80,.35)}
   canvas{background:#04070f;border:1px solid rgba(77,242,255,.4);border-radius:10px;
     box-shadow:0 0 22px rgba(46,224,255,.22),0 0 60px rgba(120,60,255,.10),inset 0 0 24px rgba(46,224,255,.06);
     touch-action:manipulation;
@@ -75,6 +78,7 @@
     <span>SCORE <b id="score">0</b> · GHOSTS <b id="nghosts">0</b></span>
     <span>DOTS EATEN <b id="prog">0%</b></span>
   </div>
+  <div id="cqhud" style="display:none"></div>
   <canvas id="cv" width="460" height="640"></canvas>
   <div class="btns">
     <button id="bL">◐ TURN LEFT</button>
@@ -91,6 +95,7 @@
 <script src="net-catchup.js"></script>
 <script src="pac-shell.js"></script>
 <script src="pac-net.js"></script>
+<script src="pac-conquest-view.js"></script>
 <script src="pac-rooms.js"></script>
 <script src="pac-world.js"></script>
 <script src="pac-io.js"></script>

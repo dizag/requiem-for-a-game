@@ -26,6 +26,14 @@
   // ---------- страната на релето ----------
   // room = стаята на net-server: {seed, N, arch: Map(seat->Map(тик->код)),
   // free: Set(освободени седалки), started}. window = големина на опашката.
+  /* Conquest (phase A): after a failed attempt the core resets itself to
+     "ready" and does not spend ticks there; the player's page starts the
+     next attempt at that same tick (pac-net.js netStartAttempt). Every
+     replay of the stream therefore starts a conquest world it finds in
+     "ready" before the next frame — the length of the wait never enters
+     the stream. Classic: w.cq is null, nothing changes. */
+  function cqAutoStart(w) { if (w && w.cq && w.state === "ready") w.start(); }
+
   function buildBundle(room, Core, opts) {
     opts = opts || {};
     const WINDOW = opts.window == null ? 2000 : opts.window;
@@ -223,6 +231,7 @@
     for (const t of Array.from(stage.keys()).sort((x, y) => x - y))
       if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1]]);
     for (let t = 0; t < T0; t++) {
+      cqAutoStart(w);
       applyStage(w, t);
       const f = [];
       for (let s = 0; s < N; s++) {
@@ -282,6 +291,7 @@
         Object.assign({ seed: room.seed >>> 0, nHeroes: N }, rules));
       rw.restore(snapStr);
       for (let t = T0; t < C; t++) {
+        cqAutoStart(rw);
         applyStage(rw, t);
         const f = new Array(N).fill(0);
         for (let s = 0; s < N; s++) {
@@ -418,6 +428,7 @@
       while (!st.desync && st.cursor < st.cap && n < maxSteps &&
              st.rowReady(st.cursor)) {
         const T = st.cursor;
+        cqAutoStart(w);
         // Събития от сцената: времева линия на бандела и живият канал
         // V/BACK. И двете са разказ за един и същ свят — при бандел с
         // линия живите събития също се прилагат (закъснял BACK = реално

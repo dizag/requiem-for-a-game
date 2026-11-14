@@ -360,6 +360,14 @@ function render(dt){
       if (left > 0) txt += " · излизам след " + left + " s";
     }
   }
+  /* conquest (MY MAZE): the banner comes from the ONE view object —
+     cool countdown, attempt N ready, THE MAZE IS YOURS. A dead hero in
+     cool is the failed attempt, not the classic death banner. */
+  const cqv = conquestView(world);
+  let sub = world.state !== "ready" ? "button / Space = new game" : "";
+  if (cqv && cqv.overlay){ txt = cqv.overlay; sub = cqv.overlaySub; }
+  else if (cqv && cqv.state === "cool"){ txt = ""; }
+  if (cv.dataset) cv.dataset.msg = txt || "";   // what the banner shows (gates)
   if (txt){
     ctx.fillStyle = "rgba(2,5,16,.82)";
     ctx.fillRect(0, H / 2 - 46, W, 92);
@@ -369,21 +377,29 @@ function render(dt){
     ctx.moveTo(0, H / 2 + 46); ctx.lineTo(W, H / 2 + 46);
     ctx.stroke();
     ctx.fillStyle = world.state === "win" ? "#5dff8f"
-      : (!hero.alive || world.state === "over" ? "#ff5a5a" : "#cfe0ff");
+      : (!hero.alive || world.state === "over" || world.state === "cool"
+         ? "#ff5a5a" : "#cfe0ff");
     ctx.font = "700 19px ui-monospace,monospace";
     ctx.textAlign = "center";
     ctx.fillText(txt, W / 2, H / 2);
-    if (world.state !== "ready"){
+    if (sub){
       ctx.font = "14px ui-monospace,monospace";
       ctx.fillStyle = "#9fb0e8";
-      ctx.fillText("button / Space = new game", W / 2, H / 2 + 30);
+      ctx.fillText(sub, W / 2, H / 2 + 30);
     }
     ctx.textAlign = "left";
   }
-  updateHud();
+  updateHud(cqv);
 }
 
-function updateHud(){
+function updateHud(cqv){
+  const q = el("cqhud");                     // conquest line: view only
+  if (q){
+    const t = cqv ? cqv.hud : "";
+    if (q.textContent !== t) q.textContent = t;
+    const d = cqv ? "" : "none";
+    if (q.style.display !== d) q.style.display = d;
+  }
   const s = el("score"), n = el("nghosts"), p = el("prog");
   const hero = world.heroes[HERO] || world.heroes[0];
   if (s) s.textContent = hero.score;

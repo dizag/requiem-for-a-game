@@ -8,6 +8,7 @@
    40 ms. Засечка не променя света: натрупаното време влиза като същите
    50 ms tick-ове, каквито и тестите пускат. */
 let DEATH_AT = 0, DEATH_TXT = null;   // pumpFrame ги пълни, render ги чете
+let CQ_WIN_AT = 0;   // conquest: кога е видяна победата (менюто — веднъж, след 2.5 s)
 
 newWorld();
 if (MAZE_ERR)          // solo file:// или 404: банерът се вижда, не тишина
@@ -52,7 +53,18 @@ if (typeof document !== "undefined" && document.addEventListener){
       catch (e){ world.loopErr = String(e && e.stack || e); }  // жив sim
       // Убиха ме / излязох: пука модалът за избор (само при преход към
       // край — не всяка frame). Мъртъв NET: същото, но директно списък.
-      if (world.state === "over" || world.state === "win") openEndMenu();
+      // Завладяване: "cool" (провален опит) НЕ отваря менюто — светът сам
+      // се нулира. Победата го отваря веднъж, 2.5 s след THE MAZE IS YOURS,
+      // за да се види надписът (после клавиш/бутон го отваря отново).
+      if (world.cq && world.state === "win"){
+        if (!CQ_WIN_AT) CQ_WIN_AT = Date.now();
+        else if (CQ_WIN_AT > 0 && Date.now() - CQ_WIN_AT > 2500){
+          CQ_WIN_AT = -1; openEndMenu();
+        }
+      } else {
+        CQ_WIN_AT = 0;
+        if (world.state === "over" || world.state === "win") openEndMenu();
+      }
       /* Моят герой е мъртъв, но рундът живее (убийците си играят). До
          11.11 екранът мълчеше: трупа изчезваше, а играчът дрънкаше
          клавиши в празното. Сега: сив труп + надпис (render чете

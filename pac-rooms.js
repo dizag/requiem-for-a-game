@@ -44,6 +44,62 @@ function createCode(){
   return code + "@4";
 }
 
+/* MY MAZE (conquest, phase A): the tab's private one-seat maze, built from
+   its home seed. The room code comes from the CID, so it is stable for the
+   tab's life and does not clash with "NAME-XXXX" classic codes. A reload =
+   new CID = new home maze (spec §3.6, nothing on disk). */
+function conquestCode(){
+  const h = String(typeof CID !== "undefined" ? CID : "")
+    .replace(/[^0-9a-f]/gi, "").slice(0, 8).toUpperCase();
+  return "MAZE-" + (h || "GUEST");
+}
+/* ?cool=<n> (positive integer ticks) shortens the failed-attempt wait; the
+   relay validates it and it travels with the room to every createWorld. */
+const CQ_COOL = (() => {
+  try {
+    const v = new URLSearchParams(location.search).get("cool");
+    return /^[1-9][0-9]{0,6}$/.test(v || "") ? +v : 0;
+  } catch (e){ return 0; }
+})();
+function conquestRow(){
+  const v = (NET && NET.room === conquestCode() && typeof world !== "undefined")
+    ? conquestView(world) : null;
+  return '<button class="row mine" data-x="conquest">' +
+    '<span>MY MAZE</span><span>' +
+    (v && v.won ? 'THE MAZE IS YOURS'
+                : 'conquer your own maze · you alone') +
+    '</span></button>';
+}
+/* Leave the old socket for good before a new create: never a second create
+   on a live socket. onclose of a NET marked dead does nothing (no resume),
+   and the relay must have seen the close before the create on the same
+   code arrives, or it answers CODE TAKEN — hence the wait for onclose. */
+function netDrop(then){
+  const old = NET;
+  if (!old || !old.ws || old.ws.readyState > 1){ then(); return; }
+  old.dead = true;
+  let done = false;
+  const go = () => { if (done) return; done = true; then(); };
+  old.ws.addEventListener("close", go);
+  setTimeout(go, 1500);
+  try { old.ws.close(); } catch (e){ go(); }
+}
+function startConquest(){
+  const code = conquestCode();
+  if (NET && !NET.dead && NET.room === code){ closeMenu(); return; }
+  closeMenu();
+  netDrop(() => {
+    NET = null; HERO = 0; DEATH_AT = 0; DEATH_TXT = null;
+    try {                                   // the link names the maze
+      const q = new URLSearchParams(location.search);
+      q.set("room", code); q.delete("seat");
+      history.replaceState(null, "", location.pathname + "?" + q.toString());
+    } catch (e){}
+    netStart(code, null, { create: true, conquest: true,
+                           ...(CQ_COOL ? { coolTicks: CQ_COOL } : {}) });
+  });
+}
+
 /* MENU stays open until a game starts; the list refreshes every 2 s while
    it is open. MY.code = the room this tab opened (memory only). */
 const MENU = { open: false, timer: 0, data: [], err: "" };
@@ -99,8 +155,10 @@ function roomRows(){
   }).join("");
 }
 function roomListHtml(){
-  const err = MENU.err ? '<div class="err">' + lEsc(MENU.err) + '</div>' : "";
-  const list = myRow() + roomRows();
+  let err = MENU.err ? '<div class="err">' + lEsc(MENU.err) + '</div>' : "";
+  const why = netConquestInfo().refused;   // e.g. PRIVATE MAZE
+  if (why) err = '<div class="err">ENTRY REFUSED: ' + lEsc(why) + '</div>' + err;
+  const list = conquestRow() + myRow() + roomRows();
   return err + (list ||
     '<div class="err">no rooms from the relay — press REFRESH</div>');
 }
@@ -172,6 +230,7 @@ function menuClick(e){
   const x = b.getAttribute("data-x");
   if (x === "refresh") refreshRooms();
   else if (x === "close") closeMenu();
+  else if (x === "conquest") startConquest();
   else if (x === "create"){
     const code = createCode();
     MY.code = code.split("@")[0];
@@ -187,7 +246,11 @@ function openEndMenu(){
   /* End of a round (or a dead NET): the player lands back on the LIST.
      A live NET must not be re-entered through a stale list — that path
      reloads the page instead (menuJoin). */
-  if (NET && !NET.dead) return;
+  // Conquest win = the end of the round as for a classic win: the list
+  // opens although the private room's socket stays alive (it is owned now).
+  const cqWon = typeof world !== "undefined" && world && world.cq &&
+                world.state === "win";
+  if (NET && !NET.dead && !cqWon) return;
   if (!MENU.open) openMenu();
 }
 if (typeof window !== "undefined"){

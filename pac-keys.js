@@ -13,6 +13,8 @@ if (typeof document !== "undefined" && document.addEventListener){
         !NET.ls && NET.ws && NET.ws.readyState === 1){
       netStartNow(); return true;
     }
+    // conquest: the world reset itself after a failed attempt -> next one
+    if (netStartAttempt()) return true;
     return false;
   };
   if (bL) bL.addEventListener("pointerdown", go(() => { if (!jump()) tapTurn(-1); }));

@@ -8,7 +8,7 @@ R=/tmp/checkall-conquest; mkdir -p $R; : >$R/summary.txt
 # Легендите test-loopback/test-resume са в legacy/ (пенсионирани 2026-11-05,
 # виж legacy/README.md): sync-критерият им е бил зелен във ВСИЧКИ runs, червен
 # е само бюджетът «доиграй до N тика» след v3-block. Не се пускат оттук —
-# изискват пренасочени path-и. Живият пакет е FILES-ът, 23 гейта.
+# изискват пренасочени path-и. Живият пакет е FILES-ът, 24 гейта.
 FILES=(test-pacman.js test-net.js test-dual.js test-hotjoin-unit.js
        _probe-catchup.js test-catchup.js _probe-hydrate.js test-hydrate.js
        test-hydrate-net.js test-layer-chain.js test-rooms.js test-arena.js
@@ -16,7 +16,7 @@ FILES=(test-pacman.js test-net.js test-dual.js test-hotjoin-unit.js
        _v9-work/probe-take-seat.js _v9-work/probe-reseat.js
        _v9-work/probe-scope.js _v9-work/probe-seatpick.js
        _v9-work/probe-arch.js test-conquest.js
-       _v9-work/test-conquest-net.js)
+       _v9-work/test-conquest-net.js _v9-work/test-conquest-replay.js)
 for f in $FILES; do
   [ -f "$f" ] || { echo "НЯМА ТАКАВ: $f"; continue; }
   timeout 300 node "$f" >$R/out.txt 2>&1
