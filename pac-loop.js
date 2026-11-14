@@ -7,6 +7,8 @@
    Ако rAF замре (shadow tab), watchdog на setInterval помпа на всеки
    40 ms. Засечка не променя света: натрупаното време влиза като същите
    50 ms tick-ове, каквито и тестите пускат. */
+let DEATH_AT = 0, DEATH_TXT = null;   // pumpFrame ги пълни, render ги чете
+
 newWorld();
 if (MAZE_ERR)          // solo file:// или 404: банерът се вижда, не тишина
   netStatus("MAP NOT LOADED: " + MAZE_ERR + " — run it through net-server (http)");
@@ -51,6 +53,22 @@ if (typeof document !== "undefined" && document.addEventListener){
       // Убиха ме / излязох: пука модалът за избор (само при преход към
       // край — не всяка frame). Мъртъв NET: същото, но директно списък.
       if (world.state === "over" || world.state === "win") openEndMenu();
+      /* Моят герой е мъртъв, но рундът живее (убийците си играят). До
+         11.11 екранът мълчеше: трупа изчезваше, а играчът дрънкаше
+         клавиши в празното. Сега: сив труп + надпис (render чете
+         DEATH_TXT) + бипване; при жива мрежа — след 8 s сам netExit:
+         седалката се освобождава, а не виси окупирана от труп. */
+      if (world.state === "play" && typeof HERO === "number"){
+        const mh = world.heroes[HERO];
+        if (mh && !mh.alive){
+          if (!DEATH_AT){
+            DEATH_AT = Date.now();
+            deathBeep();
+            DEATH_TXT = "ЗАГИБНАХТЕ ОТ " + (mh.deadTo || "НЕЩО");
+          } else if (NET && !NET.watch && !NET.dead &&
+                     Date.now() - DEATH_AT > 8000) netExit();
+        } else if (mh && DEATH_AT){ DEATH_AT = 0; DEATH_TXT = null; }
+      }
     }
     (function raf(){
       requestAnimationFrame(t => {

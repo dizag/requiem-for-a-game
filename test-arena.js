@@ -119,6 +119,8 @@ for (const seed of [1, 23]){
     }
     ok(died && w.heroes[0].alive, "T4 mixed-kill (gold убива)",
        `died=${died} т=${t}, hero0 жив=${w.heroes[0].alive}`);
+  ok(w.heroes[1].deadTo === "П1 с енерджър", "T4b жертвата носи името на убиеца",
+     `deadTo=${w.heroes[1].deadTo}`);
   }
 }
 

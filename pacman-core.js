@@ -587,7 +587,10 @@ function createWorld(opts){
     // ВСИЧКИ попадения от позициите ПРЕДИ триенето (консистентно при N).
     // С активен енерджър обратното: духът се „рестартира" (телепорт далеч,
     // както в оригинала), а безправният играч умира от правия.
-    const victims = [];
+    const victims = [];   // {h, by} — by е маркер за екрана (deadTo), не
+    // симулационно състояние: пишува се ЕДНЪЖ при смъртта от
+    // детерминистично събитие, затова липсва в snapshot/tickHash.
+    // Ако физиката някога го прочете — задължително влиза в хаша.
     const repelled = [];
     for (const h of w.heroes){
       if (!h.alive) continue;
@@ -596,7 +599,7 @@ function createWorld(opts){
         const dx = g.x - h.x, dy = g.y - h.y;
         if (dx * dx + dy * dy < KILL2){
           if (h.pow > 0){ if (repelled.indexOf(g) < 0){ repelled.push(g); h.score += 150; } }
-          else if (!w.frt && victims.indexOf(h) < 0) victims.push(h);
+          else if (!w.frt && !victims.some(v => v.h === h)) victims.push({ h, by: "дух" });
           break;
         }
       }
@@ -616,7 +619,8 @@ function createWorld(opts){
         const pa = ha.pow > 0, pb = hb.pow > 0;
         if (pa !== pb){
           const v = pa ? hb : ha;
-          if (victims.indexOf(v) < 0) victims.push(v);
+          const by = "П" + ((pa ? a : b) + 1) + " с енерджър";
+          if (!victims.some(q => q.h === v)) victims.push({ h: v, by: by });
         }
       }
     }
@@ -669,7 +673,8 @@ function createWorld(opts){
         break;
       }
     }
-    for (const h of victims){ h.alive = false; h.moving = false; }
+    for (const q of victims){ q.h.alive = false; q.h.moving = false;
+      q.h.deadTo = q.by; }
     if (victims.length) resolveEnd();
   }
 
@@ -874,7 +879,7 @@ function createWorld(opts){
   for (let i = 0; i < nHeroes; i++){
     const sp = spots[i];
     w.heroes.push({ id: i, x: sp[0] * SCALE, y: sp[1] * SCALE, h: 0, want: 0,
-                    moving: false, rest: 0, alive: true, done: false,
+                    moving: false, rest: 0, alive: true, done: false, deadTo: "", 
                     score: 0, side: 0, inWall: 0, pow: 0,
                     camTarget: 0, lastTurnDir: -1 });
   }

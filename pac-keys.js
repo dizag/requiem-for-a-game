@@ -48,23 +48,8 @@ if (typeof document !== "undefined" && document.addEventListener){
   }
   if (bSolo) bSolo.addEventListener("pointerdown", e => {
     e.preventDefault();
-    if (!NET) return;
-    if (NET.ws && NET.ws.readyState === 1 && !NET.dead) {
-      try { NET.ws.send(JSON.stringify({ t: "leave" })); } catch (e2) {}
-    }
-    // СОЛО = изход от мрежата. Ако ?room/?seat останат в линка, reload
-    // веднага вкарва отново в стаята (или в отказ) — бутора става примка.
-    // Махаме само тях; ?maze/?dots си остават (общ.map = общ линк!).
-    let href = null;
-    try {
-      if (location.search){
-        const q = new URLSearchParams(location.search);
-        q.delete("room"); q.delete("seat");
-        const s = q.toString();
-        href = location.pathname + (s ? "?" + s : "");
-      }
-    } catch (e2){ href = null; }
-    if (href !== null && location.replace) location.replace(href);
-    else location.reload();
+    // Единствената пътека за изход живее в pac-io.js (netExit) — оттук и
+    // от автоматичното излизане 8 s след смъртта (pac-loop.js).
+    netExit();
   });
 }

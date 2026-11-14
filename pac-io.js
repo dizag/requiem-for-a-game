@@ -32,3 +32,44 @@ function runSim(ms){
   if (world.state !== "play"){ pending = []; acc = 0; }
   return world.loopErr;
 }
+
+/* ЕДИНСТВЕНИЯТ изход от мрежата: освободи седалката (leave) + махни
+   ?room/?seat и презареди. Ползва го и бутонът (pac-keys), и автоматичният
+   изход 8 s след като ме изядат (pac-loop). Ако ?room останеше в линка,
+   презареждането ме връщаше в стаята — буторът ставаше примка. */
+function netExit(){
+  if (!NET) return;
+  if (NET.ws && NET.ws.readyState === 1 && !NET.dead){
+    try { NET.ws.send(JSON.stringify({ t: "leave" })); } catch (e){}
+  }
+  let href = null;
+  try {
+    if (location.search){
+      const q = new URLSearchParams(location.search);
+      q.delete("room"); q.delete("seat");
+      const s = q.toString();
+      href = location.pathname + (s ? "?" + s : "");
+    }
+  } catch (e2){ href = null; }
+  if (href !== null && location.replace) location.replace(href);
+  else location.reload();
+}
+
+/* Еднократен сигнал за смърт: два низходящи тона. Без audio поддръжката
+   мълчи — не бива да чупи кадъра. */
+function deathBeep(){
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ac = window.__ac || (window.__ac = new AC());
+    if (ac.state === "suspended") ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "square";
+    o.frequency.setValueAtTime(392, ac.currentTime);
+    o.frequency.setValueAtTime(247, ac.currentTime + 0.18);
+    g.gain.setValueAtTime(0.06, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.5);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + 0.55);
+  } catch (e){}
+}

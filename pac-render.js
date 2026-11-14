@@ -215,11 +215,18 @@ function render(dt){
     }
   }
 
-  /* Пакман: винаги тук, винаги сочи нагоре */
+  /* Пакман: винаги тук, винаги сочи нагоре. Мъртъв = сив, без сияние —
+     трупа се познава за секунда, не е „засечка, чакам“.(11.11) */
   const mouth = 0.2 + 0.5 * Math.abs(Math.sin(world.simMs / 110));
   ctx.save();
   ctx.translate(ANCHOR.x, ANCHOR.y);
   ctx.rotate(-Math.PI / 2);
+  if (!hero.alive){
+    ctx.fillStyle = "rgba(155,165,185,.8)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0.5, Math.PI * 2 - 0.5);
+    ctx.closePath(); ctx.fill();
+  } else {
   ctx.shadowColor = "rgba(255,214,110,.9)"; ctx.shadowBlur = 14;
   ctx.fillStyle = hero.pow > 0 ? "#fff2b0"
                                : ((world.pal || {player:["#ffd94a"]}).player)[HERO % 6];
@@ -233,6 +240,7 @@ function render(dt){
   ctx.moveTo(0, 0);
   ctx.arc(0, 0, 15.5, mouth, Math.PI * 2 - mouth);
   ctx.closePath(); ctx.stroke();
+  }
   ctx.restore();
 
   ctx.fillStyle = "rgba(120,240,255,.55)";
@@ -315,9 +323,11 @@ function render(dt){
     }
   }
   ctx.font = "10px monospace";
-  ctx.fillStyle = "#ffd94a";
-  const OY = FULL ? Math.round(py) - ROFF : FWD;
-  ctx.fillRect(MX + Math.round(px) * MM - 1, MY + OY * MM - 1, MM + 2, MM + 2);
+  if (hero.alive){
+    ctx.fillStyle = "#ffd94a";
+    const OY = FULL ? Math.round(py) - ROFF : FWD;
+    ctx.fillRect(MX + Math.round(px) * MM - 1, MY + OY * MM - 1, MM + 2, MM + 2);
+  }
 
   /* червен рафт при близък дух */
   let near = 99;
@@ -337,10 +347,19 @@ function render(dt){
   }
 
   /* централно съобщение */
-  const txt = world.state === "ready"
+  let txt = world.state === "ready"
     ? (typeof NET !== "undefined" && NET && NET.dead
        ? world.msg : "Press BUTTON or Space to start")
     : world.msg;
+  if (!hero.alive){
+    txt = typeof DEATH_TXT !== "undefined" && DEATH_TXT
+        ? DEATH_TXT : "ЗАГИБНАХТЕ";
+    if (typeof DEATH_AT !== "undefined" && DEATH_AT &&
+        typeof NET !== "undefined" && NET && !NET.watch && !NET.dead){
+      const left = Math.ceil((8000 - (Date.now() - DEATH_AT)) / 1000);
+      if (left > 0) txt += " · излизам след " + left + " s";
+    }
+  }
   if (txt){
     ctx.fillStyle = "rgba(2,5,16,.82)";
     ctx.fillRect(0, H / 2 - 46, W, 92);
@@ -349,7 +368,8 @@ function render(dt){
     ctx.moveTo(0, H / 2 - 46); ctx.lineTo(W, H / 2 - 46);
     ctx.moveTo(0, H / 2 + 46); ctx.lineTo(W, H / 2 + 46);
     ctx.stroke();
-    ctx.fillStyle = world.state === "win" ? "#5dff8f" : (world.state === "over" ? "#ff5a5a" : "#cfe0ff");
+    ctx.fillStyle = world.state === "win" ? "#5dff8f"
+      : (!hero.alive || world.state === "over" ? "#ff5a5a" : "#cfe0ff");
     ctx.font = "700 19px ui-monospace,monospace";
     ctx.textAlign = "center";
     ctx.fillText(txt, W / 2, H / 2);
