@@ -760,7 +760,9 @@ function createWorld(opts){
     for (const h of w.heroes){ if (h.alive && h.pow > 0){ w.frt = true; break; } }
     // Разсейка (scatter): ИЗВЕДЕНО от w.tick — константа в рамките на тика,
     // без нов mutable слой и без дума; двата края го пресмятат еднакво.
-    w.sct = (w.tick % SCTP) >= SCTP - SCTW;
+    // conquest: фазата тече от началото на ОПИТА (cq.t0), не от тик 0 —
+    // всеки опит започва със същия ритъм (classic: t0 няма, = w.tick)
+    w.sct = (attemptTick() % SCTP) >= SCTP - SCTW;
     // дух = 92% скорост на героя (константа GSPD, ‰). Акумулаторът държи
     // остатъка между substep-ите — без „съкращение" след rest. В паника =
     // GSPD_FRT (70%); смената на степента не трупа budgetcatch-up.
@@ -798,6 +800,8 @@ function createWorld(opts){
 
   /* ---------- tick: входът влиза ПЪРВИ, после 10 substep-а -------------
      frame = масив кодове по герой (0..3); отсъстващ/undefined = 0. */
+  // тик спрямо началото на опита; classic = абсолютният (бит-идентично)
+  function attemptTick(){ return w.cq ? w.tick - w.cq.t0 : w.tick; }
   function tick(frame){
     if (w.state === "cool"){
       // conquest-изчакване: тиковете вървят, нищо не се движи и не се чете вход
@@ -807,7 +811,9 @@ function createWorld(opts){
     }
     if (w.state !== "play") return;
     // периодичен енерджър: на всеки RECHARGE_TICKS тика (ако има място)
-    if (w.tick % RECHARGE_TICKS === 0) spawnEnerg(6);
+    // conquest: графикът е спрямо началото на опита (cq.t0) — опит 2+ също
+    // взима бонуса на първия си play-тик, както опит 1
+    if (attemptTick() % RECHARGE_TICKS === 0) spawnEnerg(6);
     for (let i = 0; i < w.heroes.length; i++){
       const h = w.heroes[i];
       if (!h.alive) continue;
@@ -848,11 +854,13 @@ function createWorld(opts){
     });
   }
   // attempt — номер на опита (1..); coolUntil — тик на reset-а, -1 извън cool;
+  // t0 — w.tick в началото на опита (енерджър-графикът и разсейката текат
+  // от него; влиза в cqSnap, защото симулацията го чете);
   // coolTicks — константа на стаята; start — копие на началото на опита
   // (попълва се в края на createWorld). coolTicks и start са константи след
   // create: пътуват в serialize, но НЕ се хешират (cqSnap ги пропуска).
   function initConquest(){
-    return { towers: findTowers(), attempt: 1, coolUntil: -1,
+    return { towers: findTowers(), attempt: 1, coolUntil: -1, t0: 0,
              coolTicks: COOLT, start: null };
   }
   function takeStart(){
@@ -877,6 +885,7 @@ function createWorld(opts){
     for (let i = 0; i < st.n0; i++) spawnGhost();
     w.ct = CT0; w.frt = false;
     w.cq.coolUntil = -1;
+    w.cq.t0 = w.tick;                        // графиците тръгват от нулата
     w.cq.attempt++;
     w.state = "ready"; w.msg = "";
   }
@@ -890,7 +899,7 @@ function createWorld(opts){
     if (!w.cq) return "";
     let m = 0;                                     // 4-битова маска на взетите
     for (let i = 0; i < w.cq.towers.length; i++) if (w.cq.towers[i].taken) m |= 1 << i;
-    return "|Q" + m + "," + w.cq.attempt + "," + w.cq.coolUntil +
+    return "|Q" + m + "," + w.cq.attempt + "," + w.cq.coolUntil + "," + w.cq.t0 +
            (w.conquered ? "C" : "");
   }
 
@@ -962,9 +971,20 @@ function createWorld(opts){
     const mo = (d.mo === undefined) ? "classic" : d.mo;
     if (mo !== "classic" && mo !== "conquest")
       throw new Error("mode: непознат режим в снапа " + JSON.stringify(d.mo));
-    // conquest-снап без cq/start-копие е повреден — отказ, не гадаене
-    if (mo === "conquest" && (!d.cq || !d.cq.start))
-      throw new Error("restore: conquest-снап без " + (d.cq ? "cq.start" : "cq"));
+    // conquest-снап без cq/start-копие (или с повредена форма) е повреден —
+    // отказ ПРЕДИ да пипнем w, не гадаене и не гърмене по средата на reset
+    if (mo === "conquest"){
+      const c = d.cq, st = c && c.start;
+      const bad = !c ? "cq"
+        : !st ? "cq.start"
+        : !(Array.isArray(st.dots) && Array.isArray(st.en) && Array.isArray(st.he) &&
+            Array.isArray(st.dq) && Number.isInteger(st.n0)) ? "валиден cq.start"
+        : !(Array.isArray(c.towers) && Number.isInteger(c.attempt) &&
+            Number.isInteger(c.coolUntil) && Number.isInteger(c.t0) &&
+            Number.isInteger(c.coolTicks) && c.coolTicks > 0) ? "валидни cq полета"
+        : "";
+      if (bad) throw new Error("restore: conquest-снап без " + bad);
+    }
     w.tick = d.tick; w.state = d.state; w.msg = d.msg;
     w.simMs = d.simMs; w.ct = d.ct; w.loopErr = d.loopErr;
     if (d.gsI !== null && d.gsI !== undefined) w.gsI = d.gsI;
