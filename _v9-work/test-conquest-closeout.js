@@ -110,18 +110,20 @@ function paritySweep(mode) {
 }
 
 // ---------------- B: conquered after a resume ----------------
-function pageSandbox() {
+function pageSandbox(extra) {
   const socks = [];
   class FakeWS {
-    constructor(url) { this.url = url; this.readyState = 1; this.sent = []; socks.push(this); }
+    constructor(url) { this.url = url; this.readyState = 1; this.sent = []; this.ls = [];
+                       socks.push(this); }
     send(s) { this.sent.push(JSON.parse(s)); }
-    close() {}
+    addEventListener(ev, f) { if (ev === "close") this.ls.push(f); }
+    close() { this.readyState = 3; for (const f of this.ls) f(); }
   }
-  const ctx = vm.createContext({
+  const ctx = vm.createContext(Object.assign({
     console, URLSearchParams, Map, Set, JSON, Math, Date,
     NetLS: require("../net-lockstep.js"), NetCatchup: Catchup,
     CORE: Core, WebSocket: FakeWS, el: () => null,
-  });
+  }, extra || {}));
   for (const f of ["pac-world.js", "pac-net.js"])
     vm.runInContext(src(f), ctx, { filename: f });
   vm.runInContext("newWorld();", ctx);
@@ -142,7 +144,7 @@ function nearWin(seed) {
   return w;
 }
 function resumeWin(opts) {
-  const P = pageSandbox();
+  const P = pageSandbox(opts && opts.extra);
   P.run("netStart('MAZE-TEST', 'ws://fake/room', { create: true, conquest: true });");
   if (opts && opts.watch) P.run("NET.watch = true;");
   const ws = P.socks[0];
@@ -151,11 +153,12 @@ function resumeWin(opts) {
   const T0 = w.tick, C = T0 + 6;
   const m = { t: "C", seat: 0, seed: SEED, N: 1, mode: "conquest", snap: w.serialize(),
               T0, C, tail: [new Array(C - T0).fill(0)], out: [], tl: [], hs: [] };
+  if (opts && opts.closed) ws.readyState = 3;   // the socket is closing at the win
   ws.onmessage({ data: JSON.stringify(m) });
   const st = P.run("({ state: world.state, won: !!world.conquered, tick: world.tick, " +
                    "dead: NET.dead, seat: NET.seat, msg: world.msg })");
   const sent = () => ws.sent.filter((x) => x.t === "conquered");
-  return { P, ws, st, sent };
+  return { P, ws, st, sent, m };
 }
 {
   const R = resumeWin();
@@ -174,6 +177,43 @@ function resumeWin(opts) {
   check((pn.match(/t:\s*"conquered"/g) || []).length === 1 &&
         (pn.match(/cqMaybeSendConquered\(\);/g) || []).length === 2,
         "B5 one send site (cqMaybeSendConquered), called after the step and after the resume");
+}
+// B6–B8 (final review, Task 7 minor): cqSent only when the message really
+// left, and an unconfirmed win is sent again after a resume — which now
+// also happens in the conquest "win" state (I1 / pac-net.js live()).
+{
+  const R = resumeWin({ closed: true });
+  check(R.st.state === "win" && R.sent().length === 0 &&
+        R.P.run("NET.cqSent") !== true,
+        "B6 socket not open at the win: nothing sent and cqSent stays false",
+        JSON.stringify({ st: R.st.state, sent: R.sent().length, flag: R.P.run("NET.cqSent") }));
+  R.ws.readyState = 1;
+  R.P.run("cqMaybeSendConquered();");
+  check(R.sent().length === 1, "B6b once the socket is open the next call sends it", R.sent().length);
+
+  const runNow = (f) => { f(); return 0; };
+  const resumeAgain = (R) => {
+    R.ws.readyState = 3;
+    R.ws.onclose();                               // drop while in "win"
+    const w2 = R.P.socks[1];
+    if (!w2) return null;
+    w2.onopen();
+    w2.onmessage({ data: JSON.stringify(R.m) });  // the relay's resume bundle
+    return w2;
+  };
+  const U = resumeWin({ extra: { setTimeout: runNow } });
+  const u2 = resumeAgain(U);
+  check(!!u2 && u2.sent.some((x) => x.t === "resume") &&
+        u2.sent.filter((x) => x.t === "conquered").length === 1,
+        "B7 drop in \"win\" -> resume; an unconfirmed conquered is sent again",
+        u2 ? JSON.stringify(u2.sent.map((x) => x.t)) : "no reconnect");
+  const K = resumeWin({ extra: { setTimeout: runNow } });
+  K.ws.onmessage({ data: JSON.stringify({ t: "owned", tick: K.st.tick }) });
+  const k2 = resumeAgain(K);
+  check(!!k2 && k2.sent.filter((x) => x.t === "conquered").length === 0 &&
+        K.P.run("netConquestInfo().owned") === true,
+        "B8 after the relay's {t:owned} the resume does not resend; owned is known",
+        k2 ? JSON.stringify(k2.sent.map((x) => x.t)) : "no reconnect");
 }
 
 // ---------------- C: room code ----------------
@@ -214,6 +254,37 @@ function resumeWin(opts) {
   const L1 = vm.runInContext("typeof conquestLobby === 'function' ? conquestLobby() : null", ctx);
   check(!!L1 && L1.inMyRoom === true && L1.refused === "PRIVATE MAZE",
         "D6 conquestLobby() in MY MAZE: inMyRoom, refused passed through", JSON.stringify(L1));
+}
+// D7–D9 (final review I3): the menu module does not drive the network; one
+// named pac-net.js function (netRestart) leaves the old net and opens the
+// new one, and a stale socket can no longer reach the new NET.
+{
+  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const rooms = strip(src("pac-rooms.js"));
+  const bad = [/NET\./, /\bNET\s*=[^=]/, /\.ws\b/, /readyState/, /\bHERO\s*=[^=]/,
+               /DEATH_/, /location\.reload/, /history\./, /\bnetStart\s*\(/]
+    .filter((re) => re.test(rooms)).map(String);
+  check(bad.length === 0,
+        "D7 pac-rooms.js: no NET./NET =, socket, HERO/DEATH_ resets, reload, URL writes or netStart", bad.join(" "));
+  check(/function\s+netRestart\s*\(/.test(strip(src("pac-net.js"))) &&
+        /netRestart\s*\(/.test(rooms),
+        "D8 pac-net.js defines netRestart(); the menu calls it");
+  // the 1.5 s fallback never fires here: the close event must drive it
+  const P = pageSandbox({ setTimeout: () => 0, location: { host: "fake", search: "" },
+                         myId: () => "TEST" });
+  P.run("netStart('OLD@2', 'ws://fake/room', {}); HERO = 3;");
+  const old = P.socks[0];
+  const r = P.run("typeof netRestart === 'function'") ?
+    (P.run("netRestart('NEW@4', { create: true });"), true) : false;
+  const nw = P.socks[1];
+  if (nw) nw.onopen && nw.onopen();
+  // a late message on the OLD socket must not land on the new NET
+  if (r && old.onmessage) old.onmessage({ data: JSON.stringify({ t: "roomGone" }) });
+  const st = r ? P.run("({ room: NET.room, dead: NET.dead, hero: HERO })") : null;
+  check(r && old.readyState === 3 && !!nw && st.room === "NEW" && !st.dead && st.hero === 0 &&
+        nw.sent.some((x) => x.t === "create" && x.room === "NEW"),
+        "D9 netRestart closes the old socket, resets HERO, opens the new room; a stale socket is ignored",
+        JSON.stringify({ st, oldRS: old.readyState, nw: nw ? nw.sent.map((x) => x.t) : null }));
 }
 
 // ---------------- E: one cqAutoStart ----------------

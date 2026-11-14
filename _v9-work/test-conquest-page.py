@@ -13,6 +13,17 @@
 #     relay's /debug shows an owner tag, the end menu opens.
 #  P4 a second browser context with the code -> refused, PRIVATE MAZE shown.
 #  P5 that refused tab clicks MY MAZE -> its own private maze plays.
+# Final review fixes:
+#  P1c (I2) the URL never carries the private MAZE- code (reload trap).
+#  P6 (I2) after the win a friend opens a classic room; the winner's menu
+#     list refreshes and a click lands in it (no reload, no refusal).
+#  P7 (I1) the friend (host of that classic room) opens MY MAZE: the
+#     classic room survives for the winner seated in it.
+#  P8 (I1) the winner opens MY MAZE again: the row says THE MAZE IS YOURS,
+#     the new room is owned at once (relay /debug owner, HUD, info.owned).
+#  P9 (I2) the winner reloads: the menu, no auto-join, no refusal.
+#  P10 (I2) a refused tab (stranger link) clicks CREATE: its own classic
+#     room plays, the refused code is gone from the URL.
 # Run (cwd = project): python3 -I _v9-work/test-conquest-page.py
 import json, os, re, subprocess, sys, time, urllib.request
 
@@ -84,9 +95,10 @@ try:
             s = wait(lambda: (lambda x: x if x["st"] == "play" else None)(st()), 3)
             check(bool(s), "P1b MY MAZE -> play within 3 s",
                   "%.1fs %r" % (time.time() - t0, st()))
-            m = re.search(r"[?&]room=([A-Z0-9_-]+)", A.url)
-            code = m.group(1) if m else ""
-            check(bool(code), "P1c URL carries the room code", A.url)
+            code = A.evaluate("() => conquestCode()")
+            check(re.fullmatch(r"MAZE-[0-9A-F]{8}", code or "") and
+                  "MAZE-" not in A.url and "room=" not in A.url,
+                  "P1c (I2) the private code is NOT in the URL", A.url)
             s = st()
             check(s["hudOn"] and "TOWERS 0/4" in s["hud"] and
                   "ATTEMPT 1" in s["hud"] and re.search(r"DOTS \d+%", s["hud"]),
@@ -175,10 +187,95 @@ try:
                 B.get_by_text("MY MAZE", exact=True).first.click()
                 s5 = wait(lambda: (lambda x: x if x["st"] == "play" and not x["dead"]
                                    else None)(B.evaluate(S)), 3)
-                m5 = re.search(r"[?&]room=([A-Z0-9_-]+)", B.url)
-                check(bool(s5) and m5 and m5.group(1) != code and
+                c5 = B.evaluate("() => conquestCode()")
+                check(bool(s5) and c5 != code and "MAZE-" not in B.url and
                       "TOWERS 0/4" in s5["hud"],
                       "P5 refused tab -> MY MAZE plays its own maze", B.url)
+
+        # ---- P6–P10 (final review I1/I2) ---------------------------------
+        if code and not fails:
+            F = tab()
+            F.goto(BASE)
+            fb = F.get_by_text("MY ROOM — open a private maze")
+            wait(lambda: fb.count() > 0, 5)
+            fb.first.click()
+            fs = wait(lambda: (lambda x: x if x["st"] == "play" and not x["dead"]
+                               else None)(F.evaluate(S)), 4)
+            fcode = F.evaluate("() => MY.code")
+            check(bool(fs) and bool(fcode), "P6a friend opens a classic room", fcode)
+            # A sits on its win menu; the list must refresh and offer F's room
+            sel = '[data-x="join"][data-code="%s"]' % fcode
+            row = wait(lambda: A.locator(sel).count() > 0, 6, 0.2)
+            check(bool(row), "P6b the winner's menu list refreshes and shows the room",
+                  A.evaluate("() => document.getElementById('menu').innerText")[:300])
+            if row:
+                A.locator(sel).first.click()
+                def inF():
+                    x = A.evaluate("""() => ({ room: NET && NET.room, dead: !!(NET && NET.dead),
+                        mode: netConquestInfo().mode, cq: !!world.cq, st: world.state,
+                        seat: NET && NET.seat, url: location.href })""")
+                    return x if (x["room"] == fcode and not x["dead"] and x["mode"] == "classic"
+                                 and not x["cq"] and x["seat"] is not None
+                                 and x["seat"] >= 0) else None
+                s6 = wait(inF, 6, 0.2)
+                check(bool(s6) and "MAZE-" not in A.url,
+                      "P6c win -> click a classic room -> lands in it (no reload, no refusal)",
+                      A.evaluate("() => ({room: NET && NET.room, dead: NET && NET.dead, "
+                                 "msg: world.msg, url: location.href})"))
+                # P7: F (the host) opens MY MAZE; A stays in F's classic room
+                F.evaluate("() => window.__PAC_HOOKS.openMenu()")
+                F.get_by_text("MY MAZE", exact=True).first.click()
+                s7 = wait(lambda: (lambda x: x if x["st"] == "play" and not x["dead"]
+                                   and "TOWERS" in x["hud"] else None)(F.evaluate(S)), 4)
+                time.sleep(1.0)
+                a7 = A.evaluate("() => ({ dead: !!(NET && NET.dead), room: NET && NET.room, "
+                                "msg: world.msg })")
+                with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/rooms", timeout=2) as r:
+                    L7 = json.loads(r.read())
+                check(bool(s7) and not a7["dead"] and a7["room"] == fcode and
+                      any(x.get("code") == fcode for x in L7),
+                      "P7 the host's MY MAZE does not close its classic room for the friend",
+                      {"A": a7, "rooms": [x.get("code") for x in L7]})
+                # P8: A opens MY MAZE again — owned, not attempt 1 from scratch
+                A.evaluate("() => window.__PAC_HOOKS.openMenu()")
+                mt = A.evaluate("() => document.getElementById('menu').innerText")
+                check("THE MAZE IS YOURS" in mt, "P8a the MY MAZE row says THE MAZE IS YOURS",
+                      mt[:200])
+                A.get_by_text("MY MAZE", exact=True).first.click()
+                s8 = wait(lambda: (lambda x: x if x["st"] == "play" and not x["dead"]
+                                   and x["hudOn"] else None)(st()), 4)
+                o8 = wait(owner, 2, 0.2)
+                inf = A.evaluate("() => netConquestInfo()")
+                check(bool(s8) and "THE MAZE IS YOURS" in s8["hud"] and inf.get("owned") is True
+                      and isinstance(o8, str) and A.evaluate("() => NET.room") == code,
+                      "P8b MY MAZE again: same code, owned at once (relay owner, HUD, info)",
+                      {"hud": (s8 or {}).get("hud"), "info": inf, "owner": o8})
+                # P9: reload -> the menu, no auto-join, no refusal
+                A.reload()
+                s9 = wait(lambda: (lambda x: x if x["menu"] else None)(st()), 5)
+                time.sleep(0.6)
+                x9 = A.evaluate("""() => ({ net: NET === null, url: location.href,
+                    txt: document.getElementById('menu').innerText })""")
+                check(bool(s9) and x9["net"] and "room=" not in x9["url"] and
+                      "REFUSED" not in x9["txt"],
+                      "P9 reload after MY MAZE -> the menu, no auto-join, no refusal", x9)
+            # P10: a refused tab (stranger link) clicks CREATE
+            D = tab()
+            D.goto(BASE + "?room=" + code)
+            s10 = wait(lambda: (lambda x: x if "PRIVATE MAZE" in x["net"] and x["menu"]
+                                else None)(D.evaluate(S)), 5, 0.2)
+            check(bool(s10) and "room=" not in D.url,
+                  "P10a stranger link refused; the refused code leaves the URL", D.url)
+            if s10:
+                D.get_by_text("MY ROOM — open a private maze").first.click()
+                def inD():
+                    x = D.evaluate("""() => ({ room: NET && NET.room, dead: !!(NET && NET.dead),
+                        my: MY.code, st: world.state, cq: !!world.cq })""")
+                    return x if (x["room"] and x["room"] == x["my"] and not x["dead"]
+                                 and x["st"] == "play" and not x["cq"]) else None
+                s10b = wait(inD, 5, 0.2)
+                check(bool(s10b), "P10b refused tab -> CREATE -> plays its own classic room",
+                      D.evaluate("() => ({room: NET && NET.room, msg: world.msg, my: MY.code})"))
         b.close()
 finally:
     relay.terminate()

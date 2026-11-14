@@ -20,15 +20,17 @@ var CID = (typeof crypto !== "undefined" && crypto.randomUUID)
 let HERO = 0;                          // моят герой (за камерата/HUD)
 
 const WIRE_MAX = 300;                  // броещи се кадри в optel-а на страницата
+// -> true only when the message really went to the socket (open, no drop)
 function netSend(m){
-  if (!NET || !NET.ws || NET.ws.readyState !== 1) return;
+  if (!NET || !NET.ws || NET.ws.readyState !== 1) return false;
   const w = NET.wire;
   if (w.length >= WIRE_MAX) w.splice(0, 60);
   const n = w.length;
   if (NET.drop) { w.push({ d: "tx-", t: m.t, tk: m.tick, src: m.src, n: n });
-                  NET.dropN++; return; }
+                  NET.dropN++; return false; }
   w.push({ d: "tx", t: m.t, tk: m.tick, src: m.src, n: n });
   NET.ws.send(JSON.stringify(m));
+  return true;
 }
 function netStatus(s){ const e = el("netstat"); if (e) e.textContent = s; }
 
@@ -60,20 +62,86 @@ function netStartNow(){
    relay ONCE — {t:"conquered", tick, hash}; the relay sets the owner.
    Called after every live step (runNet) AND after the resume replay: a
    drop just before the win can put the winning tick inside the resume
-   bundle's tail, which runNet never steps. NET.cqSent survives the
-   reconnect (same NET), so it is still sent exactly once. */
+   bundle's tail, which runNet never steps.
+   NET.cqSent is set only when the message really left (netSend -> true);
+   the relay answers {t:"owned"} (NET.cqAck). A resume without that answer
+   clears cqSent, so a win lost in a dying socket is sent again — the
+   resume also runs in "win" now (ws.onclose live()). The relay takes a
+   repeat as a no-op. */
 function cqMaybeSendConquered(){
   if (!NET || !world || NET.watch || NET.cqSent) return;
   if (!(world.state === "win" && world.conquered)) return;
   if (!(NET.seat >= 0 && NET.ls && NET.ls.me === NET.seat)) return;
-  NET.cqSent = true;
-  netSend({ t: "conquered", tick: world.tick, hash: world.tickHash() });
+  if (netSend({ t: "conquered", tick: world.tick, hash: world.tickHash() }))
+    NET.cqSent = true;
 }
 function netStartAttempt(){
   if (!NET || NET.dead || NET.watch || !NET.ls) return false;
   if (!world || !world.cq || world.state !== "ready") return false;
   world.start(); acc = 0;
   netStatus("ATTEMPT " + world.cq.attempt + " · go");
+  return true;
+}
+
+/* OWNERSHIP in this tab's memory (spec §3.6 — nothing on disk): the relay
+   said this tab's home maze is conquered ({t:"home",owned}, welcome.owned
+   or {t:"owned"}). The relay keeps the truth per CID; this is the tab's
+   copy so the menu can say so while no net is open. Read via
+   netConquestInfo().owned. */
+let CQ_OWNED = false;
+
+/* Is there a live net (a socket this tab still plays or watches on)? */
+function netLive(){ return !!NET && !NET.dead; }
+
+/* Forget a room code in the URL: a reload must not auto-join a room this
+   tab has left or was refused from (final review I2). */
+function netForgetRoomUrl(){
+  try {
+    if (typeof location === "undefined" || typeof history === "undefined" ||
+        !location.search) return;
+    const q = new URLSearchParams(location.search);
+    if (!q.has("room") && !q.has("seat")) return;
+    q.delete("room"); q.delete("seat");
+    const s = q.toString();
+    history.replaceState(null, "", location.pathname + (s ? "?" + s : ""));
+  } catch (e){}
+}
+
+/* Leave the old socket for good, then call then(). A NET marked dead does
+   nothing on close (no resume), and the relay must have seen the close
+   before a create on the same code arrives (or it answers CODE TAKEN) —
+   hence the wait for the close event (at most 1.5 s). */
+function netClose(then){
+  const old = NET;
+  if (!old || !old.ws || old.ws.readyState > 1){ if (old) old.dead = true; then(); return; }
+  old.dead = true;
+  let done = false;
+  const go = () => { if (done) return; done = true; then(); };
+  try { old.ws.addEventListener("close", go); } catch (e){}
+  if (typeof setTimeout === "function") setTimeout(go, 1500);
+  try { old.ws.close(); } catch (e){ go(); }
+}
+
+/* THE ONE WAY the menu moves this tab to another room (classic join/watch/
+   create or MY MAZE), in place — no reload, so the click is not lost and
+   no stale ?room= is re-joined (final review I2/I3). Drops the old net,
+   resets this tab's hero and the death timer, forgets the room in the
+   URL, and starts the new net. */
+function netRestart(code, opts){
+  netClose(() => {
+    NET = null; HERO = 0;
+    if (typeof DEATH_AT !== "undefined"){ DEATH_AT = 0; DEATH_TXT = null; }
+    netForgetRoomUrl();
+    netStart(code, null, opts);
+  });
+}
+
+/* MY MAZE: open this tab's private maze (create, conquest). Already
+   playing in it = nothing to do (-> false). */
+function netOpenMyMaze(code, coolTicks){
+  if (netLive() && NET.mode === "conquest") return false;
+  netRestart(code, { create: true, conquest: true,
+                     ...(coolTicks ? { coolTicks: coolTicks } : {}) });
   return true;
 }
 
@@ -124,6 +192,9 @@ function netStart(code, url, opts){
           home: null, refused: "" };
   const ws = new WebSocket(url || "ws://" + location.host + "/room");
   NET.ws = ws;
+  // This socket belongs to THIS net only: after netRestart a late message
+  // or close of the old socket must not touch the new NET.
+  const me = NET;
   ws.onopen = () => {
     if (resumeSeat != null){
       // P2 resume: първото съобщение е {t:"resume"} вместо join. Без
@@ -157,14 +228,18 @@ function netStart(code, url, opts){
     try { ws.send(JSON.stringify({ t: "start" })); } catch (e) {}
   };
   ws.onmessage = e => {
+    if (NET !== me) return;
     let m; try { m = JSON.parse(e.data); } catch (err){ return; }
     if (NET) { if (NET.wire.length >= WIRE_MAX) NET.wire.splice(0, 60);
                NET.wire.push({ d: "rx", t: m.t, tk: m.tick, src: m.src,
                                n: NET.wire.length }); }
-    if (m.t === "welcome") return netInit(m);
-    if (m.t === "home"){ if (NET) NET.home = m.seed >>> 0; return; }
+    if (m.t === "welcome"){ if (m.owned) CQ_OWNED = true; return netInit(m); }
+    if (m.t === "home"){ if (NET) NET.home = m.seed >>> 0;
+                         if (m.owned) CQ_OWNED = true; return; }
+    if (m.t === "owned"){ if (NET) NET.cqAck = true; CQ_OWNED = true; return; }
     if (m.t === "refused"){
       if (NET) NET.refused = String(m.why || "");
+      netForgetRoomUrl();          // a refused code in the URL = a reload trap
       netDead("ENTRY REFUSED: " + (m.why || "") +
               " — pick another room or open your own maze");
       return;
@@ -264,6 +339,7 @@ function netStart(code, url, opts){
           else if (m.backPending) NET.ls.reviveAt.set(m.seat, Infinity);
           NET.ls.resumeAt(m.C);
           HERO = m.seat; NET.seat = m.seat;
+          if (!NET.cqAck) NET.cqSent = false;  // unconfirmed win: send it again
           cqMaybeSendConquered();   // the win may sit inside the replayed tail
           try { closeMenu(); } catch (e) {}
           netStatus("BACK · seat " + m.seat +
@@ -315,15 +391,18 @@ function netStart(code, url, opts){
   // id. Презаредена страница не знае нищо и не Resume-ва — тя е нов
   // посетител. Няма връзка = банер, не тишина.
   ws.onclose = () => {
-    if (!NET || NET.dead) return;
+    if (!NET || NET !== me || NET.dead) return;
+    // conquest: the room lives on through cool, the wait in "ready" between
+    // attempts and the win (final review I1, minor 6) — resume there too
     const live = () => world.state === "play" ||
-                       (world.cq && world.state === "cool");
+                       (world.cq && (world.state === "cool" ||
+                                     world.state === "ready" || world.state === "win"));
     if (!NET.watch && NET.seat >= 0 && live() && NET.rc < 2){
       NET.rc++;
       netStatus("connection dropped — attempt " + NET.rc +
                 " to return to seat " + NET.seat + "…");
       setTimeout(() => {
-        if (!NET || NET.dead || !live()) return;
+        if (!NET || NET !== me || NET.dead || !live()) return;
         let w2 = null;
         try { w2 = new (typeof WebSocket !== "undefined" ? WebSocket :
                        (typeof window !== "undefined" && window.WebSocket))
@@ -364,9 +443,9 @@ function netRulesDiffer(m){
 /* Единственият вход към завладяването за останалите модули (Task 6):
    какво иска табът и какво е казало релето. Копие — не NET вътрешности. */
 function netConquestInfo(){
-  if (!NET) return { mode: "classic", home: null, refused: "", seat: -1 };
+  if (!NET) return { mode: "classic", home: null, refused: "", seat: -1, owned: CQ_OWNED };
   return { mode: NET.mode || "classic", home: NET.home, refused: NET.refused || "",
-           seat: NET.seat };
+           seat: NET.seat, owned: CQ_OWNED };
 }
 
 function netInit(m){

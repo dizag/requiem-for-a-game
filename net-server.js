@@ -247,6 +247,7 @@ function doStart(r) {
                              N: r.N, map: r.map || undefined,
                              mode: r.mode || undefined,          // спец §3.7
                              coolTicks: r.coolTicks || undefined,
+                             owned: r.owner ? true : undefined,  // I1: CID-owned maze
                              nick: pl.nick || "" })));
   for (const s of holes) {
     const msg = JSON.stringify({ t: "V", seat: s, from: 0, codes: [] });
@@ -350,7 +351,8 @@ function startServer(port) {
       } else {
         const only = u.searchParams.get("room");
         const dump = (r) => ({
-          стая: r.code, seed: r.seed, N: r.N,
+          // the private maze's seed is not shown (spec §1.1: others do not see it)
+          стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed, N: r.N,
           // CID-ът е единственото удостоверение (foreign()), затова огледът
           // НЕ го показва: само етикет — 8 hex от sha256, необратим.
           kind: r.kind, mode: r.mode,
@@ -430,6 +432,7 @@ function startServer(port) {
     for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
     r.watch = [];
     for (const p of doomed) {
+      if (!p) continue;           // HOT стая: празните седалки са null (иначе релето пада)
       p.room = null;              // close handler-ът да не пипа затворена стая
       if (p.readyState === 1) {
         try { p.send(JSON.stringify({ t: "roomGone", room: r.code, why: why })); }
@@ -437,7 +440,8 @@ function startServer(port) {
         try { p.close(); } catch (e) {}
       }
     }
-    archPush({ стая: r.code, seed: r.seed, затворена: true, причина: why,
+    archPush({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
+               затворена: true, причина: why,
                кадри: r.log.slice(-120) });
     console.log("[staya " + r.code + "] закрита: " + why);
   };
@@ -483,6 +487,27 @@ function startServer(port) {
     }
     return s;
   };
+  /* СОБСТВЕНОСТ (спец §3.6, final review I1): живее по CID като семето, не
+     по стаята. Стаята може да се закрие (победа и излизане, прекъсване,
+     нова MY MAZE), а завладяването остава, докато табът живее. Пази се и
+     семето: ако homes е изместил CID-а, семето е ново и старата
+     собственост вече не важи. Същият таван HOME_MAX. */
+  const owners = new Map();   // CID -> {seed, ownedAt, ownedHash}
+  const ownedBy = (cid) => {
+    const o = cid ? owners.get(cid) : null;
+    return o && homes.get(cid) === o.seed ? o : null;
+  };
+  const setOwner = (cid, o) => {
+    owners.set(cid, o);
+    while (owners.size > HOME_MAX) owners.delete(owners.keys().next().value);
+  };
+  /* Кодът MAZE-xxxxxxxx е запазен за таба, чийто CID дава този хеш (същата
+     сметка като pac-rooms.js conquestCode()). Чужд не може да го заеме,
+     след като стаята на собственика е закрита (final review, minor 2). */
+  const mazeCodeOf = (cid) =>
+    "MAZE-" + PacCore.fnv1a(String(cid || "")).toString(16).padStart(8, "0").toUpperCase();
+  // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min)
+  const COOL_MIN = 20, COOL_MAX = 6000;
   const refuse = (ws, why) => ws.send(JSON.stringify({ t: "refused", why: why }));
   // Частна стая: всеки CID освен създателя е чужд (и празният CID).
   const foreign = (r, ws) => r.kind === "conquest" && (!ws.cid || ws.cid !== r.creator);
@@ -605,7 +630,9 @@ function startServer(port) {
       // Фаза A: {t:"home"} -> {t:"home", seed} — началното семе на този CID.
       if (m.t === "home") {
         if (!ws.cid) { refuse(ws, "NO ID"); return; }
-        ws.send(JSON.stringify({ t: "home", seed: homeSeed(ws.cid) }));
+        const seed = homeSeed(ws.cid);
+        ws.send(JSON.stringify({ t: "home", seed: seed,
+                                 ...(ownedBy(ws.cid) ? { owned: true } : {}) }));
         return;
       }
       /* {t:"conquered", tick, hash} от създателя: стаята става негова.
@@ -615,13 +642,20 @@ function startServer(port) {
       if (m.t === "conquered") {
         const r = ws.room;
         if (r && r.kind === "conquest" && !ws.watch && !foreign(r, ws) &&
-            r.players[ws.idx] === ws && Number.isInteger(m.tick) && m.tick >= 0 &&
-            !r.owner) {
-          r.owner = ws.cid;
-          r.ownedAt = m.tick;
-          r.ownedHash = m.hash >>> 0;   // само число — не каквото и да е JSON
-          pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: m.tick, hash: r.ownedHash });
-          console.log("[stая " + r.code + "] завладяна на тик " + m.tick);
+            r.players[ws.idx] === ws && Number.isInteger(m.tick) && m.tick >= 0) {
+          if (!r.owner) {
+            r.owner = ws.cid;
+            r.ownedAt = m.tick;
+            r.ownedHash = m.hash >>> 0;   // само число — не каквото и да е JSON
+            pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: m.tick, hash: r.ownedHash });
+            console.log("[stая " + r.code + "] завладяна на тик " + m.tick);
+          }
+          // I1: собствеността е на CID-а (оцелява закриването на стаята)
+          if (!ownedBy(ws.cid))
+            setOwner(ws.cid, { seed: r.seed, ownedAt: r.ownedAt, ownedHash: r.ownedHash });
+          // потвърждение: страницата спира да праща (и преизпраща след resume
+          // само ако то не е дошло — pac-net.js cqMaybeSendConquered)
+          ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
         }
         return;
       }
@@ -648,6 +682,13 @@ function startServer(port) {
         }
         const conquest = isCreate && m.conquest === true;
         if (conquest && !ws.cid) { refuse(ws, "NO ID"); return; }
+        // MAZE-код: само собственият CID и само за MY MAZE (няма заемане на
+        // освободен чужд код, няма и класическа стая с частно име)
+        if (/^MAZE-/.test(code) && !(conquest && code === mazeCodeOf(ws.cid))) {
+          refuse(ws, "PRIVATE MAZE");
+          console.log("[stая " + code + "] " + m.t + " по чужд MAZE-код — отказ");
+          return;
+        }
         if (isCreate && r &&
             !r.players.some((q) => q && q.readyState === 1)) {
           // 'create' по мъртъв код = НОВ свят, не настаняване в гробището:
@@ -682,7 +723,10 @@ function startServer(port) {
           // Една стая на играч (Adit): новата стая на НОСИТЕЛЯ замества
           // старата му — старата се закрива (ws-овете ѝ чуват "roomGone").
           // При join към ЧУЖДА стая той е гост — не пипаме неговата собствена.
-          const who = (ws.cid || nk || "").toLowerCase();
+          // MY MAZE стои ВЪН от правилото „една стая на играч“ в двете
+          // посоки (final review I1): частната стая не закрива класическата
+          // стая на същия CID (там може да седят приятели), и обратно.
+          const who = conquest ? "" : (ws.cid || nk || "").toLowerCase();
           // v3 identity rule: a player is his auto CID (typed name is only
           // a label). Raw clients without id fall back to the nick, so the
           // old test protocol (S3/S4) keys exactly as before.
@@ -728,7 +772,16 @@ function startServer(port) {
             r.creator = ws.cid;
             r.seed = homeSeed(ws.cid);
             if (Number.isInteger(m.coolTicks) && m.coolTicks > 0)
-              r.coolTicks = m.coolTicks;
+              r.coolTicks = Math.max(COOL_MIN, Math.min(COOL_MAX, m.coolTicks));
+            // I1: табът вече притежава лабиринта си — новата стая е завладяна
+            // от самото начало (не опит 1 без собственик)
+            const own = ownedBy(ws.cid);
+            if (own) {
+              r.owner = ws.cid;
+              r.ownedAt = own.ownedAt;
+              r.ownedHash = own.ownedHash;
+              pushLog(r, { q: ++r.seq, t: "OWNED", tick: own.ownedAt });
+            }
           }
           rooms.set(code, r);
           // нов свят по същия код = нов живот: старият белег „приключила“
@@ -1014,8 +1067,8 @@ function startServer(port) {
         for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
         // Запаметяваме огледа: иначе след като затворя браузерите, няма какво
         // да чета, а точно тогава ми трябва (кое отиде и кое не).
-        archPush({ стая: r.code, seed: r.seed, затворена: true,
-                   кадри: r.log.slice(-120) });
+        archPush({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
+                   затворена: true, кадри: r.log.slice(-120) });
         console.log("[staya " + r.code + "] prazna → zabravena");
       };
       if (ws.left) {

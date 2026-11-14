@@ -279,8 +279,135 @@ function pageSandbox() {
       check(typeof P.run("typeof netConquestInfo === 'function' ? netConquestInfo : null") === "function",
             "N63 страницата излага netConquestInfo() за Task 6");
     }
+
+    /* ---- N7 (final review I1): собствеността живее по CID, не по стая ---- */
+    const mazeCode = (cid) => "MAZE-" + Core.fnv1a(cid).toString(16).padStart(8, "0").toUpperCase();
+    {
+      const O = "cid-owner-0011", OC = mazeCode(O);
+      const homeOf = async () => got(await ask({ t: "home", id: O }, "home"), "home");
+      const h0 = await homeOf();
+      check(!!h0 && !h0.owned, "N70 преди победа {t:home} не казва owned", JSON.stringify(h0));
+      const o1 = await client();
+      o1.send({ t: "create", room: OC, id: O, conquest: true });
+      o1.send({ t: "start" });
+      const w1 = await waitMsg(o1, "welcome");
+      check(!!w1 && !w1.owned && w1.seed === h0.seed, "N70b първо отваряне: не е завладян",
+            JSON.stringify(w1));
+      o1.send({ t: "conquered", tick: 77, hash: 4242 });
+      const ack = await waitMsg(o1, "owned", 1500);
+      check(!!ack && ack.tick === 77, "N71 релето потвърждава conquered с {t:owned}",
+            JSON.stringify(o1.msgs.map((m) => m.t)));
+      // (а) играчът напуска: leave + затваряне -> стаята се изтрива
+      o1.send({ t: "leave" });
+      await sleep(200);
+      const dGone = ((await debug(OC)).стаи || []).length;
+      const h1b = await homeOf();
+      check(dGone === 0 && !!h1b && h1b.owned === true && h1b.seed === h0.seed,
+            "N72 стаята я няма, но {t:home} на същия CID казва owned (същото семе)",
+            JSON.stringify({ rooms: dGone, home: h1b }));
+      // (б) MY MAZE отново: нова стая, но завладяна — не опит 1 без собственик
+      const o2 = await client();
+      o2.send({ t: "create", room: OC, id: O, conquest: true });
+      o2.send({ t: "start" });
+      const w2 = await waitMsg(o2, "welcome");
+      const d2 = ((await debug(OC)).стаи || [])[0] || {};
+      const tagO = require("crypto").createHash("sha256").update(O).digest("hex").slice(0, 8);
+      check(!!w2 && w2.owned === true && w2.seed === h0.seed && d2.owner === tagO &&
+            d2.ownedAt === 77,
+            "N73 MY MAZE отново (след leave): welcome.owned, /debug owner + ownedAt",
+            JSON.stringify({ w2, owner: d2.owner, ownedAt: d2.ownedAt }));
+      // (в) прекъсване без leave, после MY MAZE по мъртвия код (resume-прозорец)
+      o2.ws.close();
+      await sleep(200);
+      const o3 = await client();
+      o3.send({ t: "create", room: OC, id: O, conquest: true });
+      o3.send({ t: "start" });
+      const w3 = await waitMsg(o3, "welcome");
+      check(!!w3 && w3.owned === true && !got(o3, "refused"),
+            "N74 след прекъсване MY MAZE отново -> пак owned", JSON.stringify(o3.msgs));
+      // повторна победа в притежаван лабиринт: пак потвърждение, собственикът не се сменя
+      o3.send({ t: "conquered", tick: 500, hash: 1 });
+      const ack3 = await waitMsg(o3, "owned", 1500);
+      const d3 = ((await debug(OC)).стаи || [])[0] || {};
+      check(!!ack3 && d3.ownedAt === 77, "N75 повторна победа: ack, ownedAt остава първият",
+            JSON.stringify({ ack3, ownedAt: d3.ownedAt }));
+      o3.ws.close();
+      await sleep(60);
+    }
+    /* ---- N8 (I1): MY MAZE не убива класическа стая на същия CID, и обратно ---- */
+    {
+      const H = "cid-host-0012";
+      const host = await client();
+      host.send({ t: "create", room: "HOSTR", nick: "HOST", id: H, N: 4 });
+      host.send({ t: "start" });
+      await waitMsg(host, "welcome");
+      const fr = await client();
+      fr.send({ t: "join", room: "HOSTR", nick: "FRIEND", id: "cid-friend-0013" });
+      await waitMsg(fr, "C", 2000);
+      const hc = await client();
+      hc.send({ t: "create", room: mazeCode(H), id: H, conquest: true });
+      hc.send({ t: "start" });
+      const wh = await waitMsg(hc, "welcome");
+      await sleep(150);
+      const L8 = await rooms();
+      check(!!wh && wh.mode === "conquest" && !got(fr, "roomGone") && !got(host, "roomGone") &&
+            L8.some((r) => r.code === "HOSTR"),
+            "N81 MY MAZE на хоста не закрива класическата му стая с приятел",
+            JSON.stringify({ fr: fr.msgs.map((m) => m.t), host: host.msgs.map((m) => m.t) }));
+      const h2c = await client();
+      h2c.send({ t: "create", room: "HOSTR2", nick: "HOST", id: H, N: 4 });
+      await waitMsg(h2c, "welcome", 1500);
+      await sleep(150);
+      check(!got(hc, "roomGone") && hc.ws.readyState === 1,
+            "N82 нова класическа стая на същия CID не закрива MY MAZE",
+            JSON.stringify(hc.msgs.map((m) => m.t)));
+      for (const c of [host, fr, hc, h2c]) c.ws.close();
+      await sleep(60);
+    }
+    /* ---- N9 (minor 1): coolTicks се затяга на релето ---- */
+    for (const [i, [give, want]] of [[1e15, 6000], [1, 20], [600, 600]].entries()) {
+      const x = await client();
+      const cid = "cid-cool-" + i;
+      x.send({ t: "create", room: mazeCode(cid), id: cid, conquest: true, coolTicks: give });
+      const wx = await waitMsg(x, "welcome");
+      check(!!wx && wx.coolTicks === want, "N91 coolTicks " + give + " -> " + want,
+            JSON.stringify(wx));
+      x.ws.close();
+      await sleep(60);
+    }
+    /* ---- N10 (minor 2): чужд не може да заеме MAZE-код; /debug без семе ---- */
+    {
+      const V = "cid-victim-0014", VC = mazeCode(V);
+      const v1 = await client();
+      v1.send({ t: "create", room: VC, id: V, conquest: true });
+      v1.send({ t: "start" });
+      await waitMsg(v1, "welcome");
+      const dv = ((await debug(VC)).стаи || [])[0] || {};
+      check(dv.kind === "conquest" && dv.seed === undefined,
+            "N101 /debug не показва семето на частната стая", JSON.stringify({ seed: dv.seed }));
+      v1.send({ t: "leave" });
+      await sleep(200);
+      for (const [k, hello] of [
+        ["create conquest", { t: "create", room: VC, id: "cid-squat-0015", conquest: true }],
+        ["create", { t: "create", room: VC, nick: "SQ", id: "cid-squat-0015" }],
+        ["join", { t: "join", room: VC, nick: "SQ", id: "cid-squat-0015" }]]) {
+        const s = await client();
+        s.send(hello);
+        const r = await waitMsg(s, "refused", 1500);
+        check(!!r && r.why === "PRIVATE MAZE" && !got(s, "welcome"),
+              "N102 чужд " + k + " по освободен MAZE-код -> PRIVATE MAZE", JSON.stringify(s.msgs));
+        s.ws.close();
+      }
+      const v2 = await client();
+      v2.send({ t: "create", room: VC, id: V, conquest: true });
+      v2.send({ t: "start" });
+      check(!!(await waitMsg(v2, "welcome")) && !got(v2, "refused"),
+            "N103 собственикът си отваря кода отново", JSON.stringify(v2.msgs));
+      v2.ws.close();
+    }
   } catch (e) {
     check(false, "изключение в теста", e && e.stack);
+    console.log("--- реле (последни редове) ---\n" + rlog.split("\n").slice(-25).join("\n"));
   } finally {
     killRelay();
   }
