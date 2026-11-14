@@ -131,6 +131,12 @@ function createWorld(opts){
   // от nearest героят (BFSC-макс разстояние); 'walk' = случайна разходка.
   const SCTM = opts.scatterMode === "walk" ? "walk" : "flee";
   const nHeroes = Math.max(1, (opts.nHeroes | 0) || 1);
+  // Фаза A: режим. "classic" (default) = бит-идентичен с ядрото преди фаза A
+  // (test-conquest.js G1 го заковава); "conquest" = „завладей своя лабиринт".
+  const MODE = (opts.mode === undefined) ? "classic" : opts.mode;
+  if (MODE !== "classic" && MODE !== "conquest")
+    throw new Error("mode: непознат режим " + JSON.stringify(opts.mode) +
+                    " (classic|conquest)");
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
   // тегленията — последователността е бит-идентична с преди (няма отместване
   // на seed-калибрираните сценарии; проверено с _hyg-probe.js срещу
@@ -145,6 +151,8 @@ function createWorld(opts){
 
   const w = {
     nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
+    mode: MODE,
+    cq: null,                      // conquest-състояние (initConquest); null в classic
     maze: new Uint8Array(COLS * ROWS),
     dots: new Set(),
     energ: new Set(),              // енерджъри (едри точки); ключ = x*1000+y
@@ -779,6 +787,17 @@ function createWorld(opts){
     w.tick++;
   }
 
+  /* ---------- conquest (фаза A) -----------------------------------------
+     Състоянието на режима живее в w.cq; Tasks 2–4 го пълнят (кули, опит,
+     cooldown, копие на старта). В classic w.cq е null и нищо от тук не
+     влиза в hash-а. */
+  function initConquest(){
+    return {};
+  }
+  function cqSnap(){
+    return w.cq ? "|Q" : "";
+  }
+
   /* ---------- хук за тестове/мрежа: snapshot и hash --------------------*/
   function snapshot(){
     let s = w.state.charCodeAt(0) + "," + w.tick + "," + w.dots.size +
@@ -793,7 +812,7 @@ function createWorld(opts){
       s += "|G" + g.x + "," + g.y + "," + g.h + "," + (g.moving ? 1 : 0) +
            "," + g.rest + "," + (g.eaten ? 1 : 0);
     }
-    return s;
+    return s + cqSnap();
   }
   function tickHash(){
     // rolling hash = snapshot + dots ключовете в insertion order (детермин.)
@@ -828,7 +847,8 @@ function createWorld(opts){
       gsI: (w.gsI === undefined ? null : w.gsI),
       dq: w.spawnQueue, dots: [...w.dots], en: [...w.energ],
       he: w.heroes.map(h => ({...h})), gh: w.ghosts.map(g => ({...g})),
-      rn: rndN
+      rn: rndN,
+      mo: w.mode, cq: w.cq
     });
   }
   function restore(str){
@@ -836,6 +856,10 @@ function createWorld(opts){
     if (!d || d.seed === null || d.seed === undefined)
       throw new Error("restore: snapshot без seed — възстановяването е " +
                       "невъзможно (оригиналният свят е бил на Math.random)");
+    // снап отпреди фаза A няма `mo` => classic; проверка ПРЕДИ да пипнем w
+    const mo = (d.mo === undefined) ? "classic" : d.mo;
+    if (mo !== "classic" && mo !== "conquest")
+      throw new Error("mode: непознат режим в снапа " + JSON.stringify(d.mo));
     w.tick = d.tick; w.state = d.state; w.msg = d.msg;
     w.simMs = d.simMs; w.ct = d.ct; w.loopErr = d.loopErr;
     if (d.gsI !== null && d.gsI !== undefined) w.gsI = d.gsI;
@@ -850,6 +874,9 @@ function createWorld(opts){
     _r0 = mulberry32(d.seed >>> 0);
     for (let i = 0; i < d.rn; i++) _r0();
     rndN = d.rn;
+    w.mode = mo;
+    w.cq = (mo !== "conquest") ? null
+         : d.cq ? JSON.parse(JSON.stringify(d.cq)) : initConquest();
   }
 
   /* ---------- старт -----------------------------------------------------*/
@@ -890,6 +917,8 @@ function createWorld(opts){
   // начални енерджъри: 4 надалеч от всякой герой (като оригиналния Пакман);
   // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта
   if (!L) for (let i = 0; i < 4; i++) spawnEnerg(10);
+
+  if (w.mode === "conquest") w.cq = initConquest();
 
   w.pal = { player: PLAYER_PAL, ghost: GHOST_PAL };
   w.start = function(){
