@@ -46,11 +46,15 @@ function loadLayout(file){
   return txt;
 }
 
-function newWorld(seed, nH){
+// rules = {mode, coolTicks} от стаята (welcome/bundle) — спец §3.7: режимът
+// пътува като картата. Без rules (класика) опциите са СЪЩИТЕ като преди.
+function newWorld(seed, nH, rules){
   const opts = {};
   MAZE_ERR = "";
   if (seed !== undefined) opts.seed = seed >>> 0;
   if (nH && nH > 1) opts.nHeroes = nH;
+  if (rules && rules.mode) opts.mode = rules.mode;
+  if (rules && rules.coolTicks) opts.coolTicks = rules.coolTicks;
   // ?maze=50x70 &dots=0.3 — променят формата/гъстотата. Ако ги ползвате,
   // пратете НА ВСИЧКИ ЕДИН и същ линк: различен параметър = различен свят!
   if (typeof location !== "undefined" && location.search){

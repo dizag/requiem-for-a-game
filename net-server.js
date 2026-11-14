@@ -245,6 +245,8 @@ function doStart(r) {
   outs.forEach((pl) =>
     pl.send(JSON.stringify({ t: "welcome", role: pl.__idx, seed: r.seed,
                              N: r.N, map: r.map || undefined,
+                             mode: r.mode || undefined,          // спец §3.7
+                             coolTicks: r.coolTicks || undefined,
                              nick: pl.nick || "" })));
   for (const s of holes) {
     const msg = JSON.stringify({ t: "V", seat: s, from: 0, codes: [] });
@@ -292,6 +294,7 @@ function startServer(port) {
     if (p === "/rooms") {
       const list = [];
       for (const r of rooms.values()) {
+        if (r.kind === "conquest") continue;   // частна: само за създателя (спец §3.5)
         const live = r.players.filter((q) => q && q.readyState === 1).length;
         if (!live) continue;
         const e = { code: r.code, name: r.name || r.code, host: r.host || "",
@@ -342,6 +345,7 @@ function startServer(port) {
         const only = u.searchParams.get("room");
         const dump = (r) => ({
           стая: r.code, seed: r.seed, N: r.N,
+          kind: r.kind, mode: r.mode, owner: r.owner, ownedAt: r.ownedAt,
           дупка: { към: r.dropTo, остава: r.dropLeft },
           играчи: r.players.filter(Boolean).map((ws) => ({
             idx: ws.__idx, ник: ws.nick || "", готов: ws.readyState === 1,
@@ -435,7 +439,7 @@ function startServer(port) {
   // карти се смятаха срещу default генератор (грешен свят по жиците).
   // Липсващ файл = отказ с причина, не гадане (фалшивият свят е по-лош
   // от менюто). Празна декларация = генератор (старото поведение).
-  const mapOptsOf = (r) => {
+  const mapOnlyOf = (r) => {
     const mp = r.map || "";
     if (!mp) return {};
     const d = /^(\d{1,3})x(\d{1,3})$/.exec(mp);
@@ -445,6 +449,34 @@ function startServer(port) {
     try { return { layout: fs.readFileSync(MAZES + "/" + file, "utf8") }; }
     catch (e) { return null; }
   };
+  // Фаза A (спец §3.7): режимът пътува със стаята като картата — и coolTicks
+  // с него. Само когато са зададени: класическата стая дава СЪЩИТЕ опции.
+  const mapOptsOf = (r) => {
+    const mo = mapOnlyOf(r);
+    if (mo === null) return null;
+    if (r.mode) mo.mode = r.mode;
+    if (r.coolTicks) mo.coolTicks = r.coolTicks;
+    return mo;
+  };
+
+  /* НАЧАЛНО СЕМЕ (спец §3.5–3.6): едно на CID, само в паметта на релето —
+     „нищо на диска“. Живее колкото живее табът (CID-ът е в паметта на
+     страницата); презареждане = нов CID = нов начален лабиринт. Таван
+     HOME_MAX записа, най-старият пада (Map пази реда на вмъкване). */
+  const HOME_MAX = 1024;
+  const homes = new Map();   // CID -> seed
+  const homeSeed = (cid) => {
+    let s = homes.get(cid);
+    if (s === undefined) {
+      s = crypto.randomInt(2 ** 31);
+      homes.set(cid, s);
+      while (homes.size > HOME_MAX) homes.delete(homes.keys().next().value);
+    }
+    return s;
+  };
+  const refuse = (ws, why) => ws.send(JSON.stringify({ t: "refused", why: why }));
+  // Частна стая: всеки CID освен създателя е чужд (и празният CID).
+  const foreign = (r, ws) => r.kind === "conquest" && (!ws.cid || ws.cid !== r.creator);
 
   /* Поемане на седалка насред рунда (v9): ЕДИН път и за ВРЪЩАНЕ (собствен
      стол след пауза), и за НОВО поемане (запознал се играч поема обявена
@@ -561,6 +593,29 @@ function startServer(port) {
       // Самоличност per-tab (keepa self in page memory, no disk).
       if (typeof m.id === "string" && m.id && !ws.cid)
         ws.cid = m.id.slice(0, 40);
+      // Фаза A: {t:"home"} -> {t:"home", seed} — началното семе на този CID.
+      if (m.t === "home") {
+        if (!ws.cid) { refuse(ws, "NO ID"); return; }
+        ws.send(JSON.stringify({ t: "home", seed: homeSeed(ws.cid) }));
+        return;
+      }
+      /* {t:"conquered", tick, hash} от създателя: стаята става негова.
+         ДОВЕРИЕ НА КЛИЕНТА — релето не играе и не проверява победата; това
+         остава така до сървъра с вход (спец §3.6). hash не се проверява,
+         само се пази за огледа. Собственикът още не се показва (фаза D). */
+      if (m.t === "conquered") {
+        const r = ws.room;
+        if (r && r.kind === "conquest" && !ws.watch && !foreign(r, ws) &&
+            r.players[ws.idx] === ws && Number.isInteger(m.tick) && m.tick >= 0 &&
+            !r.owner) {
+          r.owner = ws.cid;
+          r.ownedAt = m.tick;
+          r.ownedHash = m.hash;
+          pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: m.tick, hash: m.hash });
+          console.log("[stая " + r.code + "] завладяна на тик " + m.tick);
+        }
+        return;
+      }
       if (m.t === "join" || m.t === "create") {
         if (ws.room) return;
         // Лоби v1 (план A.2): 'create' е отделно съобщение — не се бърка с
@@ -573,6 +628,17 @@ function startServer(port) {
                        .slice(0, 16).toUpperCase();
         const nk = nick0.toLowerCase();
         let r = rooms.get(code);
+        // Фаза A (спец §3.5): стаята на завладяването е частна. Чужд CID —
+        // join, watch или create по кода — получава отказ, преди всичко
+        // друго (и преди „create по мъртъв код“, който иначе би я закрил
+        // докато създателят е в resume-прозореца).
+        if (r && foreign(r, ws)) {
+          refuse(ws, "PRIVATE MAZE");
+          console.log("[stая " + code + "] чужд " + m.t + " към частна стая — отказ");
+          return;
+        }
+        const conquest = isCreate && m.conquest === true;
+        if (conquest && !ws.cid) { refuse(ws, "NO ID"); return; }
         if (isCreate && r &&
             !r.players.some((q) => q && q.readyState === 1)) {
           // 'create' по мъртъв код = НОВ свят, не настаняване в гробището:
@@ -610,7 +676,7 @@ function startServer(port) {
           if (who) nickRooms.set(who, code);
           // Броя играчи го КАЗВА първият, който отваря картата (код "ЛАБ@4"
           // или --n=4). По-рано беше резба 2..4 — трима+ клиенти нямаха шанс.
-          const nSeat = Math.max(2, Math.min(MAXN || 9999,
+          const nSeat = conquest ? 1 : Math.max(2, Math.min(MAXN || 9999,
                                        Math.round(Number(m.N) || 2)));
           // HOT по подразбиране (v9): местата на картата НЕ се свиват до
           // дошлите — непостъпилите са обявени дупки от тик 0 и се поемат
@@ -635,6 +701,18 @@ function startServer(port) {
                   .slice(0, 6).toUpperCase() || "GUEST"),
             map: String(m.map || "").slice(0, 40).toLowerCase(),
           };
+          if (conquest) {
+            // Едно място, лабиринтът от началното семе на създателя, режимът
+            // и coolTicks пътуват със стаята (welcome, bundle, mapOptsOf).
+            // Невалиден coolTicks (не положително цяло) се ПРЕНЕБРЕГВА:
+            // ядрото взима своя COOLDOWN_TICKS, всички страни — същото.
+            r.kind = "conquest";
+            r.mode = "conquest";
+            r.creator = ws.cid;
+            r.seed = homeSeed(ws.cid);
+            if (Number.isInteger(m.coolTicks) && m.coolTicks > 0)
+              r.coolTicks = m.coolTicks;
+          }
           rooms.set(code, r);
           // нов свят по същия код = нов живот: старият белег „приключила“
           // не бива да виси над жива стая (marker-ът важи само когато стаята
@@ -772,6 +850,7 @@ function startServer(port) {
         const code = String(m.room || "DEFAULT").toUpperCase();
         const r = rooms.get(code);
         const seat = Math.round(Number(m.seat));
+        if (r && foreign(r, ws)) { refuse(ws, "PRIVATE MAZE"); return; }
         if (!r || !r.started) {
           ws.send(JSON.stringify({ t: "C", refused: "няма течаща стая " + code +
                                   " — resume става само насред рунд" }));

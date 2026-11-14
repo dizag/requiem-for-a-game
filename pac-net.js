@@ -87,7 +87,11 @@ function netStart(code, url, opts){
   NET = { ws: null, ls: null, dead: false, gone: false, ownH: new Map(),
           stalled: false, forceH: false, waiting: false, waitSince: 0,
           hiddenAt: 0, wire: [], drop: false, dropN: 0, room: room,
-          rc: 0, seat: -1 };
+          rc: 0, seat: -1,
+          // Фаза A: правилата, които ТОЗИ таб иска (спец §3.7), и какво
+          // релето е казало за завладяването — четат се през netConquestInfo().
+          mode: opts.conquest ? "conquest" : "classic",
+          home: null, refused: "" };
   const ws = new WebSocket(url || "ws://" + location.host + "/room");
   NET.ws = ws;
   ws.onopen = () => {
@@ -104,10 +108,17 @@ function netStart(code, url, opts){
       ? "YOUR MAZE (" + room + ", " + n + " seats) — starts at once; "
         + "you play alone, others can join at any time"
       : "entering room " + room + " (" + n + " per map)…");
+    // Завладяване: първо началното семе на таба (за Task 6 — показване),
+    // после create с conquest; релето само слага семето на стаята.
+    if (opts.conquest)
+      ws.send(JSON.stringify({ t: "home", id: CID }));
     ws.send(JSON.stringify({ t: opts.create ? "create" : "join",
                              room: room, N: n, nick: myNick() || myId(),
                              id: CID,
                              ...(opts.watch ? { watch: true } : {}),
+                             ...(opts.conquest && opts.create ? { conquest: true } : {}),
+                             ...(opts.conquest && opts.coolTicks
+                                 ? { coolTicks: opts.coolTicks } : {}),
                              ...(MAPDECL ? { map: MAPDECL } : {}) }));
     /* Веднага подир join-а, не след 3 s (от 9 ное 2026): масата НЕ чака
        непознати. Който закъснее, поема седалка насред рунда — затова тук
@@ -121,6 +132,13 @@ function netStart(code, url, opts){
                NET.wire.push({ d: "rx", t: m.t, tk: m.tick, src: m.src,
                                n: NET.wire.length }); }
     if (m.t === "welcome") return netInit(m);
+    if (m.t === "home"){ if (NET) NET.home = m.seed >>> 0; return; }
+    if (m.t === "refused"){
+      if (NET) NET.refused = String(m.why || "");
+      netDead("ENTRY REFUSED: " + (m.why || "") +
+              " — pick another room or open your own maze");
+      return;
+    }
     if (m.t === "nick"){ netStatus("NAME \"" + m.taken + "\" IS TAKEN HERE — you play as \"" +
                   m.use + "\" (change it in the menu)"); return; }
     if (m.t === "roomGone"){ netDead("ROOM CLOSED (its owner opened a new one) — " +
@@ -130,6 +148,7 @@ function netStart(code, url, opts){
     if (m.t === "C"){
       if (m.refused){ netDead("ENTRY REFUSED: " + m.refused +
                   " — pick another room or open your own maze"); return; }
+      if (netRulesDiffer(m)) return;   // режимът пътува със стаята (§3.7)
       /* P2 resume: C с маркер `seat` = завърнах се на СВОЯТА седалка.
          Светът идва от snapshot + реплей на опашката, lock-ът влиза ОТ
          СРЕДАТА на потока (resumeAt), HERO = моята седалка — клавишите
@@ -137,7 +156,7 @@ function netStart(code, url, opts){
          (банер, не тиха фалшива игра). */
       if (m.seat !== undefined){
         try {
-          newWorld(m.seed >>> 0, m.N);
+          newWorld(m.seed >>> 0, m.N, netRoomRules(m));
           // resume не минава през netInit — проверката за карта е тук,
           // ПРЕДИ restore: позициите от чужд лабиринт кацат в стени.
           if (m.mapId && world.mazeId() !== m.mapId){
@@ -226,10 +245,10 @@ function netStart(code, url, opts){
       // минава наведнъж, после помпата продължава на живо. HERO=-1 и
       // празен press = само слушам; desync при догонване = банер, не тишина.
       try {
-        newWorld(m.seed >>> 0, m.N);
+        newWorld(m.seed >>> 0, m.N, netRoomRules(m));
         const watch = window.NetCatchup.createWatcher({
           PacCore: CORE, world: world, seed: m.seed >>> 0, N: m.N,
-          mapId: m.mapId,
+          mapId: m.mapId, mode: m.mode, coolTicks: m.coolTicks,
           T0: m.T0, C: m.C, snap: m.snap, tail: m.tail, out: m.out,
           tl: m.tl, hs: m.hs, cap: 3000 });
         if (!watch.desync) watch.stepReady(3000);
@@ -295,6 +314,27 @@ function netStart(code, url, opts){
   };
 }
 
+/* Правилата на стаята от welcome/bundle -> опциите на newWorld. Стаята е
+   авторитетът: светът се строи по НЕЙНИЯ coolTicks, не по местния. */
+function netRoomRules(m){
+  return { mode: m.mode || undefined, coolTicks: m.coolTicks || undefined };
+}
+/* Режимът се сверява като картата: стая с други правила = отказ с банер,
+   не игра в чужд свят. Липсващ mode по жицата = "classic". */
+function netRulesDiffer(m){
+  const room = m.mode || "classic", mine = (NET && NET.mode) || "classic";
+  if (room === mine) return false;
+  netDead("DIFFERENT RULES: room plays \"" + room + "\", you have \"" + mine + "\"");
+  return true;
+}
+/* Единственият вход към завладяването за останалите модули (Task 6):
+   какво иска табът и какво е казало релето. Копие — не NET вътрешности. */
+function netConquestInfo(){
+  if (!NET) return { mode: "classic", home: null, refused: "", seat: -1 };
+  return { mode: NET.mode || "classic", home: NET.home, refused: NET.refused || "",
+           seat: NET.seat };
+}
+
 function netInit(m){
   if (MAZE_ERR){      // без карта НЕ играем на генератор: у всеки би бил различен свят
     netDead("MAP NOT LOADED: " + MAZE_ERR + " — play over http via a shared link");
@@ -308,7 +348,8 @@ function netInit(m){
             "\" — share one link (one link = one world)");
     return;
   }
-  newWorld(m.seed >>> 0, m.N);
+  if (netRulesDiffer(m)) return;
+  newWorld(m.seed >>> 0, m.N, netRoomRules(m));
   HERO = m.role;
   NET.ls = LS.createLock({ me: m.role, N: m.N, send: netSend });
   NET.ls.preload();                      // първите 3 тика = без завои

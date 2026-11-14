@@ -33,6 +33,12 @@
     if (room.seed === undefined || room.seed === null)
       return { ok: false, why: "стаята е без seed (Math.random) — светът не е възстановим" };
     const N = room.N;
+    // Фаза A (спец §3.7): правилата на стаята (mode/coolTicks) идват в opts
+    // от mapOptsOf заедно с картата; всеки createWorld тук ги получава.
+    // Класическа стая ги няма — опциите са същите като преди.
+    const rules = {};
+    if (opts.mode) rules.mode = opts.mode;
+    if (opts.coolTicks) rules.coolTicks = opts.coolTicks;
     const arch = room.arch || new Map();
     const free = room.free || new Set();
 
@@ -186,7 +192,7 @@
     let w;
     try {
       w = Core.createWorld(Object.assign(
-        { seed: room.seed >>> 0, nHeroes: N },
+        { seed: room.seed >>> 0, nHeroes: N }, rules,
         opts.layout ? { layout: opts.layout } : {},
         opts.cols ? { cols: opts.cols, rows: opts.rows } : {}));
       w.start();
@@ -272,7 +278,8 @@
     const hs = [];
     const snapStr = w.serialize();          // състояние НА T0 — то се предава
     if (!opts.layout && !opts.cols) try {
-      const rw = Core.createWorld({ seed: room.seed >>> 0, nHeroes: N });
+      const rw = Core.createWorld(
+        Object.assign({ seed: room.seed >>> 0, nHeroes: N }, rules));
       rw.restore(snapStr);
       for (let t = T0; t < C; t++) {
         applyStage(rw, t);
@@ -299,6 +306,7 @@
     return { ok: true, T0: T0, C: C,
              msg: { t: "C", seed: room.seed >>> 0, N: N, T0: T0, C: C,
                     mapId: w.mazeId(),
+                    mode: rules.mode, coolTicks: rules.coolTicks,
                     snap: snapStr, tail: tail, out: out, tl: tl, hs: hs } };
   }
 
@@ -320,8 +328,10 @@
   }
   function createWatcher(opts) {
     const Core = opts.PacCore || PacCore;
-    const w = opts.world || Core.createWorld(
-      { seed: opts.seed >>> 0, nHeroes: opts.N });
+    const w = opts.world || Core.createWorld(Object.assign(
+      { seed: opts.seed >>> 0, nHeroes: opts.N },
+      opts.mode ? { mode: opts.mode } : {},
+      opts.coolTicks ? { coolTicks: opts.coolTicks } : {}));
     // Сензор за карта: картата трябва да е ЕДНАКВА преди snapshot-ът да
     // е повярван — при different map позициите кацат в стени. Отказ с
     // причина, не игра във фалшив свят.
