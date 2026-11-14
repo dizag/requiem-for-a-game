@@ -284,6 +284,12 @@ function joinFeasible(r) {
   return true;
 }
 
+// Необратим кратък етикет на CID за огледа (/debug): различава собствениците,
+// без да издава самия CID, който е удостоверението за частната стая.
+function cidTag(cid) {
+  return crypto.createHash("sha256").update(String(cid)).digest("hex").slice(0, 8);
+}
+
 function startServer(port) {
   const ROOT = __dirname;
   const srv = http.createServer((req, res) => {
@@ -345,7 +351,10 @@ function startServer(port) {
         const only = u.searchParams.get("room");
         const dump = (r) => ({
           стая: r.code, seed: r.seed, N: r.N,
-          kind: r.kind, mode: r.mode, owner: r.owner, ownedAt: r.ownedAt,
+          // CID-ът е единственото удостоверение (foreign()), затова огледът
+          // НЕ го показва: само етикет — 8 hex от sha256, необратим.
+          kind: r.kind, mode: r.mode,
+          owner: r.owner ? cidTag(r.owner) : undefined, ownedAt: r.ownedAt,
           дупка: { към: r.dropTo, остава: r.dropLeft },
           играчи: r.players.filter(Boolean).map((ws) => ({
             idx: ws.__idx, ник: ws.nick || "", готов: ws.readyState === 1,
@@ -610,8 +619,8 @@ function startServer(port) {
             !r.owner) {
           r.owner = ws.cid;
           r.ownedAt = m.tick;
-          r.ownedHash = m.hash;
-          pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: m.tick, hash: m.hash });
+          r.ownedHash = m.hash >>> 0;   // само число — не каквото и да е JSON
+          pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: m.tick, hash: r.ownedHash });
           console.log("[stая " + r.code + "] завладяна на тик " + m.tick);
         }
         return;
@@ -648,6 +657,14 @@ function startServer(port) {
           // отказ, а не тиха замръзнала карта.
           killRoom(r, "нов мазе по същия код");
           r = null;
+        }
+        // Завладяването никога не сяда в чужда (жива) стая по същия код:
+        // иначе държи истинска седалка, която не праща вход, и чуждата игра
+        // засяда. Същото и за собствената жива стая — нова не се прави отгоре.
+        if (conquest && r) {
+          refuse(ws, "CODE TAKEN");
+          console.log("[stая " + code + "] conquest create по зает код — отказ");
+          return;
         }
         if (!r && !isCreate && ENDED_MS > 0) {
           const en = ended.get(code);

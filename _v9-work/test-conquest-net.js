@@ -172,8 +172,19 @@ function pageSandbox() {
     await sleep(150);
     const d = await debug("CQA");
     const dr = (d.стаи || [])[0] || {};
-    check(dr.owner === A && dr.ownedAt === 123, "N41 /debug показва owner = CID на създателя, ownedAt = тик",
+    const tagA = require("crypto").createHash("sha256").update(A).digest("hex").slice(0, 8);
+    check(dr.owner === tagA && dr.ownedAt === 123,
+          "N41 /debug показва собственик (8-hex етикет на CID), ownedAt = тик",
           JSON.stringify({ owner: dr.owner, ownedAt: dr.ownedAt, kind: dr.kind, mode: dr.mode }));
+    // CID-ът е удостоверението: огледът не бива да го издава никъде
+    const rawAll = await (await fetch("http://127.0.0.1:" + PORT + "/debug?n=0")).text();
+    const rawOne = await (await fetch("http://127.0.0.1:" + PORT + "/debug?room=CQA&n=0")).text();
+    check(rawAll.indexOf(A) < 0 && rawOne.indexOf(A) < 0,
+          "N41b /debug (всички стаи и само CQA) не съдържа CID-а на създателя",
+          "len=" + rawAll.length + "/" + rawOne.length);
+    const cqLog = (dr.последниКадри || []).find((e) => e.t === "CONQUERED");
+    check(!!cqLog && cqLog.hash === 456789, "N41c хешът на conquered е записан като число",
+          JSON.stringify(cqLog || null));
     await refusedAll("N42 (след conquered)");
     L = await rooms();
     check(!L.some((r) => r.code === "CQA"), "N43 завладяната стая и пак я няма в /rooms");
@@ -186,6 +197,25 @@ function pageSandbox() {
     const dc = ((await debug("CLS1")).стаи || [])[0] || {};
     check(dc.owner === undefined, "N44 conquered в класическа стая не прави собственик",
           JSON.stringify({ owner: dc.owner }));
+    // conquest create по кода на ЖИВА класическа стая -> CODE TAKEN, стаята
+    // е непокътната (без чужда мълчаща седалка, същите N и бройка)
+    const before = ((await rooms()).find((r) => r.code === "CLS1")) || null;
+    const dbgBefore = ((await debug("CLS1")).стаи || [])[0] || {};
+    const cx = await client();
+    cx.send({ t: "create", room: "CLS1", nick: "DORA", id: "cid-dora-0007", conquest: true });
+    const rx = await waitMsg(cx, "refused", 1500);
+    check(!!rx && rx.why === "CODE TAKEN" && !got(cx, "welcome") && !got(cx, "C"),
+          "N47 conquest create по зает класически код -> {t:refused, why:CODE TAKEN}",
+          JSON.stringify(cx.msgs));
+    await sleep(120);
+    const after = ((await rooms()).find((r) => r.code === "CLS1")) || null;
+    const dbgAfter = ((await debug("CLS1")).стаи || [])[0] || {};
+    check(!!before && !!after && before.N === after.N && before.players === after.players &&
+          after.players === 1 && after.N === 2 &&
+          (dbgAfter.играчи || []).length === (dbgBefore.играчи || []).length &&
+          dbgAfter.seed === dbgBefore.seed && dbgAfter.mode === undefined,
+          "N48 класическата стая е непокътната: същите N, места, seed, без mode",
+          JSON.stringify({ before, after, pl: (dbgAfter.играчи || []).length }));
     // създателят: F5-подобно прекъсване и resume по същия CID
     a.ws.close();
     await sleep(250);
@@ -206,6 +236,14 @@ function pageSandbox() {
       } catch (e) { why = e.message; }
       check(ok, "N46 bundle-ът се възстановява в conquest свят", why);
     }
+    // създателят по кода на собствената си ЖИВА стая: нова не се прави отгоре
+    const a3 = await client();
+    a3.send({ t: "create", room: "CQA", id: A, conquest: true });
+    const r3 = await waitMsg(a3, "refused", 1500);
+    check(!!r3 && r3.why === "CODE TAKEN" && !got(a3, "C") && !got(a3, "welcome") &&
+          !got(a2, "roomGone"),
+          "N49 повторен conquest create на създателя по живия му код -> CODE TAKEN, стаята живее",
+          JSON.stringify(a3.msgs));
 
     /* ---- N5: обикновен create — непроменен ---- */
     const n5 = await client();
