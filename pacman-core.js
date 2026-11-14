@@ -32,6 +32,7 @@ const GSPD_FRT = 700;        // ‰ скорост на духа в паника
 const RESPAWN_MS = 3000;     // "очи" в гнездото след изядване, после revive
 const HPOW = 1100;           // ‰ скорост на героя в power-прозореца (+10%)
 const POW_MS = 8000;         // прозорче на енерджъра (от вдигането)
+const POW_SHORT_MS = 4000;   // conquest: случаен (не-кула) енерджър = късо прозорче
 const RECHARGE_TICKS = 1200; // периодично появяване на бонус (до 5 в света)
 const CHASE_MC = 14 * SCALE;
 /* Scatter като оригинала: на всеки SCT_PERIOD тика има SCT_WINDOW тика,
@@ -276,7 +277,11 @@ function createWorld(opts){
   function spawnEnerg(minHeroDist){
     // енерджър = отделна точка (не върху обикновена точка), на безопасно
     // разстояние от ЖИВИТЕ играчи; детерминистичен rnd, както всичко тук
-    if (w.energ.size >= 5) return false;
+    // conquest: таванът брои само НЕ-кулите (невзетите кули седят в energ,
+    // иначе на pacman — 8 в tick 0 — нищо периодично не би се появило)
+    let nE = w.energ.size;
+    if (w.cq) for (const t of w.cq.towers) if (!t.taken) nE--;
+    if (nE >= 5) return false;
     for (let tries = 0; tries < 60; tries++){
       const y = 1 + ((rnd() * (ROWS - 2)) | 0);
       const x = 1 + ((rnd() * (COLS - 2)) | 0);
@@ -391,11 +396,11 @@ function createWorld(opts){
     const kx = Math.round(h.x / SCALE), ky = Math.round(h.y / SCALE);
     if (w.dots.delete(kx * 1000 + ky)) h.score += 10;
     if (w.energ.delete(kx * 1000 + ky)){
-      h.pow = POW_MS; h.score += 100;   // прозорче: яде духове + убива играчи
-      if (w.cq){                        // conquest: кулата пада завинаги (до reset)
-        const ti = isTower(kx * 1000 + ky);
-        if (ti >= 0) w.cq.towers[ti].taken = true;
-      }
+      // прозорче: яде духове + убива играчи. Conquest: кулата пада завинаги
+      // (до reset) и дава пълното; случаен енерджър = късо прозорче.
+      const ti = isTower(kx * 1000 + ky);   // classic: винаги -1
+      if (ti >= 0) w.cq.towers[ti].taken = true;
+      h.pow = (w.cq && ti < 0) ? POW_SHORT_MS : POW_MS; h.score += 100;
     }
     const eaten = w.dots0 - w.dots.size;
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
@@ -405,7 +410,15 @@ function createWorld(opts){
       for (let i = 0; i < n; i++) spawnGhost();
     }
     // Победа = ВСИЧКИ точки обрани. Играта не спира по разстояние.
-    if (w.dots.size === 0){
+    // Conquest: + и четирите кули взети. Решава се тук, ПРЕДИ killCheck на
+    // същия substep (substep спира при state !== "play") => ако героят би
+    // умрял в substep-а, в който взима последното, победата стои.
+    if (w.cq){
+      if (w.dots.size === 0 && w.cq.towers.every(t => t.taken)){
+        w.state = "win"; w.msg = "ЛАБИРИНТЪТ Е ТВОЙ"; w.conquered = true;
+        return;
+      }
+    } else if (w.dots.size === 0){
       w.state = "win"; w.msg = "ИЗХОД! ВСИЧКИ ТОЧКИ ОБРАНИ";
       return;
     }
@@ -826,7 +839,7 @@ function createWorld(opts){
     if (!w.cq) return "";
     let m = 0;                                     // 4-битова маска на взетите
     for (let i = 0; i < w.cq.towers.length; i++) if (w.cq.towers[i].taken) m |= 1 << i;
-    return "|Q" + m;
+    return "|Q" + m + (w.conquered ? "C" : "");
   }
 
   /* ---------- хук за тестове/мрежа: snapshot и hash --------------------*/
@@ -884,7 +897,8 @@ function createWorld(opts){
       dq: w.spawnQueue, dots: [...w.dots], en: [...w.energ],
       he: w.heroes.map(h => ({...h})), gh: w.ghosts.map(g => ({...g})),
       rn: rndN,
-      mo: w.mode, cq: w.cq
+      mo: w.mode, cq: w.cq,
+      cw: w.cq ? w.conquered : undefined   // classic: полето отсъства
     });
   }
   function restore(str){
@@ -913,6 +927,7 @@ function createWorld(opts){
     w.mode = mo;
     w.cq = (mo !== "conquest") ? null
          : d.cq ? JSON.parse(JSON.stringify(d.cq)) : initConquest();
+    w.conquered = d.cw === true;
   }
 
   /* ---------- старт -----------------------------------------------------*/
@@ -922,6 +937,7 @@ function createWorld(opts){
   // conquest: 4-те ъглови кули. Клетката държи КУЛА, не точка — ключът
   // излиза от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо);
   // кулата е енерджър в w.energ (вземането = decideHero).
+  w.conquered = false;                        // conquest: true = победа (cqSnap)
   if (w.mode === "conquest"){
     w.cq = initConquest();
     for (const t of w.cq.towers){ w.dots.delete(t.key); w.energ.add(t.key); }
