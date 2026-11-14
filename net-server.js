@@ -504,6 +504,11 @@ function startServer(port) {
         // един и същи тик ( reviveAt = backAt и при него).
         r.takers = r.takers || new Map();
         r.takers.set(seat, { ws: ws, at: backAt });
+        // Поемателят научава тика си чак от BACK (1 RTT). Дотогава той е
+        // „възкресение предстои": собственият му код е 0, както го виждат
+        // всички останали (zeroInHole) — иначе кадърът му зависи от това
+        // кога е кацнал BACK-ът.
+        b.msg.backPending = 1;
         pushLog(r, { q: ++r.seq, t: "TAKE", seat: seat, at: backAt });
       }
     }

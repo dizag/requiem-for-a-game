@@ -209,6 +209,9 @@ function netStart(code, url, opts){
             }
           }
           if (R > m.C) NET.ls.reviveAt.set(m.seat, R);
+          // Нов поемател без поток: тикът идва с BACK; до тогава мястото
+          // ми е дупка и кодът ми е 0 (net-lockstep.js frame/commitOwn).
+          else if (m.backPending) NET.ls.reviveAt.set(m.seat, Infinity);
           NET.ls.resumeAt(m.C);
           HERO = m.seat; NET.seat = m.seat;
           try { closeMenu(); } catch (e) {}

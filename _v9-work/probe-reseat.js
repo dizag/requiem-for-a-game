@@ -14,7 +14,11 @@ const LS = require("../net-lockstep.js");
 const { createWorld } = require("../pacman-core.js");
 const { startServer } = require("../net-server.js");
 
-const PORT = 8794, TICK_CAP = 420, ROUND_CAP = 3000, D = 3;
+const PORT = 8794, TICK_CAP = 420, D = 3;
+// Таваните на обхождането се вдигат само от бавните варианти
+// (probe-reseat-lan.js); по подразбиране са старите числа.
+const ROUND_CAP = +(process.env.PAC_ROUND_CAP || 3000);
+const WALL_MS = +(process.env.PAC_WALL_MS || 70000);
 const TAKE_AT = 150, LEAVE_AT = 250, RESEAT_AT = 300;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function prng(seed) {
@@ -121,6 +125,7 @@ function buildFromBundle(p, m) {
   }
   const R = (m.resumeAt != null) ? m.resumeAt : m.C;
   if (R > m.C) p.ls.reviveAt.set(m.seat, R);
+  else if (m.backPending) p.ls.reviveAt.set(m.seat, Infinity); // като страницата
   p.ls.resumeAt(m.C);
   for (let t = m.C; t < m.C + D; t++) p.ls.commitOwn(t, 0);
   p.joined = true;
@@ -183,12 +188,21 @@ async function main() {
   await new Promise((r) => c1.ws.on("open", r));
   await new Promise((r) => c2.ws.on("open", r));
 
+  // Подразбиране: фиксирана пауза след join (старото поведение). При
+  // PAC_JOIN_POLL=1 поемателят стъпва ВЕДНАГА щом бандълът кацне, както
+  // страницата — тогава BACK-ът още пътува и прозорецът „възкресение
+  // предстои" наистина се играе (probe-reseat-lan.js).
+  const waitJoin = async (q, ms) => {
+    if (!process.env.PAC_JOIN_POLL) return sleep(ms);
+    const t0 = Date.now();
+    while (!q.done && Date.now() - t0 < ms * 4) await sleep(2);
+  };
   let wall = Date.now(), stagn = 0;
   while (rounds++ < ROUND_CAP) {
-    if (Date.now() - wall > 70000) { failures.push("wallcap 70 s"); break; }
+    if (Date.now() - wall > WALL_MS) { failures.push("wallcap " + WALL_MS / 1000 + " s"); break; }
     if (!c1.done && clients[0].w.tick >= TAKE_AT) {
       c1.ws.send(JSON.stringify({ t: "join", room: ROOM, nick: "C" }));
-      await sleep(800);
+      await waitJoin(c1, 800);
       if (!c1.joined) { failures.push("C не получи седалка: " + (c1.note || "мълчание")); break; }
       console.log("C кацна на седалка " + c1.me + " (реплей до тик " +
         c1.bunt.C + ", общ тик на възкресение: " + (c1.bunt.resumeAt ?? "няма") + ")");
@@ -201,7 +215,7 @@ async function main() {
     }
     if (c1.left && !c2.done && clients[0].w.tick >= RESEAT_AT) {
       c2.ws.send(JSON.stringify({ t: "join", room: ROOM, nick: "D" }));
-      await sleep(900);
+      await waitJoin(c2, 900);
       if (!c2.joined) {
         failures.push("D не можа да поеме ОСВОБОДЕНАТА седалка: " +
           (c2.note || ("мълчание; видях " + JSON.stringify((c2.inbox || [])
@@ -351,6 +365,14 @@ async function main() {
     }
   }
   if (mism) failures.push(mism + " разминавания в приложените кадри");
+  // „0 разминавания" е доказателство само ако сценарият СЕ Е СЛУЧИЛ: двамата
+  // късни са кацнали и авторитетът е стигнал тавана. Иначе (свършени
+  // обиколки при бавен линк) probe-ът би казал PASS за 70 тика без поемане.
+  if (!c1.joined || !c2.joined)
+    failures.push("сценарият не се случи: C " + (c1.joined ? "кацна" : "НЕ кацна") +
+                  ", D " + (c2.joined ? "кацна" : "НЕ кацна"));
+  if (auth && auth.w && auth.w.tick < TICK_CAP)
+    failures.push("P0 спря на тик " + auth.w.tick + " < " + TICK_CAP);
   const dbg = await (await fetch("http://127.0.0.1:" + PORT + "/debug")).text();
   console.log("оглед: " + dbg.slice(0, 300));
   console.log("\n" + (failures.length ? "PROBE FAIL — " + failures.join(" · ")

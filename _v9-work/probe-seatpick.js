@@ -67,6 +67,7 @@ function buildFromBundle(p, m) {   // същият път като страни�
   p.me = m.seat;
   const R = (m.resumeAt != null) ? m.resumeAt : m.C;
   if (R > m.C) p.ls.reviveAt.set(m.seat, R);
+  else if (m.backPending) p.ls.reviveAt.set(m.seat, Infinity); // като страницата
   p.ls.resumeAt(m.C);
   for (let t = m.C; t < m.C + D; t++) p.ls.commitOwn(t, 0);
   p.joined = true;
