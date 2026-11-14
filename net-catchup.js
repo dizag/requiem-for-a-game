@@ -692,5 +692,5 @@
     return st;
   }
 
-  return { buildBundle, createWatcher, createChainLoader };
+  return { buildBundle, createWatcher, createChainLoader, cqAutoStart };
 });

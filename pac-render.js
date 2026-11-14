@@ -377,7 +377,7 @@ function render(dt){
     ctx.moveTo(0, H / 2 + 46); ctx.lineTo(W, H / 2 + 46);
     ctx.stroke();
     ctx.fillStyle = world.state === "win" ? "#5dff8f"
-      : (!hero.alive || world.state === "over" || world.state === "cool"
+      : (!hero.alive || world.state === "over" || (cqv && cqv.state === "cool")
          ? "#ff5a5a" : "#cfe0ff");
     ctx.font = "700 19px ui-monospace,monospace";
     ctx.textAlign = "center";

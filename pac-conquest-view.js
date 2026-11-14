@@ -47,3 +47,14 @@ function conquestView(w){
   }
   return v;
 }
+
+/* conquestLobby() -> { inMyRoom, refused } — the menu's side of the port
+   (it needs this even before a conquest world exists, e.g. on a refusal).
+     inMyRoom  this tab's net is its own MY MAZE room (only MY MAZE opens a
+               conquest net)
+     refused   the relay's refusal reason ("" = none), e.g. PRIVATE MAZE
+   The menu reads these instead of NET or netConquestInfo(). */
+function conquestLobby(){
+  const info = (typeof netConquestInfo === "function") ? netConquestInfo() : {};
+  return { inMyRoom: info.mode === "conquest", refused: info.refused || "" };
+}

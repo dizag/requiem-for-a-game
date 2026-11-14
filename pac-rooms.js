@@ -45,13 +45,14 @@ function createCode(){
 }
 
 /* MY MAZE (conquest, phase A): the tab's private one-seat maze, built from
-   its home seed. The room code comes from the CID, so it is stable for the
-   tab's life and does not clash with "NAME-XXXX" classic codes. A reload =
-   new CID = new home maze (spec §3.6, nothing on disk). */
+   its home seed. The room code is a hash (fnv1a) of the WHOLE CID, so it
+   is stable for the tab's life, does not clash with "NAME-XXXX" classic
+   codes, and stays spread out on plain-http LAN too, where the CID is a
+   timestamp + random string, not a UUID. A reload = new CID = new home
+   maze (spec §3.6, nothing on disk). */
 function conquestCode(){
-  const h = String(typeof CID !== "undefined" ? CID : "")
-    .replace(/[^0-9a-f]/gi, "").slice(0, 8).toUpperCase();
-  return "MAZE-" + (h || "GUEST");
+  const cid = String(typeof CID !== "undefined" ? CID : "");
+  return "MAZE-" + CORE.fnv1a(cid).toString(16).padStart(8, "0").toUpperCase();
 }
 /* ?cool=<n> (positive integer ticks) shortens the failed-attempt wait; the
    relay validates it and it travels with the room to every createWorld. */
@@ -62,7 +63,7 @@ const CQ_COOL = (() => {
   } catch (e){ return 0; }
 })();
 function conquestRow(){
-  const v = (NET && NET.room === conquestCode() && typeof world !== "undefined")
+  const v = (conquestLobby().inMyRoom && typeof world !== "undefined")
     ? conquestView(world) : null;
   return '<button class="row mine" data-x="conquest">' +
     '<span>MY MAZE</span><span>' +
@@ -86,7 +87,7 @@ function netDrop(then){
 }
 function startConquest(){
   const code = conquestCode();
-  if (NET && !NET.dead && NET.room === code){ closeMenu(); return; }
+  if (NET && !NET.dead && conquestLobby().inMyRoom){ closeMenu(); return; }
   closeMenu();
   netDrop(() => {
     NET = null; HERO = 0; DEATH_AT = 0; DEATH_TXT = null;
@@ -156,7 +157,7 @@ function roomRows(){
 }
 function roomListHtml(){
   let err = MENU.err ? '<div class="err">' + lEsc(MENU.err) + '</div>' : "";
-  const why = netConquestInfo().refused;   // e.g. PRIVATE MAZE
+  const why = conquestLobby().refused;     // e.g. PRIVATE MAZE
   if (why) err = '<div class="err">ENTRY REFUSED: ' + lEsc(why) + '</div>' + err;
   const list = conquestRow() + myRow() + roomRows();
   return err + (list ||
@@ -248,8 +249,8 @@ function openEndMenu(){
      reloads the page instead (menuJoin). */
   // Conquest win = the end of the round as for a classic win: the list
   // opens although the private room's socket stays alive (it is owned now).
-  const cqWon = typeof world !== "undefined" && world && world.cq &&
-                world.state === "win";
+  const cqv = typeof world !== "undefined" ? conquestView(world) : null;
+  const cqWon = !!cqv && cqv.state === "win";
   if (NET && !NET.dead && !cqWon) return;
   if (!MENU.open) openMenu();
 }

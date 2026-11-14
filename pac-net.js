@@ -52,10 +52,23 @@ function netStartNow(){
    tick is spent while the world waits). The start key starts the next
    attempt LOCALLY, at the same tick — nothing goes on the wire. Every
    replay of the stream (relay bundle, watcher, resume below) does the same
-   via cqAutoStart: a conquest world found in "ready" is started before the
+   via NetCatchup.cqAutoStart (net-catchup.js — the ONE definition, shared
+   with the relay): a conquest world found in "ready" is started before the
    next frame. Ticks do not advance in "ready", so the wait's length never
    enters the stream and all replays agree. Classic: w.cq is null, no-op. */
-function cqAutoStart(w){ if (w && w.cq && w.state === "ready") w.start(); }
+/* Conquest won: the creator's page (a seat, never a watcher) tells the
+   relay ONCE — {t:"conquered", tick, hash}; the relay sets the owner.
+   Called after every live step (runNet) AND after the resume replay: a
+   drop just before the win can put the winning tick inside the resume
+   bundle's tail, which runNet never steps. NET.cqSent survives the
+   reconnect (same NET), so it is still sent exactly once. */
+function cqMaybeSendConquered(){
+  if (!NET || !world || NET.watch || NET.cqSent) return;
+  if (!(world.state === "win" && world.conquered)) return;
+  if (!(NET.seat >= 0 && NET.ls && NET.ls.me === NET.seat)) return;
+  NET.cqSent = true;
+  netSend({ t: "conquered", tick: world.tick, hash: world.tickHash() });
+}
 function netStartAttempt(){
   if (!NET || NET.dead || NET.watch || !NET.ls) return false;
   if (!world || !world.cq || world.state !== "ready") return false;
@@ -209,7 +222,7 @@ function netStart(code, url, opts){
             // герой на освободена седалка слиза точно на обявения тик —
             // същото правило, което помпата прилага надолу по веригата
             const evs = tlR.size ? tlR.get(t) : null;
-            cqAutoStart(world);       // conquest: next attempt (see above)
+            NetCatchup.cqAutoStart(world);  // conquest: next attempt (see above)
             if (evs) for (const e of evs){ const hh = world.heroes[e[0]];
                               if (hh){ hh.alive = !!e[2]; hh.moving = false; } }
             else for (const pr of (m.out || []))
@@ -251,6 +264,7 @@ function netStart(code, url, opts){
           else if (m.backPending) NET.ls.reviveAt.set(m.seat, Infinity);
           NET.ls.resumeAt(m.C);
           HERO = m.seat; NET.seat = m.seat;
+          cqMaybeSendConquered();   // the win may sit inside the replayed tail
           try { closeMenu(); } catch (e) {}
           netStatus("BACK · seat " + m.seat +
                     " · caught up to tick " + m.C);
@@ -442,13 +456,7 @@ function runNet(ms){
     world.stepTick(f);
     ls.advance();
     ls.batchAfterStep(T);
-    // Conquest won: the creator's page (a seat, never a watcher) tells the
-    // relay ONCE — {t:"conquered", tick, hash}; the relay sets the owner.
-    if (world.state === "win" && world.conquered && !NET.cqSent &&
-        !NET.watch && NET.seat >= 0 && ls.me === NET.seat){
-      NET.cqSent = true;
-      netSend({ t: "conquered", tick: world.tick, hash: world.tickHash() });
-    }
+    cqMaybeSendConquered();
     if (T % 5 === 4 || NET.forceH){        // десинхрон-аларма (5 тика + стал)
       NET.forceH = false;
       const h = world.tickHash();
