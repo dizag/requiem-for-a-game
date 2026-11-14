@@ -2,8 +2,9 @@
 # _v9-work/checkall.sh — целият node пакет наведнъж, последователно (някои
 # проверки вдигат собствено реле на порт, затова не наведнъж).
 # Изход: ред на проверка + накрая списък на червените.
-cd /Users/dizag/projects/pacman-scroll-maze || exit 1
-R=/tmp/checkall; mkdir -p $R; : >$R/summary.txt
+# Папката на проекта = родителят на _v9-work (работи и в pacman-conquest).
+cd "${0:A:h}/.." || exit 1
+R=/tmp/checkall-conquest; mkdir -p $R; : >$R/summary.txt
 # Легендите test-loopback/test-resume са в legacy/ (пенсионирани 2026-11-05,
 # виж legacy/README.md): sync-критерият им е бил зелен във ВСИЧКИ runs, червен
 # е само бюджетът «доиграй до N тика» след v3-block. Не се пускат оттук —
