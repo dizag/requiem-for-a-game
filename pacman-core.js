@@ -282,6 +282,8 @@ function createWorld(opts){
       const x = 1 + ((rnd() * (COLS - 2)) | 0);
       if (!w.reach.has(y * COLS + x)) continue;
       if (w.energ.has(x * 1000 + y) || w.dots.has(x * 1000 + y)) continue;
+      // conquest: взета кула не се връща — и случаен енерджър не сяда там
+      if (w.cq && isTower(x * 1000 + y) >= 0) continue;
       let far = true;
       for (const h of w.heroes){
         if (!h.alive) continue;
@@ -390,6 +392,10 @@ function createWorld(opts){
     if (w.dots.delete(kx * 1000 + ky)) h.score += 10;
     if (w.energ.delete(kx * 1000 + ky)){
       h.pow = POW_MS; h.score += 100;   // прозорче: яде духове + убива играчи
+      if (w.cq){                        // conquest: кулата пада завинаги (до reset)
+        const ti = isTower(kx * 1000 + ky);
+        if (ti >= 0) w.cq.towers[ti].taken = true;
+      }
     }
     const eaten = w.dots0 - w.dots.size;
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
@@ -791,11 +797,36 @@ function createWorld(opts){
      Състоянието на режима живее в w.cq; Tasks 2–4 го пълнят (кули, опит,
      cooldown, копие на старта). В classic w.cq е null и нищо от тук не
      влиза в hash-а. */
+  // Кула i = достижима отворена клетка с мин. Манхатън до ъгъл i
+  // (0 TL, 1 TR, 2 BR, 3 BL); равенство → първата при row-major скан.
+  // Само integer + w.reach, без rnd() — classic-веригата не се мести.
+  function findTowers(){
+    const C = [[0, 0], [COLS - 1, 0], [COLS - 1, ROWS - 1], [0, ROWS - 1]];
+    return C.map(([cx, cy]) => {
+      let key = -1, bd = COLS + ROWS;
+      for (let y = 0; y < ROWS; y++)
+        for (let x = 0; x < COLS; x++){
+          if (!w.reach.has(y * COLS + x)) continue;
+          const d = Math.abs(x - cx) + Math.abs(y - cy);
+          if (d < bd){ bd = d; key = x * 1000 + y; }
+        }
+      return { key, taken: false };
+    });
+  }
   function initConquest(){
-    return {};
+    return { towers: findTowers() };
+  }
+  function isTower(key){
+    if (!w.cq) return -1;
+    const T = w.cq.towers;
+    for (let i = 0; i < T.length; i++) if (T[i].key === key) return i;
+    return -1;
   }
   function cqSnap(){
-    return w.cq ? "|Q" : "";
+    if (!w.cq) return "";
+    let m = 0;                                     // 4-битова маска на взетите
+    for (let i = 0; i < w.cq.towers.length; i++) if (w.cq.towers[i].taken) m |= 1 << i;
+    return "|Q" + m;
   }
 
   /* ---------- хук за тестове/мрежа: snapshot и hash --------------------*/
@@ -823,12 +854,17 @@ function createWorld(opts){
   // Етап 2 (DESIGN-layers-v2): същият материал, но разсятен по слоеве —
   // за АТРИБУЦИЯ на дивергенция и за manifest-а на веригата. НЕ е нов
   // wire-хеш: tickHash си остава единният truth (няма втори източник).
+  // Conquest-суфиксът (|Q…, последен в snapshot-а) се отрязва ПРЕДИ
+  // разсяката и влиза в слоя dots (състоянието на картата: точки, кули) —
+  // иначе пада в отрязаните H/G-сегменти. В classic суфиксът е "" =>
+  // checksum-ите са бит-идентични с преди. net-layers.js project() = същото.
   function layerChecksums(){
-    const sp = snapshot().split(/(?=\|[HG])/);
+    const s = snapshot(), q = cqSnap();
+    const sp = s.slice(0, s.length - q.length).split(/(?=\|[HG])/);
     const dots = [...w.dots].join(",");
     return {
       live: fnv1a((sp[1] || "") + (sp[2] || "")),
-      dots: fnv1a((sp[0] || "") + (dots ? "," + dots : "")),
+      dots: fnv1a((sp[0] || "") + q + (dots ? "," + dots : "")),
     };
   }
   /* ---------- serialize/restore — state transfer за late-join (v1) ----
@@ -883,6 +919,13 @@ function createWorld(opts){
   if (!L) buildMaze();                        // фиксирана карта = без генератор
   w.reach = reachFrom(PSX, PSY);
   if (!L) scatterDots();
+  // conquest: 4-те ъглови кули. Клетката държи КУЛА, не точка — ключът
+  // излиза от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо);
+  // кулата е енерджър в w.energ (вземането = decideHero).
+  if (w.mode === "conquest"){
+    w.cq = initConquest();
+    for (const t of w.cq.towers){ w.dots.delete(t.key); w.energ.add(t.key); }
+  }
   w.dots0 = w.dots.size;
   // Героите НЕ раждат в една клетка: при 6-ма е тълпа, а с взаимното
   // убийство щяха да се избият още в тик 0. Търсим отворени клетки по
@@ -915,10 +958,9 @@ function createWorld(opts){
   const n0 = Math.min(w.maxGhosts, (L ? 1 : 2) + ((nHeroes - 1) >> 1));
   for (let i = 0; i < n0; i++) spawnGhost();
   // начални енерджъри: 4 надалеч от всякой герой (като оригиналния Пакман);
-  // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта
-  if (!L) for (let i = 0; i < 4; i++) spawnEnerg(10);
-
-  if (w.mode === "conquest") w.cq = initConquest();
+  // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта;
+  // в conquest ъгловите са кулите — без случайни (classic rnd() не се мести)
+  if (!L && !w.cq) for (let i = 0; i < 4; i++) spawnEnerg(10);
 
   w.pal = { player: PLAYER_PAL, ghost: GHOST_PAL };
   w.start = function(){
@@ -930,6 +972,7 @@ function createWorld(opts){
   w.snapshot = snapshot;
   w.tickHash = tickHash;
   w.layerChecksums = layerChecksums;
+  w.isTower = isTower;
   w.serialize = serialize;
   w.restore = restore;
   // Сензор за карта (Етап 2): ЕДНА реализация в к-а — релей, страница и

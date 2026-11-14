@@ -126,10 +126,14 @@
     return s;
   }
   function project(w) {
-    const sp = splitSnapshot(w.snapshot());
+    // conquest-суфиксът |Q… (последен в snapshot-а) — в слоя dots, както в
+    // core-ския layerChecksums(); в classic го няма => същото като преди.
+    const s = w.snapshot(), qi = s.indexOf("|Q");
+    const q = qi < 0 ? "" : s.slice(qi);
+    const sp = splitSnapshot(qi < 0 ? s : s.slice(0, qi));
     return {
       live: PacCore.fnv1a((sp[1] || "") + (sp[2] || "")),
-      dots: PacCore.fnv1a((sp[0] || "") + dotsKeys(w)),
+      dots: PacCore.fnv1a((sp[0] || "") + q + dotsKeys(w)),
     };
   }
 
