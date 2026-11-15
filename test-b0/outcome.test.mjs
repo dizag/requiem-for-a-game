@@ -182,24 +182,104 @@ test("forged O → desync", async () => {
                { r: { k: "owner", seat: 1 }, h: 1 }, { r: { k: "owner", seat: 1 }, h: 2 });
 });
 
-test("O: a seat silent for O_WAIT is not counted; agreeing seats are accepted at once", async () => {
+// (fix round 1, I2: replaces "a seat silent for O_WAIT is not counted" —
+// a live seat that keeps sending H past T without an O for T disagrees)
+test("O: a forged O from one tab while the honest tab keeps sending H → desync, no owner change", async () => {
   const [a, b] = await hotRoom("OSIL", ["cid-os-a", "cid-os-b"]);
+  b.send({ t: "H", tick: 4, h: 77, src: 0 });            // b runs tick 4 ...
+  await sleep(100);
+  a.send({ t: "O", tick: 4, r: { k: "owner", seat: 0 }, h: 5 });   // ... a forges O for it
+  b.send({ t: "H", tick: 9, h: 78, src: 0 });            // b goes on, still no O
+  for (const c of [a, b]) {
+    const m = await waitT(c, "desync", 1500);
+    assert.deepEqual(m, { t: "desync", key: "outcome.mismatch" }, "the lone forged O was not a desync");
+    assert.ok(await waitT(c, "roomGone"), "the room was not closed");
+    assert.equal(c.msgs.some((x) => x.t === "owned"), false, "the forged O was accepted");
+  }
+  assert.equal(await debugRoom("OSIL"), undefined, "the room is still there");
+  // the order matters the other way too: an O that arrives after the
+  // honest seat's H for that tick is a desync at once
+  const [c, d] = await hotRoom("OSIM", ["cid-om-a", "cid-om-b"]);
+  d.send({ t: "H", tick: 4, h: 77, src: 0 });
+  await sleep(100);
   const t0 = Date.now();
-  a.send({ t: "O", tick: 4, r: { k: "owner", seat: 1 }, h: 5 });
+  c.send({ t: "O", tick: 4, r: { k: "owner", seat: 0 }, h: 5 });
+  assert.ok(await waitT(c, "desync", 1500), "an O behind a seat's H for that tick waited");
+  assert.ok(Date.now() - t0 < 1000, "the dissent waited for O_WAIT");
+});
+
+test("O: a lone live seat's O is accepted after O_WAIT; agreeing seats at once", async () => {
+  const [a, b] = await hotRoom("OLON", ["cid-ol-a", "cid-ol-b"]);
+  const t0 = Date.now();
+  a.send({ t: "O", tick: 4, r: { k: "owner", seat: 1 }, h: 5 });   // b sends nothing
   const own = await waitT(b, "owned", 4000);
   const dt = Date.now() - t0;
   assert.ok(own, "the lone report was never accepted");
   assert.ok(dt >= 1800 && dt < 3500, "O_WAIT is 2 s, took " + dt);
-  assert.equal((await debugRoom("OSIL")).ownerSeat, 1);
+  assert.equal((await debugRoom("OLON")).ownerSeat, 1);
   assert.equal(a.msgs.some((m) => m.t === "owned"), false, "the owned went to the wrong seat");
-  // both agree: no wait
   const t1 = Date.now();
   b.msgs.length = 0;
   a.send({ t: "O", tick: 9, r: { k: "owner", seat: 0 }, h: 6 });
   b.send({ t: "O", tick: 9, r: { k: "owner", seat: 0 }, h: 6 });
   assert.ok(await waitT(a, "owned"));
   assert.ok(Date.now() - t1 < 1000, "agreeing seats waited for O_WAIT");
-  assert.equal((await debugRoom("OSIL")).ownerSeat, 0);
+  assert.equal((await debugRoom("OLON")).ownerSeat, 0);
+});
+
+test("O: a room without rules ignores O", async () => {
+  const a = await client("cid-onr-a");
+  a.send({ t: "create", room: "ONR", N: 2, conquest: true });   // the classic wire
+  a.send({ t: "start" });
+  assert.ok(await waitT(a, "welcome"));
+  const d0 = await debugRoom("ONR");
+  a.send({ t: "O", tick: 4, r: { k: "conquered" }, h: 5 });
+  a.send({ t: "O", tick: 5, r: { k: "owner", seat: 1 }, h: 5 });
+  await sleep(2600);
+  assert.equal(a.msgs.some((m) => m.t === "owned" || m.t === "desync"), false, "O counted without rules");
+  const d = await debugRoom("ONR");
+  assert.ok(!d.owner, "a room without rules got an owner");
+  assert.equal(d.ownerSeat, d0.ownerSeat);
+});
+
+// (fix round 1, I3) the owner seat and the owner change together, even when
+// the winner's socket is gone
+test("O: an owner outcome for a closed seat moves both fields; the reserved seat follows", async () => {
+  const ids = ["cid-o3-a", "cid-o3-b", "cid-o3-c"];
+  const [a, b, c] = await hotRoom("OSPL", ids, CQ);
+  for (const x of [a, b, c]) x.send({ t: "O", tick: 3, r: { k: "owner", seat: 0 }, h: 9 });
+  assert.ok(await waitT(a, "owned"), "seat 0 was not made owner");
+  let d = await debugRoom("OSPL");
+  assert.equal(d.ownerSeat, 0);
+  const own0 = d.owner;
+  for (let t = 0; t < 10; t++)        // an archive for the resume bundles
+    for (const x of [a, b, c]) x.send({ t: "I", tick: t, codes: new Array(10).fill(0) });
+  await sleep(150);
+  b.ws.close();
+  await until(() => b.ws.readyState === 3, 2000, "b closed");
+  await sleep(200);
+  a.msgs.length = 0;
+  for (const x of [a, c]) x.send({ t: "O", tick: 40, r: { k: "owner", seat: 1 }, h: 9 });
+  await sleep(300);
+  d = await debugRoom("OSPL");
+  assert.equal(d.ownerSeat, 1, "the owner seat did not move");
+  assert.ok(d.owner && d.owner !== own0, "the owner did not move with the seat");
+  // the loser cannot command any more
+  a.send({ t: "XC", id: 1, c: { k: "x" } });
+  const xc = await waitFor(a, (m) => m.t === "XC", 2000);
+  assert.ok(xc && xc.ok === false, "the old owner still commands: " + JSON.stringify(xc));
+  // the reserved seat 1 is the new owner's: the old owner cannot resume
+  // it, the winner (b's id) does
+  const a2 = await client(ids[0]);
+  a2.send({ t: "resume", room: "OSPL", seat: 1, rules: RULES_HEX });
+  const ra = await waitFor(a2, (m) => m.t === "C", 2000);
+  assert.ok(ra && ra.refused && ra.key === "refused.seatTaken",
+            "the old owner resumed the reserved seat: " + JSON.stringify(ra && { refused: ra.refused, key: ra.key }));
+  const b2 = await client(ids[1]);
+  b2.send({ t: "resume", room: "OSPL", seat: 1, rules: RULES_HEX });
+  const rb = await waitFor(b2, (m) => m.t === "C", 3000);
+  assert.ok(rb && rb.snap && !rb.refused, "the new owner could not resume its seat: " +
+            JSON.stringify(rb && { refused: rb.refused, key: rb.key }));
 });
 
 test("O: a malformed outcome is ignored", async () => {
@@ -307,14 +387,24 @@ test("app: a carry request goes to sendCmdAs and holds the pump until its tick",
 function seatLoop(id, code, opts) {
   const net = createRelayNet({ url: URL, id, rulesHex: RULES_HEX, WebSocket, wireMax: 100000 });
   nets.push(net);
-  const rec = { net, hs: new Map(), loop: null, tplAt: -1 };
+  // hold: while true, the app does not take a carry (onCarry answers false,
+  // the request stays in the adapter's queue, as an app busy elsewhere)
+  const rec = { net, hs: new Map(), loop: null, tplAt: -1, tplN: 0, hold: false, carried: [] };
   // the loop owns net.onTick; record its world's wireHash after each tick
   const spy = { ...net, onTick(cb) {
     net.onTick((tick, codes, cmds, stage, needHash) => {
       const r = cb(tick, codes, cmds, stage, needHash);
       rec.hs.set(tick, rec.loop.world().wireHash());
+      rec.tplN += cmds.filter((e) => e[1] && e[1].k === "tpl").length;
       if (rec.tplAt < 0 && rec.loop.world().tpl[0]) rec.tplAt = tick;   // the tick it ran
       return r;
+    });
+  }, onCarry(cb) {
+    net.onCarry((req) => {
+      if (rec.hold) return false;
+      const t = cb(req);
+      if (typeof t === "number") rec.carried.push([req.id, t]);
+      return t;
     });
   } };
   rec.loop = createLoop({ core: Core, net: spy, render: fakeRender(), hud: fakeHud(),
@@ -335,7 +425,10 @@ test("XC carried lands on same tick everywhere", async () => {
     assert.deepEqual(ops.map((o) => o.seat), [0, 1, 2]);
     await until(() => live.every((r) => r.loop.world().tick > 10), 8000, "the round runs");
     // every seat reports: seat 0 owns the room
-    for (const r of live) assert.equal(r.net.sendOutcome(3, { k: "owner", seat: 0 }, 99), true);
+    // (fix round 1, I2: a seat past T without O for T dissents, so the
+    // test's outcome is for a tick none of them has run yet)
+    const oT = Math.max(...live.map((r) => r.loop.world().tick)) + 200;
+    for (const r of live) assert.equal(r.net.sendOutcome(oT, { k: "owner", seat: 0 }, 99), true);
     await until(() => A.net.status().owned, 4000, "owned");
     assert.equal((await debugRoom(CODE)).ownerSeat, 0);
     // the owner leaves its seat and watches (the commander)
@@ -375,6 +468,86 @@ test("XC carried lands on same tick everywhere", async () => {
       }
     }
     assert.ok(common > 40, "too few common ticks: " + common);
+    for (const r of live) assert.equal(r.net.status().dead, false, r.net.status().msg);
+  } finally {
+    clearInterval(iv);
+    for (const r of live) r.loop.stop();
+  }
+});
+
+// Task 8 fix round 1 (I1, controller ruling): the carrier never expires a
+// carry; the relay judges XC_TTL on its clock and hands an id to one
+// carrier at a time, re-handing it only after that carrier's seat is dead;
+// the adapter's carry queue is cleared on a socket loss.
+//  - a stale carry after a reconnect is not applied twice: B holds the XR,
+//    its socket drops, it resumes; its queue was cleared, so letting B's
+//    app take carries again stamps nothing;
+//  - a delayed stamp after a re-hand does not split worlds: C got the id
+//    when B's seat died and stamps it only past XC_TTL; the relay accepts
+//    it, and every world runs the command once, on one tick.
+test("I1: a delayed stamp after a re-hand and a stale carry after a reconnect", async () => {
+  const CODE = "XCI1";
+  const A = seatLoop("cid-i1-a", CODE, { create: true, worldOpts: OWN_OPTS });
+  const B = seatLoop("cid-i1-b", CODE, {});
+  const Cc = seatLoop("cid-i1-c", CODE, {});
+  const live = [A, B, Cc];
+  const iv = setInterval(() => { for (const r of live) r.loop.frame(50); }, 20);
+  try {
+    const opA = A.loop.start({ frames: false });
+    await sleep(100);
+    await Promise.all([opA, B.loop.start({ frames: false }), Cc.loop.start({ frames: false })]);
+    await until(() => live.every((r) => r.loop.world().tick > 10), 8000, "the round runs");
+    const oT = Math.max(...live.map((r) => r.loop.world().tick)) + 200;
+    for (const r of live) assert.equal(r.net.sendOutcome(oT, { k: "owner", seat: 0 }, 99), true);
+    await until(() => A.net.status().owned, 4000, "owned");
+    live.splice(0, 1);
+    A.loop.stop(); await A.net.close();
+    const W = seatLoop("cid-i1-a", CODE, { watch: true });
+    live.push(W);
+    assert.equal((await W.loop.start({ frames: false })).seat, -1);
+    await until(() => W.loop.world().tick > B.loop.world().tick - 30, 8000, "the watcher caught up");
+    // B (seat 1, the lowest live seat) and C both hold whatever they get
+    B.hold = true; Cc.hold = true;
+    const w0 = W.loop.world();
+    const [gx, gy] = [Math.round(w0.ghosts[0].x / 1000), Math.round(w0.ghosts[0].y / 1000)];
+    const tpl = { k: "tpl", ghost: 0, kind: "ghost.patrol",
+                  region: [Math.max(0, gx - 3), Math.max(0, gy - 3),
+                           Math.min(w0.COLS - 1, gx + 3), Math.min(w0.ROWS - 1, gy + 3)],
+                  onDetect: "aggressive", range: 4 };
+    assert.equal(W.loop.cmd(tpl), true);
+    await until(() => B.net.status().carrying === 1, 3000, "B holds the XR");
+    assert.equal(Cc.net.status().carrying, 0, "two carriers at once");
+    // B's socket drops (not a leave): its seat dies, the relay re-hands to C
+    const t0 = Date.now();
+    B.net.dropSocket();
+    await until(() => Cc.net.status().carrying === 1, 3000, "C got the re-hand");
+    assert.equal(B.net.status().carrying, 0, "B's queue survived the socket loss");
+    // B resumes its seat; its app takes carries again — nothing to stamp
+    await until(() => !B.net.status().dead && B.net.status().seat === 1 &&
+                      B.loop.world().tick > Cc.loop.world().tick - 30, 8000, "B resumed");
+    B.hold = false;
+    await sleep(300);
+    assert.deepEqual(B.carried, [], "B stamped a stale carry");
+    // C stamps only past XC_TTL (2 s) on the relay's clock
+    await sleep(Math.max(0, 2600 - (Date.now() - t0)));
+    assert.equal(W.net.status().xcDropped, 0, "a held XC was dropped at the TTL");
+    Cc.hold = false;
+    await until(() => Cc.carried.length === 1, 3000, "C stamped the late carry");
+    await until(() => live.every((r) => r.loop.world().tpl[0]), 6000, "the tpl everywhere");
+    assert.equal(new Set(live.map((r) => r.tplAt)).size, 1,
+                 "the tpl landed on different ticks: " + live.map((r) => r.tplAt));
+    const tTop = Math.max(...live.map((r) => r.tplAt)) + 20;
+    await until(() => live.every((r) => r.loop.world().tick > tTop), 6000, "past the tpl");
+    assert.deepEqual(live.map((r) => r.tplN), [1, 1, 1], "the command ran more than once somewhere");
+    let common = 0;
+    for (const [t, h] of W.hs) for (const r of [B, Cc]) {
+      if (!r.hs.has(t)) continue;
+      assert.equal(r.hs.get(t), h, "wireHash differs at tick " + t);
+      common++;
+    }
+    assert.ok(common > 40, "too few common ticks: " + common);
+    const d = await (await fetch("http://127.0.0.1:" + PORT + "/debug?room=" + CODE + "&n=0")).json();
+    assert.equal(d.стаи[0].cmds.ticks, 1, "the relay archived the command more than once");
     for (const r of live) assert.equal(r.net.status().dead, false, r.net.status().msg);
   } finally {
     clearInterval(iv);

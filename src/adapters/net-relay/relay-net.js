@@ -37,7 +37,9 @@
 // stamps it with sendCmdAs(seat, c, id) — {t:"X", tick, ref:id} out, (seat,
 // c) delivered here at that tick, the others get {t:"X", tick, seat, c}
 // from the relay. A request the app cannot stamp yet waits (retried every
-// pump) until XC_TTL; then the relay has dropped it anyway.
+// pump); the relay accepts its stamp whenever it comes while this socket
+// holds the seat (fix round 1, I1). A socket loss or a seat bundle clears
+// the queue — the relay re-hands the id, I come back through catch-up.
 // Results (net §6.5): sendOutcome(tick, r, h) -> {t:"O", tick, r, h}; the
 // relay's {t:"desync", key} (the seats disagreed) kills the net.
 import { createLock, D } from "./lockstep.js";
@@ -50,7 +52,6 @@ const CMD_MAX = 1024;      // net-server.js: bytes of the X message
 const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
 const SNAP_MAX = 65536;    // net-server.js: JSON of ownedSnap.data
 const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
-const XC_TTL = 2000;       // net-server.js: an XC not carried within it is dropped
 
 const enc = new TextEncoder();
 
@@ -215,6 +216,7 @@ export function createRelayNet(o) {
     }
     const sb = splitBundle(m);
     const first = !!openRes;
+    S.carry = [];             // I1: a reseat starts with no carry
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.seat;
     const R = (m.resumeAt != null) ? m.resumeAt : m.C;
     const ls = createLock({ me: m.seat, N: m.N, send: netSend, startTick: m.C });
@@ -293,7 +295,7 @@ export function createRelayNet(o) {
     // net §6.2: a carry request (I am the lowest live seat) / my XC dropped
     if (m.t === "XR") {
       if (S.watch || S.seat < 0) return;
-      S.carry.push({ id: m.id, seat: m.seat, c: m.c, at: now() });
+      S.carry.push({ id: m.id, seat: m.seat, c: m.c });
       tryCarry();
       return;
     }
@@ -348,6 +350,7 @@ export function createRelayNet(o) {
   function onClose(ws) {
     if (S.ws !== ws) return;
     if (S.dead) return;
+    S.carry = [];             // I1: the relay re-hands what I held
     if (!S.watch && S.seat >= 0 && S.ls && isLive() && S.rc < 2) {
       S.rc++;
       note("net.dropped", { n: S.rc, seat: S.seat });
@@ -501,13 +504,16 @@ export function createRelayNet(o) {
     addPending(tick, seat, c);
     return tick;
   }
-  // hand the waiting carry requests to the app; one it cannot stamp yet
-  // stays until XC_TTL (the relay has dropped it by then)
+  // hand the waiting carry requests to the app. Fix round 1 (I1): the
+  // carrier never expires a carry itself — the relay judges XC_TTL on its
+  // own clock and accepts my stamp of a held id whenever it comes; the queue
+  // is cleared on a socket loss and on a seat bundle (the relay re-hands
+  // the id to the next live seat; I come back through catch-up)
   function tryCarry() {
     if (!S.carry.length) return;
     const keep = [];
     for (const q of S.carry) {
-      if (S.dead || now() - q.at > XC_TTL) continue;
+      if (S.dead) continue;
       let tk = false;
       if (carryCb) { try { tk = carryCb({ id: q.id, seat: q.seat, c: q.c }); } catch (e) { tk = false; } }
       if (typeof tk !== "number") keep.push(q);

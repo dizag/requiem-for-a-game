@@ -703,7 +703,10 @@ async function expectRefused(hello, key, label) {
 test("a foreign CID is refused from a live conquest room with refused.private, before and after the win (O)", async () => {
   const A = "cid-pm-alpha", B = "cid-pm-bravo";
   const a = await client();
-  a.send({ t: "create", room: "PMQA", nick: "ALICE", N: 4, id: A, conquest: true, coolTicks: 40 });
+  // Task 8 fix round 1 (I2): O counts only in a room with rules, so the
+  // room is a new-core one (it was an old-page room without rules)
+  a.send({ t: "create", room: "PMQA", nick: "ALICE", N: 4, id: A, conquest: true, coolTicks: 40,
+           proto: 1, rules: RULES_HEX, worldOpts: CQ });
   a.send({ t: "start" });
   assert.ok(await waitT(a, "welcome"), "the creator plays");
   const tries = [
@@ -868,22 +871,42 @@ test("carrier dies, next seat carries", async () => {
   assert.deepEqual(bun.cmds, [[10, 0, TPL0, 2]]);
 });
 
+// Fix round 1 (I1, controller ruling): XC_TTL is judged on the relay's
+// clock only for an id never stamped, and an id a live carrier holds is not
+// dropped under it — that carrier's stamp is accepted whenever it comes. The
+// id is dropped at the TTL once no live carrier holds it (here: the holder
+// dies past the TTL — no re-hand, the commander hears ok:false).
 test("XC dropped after XC_TTL", async () => {
-  const [a, b] = await ownedHot("XCTTL", ["cid-xct-a", "cid-xct-b"]);
+  const [a, b, c] = await ownedHot("XCTTL", ["cid-xct-a", "cid-xct-b", "cid-xct-c"]);
   const w = await commander("XCTTL", "cid-xct-a", a);
-  const t0 = Date.now();
+  // 1. held past the TTL: the late stamp is accepted
   w.send({ t: "XC", c: TPL0 });
-  const r = await waitT(b, "XR");
-  assert.ok(r, "no XR");
-  const drop = await waitFor(w, (m) => m.t === "XC", 4000);
-  const dt = Date.now() - t0;
-  assert.deepEqual(drop, { t: "XC", id: r.id, ok: false });
-  assert.ok(dt >= 1800 && dt < 3500, "XC_TTL is 2 s, took " + dt);
-  // the carrier's late X for the dropped request goes nowhere
-  b.send({ t: "X", tick: 10, ref: r.id });
+  const r1 = await waitT(b, "XR");
+  assert.ok(r1, "no XR");
+  await sleep(2600);
+  assert.equal(w.msgs.some((m) => m.t === "XC"), false, "a held XC was dropped at the TTL");
+  b.send({ t: "X", tick: 10, ref: r1.id });
+  const x1 = await waitFor(w, (m) => m.t === "X");
+  assert.deepEqual(x1, { t: "X", tick: 10, seat: 0, c: TPL0 }, "the late stamp of a held XC");
+  // 2. the holder dies past the TTL: dropped, not re-handed
+  b.msgs.length = 0; c.msgs.length = 0;
+  const t0 = Date.now();
+  w.send({ t: "XC", c: { k: "tplClear", ghost: 1 } });
+  const r2 = await waitT(b, "XR");
+  assert.ok(r2, "no XR");
+  await sleep(2300);
+  assert.equal(w.msgs.some((m) => m.t === "XC"), false, "a held XC was dropped at the TTL");
+  b.ws.close();
+  const drop = await waitFor(w, (m) => m.t === "XC", 2000);
+  assert.deepEqual(drop, { t: "XC", id: r2.id, ok: false });
+  assert.ok(Date.now() - t0 >= 2300);
   await sleep(200);
-  assert.deepEqual(xsOf(w), [], "a dropped XC was carried");
-  assert.equal((await cmdsOf("XCTTL")).ticks, 0);
+  assert.equal(c.msgs.some((m) => m.t === "XR"), false, "a dropped XC was re-handed");
+  // the next carrier's X for the dropped request goes nowhere
+  c.send({ t: "X", tick: 11, ref: r2.id });
+  await sleep(200);
+  assert.equal(xsOf(w).length, 1, "a dropped XC was carried");
+  assert.equal((await cmdsOf("XCTTL")).ticks, 1);
 });
 
 test("owner seat is never handed out", async () => {

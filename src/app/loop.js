@@ -175,7 +175,10 @@ export function createLoop(o){
     for (const [s, k] of stage) w.applySys(s, { k });
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
-    // net §6.5: every result of this tick, with the world's wireHash
+    // net §6.5: every result of this tick, with the world's wireHash. The
+    // order is binding (Task 8 fix round 1, I2): O for tick T leaves here,
+    // before onTick returns the hash the adapter sends as H for T — the
+    // relay counts a seat that sent H >= T without O for T as a dissent
     if (w.out.length){
       const oh = w.wireHash();
       for (const e of w.out) net.sendOutcome(tick, e, oh);

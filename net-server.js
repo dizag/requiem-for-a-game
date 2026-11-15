@@ -537,12 +537,31 @@ function startServer(port) {
     for (let i = 0; i < r.N; i++) if (seatLive(r, i)) return r.players[i];
     return null;
   }
-  // (re)hand every XC whose carrier is gone to the current carrier
+  /* Fix round 1 (I3): the identity of each seat's last occupant, kept
+     after its socket closed — an accepted owner outcome binds r.owner from
+     here, so r.owner and r.ownerSeat always move together. */
+  function noteSeatCid(r, seat, ws) {
+    r.seatCid = r.seatCid || [];
+    if (ws && ws.cid) r.seatCid[seat] = ws.cid;
+  }
+  // the carrier still holds the XC: its socket is the live seat it took it on
+  const holds = (r, e) => !!e.cws && r.players[e.cws.__idx] === e.cws && seatLive(r, e.cws.__idx);
+  function dropXC(r, e) {
+    clearTimeout(e.timer);
+    r.xc.delete(e.id);
+    pushLog(r, { q: ++r.seq, t: "XC-", xc: e.id });
+    if (e.from.readyState === 1) e.from.send(JSON.stringify({ t: "XC", id: e.id, ok: false }));
+  }
+  /* (re)hand every XC whose carrier is gone. Fix round 1 (I1): one carrier
+     at a time, and a re-hand only after that carrier's seat is dead (a dead
+     carrier comes back through catch-up, so it can never apply the id
+     twice). An id past XC_TTL whose carrier died is dropped, not re-handed. */
   function carryXC(r) {
     if (!r.xc || !r.xc.size) return;
     const cw = carrierOf(r);
-    for (const e of r.xc.values()) {
-      if (e.cws && e.cws.readyState === 1 && r.players[e.cws.__idx] === e.cws) continue;
+    for (const e of Array.from(r.xc.values())) {
+      if (holds(r, e)) continue;
+      if (e.late) { dropXC(r, e); continue; }
       e.cws = cw;
       if (cw) cw.send(JSON.stringify({ t: "XR", id: e.id, seat: e.seat, c: e.c }));
     }
@@ -739,6 +758,7 @@ function startServer(port) {
     const old = r.players[seat];
     if (old) { try { old.terminate(); } catch (e) {} }
     r.players[seat] = ws;
+    noteSeatCid(r, seat, ws);
     ws.room = r; ws.idx = seat; ws.__idx = seat;
     ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
     b.msg.seat = seat;              // маркер: поемане на седалка, не наблюдение
@@ -839,12 +859,16 @@ function startServer(port) {
       no(); return;
     }
     r.xc = r.xc || new Map();
-    const e = { id: id, seat: r.ownerSeat, c: m.c, cws: null, timer: 0 };
+    const e = { id: id, seat: r.ownerSeat, c: m.c, cws: null, timer: 0, from: ws, late: false };
+    /* Fix round 1 (I1): XC_TTL is judged here only, on the relay's clock,
+       and only for an id never stamped (a stamped id has left r.xc). An id
+       a live carrier holds is not dropped under it — its stamp is accepted
+       whenever it comes; the id is dropped at the TTL only when no live
+       carrier holds it (now, or later when the holder dies). */
     e.timer = setTimeout(() => {
-      if (!r.xc || !r.xc.has(id)) return;
-      r.xc.delete(id);
-      pushLog(r, { q: ++r.seq, t: "XC-", xc: id });
-      no();
+      if (!r.xc || r.xc.get(id) !== e) return;
+      e.late = true;
+      if (!holds(r, e)) dropXC(r, e);
     }, XC_TTL);
     r.xc.set(id, e);
     pushLog(r, { q: ++r.seq, t: "XC", xc: id, за: e.seat });
@@ -857,9 +881,35 @@ function startServer(port) {
      malformed O is dropped silently. The key is tick|k: once every live
      seat reported, or O_WAIT after the first report, the reports must be
      one value — else the room closes as a desync. */
+  /* Fix round 1 (I2, controller ruling on §6.5 vs §8.5): a live seat whose
+     socket ran T itself (its first H is <= T) and has sent H for a tick >= T
+     without an O for T disagrees — the clients send O for T before H for T,
+     so an honest seat cannot be past T without it. Only a seat that sent
+     nothing for T by O_WAIT (behind, or one that joined after T) is not
+     counted. */
+  const dissents = (r, i, T, rep) => {
+    const p = r.players[i];
+    return seatLive(r, i) && !rep.by.has(i) && Number.isInteger(p.hFirst) &&
+           p.hFirst <= T && p.hTop >= T;
+  };
+  function oDissent(r, key, rep) {
+    const T = Number(key.split("|")[0]);
+    for (let i = 0; i < r.N; i++) if (dissents(r, i, T, rep)) return true;
+    return false;
+  }
+  // an H from a seat: note its frontier; an open report it ran past without
+  // an O is a dissent -> the room closes now
+  function noteH(r, ws, tick) {
+    if (!Number.isInteger(tick)) return;
+    if (!Number.isInteger(ws.hFirst)) ws.hFirst = tick;
+    if (!(ws.hTop >= tick)) ws.hTop = tick;
+    if (!r.oRep || !r.oRep.size) return;
+    for (const [key, rep] of Array.from(r.oRep))
+      if (oDissent(r, key, rep)) settleO(r, key);
+  }
   function onOutcome(ws, m, buf) {
     const r = ws.room;
-    if (!r || rooms.get(r.code) !== r || ws.watch || ws.idx < 0 ||
+    if (!r || rooms.get(r.code) !== r || !r.rules || ws.watch || ws.idx < 0 ||
         r.players[ws.idx] !== ws) return;
     if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.tick < 0 ||
         typeof m.h !== "number" || !m.r || typeof m.r !== "object") return;
@@ -884,6 +934,7 @@ function startServer(port) {
     }
     rep.by.set(ws.idx, canon + "#" + (m.h >>> 0));
     pushLog(r, { q: ++r.seq, t: "O", от: ws.idx, tk: m.tick, r: canon, h: m.h >>> 0 });
+    if (oDissent(r, key, rep)) { settleO(r, key); return; }
     for (let i = 0; i < r.N; i++) if (seatLive(r, i) && !rep.by.has(i)) return;
     settleO(r, key);
   }
@@ -893,7 +944,7 @@ function startServer(port) {
     clearTimeout(rep.timer);
     r.oRep.delete(key);
     const vals = new Set(rep.by.values());
-    if (vals.size !== 1) {
+    if (vals.size !== 1 || oDissent(r, key, rep)) {
       pushLog(r, { q: ++r.seq, t: "O-DESYNC", k: key, стойности: Array.from(vals).join(" / ") });
       const out = JSON.stringify({ t: "desync", key: "outcome.mismatch" });
       for (const p of r.players) if (p && p.readyState === 1) p.send(out);
@@ -925,16 +976,20 @@ function startServer(port) {
       owned(r.owner);
       return;
     }
+    /* Fix round 1 (I3): r.ownerSeat and r.owner move together or not at
+       all. The identity is the seat's last occupant (r.seatCid, kept after
+       its socket closed); none known -> the outcome is refused, both stay. */
     const seat = Number(v.slice("owner:".length).split("#")[0]);
-    r.ownerSeat = seat;
-    const p = r.players[seat];
-    if (p && p.readyState === 1 && p.cid) {
-      r.owner = p.cid;
-      if (!Number.isInteger(r.ownedAt)) r.ownedAt = tick;
+    const cid = r.seatCid && r.seatCid[seat];
+    if (!cid) {
+      pushLog(r, { q: ++r.seq, t: "OWNER-", seat: seat, tick: tick, защо: "no identity" });
+      return;
     }
+    if (r.owner !== cid) r.ownedAt = tick;
+    r.ownerSeat = seat;
+    r.owner = cid;
     pushLog(r, { q: ++r.seq, t: "OWNER", seat: seat, tick: tick });
-    if (p && p.readyState === 1 && r.owner && p.cid === r.owner)
-      p.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
+    owned(cid);
   }
 
   wss.on("connection", (ws) => {
@@ -1272,6 +1327,7 @@ function startServer(port) {
         ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
         if (r.hot) r.players[seat] = ws;
         else r.players.push(ws);
+        noteSeatCid(r, seat, ws);
         const nLive = r.players.filter((p) => p && p.readyState === 1).length;
         console.log("[staya " + code + "] +1 (" + nLive + "/" + r.N + ")");
         if (!r.hot && r.players.length === r.N) doStart(r);
@@ -1426,6 +1482,7 @@ function startServer(port) {
         ws.rx = (ws.rx || 0) + 1; ws.lastRx = Date.now();
         if (typeof m.tick === "number" && m.tick > r.maxT) r.maxT = m.tick;
         notePos(ws, m);        // от тук релето знае КОЙ КЪДЕ е (виж по-горе)
+        if (m.t === "H" && r.players[ws.idx] === ws) noteH(r, ws, m.tick);   // net §6.5 (I2)
         if (r.takers && (m.t === "I" || m.t === "F")) {
           const tk = r.takers.get(ws.idx);
           if (tk && tk.ws === ws) {

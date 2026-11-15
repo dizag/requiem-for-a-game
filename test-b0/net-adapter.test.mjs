@@ -376,7 +376,8 @@ test("resume (owned room): no cmd until the frontier is proven and owned is back
 // room with rules, owned or not — the before-own and in-flight cmds that
 // were refused are now accepted. The watcher's sendCmd is the commander's
 // XC: it leaves (true) but is never applied by the sender; no seat here
-// carries it (no onCarry), so the relay drops it at XC_TTL.
+// carries it (no onCarry), so the relay drops it once its holder leaves
+// (Task 8 fix round 1, I1: not at XC_TTL while a live carrier holds it).
 test("cap fix: the sender applies a cmd iff the relay accepts it (conquest before own, right after O, after owned; the watcher's XC is not applied)", async () => {
   const ID = "c4c4c4c4-0000-4000-8000-00000000000c";
   const a = makeNet(ID);
@@ -403,13 +404,22 @@ test("cap fix: the sender applies a cmd iff the relay accepts it (conquest befor
     assert.deepEqual(rx.log, [s0, sF, s1], "the relay accepted exactly those");
     // a watcher of the owned room (the owner's tab id, no seat): XC leaves
     assert.equal(w.net.sendCmd({ k: "test", tag: "watcher" }), true, "the watcher's XC left");
-    await until(() => w.net.status().xcDropped === 1, 5000, "XC dropped at XC_TTL (no carrier)");
+    // Task 8 fix round 1 (I1): seat a is the carrier the relay hands the XR
+    // to; this test's a never stamps it (no onCarry). A held id is not
+    // dropped at XC_TTL — it is dropped when its holder's seat dies (below)
+    await until(() => a.net.status().carrying === 1, 5000, "a holds the carry");
+    await sleep(2600);
+    assert.equal(w.net.status().xcDropped, 0, "a held XC was dropped at XC_TTL");
     const applied = (r) => r.stream.flatMap((e) => e[2].map((x) => [e[0], x[1].tag]));
     const want = [[s0, "before"], [sF, "in-flight"], [s1, "after"]];
     assert.deepEqual(applied(a), want, "the sender applied exactly the accepted cmds");
     assert.deepEqual(applied(w).filter((e) => e[0] >= w.stream[0][0]),
                      want.filter((e) => e[0] >= w.stream[0][0]), "the watcher got exactly those");
     for (const r of [a, w]) assert.equal(r.net.status().dead, false, r.net.status().msg);
+    // the holder leaves past the TTL: the relay drops the id, the commander hears it
+    await a.net.close();
+    await until(() => w.net.status().xcDropped === 1, 5000, "XC dropped when its holder left");
+    assert.equal(applied(w).some((e) => e[1] === "watcher"), false, "the dropped XC ran");
   } finally { stop(); if (stop2) stop2(); }
 });
 

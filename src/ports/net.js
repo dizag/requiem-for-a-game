@@ -151,7 +151,8 @@
  * @property {function(function({id:*, seat:number, c:*}): (number|false)): void} onCarry
  *           the relay chose this seat to carry the commander's command; the
  *           handler stamps it (sendCmdAs) and returns the tick; a false is
- *           retried every pump until XC_TTL (2 s)
+ *           retried every pump — the carrier never expires it (the relay
+ *           judges XC_TTL); a socket loss or a seat bundle clears the queue
  * @property {function(NetTickCb): void} onTick
  * @property {function(function(NetBundle): void): void} onResume a resume
  *           during play: the app replays the bundle (no handler = dead)
