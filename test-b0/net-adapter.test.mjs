@@ -12,7 +12,8 @@
 //     with the tick the next I covers (> every tick the sender already
 //     committed), its X reaches the watcher before any I that covers that
 //     tick, and both deliver it at that tick;
-//  3. a create with the wrong rulesHex rejects with RULES MISMATCH;
+//  3. a create with the wrong rulesHex rejects with the refused.rules text
+//     (the relay sends the key, the adapter translates it);
 //  4. the client mirrors the relay's X rule: a 5th cmd for one tick is
 //     refused (false), never applied locally;
 //  5. a taker's catch-up bundle in a classic room: no cmds, refused before
@@ -210,10 +211,12 @@ test("cmd ordering (owned room): stamped past the committed frontier, X before t
   } finally { stop(); if (stop2) stop2(); }
 });
 
-test("a create with the wrong rulesHex rejects with RULES MISMATCH", async () => {
+test("a create with the wrong rulesHex rejects with the refused.rules text", async () => {
   const r = makeNet("cccccccc-0000-4000-8000-000000000003", "deadbeef");
-  await assert.rejects(r.net.open("WRONGRULES@2", { create: true }), /RULES MISMATCH/);
+  await assert.rejects(r.net.open("WRONGRULES@2", { create: true }),
+    { message: "Entry refused: different rules — pick another room or open your own maze" });
   assert.equal(r.net.status().dead, true);
+  assert.equal(r.net.status().refused, "refused.rules");
 });
 
 test("the X window is mirrored (owned room): a 5th cmd for one tick is refused and never delivered", async () => {

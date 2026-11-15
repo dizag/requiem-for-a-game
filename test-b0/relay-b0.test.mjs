@@ -2,7 +2,8 @@
 //  1. `rules` on create/join: the sessionHash of the STD plugin set as hex.
 //     A create whose rules is not the relay's RULES_HEX, or a join whose rules
 //     differs from the room's (one side missing counts), gets
-//     {t:"C", refused:"RULES MISMATCH"}. Rooms without rules are the old page.
+//     {t:"C", refused:true, key:"refused.rules"}. Rooms without rules are the
+//     old page. Every relay refusal names a lang key (Lang T3), never text.
 //  2. {t:"X", tick, c} from a seated player (ruling R1: X, not C — C is the
 //     refusal/bundle message): forwarded as {t:"X", tick, seat, c}, archived
 //     in r.cmds and replayed by buildBundle via w.applyCmd before stepTick.
@@ -133,7 +134,7 @@ test("rules mismatch both ways", async () => {
   // a create with a foreign rules hash
   const a = await client("cid-rm-a");
   a.send({ t: "create", room: "RMBAD", N: 2, rules: "deadbeef" });
-  assert.equal((await refusedC(a)).refused, "RULES MISMATCH");
+  assert.equal((await refusedC(a)).key, "refused.rules");
   assert.equal(await debugRoom("RMBAD"), undefined, "a refused create made a room");
   // new page joins a room made by the old page
   const o1 = await client("cid-rm-o1");
@@ -141,20 +142,35 @@ test("rules mismatch both ways", async () => {
   await sleep(100);
   const n1 = await client("cid-rm-n1");
   n1.send({ t: "join", room: "RMOLD", rules: RULES_HEX });
-  assert.equal((await refusedC(n1)).refused, "RULES MISMATCH");
+  assert.equal((await refusedC(n1)).key, "refused.rules");
   // old page joins a room made by the new page
   const n2 = await client("cid-rm-n2");
   n2.send({ t: "create", room: "RMNEW", N: 2, rules: RULES_HEX });
   await sleep(100);
   const o2 = await client("cid-rm-o2");
   o2.send({ t: "join", room: "RMNEW" });
-  assert.equal((await refusedC(o2)).refused, "RULES MISMATCH");
+  assert.equal((await refusedC(o2)).key, "refused.rules");
   // the matching new page sits down and the game starts
   const n3 = await client("cid-rm-n3");
   n3.send({ t: "join", room: "RMNEW", rules: RULES_HEX });
   assert.ok(await waitT(n3, "welcome"), "matching join got no welcome");
   assert.ok(await waitT(n2, "welcome"));
   assert.equal((await debugRoom("RMNEW")).rules, RULES_HEX);
+});
+
+test("rules mismatch refusal is a key", async () => {
+  const a = await client("cid-rk-a");
+  a.send({ t: "join", room: "RKBAD", rules: "deadbeef" });
+  const r = await refusedC(a);
+  assert.equal(r.key, "refused.rules");
+  assert.equal(r.refused, true);
+  assert.equal("args" in r, false, "rules mismatch has no args");
+});
+
+test("a {t:refused} refusal is a key too: home without an id", async () => {
+  const a = await client();
+  a.send({ t: "home" });
+  assert.deepEqual(await waitT(a, "refused"), { t: "refused", key: "refused.noId" });
 });
 
 test("old-page create/join without rules still works and the room has no rules", async () => {
@@ -452,10 +468,10 @@ test("bundle from base: the relay's rebuild equals a client that did restore+reb
   // resume is checked like join: missing or other rules are refused
   const rx = await client(OWNER);
   rx.send({ t: "resume", room: "OWNC", seat: 0 });
-  assert.equal((await refusedC(rx)).refused, "RULES MISMATCH");
+  assert.equal((await refusedC(rx)).key, "refused.rules");
   const ry = await client(OWNER);
   ry.send({ t: "resume", room: "OWNC", seat: 0, rules: "deadbeef" });
-  assert.equal((await refusedC(ry)).refused, "RULES MISMATCH");
+  assert.equal((await refusedC(ry)).key, "refused.rules");
   const r = await client(OWNER);
   r.send({ t: "resume", room: "OWNC", seat: 0, rules: RULES_HEX });
   const bun = await waitFor(r, (m) => m.t === "C" && (m.snap || m.refused));

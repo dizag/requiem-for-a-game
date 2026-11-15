@@ -53,8 +53,10 @@ test("KEYS lists every en key, including the required ones", () => {
     "refused.proto", "refused.cool", "refused.noId"]) assert.ok(KEYS.includes(k), k);
 });
 
-// every key the code uses exists in en: t("…") literals anywhere in src/,
-// and every non-empty `w.msg = "…"` literal (the core's message keys)
+// every key the code uses exists in en: t("…") literals anywhere in src/
+// (and the net adapter's note("…")/die("…") status keys), every non-empty
+// `w.msg = "…"` literal (the core's message keys), and every refusal key the
+// relay sends (net-server.js refuse/refuseC("…"))
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 const SRC = new URL("../src/", import.meta.url).pathname;
@@ -72,10 +74,14 @@ test("every used key exists in en", () => {
   const used = [];
   for (const f of jsFiles(SRC)){
     const s = readFileSync(f, "utf8");
-    for (const m of s.matchAll(/\bt\(\s*"([^"]*)"/g)) used.push([f, m[1]]);
+    for (const m of s.matchAll(/\b(?:t|note|die)\(\s*"([^"]*)"/g)) used.push([f, m[1]]);
     for (const m of s.matchAll(/\bw\.msg\s*=\s*"([^"]*)"/g)) if (m[1] !== "") used.push([f, m[1]]);
   }
   assert.ok(used.length > 20, "the scan found the keys in use (" + used.length + ")");
+  const relay = readFileSync(new URL("../net-server.js", import.meta.url), "utf8");
+  const refusals = [...relay.matchAll(/\brefuseC?\(\s*ws\s*,\s*"([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(refusals.length >= 15, "the scan found the relay's refusals (" + refusals.length + ")");
+  for (const k of refusals) used.push([SRC + "../net-server.js", k]);
   const missing = used.filter(([, k]) => !KEYS.includes(k)).map(([f, k]) => f.slice(SRC.length) + ": " + k);
   assert.deepEqual(missing, []);
 });

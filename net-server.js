@@ -593,7 +593,15 @@ function startServer(port) {
     "MAZE-" + PacCore.fnv1a(String(cid || "")).toString(16).padStart(8, "0").toUpperCase();
   // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min)
   const COOL_MIN = 20, COOL_MAX = 6000;
-  const refuse = (ws, why) => ws.send(JSON.stringify({ t: "refused", why: why }));
+  /* Отказите са ключове на езиковия файл (src/lang/en.js, Lang T3): релето
+     не носи текст за играча, страницата превежда t(key, args). {t:"refused"}
+     е отказ преди стаята; {t:"C", refused:true} — отказ на мястото на
+     бундъла (клиентите гледат m.refused, за да не го вземат за свят). */
+  const keyed = (key, args) => (args ? { key: key, args: args } : { key: key });
+  const refuse = (ws, key, args) =>
+    ws.send(JSON.stringify({ t: "refused", ...keyed(key, args) }));
+  const refuseC = (ws, key, args) =>
+    ws.send(JSON.stringify({ t: "C", refused: true, ...keyed(key, args) }));
   // Частна стая: всеки CID освен създателя е чужд (и празният CID).
   const foreign = (r, ws) => r.kind === "conquest" && (!ws.cid || ws.cid !== r.creator);
 
@@ -609,15 +617,15 @@ function startServer(port) {
     const mo = mapOptsOf(r);
     if (mo === null) {
       if (pd) pd.release();
-      ws.send(JSON.stringify({ t: "C", refused: "стаята е на карта „" +
-        r.map + "“, а релето не намери mazes/ файла ѝ" }));
+      refuseC(ws, "refused.noMap", { map: r.map });
       return false;
     }
     const b = Catchup.buildBundle(r, coreOf(r), mo);
     if (!b.ok) {
       // дупка или отровен архив: отказваме, играта не замира заради отказ
       if (pd) pd.release();
-      ws.send(JSON.stringify({ t: "C", refused: b.why }));
+      console.log("[staya " + r.code + "] поемане: отказ — " + b.why);
+      refuseC(ws, "refused.archive");
       return false;
     }
     if (pd) {
@@ -726,7 +734,7 @@ function startServer(port) {
         ws.cid = m.id.slice(0, 40);
       // Фаза A: {t:"home"} -> {t:"home", seed} — началното семе на този CID.
       if (m.t === "home") {
-        if (!ws.cid) { refuse(ws, "NO ID"); return; }
+        if (!ws.cid) { refuse(ws, "refused.noId"); return; }
         const seed = homeSeed(ws.cid);
         const own = ownedBy(ws.cid);
         ws.send(JSON.stringify({ t: "home", seed: seed,
@@ -793,7 +801,7 @@ function startServer(port) {
         // страница. Дадени, но различни от релето = отказ още тук.
         const mRules = (m.rules === undefined || m.rules === null) ? undefined : m.rules;
         const rulesMismatch = () => {
-          ws.send(JSON.stringify({ t: "C", refused: "RULES MISMATCH" }));
+          refuseC(ws, "refused.rules");
           console.log("[stая " + code + "] " + m.t + " с други правила — отказ");
         };
         const nick0 = String(m.nick || "").trim().slice(0, 20);
@@ -807,17 +815,17 @@ function startServer(port) {
         // друго (и преди „create по мъртъв код“, който иначе би я закрил
         // докато създателят е в resume-прозореца).
         if (r && foreign(r, ws)) {
-          refuse(ws, "PRIVATE MAZE");
+          refuse(ws, "refused.private");
           console.log("[stая " + code + "] чужд " + m.t + " към частна стая — отказ");
           return;
         }
         if (mRules !== undefined && mRules !== RULES_HEX) { rulesMismatch(); return; }
         const conquest = isCreate && m.conquest === true;
-        if (conquest && !ws.cid) { refuse(ws, "NO ID"); return; }
+        if (conquest && !ws.cid) { refuse(ws, "refused.noId"); return; }
         // MAZE-код: само собственият CID и само за MY MAZE (няма заемане на
         // освободен чужд код, няма и класическа стая с частно име)
         if (/^MAZE-/.test(code) && !(conquest && code === mazeCodeOf(ws.cid))) {
-          refuse(ws, "PRIVATE MAZE");
+          refuse(ws, "refused.private");
           console.log("[stая " + code + "] " + m.t + " по чужд MAZE-код — отказ");
           return;
         }
@@ -837,7 +845,7 @@ function startServer(port) {
         // нова страница в стара стая или обратното: отказ, никога разминаване
         if (r && r.rules !== mRules) { rulesMismatch(); return; }
         if (conquest && r) {
-          refuse(ws, "CODE TAKEN");
+          refuse(ws, "refused.codeTaken");
           console.log("[stая " + code + "] conquest create по зает код — отказ");
           return;
         }
@@ -846,8 +854,7 @@ function startServer(port) {
           if (en && Date.now() - en.at < ENDED_MS) {
             // Линкът е за СВЪРШИЛА стая — честен отказ, не нов свят с нов
             // seed, който прилича на поемане на чуждия лабиринт.
-            ws.send(JSON.stringify({ t: "C", refused: "стаята „" + code +
-                "“ приключи — линкът е за завършил рунд (R за нова)" }));
+            refuseC(ws, "refused.ended", { code: code });
             console.log("[stая " + code + "] join към приключила стая — отказ (" +
                         Math.round((Date.now() - en.at) / 1000) + " s след края)");
             return;
@@ -963,8 +970,7 @@ function startServer(port) {
           const mo = mapOptsOf(r);
           if (mo === null) {
             pushLog(r, { q: ++r.seq, t: "C", refused: "карта " + r.map });
-            ws.send(JSON.stringify({ t: "C", refused: "стаята е на карта „" +
-              r.map + "“, а релето не намери mazes/ файла ѝ" }));
+            refuseC(ws, "refused.noMap", { map: r.map });
             console.log("[stая " + code + "] late join: отказ — карта " + r.map);
             return;
           }
@@ -972,7 +978,7 @@ function startServer(port) {
           if (!b.ok) {
             pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
             console.log("[staya " + code + "] late join: отказ — " + b.why);
-            ws.send(JSON.stringify({ t: "C", refused: b.why }));
+            refuseC(ws, "refused.archive");
             return;
           }
           ws.watch = true; ws.room = r;
@@ -1065,25 +1071,23 @@ function startServer(port) {
         const code = String(m.room || "DEFAULT").toUpperCase();
         const r = rooms.get(code);
         const seat = Math.round(Number(m.seat));
-        if (r && foreign(r, ws)) { refuse(ws, "PRIVATE MAZE"); return; }
+        if (r && foreign(r, ws)) { refuse(ws, "refused.private"); return; }
         if (!r || !r.started) {
-          ws.send(JSON.stringify({ t: "C", refused: "няма течаща стая " + code +
-                                  " — resume става само насред рунд" }));
+          refuseC(ws, "refused.noRound", { code: code });
           return;
         }
         // B0 T11 fix: симетрично с join — правилата на страницата и стаята
         if ((m.rules === null ? undefined : m.rules) !== r.rules) {
-          ws.send(JSON.stringify({ t: "C", refused: "RULES MISMATCH" }));
+          refuseC(ws, "refused.rules");
           return;
         }
         if (!(seat >= 0 && seat < r.N)) {
-          ws.send(JSON.stringify({ t: "C", refused: "невалиден седалка " + m.seat }));
+          refuseC(ws, "refused.badSeat", { seat: String(m.seat).slice(0, 16) });
           return;
         }
         const old = r.players[seat];
         if (old && old !== ws && old.readyState === 1) {
-          ws.send(JSON.stringify({ t: "C", refused: "седалка " + seat +
-                                  " е заета от жив играч" }));
+          refuseC(ws, "refused.seatTaken", { seat: seat });
           return;
         }
         const pd = r.pending && r.pending.get(seat);
@@ -1093,9 +1097,7 @@ function startServer(port) {
         // преди C остават изиграни — никой не кърпи минало.
         const back = !pd && r.free && r.free.has(seat);
         if (!pd && !back) {
-          ws.send(JSON.stringify({ t: "C", refused: "седалка " + seat +
-                                  " не виси — прозорецът изтече или никога " +
-                                  "не е имало играч на нея" }));
+          refuseC(ws, "refused.seatGone", { seat: seat });
           return;
         }
         giveSeat(r, ws, seat, pd, back);

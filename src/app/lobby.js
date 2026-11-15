@@ -36,7 +36,7 @@ function rowActions(r){
 function createLobby(o){
   const root = o.root, shell = o.shell, onPick = o.onPick;
   const fetchFn = o.fetch;
-  const S = { open: false, timer: 0, data: [], err: "", mine: "", refused: "", owned: false };
+  const S = { open: false, timer: 0, data: [], err: "", mine: "", refused: "", refusedArgs: null, owned: false };
 
   function actions(r){
     const a = rowActions(r);
@@ -58,7 +58,8 @@ function createLobby(o){
   }
   function listHtml(){
     let h = "";
-    if (S.refused) h += '<div class="err">' + t("lobby.refused", { why: esc(S.refused) }) + '</div>';
+    // a lang key (or a status line the net already translated: t() returns it)
+    if (S.refused) h += '<div class="err">' + esc(t(S.refused, S.refusedArgs)) + '</div>';
     if (S.err) h += '<div class="err">' + esc(S.err) + '</div>';
     h += '<button class="row mine" data-x="maze"><span>' + t("lobby.myMaze") + '</span><span>' +
       (S.owned ? t("conquest.won") : t("lobby.myMazeSub")) + '</span></button>';
@@ -141,7 +142,7 @@ function createLobby(o){
   return {
     open, close, refresh,
     isOpen: () => S.open,
-    setRefused(why){ S.refused = why || ""; if (S.open) drawList(); },
+    setRefused(key, args){ S.refused = key || ""; S.refusedArgs = args; if (S.open) drawList(); },
     setOwned(v){ S.owned = !!v; if (S.open) drawList(); },
     dispose(){ close(); root.removeEventListener("click", click); root.removeEventListener("input", input); },
   };

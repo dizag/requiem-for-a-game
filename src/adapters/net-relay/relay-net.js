@@ -37,6 +37,7 @@
 // in the stream where this side applies an X the relay drops. A seat
 // bundle clears S.ownRoom; the relay sends {t:"owned"} right after it.
 import { createLock, D } from "./lockstep.js";
+import { t } from "../../lang/index.js";
 import { createRowFeed, splitBundle } from "./catchup.js";
 
 const X_HORIZON = 40;      // net-server.js: X window (top, top+40]
@@ -87,10 +88,15 @@ export function createRelayNet(o) {
   let tickCb = null, resumeCb = null;
   let openRes = null, openRej = null, homeWait = [];
 
-  function note(m) { S.msg = m; if (onStatus) try { onStatus(m); } catch (e) {} }
-  function die(m) {
+  // status lines are lang keys (src/lang/en.js); S.msg holds the text
+  function note(key, args) {
+    const m = t(key, args);
+    S.msg = m; if (onStatus) try { onStatus(m); } catch (e) {}
+  }
+  function die(key, args) {
     if (S.dead) return;
-    S.dead = true; note(m);
+    S.dead = true; note(key, args);
+    const m = S.msg;
     if (openRej) { const r = openRej; openRes = openRej = null; r(new Error(m)); }
   }
   function log(e) {
@@ -136,7 +142,7 @@ export function createRelayNet(o) {
   function rulesDiffer(m) {
     const room = m.mode || "classic";
     if (room === S.mode) return false;
-    die("DIFFERENT RULES: room plays \"" + room + "\", you have \"" + S.mode + "\"");
+    die("net.diffRules", { room: room, mine: S.mode });
     return true;
   }
 
@@ -166,8 +172,7 @@ export function createRelayNet(o) {
 
   function onWelcome(m) {
     if (S.map.toLowerCase() !== String(m.map || "").toLowerCase()) {
-      die("DIFFERENT MAP: the room plays \"" + (m.map || "generator") + "\", you have \"" +
-          (S.map || "generator") + "\" — share one link (one link = one world)");
+      die("net.diffMap", { room: m.map || "generator", mine: S.map || "generator" });
       return;
     }
     if (rulesDiffer(m)) return;
@@ -178,7 +183,7 @@ export function createRelayNet(o) {
     S.topSure = true;            // a fresh room: the relay's top starts at -1
     S.ls = createLock({ me: m.role, N: m.N, send: netSend });
     S.ls.preload();
-    note("PLAYING · role " + m.role + " of " + m.N + " · seed " + S.seed);
+    note("net.playing", { role: m.role, n: m.N, seed: S.seed });
     // the room is the authority on its rules (pac-net.js netRoomRules)
     const res = { seat: m.role, N: m.N, seed: S.seed,
                   mode: m.mode || undefined, coolTicks: m.coolTicks || undefined };
@@ -194,7 +199,7 @@ export function createRelayNet(o) {
   // lock half; the world half is replayBundle in the app)
   function onSeatBundle(m) {
     if (m.mapId && o.mapId && o.mapId !== m.mapId) {
-      die("BROKEN RESUME: different map (room " + m.mapId + " ≠ yours " + o.mapId + ")");
+      die("net.resumeMap", { room: m.mapId, mine: o.mapId });
       return;
     }
     const sb = splitBundle(m);
@@ -235,12 +240,12 @@ export function createRelayNet(o) {
     S.ownH = new Map(); S.hIn = new Map(); S.stalled = false;
     if (!S.cqAck) S.cqSent = false;     // an unconfirmed win is sent again
     ls.resumeAt(m.C);
-    note("BACK · seat " + m.seat + " · caught up to tick " + m.C);
+    note("net.back", { seat: m.seat, c: m.C });
     const res = { seat: m.seat, N: m.N, seed: S.seed, bundle: sb.bundle };
     if (first) { resolveOpen(res); return; }
-    if (!resumeCb) { die("BROKEN RESUME: no resume handler"); return; }
+    if (!resumeCb) { die("net.resumeNoHandler"); return; }
     try { resumeCb(sb.bundle); }
-    catch (err) { die("BROKEN RESUME: " + err.message + " — pick another room"); }
+    catch (err) { die("net.resumeBroken", { err: err.message }); }
   }
   // a {t:"C"} without `seat`: watcher (createWatcher's feed, without world)
   function onWatchBundle(m) {
@@ -249,8 +254,14 @@ export function createRelayNet(o) {
     S.ownRoom = false;
     S.feed = createRowFeed({ N: m.N, start: m.C, out: m.out, tl: m.tl });
     takeLater(sb.later);
-    note("WATCHER · listening to the live stream from tick " + m.C);
+    note("net.watcher", { c: m.C });
     resolveOpen({ seat: -1, N: m.N, seed: S.seed, bundle: sb.bundle });
+  }
+
+  // a relay refusal ({t:"refused"} or {t:"C", refused:true}) names a key
+  function refusedBy(m) {
+    S.refused = String(m.key || "");
+    return die("net.refused", { why: t(S.refused, m.args) });
   }
 
   function onMessage(ws, data) {
@@ -270,15 +281,12 @@ export function createRelayNet(o) {
     if (m.t === "welcome") return onWelcome(m);
     if (m.t === "owned") { S.cqAck = true; S.owned = true; S.ownRoom = true; return; }
     if (m.t === "snapRefused") { S.snapRefused = String(m.why || ""); return; }
-    if (m.t === "refused") {
-      S.refused = String(m.why || "");
-      return die("ENTRY REFUSED: " + (m.why || "") + " — pick another room or open your own maze");
-    }
-    if (m.t === "nick") { note("NAME \"" + m.taken + "\" IS TAKEN HERE — you play as \"" + m.use + "\""); return; }
-    if (m.t === "roomGone") return die("ROOM CLOSED (its owner opened a new one) — R or pick another room");
-    if (m.t === "full") return die("ROOM FULL OR THE ROUND RUNS WITH NO FREE SEATS — pick another room or open your own maze");
+    if (m.t === "refused") return refusedBy(m);
+    if (m.t === "nick") { note("net.nickTaken", { taken: m.taken, use: m.use }); return; }
+    if (m.t === "roomGone") return die("net.roomGone");
+    if (m.t === "full") return die("net.full");
     if (m.t === "C") {
-      if (m.refused) return die("ENTRY REFUSED: " + m.refused + " — pick another room or open your own maze");
+      if (m.refused) return refusedBy(m);
       if (rulesDiffer(m)) return;
       if (m.seat !== undefined) return onSeatBundle(m);
       return onWatchBundle(m);
@@ -286,7 +294,7 @@ export function createRelayNet(o) {
     if (m.t === "X") {
       if (!Number.isInteger(m.tick)) return;
       if (m.tick < nextTick()) {          // the relay's window forbids this
-        return die("DESYNC · command for tick " + m.tick + " after it ran — R for a new game");
+        return die("net.desyncCmd", { tick: m.tick });
       }
       addPending(m.tick, m.seat, m.c);
       return;
@@ -298,25 +306,25 @@ export function createRelayNet(o) {
     if (S.watch && S.feed) {
       if (m.t === "H") { S.hIn.set(m.tick + "," + m.src, m.h); checkH(m.tick, m.src, m.h); return; }
       S.feed.feed(m);
-      if (S.feed.desync) die("DESYNC while watching · " + S.feed.desync + " — pick another room");
+      if (S.feed.desync) die("net.desyncWatch", { why: S.feed.desync });
       return;
     }
     if (m.t === "peer") return;
     if (S.ls) {
       S.ls.onMsg(m);
-      if (m.t === "V") note("seat " + m.seat + " is free from tick " + m.from + " — continuing without it");
+      if (m.t === "V") note("net.seatFree", { seat: m.seat, from: m.from });
       if (m.t === "H") checkH(m.tick, m.src, m.h);
     }
   }
   function checkH(tick, src, h) {
     if (S.ownH.has(tick) && S.ownH.get(tick) !== h)
-      die("DESYNC @tick " + tick + " — R for a new game");
+      die("net.desyncTick", { tick: tick });
   }
 
   function attach(ws, onOpen) {
     ws.onopen = onOpen;
     ws.onmessage = (e) => onMessage(ws, e.data);
-    ws.onerror = () => note("connection to " + url + " refused");
+    ws.onerror = () => note("net.connRefused", { url: url });
     ws.onclose = () => onClose(ws);
   }
   function onClose(ws) {
@@ -324,12 +332,12 @@ export function createRelayNet(o) {
     if (S.dead) return;
     if (!S.watch && S.seat >= 0 && S.ls && isLive() && S.rc < 2) {
       S.rc++;
-      note("connection dropped — attempt " + S.rc + " to return to seat " + S.seat + "…");
+      note("net.dropped", { n: S.rc, seat: S.seat });
       setTimeout(() => {
         if (S.dead || S.ws !== ws || !isLive()) return;
         let w2 = null;
         try { w2 = new WS(url); } catch (e) { w2 = null; }
-        if (!w2) { die("no connection — R for a new game"); return; }
+        if (!w2) { die("net.noConn"); return; }
         S.ws = w2;
         attach(w2, () => {
           if (!S.dead && S.ws === w2)
@@ -339,7 +347,7 @@ export function createRelayNet(o) {
       }, 600);
       return;
     }
-    die("the connection closed — R for a new game");
+    die("net.connClosed");
   }
 
   const net = {};
@@ -388,7 +396,7 @@ export function createRelayNet(o) {
         // {t:"resume"} instead of the join — no start, the round runs; the
         // relay answers with the seat bundle or a refusal
         if (opts.resumeSeat != null) {
-          note("returning to seat " + opts.resumeSeat + " · room " + p.room + "…");
+          note("net.returning", { seat: opts.resumeSeat, room: p.room });
           sendRaw({ t: "resume", room: p.room, seat: opts.resumeSeat, id: id,
                     ...(rulesHex ? { rules: rulesHex } : {}) });
           return;
@@ -481,13 +489,13 @@ export function createRelayNet(o) {
       for (let p = 0; p < S.ls.N; p++) {
         if (p === S.ls.me) continue;
         const ph = S.ls.hIn.get(T + "," + p);
-        if (ph !== undefined && ph !== h) return die("DESYNC @tick " + T + " — R for a new game");
+        if (ph !== undefined && ph !== h) return die("net.desyncTick", { tick: T });
       }
       if (S.ls.me >= 0) netSend({ t: "H", tick: T, h: h, src: S.ls.me });
     } else {
       for (let p = 0; p < S.N; p++) {
         const ph = S.hIn.get(T + "," + p);
-        if (ph !== undefined && ph !== h) return die("DESYNC @tick " + T + " — R for a new game");
+        if (ph !== undefined && ph !== h) return die("net.desyncTick", { tick: T });
       }
     }
   }
@@ -519,16 +527,17 @@ export function createRelayNet(o) {
       if (!ls) break;
       const T = ls.execTick;
       const st = ls.status(T);
-      if (ls.desync) { die("DESYNC · " + ls.desync + " — R for a new game"); break; }
+      if (ls.desync) { die("net.desync", { why: ls.desync }); break; }
       if (st !== "ok") {
-        if (st.indexOf("dead") === 0) die("CONNECTION LOST · " + st.slice(5) + " — R for a new game");
+        if (st.indexOf("dead") === 0) die("net.connLost", { why: st.slice(5) });
         else {
           S.stalled = true;
-          note((ls.held ? "OPPONENT IS PAUSED" : "WAITING FOR THE OPPONENT") + " · tick " + T);
+          if (ls.held) note("net.oppPaused", { tick: T });
+          else note("net.oppWait", { tick: T });
         }
         break;
       }
-      if (S.stalled) { S.stalled = false; S.forceH = true; note("RESUMING · tick " + T); }
+      if (S.stalled) { S.stalled = false; S.forceH = true; note("net.resuming", { tick: T }); }
       const f = ls.frame(T);
       const stage = [];
       for (const [seat, tk] of ls.retiring) if (tk === T) stage.push([seat, 0]);
@@ -592,8 +601,7 @@ export function createRelayNet(o) {
     S.acc = 0;                       // no burst of the hidden time on return
     const gap = now() - hiddenAt;
     if (gap > S.ls.deadMs) {
-      die("THE OTHER SIDE STOPPED (you were paused " + (gap / 1000).toFixed(0) +
-          " s) — R for a new game");
+      die("net.otherStopped", { s: (gap / 1000).toFixed(0) });
       return;
     }
     netSend({ t: "p", on: 0, src: S.ls.me });
@@ -626,7 +634,7 @@ export function createRelayNet(o) {
       const ws = S.ws;
       stopKeep();
       if (ws && ws.readyState === 1 && !S.dead) net.leave();
-      if (!S.dead) die("closed");
+      if (!S.dead) die("net.closed");
       if (!ws || ws.readyState > 1) { res(); return; }
       let done = false;
       const go = () => { if (!done) { done = true; res(); } };
