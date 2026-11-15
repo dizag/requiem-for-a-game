@@ -41,9 +41,11 @@ let relay = null;
 const nets = [];
 before(async () => {
   // PAC_LOBBY: a 2-seat room waits for both seats (test 1 starts both at
-  // tick 0); startNow() still starts a room alone (test 5).
+  // tick 0); startNow() still starts a room alone (test 5). PAC_RESUME_MS:
+  // a left seat is released after 1.5 s (the resume test).
   relay = spawn(process.execPath, ["net-server.js"], {
-    cwd: ROOT, env: { ...process.env, PAC_PORT: String(PORT), PAC_LOBBY: "30000" },
+    cwd: ROOT, env: { ...process.env, PAC_PORT: String(PORT), PAC_LOBBY: "30000",
+                              PAC_RESUME_MS: "1500" },
     stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((res, rej) => {
     const to = setTimeout(() => rej(new Error("relay did not start")), 8000);
@@ -261,4 +263,113 @@ test("taker: bundle cmds below C go to the replay, at/after C through onTick; cm
       for (const r of [a, b]) assert.equal(r.net.status().dead, false, r.net.status().msg);
     } finally { stop2(); }
   } finally { stop(); }
+});
+
+// Fix round 1, finding 1: after a seat bundle the relay's X frontier is
+// max(T_old, C-1, R-1). The adapter refuses cmds until an I/F with
+// hi >= C+D-1 reached the relay (topSure). A stranger resumes a seat with a
+// stream (its holder left, PAC_RESUME_MS ran out) while its preload is
+// dropped: sendCmd right after open is refused; once a real I went out the
+// stamp is > C+D-1 and both sides deliver it at that tick.
+test("resume (seat with a stream): no cmd until the frontier is proven, then stamped > C+D-1", async () => {
+  const a = makeNet("12121212-0000-4000-8000-000000000007");
+  const b = makeNet("13131313-0000-4000-8000-000000000008");
+  const pa = a.net.open("RESUME@2", { create: true });
+  await sleep(50);
+  const pb = b.net.open("RESUME@2", {});
+  const [ra, rb] = await Promise.all([pa, pb]);
+  assert.deepEqual([ra.seat, rb.seat], [0, 1]);
+  const stop = pumpAll([a, b]);
+  let c = null, stop2 = null;
+  try {
+    await until(() => a.stream.length >= 40, 10000, "40 ticks together");
+    b.paused = true;
+    await b.net.close();                      // the holder leaves for good
+    // the seat pends PAC_RESUME_MS, then the relay opens the hole (V)
+    await until(() => a.net.status().wire.some((w) => w.d === "rx" && w.t === "V"),
+                10000, "seat 1 released");
+    c = makeNet("14141414-0000-4000-8000-000000000009");
+    c.net.setDrop(true);                       // the preload I never leaves
+    const rc = await c.net.open("RESUME@2", {});
+    assert.equal(rc.seat, 1);
+    assert.ok(rc.bundle && rc.bundle.backPending === undefined, "a resume, not a taker");
+    const C = rc.bundle.C;
+    assert.ok(c.net.status().wire.some((w) => w.d === "tx-" && w.t === "I" && w.tk === C),
+              "the preload was dropped");
+    c.net.setDrop(false);
+    assert.equal(c.net.status().topSure, false);
+    assert.equal(c.net.sendCmd({ k: "test", early: 1 }), false, "refused: frontier unproven");
+    stop2 = pumpAll([c]);
+    await until(() => c.net.status().topSure, 10000, "frontier proven");
+    const s = c.net.sendCmd({ k: "test", stranger: 1 });
+    assert.notEqual(s, false);
+    assert.ok(s > C + D - 1, "stamp " + s + " > C+D-1 " + (C + D - 1));
+    await until(() => a.stream.length > s && c.stream.some((e) => e[0] > s), 15000, "past the stamp");
+    assert.ok(a.stream[s][2].some((x) => x[0] === 1 && x[1].stranger === 1), "delivered on the peer at s");
+    assert.deepEqual(c.stream.find((e) => e[0] === s), a.stream[s], "same tick on both");
+    assert.ok(!a.stream.some((e) => e[2].some((x) => x[1].early === 1)), "the refused cmd never ran");
+    for (const r of [a, c]) assert.equal(r.net.status().dead, false, r.net.status().msg);
+  } finally { stop(); if (stop2) stop2(); }
+});
+
+// Fix round 1, finding 2: the ported createWatcher is built on
+// createRowFeed. Parity with the old UMD net-catchup.js createWatcher: the
+// same message stream (tail, I, a gap, F, V with codes, BACK, a late V,
+// a wrong H) on the same core gives the same rows, ticks, hashes, scene
+// and desync at every step.
+test("watcher parity: the ported createWatcher (on createRowFeed) = net-catchup.js", async () => {
+  const OldCore = require("../pacman-core.js");
+  const Old = require("../net-catchup.js");
+  const { makeCatchup } = await import("../src/adapters/net-relay/catchup.js");
+  const New = makeCatchup(OldCore);
+  const N = 3, seed = 4242;
+  let rnd = 7;
+  const r = () => (rnd = (Math.imul(rnd, 1103515245) + 12345) >>> 0) % 5;
+  const tail = [];
+  for (let s = 0; s < N; s++) { const row = []; for (let t = 0; t < 10; t++) row.push(r()); tail.push(row); }
+  const I = (src, from, to) => { const codes = []; for (let t = from; t <= to; t++) codes.push(r()); return { t: "I", tick: from, codes, src }; };
+  // script: messages and stepReady(k) calls, in order
+  const script = [
+    ["step", 20],                                   // the tail: 0..9
+    I(0, 10, 19), I(1, 10, 19), I(2, 10, 14),       // seat 2 stops at 14: a gap
+    ["step", 20],                                   // stops at 15
+    { t: "F", tick: 15, code: 3, src: 0 },
+    { t: "V", seat: 2, from: 17, codes: [2, 1] },   // seat 2's stream 15..16, out from 17
+    ["step", 20],                                   // 15..19
+    I(0, 20, 39), I(1, 20, 34),
+    { t: "BACK", seat: 2, from: 30 },               // seat 2 back at 30
+    ["step", 5],
+    { t: "p", src: 0, on: 1 },
+    ["step", 20],                                   // stops at 30 (seat 2 rows missing)
+    I(2, 30, 39), I(1, 35, 44), I(0, 40, 44), I(2, 40, 44),
+    ["step", 3],
+    { t: "V", seat: 1, from: 41, codes: [] },       // seat 1 out from 41 (no codes)
+    { t: "H", tick: 44, h: 12345, src: 0 },          // a wrong hash, before the tick
+    ["step", 50],                                   // runs to 44 and flags it
+    { t: "V", seat: 0, from: 3, codes: [] },        // late V: ignored after desync
+    ["step", 5],
+  ];
+  const mk = (Lib) => Lib.createWatcher({ PacCore: OldCore, seed, N, T0: 0, C: 10,
+                                          snap: null, tail, out: [], tl: [], hs: [] });
+  const run = (wt) => {
+    const log = [];
+    const snap = () => log.push(JSON.stringify({
+      cursor: wt.cursor, steps: wt.steps, desync: wt.desync, cmp: wt.cmp,
+      rows: Array.from(wt.rows.entries()).sort((x, y) => x[0] - y[0]),
+      out: Array.from(wt.out.entries()), retiring: Array.from(wt.retiring.entries()),
+      ownH: Array.from(wt.ownH.entries()), hash: wt.w.tickHash(), tick: wt.w.tick,
+      alive: wt.w.heroes.map((h) => !!h.alive) }));
+    for (const e of script) {
+      if (Array.isArray(e)) wt.stepReady(e[1]); else wt.feed(e);
+      snap();
+    }
+    return log;
+  };
+  const lo = run(mk(Old)), ln = run(mk(New));
+  assert.deepEqual(ln, lo);
+  const last = JSON.parse(lo[lo.length - 1]);
+  assert.ok(last.steps >= 44, "stepped " + last.steps);
+  assert.match(String(last.desync), /hash@tick44/, "the wrong H is flagged the same");
+  assert.ok(lo.some((x) => JSON.parse(x).alive[2] === false) &&
+            JSON.parse(lo[lo.length - 3]).alive[2] === true, "seat 2 left and came back");
 });

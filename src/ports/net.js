@@ -92,6 +92,9 @@
  * @property {boolean} watch
  * @property {number} relTop     the relay's X frontier for my seat (mirror)
  * @property {boolean} backPending a taker before its BACK tick is known
+ * @property {boolean} topSure   relTop proven equal to the relay's (false
+ *                               after a seat bundle until an I/F with
+ *                               hi >= C+D-1 reached the relay)
  * @property {boolean|string} desync
  * @property {string} snapRefused
  * @property {boolean} owned

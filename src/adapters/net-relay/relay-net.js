@@ -55,6 +55,8 @@ export function createRelayNet(o) {
     cqSent: false, cqAck: false, snapRefused: "", refused: "",
     // X state
     relTop: -1,                 // mirror of the relay's r.top for my seat
+    topSure: true,              // relTop is proven equal to the relay's
+    topNeed: -1,                // ...once an I/F with hi >= this went out
     backPending: false,         // taker before BACK: the relay's top unknown
     pending: new Map(),         // tick -> [[seat, c], ...] arrival order
     mine: new Map(),            // tick -> my accepted X count
@@ -90,8 +92,12 @@ export function createRelayNet(o) {
     }
     log({ d: "tx", t: m.t, tk: m.tick, src: m.src, hi: hi });
     try { S.ws.send(JSON.stringify(m)); } catch (e) { return false; }
-    if ((m.t === "I" || m.t === "F") && Number.isInteger(m.tick) && m.tick >= 0 &&
-        hi > S.relTop && hi <= S.relTop + TOP_JUMP) S.relTop = hi;
+    if ((m.t === "I" || m.t === "F") && Number.isInteger(m.tick) && m.tick >= 0) {
+      if (hi > S.relTop && hi <= S.relTop + TOP_JUMP) S.relTop = hi;
+      // see onSeatBundle: an I/F that reached the relay with hi >= C+D-1,
+      // and that the mirror holds (relTop >= hi), proves relTop == r.top
+      if (!S.topSure && hi >= S.topNeed && S.relTop >= hi) S.topSure = true;
+    }
     return true;
   }
 
@@ -146,6 +152,7 @@ export function createRelayNet(o) {
     if (m.owned) S.owned = true;
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.role;
     S.relTop = -1; S.backPending = false; S.pending = new Map(); S.mine = new Map();
+    S.topSure = true;            // a fresh room: the relay's top starts at -1
     S.ls = createLock({ me: m.role, N: m.N, send: netSend });
     S.ls.preload();
     note("PLAYING · role " + m.role + " of " + m.N + " · seed " + S.seed);
@@ -183,10 +190,19 @@ export function createRelayNet(o) {
     }
     if (R > m.C) ls.reviveAt.set(m.seat, R);
     else if (m.backPending) ls.reviveAt.set(m.seat, Infinity);
-    // the relay seeds my frontier with max(C-1, backAt-1) and only raises
-    // it; a taker's backAt comes with BACK, so X waits for BACK
+    // The relay seeds my frontier with max(C-1, backAt-1) and only raises
+    // it (seedTop), so its top is max(T_old, C-1, R-1), where T_old is the
+    // seat's previous holder's top — unknown here. INVARIANT relied on:
+    // T_old <= C-1+D (the previous holder never sent past its own
+    // execTick-1+D, and C-1 >= that execTick-1 for the bundle to cover it).
+    // So the first I/F that reaches the relay with hi >= C+D-1 and is held
+    // by the mirror makes relTop == r.top; until then (preload dropped or
+    // the socket not open) sendCmd refuses (topSure). A taker's backAt
+    // comes with BACK, so X also waits for BACK (backPending).
     S.backPending = !!m.backPending;
     S.relTop = Math.max(S.relTop, m.C - 1, R - 1);
+    S.topSure = false;
+    S.topNeed = m.C + D - 1;
     takeLater(sb.later);
     S.ls = ls; S.feed = null; S.watch = false;
     S.ownH = new Map(); S.hIn = new Map(); S.stalled = false;
@@ -368,14 +384,15 @@ export function createRelayNet(o) {
 
   // -> the stamped tick, or false. Refused (never sent, never applied):
   // dead, watcher, no seat/lock, no rules (the relay keeps no X archive),
-  // a taker before BACK (the relay's frontier is unknown), c undefined,
+  // a taker before BACK or a seat bundle before an I/F with hi >= C+D-1
+  // reached the relay (the relay's frontier is unknown), c undefined,
   // a tick the window forbids (<= relTop or > relTop+40, or already run),
   // a 5th cmd for this tick, > CMD_MAX bytes, or a socket that did not take
   // it. The X goes out BEFORE the I that covers relTop+1 (that I is the
   // next batchAfterStep), so every peer holds it when it runs that tick.
   net.sendCmd = function (c) {
     if (S.dead || S.watch || !S.ls || S.seat < 0 || !rulesHex) return false;
-    if (S.backPending || c === undefined) return false;
+    if (S.backPending || !S.topSure || c === undefined) return false;
     const tick = S.relTop + 1;
     if (tick < S.ls.execTick) return false;
     if (!(tick > S.relTop && tick <= S.relTop + X_HORIZON)) return false;
@@ -500,7 +517,7 @@ export function createRelayNet(o) {
       stalled: S.stalled, paused: !!(ls && ls.paused), held: !!(ls && ls.held),
       lead: ls ? ls.sentThrough - ls.execTick : 0, dropN: S.dropN, wire: S.wire,
       dead: S.dead, msg: S.msg, tick: nextTick(), seat: S.seat, watch: S.watch,
-      relTop: S.relTop, backPending: S.backPending,
+      relTop: S.relTop, backPending: S.backPending, topSure: S.topSure,
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
       snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
     };

@@ -392,40 +392,14 @@ export function makeCatchup(PacCore) {
     }
     if (opts.T0 > 0) w.restore(opts.snap); else w.start();
     const cap = opts.cap == null ? Infinity : opts.cap;
-    const rows = new Map();                 // тик -> масив(N) с дупки
-    for (let s = 0; s < opts.N; s++) {
-      const row = (opts.tail || [])[s] || [];
-      for (let i = 0; i < row.length; i++) {
-        const t = opts.T0 + i;
-        let r = rows.get(t);
-        if (!r) rows.set(t, (r = new Array(opts.N)));
-        r[s] = row[i] | 0;
-      }
-    }
-    const ru = unpackRules(opts.out);       // wire ->правило + край
-    const out = ru.out;                     // седалка -> от-тик на правилото
-    const outTo = ru.outTo;                 // seat -> краен тик на дупката
-    const reviveAt = new Map();             // seat -> тик на възкресение
-    const retiring = new Map();
-    for (const [s, from] of out) if (from >= opts.T0) retiring.set(s, from);
-    // Времева линия на сцената [седалка, тик, жив?]. Когато дойде с
-    // бандела, тя Е единственият разказ за реплея (единичният retiring по
-    // изхода я замества само при стаи, построени на ръка); reviveAt/outTo
-    // си остават за живия канал V/BACK.
-    const stageAt = new Map();
-    for (const e of (opts.tl || [])) {
-      if (!e || e.length < 3) continue;
-      let a = stageAt.get(e[1]);
-      if (!a) stageAt.set(e[1], (a = []));
-      a.push([e[0], e[2] | 0]);
-    }
-    const outAt = (s, T) => {
-      const f = out.get(s);
-      if (f === undefined) return false;
-      const to = outTo.get(s);
-      if (to !== undefined && T >= to) return false;
-      return T >= f;
-    };
+    // B0 T12: the input rows, the out/outTo/reviveAt/retiring rules, the
+    // bundle's scene line and the I/F/V/BACK feed are createRowFeed's (one
+    // definition, below); the watcher adds the world, the hashes and the
+    // LS-like surface. Parity with net-catchup.js createWatcher:
+    // test-b0/net-adapter.test.mjs ("watcher parity").
+    const st = createRowFeed({ N: opts.N, start: opts.T0, out: opts.out,
+                               tl: opts.tl, tail: opts.tail });
+    const rows = st.rows, out = st.out, retiring = st.retiring;
     const refH = new Map();   // тик -> [tickHash, dots, live] ОТ БАНДЕЛА:
                               // реплей на релето над СЪЩИЯ поток. Не е втори
                               // източник на истина — сравнението е само на
@@ -436,27 +410,11 @@ export function makeCatchup(PacCore) {
     for (const r of (opts.hs || [])) if (r && r.length >= 4) refH.set(r[0], r);
     const ownH = new Map();                 // тик -> моят tickHash (mod 5)
     const hIn = new Map();                  // "тик,src" -> чужд хаш
-    const st = {
+    Object.assign(st, {
       w: w, N: opts.N, cursor: opts.T0, cap: cap,
       cmp: 0, bad: 0, firstBad: null, desync: null,
       steps: 0, rows: rows, out: out, retiring: retiring, ownH: ownH,
-    };
-
-    st.frameAt = function (T) {
-      const f = new Array(opts.N).fill(0);
-      const r = rows.get(T);
-      if (r) for (let s = 0; s < opts.N; s++)
-        if (r[s] !== undefined) f[s] = r[s];
-      return f;
-    };
-    st.rowReady = function (T) {
-      for (let s = 0; s < opts.N; s++) {
-        if (outAt(s, T)) continue;          // свободна седалка = правило 0
-        const r = rows.get(T);
-        if (!r || r[s] === undefined) return false;
-      }
-      return true;
-    };
+    });
 
     // Cascade + live наведнъж: стъпва докато редовете са пълни (максимум
     // maxSteps на извикване — харнесът/страницата решава темпото).
@@ -471,22 +429,10 @@ export function makeCatchup(PacCore) {
         // линия живите събития също се прилагат (закъснял BACK = реално
         // възкресяване, нова дупка = реална смърт). Където линията вече
         // е говорила за седалката на същия тик, тя печели.
-        const es = stageAt.size ? stageAt.get(T) : null;
-        if (es) for (const e of es) {
+        for (const e of st.stageFor(T)) {
           const hh = w.heroes[e[0]];
           if (hh) { hh.alive = !!e[1]; hh.moving = false; }
         }
-        const told = (s) => !!(es && es.some(e => e[0] === s));
-        for (const [s, tk] of retiring)
-          if (tk === T && !told(s)) {
-            const hh = w.heroes[s];
-            if (hh) { hh.alive = false; hh.moving = false; }
-          }
-        for (const [s, tk] of reviveAt)
-          if (tk === T && !told(s)) {
-            const hh = w.heroes[s];
-            if (hh) { hh.alive = true; hh.moving = false; }
-          }
         w.stepTick(st.frameAt(T));
         rows.delete(T);
         if (T % 5 === 4 || refH.has(T)) {
@@ -557,67 +503,13 @@ export function makeCatchup(PacCore) {
 
     // Един входен поток като на LS: I/F/V/H. Няма NACK/таймаути —observer-ът
     // не играе; при непълен ред просто спира и чака (или изтича cap-а).
+    const rowFeed = st.feed;
     st.feed = function (m) {
       if (st.desync || !m) return;
       if (m.t === "I" || m.t === "F" || m.t === "V" || m.t === "BACK" ||
           m.t === "H" || m.t === "p") st.lastRx = Date.now();
-      if (m.t === "I" || m.t === "F") {
-        const src = m.src;
-        if (src === undefined || src >= opts.N) return;
-        const seq = m.t === "I" ? (m.codes || []) : [m.code];
-        for (let i = 0; i < seq.length; i++) {
-          const t = (m.tick | 0) + i;
-          if (t < st.cursor) continue;      // вече-exec-нат = преизпълнение
-          let r = rows.get(t);
-          if (!r) rows.set(t, (r = new Array(opts.N)));
-          r[src] = seq[i] | 0;
-        }
-      } else if (m.t === "V") {
-        const s = m.seat, from = m.from | 0;
-        if (s === undefined || s >= opts.N) return;
-        // Касае ли се до миналото — ПЪЛНО или нищо: обявяването на вече
-        // exec-нат тик е или протоколен проблем (няма правило), или
-        // излишно пренаписване на rule, което обърква replay-а. И двете са
-        // бъг; миналото не се пренаписва. (Б.bundle-ът си носеше rule-а за
-        // [1000..1400); live-V със същия от-тик е само за event-слоя.)
-        const existing = out.get(s);
-        if (from < st.cursor && !(existing !== undefined && existing <= from)) {
-          //exec-нат тик без обявено правило = протоколен проблем (като LS)
-          st.desync = "vacant:late седалка " + s + " @тик " + from +
-                      " (cursor " + st.cursor + ")";
-          return;
-        }
-        if (m.codes && m.codes.length) {
-          const start = from - m.codes.length;
-          for (let i = 0; i < m.codes.length; i++) {
-            const t = start + i;
-            if (t < st.cursor) continue;
-            let r = rows.get(t);
-            if (!r) rows.set(t, (r = new Array(opts.N)));
-            r[s] = m.codes[i] | 0;
-          }
-        }
-        if (existing === undefined) {
-          out.set(s, from);
-          retiring.set(s, from);
-        } else if (outTo.has(s)) {
-          // BACK беше затворил дупката, а играчът си отиде — дупката
-          // се подновява от `from`; краят ѝ и revive-ът отпадат
-          outTo.delete(s);
-          reviveAt.delete(s);
-          out.set(s, from);
-          retiring.set(s, from);
-        }
-      } else if (m.t === "BACK") {
-        const b = m.from | 0;
-        if (out.has(m.seat)) {
-          if (b > st.cursor) {
-            outTo.set(m.seat, b);
-            reviveAt.set(m.seat, b);
-          } else {
-            st.desync = "закъснял BACK @тик" + st.cursor;
-          }
-        }
+      if (m.t === "I" || m.t === "F" || m.t === "V" || m.t === "BACK") {
+        rowFeed(m);
       } else if (m.t === "H") {
         if (m.src === undefined) return;
         const k = m.tick + "," + m.src;
@@ -731,7 +623,7 @@ export function makeCatchup(PacCore) {
 
   // ---------- B0 T12 additions (not in net-catchup.js) ----------
   // createRowFeed(opts) — the joiner's live input rows WITHOUT a world: the
-  // same I/F/V/BACK bookkeeping as createWatcher's feed() above (rows, out,
+  // I/F/V/BACK bookkeeping that createWatcher above is built on (rows, out,
   // outTo, reviveAt, retiring, the bundle's tl), but stepping is the
   // caller's. The net adapter never touches the world (it only delivers
   // ticks), so the watcher path delivers frame + stage events per tick and
@@ -745,6 +637,16 @@ export function makeCatchup(PacCore) {
     const out = ru.out, outTo = ru.outTo;
     const reviveAt = new Map(), retiring = new Map();
     const start = opts.start | 0;
+    // opts.tail (createWatcher): per-seat code rows starting at `start`
+    for (let s = 0; s < N; s++) {
+      const row = (opts.tail || [])[s] || [];
+      for (let i = 0; i < row.length; i++) {
+        const t = start + i;
+        let r = rows.get(t);
+        if (!r) rows.set(t, (r = new Array(N)));
+        r[s] = row[i] | 0;
+      }
+    }
     for (const [s, from] of out) if (from >= start) retiring.set(s, from);
     const stageAt = new Map();
     for (const e of (opts.tl || [])) {
