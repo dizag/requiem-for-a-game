@@ -2,7 +2,9 @@
 // src/plugins/ghost-patrol). In an owned maze the owner (seat w.ownerSeat)
 // sends {k:"tpl", ghost, kind:"ghost.patrol", region, onDetect, range}: the
 // ghost keeps to its region, and a foreign hero within `range` BFS steps is
-// chased (aggressive, a touch kills) or fled (passive, never kills).
+// chased (aggressive) or fled (passive). Since siege Task 15 (spec §7.1) a
+// touch is the general siege rows' call for both (a plain attacker dies); the
+// passive test below checks the fleeing, and its hero is never touched.
 // {k:"tplClear", ghost} removes it. A bad command is refused, nothing changes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -77,24 +79,21 @@ function boxAround(w, cx, cy, r){
           Math.min(w.COLS - 1, cx + r), Math.min(w.ROWS - 1, cy + r)];
 }
 
-test("plugin is in STD_PLUGINS and adds dim gTpl, a hook and the aggressive row", () => {
+// siege Task 15 (spec §7.1, named contract change): the plugin has no touch
+// row now; the general siege rows decide for passive and aggressive alike
+test("plugin is in STD_PLUGINS and adds dim gTpl and a hook", () => {
   assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol"]);
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(b.dims.includes("gTpl"));
   assert.equal(b.hooks.ghostTarget.length, 1);
   assert.equal(b.hooks.legacyHash.length, 1, "ghost-patrol has no legacyHash (cqSnap stays)");
   const base = { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned",
-                 hero: { pow: 0 } };
-  for (const bState of ["normal", "fright"]){
-    assert.equal(b.table.lookup({ ...base, bState, rel: "foreign", gTpl: "patrol-aggressive" }, {}).id,
-                 "patrolKillsForeign");
-    assert.equal(b.table.lookup({ ...base, bState, rel: "foreign", gTpl: "patrol-passive" }, {}).id,
-                 "ownedTouchForeign");
-    assert.equal(b.table.lookup({ ...base, bState, rel: "own", gTpl: "patrol-aggressive" }, {}).id,
-                 "ownedTouchOwn");
+                 bState: "normal", hero: { pow: 0 } };
+  for (const gTpl of ["patrol-aggressive", "patrol-passive"]){
+    assert.equal(b.table.lookup({ ...base, rel: "foreign", gTpl }, {}).id, "ghostKillsForeign");
+    assert.equal(b.table.lookup({ ...base, rel: "own", gTpl }, {}).id, "ownBlocksGhost");
   }
-  const row = b.rows.find(r => r.id === "patrolKillsForeign");
-  assert.deepEqual(row.then, [["killHero", {}]]);
+  assert.equal(b.rows.find(r => r.id === "patrolKillsForeign"), undefined);
 });
 
 test("patrol rejects bad params", () => {

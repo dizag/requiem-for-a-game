@@ -120,16 +120,23 @@ test("after own, 2000 ticks pass with the owner alive while ghosts touch him", (
   assert.equal(w.state, "play");
   assert.equal(w.mode, "owned");
   assert.equal(w.loopErr, "");
-  assert.ok((rows.get("ownedTouchOwn") || 0) > 100,
+  // siege Task 15 (spec §7.1, named contract change): the owner meets a
+  // normal ghost through ownBlocksGhost (a wall, the wall probe counts too);
+  // eyes still go to ownedTouchOwn
+  assert.ok((rows.get("ownBlocksGhost") || 0) > 100,
             "too few touches: " + JSON.stringify([...rows]));
-  assert.deepEqual([...rows.keys()].filter(k => k !== "ownedTouchOwn" && k !== "eyesPass"), []);
+  const calm = ["ownBlocksGhost", "ownedTouchOwn", "eyesPass"];
+  assert.deepEqual([...rows.keys()].filter(k => !calm.includes(k)), []);
 });
 
+// siege Task 15 (spec §7.1, named contract change): a normal ghost now meets
+// the siege rows (siege-ghosts.test.mjs); the calm rows keep fright (which
+// owned no longer sets) and eyes
 test("owned rows: no action for own and foreign, over every touch row", () => {
   const b = loadPlugins(STD_PLUGINS);
   const base = { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned",
                  hero: { pow: 1000 } };
-  for (const bState of ["normal", "fright"]){
+  for (const bState of ["fright", "eyes"]){
     const own = b.table.lookup({ ...base, bState, rel: "own" }, {});
     const foreign = b.table.lookup({ ...base, bState, rel: "foreign" }, {});
     assert.equal(own.id, "ownedTouchOwn");

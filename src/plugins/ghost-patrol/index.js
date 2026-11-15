@@ -23,10 +23,12 @@
 //           `tgt` and the core steers there.
 //   A region whose in-region component is the ghost's cell alone gives null
 //   (the core's owned random walk).
-// Touch: dim gTpl ("patrol-passive" | "patrol-aggressive", from gTpl()); row
-// patrolKillsForeign kills an alive foreign hero touched by an aggressive
-// patrol ghost (specificity 7, above ownedTouchForeign's 6). Passive = the
-// calm ownedTouchForeign row: never kills.
+// Touch: dim gTpl ("patrol-passive" | "patrol-aggressive", from gTpl()). No
+// row of its own since siege Task 15 (spec §7.1: who kills at a touch is the
+// general siege rows' call, ghostKillsForeign / foreignPoweredEatsGhost /
+// ownBlocksGhost, for passive and aggressive alike); the former
+// patrolKillsForeign is gone, as it would tie with ghostKillsForeign and
+// kill a powered attacker. gTpl stays for later, more specific rows.
 // No legacyHash: cqSnap (and so every golden hash) is untouched. No layer:
 // the only state, tgt, rides in the template entry.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
@@ -196,12 +198,7 @@ export default {
   dims: ["gTpl"],
   layers: [],
   kinds: [],
-  rules: [
-    { id: "patrolKillsForeign",
-      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned",
-              rel: "foreign", gTpl: "patrol-aggressive" },
-      then: [["killHero", {}]] },
-  ],
+  rules: [],
   actions: {},
   templates: [template],
   hooks: { ghostTarget },

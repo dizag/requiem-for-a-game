@@ -68,6 +68,10 @@
 // onTick(w): Siege Task 13, at the start of every play tick (w.tick is the
 // tick being stepped), before the energizer schedule and the input; pure,
 // no w.rnd() draw. A plugin keeps its timers in its layer.
+// noFright(w): Siege Task 15 (spec §7.1), every substep where the core sets
+// the world-wide fright w.frt (any alive hero on pow): any true = no fright
+// this substep (w.frt stays false). Siege: true in owned, where the table
+// decides per hero instead. Pure, no w.rnd() draw.
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
@@ -76,7 +80,7 @@ import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from ".
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
                "onOwned", "ghostTarget", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
-               "onEnterOwned", "onTick"];
+               "onEnterOwned", "onTick", "noFright"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

@@ -411,6 +411,43 @@ function createWorld(opts){
       const dx = x1 - o.x, dy = y1 - o.y;
       if (dx * dx + dy * dy < KILL2 && heroesBlock(m, o)) return true;
     }
+    // Siege Task 15: a ghost the table makes a wall (ownBlocksGhost)
+    for (const g of w.ghosts)
+      if (stepsInto(m, x1, y1, g) && ghostBlocks(m, g)) return true;
+    return false;
+  }
+  // hero x ghost touch (event "touch", b "ghost"): the dims, shared by
+  // killCheck and the wall probe below
+  function ghostTouch(h, g, out){
+    const rel = w.mode === "classic" ? "none"
+              : (h.id === w.ownerSeat ? "own" : "foreign");
+    const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
+    return w.fire({ event: "touch", a: "hero", b: "ghost",
+                    aState: h.alive ? "alive" : "dead", bState,
+                    mode: w.mode, rel, gTpl: gTplOf(g), hero: h, ghost: g, out });
+  }
+  // Siege Task 15 (spec §7.1): does the table make this hero x ghost pair a
+  // wall (a row with heroBlock: ownBlocksGhost)? A probe: the row's actions
+  // run on copies of the two and on a scratch out, so nothing in the world
+  // changes (eatGhost's score lands on the copy); no w.rnd() draw.
+  function ghostBlocks(h, g){
+    const out = { victims: [], repelled: [], cool: false, block: false };
+    ghostTouch({ ...h }, { ...g }, out);
+    return out.block;
+  }
+  // a step of m to (x1, y1) that ends within KILL2 of o and closer than m
+  // is now (so a pair already that close can still part)
+  function stepsInto(m, x1, y1, o){
+    const nx = x1 - o.x, ny = y1 - o.y, n2 = nx * nx + ny * ny;
+    if (n2 >= KILL2) return false;
+    const px = m.x - o.x, py = m.y - o.y;
+    return n2 < px * px + py * py;
+  }
+  // a ghost's step toward an alive hero the table walls it from: the ghost
+  // turns back (deterministic: the reverse heading, no draw)
+  function ghostWall(g, x1, y1){
+    for (const h of w.heroes)
+      if (h.alive && stepsInto(g, x1, y1, h) && ghostBlocks(h, g)) return true;
     return false;
   }
 
@@ -439,6 +476,9 @@ function createWorld(opts){
             heroWall(m, m.x + d[0] * step, m.y + d[1] * step)){
           m.moving = false; break;         // съотборник = стена (ЦЕНТЪР)
         }
+        if (m.side !== 0 && ghostWall(m, m.x + d[0] * step, m.y + d[1] * step)){
+          m.h = (m.h + 2) % 4; break;      // герой-стена: духът се обръща
+        }
         const x0 = m.x, y0 = m.y;
         m.x += d[0] * step; m.y += d[1] * step;
         budget -= step;
@@ -460,6 +500,10 @@ function createWorld(opts){
       if (m.side === 0 && heroWall(m, budget >= len ? ex : m.x + d[0] * budget,
                                        budget >= len ? ey : m.y + d[1] * budget)){
         m.moving = false; break;          // съотборник = стена (СРЕДАТА)
+      }
+      if (m.side !== 0 && ghostWall(m, budget >= len ? ex : m.x + d[0] * budget,
+                                       budget >= len ? ey : m.y + d[1] * budget)){
+        m.h = (m.h + 2) % 4; break;       // герой-стена: духът се обръща
       }
       const x0 = m.x, y0 = m.y;
       if (budget >= len){
@@ -817,18 +861,15 @@ function createWorld(opts){
     // герой×дух = ред от таблицата (rules/base-rules.js, event "touch");
     // редовете само трупат в out, прилага се след прохода (ред както преди)
     const out = { victims, repelled, cool: false, block: false };
+    // B0 T9: rel classic = "none"; conquest/owned = собственикът ли е героят
+    // (ghostTouch). ownBlocksGhost тук само вдига out.block, който killCheck
+    // не чете: стената е в heroWall/ghostWall.
     for (const h of w.heroes){
-      const aState = h.alive ? "alive" : "dead";
-      // B0 T9: classic = "none"; conquest/owned = собственикът ли е героят
-      const rel = w.mode === "classic" ? "none"
-                : (h.id === w.ownerSeat ? "own" : "foreign");
       for (const g of w.ghosts){
         const dx = g.x - h.x, dy = g.y - h.y;
         if (dx * dx + dy * dy >= KILL2) continue;
-        const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
-        w.fire({ event: "touch", a: "hero", b: "ghost", aState, bState,
-                 mode: w.mode, rel, gTpl: gTplOf(g), hero: h, ghost: g, out });
-        if (bState !== "eyes") break;     // „очите" не спират търсенето
+        ghostTouch(h, g, out);
+        if (!g.eaten) break;              // „очите" не спират търсенето
       }
     }
     // играч хваща играч = ред от таблицата (touch hero hero, siege Task 14):
@@ -938,8 +979,11 @@ function createWorld(opts){
     // Паника: докато ЕДИН жив герой е на pow, духовете са fright (като в
     // оригинала). Състоянието е ИЗВЕДЕНО от h.pow — без нов mutable слой,
     // затова и без дупка в snapshot; единственото ново е флагът g.eaten.
+    // Siege Task 15: a plugin may opt the world out (owned: no fright at
+    // all; the touch rows decide per hero, spec §7.1)
     w.frt = false;
-    for (const h of w.heroes){ if (h.alive && h.pow > 0){ w.frt = true; break; } }
+    if (!HK.noFright.some(f => f(w)))
+      for (const h of w.heroes){ if (h.alive && h.pow > 0){ w.frt = true; break; } }
     // Разсейка (scatter): ИЗВЕДЕНО от w.tick — константа в рамките на тика,
     // без нов mutable слой и без дума; двата края го пресмятат еднакво.
     // conquest: фазата тече от началото на ОПИТА (cq.t0), не от тик 0 —

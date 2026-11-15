@@ -24,6 +24,25 @@
 //                   hangs here as more specific touch hero hero rows with
 //                   mode "owned" (spec §7.1: a shielded hero is neither
 //                   eaten nor blocks); nothing of it is built yet.
+// Task 15 (spec §2.5, §7.1 "Духове срещу герои"): ghosts vs heroes are rows
+//                   (event touch, a hero, b ghost), all mode "owned":
+//   ghostKillsForeign        alive foreign hero, normal ghost -> killHero
+//                            (spec 7: beats ownedTouchForeign's 6)
+//   foreignPoweredEatsGhost  the same dims, guard heroPowered, prio 1 ->
+//                            eatGhost (the ghost goes to eyes)
+//   ownBlocksGhost           alive owner (rel own), normal ghost ->
+//                            heroBlock: a wall, with or without power. The
+//                            core's moves read it (sim.js heroWall/ghostWall):
+//                            the owner stops short, the ghost reverses.
+//   Eyes (bState "eyes") still meet the calm ownedTouchOwn/ownedTouchForeign.
+//   The patrol's gTpl dim and later clan/toll dims make more specific rows
+//   over these without touching them (spec §2.5). The entry shield (Task 16)
+//   is the same: a more specific touch hero ghost row for a shielded hero
+//   (a dim the core fills from shield[seat]) that does nothing.
+//   noFright (hook)  true in owned: w.frt is never set there, so neither a
+//                    random energizer nor a tower's power (siegeFlag)
+//                    frightens the ghosts; the rows decide per hero. The
+//                    "frightened ghost" look is the adapter's (frightFor).
 //   flags[i]     seat holding tower i's flag (-1 = none); owner at start
 //   towerBack[i] tick tower i comes back (-1 = not coming back)
 //   dotBack      [[key, tick], ...]: eaten dots and the tick each returns
@@ -101,6 +120,8 @@ function siegeOn(w){
 const owned = w => (w.mode === "owned" ? st(w) : null);
 
 const hooks = {
+  // spec §7.1: in owned the ghosts never panic (the owner's power included)
+  noFright(w){ return w.mode === "owned"; },
   // own and owned:true both end here: the siege starts from nothing
   // (towerBack -1: every tower energizer in place)
   onEnterOwned(w){ if (st(w)) w.layerState.siege = fresh(w); },
@@ -145,6 +166,18 @@ export default {
       then: [["siegeFlag", {}]] },
     { id: "siegeEatDot", when: { event: "enterCell", a: "hero", b: "dot", mode: "owned" },
       then: [["eatDot", {}], ["siegeDotBack", {}]] },
+    { id: "ghostKillsForeign",
+      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
+              mode: "owned", rel: "foreign" },
+      then: [["killHero", {}]] },
+    { id: "foreignPoweredEatsGhost", guard: "heroPowered", prio: 1,
+      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
+              mode: "owned", rel: "foreign" },
+      then: [["eatGhost", {}]] },
+    { id: "ownBlocksGhost",
+      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
+              mode: "owned", rel: "own" },
+      then: [["heroBlock", {}]] },
   ],
   actions,
   templates: [],

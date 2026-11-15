@@ -40,15 +40,19 @@
 // them specificity 6, above every mode-free touch row (5) and next to
 // ghostKillsHeroConquest (6, mode "conquest"), so they never tie (overlap)
 // and win any alive touch in owned, fright included (no eating there either).
-// A dead hero in owned meets no row (no-op), as everywhere. T10 adds the
-// aggressive foreign row (more specific via its own dim).
+// A dead hero in owned meets no row (no-op), as everywhere. Siege Task 15
+// (plugins/siege) overrides both for a normal ghost with specificity-7 rows
+// (bState "normal"): ghostKillsForeign / foreignPoweredEatsGhost / ownBlocksGhost;
+// owned never sets w.frt then, so these two keep only the eyes.
+// The wall probe (sim.js heroWall/ghostWall) also fires this event, on copies
+// of the hero and ghost and a scratch out, before a step that would bring
+// them within KILL2: a row with heroBlock makes the pair a wall.
 //         gTpl  (B0 T10, a dim the ghost-patrol plugin registers; filled at
 //               the touch site) the ghost's template value: "none" without a
 //               template, outside owned and for eyes; else the template's
-//               gTpl(), "patrol-passive" | "patrol-aggressive". The plugin
-//               row patrolKillsForeign (owned, foreign, alive,
-//               patrol-aggressive -> killHero) is specificity 7. Owned deaths
-//               never reach the cool branch (resolveEnd returns in owned).
+//               gTpl(), "patrol-passive" | "patrol-aggressive". No row reads
+//               it since siege Task 15 (the general siege rows decide). Owned
+//               deaths never reach the cool branch (resolveEnd returns in owned).
 //
 // ctx for event "touch" with b "hero" (siege Task 14, spec §2.2/§7.1): two
 // alive heroes closer than KILL2 (killCheck), or a hero's next step that

@@ -21,6 +21,16 @@
 const CELL = 34;                     // pixels per cell
 const R = 14;                        // cells drawn around my hero
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N E S W
+
+// the "frightened ghost" look for the viewer at `seat` (siege Task 15, spec
+// §7.1): outside owned, any alive hero on power (the core's w.frt); in owned
+// the ghosts never panic, so only a powered attacker (not the owner) sees
+// them frightened, as they are the ones it can eat
+function frightFor(v, seat){
+  if (v.mode !== "owned") return v.heroes.some(h => h.alive && h.pow > 0);
+  const h = v.heroes[seat];
+  return !!(h && h.alive && h.pow > 0 && v.conquest && seat !== v.conquest.ownerSeat);
+}
 const font = (px, bold, fam) => (bold ? "700 " : "") + px + "px " + fam;
 
 /** @type {import("../../ports/render.js").CreateRenderer} */
@@ -240,7 +250,7 @@ function createCanvas2D(opts){
     const toScreen = (wx, wy) => [AX + (wx - px) * CELL * c - (wy - py) * CELL * s,
                                   AY + (wx - px) * CELL * s + (wy - py) * CELL * c];
     const off = p => p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30;
-    const anyPow = v.heroes.some(h => h.alive && h.pow > 0);
+    const anyPow = frightFor(v, v.me);
     const GP = T.pal.ghost, PP = T.pal.player;
     for (const g of v.ghosts){
       const p = toScreen(g.x, g.y);
@@ -401,4 +411,4 @@ function createCanvas2D(opts){
   return { mount, frame, dispose, toScreen, toWorld };
 }
 
-export { createCanvas2D };
+export { createCanvas2D, frightFor };
