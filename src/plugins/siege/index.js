@@ -52,14 +52,18 @@
 //                w.tick < shield[seat]; 0 = never had one)
 //   away[seat]   the tick the seat went away (-1 = not away)
 // Task 16 (spec §7.1 "Смърт или излизане на нападател", "Къде влиза
-// нападателят"; net §6.7), the seat hooks of an attacker (seat !=
-// w.ownerSeat) in owned; the owner's seat events and every seat outside
-// owned keep the core's default (classic and phase A do not change; the
-// owner's own room keeps what it did: the relay's tick-0 "in" for the owner
-// leaves it where the snapshot has it):
+// нападателят"; net §6.7), the seat hooks of every seat in owned; every
+// seat outside owned keeps the core's default (classic and phase A do not
+// change). "in" is the siege's for an attacker, and for the owner only when
+// its hero was eaten (an eaten owner comes back like an attacker); the
+// relay's tick-0 "out"+"in" for the owner stays the core's default and
+// leaves it where the snapshot has it. The owner's flags are never touched
+// by entry or death:
 //   onSeatIn     the hero comes in at w.entrySpot(seat) (its start spot or
-//                the nearest free cell, core BFS), alive, standing, pow 0,
-//                eaten 0, shield[seat] = tick + SHIELD_TICKS, away cleared.
+//                the nearest free cell, core BFS) as a new life (h, want,
+//                rest, inWall, lastTurnDir as the core's newHero), alive,
+//                standing, pow 0, an attacker's eaten 0, shield[seat] =
+//                tick + SHIELD_TICKS, away cleared.
 //   onSeatOut    death (fall): alive false, eaten 0, its flags -1. The
 //                {k:"exit"} command (core-cmds) reaches this through "out",
 //                so leaving counts as death.
@@ -151,9 +155,16 @@ function siegeOn(w){
 // the siege layer when this world is owned, else null
 const owned = w => (w.mode === "owned" ? st(w) : null);
 
-// the siege layer for an attacker's seat event in owned, else null (the
-// core's default then)
-const attacking = (w, seat) => (seat !== w.ownerSeat ? owned(w) : null);
+// the siege layer for a seat's "in" in owned, else null (the core's
+// default then): an attacker always; the owner only when its hero was
+// eaten (dead with deadTo set by killCheck; spec §2.2 "the eaten owner may
+// come in again"). The relay's reference replay sends the owner "out" then
+// "in" at tick 0 (net seat start); that pair leaves deadTo "" and stays the
+// core's default, so the owner stays where the snapshot has it.
+const entering = (w, seat) => {
+  const h = w.heroes[seat];
+  return seat !== w.ownerSeat || (!h.alive && h.deadTo !== "") ? owned(w) : null;
+};
 
 // a hero's death in the siege (out, exit, eaten, away past deadMs): off the
 // scene; an attacker loses its counter and its flags, the owner keeps its
@@ -187,30 +198,32 @@ const hooks = {
         fall(w, s, seat);
   },
   onSeatIn(w, seat){
-    const s = attacking(w, seat);
+    const s = entering(w, seat);
     if (!s) return false;
     const h = w.heroes[seat], [x, y] = w.entrySpot(seat);
-    h.x = x * w.SCALE; h.y = y * w.SCALE;
-    h.alive = true; h.moving = false; h.pow = 0; h.deadTo = "";
-    s.eaten[seat] = 0;
+    // a new life: every per-life field as the core's newHero has it
+    h.x = x * w.SCALE; h.y = y * w.SCALE; h.h = 0; h.want = 0;
+    h.alive = true; h.moving = false; h.rest = 0; h.inWall = 0;
+    h.pow = 0; h.deadTo = ""; h.lastTurnDir = -1;
+    if (seat !== w.ownerSeat) s.eaten[seat] = 0;
     s.shield[seat] = w.tick + SHIELD_TICKS;
     s.away[seat] = -1;
     return true;
   },
   onSeatOut(w, seat){
-    const s = attacking(w, seat);
+    const s = owned(w);
     if (!s) return false;
     fall(w, s, seat);
     return true;
   },
   onSeatAway(w, seat){
-    const s = attacking(w, seat);
+    const s = owned(w);
     if (!s) return false;
     if (w.heroes[seat].alive && s.away[seat] === -1) s.away[seat] = w.tick;
     return true;
   },
   onSeatBack(w, seat){
-    const s = attacking(w, seat);
+    const s = owned(w);
     if (!s) return false;
     s.away[seat] = -1;
     return true;
