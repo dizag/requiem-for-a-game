@@ -44,7 +44,7 @@ function fakeNet(opened){
     open: async () => opened,
     advance(){ return 0; }, startNow() {}, sendCode(){ return true; },
     sendCmd(c){ N.cmds.push(c); return N.exec + 3; },
-    sendConquered(){ return true; }, setHidden() {},
+    sendOutcome(){ return true; }, sendCmdAs(){ return false; }, onCarry() {}, setHidden() {},
     sendOwnedSnap(s){ N.snaps.push(s); return true; },
     status: () => ({ msg: "", dead: false, watch: false, owned: true, seat: 0, exec: N.exec }),
     close: async () => {},

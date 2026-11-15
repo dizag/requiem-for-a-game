@@ -9,6 +9,10 @@
 //  2. {t:"X", tick, c} from a seated player (ruling R1: X, not C — C is the
 //     refusal/bundle message): forwarded as {t:"X", tick, seat, c}, archived
 //     in r.cmds and replayed by buildBundle via w.applyCmd before stepTick.
+//     Task 8 (net §6.2, named contract change): from ANY seat of a rules
+//     room — ownsRoom is gone; the commander's {t:"XC"} is carried by the
+//     lowest live seat ({t:"XR"} -> {t:"X", tick, ref}); the owner's seat is
+//     reserved (§6.3а); {t:"conquered"} is gone, the win is {t:"O"} (§6.5).
 //  3. {t:"ownedSnap", tick, hash, data} from the owner CID in its own conquest
 //     room: stored in memory, returned by {t:"home"}, and a later conquest
 //     create by that CID starts its world from it (restore + rebase).
@@ -199,16 +203,14 @@ test("old-page create/join without rules still works and the room has no rules",
   assert.deepEqual(fwd, { id: "cid-old-a", t: "I", tick: 0, codes: [0, 1, 0] });
 });
 
-// cap fix: the relay accepts X only from the owner seat of an owned room
-// (r.kind conquest, r.owner === the sender's CID); everywhere else it drops
-// it silently. Helpers: an owned room (create conquest -> conquered ->
-// owned) and a watcher of it (the owner CID on a second socket: conquest
-// rooms are private, and a watcher holds no seat).
+// Helpers: an owned room (create conquest -> the win as {t:"O"} -> owned;
+// Task 8: {t:"conquered"} is gone) and a watcher of it (the owner CID on a
+// second socket: conquest rooms are private, and a watcher holds no seat).
 async function ownedRoom(cid, code) {
   const o = await client(cid);
   o.send({ t: "create", room: code, conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
-  o.send({ t: "conquered", tick: 100, hash: 7 });
+  o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   return o;
 }
@@ -221,7 +223,10 @@ async function watcherOf(cid, code) {
 }
 const xsOf = (c) => c.msgs.filter((m) => m.t === "X");
 
-test("cap fix: X in a classic room is neither forwarded nor archived", async () => {
+// Task 8 (net §6.2, named contract change): was "cap fix: X in a classic
+// room is neither forwarded nor archived" — every seat of a rules room now
+// sends X; the window and size rules are unchanged.
+test("X from non-owner seat accepted by relay", async () => {
   const a = await client("cid-x-a"), b = await client("cid-x-b");
   a.send({ t: "create", room: "XROOM", N: 2, proto: 1, rules: RULES_HEX });
   await sleep(100);
@@ -230,22 +235,27 @@ test("cap fix: X in a classic room is neither forwarded nor archived", async () 
   a.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // tops 9
   b.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
   await sleep(100);
-  // inside the window, under every size/count limit: only the room is wrong
-  a.send({ t: "X", tick: 10, c: { k: "own" } });
-  b.send({ t: "X", tick: 10, c: { k: "tplClear", ghost: 0 } });
-  await sleep(200);
-  assert.deepEqual(xsOf(a), [], "a classic X reached seat 0");
-  assert.deepEqual(xsOf(b), [], "a classic X reached seat 1");
-  assert.equal((await cmdsOf("XROOM")).ticks, 0, "a classic X was archived");
+  const ca = { k: "own" }, cb = { k: "tplClear", ghost: 0 };
+  a.send({ t: "X", tick: 10, c: ca });
+  b.send({ t: "X", tick: 10, c: cb });
+  b.send({ t: "X", tick: 9, c: cb });                 // <= top: still dropped
+  assert.deepEqual(await waitT(a, "X"), { t: "X", tick: 10, seat: 1, c: cb });
+  assert.deepEqual(await waitT(b, "X"), { t: "X", tick: 10, seat: 0, c: ca });
+  await sleep(150);
+  assert.equal(xsOf(a).length, 1, "an X was echoed or a stale X forwarded");
+  assert.equal(xsOf(b).length, 1, "an X was echoed");
+  assert.equal((await cmdsOf("XROOM")).ticks, 1);
   a.send({ t: "I", tick: 10, codes: new Array(10).fill(0) });
   b.send({ t: "I", tick: 10, codes: new Array(10).fill(0) });
   await sleep(100);
   const { bun } = await watcherOf("cid-x-w", "XROOM");
   assert.equal(bun.C, 20);
-  assert.deepEqual(bun.cmds || [], [], "the bundle carries a classic X");
+  assert.deepEqual(bun.cmds, [[10, 0, ca], [10, 1, cb]], "seat order in the archive");
 });
 
-test("cap fix: a conquest room drops X before own; the owner's X after own is forwarded and archived; a watcher's X is dropped", async () => {
+// Task 8 (named contract change): was "a conquest room drops X before own"
+// — the creator's seat sends X before the win too (net §6.2).
+test("a conquest room takes the seat's X before and after own; a watcher's X is dropped", async () => {
   const CID = "cid-x-own";
   const o = await client(CID);
   o.send({ t: "create", room: "XOWN", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
@@ -254,12 +264,14 @@ test("cap fix: a conquest room drops X before own; the owner's X after own is fo
   o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // top 9
   await sleep(100);
   const { w } = await watcherOf(CID, "XOWN");
-  // the room is not owned yet: the seat is not an owner seat
-  o.send({ t: "X", tick: 10, c: { k: "own", n: "before" } });
-  await sleep(200);
-  assert.deepEqual(xsOf(w), [], "an X before own was forwarded");
-  assert.equal((await cmdsOf("XOWN")).ticks, 0, "an X before own was archived");
-  o.send({ t: "conquered", tick: 9, hash: 7 });
+  // the room is not owned yet: Task 8 takes the seat's X all the same
+  const pre = { k: "own", n: "before" };
+  o.send({ t: "X", tick: 10, c: pre });
+  assert.deepEqual(await waitFor(w, (m) => m.t === "X"), { t: "X", tick: 10, seat: 0, c: pre },
+                   "an X before own was not forwarded");
+  assert.equal((await cmdsOf("XOWN")).ticks, 1, "an X before own was not archived");
+  w.msgs.length = 0;
+  o.send({ t: "O", tick: 9, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   const own = { k: "own", n: "after" };
   const big = { k: "tpl", pad: "x".repeat(1100) };
@@ -273,12 +285,12 @@ test("cap fix: a conquest room drops X before own; the owner's X after own is fo
   await sleep(200);
   assert.equal(xsOf(w).length, 1, "a bad or a watcher's X was forwarded");
   assert.deepEqual(xsOf(o), [], "R14: the X was echoed to its sender");
-  assert.equal((await cmdsOf("XOWN")).ticks, 1);
+  assert.equal((await cmdsOf("XOWN")).ticks, 2);
   o.send({ t: "I", tick: 10, codes: new Array(10).fill(0) });
   await sleep(100);
   const { bun } = await watcherOf(CID, "XOWN");
   assert.equal(bun.C, 20);
-  assert.deepEqual(bun.cmds, [[11, 0, own]], "the archive is the owner's X only");
+  assert.deepEqual(bun.cmds, [[10, 0, pre], [11, 0, own]], "the archive is the seat's X only");
 });
 
 test("X tick window and per-tick cap (owned room); an X at tick >= C reaches a watcher's bundle", async () => {
@@ -393,7 +405,7 @@ test("snap too big and not owner", async () => {
   o.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
   assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "not owner" });
   o.msgs.length = 0;
-  o.send({ t: "conquered", tick: 100, hash: 7 });
+  o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   // 65537 bytes of JSON: refused; 65536: accepted
   // {"s":"…"} = n + 8 bytes of JSON
@@ -556,7 +568,7 @@ async function freshOwner(cid, code) {
   const o = await client(cid);
   o.send({ t: "create", room: code, conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
-  o.send({ t: "conquered", tick: 100, hash: 7 });
+  o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   const A = ownedSnapData(seed);
   o.send({ t: "ownedSnap", ...A });
@@ -688,7 +700,7 @@ async function expectRefused(hello, key, label) {
   await closeC(c);
 }
 
-test("a foreign CID is refused from a live conquest room with refused.private, before and after conquered", async () => {
+test("a foreign CID is refused from a live conquest room with refused.private, before and after the win (O)", async () => {
   const A = "cid-pm-alpha", B = "cid-pm-bravo";
   const a = await client();
   a.send({ t: "create", room: "PMQA", nick: "ALICE", N: 4, id: A, conquest: true, coolTicks: 40 });
@@ -706,8 +718,8 @@ test("a foreign CID is refused from a live conquest room with refused.private, b
   assert.equal(gotT(a, "roomGone"), false, "the creator's room was closed");
   a.send({ t: "I", tick: 0, codes: new Array(24).fill(0), src: 0 });
   await sleep(80);
-  a.send({ t: "conquered", tick: 123, hash: 456789 });
-  assert.ok(await waitT(a, "owned"), "conquered was not acknowledged");
+  a.send({ t: "O", tick: 123, r: { k: "conquered" }, h: 456789 });
+  assert.ok(await waitT(a, "owned"), "the win (O) was not acknowledged");
   for (const [k, hello] of tries) await expectRefused(hello, "refused.private", "after conquered: foreign " + k);
   assert.equal(gotT(a, "roomGone"), false);
 });
@@ -760,4 +772,141 @@ test("a freed MAZE- code is refused.private to a foreign CID; its owner opens it
   v2.send({ t: "start" });
   assert.ok(await waitT(v2, "welcome"), "the owner could not reopen its code");
   assert.equal(gotT(v2, "refused"), false);
+});
+
+// ---- Task 8: commands from any seat, the commander's carrier, the owner's
+// reserved seat (net §6.2, §6.3а, §6.4) ----
+// a hot rules room of n seats whose seat 0 became the owner through an
+// accepted {t:"O", r:{k:"owner", seat:0}} from every seat (§6.5)
+const OWN_OPTS = { mode: "conquest", owned: true };
+async function ownedHot(code, ids) {
+  const cs = [];
+  for (const id of ids) cs.push(await client(id));
+  cs[0].send({ t: "create", room: code, N: ids.length, proto: 1, rules: RULES_HEX, worldOpts: OWN_OPTS });
+  await sleep(100);
+  for (const c of cs.slice(1)) c.send({ t: "join", room: code, proto: 1, rules: RULES_HEX });
+  for (const c of cs) assert.ok(await waitT(c, "welcome"), "no welcome");
+  cs.forEach((c, i) => assert.equal(c.msgs.find((m) => m.t === "welcome").role, i));
+  for (const c of cs) c.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // tops 9
+  for (const c of cs) c.send({ t: "O", tick: 3, r: { k: "owner", seat: 0 }, h: 99 });
+  assert.ok(await waitT(cs[0], "owned"), "the owner outcome was not accepted");
+  assert.equal((await debugRoom(code)).ownerSeat, 0);
+  return cs;
+}
+// the owner leaves its seat and comes back as a watcher (the commander)
+async function commander(code, cid, seated) {
+  seated.send({ t: "leave" });
+  await sleep(150);
+  const { w, bun } = await watcherOf(cid, code);
+  assert.equal(bun.seat, undefined, "the commander holds no seat");
+  return w;
+}
+const xcOf = (c) => waitFor(c, (m) => m.t === "XC");
+const TPL0 = { k: "tplClear", ghost: 0 };
+
+test("XC from non-owner identity refused", async () => {
+  const [a, b] = await ownedHot("XCNO", ["cid-xcno-a", "cid-xcno-b"]);
+  // a seated player that is not the owner
+  b.send({ t: "XC", c: TPL0 });
+  const rb = await xcOf(b);
+  assert.ok(rb, "no answer to a non-owner XC");
+  assert.equal(rb.ok, false); assert.ok(Number.isInteger(rb.id));
+  // a watcher with another identity
+  const { w: s } = await watcherOf("cid-xcno-s", "XCNO");
+  s.send({ t: "XC", c: TPL0 });
+  assert.equal((await xcOf(s)).ok, false);
+  // a socket in no room
+  const z = await client("cid-xcno-z");
+  z.send({ t: "XC", c: TPL0 });
+  assert.equal((await xcOf(z)).ok, false);
+  // a room without an owner: nobody commands
+  const u = await client("cid-xcno-u"), v = await client("cid-xcno-v");
+  u.send({ t: "create", room: "XCNOU", N: 2, proto: 1, rules: RULES_HEX });
+  await sleep(100);
+  v.send({ t: "join", room: "XCNOU", proto: 1, rules: RULES_HEX });
+  assert.ok(await waitT(u, "welcome"));
+  u.send({ t: "XC", c: TPL0 });
+  assert.equal((await xcOf(u)).ok, false);
+  // the owner's XC (seated here) goes to the carrier, the lowest live seat
+  a.send({ t: "XC", c: TPL0 });
+  const xr = await waitT(a, "XR");
+  assert.ok(xr, "the owner's XC was not handed to a carrier");
+  assert.equal(xr.seat, 0); assert.deepEqual(xr.c, TPL0);
+  assert.equal(b.msgs.some((m) => m.t === "XR"), false, "two carriers");
+  assert.equal(a.msgs.some((m) => m.t === "XC"), false, "the owner's XC was refused");
+  // nothing refused moved anything
+  await sleep(100);
+  assert.equal(xsOf(a).length + xsOf(b).length + xsOf(s).length, 0);
+});
+
+test("carrier dies, next seat carries", async () => {
+  const [a, b, c] = await ownedHot("XCDIE", ["cid-xcd-a", "cid-xcd-b", "cid-xcd-c"]);
+  const w = await commander("XCDIE", "cid-xcd-a", a);
+  w.send({ t: "XC", c: TPL0 });
+  const r1 = await waitT(b, "XR");
+  assert.ok(r1, "seat 1 (the lowest live seat) got no XR");
+  assert.equal(r1.seat, 0, "the stored seat is the owner's");
+  assert.equal(c.msgs.some((m) => m.t === "XR"), false);
+  b.ws.terminate();                                 // the carrier dies
+  const r2 = await waitT(c, "XR");
+  assert.ok(r2, "the next seat got no XR");
+  assert.deepEqual(r2, r1, "the same request moves on");
+  c.send({ t: "X", tick: 10, ref: r2.id, c: { k: "own", n: "forged" } });   // c is ignored
+  const x = await waitFor(w, (m) => m.t === "X");
+  assert.deepEqual(x, { t: "X", tick: 10, seat: 0, c: TPL0 }, "the relay sends the stored seat and c");
+  await sleep(150);
+  assert.deepEqual(xsOf(c), [], "the carried X was echoed to the carrier");
+  // a second X with the same ref is dropped: the request is gone
+  c.send({ t: "X", tick: 11, ref: r2.id });
+  await sleep(150);
+  assert.equal(xsOf(w).length, 1, "a used ref was carried twice");
+  assert.equal(w.msgs.some((m) => m.t === "XC"), false, "a carried XC was reported dropped");
+  c.send({ t: "I", tick: 10, codes: new Array(10).fill(0) });
+  await sleep(100);
+  const { bun } = await watcherOf("cid-xcd-a", "XCDIE");
+  // the archive keeps the carrier as a 4th element (its per-tick X count)
+  assert.deepEqual(bun.cmds, [[10, 0, TPL0, 2]]);
+});
+
+test("XC dropped after XC_TTL", async () => {
+  const [a, b] = await ownedHot("XCTTL", ["cid-xct-a", "cid-xct-b"]);
+  const w = await commander("XCTTL", "cid-xct-a", a);
+  const t0 = Date.now();
+  w.send({ t: "XC", c: TPL0 });
+  const r = await waitT(b, "XR");
+  assert.ok(r, "no XR");
+  const drop = await waitFor(w, (m) => m.t === "XC", 4000);
+  const dt = Date.now() - t0;
+  assert.deepEqual(drop, { t: "XC", id: r.id, ok: false });
+  assert.ok(dt >= 1800 && dt < 3500, "XC_TTL is 2 s, took " + dt);
+  // the carrier's late X for the dropped request goes nowhere
+  b.send({ t: "X", tick: 10, ref: r.id });
+  await sleep(200);
+  assert.deepEqual(xsOf(w), [], "a dropped XC was carried");
+  assert.equal((await cmdsOf("XCTTL")).ticks, 0);
+});
+
+test("owner seat is never handed out", async () => {
+  const [a, b, c] = await ownedHot("RSV", ["cid-rsv-a", "cid-rsv-b", "cid-rsv-c"]);
+  c.send({ t: "leave" }); a.send({ t: "leave" });
+  await sleep(200);                                  // seats 0 and 2 are holes
+  const seatOf = async (cl) => {
+    const m = await waitFor(cl, (x) => x.t === "C" && (x.snap || x.refused));
+    assert.ok(m && m.snap, "no bundle: " + JSON.stringify(m));
+    return m.seat;
+  };
+  const d = await client("cid-rsv-d");
+  d.send({ t: "join", room: "RSV", proto: 1, rules: RULES_HEX });
+  assert.equal(await seatOf(d), 2, "a new joiner takes a free seat, not the owner's");
+  const e = await client("cid-rsv-e");
+  e.send({ t: "join", room: "RSV", proto: 1, rules: RULES_HEX });
+  assert.equal(await seatOf(e), undefined, "only the owner's seat is free: a watcher");
+  const f = await client("cid-rsv-f");
+  f.send({ t: "resume", room: "RSV", seat: 0, rules: RULES_HEX });
+  assert.equal((await refusedC(f)).key, "refused.seatTaken");
+  const a2 = await client("cid-rsv-a");
+  a2.send({ t: "join", room: "RSV", proto: 1, rules: RULES_HEX });
+  assert.equal(await seatOf(a2), 0, "the owner gets its seat back");
+  assert.equal((await debugRoom("RSV")).ownerSeat, 0);
+  assert.equal(b.ws.readyState, 1);
 });

@@ -18,7 +18,7 @@ async function pvpKill(){
     onTick(cb) { tickCb = cb; }, onResume() {},
     open: async () => ({ seat: 1, N: 2, seed: 9 }),
     advance() { return 0; }, pump() { return 0; }, startNow() {},
-    sendCode() { return true; }, sendCmd() { return false; }, sendConquered() { return false; },
+    sendCode() { return true; }, sendCmd() { return false; }, sendOutcome() { return false; }, sendCmdAs() { return false; }, onCarry() {},
     status: () => ({ msg: "PLAYING", dead: false, watch: false, owned: false, seat: 1 }),
     close: async () => {},
   };

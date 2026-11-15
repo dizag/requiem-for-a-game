@@ -188,7 +188,12 @@ function createWorld(opts){
     nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
     state: "ready", msg: "", msgArgs: null,
     tick: 0, simMs: 0, loopErr: "",
-    trace: null
+    trace: null,
+    // net §6.5: the outcomes of the last stepTick from the fixed dictionary
+    // ({k:"owner", seat} | {k:"conquered"}). Cleared at the start of every
+    // stepTick, filled during it; the app reports each one to the relay as
+    // {t:"O"}. Not a layer: not in serialize, tickHash or wireHash.
+    out: []
   };
   // Layers (spec §6): terrain maze/gsawns/reach; pickups dots/energ/dots0;
   // actors heroes/ghosts/spawnQueue/gsI; effects ct/frt/sct; ownership
@@ -465,6 +470,7 @@ function createWorld(opts){
     } else if (w.cq){
       if (w.dots.size === 0 && HK.winCheck.every(f => f(w))){
         w.state = "win"; w.msg = "conquest.won"; w.msgArgs = null; w.conquered = true;
+        w.out.push({ k: "conquered" });      // net §6.5: today's phase A win
         return;
       }
     } else if (w.dots.size === 0){
@@ -935,6 +941,7 @@ function createWorld(opts){
   // тик спрямо началото на опита; classic = абсолютният (бит-идентично)
   function attemptTick(){ return w.cq ? w.tick - w.cq.t0 : w.tick; }
   function tick(frame){
+    w.out = [];
     if (w.state === "cool"){
       // conquest-изчакване: тиковете вървят, нищо не се движи и не се чете вход
       w.tick++;

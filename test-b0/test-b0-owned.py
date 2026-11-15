@@ -6,7 +6,9 @@
 # served by that relay from this repo (PAC_PAGE, default index.html).
 #   O1 MY MAZE (a real click on the lobby row) -> the page plays conquest;
 #      a win injected through the world (dots cleared, towers taken) -> the
-#      win screen shows COMMAND; the page sent {t:"conquered"} (wire log).
+#      win screen shows COMMAND; the page sent the win as the result
+#      {t:"O", r:{k:"conquered"}} (wire log; Task 8, net §6.5 — it replaced
+#      {t:"conquered"}) and the relay answered owned.
 #   O2 a click on COMMAND sends {k:"own"} -> mode "owned"; the panel opens.
 #   O3 the panel: a click on a ghost on the canvas (the camera shows only
 #      the ones near my hero: the first one in view), a drag over an area
@@ -199,8 +201,10 @@ def run_owned(b):
     btn = wait(lambda: A.is_visible("#cmdBtn") and A.inner_text("#cmdBtn") == "COMMAND", 5)
     check(bool(btn), "O1c the win screen shows COMMAND",
           A.evaluate("() => document.getElementById('cmdBtn') && document.getElementById('cmdBtn').outerHTML"))
-    sent = wait(lambda: A.evaluate("() => window.__PAC_APP.net().owned"), 5)
-    check(bool(sent), "O1d the page sent conquered and the relay answered owned",
+    sent = wait(lambda: A.evaluate("() => window.__PAC_APP.net().owned && "
+                                   "window.__PAC_APP.net().wire.some((e) => e.d === 'tx' && "
+                                   "e.t === 'O' && e.k === 'conquered')"), 5)
+    check(bool(sent), "O1d the page sent O conquered and the relay answered owned",
           A.evaluate("() => window.__PAC_APP.net()"))
     time.sleep(3.0)    # past the 2.5 s win -> menu: the win screen stays
     check(not A.evaluate("() => window.__PAC_APP.lobby.isOpen()") and A.is_visible("#cmdBtn"),

@@ -19,7 +19,8 @@
 //  5. a taker's catch-up bundle in a classic room: no cmds, refused before
 //     and after BACK, the same stream from C;
 //  6. cap fix: the sender applies a cmd iff the relay accepts it (classic,
-//     conquest before own, right after conquered, after owned, watcher).
+//     conquest before own, right after O, after owned; the watcher's XC
+//     is never applied by the sender — Task 8, net §6.2).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -103,8 +104,9 @@ async function until(pred, ms, what) {
 const CQ = { mode: "conquest" };
 
 // deterministic per-seat script: a key now and then, a cmd now and then.
-// accept: whether the room takes this seat's cmds (cap fix: only the owner
-// of an owned room) — sendCmd must say so exactly
+// accept: whether the room takes this seat's cmds (Task 8, net §6.2: any
+// seat of a room with rules — a classic room too; one without rules keeps
+// no X archive and takes none) — sendCmd must say so exactly
 function script(rec, seat, accept) {
   return (tick) => {
     if (tick % 7 === seat) rec.net.sendCode(1 + ((tick + seat) % 4));
@@ -113,20 +115,22 @@ function script(rec, seat, accept) {
       const c = { k: "test", from: seat, at: tick };
       const s = rec.net.sendCmd(c);
       if (accept) assert.notEqual(s, false, "a cmd within the window is accepted");
-      else assert.equal(s, false, "a cmd outside an owned room is refused");
+      else assert.equal(s, false, "a cmd in a room without rules is refused");
       rec.sent.push({ T: T, top: top, S: s, c: c });
     }
   };
 }
-// cap fix: an owned room through the adapter — a conquest create, then the
-// page's {t:"conquered"}; the relay's {t:"owned"} makes this seat the owner
+// an owned room through the adapter — a conquest create, then the page's
+// result {t:"O", r:{k:"conquered"}} (Task 8, net §6.5; it replaced
+// {t:"conquered"}); the lone seat agrees with itself, the relay's
+// {t:"owned"} makes this seat the owner
 async function ownedNet(id, code) {
   const a = makeNet(id);
   const op = await a.net.open(code, { create: true, mode: "conquest", worldOpts: CQ });
   assert.equal(op.seat, 0);
-  assert.equal(a.net.status().ownRoom, false, "a fresh maze is not owned");
-  assert.equal(a.net.sendConquered(0, 0), true);
-  await until(() => a.net.status().ownRoom === true, 5000, "owned");
+  assert.equal(a.net.status().owned, false, "a fresh maze is not owned");
+  assert.equal(a.net.sendOutcome(0, { k: "conquered" }, 0), true);
+  await until(() => a.net.status().owned === true, 5000, "owned");
   return { a, op };
 }
 async function watchNet(id, code) {
@@ -144,7 +148,10 @@ const relayXs = async (code) => {
 const A1 = "aaaaaaaa-0000-4000-8000-000000000001";
 const B1 = "bbbbbbbb-0000-4000-8000-000000000002";
 
-test("two adapters in one classic room see identical (tick, codes, cmds) streams for 300 ticks; cmds refused", async () => {
+// Task 8 (net §6.2, named contract change): the relay takes X from any
+// seat of a room with rules, so the classic room's cmds — refused under the
+// old owner-only gate — are now accepted, delivered on both and archived.
+test("two adapters in one classic room see identical (tick, codes, cmds) streams for 300 ticks; cmds accepted from both seats", async () => {
   const a = makeNet(A1), b = makeNet(B1);
   const pa = a.net.open("STREAM@2", { create: true, nick: "ann" });
   await sleep(50);
@@ -154,7 +161,7 @@ test("two adapters in one classic room see identical (tick, codes, cmds) streams
   assert.equal(ra.seed, rb.seed);
   assert.deepEqual([ra.seat, rb.seat].sort(), [0, 1]);
   assert.equal(ra.bundle, undefined, "both seated at tick 0: no catch-up");
-  a.script = script(a, ra.seat, false); b.script = script(b, rb.seat, false);
+  a.script = script(a, ra.seat, true); b.script = script(b, rb.seat, true);
   const stop = pumpAll([a, b]);
   try {
     await until(() => a.stream.length >= 300 && b.stream.length >= 300, 30000, "300 ticks");
@@ -169,13 +176,20 @@ test("two adapters in one classic room see identical (tick, codes, cmds) streams
   for (let i = 0; i < 300; i++) assert.equal(sa[i][0], i, "ticks in order");
   assert.deepEqual(sa, sb);
   assert.ok(a.sent.length >= 10 && b.sent.length >= 10, "both seats tried cmds");
-  assert.deepEqual(sa.flatMap((e) => e[2]), [], "a refused cmd was delivered");
+  const sent = a.sent.concat(b.sent);
+  for (const x of sent) if (x.S < 300)
+    assert.ok(sa[x.S][2].some((y) => JSON.stringify(y[1]) === JSON.stringify(x.c)),
+              "an accepted cmd delivered at its stamp " + x.S);
+  assert.equal(sa.flatMap((e) => e[2]).length, sent.filter((x) => x.S < 300).length,
+               "only the accepted cmds were delivered");
   assert.ok(sa.some((e) => e[1][0] !== 0) && sa.some((e) => e[1][1] !== 0),
             "codes from both seats in the stream");
   for (const r of [a, b])
-    assert.equal(r.net.status().wire.some((w) => w.t === "X"), false, "an X on the wire");
+    assert.equal(r.net.status().wire.some((w) => w.t === "X"), true, "an X on the wire");
+  await sleep(100);
   const rx = await relayXs("STREAM");
-  assert.deepEqual(rx, { log: [], ticks: 0 });
+  assert.deepEqual(rx.log.slice().sort((p, q) => p - q), sent.map((x) => x.S).sort((p, q) => p - q),
+                   "the relay took exactly the accepted cmds");
 });
 
 test("cmd ordering (owned room): stamped past the committed frontier, X before the covering I, delivered at that tick on the owner and a watcher", async () => {
@@ -248,7 +262,10 @@ test("the X window is mirrored (owned room): a 5th cmd for one tick is refused a
   assert.deepEqual((await relayXs("CAP")).log, [S, S, S, S]);
 });
 
-test("taker in a classic room: no cmds in the bundle, refused before and after BACK, the same stream from C", async () => {
+// Task 8 (net §6.2, named contract change): a classic room with rules takes
+// X from any seat — the early cmd is in the bundle, the taker's after BACK
+// and the seat's late one are accepted (a taker before BACK stays refused).
+test("taker in a classic room: the early cmd in the bundle, refused before BACK, accepted after; the same stream from C", async () => {
   const a = makeNet("eeeeeeee-0000-4000-8000-000000000005");
   const pa = a.net.open("TAKE@2", { create: true });
   a.net.startNow();
@@ -258,7 +275,8 @@ test("taker in a classic room: no cmds in the bundle, refused before and after B
   let b = null;
   try {
     await until(() => a.stream.length >= 30, 10000, "30 ticks alone");
-    assert.equal(a.net.sendCmd({ k: "test", early: 1 }), false, "classic: refused");
+    const sE = a.net.sendCmd({ k: "test", early: 1 });
+    assert.notEqual(sE, false, "classic with rules: accepted");
     await until(() => a.stream.length >= 45, 10000, "45 ticks alone");
     a.paused = true;
     await sleep(50);
@@ -267,13 +285,14 @@ test("taker in a classic room: no cmds in the bundle, refused before and after B
     assert.equal(rb.seat, 1);
     assert.ok(rb.bundle, "a taker gets the bundle");
     const C = rb.bundle.C;
-    assert.deepEqual(rb.bundle.cmds || [], [], "a classic bundle carries no cmds");
+    assert.ok(sE < C, "the early cmd is below C");
+    assert.deepEqual(rb.bundle.cmds, [[sE, 0, { k: "test", early: 1 }]], "the bundle carries the early cmd");
     const w = Core.createWorld({ seed: rb.seed, nHeroes: rb.N });
     const { replayBundle } = await import("../src/adapters/net-relay/catchup.js");
     const rep = replayBundle(w, rb.bundle);
     assert.equal(rep.ok, true, rep.why);
     assert.equal(w.tick, C);
-    assert.equal(b.net.sendCmd({ k: "test" }), false, "taker: refused");
+    assert.equal(b.net.sendCmd({ k: "test" }), false, "taker before BACK: refused");
     a.paused = false;
     const stop2 = pumpAll([b]);
     try {
@@ -281,22 +300,30 @@ test("taker in a classic room: no cmds in the bundle, refused before and after B
       assert.equal(b.stream[0][0], C, "the taker delivers from C");
       const nA = a.stream.length;
       for (const e of b.stream) if (e[0] < nA) assert.deepEqual(a.stream[e[0]], e, "same stream from C");
-      await until(() => b.net.status().backPending === false, 5000, "BACK");
-      assert.equal(b.net.sendCmd({ k: "test", taker: 1 }), false, "after BACK: still refused (classic)");
-      assert.equal(a.net.sendCmd({ k: "test", late: 1 }), false);
-      assert.deepEqual(a.stream.flatMap((e) => e[2]), []);
-      assert.deepEqual(b.stream.flatMap((e) => e[2]), []);
+      await until(() => b.net.status().backPending === false && b.net.status().topSure, 5000, "BACK");
+      const sB = b.net.sendCmd({ k: "test", taker: 1 });
+      assert.notEqual(sB, false, "after BACK: accepted");
+      const sL = a.net.sendCmd({ k: "test", late: 1 });
+      assert.notEqual(sL, false, "the seat's late cmd: accepted");
+      const last = Math.max(sB, sL);
+      await until(() => a.stream.length > last + 1 && b.stream.some((e) => e[0] > last), 10000, "past both");
+      const got = (r) => r.stream.flatMap((e) => e[2].map((x) => [e[0], x[0], Object.keys(x[1])[1]]));
+      const late = [[sB, 1, "taker"], [sL, 0, "late"]].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      const norm = (l) => l.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      assert.deepEqual(norm(got(a)), norm([[sE, 0, "early"]].concat(late)), "the seat applied all three");
+      assert.deepEqual(norm(got(b)), late, "the taker applied the two from C");
+      assert.deepEqual((await relayXs("TAKE")).log.slice().sort((p, q) => p - q),
+                       [sE, sB, sL].sort((p, q) => p - q), "the relay took the three");
       for (const r of [a, b]) assert.equal(r.net.status().dead, false, r.net.status().msg);
     } finally { stop2(); }
   } finally { stop(); }
-  assert.deepEqual(await relayXs("TAKE"), { log: [], ticks: 0 });
 });
 
 // Fix round 1, finding 1 (now in an owned room — the only room that takes
 // X): after a seat bundle the relay's X frontier is max(T_old, C-1, R-1).
 // The adapter refuses cmds until an I/F with hi >= C+D-1 reached the relay
-// (topSure), and (cap fix) until the relay's {t:"owned"} that follows the
-// bundle. The owner's socket drops (no reconnect: isLive false); a new
+// (topSure). (Task 8: ownership no longer gates X; the wait for owned stays
+// as a check that the resumed seat learned it.) The owner's socket drops (no reconnect: isLive false); a new
 // adapter of the same tab resumes seat 0 while its preload is dropped:
 // sendCmd right after open is refused; once a real I went out and owned
 // came, the stamp is > C+D-1 and owner and watcher deliver it at that tick.
@@ -304,8 +331,8 @@ test("resume (owned room): no cmd until the frontier is proven and owned is back
   const ID = "12121212-0000-4000-8000-000000000007";
   const a = makeNet(ID, undefined, { isLive: () => false });
   await a.net.open("RESUME", { create: true, mode: "conquest", worldOpts: CQ });
-  assert.equal(a.net.sendConquered(0, 0), true);
-  await until(() => a.net.status().ownRoom === true, 5000, "owned");
+  assert.equal(a.net.sendOutcome(0, { k: "conquered" }, 0), true);
+  await until(() => a.net.status().owned === true, 5000, "owned");
   const stop = pumpAll([a]);
   let c = null, stop2 = null, stop3 = null;
   try {
@@ -328,7 +355,7 @@ test("resume (owned room): no cmd until the frontier is proven and owned is back
     assert.equal(c.net.status().topSure, false);
     assert.equal(c.net.sendCmd({ k: "test", early: 1 }), false, "refused: frontier unproven");
     stop2 = pumpAll([c]);
-    await until(() => c.net.status().topSure && c.net.status().ownRoom, 10000, "frontier proven, owned");
+    await until(() => c.net.status().topSure && c.net.status().owned, 10000, "frontier proven, owned");
     const s = c.net.sendCmd({ k: "test", back: 1 });
     assert.notEqual(s, false);
     assert.ok(s > C + D - 1, "stamp " + s + " > C+D-1 " + (C + D - 1));
@@ -345,7 +372,12 @@ test("resume (owned room): no cmd until the frontier is proven and owned is back
 // cap fix: the property the old byte-cap test missed — every refusal by
 // the relay is one the sender checks first, so the sender applies a cmd
 // iff the relay accepted it (and so iff its peers / watchers get it).
-test("cap fix: the sender applies a cmd iff the relay accepts it (conquest before own, right after conquered, after owned, watcher)", async () => {
+// Task 8 (net §6.2, named contract change): X is taken from any seat of a
+// room with rules, owned or not — the before-own and in-flight cmds that
+// were refused are now accepted. The watcher's sendCmd is the commander's
+// XC: it leaves (true) but is never applied by the sender; no seat here
+// carries it (no onCarry), so the relay drops it at XC_TTL.
+test("cap fix: the sender applies a cmd iff the relay accepts it (conquest before own, right after O, after owned; the watcher's XC is not applied)", async () => {
   const ID = "c4c4c4c4-0000-4000-8000-00000000000c";
   const a = makeNet(ID);
   await a.net.open("IFF", { create: true, mode: "conquest", worldOpts: CQ });
@@ -355,25 +387,28 @@ test("cap fix: the sender applies a cmd iff the relay accepts it (conquest befor
     await until(() => a.stream.length >= 10, 10000, "10 ticks");
     const { w } = await watchNet(ID, "IFF");
     stop2 = pumpAll([w]);
-    const tried = [];
-    const tryCmd = (tag) => { const s = a.net.sendCmd({ k: "test", tag }); tried.push([tag, s]); return s; };
-    // not owned yet: refused, nothing on the wire
-    assert.equal(tryCmd("before"), false, "before own: refused");
-    // the page's conquered goes out; the relay's owned has not come back
-    assert.equal(a.net.sendConquered(a.stream.length, 0), true);
-    assert.equal(tryCmd("in-flight"), false, "before the relay's owned: refused");
-    await until(() => a.net.status().ownRoom, 5000, "owned");
+    const tryCmd = (tag) => a.net.sendCmd({ k: "test", tag });
+    // not owned yet: accepted (any seat)
+    const s0 = tryCmd("before");
+    assert.notEqual(s0, false, "before own: accepted");
+    // the page's O goes out; the relay's owned has not come back
+    assert.equal(a.net.sendOutcome(a.stream.length, { k: "conquered" }, 0), true);
+    const sF = tryCmd("in-flight");
+    assert.notEqual(sF, false, "before the relay's owned: accepted");
+    await until(() => a.net.status().owned, 5000, "owned");
     const s1 = tryCmd("after");
     assert.notEqual(s1, false, "after owned: accepted");
-    // a watcher of the owned room (the same tab id, no seat): refused
-    assert.equal(w.net.sendCmd({ k: "test", tag: "watcher" }), false);
     await until(() => w.stream.some((e) => e[0] > s1) && a.stream.length > s1 + 1, 10000, "past s1");
-    const applied = (r) => r.stream.flatMap((e) => e[2].map((x) => [e[0], x[1].tag]));
-    assert.deepEqual(applied(a), [[s1, "after"]], "the sender applied exactly the accepted cmd");
-    assert.deepEqual(applied(w).filter((e) => e[0] >= w.stream[0][0]), [[s1, "after"]],
-                     "the watcher got exactly that");
     const rx = await relayXs("IFF");
-    assert.deepEqual(rx, { log: [s1], ticks: 1 }, "the relay accepted and archived exactly that");
+    assert.deepEqual(rx.log, [s0, sF, s1], "the relay accepted exactly those");
+    // a watcher of the owned room (the owner's tab id, no seat): XC leaves
+    assert.equal(w.net.sendCmd({ k: "test", tag: "watcher" }), true, "the watcher's XC left");
+    await until(() => w.net.status().xcDropped === 1, 5000, "XC dropped at XC_TTL (no carrier)");
+    const applied = (r) => r.stream.flatMap((e) => e[2].map((x) => [e[0], x[1].tag]));
+    const want = [[s0, "before"], [sF, "in-flight"], [s1, "after"]];
+    assert.deepEqual(applied(a), want, "the sender applied exactly the accepted cmds");
+    assert.deepEqual(applied(w).filter((e) => e[0] >= w.stream[0][0]),
+                     want.filter((e) => e[0] >= w.stream[0][0]), "the watcher got exactly those");
     for (const r of [a, w]) assert.equal(r.net.status().dead, false, r.net.status().msg);
   } finally { stop(); if (stop2) stop2(); }
 });

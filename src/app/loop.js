@@ -15,9 +15,13 @@
 //    most 8, a double tap replaces it), runSim;
 //  * pac-net.js: the welcome starts the world (netInit), a bundle is
 //    replayed before the first pump, the per-tick order stage -> cmds ->
-//    stepTick, the conquest "conquered" report after every step and after
-//    a replay, the next conquest attempt started locally (netStartAttempt),
+//    stepTick, the next conquest attempt started locally (netStartAttempt),
 //    no ticks while a conquest world waits in "ready";
+//  * siege Task 8 (net §6.5): the world's results (w.out, e.g. the conquest
+//    win) go to the relay as O after every step, and the win once more
+//    after a bundle replayed it while the relay has not said owned (the old
+//    {t:"conquered"} is gone); net §6.2: a carry request of the commander's
+//    command (onCarry) is stamped with sendCmdAs;
 //  * pac-render.js: the camera eases to the hero's camTarget with
 //    exp(-dt/105) (here, in the app; the core stays without time).
 //
@@ -158,16 +162,24 @@ export function createLoop(o){
   }
 
   // ---- net ----
-  function maybeConquered(){
-    if (net && world.state === "win" && world.conquered && netSeat())
-      net.sendConquered(world.tick, world.tickHash());
+  // a bundle (open / resume) that replayed the win: the relay may not have
+  // the seat's O (it was lost with the old socket) — report it again until
+  // the relay says owned; a repeat is answered, never counted twice
+  function reportWon(){
+    if (net && world.cq && world.state === "win" && world.conquered && netSeat() &&
+        !net.status().owned)
+      net.sendOutcome(world.tick - 1, { k: "conquered" }, world.wireHash());
   }
   function onTick(tick, codes, cmds, stage, needHash){
     const w = world;
     for (const [s, k] of stage) w.applySys(s, { k });
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
-    maybeConquered();
+    // net §6.5: every result of this tick, with the world's wireHash
+    if (w.out.length){
+      const oh = w.wireHash();
+      for (const e of w.out) net.sendOutcome(tick, e, oh);
+    }
     const h = needHash ? w.wireHash() : undefined;       // net §6.3
     if (w.mode === "owned" && seat === w.ownerSeat && netSeat()){
       if (++ownedN % SNAP_TICKS === 0) saveOwned();
@@ -227,13 +239,19 @@ export function createLoop(o){
   }
   async function open(){
     net.onTick(onTick);
-    net.onResume((b) => { world = fromBundle(b); maybeConquered(); });
+    net.onResume((b) => { world = fromBundle(b); reportWon(); });
+    // net §6.2: I am the carrier of the commander's command
+    if (net.onCarry) net.onCarry((req) => {
+      const t = net.sendCmdAs(req.seat, req.c, req.id);
+      if (typeof t === "number" && t > cmdHold) cmdHold = t;
+      return t;
+    });
     const op = await net.open(room.code, room.opts);
     const w = op.bundle ? fromBundle(op.bundle)
       : op.snap ? fromSnap(op) : makeWorld(op.seed, op.N, roomRules(op));
     if (!op.bundle && !op.snap) w.start();          // pac-net.js netInit
     world = w; seat = op.seat; opened = true; acc = 0;
-    maybeConquered();
+    reportWon();
     // a snap that did not fit: the clean maze replaces it on the relay now,
     // so the next MY MAZE does not get the bad one again
     if (restoredInfo && !restoredInfo.ok) saveOwned();
@@ -372,7 +390,8 @@ export function createLoop(o){
   function cmd(c){
     if (!net){ cmdQ.push(c); return true; }
     const t = net.sendCmd(c);
-    if (t !== false && t > cmdHold) cmdHold = t;
+    // a number = the stamped tick; true = a watcher's XC went out (net §6.2)
+    if (typeof t === "number" && t > cmdHold) cmdHold = t;
     return t;
   }
   function begin(){ if (net) return false; world.start(); acc = 0; pending = []; return true; }

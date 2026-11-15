@@ -41,7 +41,9 @@
 
 /**
  * The relay's catch-up bundle ({t:"C"} without `refused`), cut at C.
- * `cmds` holds only the commands BELOW C, as [tick, seat, c]; the app
+ * `cmds` holds only the commands BELOW C, as [tick, seat, c] — or
+ * [tick, seat, c, carrier] for a commander's command a seat carried (net
+ * §6.2; the 4th element is the carrier's seat, ignored by the replay); the app
  * replays [T0, C) itself (catchup.js replayBundle(world, bundle)) before
  * the first pump. Commands at ticks >= C come through onTick, never twice.
  * @typedef {Object} NetBundle
@@ -57,7 +59,7 @@
  * @property {Array} out
  * @property {Array} [tl]
  * @property {Array} [hs]
- * @property {Array<[number, number, *]>} cmds
+ * @property {Array<Array>} cmds  [tick, seat, c] or [tick, seat, c, carrier]
  * @property {number} [seat]
  * @property {number} [resumeAt]
  * @property {number} [backPending]
@@ -125,6 +127,8 @@
  * @property {boolean|string} desync
  * @property {string} snapRefused
  * @property {boolean} owned
+ * @property {number} xcDropped  my XC the relay reported dropped (net §6.2)
+ * @property {number} carrying   commander requests I still have to carry
  */
 
 /**
@@ -134,13 +138,29 @@
  *           rejects with an Error whose message says why ("RULES MISMATCH",
  *           "ENTRY REFUSED: …", "DIFFERENT MAP: …", …)
  * @property {function(number): boolean} sendCode  my key for execTick+D
- * @property {function(*): (number|false)} sendCmd stamps the tick the next
- *           I covers and sends X before that I; returns the tick, or false
- *           when the relay would drop it (then it is never applied here)
+ * @property {function(*): (number|boolean)} sendCmd a seat: stamps the tick
+ *           the next I covers and sends X before that I; returns the tick, or
+ *           false when the relay would drop it (then it is never applied
+ *           here). A watcher (the commander, net §6.2): sends {t:"XC", c} and
+ *           returns true when it left (false: dead, no rules, too big); the
+ *           carried command comes back through onTick at the carrier's tick
+ * @property {function(number, *, *): (number|false)} sendCmdAs the carrier
+ *           (net §6.2): stamps the commander's request ref for seat with the
+ *           same window rules as sendCmd ({t:"X", tick, ref}) and delivers
+ *           (seat, c) here at that tick; the tick, or false
+ * @property {function(function({id:*, seat:number, c:*}): (number|false)): void} onCarry
+ *           the relay chose this seat to carry the commander's command; the
+ *           handler stamps it (sendCmdAs) and returns the tick; a false is
+ *           retried every pump until XC_TTL (2 s)
  * @property {function(NetTickCb): void} onTick
  * @property {function(function(NetBundle): void): void} onResume a resume
  *           during play: the app replays the bundle (no handler = dead)
- * @property {function(number, number): boolean} sendConquered
+ * @property {function(number, {k:string}, number): boolean} sendOutcome
+ *           net §6.5: a result of my world at tick (w.out: {k:"conquered"} or
+ *           {k:"owner", seat}) with my wireHash there, as {t:"O", tick, r, h};
+ *           seated only. The relay acts when every live seat agrees; a
+ *           mismatch closes the room ({t:"desync"} -> dead). Replaces the
+ *           old sendConquered (named contract change)
  * @property {function({tick:number, hash:number, data:Object}): boolean} sendOwnedSnap
  * @property {function(number=): number} pump     deliver up to n ready ticks
  * @property {function(number): number} advance   real-time pacing (ms)

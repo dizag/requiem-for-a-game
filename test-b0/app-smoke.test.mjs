@@ -83,7 +83,7 @@ test("net loop: onTick applies stage, then cmds in order, then stepTick; answers
     open: async () => ({ seat: 1, N: 2, seed: 9 }),
     advance(ms) { calls.push(["advance", ms]); return 0; },
     pump() { return 0; }, startNow() {}, sendCode() { return true; },
-    sendCmd() { return false; }, sendConquered() { return false; },
+    sendCmd() { return false; }, sendOutcome() { return false; }, sendCmdAs() { return false; }, onCarry() {},
     status: () => ({ msg: "PLAYING", dead: false, watch: false, owned: false, seat: 1 }),
     close: async () => {},
   };
@@ -163,7 +163,7 @@ test("net open(): the world is built from the welcome's rules, not the requested
     onTick() {}, onResume() {},
     open: async () => ({ seat: 0, N: 1, seed: 9, mode: "conquest", worldOpts: { mode: "conquest", coolTicks: 20 } }),
     advance() { return 0; }, startNow() {}, sendCode() { return true; },
-    sendCmd() { return false; }, sendConquered() { return false; }, setHidden() {},
+    sendCmd() { return false; }, sendOutcome() { return false; }, sendCmdAs() { return false; }, onCarry() {}, setHidden() {},
     status: () => ({ msg: "", dead: false, watch: false, owned: false, seat: 0 }),
     close: async () => {},
   };

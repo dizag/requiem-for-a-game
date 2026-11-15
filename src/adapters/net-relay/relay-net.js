@@ -30,13 +30,16 @@
 // others; never echoed. sendCmd mirrors the relay's acceptance rule (see
 // relTop below) and refuses — returns false, applies nothing — whatever the
 // relay would drop. Accepted cmds are delivered locally at the stamped tick.
-// Cap fix: the relay takes X only from the owner seat of an owned room
-// (net-server.js ownsRoom). S.ownRoom mirrors it and is set ONLY by the
-// relay's own word — {t:"welcome", owned:true} or {t:"owned"} — which the
-// relay sends after it set r.owner (never cleared). So every X this side
-// sends while S.ownRoom reaches the relay after r.owner: there is no point
-// in the stream where this side applies an X the relay drops. A seat
-// bundle clears S.ownRoom; the relay sends {t:"owned"} right after it.
+// Siege Task 8 (net §6.2, named contract change): every seat sends X (the
+// owner-only gate, S.ownRoom, is gone). A watcher's sendCmd is the
+// commander's {t:"XC", c}: the relay hands it to the lowest live seat as
+// {t:"XR", id, seat, c}; that seat's app gets it through onCarry and
+// stamps it with sendCmdAs(seat, c, id) — {t:"X", tick, ref:id} out, (seat,
+// c) delivered here at that tick, the others get {t:"X", tick, seat, c}
+// from the relay. A request the app cannot stamp yet waits (retried every
+// pump) until XC_TTL; then the relay has dropped it anyway.
+// Results (net §6.5): sendOutcome(tick, r, h) -> {t:"O", tick, r, h}; the
+// relay's {t:"desync", key} (the seats disagreed) kills the net.
 import { createLock, D } from "./lockstep.js";
 import { t } from "../../lang/index.js";
 import { createRowFeed, splitBundle } from "./catchup.js";
@@ -47,6 +50,7 @@ const CMD_MAX = 1024;      // net-server.js: bytes of the X message
 const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
 const SNAP_MAX = 65536;    // net-server.js: JSON of ownedSnap.data
 const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
+const XC_TTL = 2000;       // net-server.js: an XC not carried within it is dropped
 
 const enc = new TextEncoder();
 
@@ -79,8 +83,9 @@ export function createRelayNet(o) {
     watch: false, hidden: false, room: "", mode: "classic", map: "", N: 0, seed: 0,
     stalled: false, forceH: false, wire: [], drop: false, dropN: 0, rc: 0,
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
-    cqSent: false, cqAck: false, snapRefused: "", refused: "",
-    ownRoom: false,             // the relay said: my seat owns this owned room
+    snapRefused: "", refused: "",
+    carry: [],                  // {id, seat, c, at}: XR waiting for the app
+    xcDropped: 0,               // my XC the relay reported dropped
     // X state
     relTop: -1,                 // mirror of the relay's r.top for my seat
     topSure: true,              // relTop is proven equal to the relay's
@@ -90,7 +95,7 @@ export function createRelayNet(o) {
     mine: new Map(),            // tick -> my accepted X count
     jump: false, jumpSent: false, acc: 0,
   };
-  let tickCb = null, resumeCb = null;
+  let tickCb = null, resumeCb = null, carryCb = null;
   let openRes = null, openRej = null, homeWait = [];
 
   // status lines are lang keys (src/lang/en.js); S.msg holds the text
@@ -163,7 +168,8 @@ export function createRelayNet(o) {
     S.pending = new Map(); S.mine = new Map();
     for (const e of later) {
       addPending(e[0], e[1], e[2]);
-      if (e[1] === S.seat) S.mine.set(e[0], (S.mine.get(e[0]) || 0) + 1);
+      // the relay's per-tick cap counts the sending seat (e[3] = a carrier)
+      if ((e.length > 3 ? e[3] : e[1]) === S.seat) S.mine.set(e[0], (S.mine.get(e[0]) || 0) + 1);
     }
   }
   function cmdsAt(T) {
@@ -182,7 +188,6 @@ export function createRelayNet(o) {
     }
     if (rulesDiffer(m)) return;
     if (m.owned) S.owned = true;
-    S.ownRoom = !!m.owned;       // the room is owned; its one seat is mine
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.role;
     S.relTop = -1; S.backPending = false; S.pending = new Map(); S.mine = new Map();
     S.topSure = true;            // a fresh room: the relay's top starts at -1
@@ -237,14 +242,12 @@ export function createRelayNet(o) {
     // the socket not open) sendCmd refuses (topSure). A taker's backAt
     // comes with BACK, so X also waits for BACK (backPending).
     S.backPending = !!m.backPending;
-    S.ownRoom = false;           // until the relay's {t:"owned"} after this bundle
     S.relTop = Math.max(S.relTop, m.C - 1, R - 1);
     S.topSure = false;
     S.topNeed = m.C + D - 1;
     takeLater(sb.later);
     S.ls = ls; S.feed = null; S.watch = false;
     S.ownH = new Map(); S.hIn = new Map(); S.stalled = false;
-    if (!S.cqAck) S.cqSent = false;     // an unconfirmed win is sent again
     ls.resumeAt(m.C);
     note("net.back", { seat: m.seat, c: m.C });
     const res = { seat: m.seat, N: m.N, seed: S.seed, bundle: sb.bundle };
@@ -257,7 +260,6 @@ export function createRelayNet(o) {
   function onWatchBundle(m) {
     const sb = splitBundle(m);
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = -1; S.watch = true; S.ls = null;
-    S.ownRoom = false;
     S.feed = createRowFeed({ N: m.N, start: m.C, out: m.out, tl: m.tl });
     takeLater(sb.later);
     note("net.watcher", { c: m.C });
@@ -285,7 +287,17 @@ export function createRelayNet(o) {
     }
     if (S.dead) return;
     if (m.t === "welcome") return onWelcome(m);
-    if (m.t === "owned") { S.cqAck = true; S.owned = true; S.ownRoom = true; return; }
+    if (m.t === "owned") { S.owned = true; return; }
+    // net §6.5: the seats disagreed on a result; the relay closes the room
+    if (m.t === "desync") return die("net.desync", { why: t(String(m.key || "")) });
+    // net §6.2: a carry request (I am the lowest live seat) / my XC dropped
+    if (m.t === "XR") {
+      if (S.watch || S.seat < 0) return;
+      S.carry.push({ id: m.id, seat: m.seat, c: m.c, at: now() });
+      tryCarry();
+      return;
+    }
+    if (m.t === "XC") { if (m.ok === false) S.xcDropped++; return; }
     if (m.t === "snapRefused") { S.snapRefused = String(m.why || ""); return; }
     if (m.t === "refused") return refusedBy(m);
     if (m.t === "nick") { note("net.nickTaken", { taken: m.taken, use: m.use }); return; }
@@ -441,41 +453,79 @@ export function createRelayNet(o) {
   };
 
   // -> the stamped tick, or false. Refused (never sent, never applied):
-  // dead, watcher, no seat/lock, no rules (the relay keeps no X archive),
-  // not the owner of an owned room as the relay told it (S.ownRoom),
-  // a taker before BACK or a seat bundle before an I/F with hi >= C+D-1
+  // dead, no seat/lock, no rules (the relay keeps no X archive), a taker before BACK or a seat bundle before an I/F with hi >= C+D-1
   // reached the relay (the relay's frontier is unknown), c undefined,
   // a tick the window forbids (<= relTop or > relTop+40, or already run),
   // a 5th cmd for this tick, > CMD_MAX bytes, or a socket that did not take
   // it. The X goes out BEFORE the I that covers relTop+1 (that I is the
   // next batchAfterStep), so every peer holds it when it runs that tick.
+  // A watcher (the commander, net §6.2): {t:"XC", c} -> true when it left;
+  // nothing is applied here — the carried X comes back from the relay as
+  // {t:"X", tick, seat, c} at the tick the carrier stamped.
   net.sendCmd = function (c) {
-    if (S.dead || S.watch || !S.ls || S.seat < 0 || !rulesHex) return false;
-    if (!S.ownRoom) return false;
-    if (S.backPending || !S.topSure || c === undefined) return false;
+    if (S.dead || !rulesHex || c === undefined) return false;
+    if (S.watch) {
+      let txt;
+      try { txt = JSON.stringify({ t: "XC", c: c }); } catch (e) { return false; }
+      if (enc.encode(txt).length > CMD_MAX) return false;
+      if (!S.ws || S.ws.readyState !== 1 || S.drop) return false;
+      try { S.ws.send(txt); } catch (e) { return false; }
+      log({ d: "tx", t: "XC" });
+      return true;
+    }
+    return stamp(S.seat, c, { c: c });
+  };
+  // net §6.2: the carrier stamps the commander's request ref for seat
+  net.sendCmdAs = function (seat, c, ref) {
+    if (S.dead || S.watch || !rulesHex || ref === undefined || c === undefined) return false;
+    return stamp(seat, c, { ref: ref });
+  };
+  // the one X path: the window, the per-tick cap and the size are checked
+  // here exactly as the relay checks them; (seat, c) is delivered here at
+  // the stamped tick
+  function stamp(seat, c, body) {
+    if (!S.ls || S.seat < 0) return false;
+    if (S.backPending || !S.topSure) return false;
     const tick = S.relTop + 1;
     if (tick < S.ls.execTick) return false;
     if (!(tick > S.relTop && tick <= S.relTop + X_HORIZON)) return false;
     if ((S.mine.get(tick) || 0) >= X_PER_TICK) return false;
-    const m = { t: "X", tick: tick, c: c };
+    const m = { t: "X", tick: tick, ...body };
     let txt;
     try { txt = JSON.stringify(m); } catch (e) { return false; }
     if (enc.encode(txt).length > CMD_MAX) return false;
     if (!S.ws || S.ws.readyState !== 1 || S.drop) return false;
     try { S.ws.send(txt); } catch (e) { return false; }
-    log({ d: "tx", t: "X", tk: tick, src: S.seat });
+    log({ d: "tx", t: "X", tk: tick, src: S.seat, ...(body.ref !== undefined ? { ref: body.ref } : {}) });
     S.mine.set(tick, (S.mine.get(tick) || 0) + 1);
-    addPending(tick, S.seat, c);
+    addPending(tick, seat, c);
     return tick;
-  };
+  }
+  // hand the waiting carry requests to the app; one it cannot stamp yet
+  // stays until XC_TTL (the relay has dropped it by then)
+  function tryCarry() {
+    if (!S.carry.length) return;
+    const keep = [];
+    for (const q of S.carry) {
+      if (S.dead || now() - q.at > XC_TTL) continue;
+      let tk = false;
+      if (carryCb) { try { tk = carryCb({ id: q.id, seat: q.seat, c: q.c }); } catch (e) { tk = false; } }
+      if (typeof tk !== "number") keep.push(q);
+    }
+    S.carry = keep;
+  }
 
   net.onTick = function (cb) { tickCb = cb; };
   net.onResume = function (cb) { resumeCb = cb; };
+  net.onCarry = function (cb) { carryCb = cb; tryCarry(); };
 
-  net.sendConquered = function (tick, hash) {
-    if (S.dead || S.watch || S.cqSent || !(S.seat >= 0 && S.ls)) return false;
-    if (netSend({ t: "conquered", tick: tick, hash: hash })) { S.cqSent = true; return true; }
-    return false;
+  // net §6.5: a result of my world at tick (w.out) with my wireHash there;
+  // seated only (the relay ignores a watcher's)
+  net.sendOutcome = function (tick, r, h) {
+    if (S.dead || S.watch || S.seat < 0 || !Number.isInteger(tick) || tick < 0 || !r) return false;
+    const ok = sendRaw({ t: "O", tick: tick, r: r, h: h >>> 0 });
+    if (ok) log({ d: "tx", t: "O", tk: tick, k: r.k });
+    return ok;
   };
   net.sendOwnedSnap = function (s) {
     if (S.dead || !s || !Number.isInteger(s.tick) || s.tick < 0 ||
@@ -521,6 +571,7 @@ export function createRelayNet(o) {
   net.pump = function (n) {
     n = n == null ? 8 : n;
     let k = 0;
+    tryCarry();
     while (k < n && !S.dead) {
       if (S.feed) {                         // watcher
         const T = S.feed.cursor;
@@ -582,7 +633,7 @@ export function createRelayNet(o) {
       relTop: S.relTop, backPending: S.backPending, topSure: S.topSure,
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
       snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
-      ownRoom: S.ownRoom,
+      xcDropped: S.xcDropped, carrying: S.carry.length,
     };
   };
 

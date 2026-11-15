@@ -100,6 +100,7 @@ export default {
   "net.desyncCmd": "DESYNC · command for tick {tick} after it ran — R for a new game",
   "net.desyncTick": "DESYNC @tick {tick} — R for a new game",
   "net.desyncWatch": "DESYNC while watching · {why} — pick another room",
+  "outcome.mismatch": "the players disagree on a result",
   "net.oppPaused": "OPPONENT IS PAUSED · tick {tick}",
   "net.oppWait": "WAITING FOR THE OPPONENT · tick {tick}",
   "net.resuming": "RESUMING · tick {tick}",

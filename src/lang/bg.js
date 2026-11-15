@@ -84,6 +84,7 @@ export default {
   "net.desyncCmd": "РАЗМИНАВАНЕ · команда за тик {tick} след като е минал — R за нова игра",
   "net.desyncTick": "РАЗМИНАВАНЕ @тик {tick} — R за нова игра",
   "net.desyncWatch": "РАЗМИНАВАНЕ при гледане · {why} — избери друга стая",
+  "outcome.mismatch": "играчите не са съгласни за резултат",
   "net.oppPaused": "ПРОТИВНИКЪТ Е НА ПАУЗА · тик {tick}",
   "net.oppWait": "ЧАКАМЕ ПРОТИВНИКА · тик {tick}",
   "net.resuming": "ПРОДЪЛЖАВАМЕ · тик {tick}",

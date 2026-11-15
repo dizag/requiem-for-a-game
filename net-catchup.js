@@ -388,7 +388,8 @@
       const cl = [];
       for (const t of Array.from(room.cmds.keys()).sort((x, y) => x - y)) {
         if (t < T0) continue;
-        for (const e of cmdsAt(t) || []) cl.push([t, e[0], e[1]]);
+        for (const e of cmdsAt(t) || [])
+          cl.push(e.length > 2 ? [t, e[0], e[1], e[2]] : [t, e[0], e[1]]);   // e[2]: the carrier (net §6.2)
       }
       msg.cmds = cl;
     }

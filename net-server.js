@@ -84,19 +84,27 @@ const X_PER_TICK = 4;      // най-много X от една седалка �
 const TOP_JUMP = X_HORIZON; // най-голям скок на фронта от едно I/F
 const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
 /* B0 final fix 2 + cap fix: r.cmds (the archive of X) is copied into every
-   catch-up bundle. It holds X of owned rooms only (ownsRoom below): an
-   accepted ownedSnap is the room's base from its tick on (r.baseAt) — no
-   bundle starts below it, so the cmds below it are pruned. There is no
-   room-wide byte cap: a sender cannot mirror a room total, so it would
-   apply an X its peers never see (cap fix, 2026-11-15). */
-/* cap fix: the seat of `ws` is the owner seat of an owned room — a conquest
-   room whose r.owner (set on {t:"conquered"} or at create from the CID's
-   ownership, never cleared) is this socket's CID. The client learns the
-   same fact only from the relay ({t:"welcome", owned} or {t:"owned"}),
-   after r.owner is set, so it never sends an X this rule drops. */
-function ownsRoom(r, ws) {
-  return !!r && r.kind === "conquest" && !!r.owner && !!ws.cid && r.owner === ws.cid;
-}
+   catch-up bundle. An accepted ownedSnap is the room's base from its tick
+   on (r.baseAt) — no bundle starts below it, so the cmds below it are
+   pruned. There is no room-wide byte cap: a sender cannot mirror a room
+   total, so it would apply an X its peers never see (cap fix, 2026-11-15).
+   Siege Task 8 (net §6.2, named contract change): X comes from ANY seat of
+   a rules room (the old owner-only rule, ownsRoom, is gone — the core's
+   applyCmd check decides the rights, the same on every machine). */
+/* net §6.2: the commander (the room's owner identity, r.owner, seated or
+   watching) sends {t:"XC", c}; the relay hands it to a carrier — the
+   lowest live seat — as {t:"XR", id, seat, c} (seat = r.ownerSeat, stored
+   here); the carrier stamps it as {t:"X", tick, ref:id} in its own window
+   and applies (seat, c) at that tick itself. A carrier that dies passes
+   the request on to the next live seat. Not carried within XC_TTL = dropped,
+   the commander gets {t:"XC", id, ok:false}. */
+const XC_TTL = 2000;       // ms
+/* net §6.5: results {t:"O", tick, r, h} from every live seat. The relay acts
+   once all live seats reported the same r and h; a seat that has not
+   reported within O_WAIT of the first report is not counted. Two different
+   values = desync: the room closes (outcome.mismatch). */
+const O_WAIT = 2000;       // ms
+let xcSeq = 0;             // XC ids, unique per relay process
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -450,6 +458,7 @@ function startServer(port) {
           // НЕ го показва: само етикет — 8 hex от sha256, необратим.
           kind: r.kind, mode: r.mode, rules: r.rules,
           owner: r.owner ? cidTag(r.owner) : undefined, ownedAt: r.ownedAt,
+          ownerSeat: r.ownerSeat,
           дупка: { към: r.dropTo, остава: r.dropLeft },
           играчи: r.players.filter(Boolean).map((ws) => ({
             idx: ws.__idx, ник: ws.nick || "", готов: ws.readyState === 1,
@@ -508,7 +517,38 @@ function startServer(port) {
   // Лоби v1: една стая на играч (Adit). Map: ник (малки букви) -> неговата
   // стая. Nova стая ОТ същия ник изтрива старата (ovъррайт, не отказ).
   const nickRooms = new Map();
+  /* Task 8: the XC requests and the open O reports of a room hold timers;
+     they die with the room (killRoom, wipe). */
+  function clearRoomTimers(r) {
+    if (r.xc) { for (const e of r.xc.values()) clearTimeout(e.timer); r.xc.clear(); }
+    if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
+  }
+  // a seat that plays now: a live socket, not a hole (a taker counts)
+  const seatLive = (r, i) => {
+    const p = r.players[i];
+    return !!p && p.readyState === 1 &&
+           !(r.free && r.free.has(i) && !(r.takers && r.takers.has(i)));
+  };
+  // net §6.3а: the owner's seat is never handed to another identity
+  const reserved = (r, s, ws) => Number.isInteger(r.ownerSeat) && s === r.ownerSeat &&
+                                 !!r.owner && ws.cid !== r.owner;
+  // net §6.2: the carrier is the lowest live seat
+  function carrierOf(r) {
+    for (let i = 0; i < r.N; i++) if (seatLive(r, i)) return r.players[i];
+    return null;
+  }
+  // (re)hand every XC whose carrier is gone to the current carrier
+  function carryXC(r) {
+    if (!r.xc || !r.xc.size) return;
+    const cw = carrierOf(r);
+    for (const e of r.xc.values()) {
+      if (e.cws && e.cws.readyState === 1 && r.players[e.cws.__idx] === e.cws) continue;
+      e.cws = cw;
+      if (cw) cw.send(JSON.stringify({ t: "XR", id: e.id, seat: e.seat, c: e.c }));
+    }
+  }
   const killRoom = (r, why) => {
+    clearRoomTimers(r);
     // resume-прозорците угасват заедно със стаята — иначе таймерите биха
     // дръпнали keepalive/V към мъртва стая
     if (r.pending) {
@@ -750,13 +790,13 @@ function startServer(port) {
                 ": седалка " + seat + " се възстановява (" + kb + "KB, T0=" +
                 b.T0 + ", опашка " + (b.C - b.T0) + " кода) — паузата пада");
     ws.send(JSON.stringify(b.msg));
-    /* cap fix: a seat bundle resets the client's "owner of an owned room"
-       (relay-net.js onSeatBundle); the relay says it again here, after the
-       bundle, with the existing {t:"owned", tick} (new-core rooms only —
-       the old page never gets it from here). Until it lands the client
-       refuses X: refusing what the relay would accept is harmless. */
-    if (r.rules && ownsRoom(r, ws))
+    /* The owner identity's seat bundle is followed by {t:"owned", tick}
+       (new-core rooms only — the old page never gets it from here), so a
+       page that resumed learns its room is owned (it stops re-sending the
+       win as O). */
+    if (r.rules && r.owner && ws.cid === r.owner)
       ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
+    carryXC(r);
     /* Закъснелият трябва да получи и ПРАВИЛОТО за останалите вакантни места.
        Без тях той чака вход от седалка, която никога няма да проговори:
        10 s мълчание = мъртъв свят, а заедно с него умират и останалите,
@@ -785,6 +825,116 @@ function startServer(port) {
                    дупки: stillFree.join(",") + "@" + b.C });
     }
     return true;
+  }
+
+  /* net §6.2: {t:"XC", c} from the commander — the room's owner identity
+     (ws.cid === r.owner; identity only, seated or watching). Anything else
+     (no room, no rules, no owner, another identity, too big, no c) is
+     answered {t:"XC", id, ok:false} and goes nowhere. */
+  function onXC(ws, m, buf) {
+    const r = ws.room, id = ++xcSeq;
+    const no = () => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "XC", id: id, ok: false })); };
+    if (!(r && rooms.get(r.code) === r && r.cmds && r.owner && ws.cid && ws.cid === r.owner &&
+          Number.isInteger(r.ownerSeat) && buf.length <= CMD_MAX && m.c !== undefined)) {
+      no(); return;
+    }
+    r.xc = r.xc || new Map();
+    const e = { id: id, seat: r.ownerSeat, c: m.c, cws: null, timer: 0 };
+    e.timer = setTimeout(() => {
+      if (!r.xc || !r.xc.has(id)) return;
+      r.xc.delete(id);
+      pushLog(r, { q: ++r.seq, t: "XC-", xc: id });
+      no();
+    }, XC_TTL);
+    r.xc.set(id, e);
+    pushLog(r, { q: ++r.seq, t: "XC", xc: id, за: e.seat });
+    carryXC(r);
+  }
+
+  /* net §6.5: {t:"O", tick, r, h} — a result the seat's world produced at
+     tick (w.out). r is {k:"conquered"} (conquest rooms) or {k:"owner",
+     seat}; h is the seat's wireHash at that tick. Only seated sockets; a
+     malformed O is dropped silently. The key is tick|k: once every live
+     seat reported, or O_WAIT after the first report, the reports must be
+     one value — else the room closes as a desync. */
+  function onOutcome(ws, m, buf) {
+    const r = ws.room;
+    if (!r || rooms.get(r.code) !== r || ws.watch || ws.idx < 0 ||
+        r.players[ws.idx] !== ws) return;
+    if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.tick < 0 ||
+        typeof m.h !== "number" || !m.r || typeof m.r !== "object") return;
+    let canon;
+    if (m.r.k === "conquered" && r.kind === "conquest") canon = "conquered";
+    else if (m.r.k === "owner" && Number.isInteger(m.r.seat) && m.r.seat >= 0 && m.r.seat < r.N)
+      canon = "owner:" + m.r.seat;
+    else return;
+    const key = m.tick + "|" + m.r.k;
+    r.oDone = r.oDone || new Map();
+    if (r.oDone.has(key)) {
+      // a repeat (a page that resumed): the owner hears owned again
+      if (r.owner && ws.cid === r.owner) ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
+      return;
+    }
+    r.oRep = r.oRep || new Map();
+    let rep = r.oRep.get(key);
+    if (!rep) {
+      rep = { by: new Map(), timer: 0 };
+      rep.timer = setTimeout(() => settleO(r, key), O_WAIT);
+      r.oRep.set(key, rep);
+    }
+    rep.by.set(ws.idx, canon + "#" + (m.h >>> 0));
+    pushLog(r, { q: ++r.seq, t: "O", от: ws.idx, tk: m.tick, r: canon, h: m.h >>> 0 });
+    for (let i = 0; i < r.N; i++) if (seatLive(r, i) && !rep.by.has(i)) return;
+    settleO(r, key);
+  }
+  function settleO(r, key) {
+    const rep = r.oRep && r.oRep.get(key);
+    if (!rep || rooms.get(r.code) !== r) return;
+    clearTimeout(rep.timer);
+    r.oRep.delete(key);
+    const vals = new Set(rep.by.values());
+    if (vals.size !== 1) {
+      pushLog(r, { q: ++r.seq, t: "O-DESYNC", k: key, стойности: Array.from(vals).join(" / ") });
+      const out = JSON.stringify({ t: "desync", key: "outcome.mismatch" });
+      for (const p of r.players) if (p && p.readyState === 1) p.send(out);
+      for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(out);
+      killRoom(r, "outcome mismatch " + key);
+      return;
+    }
+    r.oDone.set(key, true);
+    if (r.oDone.size > 256) r.oDone.delete(r.oDone.keys().next().value);
+    const v = vals.values().next().value;
+    const tick = Number(key.split("|")[0]);
+    const h = Number(v.split("#")[1]);
+    const owned = (cid) => {
+      for (const p of r.players)
+        if (p && p.readyState === 1 && p.cid && p.cid === cid)
+          p.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
+    };
+    if (v.startsWith("conquered")) {
+      if (!r.owner) {
+        r.owner = r.creator;
+        r.ownedAt = tick;
+        r.ownedHash = h;
+        pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: tick, hash: h });
+        console.log("[stая " + r.code + "] завладяна на тик " + tick);
+      }
+      // I1: собствеността е на CID-а (оцелява закриването на стаята)
+      if (r.owner && !ownedBy(r.owner))
+        setOwner(r.owner, { seed: r.seed, ownedAt: r.ownedAt, ownedHash: r.ownedHash });
+      owned(r.owner);
+      return;
+    }
+    const seat = Number(v.slice("owner:".length).split("#")[0]);
+    r.ownerSeat = seat;
+    const p = r.players[seat];
+    if (p && p.readyState === 1 && p.cid) {
+      r.owner = p.cid;
+      if (!Number.isInteger(r.ownedAt)) r.ownedAt = tick;
+    }
+    pushLog(r, { q: ++r.seq, t: "OWNER", seat: seat, tick: tick });
+    if (p && p.readyState === 1 && r.owner && p.cid === r.owner)
+      p.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
   }
 
   wss.on("connection", (ws) => {
@@ -829,30 +979,10 @@ function startServer(port) {
         moveBase(r, own.snap);
         return;
       }
-      /* {t:"conquered", tick, hash} от създателя: стаята става негова.
-         ДОВЕРИЕ НА КЛИЕНТА — релето не играе и не проверява победата; това
-         остава така до сървъра с вход (спец §3.6). hash не се проверява,
-         само се пази за огледа. Собственикът още не се показва (фаза D). */
-      if (m.t === "conquered") {
-        const r = ws.room;
-        if (r && r.kind === "conquest" && !ws.watch && !foreign(r, ws) &&
-            r.players[ws.idx] === ws && Number.isInteger(m.tick) && m.tick >= 0) {
-          if (!r.owner) {
-            r.owner = ws.cid;
-            r.ownedAt = m.tick;
-            r.ownedHash = m.hash >>> 0;   // само число — не каквото и да е JSON
-            pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: m.tick, hash: r.ownedHash });
-            console.log("[stая " + r.code + "] завладяна на тик " + m.tick);
-          }
-          // I1: собствеността е на CID-а (оцелява закриването на стаята)
-          if (!ownedBy(ws.cid))
-            setOwner(ws.cid, { seed: r.seed, ownedAt: r.ownedAt, ownedHash: r.ownedHash });
-          // потвърждение: страницата спира да праща (и преизпраща след resume
-          // само ако то не е дошло — pac-net.js cqMaybeSendConquered)
-          ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
-        }
-        return;
-      }
+      /* Task 8 (net §6.5, named contract change): {t:"conquered"} is gone;
+         the win is the outcome {t:"O", tick, r:{k:"conquered"}, h}. */
+      if (m.t === "O") { onOutcome(ws, m, buf); return; }
+      if (m.t === "XC") { onXC(ws, m, buf); return; }
       if (m.t === "join" || m.t === "create") {
         if (ws.room) return;
         // Лоби v1 (план A.2): 'create' е отделно съобщение — не се бърка с
@@ -1023,6 +1153,7 @@ function startServer(port) {
             r.kind = "conquest";
             r.mode = "conquest";
             r.creator = ws.cid;
+            r.ownerSeat = 0;   // net §6.3а: the maze's one seat is its owner's
             r.seed = homeSeed(ws.cid);
             if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
               r.coolTicks = Math.max(COOL_MIN, Math.min(COOL_MAX, m.coolTicks));
@@ -1059,8 +1190,14 @@ function startServer(port) {
              гледам" и заобикаля поемането. Няма свободна седалка или архивът
              е дупка = отказ с причина, после наблюдение — без кърпа. */
           if (r.hot && !m.watch) {
-            for (let sIdx = 0; sIdx < r.N; sIdx++) {
+            // the owner first gets its own seat back; nobody else gets it
+            const order = [];
+            if (Number.isInteger(r.ownerSeat) && r.owner && ws.cid === r.owner)
+              order.push(r.ownerSeat);
+            for (let sIdx = 0; sIdx < r.N; sIdx++) if (!order.includes(sIdx)) order.push(sIdx);
+            for (const sIdx of order) {
               if (!r.free || !r.free.has(sIdx)) continue;
+              if (reserved(r, sIdx, ws)) continue;
               const occ = r.players[sIdx];
               if (occ && occ.readyState === 1) continue;
               if (giveSeat(r, ws, sIdx, null, true)) {
@@ -1105,11 +1242,12 @@ function startServer(port) {
           seat = -1;
           for (let sIdx = 0; sIdx < r.N; sIdx++) {
             const p = r.players[sIdx];
+            if (reserved(r, sIdx, ws)) continue;
             if (!p || p.readyState !== 1) { seat = sIdx; break; }
           }
         } else {
           seat = r.players.length;
-          if (seat >= r.N) seat = -1;
+          if (seat >= r.N || reserved(r, seat, ws)) seat = -1;
         }
         if (seat < 0) {
           ws.send(JSON.stringify({ t: "full", runд: false }));
@@ -1194,7 +1332,7 @@ function startServer(port) {
           return;
         }
         const old = r.players[seat];
-        if (old && old !== ws && old.readyState === 1) {
+        if ((old && old !== ws && old.readyState === 1) || reserved(r, seat, ws)) {
           refuseC(ws, "refused.seatTaken", { seat: seat });
           return;
         }
@@ -1230,6 +1368,7 @@ function startServer(port) {
             releaseSeat(r, seat);
           }
           try { ws.close(); } catch (e) {}
+          carryXC(r);
         }
         return;
       }
@@ -1239,26 +1378,32 @@ function startServer(port) {
          проверява c: applyCmd на ядрото отказва еднакво при всички. Отива
          при ОСТАНАЛИТЕ (като I — изпращачът си я прилага сам) и при
          наблюдателите като {t:"X", tick, seat, c}; архивира се в r.cmds.
-         Cap fix: only from the owner seat of an owned room (ownsRoom); from
-         any other seat or room state it is dropped silently, like every
-         other over-limit X. Every drop rule here is one the sender checks
-         before it applies the cmd (relay-net.js sendCmd). The archive's
-         bound: pruning below each accepted ownedSnap (the page sends one
-         every 600 owned ticks, moveBase) times the per-tick limits —
-         X_PER_TICK (4) per seat per tick, CMD_MAX (1024 B) each. Classic
-         rooms and conquest rooms before own archive nothing. */
+         Task 8 (net §6.2, named contract change): from ANY seat (the old
+         owner-only rule is gone). {t:"X", tick, ref} is a carried XC: the
+         relay archives and forwards the stored (seat, c) of the request;
+         only its current carrier may stamp it, once. Every drop rule here
+         is one the sender checks before it applies the cmd (relay-net.js
+         sendCmd / sendCmdAs). The archive's bound: pruning below each
+         accepted ownedSnap (moveBase) times the per-tick limits —
+         X_PER_TICK (4) per sending seat per tick, CMD_MAX (1024 B) each. */
       if (m.t === "X") {
         const r = ws.room;
         if (!r || !r.cmds || ws.watch || ws.idx < 0 || r.players[ws.idx] !== ws) return;
-        if (!ownsRoom(r, ws)) return;
-        if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.c === undefined) return;
+        if (buf.length > CMD_MAX || !Number.isInteger(m.tick)) return;
+        const xe = m.ref !== undefined ? (r.xc && r.xc.get(m.ref)) : null;
+        if (m.ref !== undefined && !(xe && xe.cws === ws)) return;
+        if (!xe && m.c === undefined) return;
         const top = topOf(r, ws.idx);
         if (m.tick <= top || m.tick > top + X_HORIZON) return;
         let list = r.cmds.get(m.tick);
-        if (list && list.filter((e) => e[0] === ws.idx).length >= X_PER_TICK) return;
+        // the per-tick cap counts what this socket's seat sent (a carried X
+        // is the carrier's: [seat, c, carrier])
+        if (list && list.filter((e) => (e.length > 2 ? e[2] : e[0]) === ws.idx).length >= X_PER_TICK) return;
         if (!list) r.cmds.set(m.tick, (list = []));
-        list.push([ws.idx, m.c]);
-        const out = JSON.stringify({ t: "X", tick: m.tick, seat: ws.idx, c: m.c });
+        const xs = xe ? xe.seat : ws.idx, xcmd = xe ? xe.c : m.c;
+        list.push(xe ? [xs, xcmd, ws.idx] : [xs, xcmd]);
+        if (xe) { clearTimeout(xe.timer); r.xc.delete(xe.id); }
+        const out = JSON.stringify({ t: "X", tick: m.tick, seat: xs, c: xcmd });
         const to = [];
         for (const p of r.players) {
           if (p === ws || !p || p.readyState !== 1) continue;
@@ -1269,7 +1414,8 @@ function startServer(port) {
         }
         for (const wt of (r.watch || []))
           if (wt.readyState === 1) wt.send(out);
-        pushLog(r, { q: ++r.seq, t: "X", от: ws.idx, към: to, tk: m.tick });
+        pushLog(r, { q: ++r.seq, t: "X", от: ws.idx, към: to, tk: m.tick,
+                     ...(xe ? { за: xs, xc: xe.id } : {}) });
         return;
       }
       // 'N' = NACK (искат се закъснели входове) — без него дупката е фатална.
@@ -1369,8 +1515,10 @@ function startServer(port) {
       }
       const seat = ws.idx;
       if (r.players[seat] !== ws) return;   // заменен socket (resume-замяна)
+      carryXC(r);                           // Task 8: the next seat carries
       const allGone = () => r.players.every((p) => !p || p.readyState !== 1);
       const wipe = () => {
+        clearRoomTimers(r);
         rooms.delete(r.code);
         ended.set(r.code, { at: Date.now(), seed: r.seed });
         if (ended.size > 64) ended.delete(ended.keys().next().value);
