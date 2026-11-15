@@ -661,3 +661,94 @@ test("cap fix: no room byte cap — the owner's 360 X of ~930 B are all forwarde
   assert.equal(st.ticks, 90);
   assert.equal("bytes" in st, false, "the byte accounting is gone");
 });
+
+// Lang T3: the private-maze and code-taken refusals as keys (the scenarios
+// of _v9-work/test-conquest-net.js N31/N42/N47/N49/N102 on the new shape)
+const PacCore = require(path.join(ROOT, "pacman-core.js"));
+const mazeCode = (cid) => "MAZE-" + PacCore.fnv1a(cid).toString(16).padStart(8, "0").toUpperCase();
+const refusedT = (c) => waitT(c, "refused", 1500);
+const gotT = (c, t) => c.msgs.some((m) => m.t === t);
+async function expectRefused(hello, key, label) {
+  const c = await client();
+  c.send(hello);
+  const r = await refusedT(c);
+  assert.deepEqual(r, { t: "refused", key }, label + ": " + JSON.stringify(c.msgs));
+  await sleep(60);
+  assert.equal(gotT(c, "welcome"), false, label + ": a welcome after the refusal");
+  assert.equal(gotT(c, "C"), false, label + ": a C after the refusal");
+  await closeC(c);
+}
+
+test("a foreign CID is refused from a live conquest room with refused.private, before and after conquered", async () => {
+  const A = "cid-pm-alpha", B = "cid-pm-bravo";
+  const a = await client();
+  a.send({ t: "create", room: "PMQA", nick: "ALICE", N: 4, id: A, conquest: true, coolTicks: 40 });
+  a.send({ t: "start" });
+  assert.ok(await waitT(a, "welcome"), "the creator plays");
+  const tries = [
+    ["join", { t: "join", room: "PMQA", nick: "BOB", id: B }],
+    ["watch", { t: "join", room: "PMQA", nick: "BOB", id: B, watch: true }],
+    ["resume", { t: "resume", room: "PMQA", seat: 0, id: B }],
+    ["create", { t: "create", room: "PMQA", nick: "BOB", id: B }],
+    ["create conquest", { t: "create", room: "PMQA", nick: "BOB", id: B, conquest: true }],
+  ];
+  for (const [k, hello] of tries) await expectRefused(hello, "refused.private", "foreign " + k);
+  assert.equal(a.ws.readyState, 1);
+  assert.equal(gotT(a, "roomGone"), false, "the creator's room was closed");
+  a.send({ t: "I", tick: 0, codes: new Array(24).fill(0), src: 0 });
+  await sleep(80);
+  a.send({ t: "conquered", tick: 123, hash: 456789 });
+  assert.ok(await waitT(a, "owned"), "conquered was not acknowledged");
+  for (const [k, hello] of tries) await expectRefused(hello, "refused.private", "after conquered: foreign " + k);
+  assert.equal(gotT(a, "roomGone"), false);
+});
+
+test("conquest create over a live classic code is refused.codeTaken; the classic room is untouched", async () => {
+  const cl = await client();
+  cl.send({ t: "create", room: "CTCLS", nick: "CARL", id: "cid-ct-carl" });
+  await sleep(100);                      // a classic room of 2 waits for its second player
+  const before = await debugRoom("CTCLS");
+  assert.ok(before, "the classic room was not made");
+  await expectRefused({ t: "create", room: "CTCLS", nick: "DORA", id: "cid-ct-dora", conquest: true },
+                      "refused.codeTaken", "conquest create over a classic code");
+  await sleep(100);
+  const after = await debugRoom("CTCLS");
+  assert.equal(after.N, before.N);
+  assert.equal(after.seed, before.seed);
+  assert.equal(after.mode, undefined);
+  assert.equal(after.играчи.length, before.играчи.length, "a silent foreign seat was added");
+});
+
+test("the creator's repeat conquest create over its own live code is refused.codeTaken; the room lives", async () => {
+  const A = "cid-ct-alpha";
+  const a = await client();
+  a.send({ t: "create", room: "CTOWN", id: A, conquest: true });
+  a.send({ t: "start" });
+  assert.ok(await waitT(a, "welcome"));
+  await expectRefused({ t: "create", room: "CTOWN", id: A, conquest: true },
+                      "refused.codeTaken", "repeat conquest create");
+  await sleep(100);
+  assert.equal(gotT(a, "roomGone"), false, "the live room was closed");
+  assert.equal(a.ws.readyState, 1);
+});
+
+test("a freed MAZE- code is refused.private to a foreign CID; its owner opens it again", async () => {
+  const V = "cid-pm-victim", VC = mazeCode(V);
+  const v1 = await client();
+  v1.send({ t: "create", room: VC, id: V, conquest: true });
+  v1.send({ t: "start" });
+  assert.ok(await waitT(v1, "welcome"));
+  v1.send({ t: "leave" });
+  await sleep(200);
+  const S = "cid-pm-squat";
+  for (const [k, hello] of [
+    ["create conquest", { t: "create", room: VC, id: S, conquest: true }],
+    ["create", { t: "create", room: VC, nick: "SQ", id: S }],
+    ["join", { t: "join", room: VC, nick: "SQ", id: S }]])
+    await expectRefused(hello, "refused.private", "foreign " + k + " on a freed MAZE- code");
+  const v2 = await client();
+  v2.send({ t: "create", room: VC, id: V, conquest: true });
+  v2.send({ t: "start" });
+  assert.ok(await waitT(v2, "welcome"), "the owner could not reopen its code");
+  assert.equal(gotT(v2, "refused"), false);
+});
