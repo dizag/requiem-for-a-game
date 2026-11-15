@@ -182,8 +182,9 @@ export function makeCatchup(PacCore) {
     // Изходен формат: [seat, from] = ОТВОРЕН прозорец (край не се знае);
     // [seat, from, to] = ЗАТВОРЕН — героят се връща на `to`.
     const out = [];
-    // net protocol §6.1: an event is a kind, "in"/"out" (later "away"/
-    // "back"); the core's w.applySys decides what it does to the world
+    // net protocol §6.1: in memory an event is a kind, "in"/"out"; the
+    // core's w.applySys decides what it does to the world. The wire line
+    // (tl, below) still carries 1/0 until Task 10 (§6.7).
     const stage = new Map();                        // tick -> [[seat, kind]]
     const putEv = (t, s, k) => {
       if (t < 0) return;
@@ -258,7 +259,7 @@ export function makeCatchup(PacCore) {
     // проверява срещу еталон, построен от същото загубено объявление.
     const tl = [];
     for (const t of Array.from(stage.keys()).sort((x, y) => x - y))
-      if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1]]);
+      if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1] === "in" ? 1 : 0]);
     // B0 T11: в try — команда или снимка, която чупи ядрото, дава отказ
     // (ok:false), а не изключение в релето.
     try {
@@ -661,7 +662,7 @@ export function makeCatchup(PacCore) {
       if (!e || e.length < 3) continue;
       let a = stageAt.get(e[1]);
       if (!a) stageAt.set(e[1], (a = []));
-      a.push([e[0], e[2]]);
+      a.push([e[0], e[2] | 0]);
     }
     const outAt = (s, T) => {
       const f = out.get(s);
@@ -687,12 +688,12 @@ export function makeCatchup(PacCore) {
       return f;
     };
     // the scene events of tick T as [[seat, kind]] (net protocol §6.1), in
-    // createWatcher's order: the bundle's line first, then live V/BACK
-    // ("out"/"in") where it is silent
+    // createWatcher's order: the bundle's line first (wire 1/0 -> "in"/
+    // "out"), then live V/BACK ("out"/"in") where it is silent
     st.stageFor = function (T) {
       const ev = [];
       const es = stageAt.size ? stageAt.get(T) : null;
-      if (es) for (const e of es) ev.push([e[0], e[1]]);
+      if (es) for (const e of es) ev.push([e[0], e[1] ? "in" : "out"]);
       const told = (s) => !!(es && es.some(e => e[0] === s));
       for (const [s, tk] of retiring) if (tk === T && !told(s)) ev.push([s, "out"]);
       for (const [s, tk] of reviveAt) if (tk === T && !told(s)) ev.push([s, "in"]);
@@ -804,7 +805,7 @@ export function makeCatchup(PacCore) {
         }
         const evs = tlR.size ? tlR.get(t) : null;
         cqAutoStart(w);
-        if (evs) for (const e of evs) w.applySys(e[0], { k: e[2] });
+        if (evs) for (const e of evs) w.applySys(e[0], { k: e[2] ? "in" : "out" });
         else for (const pr of (b.out || []))
           if (pr[1] === t) w.applySys(pr[0], { k: "out" });
         const cl = cmdR.get(t);

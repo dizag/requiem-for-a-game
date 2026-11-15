@@ -195,8 +195,9 @@
     // Изходен формат: [seat, from] = ОТВОРЕН прозорец (край не се знае);
     // [seat, from, to] = ЗАТВОРЕН — героят се връща на `to`.
     const out = [];
-    // net protocol §6.1: an event is a kind, "in"/"out" (later "away"/
-    // "back"); the core's w.applySys decides what it does to the world
+    // net protocol §6.1: in memory an event is a kind, "in"/"out"; the
+    // core's w.applySys decides what it does to the world. The wire line
+    // (tl, below) still carries 1/0 until Task 10 (§6.7).
     const stage = new Map();                        // tick -> [[seat, kind]]
     const putEv = (t, s, k) => {
       if (t < 0) return;
@@ -271,7 +272,7 @@
     // проверява срещу еталон, построен от същото загубено объявление.
     const tl = [];
     for (const t of Array.from(stage.keys()).sort((x, y) => x - y))
-      if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1]]);
+      if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1] === "in" ? 1 : 0]);
     // B0 T11: в try — команда или снимка, която чупи ядрото, дава отказ
     // (ok:false), а не изключение в релето.
     try {
@@ -432,7 +433,7 @@
     const reviveAt = new Map();             // seat -> тик на възкресение
     const retiring = new Map();
     for (const [s, from] of out) if (from >= opts.T0) retiring.set(s, from);
-    // Времева линия на сцената [седалка, тик, вид]. Когато дойде с
+    // Времева линия на сцената [седалка, тик, жив?]. Когато дойде с
     // бандела, тя Е единственият разказ за реплея (единичният retiring по
     // изхода я замества само при стаи, построени на ръка); reviveAt/outTo
     // си остават за живия канал V/BACK.
@@ -441,7 +442,7 @@
       if (!e || e.length < 3) continue;
       let a = stageAt.get(e[1]);
       if (!a) stageAt.set(e[1], (a = []));
-      a.push([e[0], e[2]]);
+      a.push([e[0], e[2] | 0]);
     }
     const outAt = (s, T) => {
       const f = out.get(s);
@@ -496,7 +497,7 @@
         // възкресяване, нова дупка = реална смърт). Където линията вече
         // е говорила за седалката на същия тик, тя печели.
         const es = stageAt.size ? stageAt.get(T) : null;
-        if (es) for (const e of es) seatEv(w, e[0], e[1]);
+        if (es) for (const e of es) seatEv(w, e[0], e[1] ? "in" : "out");
         const told = (s) => !!(es && es.some(e => e[0] === s));
         for (const [s, tk] of retiring)
           if (tk === T && !told(s)) seatEv(w, s, "out");

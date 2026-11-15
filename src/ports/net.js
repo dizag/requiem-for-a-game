@@ -82,7 +82,9 @@
 /**
  * Called once per delivered tick, in tick order. The app applies, in this
  * order: `stage` (seat events [seat, "in"|"out"|"away"|"back"], each
- * applySys(seat, {k}); net protocol §6.1), `cmds` (applyCmd(seat, c),
+ * applySys(seat, {k}); net protocol §6.1. On the wire the relay still
+ * says 1/0: V/BACK and the bundle's tl [seat, tick, 1|0]; the adapter maps
+ * 1 -> "in", 0 -> "out" until Task 10), `cmds` (applyCmd(seat, c),
  * already in seat order then arrival order), then stepTick(codes).
  * `codes` has all N seats, vacant/unplaced seats included (their code is
  * the relay's rule, normally 0; the core drops input for unplaced pids).
