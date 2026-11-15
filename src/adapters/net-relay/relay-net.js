@@ -1,0 +1,525 @@
+// src/adapters/net-relay/relay-net.js — the Net port over the WebSocket
+// relay (net-server.js). B0 T12: the network part of pac-net.js, moved to
+// an ESM module that never touches a world. Globals of the page became
+// parameters: the socket class (opts.WebSocket), the url, the tab id, the
+// rules hash, the "is the round live" test for reconnect (opts.isLive) and
+// the status sink (opts.onStatus). The old pac-net.js stays unchanged.
+//
+// What moved unchanged: strict lockstep (lockstep.js), preload on welcome,
+// the resume/taker lock set-up (out/outTo/reviveAt from the bundle,
+// reviveAt(me, R) or Infinity for a taker, resumeAt(C)), the per-step order
+// status -> frame -> retiring/reviveAt -> step -> advance -> batchAfterStep
+// -> H every 5 ticks (or after a stall), the H compare both ways, the
+// reconnect (2 tries, 600 ms, {t:"resume"} on the new socket), the wire log
+// (wireMax, splice 60) and the drop flag.
+//
+// What the app does now (no core import here — the injection choice):
+//  * stepping: onTick(cb(tick, codes, cmds, stage, needHash)) — the app
+//    applies stage, then cmds, then stepTick(codes), and returns its
+//    tickHash when needHash;
+//  * catch-up: open() resolves with the bundle (cmds < C) and the app runs
+//    catchup.js replayBundle(world, bundle) before pumping; a resume during
+//    play calls onResume(bundle) the same way (no handler = dead).
+//
+// Commands (R14): {t:"X", tick, c} out; {t:"X", tick, seat, c} in from the
+// others; never echoed. sendCmd mirrors the relay's acceptance rule (see
+// relTop below) and refuses — returns false, applies nothing — whatever the
+// relay would drop. Accepted cmds are delivered locally at the stamped tick.
+import { createLock, D } from "./lockstep.js";
+import { createRowFeed, splitBundle } from "./catchup.js";
+
+const X_HORIZON = 40;      // net-server.js: X window (top, top+40]
+const X_PER_TICK = 4;      // net-server.js: at most 4 X per seat per tick
+const CMD_MAX = 1024;      // net-server.js: bytes of the X message
+const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
+const SNAP_MAX = 65536;    // net-server.js: JSON of ownedSnap.data
+
+const enc = new TextEncoder();
+
+export function createRelayNet(o) {
+  o = o || {};
+  const WS = o.WebSocket || globalThis.WebSocket;
+  const url = o.url;
+  const id = o.id;
+  const rulesHex = o.rulesHex;
+  const wireMax = o.wireMax || 300;
+  const tickMs = o.tickMs || 50;
+  const isLive = o.isLive || (() => true);
+  const onStatus = o.onStatus || null;
+
+  const S = {
+    ws: null, ls: null, feed: null, dead: false, msg: "", seat: -1,
+    watch: false, room: "", mode: "classic", map: "", N: 0, seed: 0,
+    stalled: false, forceH: false, wire: [], drop: false, dropN: 0, rc: 0,
+    ownH: new Map(), hIn: new Map(), home: null, owned: false,
+    cqSent: false, cqAck: false, snapRefused: "", refused: "",
+    // X state
+    relTop: -1,                 // mirror of the relay's r.top for my seat
+    backPending: false,         // taker before BACK: the relay's top unknown
+    pending: new Map(),         // tick -> [[seat, c], ...] arrival order
+    mine: new Map(),            // tick -> my accepted X count
+    jump: false, jumpSent: false, acc: 0,
+  };
+  let tickCb = null, resumeCb = null;
+  let openRes = null, openRej = null, homeWait = [];
+
+  function note(m) { S.msg = m; if (onStatus) try { onStatus(m); } catch (e) {} }
+  function die(m) {
+    if (S.dead) return;
+    S.dead = true; note(m);
+    if (openRej) { const r = openRej; openRes = openRej = null; r(new Error(m)); }
+  }
+  function log(e) {
+    const w = S.wire;
+    if (w.length >= wireMax) w.splice(0, 60);
+    e.n = w.length;
+    w.push(e);
+  }
+  function sendRaw(m) {
+    if (!S.ws || S.ws.readyState !== 1) return false;
+    try { S.ws.send(JSON.stringify(m)); return true; } catch (e) { return false; }
+  }
+  // netSend: the one path of the lock; true only when it reached the socket.
+  // Every I/F that really left moves the relTop mirror by the relay's rule.
+  function netSend(m) {
+    if (!S.ws || S.ws.readyState !== 1) return false;
+    const hi = m.t === "I" && Array.isArray(m.codes) ? m.tick + m.codes.length - 1 : m.tick;
+    if (S.drop) {
+      log({ d: "tx-", t: m.t, tk: m.tick, src: m.src, hi: hi });
+      S.dropN++; return false;
+    }
+    log({ d: "tx", t: m.t, tk: m.tick, src: m.src, hi: hi });
+    try { S.ws.send(JSON.stringify(m)); } catch (e) { return false; }
+    if ((m.t === "I" || m.t === "F") && Number.isInteger(m.tick) && m.tick >= 0 &&
+        hi > S.relTop && hi <= S.relTop + TOP_JUMP) S.relTop = hi;
+    return true;
+  }
+
+  function parseCode(code, create) {
+    let n = create ? 4 : 2, room = String(code || "").trim().toUpperCase();
+    if (!room) room = "LAB";
+    const at = room.indexOf("@");
+    if (at > 0) {
+      n = Math.max(2, Math.min(16, Math.round(+room.slice(at + 1) || (create ? 4 : 2))));
+      room = room.slice(0, at);
+    }
+    return { room: room, n: n };
+  }
+  function rulesDiffer(m) {
+    const room = m.mode || "classic";
+    if (room === S.mode) return false;
+    die("DIFFERENT RULES: room plays \"" + room + "\", you have \"" + S.mode + "\"");
+    return true;
+  }
+
+  function addPending(tick, seat, c) {
+    let a = S.pending.get(tick);
+    if (!a) S.pending.set(tick, (a = []));
+    a.push([seat, c]);
+  }
+  // the bundle's cmds at ticks >= C become the pending list (replacing
+  // whatever this adapter held: a resume re-reads the relay's archive, so
+  // an X lost in a dying socket is not applied here either)
+  function takeLater(later) {
+    S.pending = new Map(); S.mine = new Map();
+    for (const e of later) {
+      addPending(e[0], e[1], e[2]);
+      if (e[1] === S.seat) S.mine.set(e[0], (S.mine.get(e[0]) || 0) + 1);
+    }
+  }
+  function cmdsAt(T) {
+    const a = S.pending.get(T);
+    S.pending.delete(T); S.mine.delete(T);
+    if (!a) return [];
+    return a.map((e, i) => [e[0], e[1], i])
+            .sort((x, y) => x[0] - y[0] || x[2] - y[2]).map((e) => [e[0], e[1]]);
+  }
+  function nextTick() { return S.ls ? S.ls.execTick : (S.feed ? S.feed.cursor : 0); }
+
+  function onWelcome(m) {
+    if (S.map.toLowerCase() !== String(m.map || "").toLowerCase()) {
+      die("DIFFERENT MAP: the room plays \"" + (m.map || "generator") + "\", you have \"" +
+          (S.map || "generator") + "\" — share one link (one link = one world)");
+      return;
+    }
+    if (rulesDiffer(m)) return;
+    if (m.owned) S.owned = true;
+    S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.role;
+    S.relTop = -1; S.backPending = false; S.pending = new Map(); S.mine = new Map();
+    S.ls = createLock({ me: m.role, N: m.N, send: netSend });
+    S.ls.preload();
+    note("PLAYING · role " + m.role + " of " + m.N + " · seed " + S.seed);
+    const res = { seat: m.role, N: m.N, seed: S.seed };
+    if (S.mode === "conquest" && S.home && S.home.owned && S.home.snap)
+      res.base = S.home.snap.data;
+    resolveOpen(res);
+  }
+  function resolveOpen(v) {
+    if (openRes) { const r = openRes; openRes = openRej = null; r(v); }
+  }
+  // a {t:"C"} bundle with `seat`: resume or taker (pac-net.js:262-349, the
+  // lock half; the world half is replayBundle in the app)
+  function onSeatBundle(m) {
+    if (m.mapId && o.mapId && o.mapId !== m.mapId) {
+      die("BROKEN RESUME: different map (room " + m.mapId + " ≠ yours " + o.mapId + ")");
+      return;
+    }
+    const sb = splitBundle(m);
+    const first = !!openRes;
+    S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.seat;
+    const R = (m.resumeAt != null) ? m.resumeAt : m.C;
+    const ls = createLock({ me: m.seat, N: m.N, send: netSend, startTick: m.C });
+    for (const pr of (m.out || [])) {
+      if (pr[0] === m.seat) continue;
+      ls.out.set(pr[0], pr[1]);
+      ls.retiring.set(pr[0], pr[1]);
+      if (pr.length > 2 && pr[2] != null) {
+        ls.outTo.set(pr[0], pr[2]);
+        if (pr[2] > m.C) ls.reviveAt.set(pr[0], pr[2]);
+      } else {
+        ls.outTo.delete(pr[0]);
+        ls.reviveAt.delete(pr[0]);
+      }
+    }
+    if (R > m.C) ls.reviveAt.set(m.seat, R);
+    else if (m.backPending) ls.reviveAt.set(m.seat, Infinity);
+    // the relay seeds my frontier with max(C-1, backAt-1) and only raises
+    // it; a taker's backAt comes with BACK, so X waits for BACK
+    S.backPending = !!m.backPending;
+    S.relTop = Math.max(S.relTop, m.C - 1, R - 1);
+    takeLater(sb.later);
+    S.ls = ls; S.feed = null; S.watch = false;
+    S.ownH = new Map(); S.hIn = new Map(); S.stalled = false;
+    if (!S.cqAck) S.cqSent = false;     // an unconfirmed win is sent again
+    ls.resumeAt(m.C);
+    note("BACK · seat " + m.seat + " · caught up to tick " + m.C);
+    const res = { seat: m.seat, N: m.N, seed: S.seed, bundle: sb.bundle };
+    if (first) { resolveOpen(res); return; }
+    if (!resumeCb) { die("BROKEN RESUME: no resume handler"); return; }
+    try { resumeCb(sb.bundle); }
+    catch (err) { die("BROKEN RESUME: " + err.message + " — pick another room"); }
+  }
+  // a {t:"C"} without `seat`: watcher (createWatcher's feed, without world)
+  function onWatchBundle(m) {
+    const sb = splitBundle(m);
+    S.N = m.N; S.seed = m.seed >>> 0; S.seat = -1; S.watch = true; S.ls = null;
+    S.feed = createRowFeed({ N: m.N, start: m.C, out: m.out, tl: m.tl });
+    takeLater(sb.later);
+    note("WATCHER · listening to the live stream from tick " + m.C);
+    resolveOpen({ seat: -1, N: m.N, seed: S.seed, bundle: sb.bundle });
+  }
+
+  function onMessage(ws, data) {
+    // (an old socket's late message is handled too, as pac-net.js does)
+    let m; try { m = JSON.parse(typeof data === "string" ? data : String(data)); } catch (e) { return; }
+    const ent = { d: "rx", t: m.t, tk: m.tick, src: m.t === "X" ? m.seat : m.src };
+    if (m.t === "I" && Array.isArray(m.codes)) ent.hi = m.tick + m.codes.length - 1;
+    log(ent);
+    if (m.t === "home") {
+      S.home = { seed: m.seed >>> 0, owned: !!m.owned, snap: m.snap };
+      if (m.owned) S.owned = true;
+      const ws0 = homeWait; homeWait = [];
+      for (const f of ws0) f(S.home);
+      return;
+    }
+    if (S.dead) return;
+    if (m.t === "welcome") return onWelcome(m);
+    if (m.t === "owned") { S.cqAck = true; S.owned = true; return; }
+    if (m.t === "snapRefused") { S.snapRefused = String(m.why || ""); return; }
+    if (m.t === "refused") {
+      S.refused = String(m.why || "");
+      return die("ENTRY REFUSED: " + (m.why || "") + " — pick another room or open your own maze");
+    }
+    if (m.t === "nick") { note("NAME \"" + m.taken + "\" IS TAKEN HERE — you play as \"" + m.use + "\""); return; }
+    if (m.t === "roomGone") return die("ROOM CLOSED (its owner opened a new one) — R or pick another room");
+    if (m.t === "full") return die("ROOM FULL OR THE ROUND RUNS WITH NO FREE SEATS — pick another room or open your own maze");
+    if (m.t === "C") {
+      if (m.refused) return die("ENTRY REFUSED: " + m.refused + " — pick another room or open your own maze");
+      if (rulesDiffer(m)) return;
+      if (m.seat !== undefined) return onSeatBundle(m);
+      return onWatchBundle(m);
+    }
+    if (m.t === "X") {
+      if (!Number.isInteger(m.tick)) return;
+      if (m.tick < nextTick()) {          // the relay's window forbids this
+        return die("DESYNC · command for tick " + m.tick + " after it ran — R for a new game");
+      }
+      addPending(m.tick, m.seat, m.c);
+      return;
+    }
+    if (m.t === "BACK" && m.seat === S.seat && S.seat >= 0) {
+      S.relTop = Math.max(S.relTop, (m.from | 0) - 1);   // seedTop(at-1)
+      S.backPending = false;
+    }
+    if (S.watch && S.feed) {
+      if (m.t === "H") { S.hIn.set(m.tick + "," + m.src, m.h); checkH(m.tick, m.src, m.h); return; }
+      S.feed.feed(m);
+      if (S.feed.desync) die("DESYNC while watching · " + S.feed.desync + " — pick another room");
+      return;
+    }
+    if (m.t === "peer") return;
+    if (S.ls) {
+      S.ls.onMsg(m);
+      if (m.t === "V") note("seat " + m.seat + " is free from tick " + m.from + " — continuing without it");
+      if (m.t === "H") checkH(m.tick, m.src, m.h);
+    }
+  }
+  function checkH(tick, src, h) {
+    if (S.ownH.has(tick) && S.ownH.get(tick) !== h)
+      die("DESYNC @tick " + tick + " — R for a new game");
+  }
+
+  function attach(ws, onOpen) {
+    ws.onopen = onOpen;
+    ws.onmessage = (e) => onMessage(ws, e.data);
+    ws.onerror = () => note("connection to " + url + " refused");
+    ws.onclose = () => onClose(ws);
+  }
+  function onClose(ws) {
+    if (S.ws !== ws) return;
+    if (S.dead) return;
+    if (!S.watch && S.seat >= 0 && S.ls && isLive() && S.rc < 2) {
+      S.rc++;
+      note("connection dropped — attempt " + S.rc + " to return to seat " + S.seat + "…");
+      setTimeout(() => {
+        if (S.dead || S.ws !== ws || !isLive()) return;
+        let w2 = null;
+        try { w2 = new WS(url); } catch (e) { w2 = null; }
+        if (!w2) { die("no connection — R for a new game"); return; }
+        S.ws = w2;
+        attach(w2, () => {
+          if (!S.dead && S.ws === w2)
+            sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
+                      ...(rulesHex ? { rules: rulesHex } : {}) });
+        });
+      }, 600);
+      return;
+    }
+    die("the connection closed — R for a new game");
+  }
+
+  const net = {};
+
+  net.home = function () {
+    return new Promise((res, rej) => {
+      if (S.ws && S.ws.readyState === 1) {
+        homeWait.push(res);
+        sendRaw({ t: "home", id: id });
+        return;
+      }
+      let ws;
+      try { ws = new WS(url); } catch (e) { rej(e); return; }
+      const to = setTimeout(() => { try { ws.close(); } catch (e) {} rej(new Error("no home answer")); }, 5000);
+      ws.onopen = () => ws.send(JSON.stringify({ t: "home", id: id }));
+      ws.onmessage = (e) => {
+        let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
+        if (m.t !== "home") return;
+        clearTimeout(to);
+        S.home = { seed: m.seed >>> 0, owned: !!m.owned, snap: m.snap };
+        if (m.owned) S.owned = true;
+        try { ws.close(); } catch (err) {}
+        res(S.home);
+      };
+      ws.onerror = () => { clearTimeout(to); rej(new Error("connection to " + url + " refused")); };
+    });
+  };
+
+  net.open = function (code, opts) {
+    opts = opts || {};
+    return new Promise((res, rej) => {
+      if (S.ws) { rej(new Error("already open")); return; }
+      if (!WS) { rej(new Error("no WebSocket here")); return; }
+      openRes = res; openRej = rej;
+      const p = parseCode(code, opts.create);
+      S.room = p.room;
+      S.mode = opts.mode === "conquest" ? "conquest" : "classic";
+      S.map = String(opts.map || "");
+      const conquest = S.mode === "conquest";
+      let ws;
+      try { ws = new WS(url); } catch (e) { openRes = openRej = null; rej(e); return; }
+      S.ws = ws;
+      attach(ws, () => {
+        if (conquest) sendRaw({ t: "home", id: id });
+        sendRaw({ t: opts.create ? "create" : "join", room: p.room, N: p.n,
+                  nick: String(opts.nick || "").trim().slice(0, 20) || undefined, id: id,
+                  ...(rulesHex ? { rules: rulesHex } : {}),
+                  ...(opts.watch ? { watch: true } : {}),
+                  ...(conquest && opts.create ? { conquest: true } : {}),
+                  ...(conquest && opts.coolTicks ? { coolTicks: opts.coolTicks } : {}),
+                  ...(S.map ? { map: S.map } : {}) });
+        sendRaw({ t: "start" });
+        if (S.jump && !S.jumpSent) { S.jumpSent = true; sendRaw({ t: "start", now: 1 }); }
+      });
+    });
+  };
+
+  // the human start: {t:"start", now:1}; before the socket is open it is
+  // sent right after the join (the start key pressed in "ready")
+  net.startNow = function () {
+    if (S.dead || S.watch || S.ls || S.jumpSent) return;
+    S.jump = true;
+    if (S.ws && S.ws.readyState === 1) { S.jumpSent = true; sendRaw({ t: "start", now: 1 }); }
+  };
+
+  net.sendCode = function (code) {
+    if (S.dead || S.watch || !S.ls) return false;
+    return S.ls.press(code);
+  };
+
+  // -> the stamped tick, or false. Refused (never sent, never applied):
+  // dead, watcher, no seat/lock, no rules (the relay keeps no X archive),
+  // a taker before BACK (the relay's frontier is unknown), c undefined,
+  // a tick the window forbids (<= relTop or > relTop+40, or already run),
+  // a 5th cmd for this tick, > CMD_MAX bytes, or a socket that did not take
+  // it. The X goes out BEFORE the I that covers relTop+1 (that I is the
+  // next batchAfterStep), so every peer holds it when it runs that tick.
+  net.sendCmd = function (c) {
+    if (S.dead || S.watch || !S.ls || S.seat < 0 || !rulesHex) return false;
+    if (S.backPending || c === undefined) return false;
+    const tick = S.relTop + 1;
+    if (tick < S.ls.execTick) return false;
+    if (!(tick > S.relTop && tick <= S.relTop + X_HORIZON)) return false;
+    if ((S.mine.get(tick) || 0) >= X_PER_TICK) return false;
+    const m = { t: "X", tick: tick, c: c };
+    let txt;
+    try { txt = JSON.stringify(m); } catch (e) { return false; }
+    if (enc.encode(txt).length > CMD_MAX) return false;
+    if (!S.ws || S.ws.readyState !== 1 || S.drop) return false;
+    try { S.ws.send(txt); } catch (e) { return false; }
+    log({ d: "tx", t: "X", tk: tick, src: S.seat });
+    S.mine.set(tick, (S.mine.get(tick) || 0) + 1);
+    addPending(tick, S.seat, c);
+    return tick;
+  };
+
+  net.onTick = function (cb) { tickCb = cb; };
+  net.onResume = function (cb) { resumeCb = cb; };
+
+  net.sendConquered = function (tick, hash) {
+    if (S.dead || S.watch || S.cqSent || !(S.seat >= 0 && S.ls)) return false;
+    if (netSend({ t: "conquered", tick: tick, hash: hash })) { S.cqSent = true; return true; }
+    return false;
+  };
+  net.sendOwnedSnap = function (s) {
+    if (S.dead || !s || !Number.isInteger(s.tick) || s.tick < 0 ||
+        s.data === null || typeof s.data !== "object") return false;
+    let j; try { j = JSON.stringify(s.data); } catch (e) { return false; }
+    if (j.length > SNAP_MAX) return false;
+    S.snapRefused = "";
+    return sendRaw({ t: "ownedSnap", tick: s.tick, hash: s.hash >>> 0, data: s.data });
+  };
+  net.setDrop = function (on) { S.drop = !!on; };
+
+  function hashStep(T, needHash, h) {
+    if (!needHash || h === undefined) return;
+    S.ownH.set(T, h);
+    if (S.ownH.size > 1200) {
+      const ks = Array.from(S.ownH.keys());
+      for (let i = 0; i < 600; i++) S.ownH.delete(ks[i]);
+    }
+    if (S.ls) {
+      for (let p = 0; p < S.ls.N; p++) {
+        if (p === S.ls.me) continue;
+        const ph = S.ls.hIn.get(T + "," + p);
+        if (ph !== undefined && ph !== h) return die("DESYNC @tick " + T + " — R for a new game");
+      }
+      if (S.ls.me >= 0) netSend({ t: "H", tick: T, h: h, src: S.ls.me });
+    } else {
+      for (let p = 0; p < S.N; p++) {
+        const ph = S.hIn.get(T + "," + p);
+        if (ph !== undefined && ph !== h) return die("DESYNC @tick " + T + " — R for a new game");
+      }
+    }
+  }
+  function deliver(T, codes, stage) {
+    const cmds = cmdsAt(T);
+    const needHash = T % 5 === 4 || S.forceH;
+    S.forceH = false;
+    let h;
+    if (tickCb) h = tickCb(T, codes, cmds, stage, needHash);
+    return { needHash: needHash, h: h };
+  }
+
+  // deliver up to n ready ticks (the runNet loop without the clock)
+  net.pump = function (n) {
+    n = n == null ? 8 : n;
+    let k = 0;
+    while (k < n && !S.dead) {
+      if (S.feed) {                         // watcher
+        const T = S.feed.cursor;
+        if (!S.feed.rowReady(T)) break;
+        const f = S.feed.frameAt(T), stage = S.feed.stageFor(T);
+        S.feed.consume(T);
+        const r = deliver(T, f, stage);
+        hashStep(T, r.needHash, r.h);
+        k++;
+        continue;
+      }
+      const ls = S.ls;
+      if (!ls) break;
+      const T = ls.execTick;
+      const st = ls.status(T);
+      if (ls.desync) { die("DESYNC · " + ls.desync + " — R for a new game"); break; }
+      if (st !== "ok") {
+        if (st.indexOf("dead") === 0) die("CONNECTION LOST · " + st.slice(5) + " — R for a new game");
+        else {
+          S.stalled = true;
+          note((ls.held ? "OPPONENT IS PAUSED" : "WAITING FOR THE OPPONENT") + " · tick " + T);
+        }
+        break;
+      }
+      if (S.stalled) { S.stalled = false; S.forceH = true; note("RESUMING · tick " + T); }
+      const f = ls.frame(T);
+      const stage = [];
+      for (const [seat, tk] of ls.retiring) if (tk === T) stage.push([seat, 0]);
+      for (const [seat, tk] of ls.reviveAt) if (tk === T) stage.push([seat, 1]);
+      const r = deliver(T, f, stage);
+      if (S.dead) break;
+      ls.advance();
+      ls.batchAfterStep(T);
+      hashStep(T, r.needHash, r.h);
+      k++;
+    }
+    return k;
+  };
+  // real-time pacing: the runNet clock (acc capped at 4 ticks, <= 8 steps)
+  net.advance = function (ms) {
+    if (S.dead) return 0;
+    S.acc += ms;
+    if (S.acc > 4 * tickMs) S.acc = 4 * tickMs;
+    const want = Math.min(8, Math.floor(S.acc / tickMs));
+    if (want <= 0) return 0;
+    const k = net.pump(want);
+    if (k < want) S.acc = 0; else S.acc -= k * tickMs;
+    return k;
+  };
+
+  net.status = function () {
+    const ls = S.ls;
+    return {
+      stalled: S.stalled, paused: !!(ls && ls.paused), held: !!(ls && ls.held),
+      lead: ls ? ls.sentThrough - ls.execTick : 0, dropN: S.dropN, wire: S.wire,
+      dead: S.dead, msg: S.msg, tick: nextTick(), seat: S.seat, watch: S.watch,
+      relTop: S.relTop, backPending: S.backPending,
+      desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
+      snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
+    };
+  };
+
+  net.close = function () {
+    return new Promise((res) => {
+      const ws = S.ws;
+      if (!S.dead) die("closed");
+      if (!ws || ws.readyState > 1) { res(); return; }
+      let done = false;
+      const go = () => { if (!done) { done = true; res(); } };
+      try { ws.addEventListener ? ws.addEventListener("close", go) : (ws.onclose = go); } catch (e) {}
+      setTimeout(go, 1500);
+      try { ws.close(); } catch (e) { go(); }
+    });
+  };
+
+  return net;
+}
+
+export { D };

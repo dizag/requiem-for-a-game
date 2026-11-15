@@ -1,0 +1,122 @@
+// src/ports/net.js — the Net port (B0 T12). JSDoc typedefs only: no code.
+// The app talks to the network only through this shape; the one adapter
+// today is src/adapters/net-relay/relay-net.js (createRelayNet), over the
+// WebSocket relay net-server.js. A Net never touches the world: it delivers
+// ticks (codes + commands + scene events) and the app steps its own world.
+
+/**
+ * @typedef {Object} NetHome
+ * @property {number} seed    this id's home maze seed (uint32)
+ * @property {boolean} owned  the relay says this id owns its home maze
+ * @property {{tick:number, hash:number, data:Object}} [snap]
+ *           the owned maze's stored snapshot, if one was sent
+ */
+
+/**
+ * @typedef {Object} NetOpenOpts
+ * @property {boolean} [create]   create the room (else join)
+ * @property {string} [mode]      "conquest" = private conquest maze (create
+ *                                sends home first); default "classic"
+ * @property {string} [map]       the map declaration; the room's must match
+ * @property {number} [coolTicks] conquest cool-down (create only)
+ * @property {string} [nick]      display name (English UI; no auth)
+ * @property {boolean} [watch]    join as a watcher (no seat)
+ */
+
+/**
+ * The relay's catch-up bundle ({t:"C"} without `refused`), cut at C.
+ * `cmds` holds only the commands BELOW C, as [tick, seat, c]; the app
+ * replays [T0, C) itself (catchup.js replayBundle(world, bundle)) before
+ * the first pump. Commands at ticks >= C come through onTick, never twice.
+ * @typedef {Object} NetBundle
+ * @property {number} seed
+ * @property {number} N
+ * @property {number} T0
+ * @property {number} C
+ * @property {string} [mapId]
+ * @property {string} [mode]
+ * @property {number} [coolTicks]
+ * @property {*} snap
+ * @property {Array<Array<number>>} tail
+ * @property {Array} out
+ * @property {Array} [tl]
+ * @property {Array} [hs]
+ * @property {Array<[number, number, *]>} cmds
+ * @property {number} [seat]
+ * @property {number} [resumeAt]
+ * @property {number} [backPending]
+ */
+
+/**
+ * @typedef {Object} NetOpened
+ * @property {number} seat        my seat, -1 for a watcher
+ * @property {number} N
+ * @property {number} seed
+ * @property {NetBundle} [bundle] present when entering mid-stream (taker,
+ *                                resume, watcher): replay it first
+ * @property {Object} [base]      conquest create by the owner: the owned
+ *                                snapshot's data (home.snap.data)
+ */
+
+/**
+ * Called once per delivered tick, in tick order. The app applies, in this
+ * order: `stage` (hero alive flags [seat, 0|1]), `cmds` (applyCmd(seat, c),
+ * already in seat order then arrival order), then stepTick(codes).
+ * `codes` has all N seats, vacant/unplaced seats included (their code is
+ * the relay's rule, normally 0; the core drops input for unplaced pids).
+ * When `needHash` is true the callback returns the world's tickHash() after
+ * the step: it is sent as H and compared with the peers' (a difference
+ * kills the net with "DESYNC").
+ * @callback NetTickCb
+ * @param {number} tick
+ * @param {number[]} codes
+ * @param {Array<[number, *]>} cmds
+ * @param {Array<[number, number]>} stage
+ * @param {boolean} needHash
+ * @returns {number|undefined}
+ */
+
+/**
+ * @typedef {Object} NetStatus
+ * @property {boolean} stalled   waiting for a peer's input (common pause)
+ * @property {boolean} paused    the lock's pause flag
+ * @property {boolean} held      the peer holds the pause (keepalive)
+ * @property {number} lead       ticks committed ahead of execution
+ *                               (sentThrough - execTick)
+ * @property {number} dropN      messages dropped by setDrop(true)
+ * @property {Array<Object>} wire the wire log {d, t, tk, src, n, hi?}
+ * @property {boolean} dead
+ * @property {string} msg        last status / death message (English)
+ * @property {number} tick       the next tick to deliver
+ * @property {number} seat
+ * @property {boolean} watch
+ * @property {number} relTop     the relay's X frontier for my seat (mirror)
+ * @property {boolean} backPending a taker before its BACK tick is known
+ * @property {boolean|string} desync
+ * @property {string} snapRefused
+ * @property {boolean} owned
+ */
+
+/**
+ * @typedef {Object} Net
+ * @property {function(): Promise<NetHome>} home
+ * @property {function(string, NetOpenOpts=): Promise<NetOpened>} open
+ *           rejects with an Error whose message says why ("RULES MISMATCH",
+ *           "ENTRY REFUSED: …", "DIFFERENT MAP: …", …)
+ * @property {function(number): boolean} sendCode  my key for execTick+D
+ * @property {function(*): (number|false)} sendCmd stamps the tick the next
+ *           I covers and sends X before that I; returns the tick, or false
+ *           when the relay would drop it (then it is never applied here)
+ * @property {function(NetTickCb): void} onTick
+ * @property {function(function(NetBundle): void): void} onResume a resume
+ *           during play: the app replays the bundle (no handler = dead)
+ * @property {function(number, number): boolean} sendConquered
+ * @property {function({tick:number, hash:number, data:Object}): boolean} sendOwnedSnap
+ * @property {function(number=): number} pump     deliver up to n ready ticks
+ * @property {function(number): number} advance   real-time pacing (ms)
+ * @property {function(): void} startNow
+ * @property {function(): NetStatus} status
+ * @property {function(): Promise<void>} close
+ */
+
+export {};
