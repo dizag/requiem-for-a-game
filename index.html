@@ -34,6 +34,22 @@
   .btns button{flex:1;padding:20px 0;font:inherit;font-size:19px;font-weight:700;letter-spacing:1px;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:12px;cursor:pointer}
   .btns button.small{font-size:14px;padding:12px 0;background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
+  /* the owner's command panel (B0 T16): under the maze, never over it */
+  #cmd{display:flex;flex-direction:column;align-items:center;gap:6px;width:460px;max-width:96vw}
+  #cmd button{font:inherit;font-size:13px;font-weight:700;padding:9px 10px;color:#04121a;
+    background:linear-gradient(180deg,#ffd27a,#d99a1e);border:0;border-radius:10px;cursor:pointer}
+  #cmd button.on{outline:2px solid #4df2ff}
+  #cmd button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
+  #cmdBtn{width:100%;padding:12px 0!important;font-size:15px!important;letter-spacing:1px}
+  .cmdp{width:100%;display:flex;flex-direction:column;gap:6px;font-size:12px;
+    background:rgba(7,11,30,.94);border:1px solid rgba(255,210,122,.5);border-radius:12px;padding:8px}
+  .cmdp-r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .cmdp-g,.cmdp-a{flex:1;color:#ffd27a}
+  .cmdp-h{color:#9fb0e8;font-size:11px}
+  .cmdp input{width:3.2em;font:inherit;background:#030614;color:#dfe6ff;
+    border:1px solid rgba(77,242,255,.35);border-radius:6px;padding:4px}
+  .cmdp-box{position:absolute;border:2px dashed #ffd27a;background:rgba(255,210,122,.12);pointer-events:none}
+  [hidden]{display:none!important}
   #menu{position:fixed;inset:0;z-index:30;display:none;align-items:center;
     justify-content:center;background:rgba(2,4,10,.88);padding:12px}
   #menu.show{display:flex}
@@ -63,6 +79,7 @@
 <div id="menu"></div>
 <div class="wrap">
   <div id="stage"><canvas id="cv" width="460" height="640"></canvas></div>
+  <div id="cmd"></div>
   <div class="btns">
     <button id="bl">&#9680; TURN LEFT</button>
     <button id="br">TURN RIGHT &#9681;</button>

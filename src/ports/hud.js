@@ -8,6 +8,8 @@
  * @typedef {Object} HudInfo
  * @property {boolean} owned  the relay says this tab owns its maze
  * @property {string} net     the net status line ("" = none)
+ * @property {boolean} [cmd]  B0 T16: this tab may send commands now (solo,
+ *                            or a live net seat) — the COMMAND button
  */
 
 /**

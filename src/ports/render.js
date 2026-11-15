@@ -40,6 +40,11 @@
  *           state as is, as the old page did)
  * @property {function(): void} dispose     drop the surface; later frames
  *           draw nothing
+ * @property {function(View, number, number): (number[]|null)} [toScreen]
+ *           (view, wx, wy) cells -> [x, y] surface pixels, as frame() drew
+ *           that view (the owner's command panel, B0 T16)
+ * @property {function(View, number, number): (number[]|null)} [toWorld]
+ *           the inverse: surface pixels -> [wx, wy] cells
  */
 
 /**

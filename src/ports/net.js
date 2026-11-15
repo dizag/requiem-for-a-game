@@ -60,6 +60,9 @@
  *                                resume, watcher): replay it first
  * @property {Object} [base]      conquest create by the owner: the owned
  *                                snapshot's data (home.snap.data)
+ * @property {{tick:number, hash:number, data:Object}} [snap]  the same
+ *                                create: the whole snap; the app restores
+ *                                data, checks hash, then rebases (B0 T16)
  */
 
 /**

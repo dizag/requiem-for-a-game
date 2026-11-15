@@ -8,7 +8,8 @@
  * An intent:
  *   {k:"turn", s:-1|1}  turn left / right (the two buttons; two taps of the
  *                       same side within 350 sim ms = turn back, code 3)
- *   {k:"dir", d:0..3}   want this direction (N E S W)
+ *   {k:"dir", d:0..3}   want this direction (N E S W); solo only: an
+ *                       optional seat (another hero, the dev visit's bot)
  *   {k:"cmd", c}        a command for w.applyCmd (the owner's panel, T16)
  *   {k:"start"}         start / next attempt / the menu when the round is
  *                       over (Space, Enter, R, a tap on the maze)

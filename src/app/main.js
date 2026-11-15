@@ -8,8 +8,9 @@
 //
 // Kept in the net adapter (not here): reconnect, BACK, the held seat, the
 // leave message on close and the hidden-tab keepalive (setHidden).
-// Not yet: the owned-maze commands and snapshots (Task 16) — the hook is
-// net.status().owned, shown by the HUD and the lobby.
+// B0 T16: the owner's command panel (COMMAND on a won maze I own, then the
+// patrol panel), the owned maze's snapshots (the loop) and ?dev=visit — a
+// local 2-hero conquest world, no relay, hero 1 walked by a bot once owned.
 import * as Core from "../core/index.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
@@ -17,6 +18,9 @@ import { createHud } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
 import { createRelayNet } from "../adapters/net-relay/relay-net.js";
+import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
+import { createBot } from "../adapters/input-bot/bot.js";
+import { createVisitPolicy } from "./dev-visit.js";
 import { replayBundle } from "../adapters/net-relay/catchup.js";
 import { createLoop } from "./loop.js";
 import { createLobby } from "./lobby.js";
@@ -65,6 +69,25 @@ const render = createCanvas2D({ assets: loadAssets(), views });
 render.mount($("cv"));
 const hud = createHud($("stage"));
 
+// client px -> canvas px (the canvas is scaled by CSS)
+function canvasPx(cx, cy){
+  const cv = $("cv"), r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return [(cx - r.left) * cv.width / r.width, (cy - r.top) * cv.height / r.height];
+}
+const panel = createCommandPanel({
+  root: $("cmd"), surface: $("cv"),
+  toWorld(cx, cy){
+    const v = cur && cur.loop.view(), p = canvasPx(cx, cy);
+    return v && p ? render.toWorld(v, p[0], p[1]) : null;
+  },
+});
+// the HUD the loop sees: the text HUD and the panel, one View per frame
+const huds = {
+  update(v, info){ hud.update(v, info); panel.update(v, info); },
+  dispose(){},
+};
+
 let lobby = null;
 const keys = createKeys(window, { enabled: () => !(lobby && lobby.isOpen()) });
 const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") });
@@ -76,16 +99,24 @@ function makeWorld(seed, n, r){
   if (n > 1) opts.nHeroes = n;
   if (r && r.mode) opts.mode = r.mode;
   if (r && r.coolTicks) opts.coolTicks = r.coolTicks;
+  if (r && r.owned) opts.owned = true;
   try { return Core.createWorld(opts); }
   catch (e){ delete opts.layout; return Core.createWorld(opts); }
 }
 
 let cur = null;            // {loop, net}
 let owned = false;
+let lastSnap = null;       // the last ownedSnap sent, {tick, hash} (for the checks)
+
+// a session closing: an owned maze sends its last snapshot first
+function saveOwned(c){
+  if (c.loop.saveOwned()) lastSnap = c.loop.snaps().last;
+}
 
 async function leave(){
   const c = cur; cur = null;
   if (!c) return;
+  saveOwned(c);
   c.loop.stop();
   if (c.net){
     owned = owned || !!c.net.status().owned;
@@ -121,6 +152,9 @@ function hooks(net){
       // won maze or a solo round goes back to the list
       const st = net ? net.status() : null;
       const w = cur && cur.loop.world();
+      // my won maze stays on its win screen: COMMAND (the panel) is there
+      if (w && w.cq && w.state === "win" && w.conquered && cur.loop.seat() === w.ownerSeat &&
+          (!net || (!st.dead && !st.watch))) return;
       if (net && !st.dead && !(w && w.cq && w.state === "win") && cur && cur.loop.live()) return;
       lobby.setOwned(owned || !!(st && st.owned));
       lobby.open();
@@ -128,6 +162,7 @@ function hooks(net){
     onExit(){ exitRoom(); },
     onDead(msg){ lobby.setRefused(msg); lobby.open(); },
     owned: () => owned,
+    panelOpen: () => panel.isOpen(),
     hidden: () => document.hidden,
   };
 }
@@ -135,8 +170,8 @@ function hooks(net){
 // a solo session at once (no await: the harness's init/start need the
 // world in the same call); a room still open is closed in the background
 function soloNow(seed){
-  if (cur){ const c = cur; cur = null; c.loop.stop(); if (c.net) c.net.close(); }
-  const loop = createLoop({ core: Core, net: null, render, hud, inputs: [keys, touch],
+  if (cur){ const c = cur; cur = null; saveOwned(c); c.loop.stop(); if (c.net) c.net.close(); }
+  const loop = createLoop({ core: Core, net: null, render, hud: huds, inputs: [keys, touch, panel],
                             seed: seed != null ? seed >>> 0 : soloSeed(),
                             makeWorld, hooks: hooks(null) });
   cur = { loop, net: null };
@@ -170,13 +205,30 @@ async function play(pick){
     id: shell.cid, rulesHex: RULES_HEX, WebSocket: WarmWS,
     isLive: () => !!(loop && loop.live()),
   });
-  loop = createLoop({ core: Core, net, render, hud, inputs: [keys, touch], room,
+  loop = createLoop({ core: Core, net, render, hud: huds, inputs: [keys, touch, panel], room,
                       makeWorld, replay: replayBundle, hooks: hooks(net) });
   cur = { loop, net };
   try { await loop.start(); }
   catch (e){
     if (cur && cur.net === net){ lobby.setRefused(String(e.message || e)); lobby.open(); }
   }
+}
+
+// ?dev=visit: my maze with a foreign visitor, all local. A conquest world
+// with 2 heroes (the win comes from play or a check); after own, hero 1 is
+// foreign and the visit bot walks it toward the patrols.
+function devVisit(){
+  const seed = soloSeed();
+  const loop = createLoop({
+    core: Core, net: null, render, hud: huds, seed,
+    inputs: [keys, touch, panel, createBot({ policy: createVisitPolicy({ seed }) })],
+    makeWorld: (s) => makeWorld(s, 2, { mode: "conquest" }),
+    hooks: hooks(null),
+  });
+  cur = { loop, net: null };
+  loop.start();
+  loop.begin();
+  return loop;
 }
 
 lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play });
@@ -193,9 +245,19 @@ window.__PAC_APP = { world: () => cur && cur.loop.world(), seat: () => cur && cu
                      net: () => cur && cur.net && cur.net.status(), play, lobby,
                      loop: () => cur && cur.loop, netApi: () => cur && cur.net,
                      exit: exitRoom,
+                     // a world point (cells) -> client px on the canvas
+                     screenOf(wx, wy){
+                       const v = cur && cur.loop.view(), cv = $("cv");
+                       if (!v || !render.toScreen) return null;
+                       const p = render.toScreen(v, wx, wy), r = cv.getBoundingClientRect();
+                       if (!p) return null;
+                       return [r.left + p[0] * r.width / cv.width, r.top + p[1] * r.height / cv.height];
+                     },
+                     lastSnap: () => lastSnap,
                      solo: (seed) => { lobby.close(); const l = soloNow(seed); l.start(); return l; } };
 
-if (shell.params.room)
+if (shell.params.dev === "visit") devVisit();
+else if (shell.params.room)
   play({ kind: "join", code: shell.params.room,
          ...(shell.params.seat >= 0 ? { resumeSeat: shell.params.seat } : {}) });
 else lobby.open();

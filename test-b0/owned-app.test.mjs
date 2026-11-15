@@ -1,0 +1,161 @@
+// owned-app.test.mjs — B0 Task 16, the app side of the owned maze (no DOM,
+// no relay): the loop and the command panel's pure helpers.
+//  1. solo: a won conquest world takes the {k:"own"} command intent (the
+//     COMMAND button) although the round no longer steps -> mode owned;
+//  2. net: the welcome's snap is restored, its tickHash compared with
+//     snap.hash, then rebased; restored() reports what came back; an owned
+//     world sends ownedSnap every 600 ticks and once more on saveOwned();
+//  3. net: a snap whose hash does not fit -> a clean owned world with the
+//     Bulgarian message;
+//  4. net: the {k:"own"} intent on a won conquest is sent through sendCmd and
+//     the loop keeps pumping until its tick runs;
+//  5. the panel: pickGhost / regionOf / tplCmd.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createLoop } from "../src/app/loop.js";
+import { createBot } from "../src/adapters/input-bot/bot.js";
+import { pickGhost, regionOf, tplCmd } from "../src/adapters/hud-dom/command-panel.js";
+import { buildView } from "../src/core/view.js";
+
+const Core = await import("../src/core/index.js");
+const MISMATCH = "Снимката не пасна — лабиринтът е чист";
+
+const fakeRender = () => ({ mount() {}, dispose() {}, frame() {} });
+const fakeHud = () => ({ update() {}, dispose() {} });
+
+function win(w){
+  w.dots.clear();
+  for (const t of w.layerState.towers.list){ w.energ.delete(t.key); t.taken = true; }
+}
+function wonWorld(seed){
+  const w = Core.createWorld({ seed, mode: "conquest" });
+  w.start();
+  win(w);
+  for (let i = 0; i < 5 && w.state === "play"; i++) w.stepTick([0]);
+  assert.equal(w.state, "win");
+  assert.equal(w.conquered, true);
+  return w;
+}
+
+function fakeNet(opened){
+  const N = { cb: null, snaps: [], cmds: [], exec: 0 };
+  N.net = {
+    onTick(f){ N.cb = f; }, onResume() {},
+    open: async () => opened,
+    advance(){ return 0; }, startNow() {}, sendCode(){ return true; },
+    sendCmd(c){ N.cmds.push(c); return N.exec + 3; },
+    sendConquered(){ return true; }, setHidden() {},
+    sendOwnedSnap(s){ N.snaps.push(s); return true; },
+    status: () => ({ msg: "", dead: false, watch: false, owned: true, seat: 0, exec: N.exec }),
+    close: async () => {},
+  };
+  // deliver one tick as the adapter does
+  N.tick = (cmds) => { const r = N.cb(N.exec, [0], cmds || [], [], false); N.exec++; return r; };
+  return N;
+}
+
+function ownedSnap(seed){
+  const w = wonWorld(seed);
+  assert.ok(w.applyCmd(0, { k: "own" }).ok);
+  assert.ok(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
+    region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "passive", range: 3 }).ok);
+  for (let i = 0; i < 40; i++) w.stepTick([0]);
+  return { w, snap: { tick: w.tick, hash: w.tickHash() >>> 0, data: JSON.parse(w.serialize()) } };
+}
+
+test("solo: a won conquest takes the own command intent (COMMAND) -> owned", () => {
+  const bot = createBot({});
+  const w0 = wonWorld(5);
+  const loop = createLoop({ core: Core, net: null, render: fakeRender(), hud: fakeHud(),
+    inputs: [bot], seed: 5, makeWorld: () => w0 });
+  bot.emit({ k: "cmd", c: { k: "own" } });
+  loop.frame(60);
+  assert.equal(loop.world().mode, "owned");
+  assert.equal(loop.world().state, "play");
+});
+
+test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600 ticks and on save", async () => {
+  const { w: src, snap } = ownedSnap(7);
+  const N = fakeNet({ seat: 0, N: 1, seed: 7, mode: "conquest", snap });
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+    room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
+  await loop.start({ frames: false });
+  const w = loop.world();
+  const r = loop.restored();
+  assert.equal(r.ok, true);
+  assert.equal(r.hash, snap.hash);
+  assert.equal(r.tick, 0);
+  assert.equal(r.dots, src.dots.size);
+  assert.equal(r.tpl0, JSON.stringify(src.tpl[0]));
+  assert.equal(w.mode, "owned");
+  assert.equal(w.tick, 0, "rebased");
+  assert.notEqual(w.msg, MISMATCH);
+  for (let i = 0; i < 599; i++) N.tick();
+  assert.equal(N.snaps.length, 0);
+  N.tick();
+  assert.equal(N.snaps.length, 1, "one snap at 600 owned ticks");
+  const s = N.snaps[0];
+  assert.equal(s.tick, w.tick);
+  assert.equal(s.hash, w.tickHash() >>> 0);
+  assert.equal(typeof s.data, "object");
+  assert.ok(JSON.stringify(s.data).length <= 65536);
+  for (let i = 0; i < 600; i++) N.tick();
+  assert.equal(N.snaps.length, 2);
+  assert.ok(loop.saveOwned());
+  assert.equal(N.snaps.length, 3, "a snap on close");
+  assert.equal(loop.snaps().sent, 3);
+  assert.equal(loop.snaps().last.hash, N.snaps[2].hash);
+  loop.stop();
+});
+
+test("net: a snap that does not fit -> a clean owned maze and the Bulgarian message", async () => {
+  const { snap } = ownedSnap(8);
+  const bad = { ...snap, hash: (snap.hash + 1) >>> 0 };
+  const N = fakeNet({ seat: 0, N: 1, seed: 8, mode: "conquest", snap: bad });
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+    room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
+  await loop.start({ frames: false });
+  const w = loop.world();
+  assert.equal(loop.restored().ok, false);
+  assert.equal(w.mode, "owned");
+  assert.equal(w.state, "play");
+  assert.equal(w.msg, MISMATCH);
+  assert.ok(w.tpl.every((t) => t === null), "no templates: clean");
+  loop.stop();
+});
+
+test("net: own on a won conquest goes through sendCmd; the loop pumps until its tick", async () => {
+  const N = fakeNet({ seat: 0, N: 1, seed: 9, mode: "conquest" });
+  let adv = 0;
+  N.net.advance = () => { adv++; return 0; };
+  const bot = createBot({});
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+    inputs: [bot], room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
+  await loop.start({ frames: false });
+  win(loop.world());
+  N.tick();
+  assert.equal(loop.world().state, "win");
+  loop.frame(50); assert.equal(adv, 0, "a won world does not pump");
+  bot.emit({ k: "cmd", c: { k: "own" } });
+  assert.deepEqual(N.cmds, [{ k: "own" }]);
+  loop.frame(50); assert.equal(adv, 1, "pumps while the own tick is ahead");
+  N.tick(); N.tick();
+  N.tick([[0, { k: "own" }]]);
+  assert.equal(loop.world().mode, "owned");
+  loop.stop();
+});
+
+test("panel helpers: pickGhost, regionOf, tplCmd", () => {
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const v = buildView(w, 0);
+  const g = v.ghosts[0];
+  assert.equal(pickGhost(v, g.x + 0.3, g.y - 0.2), g.ci);
+  assert.equal(pickGhost(v, g.x + 5, g.y + 5), -1);
+  assert.deepEqual(regionOf(v, [5.4, 9.6], [2.2, 3.1]), [2, 3, 5, 10]);
+  assert.deepEqual(regionOf(v, [-3, -2], [v.cols + 4, 1]), [0, 0, v.cols - 1, 1]);
+  assert.deepEqual(tplCmd({ ghost: 1, region: [1, 2, 3, 4], onDetect: "aggressive", range: 6 }),
+    { k: "tpl", ghost: 1, kind: "ghost.patrol", region: [1, 2, 3, 4], onDetect: "aggressive", range: 6 });
+  assert.equal(tplCmd({ ghost: -1, region: [1, 2, 3, 4], onDetect: "passive", range: 3 }), null);
+  assert.equal(tplCmd({ ghost: 0, region: null, onDetect: "passive", range: 3 }), null);
+  assert.equal(tplCmd({ ghost: 0, region: [0, 0, 1, 1], onDetect: "passive", range: 9 }).range, 8);
+});

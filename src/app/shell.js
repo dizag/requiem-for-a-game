@@ -10,6 +10,7 @@
 //    0..15, the BACK link: resume that seat), ?maze= (WxH or
 //    a mazes/ file) and ?dots= (0..1] — the map declaration that travels in
 //    the join so a room with another map is refused, not desynced;
+//  * ?dev=visit (B0 T16): a local owned-maze visit, no relay;
 //  * the /rooms list (never cached).
 const MAZE_FILES = { pacman: "pacman-28x31.txt", weave: "weave-50x70.txt" };
 
@@ -38,6 +39,7 @@ function readParams(search){
     cool: /^[1-9][0-9]{0,6}$/.test(cool) ? +cool : 0,
     room, seat: room ? seat : -1, map, dims, file,
     density: dv > 0 && dv <= 1 ? dv : 0,
+    dev: q.get("dev") === "visit" ? "visit" : "",
   };
 }
 

@@ -29,6 +29,9 @@ const TICK = 50;
 const DBL_MS = 350;               // pac-io.js: double tap window (sim ms)
 const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after death
 const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
+const SNAP_TICKS = 600;           // B0 T16: an owned maze's snapshot to the relay
+const SNAP_MAX = 65536;            // ownedSnap data: at most 64 KiB of JSON
+const MISMATCH = "Снимката не пасна — лабиринтът е чист";
 
 /** pac-render.js camera: ease camA toward target, snapping when close. */
 export function easeCam(camA, target, dt){
@@ -66,6 +69,7 @@ export function createLoop(o){
     ...(n > 1 ? { nHeroes: n } : {}),
     ...(r && r.mode ? { mode: r.mode } : {}),
     ...(r && r.coolTicks ? { coolTicks: r.coolTicks } : {}),
+    ...(r && r.owned ? { owned: true } : {}),
   }));
 
   let world = makeWorld(net ? 0 : (o.seed >>> 0), 1, net ? {} : rules);
@@ -76,6 +80,11 @@ export function createLoop(o){
   let lastView = null;
   let camA = 0, deathAt = 0, exited = false, cqWinAt = 0, endFired = false, deadFired = false;
   let running = false, rafId = 0, dogId = 0;
+  // B0 T16: the owned maze. cmdHold = the last tick a command of mine was
+  // stamped for (the net keeps pumping a won world until it runs);
+  // restored = what the welcome's snap gave back; snapsSent / lastSnap =
+  // the ownedSnap reports sent to the relay
+  let cmdHold = -1, restoredInfo = null, ownedN = 0, snapsSent = 0, lastSnap = null;
 
   const steps = () => world.state === "play" || (!!world.cq && world.state === "cool");
   const playing = () => world.state === "play";
@@ -100,9 +109,10 @@ export function createLoop(o){
     if (dbl) pending = [3];
     else if (pending.length < 8) pending.push(code);
   }
-  function dir(d){
+  // s: solo only, another hero of this world (the dev visit's bot, seat 1)
+  function dir(d, s){
     if (!playing() || !(d >= 0 && d < 4)) return;
-    if (!net){ wantQ.push(d | 0); return; }
+    if (!net){ wantQ.push([s >= 0 ? s | 0 : seat, d | 0]); return; }
     // the net carries codes only: turn relative to the queued direction
     const h = world.heroes[seat];
     if (!h) return;
@@ -112,11 +122,8 @@ export function createLoop(o){
   function onIntent(it){
     if (!it) return;
     if (it.k === "turn") turn(it.s < 0 ? -1 : 1);
-    else if (it.k === "dir") dir(it.d);
-    else if (it.k === "cmd"){
-      if (!net) cmdQ.push(it.c);
-      else net.sendCmd(it.c);        // applied when its tick comes (onTick)
-    }
+    else if (it.k === "dir") dir(it.d, it.seat);
+    else if (it.k === "cmd") cmd(it.c);   // net: applied when its tick comes (onTick)
     else if (it.k === "start") startOrNext();
   }
   for (const inp of inputs) inp.onIntent(onIntent);
@@ -124,14 +131,29 @@ export function createLoop(o){
 
   // ---- solo (pac-io.js runSim) ----
   function runSolo(ms){
+    // a command on a world that no longer steps (COMMAND -> own on the win
+    // screen) is applied at once; own turns it back into play
+    if (!steps() && cmdQ.length){
+      for (const c of cmdQ) world.applyCmd(seat, c);
+      cmdQ = [];
+    }
     acc += ms;
     while (acc >= TICK && steps()){
       acc -= TICK;
       poll();
-      for (const d of wantQ) world.setWant(seat, d);
+      const codes = [];
+      for (const [s, d] of wantQ){
+        const h = world.heroes[s];
+        if (!h) continue;
+        // another seat (the dev visit's bot): a turn back is code 3, as the
+        // net's dir does it — the core turns back anywhere, a want only at a centre
+        if (s !== seat && d === (h.h + 2) % 4) codes[s] = 3;
+        else world.setWant(s, d);
+      }
       for (const c of cmdQ) world.applyCmd(seat, c);
       wantQ = []; cmdQ = [];
-      world.stepTick([pending.length ? pending.shift() : 0]);
+      codes[seat] = pending.length ? pending.shift() : 0;
+      world.stepTick(codes);
     }
     if (!steps()){ pending = []; wantQ = []; acc = 0; }
   }
@@ -150,7 +172,47 @@ export function createLoop(o){
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
     maybeConquered();
-    return needHash ? w.tickHash() : undefined;
+    const h = needHash ? w.tickHash() : undefined;
+    if (w.mode === "owned" && seat === w.ownerSeat && netSeat()){
+      if (++ownedN % SNAP_TICKS === 0) saveOwned();
+    }
+    return h;
+  }
+  // B0 T16: the owner's snapshot of the owned maze to the relay (every 600
+  // owned ticks and on close); the relay keeps it for the next MY MAZE
+  function saveOwned(){
+    const w = world;
+    if (!net || !opened || w.mode !== "owned" || seat !== w.ownerSeat || !netSeat()) return false;
+    const json = w.serialize();
+    if (json.length > SNAP_MAX) return false;     // the relay's cap: it would refuse it
+    const s = { tick: w.tick, hash: w.tickHash() >>> 0, data: JSON.parse(json) };
+    if (!net.sendOwnedSnap || !net.sendOwnedSnap(s)) return false;
+    snapsSent++; lastSnap = { tick: s.tick, hash: s.hash };
+    return true;
+  }
+  // MY MAZE again: the welcome carries the relay's snap. Restore it, check
+  // its tickHash against snap.hash, then rebase (the relay's catch-up does
+  // restore + rebase too). A snap that does not fit -> a clean owned maze.
+  function fromSnap(op){
+    const r = roomRules(op), snap = op.snap;
+    let h = 0;
+    try {
+      const w = makeWorld(op.seed, op.N, r);
+      w.restore(snap.data);
+      h = w.tickHash() >>> 0;
+      if (h !== (snap.hash >>> 0)) throw new Error("hash " + h + " ≠ " + (snap.hash >>> 0));
+      if (w.mode !== "owned") throw new Error("not owned");
+      restoredInfo = { ok: true, hash: h, dots: w.dots.size, tpl0: JSON.stringify(w.tpl[0] ?? null),
+                       tpl: JSON.stringify(w.tpl) };
+      w.rebase();
+      restoredInfo.tick = w.tick;
+      return w;
+    } catch (e){
+      const w = makeWorld(op.seed, op.N, { ...r, mode: "conquest", owned: true });
+      w.msg = MISMATCH;
+      restoredInfo = { ok: false, hash: h, why: String((e && e.message) || e), tick: w.tick };
+      return w;
+    }
   }
   // the room is the authority on its rules (pac-net.js netRoomRules): the
   // welcome / bundle carries them; the requested ones only go into the create
@@ -169,8 +231,9 @@ export function createLoop(o){
     net.onTick(onTick);
     net.onResume((b) => { world = fromBundle(b); maybeConquered(); });
     const op = await net.open(room.code, room.opts);
-    const w = op.bundle ? fromBundle(op.bundle) : makeWorld(op.seed, op.N, roomRules(op));
-    if (!op.bundle) w.start();          // pac-net.js netInit
+    const w = op.bundle ? fromBundle(op.bundle)
+      : op.snap ? fromSnap(op) : makeWorld(op.seed, op.N, roomRules(op));
+    if (!op.bundle && !op.snap) w.start();          // pac-net.js netInit
     world = w; seat = op.seat; opened = true; acc = 0;
     maybeConquered();
     return op;
@@ -179,7 +242,8 @@ export function createLoop(o){
     if (!opened || netDead()) return;
     if (hooks.hidden && hooks.hidden()) return;
     if (seat < 0 && world.cq && world.state === "ready") world.start();  // watcher: cqAutoStart
-    if (!steps()) return;
+    // a won world stands still, unless a command of mine (own) waits for its tick
+    if (!steps() && !(cmdHold >= net.status().exec)) return;
     poll();
     net.advance(ms);
   }
@@ -245,12 +309,13 @@ export function createLoop(o){
         net: st ? { dead: st.dead, watch: st.watch, lobby: !opened } : undefined,
         camera: { angle: camA },
         deathText: deathText(),
-        panelOpen: false,
+        panelOpen: !!(hooks.panelOpen && hooks.panelOpen()),
       });
       lastView = v;
       render.frame(v, 0);
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
-                      net: st ? st.msg : "SOLO · offline" });
+                      net: st ? st.msg : "SOLO · offline",
+                      cmd: !net || (netSeat() && !netDead()) });
     } catch (e){ world.loopErr = String((e && e.stack) || e); }
   }
 
@@ -303,11 +368,15 @@ export function createLoop(o){
   function step(ms){ if (!net) runSolo(ms); return world.loopErr; }
   function cmd(c){
     if (!net){ cmdQ.push(c); return true; }
-    return net.sendCmd(c);
+    const t = net.sendCmd(c);
+    if (t !== false && t > cmdHold) cmdHold = t;
+    return t;
   }
   function begin(){ if (net) return false; world.start(); acc = 0; pending = []; return true; }
 
   return { start, stop, frame, live, world: () => world, seat: () => seat,
            opened: () => opened, tap, step, cmd, begin, cam: () => camA,
-           view: () => lastView, deathNow, acc: () => acc };
+           view: () => lastView, deathNow, acc: () => acc,
+           saveOwned, restored: () => restoredInfo,
+           snaps: () => ({ sent: snapsSent, last: lastSnap }) };
 }

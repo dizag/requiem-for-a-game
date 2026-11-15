@@ -161,8 +161,9 @@ export function createRelayNet(o) {
     // the room is the authority on its rules (pac-net.js netRoomRules)
     const res = { seat: m.role, N: m.N, seed: S.seed,
                   mode: m.mode || undefined, coolTicks: m.coolTicks || undefined };
-    if (S.mode === "conquest" && S.home && S.home.owned && S.home.snap)
-      res.base = S.home.snap.data;
+    if (S.mode === "conquest" && S.home && S.home.owned && S.home.snap){
+      res.base = S.home.snap.data; res.snap = S.home.snap;      // T16: the page checks its hash
+    }
     resolveOpen(res);
   }
   function resolveOpen(v) {
