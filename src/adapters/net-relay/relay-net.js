@@ -4,6 +4,10 @@
 // parameters: the socket class (opts.WebSocket), the url, the tab id, the
 // rules hash, the "is the round live" test for reconnect (opts.isLive) and
 // the status sink (opts.onStatus). The old pac-net.js stays unchanged.
+// opts.warm (B0 T15 regression fix): a socket the page opened early,
+// {url, ws, open} — open() adopts it once when its url matches and it is
+// not closing; when its open event already passed (warm.open), the
+// handshake starts right away, otherwise on that event. Exactly once.
 //
 // What moved unchanged: strict lockstep (lockstep.js), preload on welcome,
 // the resume/taker lock set-up (out/outTo/reviveAt from the bundle,
@@ -40,6 +44,14 @@ export function createRelayNet(o) {
   o = o || {};
   const WS = o.WebSocket || globalThis.WebSocket;
   const url = o.url;
+  let warm = o.warm || null;
+  function takeWarm() {
+    const w = warm; warm = null;
+    if (!w || !w.ws) return null;
+    if (w.url === url && w.ws.readyState <= 1) return w;
+    try { w.ws.close(); } catch (e) {}
+    return null;
+  }
   const id = o.id;
   const rulesHex = o.rulesHex;
   const wireMax = o.wireMax || 300;
@@ -356,10 +368,11 @@ export function createRelayNet(o) {
       S.mode = opts.mode === "conquest" ? "conquest" : "classic";
       S.map = String(opts.map || "");
       const conquest = S.mode === "conquest";
+      const w0 = takeWarm();
       let ws;
-      try { ws = new WS(url); } catch (e) { openRes = openRej = null; rej(e); return; }
+      try { ws = w0 ? w0.ws : new WS(url); } catch (e) { openRes = openRej = null; rej(e); return; }
       S.ws = ws;
-      attach(ws, () => {
+      const onOpen = () => {
         // a BACK link (?seat=N, pac-net.js P2 resume): the first message is
         // {t:"resume"} instead of the join — no start, the round runs; the
         // relay answers with the seat bundle or a refusal
@@ -379,7 +392,10 @@ export function createRelayNet(o) {
                   ...(S.map ? { map: S.map } : {}) });
         sendRaw({ t: "start" });
         if (S.jump && !S.jumpSent) { S.jumpSent = true; sendRaw({ t: "start", now: 1 }); }
-      });
+      };
+      attach(ws, onOpen);
+      // an adopted socket whose open event already passed: start now (once)
+      if (w0 && w0.open) onOpen();
     });
   };
 

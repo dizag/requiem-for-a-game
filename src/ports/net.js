@@ -13,6 +13,20 @@
  */
 
 /**
+ * A relay socket the page opened before the app ran (index.html, a ?room=
+ * link). The adapter's factory takes it as opts.warm and the first open()
+ * adopts it when url matches and ws.readyState <= 1; otherwise it is closed.
+ * `open` is set by the page's own onopen: true = the open event already
+ * passed, so the adapter starts its handshake at once; false = it starts on
+ * the event. Either way exactly once (a socket wrapper may deliver its open
+ * event late, while readyState already reads 1).
+ * @typedef {Object} NetWarm
+ * @property {string} url
+ * @property {WebSocket} ws
+ * @property {boolean} open
+ */
+
+/**
  * @typedef {Object} NetOpenOpts
  * @property {boolean} [create]   create the room (else join)
  * @property {string} [mode]      "conquest" = private conquest maze (create

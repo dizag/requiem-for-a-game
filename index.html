@@ -8,10 +8,16 @@
 <script>
   // A ?room= link opens the relay socket here, before the module graph
   // runs: the handshake overlaps the app's start-up, as on the old page
-  // whose classic scripts connected before load. src/app/main.js adopts
-  // it (WarmWS) or closes it.
-  if (/[?&]room=/.test(location.search)) try {
-    window.__PAC_WARM = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room");
+  // whose classic scripts connected before load. The open event is
+  // recorded (W.open) so the net adopting the socket (relay-net opts.warm)
+  // starts its handshake exactly once. src/app/main.js hands it to the
+  // first room open or closes it.
+  if (/[?&]room=[^&]/.test(location.search)) try {
+    var W = { url: (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room",
+              ws: null, open: false };
+    W.ws = new WebSocket(W.url);
+    W.ws.onopen = function () { W.open = true; };
+    window.__PAC_WARM = W;
   } catch (e) {}
 </script>
 <style>
