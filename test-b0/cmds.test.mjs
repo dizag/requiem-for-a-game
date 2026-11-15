@@ -1,0 +1,138 @@
+// cmds.test.mjs — net protocol §6.2 (plan Task 4): commands come from a
+// registry the plugins declare. A plugin's `cmds: {k: {check, apply}}` is
+// merged by loadPlugins into bundle.cmds (a key twice throws);
+// w.applyCmd(seat, c) -> boolean looks c.k up there, runs check(w, seat, c)
+// and, only on true, apply(w, seat, c). Unknown k or a false check = false
+// and the world untouched — the same refusal on every machine, so a replay
+// of the same commands lands on the same hash.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const Core = await import("../src/core/index.js");
+const { loadPlugins, sessionHash } = await import("../src/core/plugins.js");
+const { buildBundle, splitBundle, replayBundle } =
+  await import("../src/adapters/net-relay/catchup.js");
+
+const plug = (id, cmds) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
+  actions: {}, templates: [], hooks: {}, cmds });
+const nop = { check: () => true, apply: () => {} };
+const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
+
+function ownedWorld(seed){
+  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2 });
+  assert.equal(w.mode, "owned");
+  assert.equal(w.ownerSeat, 0);
+  return w;
+}
+function patrol(w, ghost, r, onDetect){
+  const [gx, gy] = cellOf(w.ghosts[ghost]);
+  return { k: "tpl", ghost, kind: "ghost.patrol",
+           region: [Math.max(0, gx - r), Math.max(0, gy - r),
+                    Math.min(w.COLS - 1, gx + r), Math.min(w.ROWS - 1, gy + r)],
+           onDetect, range: 4 };
+}
+function codesOf(seed, n){
+  let s = seed >>> 0; const out = [];
+  for (let i = 0; i < n; i++){
+    s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+    out.push((s >>> 16) % 7 === 0 ? 1 + ((s >>> 8) % 3) : 0);
+  }
+  return out;
+}
+
+test("duplicate cmd key throws", () => {
+  assert.throws(() => loadPlugins([plug("a", { x: nop }), plug("b", { x: nop })]),
+                /^Error: plugin b: cmd twice: x$/);
+  // a plugin cannot take over a command another plugin owns
+  assert.throws(() => loadPlugins([...Core.STD_PLUGINS, plug("c", { own: nop })]),
+                /cmd twice: own/);
+  assert.throws(() => loadPlugins([plug("d", { y: { check: () => true } })]),
+                /plugin d: cmd y needs check and apply/);
+});
+
+test("bundle.cmds: frozen, STD owns own/tpl/tplClear; sessionHash covers the keys", () => {
+  const b = loadPlugins(Core.STD_PLUGINS);
+  assert.ok(Object.isFrozen(b.cmds));
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["own", "tpl", "tplClear"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "ghost-patrol"]);
+  const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
+  assert.equal(a.table.hash, c.table.hash);
+  assert.deepEqual(a.ids, c.ids);
+  assert.notEqual(sessionHash(a), sessionHash(c), "the cmd keys are not in sessionHash");
+});
+
+test("unknown cmd ignored", () => {
+  const w = ownedWorld(5);
+  for (let t = 0; t < 20; t++) w.stepTick();
+  const h0 = w.tickHash(), s0 = w.serialize();
+  for (const c of [{ k: "nope" }, { k: "toString" }, { k: "__proto__" }, { k: 1 }, {}, null, "own"]){
+    assert.equal(w.applyCmd(0, c), false, JSON.stringify(c));
+    assert.equal(w.tickHash(), h0);
+    assert.equal(w.serialize(), s0);
+  }
+});
+
+test("tpl from non-owner seat ignored", () => {
+  const w = ownedWorld(5);
+  const s0 = w.serialize(), h0 = w.tickHash();
+  assert.equal(w.applyCmd(1, patrol(w, 0, 3, "aggressive")), false);
+  assert.equal(w.applyCmd(1, { k: "tplClear", ghost: 0 }), false);
+  assert.equal(w.tickHash(), h0);
+  assert.equal(w.serialize(), s0);
+  assert.equal(w.tpl[0], null);
+});
+
+test("tpl from owner applies", () => {
+  const w = ownedWorld(5);
+  const c = patrol(w, 0, 3, "aggressive");
+  assert.equal(w.applyCmd(0, c), true);
+  assert.equal(w.tpl[0].kind, "ghost.patrol");
+  assert.deepEqual(w.tpl[0].region, c.region);
+  assert.equal(w.applyCmd(0, { k: "tplClear", ghost: 0 }), true);
+  assert.equal(w.tpl[0], null);
+});
+
+test("cmd check runs in replay", () => {
+  const seed = 4242, N = 70;
+  // the relay's base: the owner's maze in its owned shape (two seats)
+  const base = JSON.parse(ownedWorld(seed).serialize());
+  const fresh = () => Core.createWorld({ seed, nHeroes: 2, mode: "conquest" });
+  const probe = fresh();
+  probe.restore(base); probe.rebase();
+  // [tick, seat, c]: seat 1 is not the owner -> refused live and in replay
+  const cmds = [
+    [12, 0, patrol(probe, 0, 3, "aggressive")],
+    [30, 1, { k: "tplClear", ghost: 0 }],
+    [55, 1, patrol(probe, 0, 6, "passive")],
+    [60, 0, patrol(probe, 1, 2, "passive")],
+    [62, 0, { k: "nope" }],
+  ];
+  const codes = [codesOf(7, N), codesOf(8, N)];
+  const live = fresh();
+  live.restore(base); live.rebase();
+  const results = [];
+  for (let t = 0; t < N; t++){
+    for (const [ct, s, c] of cmds) if (ct === t) results.push(live.applyCmd(s, c));
+    live.stepTick([codes[0][t], codes[1][t]]);
+  }
+  assert.deepEqual(results, [true, false, false, true, false]);
+  assert.equal(live.tpl[0].onDetect, "aggressive", "a refused cmd changed the live world");
+
+  const byTick = new Map();
+  for (const [t, s, c] of cmds){
+    if (!byTick.has(t)) byTick.set(t, []);
+    byTick.get(t).push([s, c]);
+  }
+  const room = { seed, N: 2, free: new Set(), base, cmds: byTick,
+                 arch: new Map(codes.map((row, s) => [s, new Map(row.map((v, t) => [t, v]))])) };
+  const b = buildBundle(room, Core, { mode: "conquest", window: 20 });
+  assert.ok(b.ok, b.why);
+  assert.equal(b.T0, 50); assert.equal(b.C, N);
+  const { bundle } = splitBundle(b.msg);
+  const rw = fresh();
+  const r = replayBundle(rw, bundle);
+  assert.ok(r.ok, r.why);
+  // TODO(Task 6): compare wireHash() once it exists; tickHash until then
+  assert.equal(rw.tickHash(), live.tickHash());
+  assert.equal(rw.serialize(), live.serialize());
+});

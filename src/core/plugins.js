@@ -1,10 +1,10 @@
 // plugins.js — the plugin loader (spec §11, B0 Task 7).
 // A plugin: {id, version, dims, layers, kinds, rules, actions, guards,
-// templates, hooks, view}. `guards` (optional, B0 T8): {name: (w, ctx) ->
+// templates, hooks, cmds, view}. `guards` (optional, B0 T8): {name: (w, ctx) ->
 // boolean}, pure predicates a row names in its `guard` field (ruling R2). loadPlugins(list) merges a list, in its fixed order, with the
 // base game into one bundle:
 //   {dims, layers, kinds, rows, actions, guards, templates, hooks:{name:[fn...]},
-//    ids:["towers@1",...], table}
+//    cmds:{k:{check, apply}}, ids:["towers@1",...], table}
 // rows = base rows then each plugin's rows; table = compileTable(rows, dims)
 // bound to `actions` (base actions + every plugin's). A bundle is built per
 // call, so every world owns its own table and action registry: nothing a
@@ -13,6 +13,11 @@
 // row ("rules overlap: …", T4), an action name used twice ("rules: action
 // twice: …"), a guard name used twice ("rules: guard twice: …") or a row
 // naming an unregistered guard ("rules: unknown guard <name> in <rowId>"), a dim or kind added twice, or an unknown hook name.
+// Commands (net protocol §6.2): a plugin's `cmds` is {k: {check(w, seat, c)
+// -> boolean, apply(w, seat, c)}}. All plugins' cmds merge into the frozen
+// bundle.cmds, which w.applyCmd(seat, c) dispatches on c.k; the rights
+// (owner seat etc.) live in check. A key twice throws ("plugin <id>: cmd
+// twice: <k>"); an entry without both functions throws too.
 //
 // Hooks (each name -> fns in list order; how the core combines them):
 //   onCreate(w)       conquest/classic world built, before dots0 is taken
@@ -38,9 +43,9 @@
 // Templates (B0 T10): a plugin's `templates` are {kind, check(w, c) -> why |
 // null, make(c) -> params, valid(w, params) -> why | null, gTpl(params) ->
 // touch dim value}. valid() vets stored params when a snapshot is restored
-// (ownership check, before any write); a template without it is refused. The core's
-// {k:"tpl"} command finds the template by c.kind (unknown = "bad kind"); a
-// kind added twice throws ("template twice").
+// (ownership check, before any write); a template without it is refused. The
+// {k:"tpl"} command (ghost-patrol's cmds) finds the template by c.kind via
+// w.templateOf (unknown = refused); a kind added twice throws ("template twice").
 // kindAt/energReserved are not in spec §11's list: they are the two places
 // the old core read towers outside the take/reset/win/hash (spawnEnerg and the
 // enterCell kind), kept generic so the core never names a plugin.
@@ -59,6 +64,7 @@ function loadPlugins(list){
   const ids = [], seen = new Set();
   const dims = [...BASE_DIMS], layers = [], kinds = [], rows = [...BASE_ROWS];
   const templates = [];
+  const cmds = Object.create(null);
   const hooks = Object.fromEntries(HOOKS.map(h => [h, []]));
   const actions = createActions();
   registerBaseActions(actions);
@@ -85,6 +91,12 @@ function loadPlugins(list){
     }
     for (const [name, fn] of Object.entries(p.actions || {})) actions.register(name, fn);
     for (const [name, fn] of Object.entries(p.guards || {})) guards.register(name, fn);
+    for (const [k, d] of Object.entries(p.cmds || {})){
+      if (Object.hasOwn(cmds, k)) throw new Error("plugin " + p.id + ": cmd twice: " + k);
+      if (!d || typeof d.check !== "function" || typeof d.apply !== "function")
+        throw new Error("plugin " + p.id + ": cmd " + k + " needs check and apply");
+      cmds[k] = Object.freeze({ check: d.check, apply: d.apply });
+    }
     for (const [name, fn] of Object.entries(p.hooks || {})){
       if (!hooks[name]) throw new Error("plugin " + p.id + ": unknown hook " + name);
       hooks[name].push(fn);
@@ -95,13 +107,15 @@ function loadPlugins(list){
   return Object.freeze({
     dims: Object.freeze(dims), layers: Object.freeze(layers), kinds: Object.freeze(kinds),
     rows: Object.freeze(rows), actions, guards, templates: Object.freeze(templates),
-    hooks: Object.freeze(hooks), ids: Object.freeze(ids), table,
+    hooks: Object.freeze(hooks), cmds: Object.freeze(cmds), ids: Object.freeze(ids), table,
   });
 }
 
-// the session's rules identity: the table hash plus the plugin list/versions
+// the session's rules identity: the table hash, the plugin list/versions and
+// the sorted command keys
 function sessionHash(bundle){
-  return fnv1a(bundle.table.hash + "|" + bundle.ids.join(","));
+  return fnv1a(bundle.table.hash + "|" + bundle.ids.join(",") + "|" +
+               Object.keys(bundle.cmds).sort().join(","));
 }
 
 export { loadPlugins, sessionHash, HOOKS };

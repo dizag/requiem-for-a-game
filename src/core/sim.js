@@ -1005,9 +1005,10 @@ function createWorld(opts){
   }
   /* ---------- owned (B0 T9) -------------------------------------------
      Спечелен conquest-лабиринт става спокойно място. enterOwned е общото
-     между командата own и owned:true: режим, play, паника изключена (pow 0
-     у всички — w.frt се смята наново от pow всеки substep), всеки дух без
-     шаблон (tpl[i] = null). cq остава: t0/coolUntil/attempt текат в хаша. */
+     между командата own (добавката core-cmds, през w.enterOwned) и
+     owned:true: режим, play, паника изключена (pow 0 у всички — w.frt се
+     смята наново от pow всеки substep), всеки дух без шаблон (tpl[i] =
+     null). cq остава: t0/coolUntil/attempt текат в хаша. */
   function enterOwned(){
     w.mode = "owned"; w.state = "play"; w.msg = ""; w.msgArgs = null;
     for (const h of w.heroes) h.pow = 0;
@@ -1022,38 +1023,19 @@ function createWorld(opts){
     w.conquered = true;
     enterOwned();
   }
-  /* applyCmd(seat, c) -> {ok, why?}: командите, вторият детерминистичен
-     вход до движението. Приложението/релето ги подава в началото на тика,
-     преди stepTick, по ред на мястото, после по ред на пристигане.
-     Невалидна команда = {ok:false, why} (английски, за лога) и нищо не се
-     пипа. */
+  /* applyCmd(seat, c) -> boolean: командите, вторият детерминистичен вход
+     до движението. Приложението/релето ги подава в началото на тика, преди
+     stepTick, по ред на мястото, после по ред на пристигане. Командите са
+     на добавките (PB.cmds, мрежов протокол §6.2): c.k избира записа, check
+     решава правата, apply пипа света. Непознато k или check != true =
+     false и нищо не се пипа — еднакво на всеки компютър. */
   function applyCmd(seat, c){
-    if (!c || typeof c !== "object" || typeof c.k !== "string")
-      return { ok: false, why: "bad command" };
-    if (c.k === "own"){
-      if (w.mode !== "conquest") return { ok: false, why: "own: not in conquest" };
-      if (w.state !== "win" || !w.conquered) return { ok: false, why: "own: conquest not won" };
-      if (seat !== w.ownerSeat) return { ok: false, why: "own: not owner" };
-      enterOwned();
-      return { ok: true };
-    }
-    // B0 T10: шаблон на дух. Проверките са по ред (първата = why): режим,
-    // собственик, дух, вид; полетата проверява шаблонът (template.check).
-    // Без w.rnd() тук: целта се тегли при решението на духа.
-    if (c.k === "tpl" || c.k === "tplClear"){
-      if (w.mode !== "owned") return { ok: false, why: "not owned" };
-      if (seat !== w.ownerSeat) return { ok: false, why: "not owner" };
-      if (!Number.isInteger(c.ghost) || c.ghost < 0 || c.ghost >= w.ghosts.length)
-        return { ok: false, why: "bad ghost" };
-      if (c.k === "tplClear"){ w.tpl[c.ghost] = null; return { ok: true }; }
-      const t = typeof c.kind === "string" ? TPL.get(c.kind) : undefined;
-      if (!t) return { ok: false, why: "bad kind" };
-      const why = t.check(w, c);
-      if (why) return { ok: false, why };
-      w.tpl[c.ghost] = t.make(c);              // замества стария шаблон
-      return { ok: true };
-    }
-    return { ok: false, why: "unknown command" };
+    if (!c || typeof c !== "object" || typeof c.k !== "string") return false;
+    if (!Object.hasOwn(PB.cmds, c.k)) return false;
+    const d = PB.cmds[c.k];
+    if (d.check(w, seat, c) !== true) return false;
+    d.apply(w, seat, c);
+    return true;
   }
   // часовникът на owned-лабиринта отначало (за снапа на релето, T11/T16)
   function rebase(){
@@ -1199,6 +1181,8 @@ function createWorld(opts){
   };
   w.stepTick = tick;
   w.applyCmd = applyCmd;
+  w.enterOwned = enterOwned;                  // core-cmds' own
+  w.templateOf = kind => TPL.get(kind);       // ghost-patrol's tpl (B0 T10 lookup)
   w.rebase = rebase;
   w.snapshot = snapshot;
   w.tickHash = tickHash;

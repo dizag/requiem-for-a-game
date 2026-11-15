@@ -99,7 +99,7 @@ function ownedSnapData(seed) {
   const w = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
   const cs = codesOf(seed ^ 77, 40);
   for (let t = 0; t < 40; t++) {
-    if (t === 5) assert.equal(w.applyCmd(0, patrolCmd(w)).ok, true);
+    if (t === 5) assert.equal(w.applyCmd(0, patrolCmd(w)), true);
     w.stepTick([cs[t]]);
   }
   return { data: JSON.parse(w.serialize()), tick: w.tick, hash: w.tickHash() >>> 0 };
@@ -110,7 +110,7 @@ function clientReplay(seed, base, codes, cmds, upTo) {
   w.restore(base); w.rebase();
   const hashes = [];
   for (let t = 0; t < upTo; t++) {
-    for (const [ct, , c] of cmds) if (ct === t) assert.equal(w.applyCmd(0, c).ok, true);
+    for (const [ct, , c] of cmds) if (ct === t) assert.equal(w.applyCmd(0, c), true);
     w.stepTick([codes[t]]);
     hashes.push(w.tickHash());
   }

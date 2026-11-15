@@ -1,9 +1,10 @@
 // ghost-patrol — the player's first ghost template (spec §11, B0 Task 10).
 // In an owned maze the owner gives a ghost the template kind "ghost.patrol":
 //   {region:[x0,y0,x1,y1], onDetect:"passive"|"aggressive", range:1..8}
-// The core's {k:"tpl"} command checks mode, owner and ghost index, then this
-// template's check() (the field order and the exact `why` strings below) and
-// stores make(c) in w.tpl[ghost] (the ownership layer, serialized).
+// The plugin's own {k:"tpl"} command (cmds below) checks mode, owner and
+// ghost index, then this template's check() (the field order and the exact
+// `why` strings below) and stores make(c) in w.tpl[ghost] (the ownership
+// layer, serialized). {k:"tplClear", ghost} sets it back to null.
 // Each decision of such a ghost (hook ghostTarget, at a cell center):
 //   Detect  BFS path distance (open cells, w.cell) from the ghost's cell to
 //           each alive foreign hero (hero.id !== w.ownerSeat) <= range; the
@@ -164,6 +165,32 @@ const template = {
   gTpl: p => "patrol-" + p.onDetect,
 };
 
+// Commands (net protocol §6.2), moved from sim.js applyCmd with the same
+// checks: owned mode, the owner's seat, a ghost index; tpl then needs a
+// template of c.kind (w.templateOf: any loaded plugin's) whose check passes.
+// No w.rnd() here: the target is drawn at the ghost's decision.
+function ghostCmd(w, seat, c){
+  return w.mode === "owned" && seat === w.ownerSeat &&
+    isInt(c.ghost) && c.ghost >= 0 && c.ghost < w.ghosts.length;
+}
+function tplOf(w, c){
+  return typeof c.kind === "string" ? w.templateOf(c.kind) : undefined;
+}
+const cmds = {
+  tpl: {
+    check(w, seat, c){
+      if (!ghostCmd(w, seat, c)) return false;
+      const t = tplOf(w, c);
+      return !!t && !t.check(w, c);
+    },
+    apply(w, seat, c){ w.tpl[c.ghost] = tplOf(w, c).make(c); },   // replaces the old one
+  },
+  tplClear: {
+    check: ghostCmd,
+    apply(w, seat, c){ w.tpl[c.ghost] = null; },
+  },
+};
+
 export default {
   id: "ghost-patrol", version: 1,
   dims: ["gTpl"],
@@ -178,6 +205,7 @@ export default {
   actions: {},
   templates: [template],
   hooks: { ghostTarget },
+  cmds,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,

@@ -128,9 +128,8 @@ test("view: cq-gen-9 at tick 300 has the 4 towers in plugins.towers", () => {
 test("view: ghost-patrol entry carries the templated ghosts; show follows extras.panelOpen", () => {
   const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true });
   const region = [0, 0, w.COLS - 1, w.ROWS - 1];
-  const r = w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
-                            onDetect: "passive", range: 3 });
-  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
+                               onDetect: "passive", range: 3 }), true);
   const shut = buildView(w, 0, {}).plugins["ghost-patrol"];
   assert.equal(shut.show, false);
   assert.deepEqual(shut.ghosts, [{ ghost: 0, ci: w.ghosts[0].ci, region }]);

@@ -56,9 +56,9 @@ function fakeNet(opened){
 
 function ownedSnap(seed){
   const w = wonWorld(seed);
-  assert.ok(w.applyCmd(0, { k: "own" }).ok);
-  assert.ok(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
-    region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "passive", range: 3 }).ok);
+  assert.equal(w.applyCmd(0, { k: "own" }), true);
+  assert.equal(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
+    region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "passive", range: 3 }), true);
   for (let i = 0; i < 40; i++) w.stepTick([0]);
   return { w, snap: { tick: w.tick, hash: w.tickHash() >>> 0, data: JSON.parse(w.serialize()) } };
 }

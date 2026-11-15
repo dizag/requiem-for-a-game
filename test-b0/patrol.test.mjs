@@ -58,10 +58,15 @@ function driver(seed){
 
 const rnOf = w => JSON.parse(w.serialize()).rn;
 
+// net protocol §6.2: applyCmd -> boolean. The command-level reasons (not
+// owned, not owner, bad ghost, bad kind) are only `false` now; a field
+// reason is still the template's check() answer, asserted here.
+const PATROL = loadPlugins(Core.STD_PLUGINS).templates.find(t => t.kind === "ghost.patrol");
+const FIELD_WHYS = new Set(["bad region", "empty region", "bad onDetect", "bad range"]);
 function rejects(w, seat, c, why){
   const before = w.serialize(), h0 = w.tickHash();
-  const r = w.applyCmd(seat, c);
-  assert.deepEqual(r, { ok: false, why }, JSON.stringify(c));
+  assert.equal(w.applyCmd(seat, c), false, JSON.stringify(c));
+  if (FIELD_WHYS.has(why)) assert.equal(PATROL.check(w, c), why, JSON.stringify(c));
   assert.equal(w.serialize(), before, "a rejected command changed the world");
   assert.equal(w.tickHash(), h0);
 }
@@ -73,7 +78,7 @@ function boxAround(w, cx, cy, r){
 }
 
 test("plugin is in STD_PLUGINS and adds dim gTpl, a hook and the aggressive row", () => {
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["towers", "ghost-patrol"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "ghost-patrol"]);
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(b.dims.includes("gTpl"));
   assert.equal(b.hooks.ghostTarget.length, 1);
@@ -139,7 +144,7 @@ test("patrol rejects bad params", () => {
 
   // accepted: stored on the ghost, no w.rnd() draw at command time
   const rn0 = rnOf(w);
-  assert.deepEqual(w.applyCmd(0, ok), { ok: true });
+  assert.deepEqual(w.applyCmd(0, ok), true);
   assert.equal(rnOf(w), rn0);
   assert.equal(w.tpl[0].kind, "ghost.patrol");
   assert.deepEqual(w.tpl[0].region, ok.region);
@@ -147,7 +152,7 @@ test("patrol rejects bad params", () => {
   assert.equal(w.tpl[0].onDetect, "aggressive");
   assert.equal(w.tpl[0].range, 4);
   // a second tpl replaces the first
-  assert.deepEqual(w.applyCmd(0, { ...ok, onDetect: "passive", range: 2 }), { ok: true });
+  assert.deepEqual(w.applyCmd(0, { ...ok, onDetect: "passive", range: 2 }), true);
   assert.equal(w.tpl[0].onDetect, "passive");
   assert.equal(w.tpl[0].range, 2);
   // the template travels in the snapshot
@@ -155,10 +160,10 @@ test("patrol rejects bad params", () => {
   w2.restore(w.serialize());
   assert.deepEqual(w2.tpl[0], w.tpl[0]);
   // tplClear: back to null; on no template ok and a no-op
-  assert.deepEqual(w.applyCmd(0, { k: "tplClear", ghost: 0 }), { ok: true });
+  assert.deepEqual(w.applyCmd(0, { k: "tplClear", ghost: 0 }), true);
   assert.equal(w.tpl[0], null);
   const s = w.serialize();
-  assert.deepEqual(w.applyCmd(0, { k: "tplClear", ghost: 0 }), { ok: true });
+  assert.deepEqual(w.applyCmd(0, { k: "tplClear", ghost: 0 }), true);
   assert.equal(w.serialize(), s);
   assert.equal(rnOf(w), rn0);
 });
@@ -170,7 +175,7 @@ test("ghost stays inside the region for 2000 ticks with no foreign hero", () => 
   const region = boxAround(w, gx, gy, 3);
   assert.ok(reachable(w, gx, gy));
   assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
-                                   onDetect: "aggressive", range: 8 }), { ok: true });
+                                   onDetect: "aggressive", range: 8 }), true);
   const inside = ([x, y]) => x >= region[0] && x <= region[2] && y >= region[1] && y <= region[3];
   const drive = driver(777);
   const seen = new Set();
@@ -207,7 +212,7 @@ function chaseSetup(onDetect, d){
     w.ghostSet(0, gx, gy, w.ghosts[0].h, 0);
     const region = boxAround(w, gx, gy, 4);
     assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
-                                     onDetect, range: 6 }), { ok: true });
+                                     onDetect, range: 6 }), true);
     return { w, spot };
   }
   throw new Error("no setup found");
@@ -290,7 +295,7 @@ test("ghosts spawned after own get an explicit null template", () => {
   const [x, y] = cellOf(w.ghosts[last]);
   assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: last, kind: "ghost.patrol",
                                    region: boxAround(w, x, y, 2), onDetect: "passive",
-                                   range: 1 }), { ok: true });
+                                   range: 1 }), true);
 });
 
 test("two worlds given the same cmds at the same ticks keep equal hashes", () => {
@@ -340,9 +345,9 @@ test("view: drawRegion strokes the region outline in the given colour", () => {
 test("restore refuses bad stored templates and leaves the world unchanged", () => {
   const src = ownedWorld(2);
   const [gx, gy] = cellOf(src.ghosts[0]);
-  assert.ok(src.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
+  assert.equal(src.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
                               region: boxAround(src, gx, gy, 3), onDetect: "passive",
-                              range: 5 }).ok);
+                              range: 5 }), true);
   for (let t = 0; t < 30; t++) src.stepTick();       // a tgt gets picked
   const good = JSON.parse(src.serialize());
   const own = d => d.layers.ownership;

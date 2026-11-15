@@ -49,12 +49,9 @@ function driver(seed){
 
 function rejectsUnchanged(w, seat, c){
   const before = w.serialize();
-  const r = w.applyCmd(seat, c);
-  assert.equal(r.ok, false, "accepted " + JSON.stringify(c) + " from seat " + seat);
-  assert.equal(typeof r.why, "string");
-  assert.ok(r.why.length > 0, "empty why");
+  // net protocol §6.2: applyCmd -> boolean (the why strings are gone)
+  assert.equal(w.applyCmd(seat, c), false, "accepted " + JSON.stringify(c) + " from seat " + seat);
   assert.equal(w.serialize(), before, "a rejected command changed the world");
-  return r.why;
 }
 
 test("own is rejected in classic, before the win and from seat 1", () => {
@@ -82,7 +79,7 @@ test("own is rejected in classic, before the win and from seat 1", () => {
 test("own is accepted after cq-win's script", () => {
   const w = winWorld();
   assert.ok(w.heroes[0].pow > 0, "precondition: the last tower left power on");
-  assert.deepEqual(w.applyCmd(0, { k: "own" }), { ok: true });
+  assert.equal(w.applyCmd(0, { k: "own" }), true);
   assert.equal(w.mode, "owned");
   assert.equal(w.state, "play");
   assert.equal(w.msg, "");
@@ -97,7 +94,7 @@ test("own is accepted after cq-win's script", () => {
 
 test("after own, 2000 ticks pass with the owner alive while ghosts touch him", () => {
   const w = winWorld();
-  assert.ok(w.applyCmd(0, { k: "own" }).ok);
+  assert.equal(w.applyCmd(0, { k: "own" }), true);
   const fire = w.fire;
   const rows = new Map();
   w.fire = function(ctx){
@@ -201,7 +198,7 @@ test("rebase: only in owned; then serialize/restore round-trips", () => {
   assert.throws(() => cl.rebase(), { message: "rebase: only in owned" });
   const w = winWorld();
   assert.throws(() => w.rebase(), { message: "rebase: only in owned" });
-  assert.ok(w.applyCmd(0, { k: "own" }).ok);
+  assert.equal(w.applyCmd(0, { k: "own" }), true);
   const drive = driver(99);
   for (let t = 0; t < 300; t++){ drive(w, 0); w.stepTick(); }
   w.rebase();
