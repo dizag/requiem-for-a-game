@@ -36,7 +36,9 @@
 //                     other cell is steered to by BFS. May draw w.rnd().
 //
 // Templates (B0 T10): a plugin's `templates` are {kind, check(w, c) -> why |
-// null, make(c) -> params, gTpl(params) -> touch dim value}. The core's
+// null, make(c) -> params, valid(w, params) -> why | null, gTpl(params) ->
+// touch dim value}. valid() vets stored params when a snapshot is restored
+// (ownership check, before any write); a template without it is refused. The core's
 // {k:"tpl"} command finds the template by c.kind (unknown = "bad kind"); a
 // kind added twice throws ("template twice").
 // kindAt/energReserved are not in spec §11's list: they are the two places

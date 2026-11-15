@@ -567,6 +567,13 @@ function createWorld(opts){
     }
     return pf;
   }
+  // B0 T10: съхранен шаблон (от снап) — валиден ли е за този свят? why|null.
+  // Проверката е на шаблона (template.valid); без valid() = отказ.
+  w.templateValid = function(p){
+    const t = typeof p.kind === "string" ? TPL.get(p.kind) : undefined;
+    if (!t) return "bad kind";
+    return t.valid ? t.valid(w, p) : "not restorable";
+  };
   // B0 T10: съседната клетка, към която духът g би бягал от героя h
   // (ключ x*1000+y), null = няма накъде
   w.fleeCell = function(g, h){

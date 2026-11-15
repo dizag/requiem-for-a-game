@@ -65,7 +65,8 @@ function bfs(w, sx, sy, r, maxDepth){
   return dist;
 }
 
-// validation steps 5..8 (1..4 are the core's); first failure = the why
+// validation steps 5..8 (1..4 are the core's); first failure = the why.
+// Shared by the command (check) and the restore (valid).
 function check(w, c){
   const r = c.region;
   if (!Array.isArray(r) || r.length !== 4 || !r.every(isInt) ||
@@ -74,6 +75,18 @@ function check(w, c){
   if (!regionCells(w, r).length) return "empty region";
   if (ON_DETECT.indexOf(c.onDetect) < 0) return "bad onDetect";
   if (!isInt(c.range) || c.range < 1 || c.range > 8) return "bad range";
+  return null;
+}
+
+// stored params from a snapshot: the same field checks as the command —
+// "empty region" included: the terrain is the same maze (its sum is checked),
+// so a template accepted at command time always has a reachable cell — plus
+// tgt null or a non-negative integer cell key (a stale tgt is re-picked)
+function valid(w, p){
+  if (p.kind !== KIND) return "bad kind";
+  const why = check(w, p);
+  if (why) return why;
+  if (p.tgt !== null && !(isInt(p.tgt) && p.tgt >= 0)) return "bad tgt";
   return null;
 }
 
@@ -132,7 +145,7 @@ function ghostTarget(w, g){
 }
 
 const template = {
-  kind: KIND, check, make,
+  kind: KIND, check, make, valid,
   gTpl: p => "patrol-" + p.onDetect,
 };
 

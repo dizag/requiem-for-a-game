@@ -4,7 +4,8 @@
 // LIVE, then id. Duplicate id, unknown kind/dep or a cycle throws.
 //
 // Layer module: {id, kind, deps, fields?, init(w, opts), serialize(w),
-// check?(w, json), restore(w, json), checksum(w) -> uint32}. Layer data lives
+// check?(w, json, all), restore(w, json), checksum(w) -> uint32}; `all` is the
+// whole snapshot's layer map, for a check that must cross layers (B0 T10). Layer data lives
 // in w.layerState[id]; `fields` become get/set accessors on w (the facade),
 // so old code that reads or reassigns w.dots etc. reaches the layer storage.
 import * as terrain from "./terrain.js";
@@ -75,7 +76,7 @@ function createLayerSet(extraLayers = []){
         if (!Object.hasOwn(byId, k)) throw new Error("restore: непознат пласт " + k);
       for (const l of list)
         if (!(l.id in json)) throw new Error("restore: снап без пласт " + l.id);
-      for (const l of list) if (l.check) l.check(w, json[l.id]);
+      for (const l of list) if (l.check) l.check(w, json[l.id], json);
       for (const l of list) l.restore(w, json[l.id]);
     },
     sums(w){

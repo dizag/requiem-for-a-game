@@ -334,3 +334,60 @@ test("view: drawRegion strokes the region outline in the given colour", () => {
   const rect = calls.find(c => c[0] === "strokeRect");
   assert.deepEqual(rect.slice(1), [15, 25, 30, 40]);
 });
+
+// fix round 1: a snapshot's stored templates are vetted (template.valid via
+// the ownership check) before any layer is written
+test("restore refuses bad stored templates and leaves the world unchanged", () => {
+  const src = ownedWorld(2);
+  const [gx, gy] = cellOf(src.ghosts[0]);
+  assert.ok(src.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
+                              region: boxAround(src, gx, gy, 3), onDetect: "passive",
+                              range: 5 }).ok);
+  for (let t = 0; t < 30; t++) src.stepTick();       // a tgt gets picked
+  const good = JSON.parse(src.serialize());
+  const own = d => d.layers.ownership;
+
+  const bad = [
+    ["unknown kind", d => { own(d).tpl[0].kind = "ghost.nope"; }, /шаблон на дух 0: bad kind/],
+    ["missing region", d => { delete own(d).tpl[0].region; }, /bad region/],
+    ["non-array region", d => { own(d).tpl[0].region = "1,2,3,4"; }, /bad region/],
+    ["region out of the maze", d => { own(d).tpl[0].region = [0, 0, 999, 1]; }, /bad region/],
+    ["bad onDetect", d => { own(d).tpl[0].onDetect = "angry"; }, /bad onDetect/],
+    ["bad range", d => { own(d).tpl[0].range = 99; }, /bad range/],
+    ["bad tgt (string)", d => { own(d).tpl[0].tgt = "5005"; }, /bad tgt/],
+    ["bad tgt (missing)", d => { delete own(d).tpl[0].tgt; }, /bad tgt/],
+    ["not an object", d => { own(d).tpl[0] = 7; }, /bad entry/],
+    ["tpl too short", d => { own(d).tpl.pop(); }, /tpl с/],
+    ["tpl too long", d => { own(d).tpl.push(null); }, /tpl с/],
+  ];
+  for (const [name, mut, re] of bad){
+    const d = JSON.parse(JSON.stringify(good));
+    mut(d);
+    const w = ownedWorld(2);
+    for (let t = 0; t < 3; t++) w.stepTick();
+    const before = w.serialize(), h0 = w.tickHash();
+    assert.throws(() => w.restore(JSON.stringify(d)), re, name);
+    assert.throws(() => w.restore(JSON.stringify(d)), /^Error: restore: /, name);
+    assert.equal(w.serialize(), before, name + ": world changed");
+    assert.equal(w.tickHash(), h0, name);
+  }
+  // a conquest snapshot carries no templates
+  const cq = Core.createWorld({ seed: 9, mode: "conquest" });
+  const dq = JSON.parse(cq.serialize());
+  dq.layers.ownership.tpl = [null];
+  const cqBefore = cq.serialize();
+  assert.throws(() => cq.restore(JSON.stringify(dq)), /^Error: restore: tpl с 1/);
+  assert.equal(cq.serialize(), cqBefore);
+
+  // the valid snapshot still round-trips, and both worlds go on equal
+  const w = ownedWorld(2);
+  w.restore(src.serialize());
+  assert.equal(w.serialize(), src.serialize());
+  assert.equal(w.tpl[0].onDetect, "passive");
+  const da = driver(5), db = driver(5);
+  for (let t = 0; t < 200; t++){
+    da(src, 0); db(w, 0);
+    src.stepTick(); w.stepTick();
+    assert.equal(w.tickHash(), src.tickHash(), "tick " + t);
+  }
+});

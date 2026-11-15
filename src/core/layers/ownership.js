@@ -33,7 +33,10 @@ function serialize(w){
            cw: o.conquered, os: o.ownerSeat, tpl: JSON.parse(JSON.stringify(o.tpl)) };
 }
 // runs before any layer is written: a broken snapshot is refused, not guessed
-function check(w, d){
+// B0 T10: the ghost templates too — every entry null or one a plugin
+// template accepts (w.templateValid -> why|null, the template's own valid());
+// owned: one entry per ghost of the snapshot's actors; other modes: none.
+function check(w, d, all){
   if (!d || MODES.indexOf(d.mo) < 0)
     throw new Error("mode: непознат режим в снапа " + JSON.stringify(d && d.mo));
   const built = w.layerState.ownership.built;
@@ -55,8 +58,17 @@ function check(w, d){
   // B0 T10: outside classic the owner seat is an integer (0 = the creator)
   if (d.mo !== "classic" && !Number.isInteger(d.os))
     throw new Error("restore: " + d.mo + "-снап без цяло os");
-  if (!Array.isArray(d.tpl) || !d.tpl.every(t => t === null || (t && typeof t === "object")))
-    throw new Error("restore: ownership без tpl");
+  if (!Array.isArray(d.tpl)) throw new Error("restore: ownership без tpl");
+  const gh = all && all.actors && all.actors.gh;
+  const nG = d.mo === "owned" ? (Array.isArray(gh) ? gh.length : -1) : 0;
+  if (d.tpl.length !== nG)
+    throw new Error("restore: tpl с " + d.tpl.length + " записа при " + nG + " духа");
+  for (let i = 0; i < d.tpl.length; i++){
+    const t = d.tpl[i];
+    if (t === null) continue;
+    const why = (t && typeof t === "object" && w.templateValid) ? w.templateValid(t) : "bad entry";
+    if (why) throw new Error("restore: невалиден шаблон на дух " + i + ": " + why);
+  }
 }
 function restore(w, d){
   const o = w.layerState.ownership;
