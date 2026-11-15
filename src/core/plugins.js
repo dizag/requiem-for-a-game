@@ -72,6 +72,10 @@
 // the world-wide fright w.frt (any alive hero on pow): any true = no fright
 // this substep (w.frt stays false). Siege: true in owned, where the table
 // decides per hero instead. Pure, no w.rnd() draw.
+// onHeroDie(w, h): Siege Task 16, in killCheck for each hero the table killed
+// (a ghost or a powered hero; h.alive already false), in victim order,
+// before the end check. Pure, no w.rnd() draw. Siege: a dead attacker's
+// counter goes to 0 and its flags to -1.
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
@@ -80,7 +84,7 @@ import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from ".
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
                "onOwned", "ghostTarget", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
-               "onEnterOwned", "onTick", "noFright"];
+               "onEnterOwned", "onTick", "noFright", "onHeroDie"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

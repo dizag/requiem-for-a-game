@@ -392,10 +392,20 @@ function createWorld(opts){
     if (w.mode === "classic") return "none";
     return (a.id === w.ownerSeat) === (b.id === w.ownerSeat) ? "own" : "foreign";
   }
+  // Siege Task 16 (spec §7.1): dims aShield/bShield (the siege plugin's)
+  // "on" while the seat's entry shield lasts (w.tick < shield[seat], an end
+  // tick in the siege layer), else "off"; undefined outside owned. The
+  // core only fills the dim: the plugin's rows decide what a shield does.
+  function shieldOf(h){
+    const s = w.mode === "owned" && w.layerState && w.layerState.siege;
+    if (!s) return undefined;
+    return w.tick < s.shield[h.id] ? "on" : "off";
+  }
   function heroTouch(a, b, out){
     w.fire({ event: "touch", a: "hero", b: "hero",
              aState: heroPowState(a), bState: heroPowState(b),
-             rel: heroRel(a, b), mode: w.mode, hero: a, other: b, out });
+             rel: heroRel(a, b), mode: w.mode,
+             aShield: shieldOf(a), bShield: shieldOf(b), hero: a, other: b, out });
   }
   // a pair blocks unless one of the two eats the other (the queued victims
   // are thrown away here: killCheck alone kills)
@@ -424,7 +434,8 @@ function createWorld(opts){
     const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
     return w.fire({ event: "touch", a: "hero", b: "ghost",
                     aState: h.alive ? "alive" : "dead", bState,
-                    mode: w.mode, rel, gTpl: gTplOf(g), hero: h, ghost: g, out });
+                    mode: w.mode, rel, gTpl: gTplOf(g), aShield: shieldOf(h),
+                    hero: h, ghost: g, out });
   }
   // Siege Task 15 (spec §7.1): does the table make this hero x ghost pair a
   // wall (a row with heroBlock: ownBlocksGhost)? A probe: the row's actions
@@ -940,6 +951,8 @@ function createWorld(opts){
     }
     for (const q of victims){ q.h.alive = false; q.h.moving = false;
       q.h.deadTo = q.by; }
+    // Siege Task 16: the plugins' follow-up per death (siege: counter, flags)
+    for (const q of victims) for (const f of HK.onHeroDie) f(w, q.h);
     if (victims.length) resolveEnd(out.cool);
   }
 
@@ -1312,6 +1325,32 @@ function createWorld(opts){
     while (out.length < n) out.push([sx, sy]);
     return out;
   }
+  // Siege Task 16 (spec §7.1 "Къде влиза нападателят"): the cell a seat
+  // enters at: its start spot, or the nearest open cell (BFS from it,
+  // neighbours in DIRS order) with no other alive hero and no ghost (eyes
+  // aside) closer than KILL2 to its centre; none free = the start spot.
+  // Pure, no w.rnd() draw.
+  function entrySpot(seat){
+    const sp = freeSpots(Math.max(nHeroes, seat + 1))[seat];
+    const sx = Math.round(sp[0]), sy = Math.round(sp[1]);
+    const near = (o, px, py) => (o.x - px) * (o.x - px) + (o.y - py) * (o.y - py) < KILL2;
+    const free = (x, y) => {
+      const px = x * SCALE, py = y * SCALE;
+      for (const o of w.heroes) if (o.id !== seat && o.alive && near(o, px, py)) return false;
+      for (const g of w.ghosts) if (!g.eaten && near(g, px, py)) return false;
+      return true;
+    };
+    const seen = new Set([sx * 1000 + sy]), q = [[sx, sy]];
+    for (let i = 0; i < q.length; i++){
+      const [x, y] = q[i];
+      if (free(x, y)) return [x, y];
+      for (const [nx, ny] of openNeighbors(x, y)){
+        const k = nx * 1000 + ny;
+        if (!seen.has(k)){ seen.add(k); q.push([nx, ny]); }
+      }
+    }
+    return [sx, sy];
+  }
   function newHero(i, sp){
     return { id: i, x: sp[0] * SCALE, y: sp[1] * SCALE, h: 0, want: 0,
              moving: false, rest: 0, alive: true, done: false, deadTo: "",
@@ -1344,6 +1383,7 @@ function createWorld(opts){
   w.stepTick = tick;
   w.applyCmd = applyCmd;
   w.applySys = applySys;
+  w.entrySpot = entrySpot;                    // siege onSeatIn (Task 16)
   w.enterOwned = enterOwned;                  // core-cmds' own
   w.templateOf = kind => TPL.get(kind);       // ghost-patrol's tpl (B0 T10 lookup)
   w.rebase = rebase;

@@ -23,7 +23,7 @@
 //                   rule (sim.js heroPowState). The entry shield (Task 16)
 //                   hangs here as more specific touch hero hero rows with
 //                   mode "owned" (spec §7.1: a shielded hero is neither
-//                   eaten nor blocks); nothing of it is built yet.
+//                   eaten nor blocks); built in Task 16 (below).
 // Task 15 (spec §2.5, §7.1 "Духове срещу герои"): ghosts vs heroes are rows
 //                   (event touch, a hero, b ghost), all mode "owned":
 //   ghostKillsForeign        alive foreign hero, normal ghost -> killHero
@@ -38,7 +38,7 @@
 //   The patrol's gTpl dim and later clan/toll dims make more specific rows
 //   over these without touching them (spec §2.5). The entry shield (Task 16)
 //   is the same: a more specific touch hero ghost row for a shielded hero
-//   (a dim the core fills from shield[seat]) that does nothing.
+//   (a dim the core fills from shield[seat]) that does nothing (Task 16).
 //   noFright (hook)  true in owned: w.frt is never set there, so neither a
 //                    random energizer nor a tower's power (siegeFlag)
 //                    frightens the ghosts; the rows decide per hero. The
@@ -48,7 +48,35 @@
 //   dotBack      [[key, tick], ...]: eaten dots and the tick each returns
 //   eaten[seat]  dots each seat has eaten in this siege
 //   need         dots an attacker must eat: ceil(NEED_PCT% of start dots)
-//   shield[seat] shield ticks left per seat
+//   shield[seat] the tick the seat's entry shield ends (on while
+//                w.tick < shield[seat]; 0 = never had one)
+//   away[seat]   the tick the seat went away (-1 = not away)
+// Task 16 (spec §7.1 "Смърт или излизане на нападател", "Къде влиза
+// нападателят"; net §6.7), the seat hooks of an attacker (seat !=
+// w.ownerSeat) in owned; the owner's seat events and every seat outside
+// owned keep the core's default (classic and phase A do not change; the
+// owner's own room keeps what it did: the relay's tick-0 "in" for the owner
+// leaves it where the snapshot has it):
+//   onSeatIn     the hero comes in at w.entrySpot(seat) (its start spot or
+//                the nearest free cell, core BFS), alive, standing, pow 0,
+//                eaten 0, shield[seat] = tick + SHIELD_TICKS, away cleared.
+//   onSeatOut    death (fall): alive false, eaten 0, its flags -1. The
+//                {k:"exit"} command (core-cmds) reaches this through "out",
+//                so leaving counts as death.
+//   onHeroDie    a hero the table killed (ghost, powered hero): the same
+//                fall; the owner eaten is out (commander mode, the core's
+//                killHero already took it off) and its flags stay.
+//   onSeatAway   the hero stays in the maze, alive, with code 0 (the net
+//                zeroes its input) and can be eaten; away[seat] = tick.
+//   onSeatBack   away cleared; the hero goes on from where it is.
+//   onTick       a seat still away AWAY_TICKS (deadMs, 10 s) after it went
+//                is out: the same fall (net §6.7). The relay's RESUME_MS
+//                (15 s) is its own timer and stays.
+//   Shield rows: dims aShield/bShield ("on" | "off", filled by the core in
+//   owned from shield[seat]). touch hero ghost with aShield on (rel
+//   foreign, specificity 8 over Task 15's 7) and touch hero hero with any
+//   side shielded (specificity 6 over poweredEatsHero 5 / heroBlocks 3) do
+//   nothing: the shielded hero is not eaten, eats nobody and blocks nobody.
 // The layer is built in the conquest/owned family (modes ["owned"]: a
 // conquest world becomes owned at runtime through `own`, so it carries the
 // layer from creation) and is reset by onEnterOwned, the one point both
@@ -64,6 +92,7 @@ const TOWER_BACK = 600;      // ticks
 const ATTACK_COOL = 30000;   // ms
 const SHIELD_TICKS = 60;
 const SIEGE_SEATS = 8;
+const AWAY_TICKS = 200;      // deadMs: AWAY_MS 10000 / 50 ms per tick
 const TOWERS = 4;
 
 const isInt = Number.isInteger;
@@ -79,6 +108,7 @@ function fresh(w){
     eaten: new Array(SIEGE_SEATS).fill(0),
     need: Math.ceil(NEED_PCT * n / 100),
     shield: new Array(SIEGE_SEATS).fill(0),
+    away: new Array(SIEGE_SEATS).fill(-1),
   };
 }
 
@@ -87,6 +117,7 @@ function copy(s){
     flags: s.flags.slice(), towerBack: s.towerBack.slice(),
     dotBack: s.dotBack.map(e => [e[0], e[1]]),
     eaten: s.eaten.slice(), need: s.need, shield: s.shield.slice(),
+    away: s.away.slice(),
   };
 }
 
@@ -104,7 +135,8 @@ const siegeLayer = {
         !d.dotBack.every(e => Array.isArray(e) && e.length === 2 && isInt(e[0]) && isInt(e[1])) ||
         !intArr(d.eaten, SIEGE_SEATS, v => v >= 0) ||
         !isInt(d.need) || d.need < 0 ||
-        !intArr(d.shield, SIEGE_SEATS, v => v >= 0))
+        !intArr(d.shield, SIEGE_SEATS, v => v >= 0) ||
+        !intArr(d.away, SIEGE_SEATS, v => v >= -1))
       throw new Error("restore: invalid layer siege");
   },
   restore(w, d){ w.layerState.siege = copy(d); },
@@ -118,6 +150,22 @@ function siegeOn(w){
 
 // the siege layer when this world is owned, else null
 const owned = w => (w.mode === "owned" ? st(w) : null);
+
+// the siege layer for an attacker's seat event in owned, else null (the
+// core's default then)
+const attacking = (w, seat) => (seat !== w.ownerSeat ? owned(w) : null);
+
+// a hero's death in the siege (out, exit, eaten, away past deadMs): off the
+// scene; an attacker loses its counter and its flags, the owner keeps its
+// flags (it goes on as commander)
+function fall(w, s, seat){
+  const h = w.heroes[seat];
+  h.alive = false; h.moving = false;
+  s.away[seat] = -1;
+  if (seat === w.ownerSeat) return;
+  s.eaten[seat] = 0;
+  for (let i = 0; i < s.flags.length; i++) if (s.flags[i] === seat) s.flags[i] = -1;
+}
 
 const hooks = {
   // spec §7.1: in owned the ghosts never panic (the owner's power included)
@@ -134,6 +182,42 @@ const hooks = {
     if (n) q.splice(0, n);
     for (let i = 0; i < s.towerBack.length; i++)
       if (s.towerBack[i] !== -1 && s.towerBack[i] <= w.tick) s.towerBack[i] = -1;
+    for (let seat = 0; seat < s.away.length; seat++)
+      if (s.away[seat] !== -1 && w.tick - s.away[seat] >= AWAY_TICKS && w.heroes[seat])
+        fall(w, s, seat);
+  },
+  onSeatIn(w, seat){
+    const s = attacking(w, seat);
+    if (!s) return false;
+    const h = w.heroes[seat], [x, y] = w.entrySpot(seat);
+    h.x = x * w.SCALE; h.y = y * w.SCALE;
+    h.alive = true; h.moving = false; h.pow = 0; h.deadTo = "";
+    s.eaten[seat] = 0;
+    s.shield[seat] = w.tick + SHIELD_TICKS;
+    s.away[seat] = -1;
+    return true;
+  },
+  onSeatOut(w, seat){
+    const s = attacking(w, seat);
+    if (!s) return false;
+    fall(w, s, seat);
+    return true;
+  },
+  onSeatAway(w, seat){
+    const s = attacking(w, seat);
+    if (!s) return false;
+    if (w.heroes[seat].alive && s.away[seat] === -1) s.away[seat] = w.tick;
+    return true;
+  },
+  onSeatBack(w, seat){
+    const s = attacking(w, seat);
+    if (!s) return false;
+    s.away[seat] = -1;
+    return true;
+  },
+  onHeroDie(w, h){
+    const s = owned(w);
+    if (s) fall(w, s, h.id);
   },
 };
 
@@ -158,7 +242,7 @@ const actions = {
 
 export default {
   id: "siege", version: 1,
-  dims: [],
+  dims: ["aShield", "bShield"],
   layers: [siegeLayer],
   kinds: [],
   rules: [
@@ -178,10 +262,26 @@ export default {
       when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
               mode: "owned", rel: "own" },
       then: [["heroBlock", {}]] },
+    // Task 16: the entry shield (specificity 8 over ghostKillsForeign and
+    // foreignPoweredEatsGhost; only an attacker ever has a shield)
+    { id: "shieldedForeignPassesGhost",
+      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
+              mode: "owned", rel: "foreign", aShield: "on" },
+      then: [] },
+    // specificity 6 over poweredEatsHero (5) and heroBlocks (3)
+    { id: "shieldedPassesHero",
+      when: { event: "touch", a: "hero", b: "hero", mode: "owned", aShield: "on", bShield: "off" },
+      then: [] },
+    { id: "passesShieldedHero",
+      when: { event: "touch", a: "hero", b: "hero", mode: "owned", aShield: "off", bShield: "on" },
+      then: [] },
+    { id: "shieldedPassShielded",
+      when: { event: "touch", a: "hero", b: "hero", mode: "owned", aShield: "on", bShield: "on" },
+      then: [] },
   ],
   actions,
   templates: [],
   hooks,
 };
 
-export { NEED_PCT, DOT_BACK, TOWER_BACK, ATTACK_COOL, SHIELD_TICKS, SIEGE_SEATS, siegeOn };
+export { NEED_PCT, DOT_BACK, TOWER_BACK, ATTACK_COOL, SHIELD_TICKS, SIEGE_SEATS, AWAY_TICKS, siegeOn };
