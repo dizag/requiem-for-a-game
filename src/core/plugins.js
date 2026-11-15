@@ -1,8 +1,9 @@
 // plugins.js — the plugin loader (spec §11, B0 Task 7).
-// A plugin: {id, version, dims, layers, kinds, rules, actions, templates,
-// hooks, view}. loadPlugins(list) merges a list, in its fixed order, with the
+// A plugin: {id, version, dims, layers, kinds, rules, actions, guards,
+// templates, hooks, view}. `guards` (optional, B0 T8): {name: (w, ctx) ->
+// boolean}, pure predicates a row names in its `guard` field (ruling R2). loadPlugins(list) merges a list, in its fixed order, with the
 // base game into one bundle:
-//   {dims, layers, kinds, rows, actions, templates, hooks:{name:[fn...]},
+//   {dims, layers, kinds, rows, actions, guards, templates, hooks:{name:[fn...]},
 //    ids:["towers@1",...], table}
 // rows = base rows then each plugin's rows; table = compileTable(rows, dims)
 // bound to `actions` (base actions + every plugin's). A bundle is built per
@@ -10,7 +11,8 @@
 // world's plugins add can reach another world.
 // Throws: the same plugin id twice ("plugin twice: <id>"), an overlapping
 // row ("rules overlap: …", T4), an action name used twice ("rules: action
-// twice: …"), a dim or kind added twice, or an unknown hook name.
+// twice: …"), a guard name used twice ("rules: guard twice: …") or a row
+// naming an unregistered guard ("rules: unknown guard <name> in <rowId>"), a dim or kind added twice, or an unknown hook name.
 //
 // Hooks (each name -> fns in list order; how the core combines them):
 //   onCreate(w)       conquest/classic world built, before dots0 is taken
@@ -31,8 +33,8 @@
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
-import { createActions, bindActions } from "./rules/actions.js";
-import { BASE_DIMS, BASE_ROWS, registerBaseActions } from "./rules/base-rules.js";
+import { createActions, bindActions, createGuards } from "./rules/actions.js";
+import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved"];
 
@@ -43,6 +45,8 @@ function loadPlugins(list){
   const hooks = Object.fromEntries(HOOKS.map(h => [h, []]));
   const actions = createActions();
   registerBaseActions(actions);
+  const guards = createGuards();
+  registerBaseGuards(guards);
   for (const p of list){
     if (seen.has(p.id)) throw new Error("plugin twice: " + p.id);
     seen.add(p.id);
@@ -59,16 +63,17 @@ function loadPlugins(list){
     rows.push(...(p.rules || []));
     templates.push(...(p.templates || []));
     for (const [name, fn] of Object.entries(p.actions || {})) actions.register(name, fn);
+    for (const [name, fn] of Object.entries(p.guards || {})) guards.register(name, fn);
     for (const [name, fn] of Object.entries(p.hooks || {})){
       if (!hooks[name]) throw new Error("plugin " + p.id + ": unknown hook " + name);
       hooks[name].push(fn);
     }
   }
-  const table = bindActions(compileTable(rows, dims), actions);
+  const table = bindActions(compileTable(rows, dims, guards), actions);
   for (const h of HOOKS) Object.freeze(hooks[h]);
   return Object.freeze({
     dims: Object.freeze(dims), layers: Object.freeze(layers), kinds: Object.freeze(kinds),
-    rows: Object.freeze(rows), actions, templates: Object.freeze(templates),
+    rows: Object.freeze(rows), actions, guards, templates: Object.freeze(templates),
     hooks: Object.freeze(hooks), ids: Object.freeze(ids), table,
   });
 }

@@ -124,3 +124,57 @@ test("actions run in list order; unknown action throws at bind time", () => {
   const t2 = compileTable([{ id: "q", when: {}, then: [["add", {}], ["boom", {}]] }], DIMS);
   assert.throws(() => bindActions(t2, acts), { message: "rules: unknown action boom in q" });
 });
+
+// ---------- B0 Task 8 (ruling R2): row field `guard` ----------
+// guard names a registered predicate (w, ctx) -> boolean; it is not a dim and
+// does not count for specificity; a false guard = the row does not match and
+// the next-best candidate wins. Unknown/duplicate guard names throw.
+const { createGuards } = await import("../src/core/rules/actions.js");
+
+function guardsWith(map){
+  const g = createGuards();
+  for (const [k, fn] of Object.entries(map)) g.register(k, fn);
+  return g;
+}
+
+test("guard: false skips the row, the next-best candidate wins", () => {
+  const g = guardsWith({ big: (w, c) => w.n > 5 });
+  const t = compileTable([
+    { id: "plain", when: { event: "touch", a: "pac", b: "ghost" }, then: [] },
+    { id: "guarded", when: { event: "touch", a: "pac", b: "ghost" }, prio: 1, guard: "big", then: [] },
+  ], DIMS, g);
+  assert.equal(t.lookup(ctx(), { n: 9 }).id, "guarded");
+  assert.equal(t.lookup(ctx(), { n: 1 }).id, "plain");
+});
+
+test("guard: not a dim — equal dims and prio still overlap-throw", () => {
+  const g = guardsWith({ yes: () => true });
+  assert.throws(() => compileTable([
+    { id: "a", when: { event: "touch" }, then: [] },
+    { id: "b", when: { event: "touch" }, guard: "yes", then: [] },
+  ], DIMS, g), { message: "rules overlap: a b" });
+});
+
+test("guard: a lone guarded row that fails gives null; guard sees (w, ctx)", () => {
+  const seen = [];
+  const g = guardsWith({ spy: (w, c) => { seen.push([w.tag, c.bState]); return false; } });
+  const t = compileTable([{ id: "r", when: { event: "touch" }, guard: "spy", then: [] }], DIMS, g);
+  assert.equal(t.lookup(ctx(), { tag: "W" }), null);
+  assert.deepEqual(seen, [["W", "norm"]]);
+});
+
+test("guard: unknown name throws at compile time; name twice throws", () => {
+  const rows = [{ id: "r", when: { event: "touch" }, guard: "nope", then: [] }];
+  assert.throws(() => compileTable(rows, DIMS, createGuards()),
+    { message: "rules: unknown guard nope in r" });
+  assert.throws(() => compileTable(rows, DIMS), { message: "rules: unknown guard nope in r" });
+  const g = guardsWith({ k: () => true });
+  assert.throws(() => g.register("k", () => true), { message: "rules: guard twice: k" });
+});
+
+test("guard: part of the table hash", () => {
+  const g = guardsWith({ k: () => true });
+  const a = compileTable([{ id: "r", when: { event: "touch" }, then: [] }], DIMS, g);
+  const b = compileTable([{ id: "r", when: { event: "touch" }, guard: "k", then: [] }], DIMS, g);
+  assert.notEqual(a.hash, b.hash);
+});

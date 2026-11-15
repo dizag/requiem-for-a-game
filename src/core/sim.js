@@ -199,8 +199,9 @@ function createWorld(opts){
   }
   w.cell = cellOpen;
   // w.fire(ctx): the matching row's actions run on this world; no row = no-op
+  // (row guards are checked against this world: lookup(ctx, w))
   w.fire = function(ctx){
-    const row = PB.table.lookup(ctx);
+    const row = PB.table.lookup(ctx, w);
     if (row) PB.actions.run(w, row.then, ctx);
     return row;
   };

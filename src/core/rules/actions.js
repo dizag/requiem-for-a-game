@@ -4,6 +4,13 @@
 // registered, so a typo fails at compile time, not mid-game. A name is
 // registered once: a second register (a plugin reusing a base or another
 // plugin's action name) throws instead of silently replacing it.
+//
+// Guards (B0 T8, ruling R2) are the same kind of per-bundle registry: a row's
+// optional `guard` names a predicate (w, ctx) -> boolean registered here.
+// compileTable checks every guard name a row uses (unknown = throw) and its
+// lookup skips a row whose guard is false. A guard must be pure: it reads
+// w/ctx only, never draws w.rnd() and never writes state (lookup may call it
+// for any candidate, so a side effect would make the result order-dependent).
 
 function createActions(){
   const fns = new Map();
@@ -30,4 +37,16 @@ function bindActions(table, actions){
   return table;
 }
 
-export { createActions, bindActions };
+function createGuards(){
+  const fns = new Map();
+  return {
+    register(name, fn){
+      if (fns.has(name)) throw new Error("rules: guard twice: " + name);
+      fns.set(name, fn);
+    },
+    has(name){ return fns.has(name); },
+    test(name, w, ctx){ return fns.get(name)(w, ctx) === true; },
+  };
+}
+
+export { createActions, bindActions, createGuards };

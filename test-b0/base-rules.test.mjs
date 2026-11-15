@@ -6,8 +6,10 @@ import assert from "node:assert/strict";
 
 const Core = await import("../src/core/index.js");
 const { compileTable } = await import("../src/core/rules/table.js");
-const { createActions, bindActions } = await import("../src/core/rules/actions.js");
-const { BASE_ROWS, BASE_DIMS, registerBaseActions } = await import("../src/core/rules/base-rules.js");
+const { createActions, bindActions, createGuards } = await import("../src/core/rules/actions.js");
+const { BASE_ROWS, BASE_DIMS, registerBaseActions, registerBaseGuards } = await import("../src/core/rules/base-rules.js");
+// base rows carry guards (T8): compile them with the base guard registry
+function baseGuards(){ const g = createGuards(); registerBaseGuards(g); return g; }
 
 // hero starts at (1,1); dot at (2,1), energizer at (3,1), then more dots
 const TINY = [
@@ -33,7 +35,7 @@ function walkTo(w, x){
 }
 
 test("rows: hero entering a dot / energizer picks the matching action", () => {
-  const t = compileTable(BASE_ROWS, BASE_DIMS);
+  const t = compileTable(BASE_ROWS, BASE_DIMS, baseGuards());
   const c = { event: "enterCell", a: "hero" };
   assert.deepEqual(t.lookup({ ...c, b: "dot" }).then.map(x => x[0]), ["eatDot"]);
   assert.deepEqual(t.lookup({ ...c, b: "energizer" }).then.map(x => x[0]), ["eatEnergizer"]);
@@ -120,12 +122,18 @@ function freezeGhosts(w){
 }
 
 test("touch rows: each (aState, bState, mode) picks its row", () => {
-  const t = compileTable(BASE_ROWS, BASE_DIMS);
+  const t = compileTable(BASE_ROWS, BASE_DIMS, baseGuards());
   const names = ctx => { const r = t.lookup(ctx); return r && r.then.map(x => x[0]); };
   assert.deepEqual(names(touch("alive", "normal", "classic")), ["killHero"]);
   assert.deepEqual(names(touch("alive", "normal", "conquest")), ["killHero", "startCool"]);
-  assert.deepEqual(names(touch("alive", "fright", "classic")), ["eatGhost"]);
-  assert.deepEqual(names(touch("alive", "fright", "conquest")), ["eatGhost"]);
+  // R12: fright splits on the guard heroPowered (the hero's own pow)
+  const powered = { pow: 8000 }, bare = { pow: 0 };
+  for (const mode of ["classic", "conquest"]) {
+    assert.deepEqual(names({ ...touch("alive", "fright", mode), hero: powered }), ["eatGhost"]);
+    const r = t.lookup({ ...touch("alive", "fright", mode), hero: bare });
+    assert.equal(r.id, "frightPass");
+    assert.deepEqual(r.then, []);
+  }
   // eyes: the row exists and wins for any hero state, with nothing to do
   for (const aState of ["alive", "dead"]) {
     const r = t.lookup(touch(aState, "eyes", "classic"));
@@ -134,7 +142,7 @@ test("touch rows: each (aState, bState, mode) picks its row", () => {
   }
   // a dead hero touching a live ghost: no row
   assert.equal(t.lookup(touch("dead", "normal", "classic")), null);
-  assert.equal(t.lookup(touch("dead", "fright", "conquest")), null);
+  assert.equal(t.lookup({ ...touch("dead", "fright", "conquest"), hero: powered }), null);
   const acts = createActions();
   registerBaseActions(acts);
   assert.doesNotThrow(() => bindActions(t, acts));
@@ -255,4 +263,45 @@ test("F5: death in the win substep -> win, not cool", () => {
   assert.equal(w.state, "win");
   assert.equal(w.conquered, true);
   assert.equal(w.cq.coolUntil, -1);
+});
+
+// R12 (T8): the old pow branch inside eatGhost is now the guard heroPowered
+// plus the explicit row frightPass; eatGhost itself no longer checks pow.
+test("R12: heroEatsGhost is guarded by heroPowered, above frightPass", () => {
+  const eat = BASE_ROWS.find(r => r.id === "heroEatsGhost");
+  const pass = BASE_ROWS.find(r => r.id === "frightPass");
+  assert.equal(eat.guard, "heroPowered");
+  assert.ok((eat.prio || 0) > (pass.prio || 0));
+  assert.deepEqual(pass.when, eat.when);
+  assert.equal(pass.guard, undefined);
+  const g = baseGuards();
+  assert.equal(g.test("heroPowered", null, { hero: { pow: 1 } }), true);
+  assert.equal(g.test("heroPowered", null, { hero: { pow: 0 } }), false);
+});
+
+test("R12: eatGhost queues the ghost without a pow check (the guard decides)", () => {
+  const acts = createActions();
+  registerBaseActions(acts);
+  const h = { pow: 0, score: 0 }, g = {};
+  const out = freshOut();
+  acts.run({}, [["eatGhost", {}]], { hero: h, ghost: g, out });
+  assert.deepEqual(out.repelled, [g]);
+  assert.equal(h.score, 150);
+  acts.run({}, [["eatGhost", {}]], { hero: h, ghost: g, out });
+  assert.deepEqual(out.repelled, [g], "a ghost is queued once");
+  assert.equal(h.score, 150);
+});
+
+test("R12 in the world: unpowered hero + fright ghost fires frightPass", () => {
+  const w = tinyWorld();
+  const h = w.heroes[0], g = w.ghosts[0];
+  const before = w.serialize(), out = freshOut();
+  const r = w.fire({ ...touch("alive", "fright", "classic"), hero: h, ghost: g, out });
+  assert.equal(r.id, "frightPass");
+  assert.deepEqual(out, freshOut());
+  assert.equal(w.serialize(), before);
+  h.pow = 100;
+  assert.equal(w.fire({ ...touch("alive", "fright", "classic"), hero: h, ghost: g, out }).id,
+    "heroEatsGhost");
+  assert.deepEqual(out.repelled, [g]);
 });

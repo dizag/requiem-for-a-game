@@ -22,6 +22,28 @@
 // the pass, in the old order: eaten ghosts teleport (w.rnd()), victims die,
 // then the end check (classic over/win, conquest cool). A ctx with no row
 // (dead hero and live ghost) is a no-op — the old loop skipped dead heroes.
+// Fright is world-wide (w.frt: any alive hero on pow), so an alive hero meets
+// a "fright" ghost with or without power of its own (R12, B0 T8): the guard
+// heroPowered (ctx.hero.pow > 0) picks heroEatsGhost (prio 1); without it
+// the explicit row frightPass (prio 0, nothing to do) wins — the hero just
+// passes the frightened ghost, as in the old code. eatGhost has no pow check.
+//
+// ctx for event "enterCell" with b "portal" (B0 T8, a seam: no layout has a
+// PORTAL cell yet, so nothing fires it in B0):
+//   dims  event:"enterCell", a:"hero", b:"portal";
+//         rel "own"   = this maze w is the hero's own maze: w.ownerSeat ===
+//                       the hero's seat (its index in w.heroes, the seat
+//                       world.js place() gives); "other" otherwise, and
+//                       "other" when w.ownerSeat is null (unowned maze).
+//         The firing site (decideHero, at the cell center, when a later
+//         phase adds portals) fills rel; aState, bState, mode undefined.
+//   refs  hero, key (the portal cell).
+//   guard heroConqueredOwn = w.conquered: the hero's own maze (w, since rel
+//         is "own") is conquered. Unconquered: no row, the portal is a no-op.
+//   enterMaze (moving the hero into another maze) is not built in B0: throws.
+//
+// Guards (rows' `guard` field, ruling R2) are pure: read w/ctx only, never
+// w.rnd(), never write.
 
 const BASE_DIMS = ["event", "a", "b", "aState", "bState", "mode", "rel"];
 
@@ -40,12 +62,18 @@ const BASE_ROWS = Object.freeze([
     when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
             mode: "conquest" },
     then: [["killHero", {}], ["startCool", {}]] },
-  { id: "heroEatsGhost",
+  { id: "heroEatsGhost", guard: "heroPowered", prio: 1,
     when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "fright" },
     then: [["eatGhost", {}]] },
+  { id: "frightPass",                    // без собствен pow: минава покрай духа
+    when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "fright" },
+    then: [] },
   { id: "eyesPass",                      // „очите" не убиват и не се ядат
     when: { event: "touch", a: "hero", b: "ghost", bState: "eyes" },
     then: [] },
+  { id: "enterPortal", guard: "heroConqueredOwn",
+    when: { event: "enterCell", a: "hero", b: "portal", rel: "own" },
+    then: [["enterMaze", {}]] },
 ]);
 
 function registerBaseActions(actions){
@@ -67,12 +95,20 @@ function registerBaseActions(actions){
   // conquest: the death fails the attempt — killCheck's end check turns this
   // into cool once no hero is left alive (a living team-mate keeps playing)
   actions.register("startCool", (w, ctx) => { ctx.out.cool = true; });
+  // only reached through heroEatsGhost, whose guard heroPowered already
+  // checked the hero's own pow (R12)
   actions.register("eatGhost", (w, ctx) => {
-    // fright is world-wide (any alive hero on pow); only a hero with its own
-    // pow eats — an unpowered one just passes the frightened ghost (old code)
     const h = ctx.hero, g = ctx.ghost, r = ctx.out.repelled;
-    if (h.pow > 0 && r.indexOf(g) < 0){ r.push(g); h.score += 150; }
+    if (r.indexOf(g) < 0){ r.push(g); h.score += 150; }
+  });
+  actions.register("enterMaze", () => {
+    throw new Error("enterMaze: not built in B0");
   });
 }
 
-export { BASE_DIMS, BASE_ROWS, registerBaseActions, POW_MS, POW_SHORT_MS };
+function registerBaseGuards(guards){
+  guards.register("heroPowered", (w, ctx) => ctx.hero.pow > 0);
+  guards.register("heroConqueredOwn", (w) => w.conquered === true);
+}
+
+export { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards, POW_MS, POW_SHORT_MS };

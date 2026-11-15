@@ -5,6 +5,11 @@
 // earliest row. Two rows of equal specificity and prio that could both match
 // one ctx are rejected at compile time, so the row-order tie never decides
 // between rows that genuinely compete.
+// Optional row field `guard` (B0 T8, ruling R2): the name of a predicate in
+// the `guards` registry (actions.js createGuards). It is not a dim and does
+// not count for specificity or the overlap check; lookup(ctx, w) skips a
+// candidate whose guard returns false, so the next-best row wins. A guard
+// name not in the registry (or any guard with no registry) throws here.
 // lookup does not scan the table: rows are bucketed by event+a+b (each value
 // or "*"), and a ctx checks only the up-to-8 buckets it can fall into.
 import { fnv1a, canon } from "../hash.js";
@@ -19,12 +24,14 @@ function val(when, d){
 
 function bucketKey(e, a, b){ return JSON.stringify([e, a, b]); }
 
-function compileTable(rows, dims){
+function compileTable(rows, dims, guards){
   const known = new Set(dims);
   const ids = new Set();
   const info = rows.map((row, idx) => {
     if (ids.has(row.id)) throw new Error("rules: duplicate id " + row.id);
     ids.add(row.id);
+    if (row.guard !== undefined && !(guards && guards.has(row.guard)))
+      throw new Error("rules: unknown guard " + row.guard + " in " + row.id);
     const when = row.when || {};
     let spec = 0;
     for (const d of Object.keys(when)) {
@@ -65,7 +72,13 @@ function compileTable(rows, dims){
     return true;
   }
 
-  function lookup(ctx){
+  // only evaluated for a candidate that would beat the current best; guards
+  // are pure, so skipping the call for a losing row changes nothing
+  function passes(row, ctx, w){
+    return row.guard === undefined || guards.test(row.guard, w, ctx);
+  }
+
+  function lookup(ctx, w){
     let best = null;
     for (const e of [ctx.event, ANY])
       for (const a of [ctx.a, ANY])
@@ -74,8 +87,9 @@ function compileTable(rows, dims){
           if (!bucket) continue;
           for (const r of bucket) {
             if (!matches(r.row, ctx)) continue;
-            if (!best || r.spec > best.spec || (r.spec === best.spec &&
-                (r.prio > best.prio || (r.prio === best.prio && r.idx < best.idx))))
+            if ((!best || r.spec > best.spec || (r.spec === best.spec &&
+                (r.prio > best.prio || (r.prio === best.prio && r.idx < best.idx)))) &&
+                passes(r.row, ctx, w))
               best = r;
           }
         }

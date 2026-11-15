@@ -191,3 +191,20 @@ test("towers view: pure import, draw2d draws untaken towers only", async () => {
               { cell: 24 });
   assert.equal(calls.filter(c => c[0] === "arc").length, 2, "halo + core for one tower");
 });
+
+// T8 (R2): plugins may contribute guards; a guard name used twice throws
+test("plugin guards: registered per bundle; a name twice throws", () => {
+  const p = (id, gname, rows = []) => ({ id, version: 1, dims: [], layers: [], kinds: [],
+    rules: rows, actions: {}, guards: { [gname]: () => true }, templates: [], hooks: {} });
+  assert.throws(() => loadPlugins([p("x", "heroPowered")]), /guard twice: heroPowered/);
+  assert.throws(() => loadPlugins([p("x", "g1"), p("y", "g1")]), /guard twice: g1/);
+  const row = { id: "gRow", when: { event: "enterCell", a: "hero", b: "thing" }, guard: "g1", then: [] };
+  const b = loadPlugins([p("x", "g1", [row])]);
+  assert.ok(b.guards.has("g1") && b.guards.has("heroPowered"));
+  assert.equal(b.table.lookup({ event: "enterCell", a: "hero", b: "thing" }, {}).id, "gRow");
+  // a row naming a guard nobody registered fails when the bundle is built
+  const bad = { ...p("z", "g2"), rules: [{ ...row, guard: "nope" }] };
+  assert.throws(() => loadPlugins([bad]), { message: "rules: unknown guard nope in gRow" });
+  // bundles do not share guards
+  assert.equal(loadPlugins([]).guards.has("g1"), false);
+});

@@ -3,7 +3,13 @@
 // carried in a snapshot. serialize() carries only its checksum; restore()
 // refuses a snapshot taken on a different maze (check runs before any write).
 // `reach` is derived from maze + start cell and is not in the checksum.
+// Cell kinds in `maze` (CELL): 0 open, 1 wall, 2 PORTAL. PORTAL is reserved
+// (B0 T8, world of mazes): no generator or layout writes it yet, and the
+// movement code treats only 0 as open, so a portal cell would act as a wall
+// until a later phase gives it a meaning (rules row enterPortal).
 import { fnv1a } from "../hash.js";
+
+const CELL = Object.freeze({ OPEN: 0, WALL: 1, PORTAL: 2 });
 
 const id = "terrain", kind = "STATIC", deps = [];
 const fields = ["maze", "gsawns", "reach"];
@@ -22,4 +28,4 @@ function check(w, json){
 }
 function restore(){ /* STATIC: nothing to load; check() already verified it */ }
 
-export { id, kind, deps, fields, init, serialize, check, restore, checksum };
+export { CELL, id, kind, deps, fields, init, serialize, check, restore, checksum };
