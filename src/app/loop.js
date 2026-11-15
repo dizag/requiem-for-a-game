@@ -236,6 +236,9 @@ export function createLoop(o){
     if (!op.bundle && !op.snap) w.start();          // pac-net.js netInit
     world = w; seat = op.seat; opened = true; acc = 0;
     maybeConquered();
+    // a snap that did not fit: the clean maze replaces it on the relay now,
+    // so the next MY MAZE does not get the bad one again
+    if (restoredInfo && !restoredInfo.ok) saveOwned();
     return op;
   }
   function runNet(ms){

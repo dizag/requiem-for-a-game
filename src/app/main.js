@@ -38,11 +38,15 @@ const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
 // seat landed ~10-20 ms later, and a gate polling on a 0.5 s grid saw a
 // world 10 ticks further on. The first room open adopts it (relay-net
 // opts.warm: same url only, its handshake starts once); a page with no
-// room (or a blank one) closes it.
+// room (or a blank one, or ?dev=visit) closes it.
 const ROOM_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
 let warm = window.__PAC_WARM || null;
 window.__PAC_WARM = null;
-if (warm && !shell.params.room){ try { warm.ws.close(); } catch (e){} warm = null; }
+// (?dev=visit wins over ?room=: no room is opened, so the socket closes too)
+if (warm && (!shell.params.room || shell.params.dev === "visit")){
+  try { warm.ws.close(); } catch (e){}
+  warm = null;
+}
 function takeWarm(){ const w = warm; warm = null; return w; }
 
 // Only a ?map= file link waits for its file. Otherwise this module runs to

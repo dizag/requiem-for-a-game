@@ -121,6 +121,10 @@ test("net: a snap that does not fit -> a clean owned maze and the Bulgarian mess
   assert.equal(w.state, "play");
   assert.equal(w.msg, MISMATCH);
   assert.ok(w.tpl.every((t) => t === null), "no templates: clean");
+  // fix round 1: the clean maze replaces the bad snap on the relay at once
+  assert.equal(N.snaps.length, 1, "one ownedSnap right after the mismatch");
+  assert.equal(N.snaps[0].hash, w.tickHash() >>> 0);
+  assert.equal(N.snaps[0].tick, w.tick);
   loop.stop();
 });
 
