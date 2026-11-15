@@ -276,10 +276,10 @@ function releaseSeat(r, seat, kind) {
   // Net §6.7: in a rules room the seat's committed frontier says it
   // exactly (a seat cut at round start before any code: from 0).
   let from = cov >= 0 ? cov + 1 : r.maxT + 1;
-  if (cov < 0 && r.cmds) from = Math.max(0, topOf(r, seat) + 1);
+  if (cov < 0 && cutOn(r)) from = Math.max(0, topOf(r, seat) + 1);
   // a seat back from a hole is its own from its BACK tick (seedTop), not
   // from its last archived code: the hole opens at its frontier
-  else if (r.cmds) from = Math.max(from, topOf(r, seat) + 1);
+  else if (cutOn(r)) from = Math.max(from, topOf(r, seat) + 1);
   const codes = [];
   const last = cov >= 0 ? from - 1 : cov;   // codes are [from - len .. from - 1]
   const start = Math.max(0, last - 255);
@@ -328,12 +328,16 @@ function spanOpen(r, seat, at, kind) {
 /* B0 T11: X-фронтът на седалка (r.top). -1 преди всичко. seedTop само го
    вдига — при предаване на седалка новият държач не може да праща X за
    тикове, които живите табла вече са стъпили. */
+/* Net §6.7 (ruling): the LAG_CUT clock, cut and AWAY belong to a room made
+   with proto >= 1 (rules or not). A legacy room (no proto) keeps the
+   RESUME_MS pause: its clients do not know {t:"cut"}. */
+const cutOn = (r) => (r.proto | 0) >= 1;
 function topOf(r, seat) {
   r.top = r.top || new Map();
   return r.top.has(seat) ? r.top.get(seat) : -1;
 }
 function seedTop(r, seat, t) {
-  if (!r.cmds || !Number.isInteger(t)) return;
+  if (!(r.cmds || cutOn(r)) || !Number.isInteger(t)) return;
   if (t > topOf(r, seat)) r.top.set(seat, t);
 }
 
@@ -970,7 +974,7 @@ function startServer(port) {
      its seating and its last peer pause, a hidden tab being paused up to
      HOLD_MS) it is cut. */
   function lagSweep(r, now) {
-    if (!r.cmds || !r.started || r.sleeping || LAG_CUT <= 0) return;
+    if (!cutOn(r) || !r.started || r.sleeping || LAG_CUT <= 0) return;
     const S = [];
     // (a taker waiting for its first input is not a seat yet: its top is
     // a seed, and its code is 0 by rule until BACK)
@@ -1480,7 +1484,7 @@ function startServer(port) {
           console.log("[stая " + code + "] " + m.t + " с друг proto — отказ");
           return;
         }
-        if (m.proto === undefined && (mRules !== undefined || envelope || (r && r.rules))) {
+        if (m.proto === undefined && (mRules !== undefined || envelope || (r && (r.rules || r.proto)))) {
           refuseC(ws, "refused.proto");
           console.log("[stая " + code + "] " + m.t + " без proto към стая с правила — отказ");
           return;
@@ -1589,6 +1593,7 @@ function startServer(port) {
             players: hotOn ? new Array(nSeat).fill(null) : [],
             log: [], seq: 0, dropTo: -1, dropLeft: 0,
             maxT: 0, started: false, born: Date.now(), lobbyTimer: null,
+            proto: m.proto === PROTO ? PROTO : 0,   // net §6.7: cut on/off
             arch: new Map(),   // седалка -> Map(тик -> код): архивът на
                                // мъртвия се излъчва при напускане
             vac: new Map(),    // седалка -> интервали без герой (виж spanOpen)
@@ -1987,7 +1992,7 @@ function startServer(port) {
           // на новото ядро — старата стая не носи r.top)
           // fix 2: само цял тик >= текущия фронт, и скок не над TOP_JUMP —
           // дробен тик или огромен скок не местят фронта
-          if (r.cmds && Number.isInteger(m.tick)) {
+          if ((r.cmds || cutOn(r)) && Number.isInteger(m.tick)) {
             const top = topOf(r, ws.idx);
             const hi = m.t === "I" && Array.isArray(m.codes)
               ? m.tick + m.codes.length - 1 : m.tick;
@@ -2067,8 +2072,8 @@ function startServer(port) {
         if (allGone(r)) rest();
         return;
       }
-      if (r.cmds && LAG_CUT > 0) {
-        /* Net §6.7: a rules room does not pause for a closed socket. The
+      if (cutOn(r) && LAG_CUT > 0) {
+        /* Net §6.7: a proto room does not pause for a closed socket. The
            seat has LAG_CUT to resume (the others stall at most that long),
            then it is cut — away, its hole from its frontier. */
         r.pending = r.pending || new Map();

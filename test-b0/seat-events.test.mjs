@@ -105,7 +105,7 @@ test("exit then out is idempotent", () => {
   assert.equal(w.heroes[0].alive, true, "the other seat is untouched");
 });
 
-test("the bundle's scene line stays 1/0 on the wire; its replay = the live seat events", () => {
+test("the bundle's scene line carries the kinds on the wire; its replay = the live seat events", () => {
   const N = 2, T = 120, seed = 4321;
   const codes = codesOf(17, T, N);
   for (let t = 30; t < 60; t++) codes[t][1] = 0;    // seat 1 is off the scene
@@ -126,7 +126,7 @@ test("the bundle's scene line stays 1/0 on the wire; its replay = the live seat 
     const b = bb(room, Core, { window: 100 });
     assert.ok(b.ok, name + ": " + b.why);
     assert.equal(b.C, T);
-    assert.deepEqual(b.msg.tl, [[1, 30, 0], [1, 60, 1]], name + " tl (wire 1/0 until Task 10)");
+    assert.deepEqual(b.msg.tl, [[1, 30, "out"], [1, 60, "in"]], name + " tl (wire kinds, Task 10)");
     for (const [t, h] of b.msg.hs) assert.equal(h, hs.get(t), name + " hs at " + t);
     const w = Core.createWorld({ seed, nHeroes: N });
     const r = replayBundle(w, { ...b.msg, cmds: [] });

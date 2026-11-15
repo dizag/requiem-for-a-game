@@ -404,3 +404,36 @@ test("LAG_CUT also covers a seat slow at round start", async () => {
   assert.ok(Date.now() - t0 >= 900);
   assert.deepEqual(await waitT(a, "cut"), { t: "cut", from: 0 });
 });
+
+// net §6.7 (ruling): the cut is gated by the room's proto, not by rules. A
+// classic room (no rules) made with proto 1 cuts a silent seat; a legacy
+// room (no proto) never sends {t:"cut"} — its clients do not know it.
+async function classicRoom(code, ids, proto) {
+  const cs = [];
+  for (const id of ids) cs.push(await client(id));
+  const pr = proto ? { proto: 1 } : {};
+  cs[0].send({ t: "create", room: code, N: ids.length, ...pr });
+  await sleep(100);
+  for (const c of cs.slice(1)) c.send({ t: "join", room: code, ...pr });
+  for (const c of cs) assert.ok(await waitT(c, "welcome"), "no welcome");
+  return cs;
+}
+test("a proto-1 classic room (no rules) cuts a silent seat", async () => {
+  const [a, b] = await classicRoom("LCPRO", ["cid-lcp-a", "cid-lcp-b"], true);
+  assert.equal((await debugRoom("LCPRO")).rules, undefined, "the room has no rules");
+  for (let t = 0; t < 20; t += 5) commit(a, 0, t, 5);
+  const t0 = Date.now();
+  const cut = await waitFor(b, (m) => m.t === "cut", 3000);
+  assert.ok(cut, "the silent seat of a proto-1 classic room was not cut");
+  assert.ok(Date.now() - t0 >= 900, "cut before LAG_CUT");
+  assert.equal(cut.from, 0);
+  const v = await vOf(a, 1, "away");
+  assert.ok(v && v.from === 0, "no V away for the cut seat: " + JSON.stringify(v));
+});
+test("a legacy room (no proto) is never cut", async () => {
+  const [a, b] = await classicRoom("LCLEG", ["cid-lcl-a", "cid-lcl-b"], false);
+  for (let t = 0; t < 20; t += 5) commit(a, 0, t, 5);
+  await sleep(1800);
+  assert.equal(b.msgs.find((m) => m.t === "cut"), undefined, "a legacy seat got {t:\"cut\"}");
+  assert.equal(a.msgs.find((m) => m.t === "V"), undefined, "a legacy seat was released");
+});

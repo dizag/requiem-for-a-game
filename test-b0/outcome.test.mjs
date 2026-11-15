@@ -324,8 +324,30 @@ test("O: a stalled honest seat is not counted; the O is accepted", async () => {
   assert.equal(b.msgs.some((m) => m.t === "owned"), false, "accepted before b stalled");
   const own = await waitT(b, "owned", 3000);
   assert.ok(own, "the O was not accepted once b stalled");
-  assert.ok(Date.now() - t0 >= 1900, "accepted before O_WAIT of b's stall");
+  // Task 10 (net §6.7): LAG_CUT (1 s) < O_WAIT (2 s) — the stalled seat is
+  // cut first, so the O is accepted at the cut, not at O_WAIT
+  assert.ok(Date.now() - t0 >= 900, "accepted before LAG_CUT of b's stall");
+  assert.ok(b.msgs.some((m) => m.t === "cut"), "the stalled seat was not cut");
   assert.equal((await debugRoom("OSTL")).ownerSeat, 1);
+});
+
+// Task 10: the O_WAIT stall path itself. A hidden tab's pause holds the
+// LAG_CUT clock, so b is not cut; its silence still stops holding the O
+// back after O_WAIT (stalled = not counted).
+test("O: a stalled paused seat is not cut but not counted after O_WAIT; the O is accepted", async () => {
+  const [a, b] = await hotRoom("OSTP", ["cid-osp-a", "cid-osp-b"]);
+  commit([a, b], 0, 10);
+  await sleep(50);
+  b.send({ t: "p", on: true, tick: 9 });                 // b's tab is hidden
+  const t0 = Date.now();
+  a.send({ t: "O", tick: 5, r: { k: "owner", seat: 1 }, h: 5 });
+  for (let t = 10; t < 30; t += 5) { commit([a], t, 5); await sleep(150); }
+  assert.equal(b.msgs.some((m) => m.t === "owned"), false, "accepted before b stalled");
+  const own = await waitT(b, "owned", 3000);
+  assert.ok(own, "the O was not accepted once b stalled");
+  assert.ok(Date.now() - t0 >= 1900, "accepted before O_WAIT of b's stall");
+  assert.equal(b.msgs.some((m) => m.t === "cut"), false, "a paused seat was cut");
+  assert.equal((await debugRoom("OSTP")).ownerSeat, 1);
 });
 
 // Fix round 4 (I2): the stall clock starts when a seat really becomes its
