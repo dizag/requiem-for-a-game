@@ -16,7 +16,8 @@
 #   O4 700 ticks later the page has sent a periodic ownedSnap.
 #   O5 MY MAZE is closed (EXIT) and opened again: the restored world's dots
 #      count, the ghosts' templates and its wireHash (net §6.3) before rebase equal the
-#      values read at close; the clock is rebased.
+#      values read at close (the world after the exit's tick: the close
+#      runs exit cmd -> snap -> leave, net §6.8); the clock is rebased.
 #   O6 snap mismatch: a page script corrupts snap.hash in the relay's home
 #      answer before restore -> a clean owned maze (no templates) and the
 #      message key "owned.snapMismatch" (shown via t()).
@@ -232,10 +233,13 @@ def run_owned(b):
     snaps = A.evaluate("() => window.__PAC_APP.loop().snaps()")
     check(bool(ok) and snaps["sent"] > snaps0["sent"],
           "O4 700 ticks later a periodic ownedSnap was sent", (snaps0, snaps))
-    saved = A.evaluate("""() => { const w = window.world;
-        const v = { dots: w.dots.size, hash: w.wireHash() >>> 0,
-                    tpl: JSON.stringify(w.tpl) };
-        window.__PAC_APP.exit(); return v; }""")
+    # Task 9 follow-up (net §6.8: exit cmd -> snap -> leave): the close runs
+    # the exit's tick first, so "at close" is the world after the exit,
+    # read from the stopped loop
+    saved = A.evaluate("""() => { const lp = window.__PAC_APP.loop();
+        window.__PAC_APP.exit(); const w = lp.world();
+        return { dots: w.dots.size, hash: w.wireHash() >>> 0,
+                 tpl: JSON.stringify(w.tpl) }; }""")
     check(bool(wait(lambda: A.evaluate("() => window.__PAC_APP.lobby.isOpen()"), 5)),
           "O5a EXIT closes MY MAZE (the menu)")
     snapsC = A.evaluate("() => window.__PAC_APP.loop() ? null : window.__PAC_APP.lastSnap()")

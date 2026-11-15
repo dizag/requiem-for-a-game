@@ -13,9 +13,11 @@
 //     room — ownsRoom is gone; the commander's {t:"XC"} is carried by the
 //     lowest live seat ({t:"XR"} -> {t:"X", tick, ref}); the owner's seat is
 //     reserved (§6.3а); {t:"conquered"} is gone, the win is {t:"O"} (§6.5).
-//  3. {t:"ownedSnap", tick, hash, data} from the owner CID in its own conquest
-//     room: stored in memory, returned by {t:"home"}, and a later conquest
-//     create by that CID starts its world from it (restore + rebase).
+//  3. Task 9 (net §6.6, spec §7: ownedSnap is gone): {t:"snap", tick, h,
+//     data} from the room's steward (the world after net tick `tick`). In the
+//     owner's own conquest room an accepted owned snap is kept in memory,
+//     returned by {t:"home"}, and a later conquest create by that CID starts
+//     its world from it (restore + rebase).
 // The relay is a separate process (node net-server.js, PAC_PORT=8831); only
 // that child is killed at the end.
 import { test, before, after } from "node:test";
@@ -397,39 +399,48 @@ test("the I/F frontier ignores float ticks and huge jumps (owned room)", async (
   assert.deepEqual(xsOf(w).map((m) => m.c.n), ["edge"]);
 });
 
-test("snap too big and not owner", async () => {
+test("snap too big and not steward", async () => {
   const h = await client(OWNER);
   h.send({ t: "home" });
   ownerSeed = (await waitT(h, "home")).seed;
   const o = await client(OWNER);
   o.send({ t: "create", room: "OWNA", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
-  // before the win: not the owner yet
-  o.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
-  assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "not owner" });
+  // before the win: the lone steward may snap, but {a:1} does not restore
+  // (Task 9: any steward snaps; was "not owner")
+  o.send({ t: "snap", tick: 1, h: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "mismatch" });
   o.msgs.length = 0;
   // (Task 8 fix round 2, I2: an O beyond the committed frontier is dropped,
   // so the seat commits its code for tick 0 and wins there; was tick 100)
   o.send({ t: "I", tick: 0, codes: [0] });
   o.send({ t: "O", tick: 0, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
-  // 65537 bytes of JSON: refused; 65536: accepted
+  // 65537 bytes of JSON: refused; 65536: passes the size cap
   // {"s":"…"} = n + 8 bytes of JSON
   assert.equal(JSON.stringify({ s: "y".repeat(65529) }).length, 65537);
-  o.send({ t: "ownedSnap", tick: 1, hash: 1, data: { s: "y".repeat(65529) } });
+  o.send({ t: "snap", tick: 0, h: 1, data: { s: "y".repeat(65529) } });
   assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "too big" });
   o.msgs.length = 0;
-  o.send({ t: "ownedSnap", tick: 1, hash: 1, data: { s: "y".repeat(65528) } });
+  // (Task 9: 65536 bytes is past the cap check; it does not restore, so the
+  // refusal is the next check's, "mismatch" — not "too big")
+  o.send({ t: "snap", tick: 0, h: 1, data: { s: "y".repeat(65528) } });
+  assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "mismatch" },
+                   "65536 bytes refused as too big");
+  o.msgs.length = 0;
+  // the real snapshot of the owned maze (the world after net tick 0)
+  snap = ownedSnapData(ownerSeed);
+  o.send({ t: "snap", tick: 0, h: snap.hash, data: snap.data });
   await sleep(150);
-  assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false, "65536 bytes refused");
+  assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false, "the real snap refused");
   // null / non-object data is dropped silently and does not replace the snap
   const hb = await client(OWNER);
   hb.send({ t: "home" });
   const before = (await waitT(hb, "home")).snap;
-  assert.equal(before.data.s.length, 65528);
-  o.send({ t: "ownedSnap", tick: 2, hash: 2, data: null });
-  o.send({ t: "ownedSnap", tick: 3, hash: 3, data: "a string" });
-  o.send({ t: "ownedSnap", tick: 4, hash: 4, data: 5 });
+  assert.deepEqual(before, snap);
+  o.send({ t: "snap", tick: 2, h: 2, data: null });
+  o.send({ t: "snap", tick: 3, h: 3, data: "a string" });
+  o.send({ t: "snap", tick: 4, h: 4, data: 5 });
   await sleep(150);
   assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false, "bad data got a reply");
   const hc = await client(OWNER);
@@ -442,21 +453,22 @@ test("snap too big and not owner", async () => {
   await sleep(100);
   s2.send({ t: "join", room: "STRANGE" });
   assert.ok(await waitT(s1, "welcome"));
-  s1.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
-  assert.deepEqual(await waitT(s1, "snapRefused"), { t: "snapRefused", why: "not owner" });
+  s1.send({ t: "snap", tick: 1, h: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(s1, "snapRefused"), { t: "snapRefused", why: "not steward" });
   const s3 = await client("cid-stranger-3");
   s3.send({ t: "create", room: "OWNB", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(s3, "welcome"));
-  s3.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
-  assert.deepEqual(await waitT(s3, "snapRefused"), { t: "snapRefused", why: "not owner" });
+  // (Task 9: s3 is its room's lone steward, so it may snap; {a:1} does not
+  // restore — was "not owner")
+  s3.send({ t: "snap", tick: 1, h: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(s3, "snapRefused"), { t: "snapRefused", why: "mismatch" });
   // a socket with no room at all
   const s4 = await client("cid-stranger-4");
-  s4.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
-  assert.deepEqual(await waitT(s4, "snapRefused"), { t: "snapRefused", why: "not owner" });
-  // the real snapshot of the owned maze
-  snap = ownedSnapData(ownerSeed);
+  s4.send({ t: "snap", tick: 1, h: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(s4, "snapRefused"), { t: "snapRefused", why: "not steward" });
+  // the real snapshot of the owned maze, sent again: still accepted
   assert.ok(JSON.stringify(snap.data).length <= 65536);
-  o.send({ t: "ownedSnap", ...snap });
+  o.send({ t: "snap", tick: 0, h: snap.hash, data: snap.data });
   await sleep(150);
   assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false);
   await closeC(o); await closeC(h);
@@ -580,7 +592,7 @@ async function freshOwner(cid, code) {
   o.send({ t: "O", tick: 0, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   const A = ownedSnapData(seed);
-  o.send({ t: "ownedSnap", ...A });
+  o.send({ t: "snap", tick: 0, h: A.hash, data: A.data });   // the world after net tick 0
   await sleep(150);
   assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false);
   await closeC(o); await closeC(h);
@@ -588,7 +600,7 @@ async function freshOwner(cid, code) {
 }
 const cmdsOf = async (code) => (await debugRoom(code)).cmds;
 
-test("fix 2a: an accepted ownedSnap prunes the cmds below its tick; the bundle starts there and equals the client", async () => {
+test("fix 2a: an accepted snap prunes the cmds below its tick; the bundle starts there and equals the client", async () => {
   const { seed, A } = await freshOwner("cid-owner-p", "PRA");
   const o = await client("cid-owner-p");
   o.send({ t: "create", room: "PRB", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
@@ -603,10 +615,10 @@ test("fix 2a: an accepted ownedSnap prunes the cmds below its tick; the bundle s
   o.send({ t: "I", tick: 10, codes: codes.slice(10, SNAP_AT) });
   await sleep(100);
   assert.equal((await cmdsOf("PRB")).ticks, 1, "the cmd at 10 is archived");
-  // the owner's snap at tick 40, as the page's saveOwned makes it
+  // the steward's snap of the world after net tick 39 (base from tick 40)
   const cl40 = clientReplay(seed, A.data, codes, cmds, SNAP_AT);
   assert.equal(cl40.w.tick, SNAP_AT);
-  o.send({ t: "ownedSnap", tick: cl40.w.tick, hash: cl40.w.wireHash() >>> 0,
+  o.send({ t: "snap", tick: SNAP_AT - 1, h: cl40.w.wireHash() >>> 0,
            data: JSON.parse(cl40.w.serialize()) });
   o.send({ t: "X", tick: 50, c: cmds[1][2] });
   o.send({ t: "I", tick: SNAP_AT, codes: codes.slice(SNAP_AT) });
@@ -627,12 +639,12 @@ test("fix 2a: an accepted ownedSnap prunes the cmds below its tick; the bundle s
   assert.equal(jn.w.serialize(), cl.w.serialize());
   for (const [t, hsh] of bun.hs) assert.equal(hsh, cl.hashes[t], "hs at tick " + t);
   // a snap that does not restore to its own tick + hash does not move the base
-  r.send({ t: "ownedSnap", tick: 70, hash: 1, data: JSON.parse(cl.w.serialize()) });
+  r.send({ t: "snap", tick: 69, h: 1, data: JSON.parse(cl.w.serialize()) });
   await sleep(150);
   assert.equal((await cmdsOf("PRB")).baseAt, SNAP_AT, "a bad snap moved the base");
 });
 
-test("fix 3: after snap A, an accepted ownedSnap B is the base of the next resume bundle", async () => {
+test("fix 3: after snap A, an accepted snap B is the base of the next resume bundle", async () => {
   const { seed, A } = await freshOwner("cid-owner-m", "MMA");
   const hm = await client("cid-owner-m");
   hm.send({ t: "home" });
@@ -640,22 +652,24 @@ test("fix 3: after snap A, an accepted ownedSnap B is the base of the next resum
   const o = await client("cid-owner-m");
   o.send({ t: "create", room: "MMB", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.equal((await waitT(o, "welcome")).owned, true, "the room starts from A");
-  // the page: A did not fit -> a clean owned maze at tick 0, sent at once
-  const clean = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
-  const B = { tick: clean.tick, hash: clean.wireHash() >>> 0, data: JSON.parse(clean.serialize()) };
-  o.send({ t: "ownedSnap", ...B });
+  // the page: A did not fit -> a clean owned maze; its snap is the world
+  // after net tick 0 (Task 9: a snap is sent once its tick is committed)
   const N = 60, codes = codesOf(4343, N);
+  const clean = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
+  clean.stepTick([codes[0]]);
+  const B = { tick: clean.tick, hash: clean.wireHash() >>> 0, data: JSON.parse(clean.serialize()) };
   o.send({ t: "I", tick: 0, codes });
+  o.send({ t: "snap", tick: 0, h: B.hash, data: B.data });
   await sleep(150);
   await closeC(o);
   const r = await client("cid-owner-m");
   r.send({ t: "resume", room: "MMB", seat: 0, rules: RULES_HEX });
   const bun = await waitFor(r, (m) => m.t === "C" && (m.snap || m.refused));
   assert.ok(bun && bun.snap, "no bundle: " + JSON.stringify(bun));
-  assert.equal(bun.T0, 0); assert.equal(bun.C, N);
+  assert.equal(bun.T0, 1); assert.equal(bun.C, N);
   const fromB = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
   fromB.restore(B.data);
-  for (let t = 0; t < N; t++) fromB.stepTick([codes[t]]);
+  for (let t = 1; t < N; t++) fromB.stepTick([codes[t]]);
   const fromA = clientReplay(seed, A.data, codes, [], N).w;
   assert.notEqual(fromA.tickHash(), fromB.tickHash(), "A and B must differ for this test");
   const jn = bundleReplay(seed, bun);
@@ -665,7 +679,7 @@ test("fix 3: after snap A, an accepted ownedSnap B is the base of the next resum
 
 // cap fix: the room-wide byte cap (old fix 2b) is gone — a client cannot
 // mirror a room total, so its sender would apply an X its peers never see.
-// The owned room is bounded by pruning at each accepted ownedSnap plus the
+// The owned room is bounded by pruning at each accepted snap plus the
 // per-tick limits. 360 X of ~930 bytes (over the old 256 KB) all go through.
 test("cap fix: no room byte cap — the owner's 360 X of ~930 B are all forwarded and archived", async () => {
   const CID = "cid-cap-o";

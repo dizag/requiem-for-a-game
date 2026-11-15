@@ -3,8 +3,9 @@
 //  1. solo: a won conquest world takes the {k:"own"} command intent (the
 //     COMMAND button) although the round no longer steps -> mode owned;
 //  2. net: the welcome's snap is restored, its wireHash (net §6.3) compared with
-//     snap.hash, then rebased; restored() reports what came back; an owned
-//     world sends ownedSnap every 600 ticks and once more on saveOwned();
+//     snap.hash, then rebased; restored() reports what came back; the
+//     steward sends a snap every 600 net ticks and once more on saveOwned()
+//     (Task 9: {t:"snap"} replaced ownedSnap; the close snap holds the exit);
 //  3. net: a snap whose hash does not fit -> a clean owned world with the
 //     Bulgarian message;
 //  4. net: the {k:"own"} intent on a won conquest is sent through sendCmd and
@@ -37,20 +38,32 @@ function wonWorld(seed){
   return w;
 }
 
-function fakeNet(opened){
-  const N = { cb: null, snaps: [], cmds: [], exec: 0 };
+// Task 9: the relay names the steward ({t:"steward", seat, live}); steward
+// = -1 makes this session not the steward. A stamped cmd runs at its tick
+// (N.at), as the adapter's pending X do; pump runs ready ticks (one seat:
+// every tick is ready).
+function fakeNet(opened, steward){
+  const st = steward === undefined ? 0 : steward;
+  const N = { cb: null, snaps: [], cmds: [], exec: 0, at: new Map() };
   N.net = {
     onTick(f){ N.cb = f; }, onResume() {},
     open: async () => opened,
     advance(){ return 0; }, startNow() {}, sendCode(){ return true; },
-    sendCmd(c){ N.cmds.push(c); return N.exec + 3; },
+    sendCmd(c){ N.cmds.push(c); const t = N.exec + 3; N.at.set(t, [[0, c]]); return t; },
     sendOutcome(){ return true; }, sendCmdAs(){ return false; }, onCarry() {}, setHidden() {},
-    sendOwnedSnap(s){ N.snaps.push(s); return true; },
-    status: () => ({ msg: "", dead: false, watch: false, owned: true, seat: 0, exec: N.exec }),
+    sendSnap(s){ N.snaps.push(s); return true; },
+    pump(n){ let k = 0; while (k < (n == null ? 8 : n)) { N.tick(); k++; } return k; },
+    status: () => ({ msg: "", dead: false, watch: false, owned: true, seat: 0, exec: N.exec,
+                     steward: st, stewardLive: 1 }),
     close: async () => {},
   };
   // deliver one tick as the adapter does
-  N.tick = (cmds) => { const r = N.cb(N.exec, [0], cmds || [], [], false); N.exec++; return r; };
+  N.tick = (cmds) => {
+    const T = N.exec;
+    const r = N.cb(T, [0], cmds || N.at.get(T) || [], [], false);
+    N.exec++;
+    return r;
+  };
   return N;
 }
 
@@ -74,7 +87,7 @@ test("solo: a won conquest takes the own command intent (COMMAND) -> owned", () 
   assert.equal(loop.world().state, "play");
 });
 
-test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600 ticks and on save", async () => {
+test("net: the welcome's snap is restored, checked, rebased; a snap every 600 ticks and on save", async () => {
   const { w: src, snap } = ownedSnap(7);
   const N = fakeNet({ seat: 0, N: 1, seed: 7, mode: "conquest", worldOpts: { mode: "conquest" }, snap });
   const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
@@ -95,8 +108,8 @@ test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600
   N.tick();
   assert.equal(N.snaps.length, 1, "one snap at 600 owned ticks");
   const s = N.snaps[0];
-  assert.equal(s.tick, w.tick);
-  assert.equal(s.hash, w.wireHash() >>> 0);
+  assert.equal(s.tick, w.tick - 1);        // Task 9: the net tick (the world after it)
+  assert.equal(s.h, w.wireHash() >>> 0);
   assert.equal(typeof s.data, "object");
   assert.ok(JSON.stringify(s.data).length <= 65536);
   for (let i = 0; i < 600; i++) N.tick();
@@ -104,7 +117,15 @@ test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600
   assert.ok(loop.saveOwned());
   assert.equal(N.snaps.length, 3, "a snap on close");
   assert.equal(loop.snaps().sent, 3);
-  assert.equal(loop.snaps().last.hash, N.snaps[2].hash);
+  assert.equal(loop.snaps().last.hash, N.snaps[2].h);
+  // Task 9 follow-up (net §6.8: exit cmd -> snap -> leave): the close snap
+  // is taken at the exit's tick and holds it
+  assert.deepEqual(N.cmds, [{ k: "exit" }]);
+  assert.equal(N.snaps[2].tick, 1200 + 3, "the close snap is not at the exit's tick");
+  const back = Core.createWorld({ seed: 7, mode: "conquest" });
+  back.restore(N.snaps[2].data);
+  assert.equal(back.wireHash() >>> 0, N.snaps[2].h);
+  assert.equal(back.heroes[0].alive, false, "the exit snap restores the exited hero alive");
   loop.stop();
 });
 
@@ -122,9 +143,11 @@ test("net: a snap that does not fit -> a clean owned maze and the mismatch messa
   assert.equal(w.msg, MISMATCH);
   assert.ok(w.tpl.every((t) => t === null), "no templates: clean");
   // fix round 1: the clean maze replaces the bad snap on the relay at once
-  assert.equal(N.snaps.length, 1, "one ownedSnap right after the mismatch");
-  assert.equal(N.snaps[0].hash, w.wireHash() >>> 0);
-  assert.equal(N.snaps[0].tick, w.tick);
+  // (Task 9: at the first tick, when the steward is known)
+  N.tick();
+  assert.equal(N.snaps.length, 1, "one snap right after the mismatch");
+  assert.equal(N.snaps[0].h, w.wireHash() >>> 0);
+  assert.equal(N.snaps[0].tick, w.tick - 1);
   loop.stop();
 });
 
@@ -167,7 +190,7 @@ test("panel helpers: pickGhost, regionOf, tplCmd", () => {
 // final fix 1: a tab close / reload / navigation (pagehide) sends the owned
 // maze's last snapshot once, on the open socket; a session that is not an
 // owned maze sends nothing
-test("pagehide: one ownedSnap from an owned maze, none otherwise", async () => {
+test("pagehide: one snap from the steward, none otherwise", async () => {
   const { bindPageClose } = await import("../src/app/page-close.js");
   const { snap } = ownedSnap(11);
   const N = fakeNet({ seat: 0, N: 1, seed: 11, mode: "conquest", worldOpts: { mode: "conquest" }, snap });
@@ -182,21 +205,21 @@ test("pagehide: one ownedSnap from an owned maze, none otherwise", async () => {
   const page = new EventTarget();
   const off = bindPageClose(page, () => cur, (c) => saved.push(c));
   page.dispatchEvent(new Event("pagehide"));
-  assert.equal(N.snaps.length, 1, "exactly one ownedSnap on pagehide");
-  assert.equal(N.snaps[0].tick, loop.world().tick);
-  assert.equal(N.snaps[0].hash, loop.world().wireHash() >>> 0);
+  assert.equal(N.snaps.length, 1, "exactly one snap on pagehide");
+  assert.equal(N.snaps[0].tick, loop.world().tick - 1);
+  assert.equal(N.snaps[0].h, loop.world().wireHash() >>> 0);
   assert.equal(saved.length, 1);
   loop.stop();
 
-  // not owned: a classic room (a conquest world not owned) sends nothing
-  const M = fakeNet({ seat: 0, N: 1, seed: 12, mode: "conquest", worldOpts: { mode: "conquest" } });
+  // not the steward: sends nothing (Task 9: the steward snaps, not the owner)
+  const M = fakeNet({ seat: 0, N: 1, seed: 12, mode: "conquest", worldOpts: { mode: "conquest" } }, -1);
   const l2 = createLoop({ core: Core, net: M.net, render: fakeRender(), hud: fakeHud(),
     room: { code: "ROOM-Y", opts: { create: true, mode: "conquest" } } });
   await l2.start({ frames: false });
   M.tick();
   cur = { loop: l2, net: M.net };
   page.dispatchEvent(new Event("pagehide"));
-  assert.equal(M.snaps.length, 0, "no snap when not owned");
+  assert.equal(M.snaps.length, 0, "no snap when not the steward");
   cur = null;
   page.dispatchEvent(new Event("pagehide"));   // no session: no throw
   assert.equal(saved.length, 1);

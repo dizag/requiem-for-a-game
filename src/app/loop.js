@@ -205,16 +205,23 @@ export function createLoop(o){
     snapsSent++; lastSnap = { tick: s.tick, hash: s.h };
     return true;
   }
-  // Task 9 (net §6.6, dispatch ruling): the session closes. The last live
-  // seat's steward sends its exit, then the snap of the world now (after
-  // net tick exec - 1: the exit lands later, so the snap holds the hero),
-  // then the caller closes. The name stays (main.js, page-close.js).
+  // Task 9 (net §6.8: exit cmd -> snap -> leave; follow-up ruling): the
+  // session closes. The last live seat's steward stamps its exit at tick t,
+  // runs the world on (synchronously: every other seat is out, so each tick
+  // is ready at once) until t has run, then snaps the world after t — the
+  // snap holds the exit. Then the caller closes. No stamp, or t not reached:
+  // no snap (one without the exit would bring the hero back alive). The
+  // name stays (main.js, page-close.js).
+  const EXIT_RUN_MAX = 64;          // ticks the close may run ahead at most
   function saveOwned(){
     if (!net || !opened || !isSteward() || net.status().stewardLive > 1) return false;
-    const exec = net.status().exec;
-    if (!(exec > 0)) return false;
-    net.sendCmd({ k: "exit" });
-    return sendSnap(exec - 1);
+    const t = net.sendCmd({ k: "exit" });
+    if (typeof t !== "number") return false;
+    if (t > cmdHold) cmdHold = t;
+    for (let i = 0; i < EXIT_RUN_MAX && net.status().exec <= t; i++)
+      if (net.pump(1) < 1) break;
+    if (net.status().exec !== t + 1 || netDead()) return false;
+    return sendSnap(t);
   }
   // MY MAZE again: the welcome carries the relay's snap. Restore it, check
   // its wireHash against snap.hash, then rebase (the relay's catch-up does

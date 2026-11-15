@@ -11,6 +11,8 @@
 //     accepted snap (same world tick, sim clock and hash);
 //  5. a commander's XC sent into the empty maze is not timed out and is
 //     carried by the entrant at its first tick.
+//  6. (follow-up) the last seat's exit snap holds the exit: re-entry from
+//     it does not revive the exited hero.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -245,4 +247,49 @@ test("XC queued in empty maze applied at re-entry first tick", async () => {
   assert.ok(x, "the carried command did not land at the first tick");
   assert.equal((await debugRoom("SXC")).cmds.ticks, 1);
   assert.ok(await waitFor(ow, (m) => m.t === "C" && !m.refused), "the watcher got no bundle at the wake");
+});
+
+// Task 9 follow-up (net §6.8: exit cmd -> snap -> leave). The last seat's
+// close: its exit command lands at tick T, its snap is the world after T
+// (the exit applied), then it leaves. Re-entry from that snap does not
+// bring the exited hero back. The entrant is another identity, so it takes
+// seat 0 and the exited seat 1 (the owner's, reserved) is not the one that
+// revives at the wake.
+test("re-entry from the exit snap does not revive the exited hero", async () => {
+  const ids = ["cid-sex-a", "cid-sex-b", "cid-sex-e"];
+  const { a, b, wel } = await ownedRoom("SEX", ids.slice(0, 2));
+  a.send({ t: "leave" });
+  assert.ok(await waitFor(b, (m) => m.t === "steward" && m.seat === 1), "b is not the steward");
+  const T = 15, exit = { k: "exit" };
+  b.send({ t: "X", tick: T, c: exit });
+  b.send({ t: "I", tick: T, codes: [0] });
+  // b's page: ticks 0..T-1, then at T the exit before the step
+  const w = Core.createWorld({ ...(wel.worldOpts || {}), plugins: Core.STD_PLUGINS,
+                               seed: wel.seed >>> 0, nHeroes: wel.N });
+  w.start();
+  for (let t = 0; t < T; t++) w.stepTick([0, 0]);
+  assert.equal(w.heroes[1].alive, true, "an exec-1 snap would hold the hero alive");
+  assert.equal(w.applyCmd(1, exit), true);
+  w.stepTick([0, 0]);
+  assert.equal(w.heroes[1].alive, false, "the exit did not take the hero out");
+  const h = w.wireHash() >>> 0;
+  b.send({ t: "snap", tick: T, h, data: JSON.parse(w.serialize()) });
+  await sleep(300);
+  assert.deepEqual(refusals(b), [], "the exit snap was refused");
+  assert.equal((await debugRoom("SEX")).cmds.baseAt, T + 1);
+  b.send({ t: "leave" });
+  await sleep(300);
+  assert.equal((await debugRoom("SEX")).sleeping, true);
+  const e = await client(ids[2]);
+  join(e, "SEX");
+  const bun = await waitFor(e, (m) => m.t === "C");
+  assert.ok(bun && !bun.refused, "no bundle: " + JSON.stringify(bun));
+  assert.equal(bun.seat, 0);
+  assert.equal(bun.C, T + 1);
+  assert.deepEqual(bun.cmds || [], [], "the exit is replayed on top of the snap");
+  const back = Core.createWorld({ ...(bun.worldOpts || {}), plugins: Core.STD_PLUGINS,
+                                  seed: bun.seed >>> 0, nHeroes: bun.N });
+  back.restore(bun.snap);
+  assert.equal(back.wireHash() >>> 0, h, "the bundle is not the exit snap");
+  assert.equal(back.heroes[1].alive, false, "re-entry revived the exited hero");
 });
