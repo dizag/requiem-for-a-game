@@ -101,7 +101,8 @@ const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
 const XC_TTL = 2000;       // ms
 /* net §6.5: results {t:"O", tick, r, h} from every live seat. The relay acts
    once all live seats reported the same r and h; a seat that has not
-   reported within O_WAIT of the first report is not counted. Two different
+   reported and has committed no new codes for O_WAIT (stalled) is not
+   counted (fix round 3). Two different
    values = desync: the room closes (outcome.mismatch). */
 const O_WAIT = 2000;       // ms
 /* Fix round 2 (I2): a seat that committed codes past T + O_LAG ticks
@@ -109,6 +110,11 @@ const O_WAIT = 2000;       // ms
    sends O(T) while it runs T, when its committed codes reach about T + D
    (D = 3), so O_LAG leaves room for that. */
 const O_LAG = 10;          // ticks
+/* Fix round 3 (I2): an O(T) with T beyond the LOWEST live seat's committed
+   frontier + O_AHEAD (one I frame of the front jump) is dropped — a bound
+   on what the relay holds. A forger's own frames do not move the lowest. */
+const O_AHEAD = 40;        // ticks (= TOP_JUMP)
+const O_POLL = 200;        // ms: an open report is re-checked for stalled seats
 let xcSeq = 0;             // XC ids, unique per relay process
 
 const MIME = {
@@ -887,7 +893,9 @@ function startServer(port) {
      malformed O is dropped silently. The key is tick|k: once every live
      seat reported, or O_WAIT after the first report, the reports must be
      one value — else the room closes as a desync. */
-  /* Fix round 2 (I2, controller ruling; replaces the H-timing rule of
+  /* (The round-2 text below: its frontier and O_WAIT parts are replaced by
+     the round-3 rule after it.)
+     Fix round 2 (I2, controller ruling; replaces the H-timing rule of
      round 1). O(T) counts only when T is within the committed frontier —
      the highest tick any live seat has committed input codes for (r.top);
      an O beyond it is dropped. O(T) is decided once each live seat that
@@ -896,20 +904,33 @@ function startServer(port) {
      dissents (desync, no change). At O_WAIT a seat that committed nothing
      past T + O_LAG is not counted; a seat seated after T never is; a lone
      live seat agrees with itself. */
+  /* Fix round 3 (I2, controller ruling; replaces round 2's "nothing past T
+     by O_WAIT"). O(T) is held until every live seat seated at T has sent an
+     equal O(T), committed codes past T + O_LAG (a dissent: desync), or
+     stalled — committed no new codes for O_WAIT. A seat that keeps
+     progressing always reaches T + O_LAG, however far ahead T is. A lone
+     live seat agrees with itself. */
   function oFrontier(r) {
     let f = -1;
     for (let i = 0; i < r.N; i++) if (seatLive(r, i) && topOf(r, i) > f) f = topOf(r, i);
     return f;
   }
-  // "dissent" | "open" (a counted seat is still before T + O_LAG) | "done"
+  function oLowest(r) {
+    let f = Infinity;
+    for (let i = 0; i < r.N; i++) if (seatLive(r, i) && topOf(r, i) < f) f = topOf(r, i);
+    return f === Infinity ? -1 : f;
+  }
+  const stalled = (p, now) => now - (p.topAt || 0) >= O_WAIT;
+  // "dissent" | "open" (a counted seat still progresses short of T + O_LAG) | "done"
   function oState(r, key, rep) {
-    const T = Number(key.split("|")[0]);
+    const T = Number(key.split("|")[0]), now = Date.now();
     let open = false;
     for (let i = 0; i < r.N; i++) {
       if (!seatLive(r, i) || rep.by.has(i)) continue;
       const p = r.players[i];
       if (Number.isInteger(p.oFrom) && p.oFrom > T) continue;   // seated after T
       if (topOf(r, i) > T + O_LAG) return "dissent";
+      if (stalled(p, now)) continue;                            // not counted
       open = true;
     }
     return open ? "open" : "done";
@@ -923,6 +944,7 @@ function startServer(port) {
   // the first tick a socket's seat is its own (its codes from there on)
   function noteFrom(r, ws, t) {
     if (Number.isInteger(t)) ws.oFrom = Math.max(Number.isInteger(ws.oFrom) ? ws.oFrom : 0, t);
+    if (!ws.topAt) ws.topAt = Date.now();     // seated = the stall clock starts
   }
   function onOutcome(ws, m, buf) {
     const r = ws.room;
@@ -937,8 +959,8 @@ function startServer(port) {
     else return;
     const key = m.tick + "|" + m.r.k;
     r.oDone = r.oDone || new Map();
-    if (!r.oDone.has(key) && m.tick > oFrontier(r)) {         // fix round 2 (I2)
-      pushLog(r, { q: ++r.seq, t: "O-FAR", от: ws.idx, tk: m.tick, фронт: oFrontier(r) });
+    if (!r.oDone.has(key) && m.tick > oLowest(r) + O_AHEAD) {   // fix round 3 (I2)
+      pushLog(r, { q: ++r.seq, t: "O-FAR", от: ws.idx, tk: m.tick, фронт: oLowest(r) });
       return;
     }
     if (r.oDone.has(key)) {
@@ -950,7 +972,14 @@ function startServer(port) {
     let rep = r.oRep.get(key);
     if (!rep) {
       rep = { by: new Map(), timer: 0 };
-      rep.timer = setTimeout(() => settleO(r, key), O_WAIT);
+      // fix round 3: no deadline — re-checked until every counted seat
+      // reported, passed T + O_LAG, or stalled
+      const poll = () => {
+        if (rooms.get(r.code) !== r || !r.oRep || r.oRep.get(key) !== rep) return;
+        if (oState(r, key, rep) !== "open") settleO(r, key);
+        else rep.timer = setTimeout(poll, O_POLL);
+      };
+      rep.timer = setTimeout(poll, O_POLL);
       r.oRep.set(key, rep);
     }
     rep.by.set(ws.idx, canon + "#" + (m.h >>> 0));
@@ -1553,6 +1582,7 @@ function startServer(port) {
             // от минали тикове; мери се краят hi)
             if (m.tick >= 0 && hi > top && hi <= top + TOP_JUMP) {
               r.top.set(ws.idx, hi);
+              ws.topAt = Date.now();     // fix round 3: not stalled
               noteTop(r);                // net §6.5 (fix round 2, I2)
             }
           }

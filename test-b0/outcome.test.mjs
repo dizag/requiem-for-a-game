@@ -271,6 +271,63 @@ test("O: a forged O right after a takeover → desync", async () => {
   assert.equal(await debugRoom("OTKO"), undefined, "the room is still there");
 });
 
+// Fix round 3 (I2, controller ruling): a seat is uncounted only when it
+// stalled (no new codes for O_WAIT); an O beyond the LOWEST live frontier
+// + 40 is dropped — the forger's own I frames do not move that bound.
+test("O: a forger that raises its own frontier and sends a lone O ahead → desync, not accepted at O_WAIT", async () => {
+  const [a, b] = await hotRoom("OFRG", ["cid-org-a", "cid-org-b"]);
+  const own0 = (await debugRoom("OFRG")).ownerSeat;
+  commit([a, b], 0, 10);                                   // both at 9
+  await sleep(50);
+  for (let t = 10; t < 46; t += 10) commit([a], t, 10);     // a alone runs to 45
+  await sleep(50);
+  a.send({ t: "O", tick: 45, r: { k: "owner", seat: 0 }, h: 5 });   // within 9 + 40
+  // b plays on honestly: 6 ticks per 300 ms (a little faster than real time)
+  let top = 9, stop = false;
+  const play = (async () => {
+    while (!stop && top < 80) { await sleep(300); commit([b], top + 1, 6); top += 6; }
+  })();
+  await sleep(2400);                                          // past O_WAIT
+  assert.equal(a.msgs.some((m) => m.t === "owned"), false, "the forged O was accepted at O_WAIT");
+  assert.equal((await debugRoom("OFRG")).ownerSeat, own0, "the owner seat changed");
+  const m = await waitT(b, "desync", 3000);                  // b passes 45 + 10
+  stop = true; await play;
+  assert.deepEqual(m, { t: "desync", key: "outcome.mismatch" }, "the forger was not a desync");
+  assert.equal(b.msgs.some((x) => x.t === "owned"), false);
+  assert.equal(await debugRoom("OFRG"), undefined, "the room is still there");
+});
+
+test("O: an O beyond the lowest live frontier + 40 is dropped", async () => {
+  const [a, b] = await hotRoom("OLOW", ["cid-olw-a", "cid-olw-b"]);
+  const own0 = (await debugRoom("OLOW")).ownerSeat;
+  commit([a, b], 0, 10);                                   // both at 9
+  await sleep(50);
+  for (let t = 10; t < 100; t += 10) commit([a], t, 10);    // a alone runs to 99
+  await sleep(50);
+  a.send({ t: "O", tick: 50, r: { k: "owner", seat: 0 }, h: 5 });   // 50 > 9 + 40
+  await sleep(2600);                    // b stalls: had the O been held, it would win now
+  for (const c of [a, b])
+    assert.equal(c.msgs.some((m) => m.t === "owned" || m.t === "desync"), false,
+                 "an O beyond the lowest frontier + 40 counted");
+  const d = await debugRoom("OLOW");
+  assert.equal(d.ownerSeat, own0); assert.ok(!d.owner);
+});
+
+test("O: a stalled honest seat is not counted; the O is accepted", async () => {
+  const [a, b] = await hotRoom("OSTL", ["cid-ost-a", "cid-ost-b"]);
+  commit([a, b], 0, 10);
+  await sleep(50);
+  const t0 = Date.now();
+  a.send({ t: "O", tick: 5, r: { k: "owner", seat: 1 }, h: 5 });
+  // a plays on; b stops committing (stalled)
+  for (let t = 10; t < 30; t += 5) { commit([a], t, 5); await sleep(150); }
+  assert.equal(b.msgs.some((m) => m.t === "owned"), false, "accepted before b stalled");
+  const own = await waitT(b, "owned", 3000);
+  assert.ok(own, "the O was not accepted once b stalled");
+  assert.ok(Date.now() - t0 >= 1900, "accepted before O_WAIT of b's stall");
+  assert.equal((await debugRoom("OSTL")).ownerSeat, 1);
+});
+
 test("O: a lone live seat's O is accepted after O_WAIT; agreeing seats at once", async () => {
   const [a, b] = await hotRoom("OLON", ["cid-ol-a", "cid-ol-b"]);
   commit([a, b], 0, 10);          // (fix round 2: O within the committed frontier)
