@@ -28,6 +28,17 @@
 //   onOwned(w)        B0 T9: createWorld({owned:true}) puts the plugin's
 //                     state into its after-win shape (towers: all taken),
 //                     at the end of creation; no w.rnd() draw allowed
+//   ghostTarget(w, g) B0 T10: in owned, for a ghost with a template
+//                     (w.tpl[g.ci] != null): the cell key (x*1000+y) the
+//                     ghost heads for, or null/undefined = no opinion (first
+//                     answer wins; none = the owned random walk). An adjacent
+//                     cell is taken as the next step (reverse allowed); any
+//                     other cell is steered to by BFS. May draw w.rnd().
+//
+// Templates (B0 T10): a plugin's `templates` are {kind, check(w, c) -> why |
+// null, make(c) -> params, gTpl(params) -> touch dim value}. The core's
+// {k:"tpl"} command finds the template by c.kind (unknown = "bad kind"); a
+// kind added twice throws ("template twice").
 // kindAt/energReserved are not in spec §11's list: they are the two places
 // the old core read towers outside the take/reset/win/hash (spawnEnerg and the
 // enterCell kind), kept generic so the core never names a plugin.
@@ -40,7 +51,7 @@ import { createActions, bindActions, createGuards } from "./rules/actions.js";
 import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
-               "onOwned"];
+               "onOwned", "ghostTarget"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();
@@ -65,7 +76,11 @@ function loadPlugins(list){
     }
     layers.push(...(p.layers || []));
     rows.push(...(p.rules || []));
-    templates.push(...(p.templates || []));
+    for (const t of (p.templates || [])){
+      if (templates.some(q => q.kind === t.kind))
+        throw new Error("plugin " + p.id + ": template twice: " + t.kind);
+      templates.push(t);
+    }
     for (const [name, fn] of Object.entries(p.actions || {})) actions.register(name, fn);
     for (const [name, fn] of Object.entries(p.guards || {})) guards.register(name, fn);
     for (const [name, fn] of Object.entries(p.hooks || {})){

@@ -1,6 +1,8 @@
 // ownership — mode, conquest state cq, conquered flag, owner seat and the
 // player's ghost templates (tpl: one entry per ghost index, null = no
-// template; filled with nulls on own, templates arrive in Task 10).
+// template; filled with nulls on own and for every ghost spawned in owned;
+// an entry is a plugin template's params, e.g. ghost-patrol's
+// {kind, region, onDetect, range, tgt} — B0 T10).
 // Modes: "classic"; "conquest"; "owned" (B0 T9: a won conquest maze turned
 // calm by the owner's {k:"own"}, or built by createWorld({owned:true})).
 // ownerSeat: null in classic, 0 (the creator's seat) in conquest and owned.
@@ -50,7 +52,11 @@ function check(w, d){
       : "";
     if (bad) throw new Error("restore: " + d.mo + "-снап без " + bad);
   }
-  if (!Array.isArray(d.tpl)) throw new Error("restore: ownership без tpl");
+  // B0 T10: outside classic the owner seat is an integer (0 = the creator)
+  if (d.mo !== "classic" && !Number.isInteger(d.os))
+    throw new Error("restore: " + d.mo + "-снап без цяло os");
+  if (!Array.isArray(d.tpl) || !d.tpl.every(t => t === null || (t && typeof t === "object")))
+    throw new Error("restore: ownership без tpl");
 }
 function restore(w, d){
   const o = w.layerState.ownership;

@@ -157,6 +157,7 @@ function createWorld(opts){
   const PB = loadPlugins(opts.plugins === undefined || opts.plugins === null
                          ? STD_PLUGINS : opts.plugins);
   const HK = PB.hooks;
+  const TPL = new Map(PB.templates.map(t => [t.kind, t]));   // B0 T10: kind -> template
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
   // тегленията — последователността е бит-идентична с преди (няма отместване
   // на seed-калибрираните сценарии; проверено с _hyg-probe.js срещу
@@ -535,17 +536,79 @@ function createWorld(opts){
     const dif = DIRS.findIndex(v => v[0] === pf[0] - gx && v[1] === pf[1] - gy);
     if (dif >= 0){ g.h = dif; g.rest = 0; }
   }
-  function decideGhost(g){
+  // клетката на духа, отворените съседи и кандидатите (без обратния път,
+  // освен ако е единственият)
+  function ghostCand(g){
     const gx = Math.round(g.x / SCALE), gy = Math.round(g.y / SCALE);
     const opts = openNeighbors(gx, gy);
-    if (!opts.length){ g.rest = 1e9; return; }     // капан: стои
     const bk = DIRS[g.h];
     let cand = opts.filter(o => o[0] !== gx - bk[0] || o[1] !== gy - bk[1]);
     if (!cand.length) cand = opts;
-    // owned (B0 T9): дух без шаблон (tpl[g.ci] == null) = разходката на
+    return { gx, gy, opts, cand };
+  }
+  // най-близкият до целта кандидат по полето field (първият при равенство)
+  function nearestIn(field, cand){
+    let pick = null, best = 1e9;
+    for (const o of cand){
+      const dd = field.get(o[0] * 1000 + o[1]);
+      if (dd !== undefined && dd < best){ best = dd; pick = o; }
+    }
+    return pick;
+  }
+  // бягство (scatterMode "flee"): кандидатът с най-голямо BFS разстояние от
+  // героя tgt; недостижимо в 24 = далеч. Ползва го и шаблонът (w.fleeCell).
+  function fleePick(cand, tgt){
+    const field = bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24);
+    let best = -1, pf = null;
+    for (const o of cand){
+      const dd = field.get(o[0] * 1000 + o[1]);
+      const v = dd === undefined ? 99 : dd;
+      if (v > best){ best = v; pf = o; }
+    }
+    return pf;
+  }
+  // B0 T10: съседната клетка, към която духът g би бягал от героя h
+  // (ключ x*1000+y), null = няма накъде
+  w.fleeCell = function(g, h){
+    const c = ghostCand(g);
+    const pf = c.opts.length ? fleePick(c.cand, h) : null;
+    return pf ? pf[0] * 1000 + pf[1] : null;
+  };
+  // B0 T10: шаблонът казва целта (hook ghostTarget, първият отговор);
+  // null = без мнение
+  function ghostTarget(g){
+    for (const f of HK.ghostTarget){
+      const k = f(w, g);
+      if (k !== null && k !== undefined) return k;
+    }
+    return null;
+  }
+  // към клетката key: съседна = направо (и назад); иначе по BFS (без обратния
+  // път, ако може); недостижима = false
+  function steerTo(g, gx, gy, opts, cand, key){
+    const tx = (key / 1000) | 0, ty = key % 1000;
+    const adj = opts.find(o => o[0] === tx && o[1] === ty);
+    if (adj){ walkTo(g, gx, gy, adj); return true; }
+    const field = bfsField(tx, ty, COLS * ROWS);
+    const pf = nearestIn(field, cand) || nearestIn(field, opts);
+    if (!pf) return false;
+    walkTo(g, gx, gy, pf);
+    return true;
+  }
+  function decideGhost(g){
+    const { gx, gy, opts, cand } = ghostCand(g);
+    if (!opts.length){ g.rest = 1e9; return; }     // капан: стои
+    // owned (B0 T9): дух без шаблон (tpl[g.ci] === null) = разходката на
     // scatterMode "walk" — без преследване, без почивка. g.ci = индексът му
     // в w.ghosts (духовете не се махат от масива).
-    if (w.mode === "owned" && w.tpl[g.ci] == null){
+    // B0 T10: дух с шаблон отива, накъдето шаблонът каже (hook ghostTarget);
+    // без отговор = същата разходка. Паниката (fright) НЕ спира шаблона:
+    // в owned тя е само скорост (никой не яде духове), шаблонът продължава.
+    if (w.mode === "owned"){
+      if (w.tpl[g.ci] !== null){
+        const k = ghostTarget(g);
+        if (k !== null && steerTo(g, gx, gy, opts, cand, k)) return;
+      }
       walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
       return;
     }
@@ -565,27 +628,13 @@ function createWorld(opts){
       // 'flee' = бяга надялно от nearest героят (max BFS разстояние). Целта е
       // да счупи смъртната спирала от двама преследвачи на 92%.
       let pf = null;
-      if (SCTM === "flee" && tgt){
-        const field = bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24);
-        let best = -1;
-        for (const o of cand){
-          const dd = field.get(o[0] * 1000 + o[1]);
-          const v = dd === undefined ? 99 : dd;   // недостижимо в 24 = далеч
-          if (v > best){ best = v; pf = o; }
-        }
-      }
+      if (SCTM === "flee" && tgt) pf = fleePick(cand, tgt);
       if (!pf) pf = cand[(rnd() * cand.length) | 0];
       walkTo(g, gx, gy, pf);
       return;
     }
-    if (tgt && pd <= CHASE_MC){
-      const field = bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24);
-      let best = 1e9;
-      for (const o of cand){
-        const dd = field.get(o[0] * 1000 + o[1]);
-        if (dd !== undefined && dd < best){ best = dd; pick = o; }
-      }
-    }
+    if (tgt && pd <= CHASE_MC)
+      pick = nearestIn(bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24), cand);
     let delay = 0;
     if (pick){
       // лов: веднага
@@ -602,6 +651,11 @@ function createWorld(opts){
     }
   }
 
+  // B0 T10: дух, роден в owned, получава изричен празен шаблон (null) —
+  // w.tpl е по един запис на дух, не разчита на undefined
+  function ownedSlot(){
+    if (w.mode === "owned") w.tpl[w.ghosts.length - 1] = null;
+  }
   function spawnGhost(){
     if (w.ghosts.length >= w.maxGhosts) return;
     if (w.gsawns){
@@ -616,6 +670,7 @@ function createWorld(opts){
       w.ghosts.push({ x: c[0] * SCALE, y: c[1] * SCALE, h: hd < 0 ? 0 : hd,
                       ci: w.ghosts.length, moving: true,
                       rest: 350 + ((rnd() * 250) | 0), side: 1, inWall: 0 });
+      ownedSlot();
       return;
     }
     for (let tries = 0; tries < 80; tries++){
@@ -636,6 +691,7 @@ function createWorld(opts){
       w.ghosts.push({ x: x * SCALE, y: y * SCALE, h, ci: w.ghosts.length,
                       moving: true,
                       rest: 350 + ((rnd() * 250) | 0), side: 1, inWall: 0 });
+      ownedSlot();
       return;
     }
   }
@@ -643,6 +699,9 @@ function createWorld(opts){
   // cool: a ghost death asked for it (row startCool). Hero-vs-hero deaths are
   // not table rows yet, so in conquest they still fail the attempt via w.cq.
   function resolveEnd(cool){
+    // owned (B0): мъртвият си остава мъртъв (PvP жертва или убит от агресивен
+    // патрул) — без cool, без нулиране на опита, без край; лабиринтът е в play
+    if (w.mode === "owned") return;
     let anyAlive = false, anyDone = false;
     for (const h of w.heroes){
       if (h.alive) anyAlive = true;
@@ -661,6 +720,15 @@ function createWorld(opts){
     }
   }
 
+  // B0 T10: dim gTpl на допира — стойността на шаблона на духа (template
+  // gTpl(), напр. "patrol-aggressive"); "none" без шаблон, извън owned и за
+  // „очи" (изяден дух не убива). Fright не я сменя (виж decideGhost).
+  function gTplOf(g){
+    if (w.mode !== "owned" || g.eaten) return "none";
+    const p = w.tpl[g.ci];
+    const t = p ? TPL.get(p.kind) : undefined;
+    return t && t.gTpl ? t.gTpl(p) : "none";
+  }
   function killCheck(){
     // убийството е непрекъснато: проверка всеки substep, отрязват се
     // ВСИЧКИ попадения от позициите ПРЕДИ триенето (консистентно при N).
@@ -684,7 +752,7 @@ function createWorld(opts){
         if (dx * dx + dy * dy >= KILL2) continue;
         const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
         w.fire({ event: "touch", a: "hero", b: "ghost", aState, bState,
-                 mode: w.mode, rel, hero: h, ghost: g, out });
+                 mode: w.mode, rel, gTpl: gTplOf(g), hero: h, ghost: g, out });
         if (bState !== "eyes") break;     // „очите" не спират търсенето
       }
     }
@@ -957,6 +1025,22 @@ function createWorld(opts){
       if (w.state !== "win" || !w.conquered) return { ok: false, why: "own: conquest not won" };
       if (seat !== w.ownerSeat) return { ok: false, why: "own: not owner" };
       enterOwned();
+      return { ok: true };
+    }
+    // B0 T10: шаблон на дух. Проверките са по ред (първата = why): режим,
+    // собственик, дух, вид; полетата проверява шаблонът (template.check).
+    // Без w.rnd() тук: целта се тегли при решението на духа.
+    if (c.k === "tpl" || c.k === "tplClear"){
+      if (w.mode !== "owned") return { ok: false, why: "not owned" };
+      if (seat !== w.ownerSeat) return { ok: false, why: "not owner" };
+      if (!Number.isInteger(c.ghost) || c.ghost < 0 || c.ghost >= w.ghosts.length)
+        return { ok: false, why: "bad ghost" };
+      if (c.k === "tplClear"){ w.tpl[c.ghost] = null; return { ok: true }; }
+      const t = typeof c.kind === "string" ? TPL.get(c.kind) : undefined;
+      if (!t) return { ok: false, why: "bad kind" };
+      const why = t.check(w, c);
+      if (why) return { ok: false, why };
+      w.tpl[c.ghost] = t.make(c);              // замества стария шаблон
       return { ok: true };
     }
     return { ok: false, why: "unknown command" };

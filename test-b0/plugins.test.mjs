@@ -1,5 +1,5 @@
 // plugins.test.mjs — B0 Task 7: plugin loader; the corner towers of conquest
-// are the first plugin (spec §11). STD_PLUGINS = [towers] until Task 10.
+// are the first plugin (spec §11). STD_PLUGINS = [towers, ghost-patrol] since Task 10.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -32,8 +32,8 @@ test("plugin shape is spec §11", () => {
   assert.ok(towers.view, "view entry (adapter side)");
 });
 
-test("STD_PLUGINS = [towers]; index exports sessionHash", () => {
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["towers"]);
+test("STD_PLUGINS = [towers, ghost-patrol]; index exports sessionHash", () => {
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["towers", "ghost-patrol"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 

@@ -1,0 +1,157 @@
+// ghost-patrol — the player's first ghost template (spec §11, B0 Task 10).
+// In an owned maze the owner gives a ghost the template kind "ghost.patrol":
+//   {region:[x0,y0,x1,y1], onDetect:"passive"|"aggressive", range:1..8}
+// The core's {k:"tpl"} command checks mode, owner and ghost index, then this
+// template's check() (the field order and the exact `why` strings below) and
+// stores make(c) in w.tpl[ghost] (the ownership layer, serialized).
+// Each decision of such a ghost (hook ghostTarget, at a cell center):
+//   Detect  BFS path distance (open cells, w.cell) from the ghost's cell to
+//           each alive foreign hero (hero.id !== w.ownerSeat) <= range; the
+//           nearest wins, ties -> lowest hero id.
+//   On detect  aggressive -> that hero's cell (the core steers by BFS);
+//              passive -> w.fleeCell(g, hero): the core's own scatterMode
+//              "flee" pick (the neighbour farthest from the hero), not a copy.
+//   Patrol  a target cell `tgt` kept in the template entry. Picked with one
+//           w.rnd() draw from the candidate cells, in row-major order, when it
+//           is null, reached or no longer a candidate. Ghost inside the
+//           region: candidates are the region cells it reaches without
+//           leaving the region, and the answer is the next step on a
+//           region-only BFS path — so a patrolling ghost never leaves its
+//           region. Ghost outside (e.g. after a chase): candidates are the
+//           region's reachable cells (open and in w.reach); the answer is
+//           `tgt` and the core steers there.
+//   A region whose in-region component is the ghost's cell alone gives null
+//   (the core's owned random walk).
+// Touch: dim gTpl ("patrol-passive" | "patrol-aggressive", from gTpl()); row
+// patrolKillsForeign kills an alive foreign hero touched by an aggressive
+// patrol ghost (specificity 7, above ownedTouchForeign's 6). Passive = the
+// calm ownedTouchForeign row: never kills.
+// No legacyHash: cqSnap (and so every golden hash) is untouched. No layer:
+// the only state, tgt, rides in the template entry.
+// Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
+
+const KIND = "ghost.patrol";
+const ON_DETECT = ["passive", "aggressive"];
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const key = (x, y) => x * 1000 + y;
+const isInt = Number.isInteger;
+
+const inRegion = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+const reachableCell = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
+
+// the region's reachable cells, row-major
+function regionCells(w, r){
+  const out = [];
+  for (let y = r[1]; y <= r[3]; y++)
+    for (let x = r[0]; x <= r[2]; x++) if (reachableCell(w, x, y)) out.push(key(x, y));
+  return out;
+}
+
+// BFS from (sx, sy) over open cells, optionally only inside region r, up to
+// maxDepth steps (Infinity = all); Map key -> steps
+function bfs(w, sx, sy, r, maxDepth){
+  const dist = new Map([[key(sx, sy), 0]]);
+  let fr = [[sx, sy]];
+  for (let d = 0; d < maxDepth && fr.length; d++){
+    const next = [];
+    for (const [x, y] of fr)
+      for (const [dx, dy] of DIRS){
+        const nx = x + dx, ny = y + dy, k = key(nx, ny);
+        if (dist.has(k) || !w.cell(nx, ny) || (r && !inRegion(r, nx, ny))) continue;
+        dist.set(k, d + 1); next.push([nx, ny]);
+      }
+    fr = next;
+  }
+  return dist;
+}
+
+// validation steps 5..8 (1..4 are the core's); first failure = the why
+function check(w, c){
+  const r = c.region;
+  if (!Array.isArray(r) || r.length !== 4 || !r.every(isInt) ||
+      r[0] < 0 || r[1] < 0 || r[0] > r[2] || r[1] > r[3] || r[2] >= w.COLS || r[3] >= w.ROWS)
+    return "bad region";
+  if (!regionCells(w, r).length) return "empty region";
+  if (ON_DETECT.indexOf(c.onDetect) < 0) return "bad onDetect";
+  if (!isInt(c.range) || c.range < 1 || c.range > 8) return "bad range";
+  return null;
+}
+
+function make(c){
+  return { kind: KIND, region: c.region.slice(), onDetect: c.onDetect, range: c.range,
+           tgt: null };
+}
+
+// the nearest alive foreign hero within `range` BFS steps; ties -> lowest id
+function detect(w, gx, gy, range){
+  const dist = bfs(w, gx, gy, null, range);
+  let best = null, bd = range + 1;
+  for (const h of w.heroes){
+    if (!h.alive || h.id === w.ownerSeat) continue;
+    const d = dist.get(key(Math.round(h.x / 1000), Math.round(h.y / 1000)));
+    if (d !== undefined && (d < bd || (d === bd && h.id < best.id))){ bd = d; best = h; }
+  }
+  return best;
+}
+
+// a new tgt from `cands` (never the ghost's own cell): one w.rnd() draw
+function pick(w, cands, here){
+  const list = cands.filter(k => k !== here);
+  if (!list.length) return null;
+  return list[(w.rnd() * list.length) | 0];
+}
+
+function ghostTarget(w, g){
+  const p = w.tpl[g.ci];
+  if (!p || p.kind !== KIND) return null;
+  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000), here = key(gx, gy);
+  const h = detect(w, gx, gy, p.range);
+  if (h){
+    if (p.onDetect === "aggressive") return key(Math.round(h.x / 1000), Math.round(h.y / 1000));
+    return w.fleeCell(g, h);
+  }
+  const r = p.region;
+  if (!inRegion(r, gx, gy)){
+    const cands = regionCells(w, r);
+    if (p.tgt === null || cands.indexOf(p.tgt) < 0) p.tgt = pick(w, cands, here);
+    return p.tgt;
+  }
+  // inside: only cells reachable without leaving the region
+  const comp = bfs(w, gx, gy, r, Infinity);
+  if (p.tgt === null || p.tgt === here || !comp.has(p.tgt))
+    p.tgt = pick(w, regionCells(w, r).filter(k => comp.has(k)), here);
+  if (p.tgt === null) return null;
+  const tx = (p.tgt / 1000) | 0, ty = p.tgt % 1000;
+  const back = bfs(w, tx, ty, r, Infinity);
+  let step = null, bd = Infinity;
+  for (const [dx, dy] of DIRS){
+    const d = back.get(key(gx + dx, gy + dy));
+    if (d !== undefined && d < bd){ bd = d; step = key(gx + dx, gy + dy); }
+  }
+  return step;
+}
+
+const template = {
+  kind: KIND, check, make,
+  gTpl: p => "patrol-" + p.onDetect,
+};
+
+export default {
+  id: "ghost-patrol", version: 1,
+  dims: ["gTpl"],
+  layers: [],
+  kinds: [],
+  rules: [
+    { id: "patrolKillsForeign",
+      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned",
+              rel: "foreign", gTpl: "patrol-aggressive" },
+      then: [["killHero", {}]] },
+  ],
+  actions: {},
+  templates: [template],
+  hooks: { ghostTarget },
+  // adapter side only: `await import(plugin.view)`; the core never loads it
+  view: new URL("./view.js", import.meta.url).href,
+};
+
+export { KIND, regionCells };

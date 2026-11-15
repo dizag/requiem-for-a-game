@@ -38,6 +38,13 @@
 // and win any alive touch in owned, fright included (no eating there either).
 // A dead hero in owned meets no row (no-op), as everywhere. T10 adds the
 // aggressive foreign row (more specific via its own dim).
+//         gTpl  (B0 T10, a dim the ghost-patrol plugin registers; filled at
+//               the touch site) the ghost's template value: "none" without a
+//               template, outside owned and for eyes; else the template's
+//               gTpl(), "patrol-passive" | "patrol-aggressive". The plugin
+//               row patrolKillsForeign (owned, foreign, alive,
+//               patrol-aggressive -> killHero) is specificity 7. Owned deaths
+//               never reach the cool branch (resolveEnd returns in owned).
 //
 // ctx for event "enterCell" with b "portal" (B0 T8, a seam: no layout has a
 // PORTAL cell yet, so nothing fires it in B0):
@@ -88,7 +95,7 @@ const BASE_ROWS = Object.freeze([
     when: { event: "touch", a: "hero", b: "ghost", aState: "alive",
             mode: "owned", rel: "own" },
     then: [] },
-  { id: "ownedTouchForeign",             // T10 adds the aggressive row
+  { id: "ownedTouchForeign",             // ghost-patrol adds the aggressive row
     when: { event: "touch", a: "hero", b: "ghost", aState: "alive",
             mode: "owned", rel: "foreign" },
     then: [] },
