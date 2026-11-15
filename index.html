@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCROLL MAZE</title>
+<script type="importmap">{ "imports": {} }</script>
+<style>
+  html,body{margin:0;color:#cfe0ff;
+    background:#04060d radial-gradient(120% 80% at 50% -12%,#0b1533 0%,rgba(11,21,51,0) 60%);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  .wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 6px 22px}
+  #stage{position:relative;max-width:96vw}
+  canvas{display:block;background:#04070f;border:1px solid rgba(77,242,255,.4);border-radius:10px;
+    box-shadow:0 0 22px rgba(46,224,255,.22),0 0 60px rgba(120,60,255,.10);
+    touch-action:manipulation;max-width:96vw;max-height:62vh;width:auto;height:auto}
+  /* HUD: an overlay on the canvas, top-right (the minimap is top-left) */
+  .hud{position:absolute;top:8px;right:10px;text-align:right;font-size:12px;letter-spacing:.6px;
+    pointer-events:none;text-shadow:0 0 6px #000,0 0 8px rgba(80,220,255,.35)}
+  .hud-score{color:#4df2ff}
+  .hud-cq{color:#ffd27a}
+  .hud-net{color:#9fb0e8;font-size:11px;max-width:300px}
+  .btns{display:flex;gap:14px;width:460px;max-width:96vw}
+  .btns button{flex:1;padding:20px 0;font:inherit;font-size:19px;font-weight:700;letter-spacing:1px;
+    color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:12px;cursor:pointer}
+  .btns button.small{font-size:14px;padding:12px 0;background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
+  #menu{position:fixed;inset:0;z-index:30;display:none;align-items:center;
+    justify-content:center;background:rgba(2,4,10,.88);padding:12px}
+  #menu.show{display:flex}
+  #menu .panel{width:min(92vw,460px);max-height:94vh;overflow:auto;
+    display:flex;flex-direction:column;gap:9px;background:rgba(7,11,30,.94);
+    border:1px solid rgba(77,242,255,.5);border-radius:16px;padding:14px}
+  #menu h2{margin:0;font-size:15px;letter-spacing:1px;text-align:center;color:#4df2ff}
+  #menu .nickrow{display:flex}
+  #menu input{flex:1;min-width:0;font:inherit;font-size:16px;background:#030614;
+    color:#dfe6ff;border:1px solid rgba(77,242,255,.35);border-radius:10px;padding:11px}
+  #menu .list{display:flex;flex-direction:column;gap:6px}
+  #menu .row{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:13px 12px;text-align:left;font:inherit;font-size:14px;font-weight:700;
+    background:#030614;color:#cfe0ff;border:1px solid rgba(77,242,255,.28);border-radius:12px;cursor:pointer}
+  #menu .row.dead{opacity:.4;cursor:default}
+  #menu .row.mine{border-color:rgba(255,94,200,.55);background:#160821}
+  #menu .acts{display:flex;gap:6px}
+  #menu .acts button,#menu .bar button{font:inherit;font-size:13px;font-weight:700;padding:8px 10px;
+    color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
+  #menu .bar{display:flex;gap:6px}
+  #menu .bar button{flex:1;padding:14px 2px}
+  #menu button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
+  #menu .err{color:#ff8a8a;font-size:12px;line-height:1.4}
+</style>
+</head>
+<body>
+<div id="menu"></div>
+<div class="wrap">
+  <div id="stage"><canvas id="cv" width="460" height="640"></canvas></div>
+  <div class="btns">
+    <button id="bl">&#9680; TURN LEFT</button>
+    <button id="br">TURN RIGHT &#9681;</button>
+  </div>
+  <div class="btns"><button id="exit" class="small">EXIT GAME (menu)</button></div>
+</div>
+<script type="module" src="src/app/main.js"></script>
+</body>
+</html>

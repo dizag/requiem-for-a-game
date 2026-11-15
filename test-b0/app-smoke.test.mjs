@@ -1,0 +1,140 @@
+// app-smoke.test.mjs — B0 Task 14: the app loop (src/app/loop.js) runs in
+// node with fake render/hud and the bot input adapter; no DOM, no relay.
+//  1. solo: the loop replays cl-gen-1's script (start + the golden driver's
+//     setWant decisions, recorded from tools/golden/run.cjs) through bot
+//     "dir" intents, 50 ms per frame, and its world's tickHash matches the
+//     golden file for 1000 ticks; render and hud get one View per frame;
+//  2. net: a fake Net delivers ticks through onTick; the loop applies the
+//     stage, then cmds (applyCmd, in the given order), then stepTick(codes),
+//     and answers needHash with the world's tickHash;
+//  3. solo turns: one tap queues code 1/2, a double tap within 350 sim ms
+//     replaces the queue with 3 (pac-io.js tapTurn);
+//  4. no "waiting" / "take a seat" wording anywhere in src/app.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLoop } from "../src/app/loop.js";
+import { createBot } from "../src/adapters/input-bot/bot.js";
+
+const require = createRequire(import.meta.url);
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const Core = await import("../src/core/index.js");
+const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
+const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
+
+function fakeRender() {
+  const r = { frames: 0, last: null };
+  return { r, mount() {}, dispose() {}, frame(v) { r.frames++; r.last = v; } };
+}
+function fakeHud() {
+  const h = { n: 0, last: null };
+  return { h, update(v, info) { h.n++; h.last = { v, info }; }, dispose() {} };
+}
+
+test("solo loop with bot input reproduces cl-gen-1's golden hashes for 1000 ticks", () => {
+  const sc = scenarios.find((s) => s.id === "cl-gen-1");
+  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-gen-1.json"), "utf8"));
+  // record the golden driver's decisions: tick -> [[hero, dir], ...]
+  const wants = new Map();
+  const spy = { ...Core, createWorld(o) {
+    const w = Core.createWorld(o), set = w.setWant;
+    w.setWant = (i, d) => {
+      if (!wants.has(w.tick)) wants.set(w.tick, []);
+      wants.get(w.tick).push([i, d]);
+      set(i, d);
+    };
+    return w;
+  } };
+  runScenario(spy, sc);
+  assert.ok(wants.size > 500, "the driver steered (" + wants.size + " ticks)");
+
+  // the bot replays them: poll(w, seat) runs before each loop tick
+  const bot = createBot({ policy(w, seat) {
+    return (wants.get(w.tick) || []).filter((e) => e[0] === seat).map((e) => ({ k: "dir", d: e[1] }));
+  } });
+  const render = fakeRender(), hud = fakeHud();
+  const loop = createLoop({ core: Core, net: null, render, hud, inputs: [bot], seed: sc.opts.seed });
+  assert.equal(loop.seat(), 0);
+  assert.equal(loop.world().state, "ready");
+  bot.emit({ k: "start" });                       // the script's t:0 start
+  assert.equal(loop.world().state, "play");
+  const hashes = [];
+  for (let t = 0; t < 1000; t++) {
+    loop.frame(50);
+    assert.equal(loop.world().tick, t + 1, "one tick per 50 ms frame");
+    hashes.push(loop.world().tickHash());
+  }
+  assert.deepEqual(hashes, gold.hashes.slice(0, 1000));
+  assert.equal(render.r.frames, 1000);
+  assert.equal(render.r.last.tick, 1000);
+  assert.equal(render.r.last.net, null, "solo: no net in the View");
+  assert.equal(hud.h.n, 1000);
+  assert.equal(hud.h.last.v.tick, 1000);
+});
+
+test("net loop: onTick applies stage, then cmds in order, then stepTick; answers needHash", async () => {
+  const calls = [];
+  let tickCb = null;
+  const fakeNet = {
+    onTick(cb) { tickCb = cb; }, onResume() {},
+    open: async () => ({ seat: 1, N: 2, seed: 9 }),
+    advance(ms) { calls.push(["advance", ms]); return 0; },
+    pump() { return 0; }, startNow() {}, sendCode() { return true; },
+    sendCmd() { return false; }, sendConquered() { return false; },
+    status: () => ({ msg: "PLAYING", dead: false, watch: false, owned: false, seat: 1 }),
+    close: async () => {},
+  };
+  const loop = createLoop({ core: Core, net: fakeNet, render: fakeRender(), hud: fakeHud(),
+                            inputs: [], room: { code: "T@2", opts: { create: true } } });
+  await loop.start({ frames: false });
+  const w = loop.world();
+  assert.equal(loop.seat(), 1);
+  assert.equal(w.nHeroes, 2);
+  assert.equal(w.state, "play", "a welcome starts the world (old netInit)");
+  // instrument the world: record the order of what the loop does
+  const ap = w.applyCmd, st = w.stepTick;
+  w.applyCmd = (s, c) => { calls.push(["cmd", s, c.n, w.heroes[0].alive]); return ap(s, c); };
+  w.stepTick = (f) => { calls.push(["step", f.slice()]); return st(f); };
+  const h = tickCb(0, [0, 2], [[0, { k: "x", n: 1 }], [1, { k: "x", n: 2 }]], [[0, 0]], true);
+  assert.deepEqual(calls, [["cmd", 0, 1, false], ["cmd", 1, 2, false], ["step", [0, 2]]]);
+  assert.equal(h, w.tickHash(), "needHash -> the world's tickHash after the step");
+  assert.equal(w.tick, 1);
+  assert.equal(w.heroes[0].alive, false, "stage [0,0] took hero 0 off the scene");
+  assert.equal(tickCb(1, [0, 0], [], [[0, 1]], false), undefined);
+  assert.equal(w.heroes[0].alive, true, "stage [0,1] brought it back");
+  loop.frame(50);
+  assert.deepEqual(calls.at(-1), ["advance", 50], "the frame drives net.advance");
+  loop.stop();
+});
+
+test("solo turns: tap queues 1/2, a double tap within 350 sim ms replaces the queue with 3", () => {
+  const bot = createBot({});
+  const loop = createLoop({ core: Core, net: null, render: fakeRender(), hud: fakeHud(),
+                            inputs: [bot], seed: 3 });
+  bot.emit({ k: "start" });
+  const w = loop.world(), seen = [];
+  const st = w.stepTick;
+  w.stepTick = (f) => { seen.push(f[0]); return st(f); };
+  bot.emit({ k: "turn", s: -1 });
+  bot.emit({ k: "turn", s: 1 });
+  loop.frame(50); loop.frame(50); loop.frame(50);
+  assert.deepEqual(seen, [1, 2, 0]);
+  seen.length = 0;
+  bot.emit({ k: "turn", s: 1 });
+  bot.emit({ k: "turn", s: 1 });          // same sim time: a double tap
+  loop.frame(50); loop.frame(50);
+  assert.deepEqual(seen, [3, 0]);
+});
+
+test("src/app has no 'waiting' or 'take a seat' wording", () => {
+  const dir = path.join(ROOT, "src/app");
+  const files = fs.readdirSync(dir, { recursive: true }).filter((f) => /\.(js|html|css)$/.test(f));
+  assert.ok(files.length >= 4, "src/app holds main, loop, lobby, shell");
+  for (const f of files) {
+    const txt = fs.readFileSync(path.join(dir, f), "utf8");
+    assert.doesNotMatch(txt, /waiting|take a seat/i, f);
+  }
+});

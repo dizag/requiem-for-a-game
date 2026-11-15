@@ -1,0 +1,279 @@
+// src/app/loop.js — the app loop (B0 T14): one game session = one world,
+// stepped either locally (solo, the old pac-io.js runSim) or from the Net
+// port's onTick (the old pac-net.js runNet step). Every frame it builds one
+// View (src/core/view.js) and hands it to the renderer and the HUD. It owns
+// the world; the net adapter never touches it.
+//
+// Ported from the old page:
+//  * pac-loop.js: real time -> whole 50 ms ticks (accumulator, a frame's dt
+//    capped at 250 ms), rAF + a 40 ms watchdog when rAF stalls > 600 ms,
+//    the death timer (my hero dead in play: the banner, and on a net seat
+//    the exit after 8 s), the conquest win (the menu 2.5 s after it) and
+//    the end of a round (state over/win -> the menu);
+//  * pac-io.js: tapTurn's double tap on the SIM clock (two taps of one side
+//    within 350 ms = code 3), the solo code queue (one code per tick, at
+//    most 8, a double tap replaces it), runSim;
+//  * pac-net.js: the welcome starts the world (netInit), a bundle is
+//    replayed before the first pump, the per-tick order stage -> cmds ->
+//    stepTick, the conquest "conquered" report after every step and after
+//    a replay, the next conquest attempt started locally (netStartAttempt),
+//    no ticks while a conquest world waits in "ready";
+//  * pac-render.js: the camera eases to the hero's camTarget with
+//    exp(-dt/105) (here, in the app; the core stays without time).
+//
+// Injected (hexagonal): core, net (or null), render, hud, inputs, makeWorld,
+// replay (the net adapter's replayBundle), now (wall clock), hooks.
+import { buildView } from "../core/view.js";
+
+const TICK = 50;
+const DBL_MS = 350;               // pac-io.js: double tap window (sim ms)
+const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after death
+const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
+
+/** pac-render.js camera: ease camA toward target, snapping when close. */
+export function easeCam(camA, target, dt){
+  if (Math.abs(target - camA) < 0.003) return target;
+  return camA + (target - camA) * (1 - Math.exp(-(dt || 16) / 105));
+}
+
+/**
+ * @param {Object} o
+ * @param {Object} o.core            src/core/index.js
+ * @param {Object|null} o.net        a Net (src/ports/net.js) or null = solo
+ * @param {Object} o.render          a Renderer (src/ports/render.js)
+ * @param {Object} o.hud             a Hud (src/ports/hud.js)
+ * @param {Array<Object>} [o.inputs] Inputs (src/ports/input.js)
+ * @param {number} [o.seed]          solo world seed
+ * @param {{code:string, opts:Object}} [o.room]  net: what to open
+ * @param {function(number, number, Object): Object} [o.makeWorld]
+ *        (seed, nHeroes, {mode, coolTicks}) -> world
+ * @param {function(Object, Object): {ok:boolean, why?:string}} [o.replay]
+ * @param {function(): number} [o.now]   wall clock ms (death/win timers)
+ * @param {{onEnd?:Function, onExit?:Function, onDead?:Function,
+ *          owned?:Function, hidden?:Function}} [o.hooks]
+ *        onEnd: the round is over (once per end); onExit: a net seat's
+ *        8 s after death; onDead(msg): the net died (once)
+ */
+export function createLoop(o){
+  const core = o.core, net = o.net || null, render = o.render, hud = o.hud;
+  const inputs = o.inputs || [];
+  const hooks = o.hooks || {};
+  const now = o.now || (() => Date.now());
+  const room = o.room || { code: "", opts: {} };
+  const rules = { mode: room.opts && room.opts.mode, coolTicks: room.opts && room.opts.coolTicks };
+  const makeWorld = o.makeWorld || ((seed, n, r) => core.createWorld({
+    seed: seed >>> 0,
+    ...(n > 1 ? { nHeroes: n } : {}),
+    ...(r && r.mode ? { mode: r.mode } : {}),
+    ...(r && r.coolTicks ? { coolTicks: r.coolTicks } : {}),
+  }));
+
+  let world = makeWorld(net ? 0 : (o.seed >>> 0), 1, net ? {} : rules);
+  let seat = 0;
+  let opened = !net;               // net: the welcome / bundle arrived
+  let acc = 0, pending = [], wantQ = [], cmdQ = [];
+  let tapT = -9e9, tapDir = 0;
+  let camA = 0, deathAt = 0, exited = false, cqWinAt = 0, endFired = false, deadFired = false;
+  let running = false, rafId = 0, dogId = 0;
+
+  const steps = () => world.state === "play" || (!!world.cq && world.state === "cool");
+  const playing = () => world.state === "play";
+  const netSeat = () => !!net && opened && seat >= 0 && !net.status().watch;
+  const netDead = () => !!net && net.status().dead;
+
+  // ---- intents ----
+  function startOrNext(){
+    if (net && !opened){ if (!netDead()) net.startNow(); return; }
+    if (world.state === "ready" && (!net || (netSeat() && !netDead()))){
+      world.start(); acc = 0; return;    // solo start / next conquest attempt
+    }
+    if (world.state !== "play" && hooks.onEnd) hooks.onEnd();
+  }
+  function turn(s){
+    if (!playing()){ startOrNext(); return; }
+    const gap = world.simMs - tapT;
+    const dbl = gap >= 0 && gap < DBL_MS && tapDir === s;
+    tapT = world.simMs; tapDir = s;
+    const code = dbl ? 3 : (s < 0 ? 1 : 2);
+    if (net){ net.sendCode(code); return; }
+    if (dbl) pending = [3];
+    else if (pending.length < 8) pending.push(code);
+  }
+  function dir(d){
+    if (!playing() || !(d >= 0 && d < 4)) return;
+    if (!net){ wantQ.push(d | 0); return; }
+    // the net carries codes only: turn relative to the queued direction
+    const h = world.heroes[seat];
+    if (!h) return;
+    const rel = (d - h.want + 4) % 4;
+    if (rel) net.sendCode(rel === 1 ? 2 : rel === 3 ? 1 : 3);
+  }
+  function onIntent(it){
+    if (!it) return;
+    if (it.k === "turn") turn(it.s < 0 ? -1 : 1);
+    else if (it.k === "dir") dir(it.d);
+    else if (it.k === "cmd"){
+      if (!net) cmdQ.push(it.c);
+      else net.sendCmd(it.c);        // applied when its tick comes (onTick)
+    }
+    else if (it.k === "start") startOrNext();
+  }
+  for (const inp of inputs) inp.onIntent(onIntent);
+  const poll = () => { for (const inp of inputs) if (inp.poll) inp.poll(world, seat); };
+
+  // ---- solo (pac-io.js runSim) ----
+  function runSolo(ms){
+    acc += ms;
+    while (acc >= TICK && steps()){
+      acc -= TICK;
+      poll();
+      for (const d of wantQ) world.setWant(seat, d);
+      for (const c of cmdQ) world.applyCmd(seat, c);
+      wantQ = []; cmdQ = [];
+      world.stepTick([pending.length ? pending.shift() : 0]);
+    }
+    if (!steps()){ pending = []; wantQ = []; acc = 0; }
+  }
+
+  // ---- net ----
+  function maybeConquered(){
+    if (net && world.state === "win" && world.conquered && netSeat())
+      net.sendConquered(world.tick, world.tickHash());
+  }
+  function onTick(tick, codes, cmds, stage, needHash){
+    const w = world;
+    for (const [s, alive] of stage){
+      const h = w.heroes[s];
+      if (h){ h.alive = !!alive; h.moving = false; }
+    }
+    for (const [s, c] of cmds) w.applyCmd(s, c);
+    w.stepTick(codes);
+    maybeConquered();
+    return needHash ? w.tickHash() : undefined;
+  }
+  function roomRules(b){
+    return { mode: b.mode || rules.mode, coolTicks: b.coolTicks || rules.coolTicks };
+  }
+  function fromBundle(b){
+    const w = makeWorld(b.seed, b.N, roomRules(b));
+    if (b.mapId && w.mazeId() !== b.mapId)
+      throw new Error("BROKEN RESUME: different map (room " + b.mapId + " ≠ yours " + w.mazeId() + ")");
+    const r = o.replay(w, b);
+    if (!r.ok) throw new Error(r.why);
+    return w;
+  }
+  async function open(){
+    net.onTick(onTick);
+    net.onResume((b) => { world = fromBundle(b); maybeConquered(); });
+    const op = await net.open(room.code, room.opts);
+    const w = op.bundle ? fromBundle(op.bundle) : makeWorld(op.seed, op.N, rules);
+    if (!op.bundle) w.start();          // pac-net.js netInit
+    world = w; seat = op.seat; opened = true; acc = 0;
+    maybeConquered();
+    return op;
+  }
+  function runNet(ms){
+    if (!opened || netDead()) return;
+    if (hooks.hidden && hooks.hidden()) return;
+    if (seat < 0 && world.cq && world.state === "ready") world.start();  // watcher: cqAutoStart
+    if (!steps()) return;
+    poll();
+    net.advance(ms);
+  }
+
+  // ---- one frame ----
+  function deathText(){
+    const left = deathAt && netSeat() && !netDead()
+      ? Math.ceil((DEATH_EXIT_MS - (now() - deathAt)) / 1000) : 0;
+    return "YOU DIED" + (left > 0 ? " · leaving in " + left + " s" : "");
+  }
+  function afterStep(){
+    if (net && netDead() && !deadFired){
+      deadFired = true;
+      if (hooks.onDead) hooks.onDead(net.status().msg);
+    }
+    const mh = seat >= 0 ? world.heroes[seat] : null;
+    if (world.state === "play" && mh && !mh.alive){
+      if (!deathAt) deathAt = now();
+      else if (!exited && netSeat() && !netDead() && now() - deathAt > DEATH_EXIT_MS){
+        exited = true;
+        if (hooks.onExit) hooks.onExit();
+      }
+    } else if (mh && mh.alive) deathAt = 0;
+    if (!opened) return;
+    if (world.cq && world.state === "win"){
+      if (!cqWinAt) cqWinAt = now();
+      else if (cqWinAt > 0 && now() - cqWinAt > WIN_MENU_MS){
+        cqWinAt = -1;
+        if (hooks.onEnd) hooks.onEnd();
+      }
+    } else {
+      cqWinAt = 0;
+      const end = world.state === "over" || world.state === "win";
+      if (end && !endFired && hooks.onEnd) hooks.onEnd();
+      endFired = end;
+    }
+  }
+  function frame(dt){
+    dt = Math.min(250, Math.max(0, dt));
+    try {
+      if (net) runNet(dt); else runSolo(dt);
+      afterStep();
+      const st = net ? net.status() : null;
+      const me = world.heroes[seat] || world.heroes[0];
+      if (me) camA = easeCam(camA, me.camTarget, dt);
+      const v = buildView(world, seat, {
+        net: st ? { dead: st.dead, watch: st.watch, lobby: !opened } : undefined,
+        camera: { angle: camA },
+        deathText: deathText(),
+        panelOpen: false,
+      });
+      render.frame(v, 0);
+      hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
+                      net: st ? st.msg : "SOLO · offline" });
+    } catch (e){ world.loopErr = String((e && e.stack) || e); }
+  }
+
+  // ---- clock (pac-loop.js) ----
+  function start(opt){
+    const frames = !(opt && opt.frames === false) && typeof requestAnimationFrame === "function";
+    running = true;
+    if (frames){
+      let prev = performance.now(), lastWall = prev;
+      const raf = () => {
+        rafId = requestAnimationFrame((t) => {
+          if (!running) return;
+          lastWall = performance.now();
+          const dt = Math.min(100, Math.max(0, t - prev)); prev = t;
+          frame(dt);
+          raf();
+        });
+      };
+      raf();
+      dogId = setInterval(() => {
+        const n = performance.now();
+        if (running && n - lastWall > 600){
+          const dt = Math.min(100, n - lastWall) || 40;
+          lastWall = n; prev = n;
+          frame(dt);
+        }
+      }, 40);
+    }
+    return net ? open() : Promise.resolve({ seat: 0, N: 1, seed: o.seed >>> 0 });
+  }
+  function stop(){
+    running = false;
+    if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+    if (dogId) clearInterval(dogId);
+    rafId = dogId = 0;
+  }
+  // live = the round still runs for this seat (the adapter's reconnect test,
+  // pac-net.js onclose live())
+  function live(){
+    return world.state === "play" ||
+      (!!world.cq && (world.state === "cool" || world.state === "ready" || world.state === "win"));
+  }
+
+  return { start, stop, frame, live, world: () => world, seat: () => seat,
+           opened: () => opened };
+}
