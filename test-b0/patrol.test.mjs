@@ -282,21 +282,21 @@ test("owned: when every hero is dead the world stays in play (no cool branch)", 
   assert.equal(w.state, "play");
 });
 
-test("ghosts spawned after own get an explicit null template", () => {
+// siege Task 12 fix round 1 (I1, spec §7.1, named contract change): owned
+// keeps the ghost count of the conquest — the spawn queue is emptied on own,
+// so no ghost spawns there and tpl stays aligned with the ghosts
+test("no ghost spawns in owned; tpl stays aligned", () => {
   const w = ownedWorld(1);
-  // siege Task 12: the owned maze is full of dots again; the spawn queue
-  // counts eaten dots, so empty the maze to reach its first step
-  w.dots.clear();
+  w.dots.clear();                       // every dot eaten
   const n0 = w.ghosts.length;
+  assert.deepEqual(w.spawnQueue, []);
   const drive = driver(99);
-  for (let t = 0; t < 3000 && w.ghosts.length === n0; t++){ drive(w, 0); w.stepTick(); }
-  assert.ok(w.ghosts.length > n0, "no ghost spawned in owned");
+  for (let t = 0; t < 3000; t++){ drive(w, 0); w.stepTick(); }
+  assert.equal(w.ghosts.length, n0);
   assert.equal(w.tpl.length, w.ghosts.length);
-  assert.ok(w.tpl.every(t => t === null));
-  // the new ghost is commandable
-  const last = w.ghosts.length - 1;
-  const [x, y] = cellOf(w.ghosts[last]);
-  assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: last, kind: "ghost.patrol",
+  // a ghost is still commandable
+  const [x, y] = cellOf(w.ghosts[0]);
+  assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
                                    region: boxAround(w, x, y, 2), onDetect: "passive",
                                    range: 1 }), true);
 });

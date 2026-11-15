@@ -29,6 +29,7 @@ import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 
 const SCALE = 1000;                 // 1000 mc = 1 клетка
+const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
 const KILL_MC = 550, KILL2 = KILL_MC * KILL_MC;
 const GSPD = 920;            // ‰ скорост на духа = 8% по-бавен от играча
@@ -158,8 +159,13 @@ function createWorld(opts){
   // Siege Task 12: opts.ghosts = the start ghost count (the owned maze keeps
   // the count it had at conquest, whatever its seats); absent = the default
   // from nHeroes below, so classic/phase A stay bit-identical
-  if (opts.ghosts !== undefined && !(Number.isInteger(opts.ghosts) && opts.ghosts >= 0))
-    throw new Error("ghosts: must be a non-negative integer, got " + JSON.stringify(opts.ghosts));
+  // Fix round 1 (C1): bounded here, before any work — the relay builds a
+  // world from a client's worldOpts on every create, so an unbounded count
+  // would be a loop of that length; above this world's maxGhosts = refused
+  // too (checked once maxGhosts is known, below)
+  if (opts.ghosts !== undefined &&
+      !(Number.isInteger(opts.ghosts) && opts.ghosts >= 0 && opts.ghosts <= GHOSTS_MAX))
+    throw new Error("ghosts: must be an integer 0.." + GHOSTS_MAX + ", got " + JSON.stringify(opts.ghosts));
   // B0 T7: base rules + plugins (opts.plugins, default STD_PLUGINS) merged
   // into this world's own table, actions and hooks (plugins.js). Pure and
   // stateless: never part of serialize/tickHash/layerSums.
@@ -1037,13 +1043,17 @@ function createWorld(opts){
      смята наново от pow всеки substep), всеки дух без шаблон (tpl[i] =
      null). cq остава: t0/coolUntil/attempt текат в хаша.
      Siege Task 12: the dots are full again (cq.start.dots, in their start
-     order) and onEnterOwned lets the plugins start their owned state. */
+     order) and onEnterOwned lets the plugins start their owned state.
+     Fix round 1 (I1, spec §7.1): the ghosts stay as many as at conquest —
+     the spawn queue is emptied, so eating the refilled dots never spawns
+     (and the seat-derived maxGhosts never matters in owned). */
   function enterOwned(){
     w.mode = "owned"; w.state = "play"; w.msg = ""; w.msgArgs = null;
     for (const h of w.heroes) h.pow = 0;
     w.frt = false;
     w.tpl = w.ghosts.map(() => null);
     w.dots = new Set(w.cq.start.dots);
+    w.spawnQueue = [];
     for (const f of HK.onEnterOwned) f(w);
   }
   // owned:true: conquest светът е готов (вкл. cq.start); тук само се
@@ -1235,6 +1245,8 @@ function createWorld(opts){
   // начални духове: 2 за соло (както v2); при N — повече, до maxGhosts
   // начални духове: 2 за соло (както v2); при фиксирана карта = 1 (Блинки)
   // Siege Task 12: opts.ghosts (the count at conquest) overrides it
+  if (opts.ghosts !== undefined && opts.ghosts > w.maxGhosts)
+    throw new Error("ghosts: " + opts.ghosts + " is above maxGhosts " + w.maxGhosts);
   const n0 = opts.ghosts !== undefined ? opts.ghosts
     : Math.min(w.maxGhosts, (L ? 1 : 2) + ((nHeroes - 1) >> 1));
   for (let i = 0; i < n0; i++) spawnGhost();

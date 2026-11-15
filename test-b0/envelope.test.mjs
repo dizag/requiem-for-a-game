@@ -238,6 +238,22 @@ test("worldOpts: a plain object of <= 1024 bytes the core accepts, else refused.
   assert.deepEqual(wel.worldOpts, fit);
 });
 
+// siege Task 12 fix round 1 (C1): the relay builds a world from worldOpts at
+// every create; a huge ghosts count is refused fast, the relay keeps serving
+test("worldOpts with a huge ghosts count is refused fast, relay stays live", async () => {
+  const cr = (room, wo) => ({ t: "create", room, N: 2, proto: 1, rules: STD_HEX, worldOpts: wo });
+  const t0 = Date.now();
+  assert.equal(await refusalOf("cid-wg1", cr("WOG", { mode: "conquest", ghosts: 9007199254740991 })),
+               "refused.worldOpts");
+  assert.equal(await refusalOf("cid-wg2", cr("WOH", { ghosts: 1e8 })), "refused.worldOpts");
+  assert.ok(Date.now() - t0 < 2000, "huge ghosts took " + (Date.now() - t0) + "ms");
+  // the relay still serves a normal create afterwards
+  const c = await client("cid-wg3");
+  c.send({ ...cr("WOI", { mode: "conquest", ghosts: 1 }), N: 1 });
+  c.send({ t: "start" });
+  assert.ok(await waitT(c, "welcome"), "no welcome after the huge-ghosts refusals");
+});
+
 // Task 7 fix I1: a "__proto__" key (own data key after JSON.parse) would let
 // an Object.assign merge and a spread merge build different worlds. The relay
 // refuses such keys at create (shape only), and every merge is a spread.

@@ -98,3 +98,42 @@ test("dots full in owned", () => {
   assert.deepEqual([...w.dots], w.cq.start.dots);
   assert.ok(w.dots.size > 0);
 });
+
+// fix round 1 (C1): the relay builds a world from a client's worldOpts on
+// every create, so a huge ghosts count must be refused at once, not looped
+test("huge ghosts refused fast, never looped", () => {
+  for (const ghosts of [9007199254740991, 1e8, 17, -1, 1.5, "3"]){
+    const t0 = performance.now();
+    assert.throws(() => Core.createWorld({ seed: SEED, mode: "conquest", ghosts }), /ghosts/);
+    assert.ok(performance.now() - t0 < 100, "ghosts " + ghosts + " took too long");
+  }
+  // above this world's maxGhosts is refused too, also with a huge maxGhosts
+  assert.throws(() => Core.createWorld({ seed: SEED, ghosts: 6 }), /maxGhosts/);
+  const t0 = performance.now();
+  assert.throws(() => Core.createWorld({ seed: SEED, maxGhosts: 1e9, ghosts: 1e9 }), /ghosts/);
+  assert.ok(performance.now() - t0 < 100);
+  // the bound itself still builds
+  assert.equal(Core.createWorld({ seed: SEED, maxGhosts: 16, ghosts: 16 }).ghosts.length, 16);
+});
+
+// fix round 1 (I1, spec §7.1): owned keeps the conquest ghost count — the
+// refilled dots never re-arm the spawn queue, whatever maxGhosts the seats give
+test("8-seat owned keeps conquest ghost count after 220+ dots eaten", () => {
+  const G = conquestGhosts(SEED);
+  const w = ownedWorld();
+  assert.equal(w.maxGhosts > G, true, "precondition: the seats allow more ghosts");
+  assert.ok(w.dots.size > 230, "precondition: enough dots");
+  const keep = [...w.dots].slice(0, 5);
+  w.dots = new Set(keep);                       // 220+ eaten
+  for (let t = 0; t < 600; t++){ w.stepTick(); assert.equal(w.ghosts.length, G); }
+  assert.deepEqual(w.spawnQueue, []);
+  // via the own cmd too
+  const c = Core.createWorld({ seed: SEED, mode: "conquest", nHeroes: SIEGE_SEATS, ghosts: G });
+  c.dots.clear();
+  for (const t of c.layerState.towers.list){ c.energ.delete(t.key); t.taken = true; }
+  c.conquered = true;
+  c.state = "win";
+  assert.equal(c.applyCmd(0, { k: "own" }), true);
+  c.stepTick();
+  assert.deepEqual(c.spawnQueue, []);
+});
