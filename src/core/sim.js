@@ -1,0 +1,1101 @@
+// src/core/sim.js — the old pacman-core.js as an ES module. The body is the
+// old core byte for byte; only the UMD wrapper became an export list.
+/* =====================================================================
+   pacman-core.js — v3 ЯДРО (Фаза 1 на PLAN-lockstep.md)
+   Детерминистична симулация: фиксиран tick 20 Hz (50 ms = 10 substep
+   по 5 ms), fixed-point мили-клетки (1000 mc = 1 клетка), integer-успи,
+   НИКАКЪВ Math.hypot / float умножение в логиката, без DOM, без Date.now.
+
+   N-игрович (не "само 2"): героите са масив с произволна дължина.
+   Екземпляр = createWorld({seed, nHeroes}). Един input-frame е масив
+   от кодове [hero0..heroN]; код: 0 няма, 1 = завей наляво, 2 = надясно,
+   3 = двоен натисък = незабавен 180°.
+
+   Инварианти (наследени от v2, НЕЧУПЛИВИ):
+   - Движение само по оси, сегментите завършват в център на клетка;
+     всяка стъпка проверява cellOpen и на двете клетките -> фазенето
+     през стени е невъзможно по конструкция.
+   - Завои само на център; spреният resumeCheck потегля по want или h.
+   - Решението на духа (BFS преследване / 85% шанс ход) минава само
+     през seed-ранд. Render не консумира ранд.
+   - Спрели герои (ВСИЧКИ) спират духовете (времева синхронност).
+   ===================================================================== */
+"use strict";
+
+const SCALE = 1000;                 // 1000 mc = 1 клетка
+const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
+const KILL_MC = 550, KILL2 = KILL_MC * KILL_MC;
+const GSPD = 920;            // ‰ скорост на духа = 8% по-бавен от играча
+const GSPD_FRT = 700;        // ‰ скорост на духа в паника (fright) — ловим
+const RESPAWN_MS = 3000;     // "очи" в гнездото след изядване, после revive
+const HPOW = 1100;           // ‰ скорост на героя в power-прозореца (+10%)
+const POW_MS = 8000;         // прозорче на енерджъра (от вдигането)
+const POW_SHORT_MS = 4000;   // conquest: случаен (не-кула) енерджър = късо прозорче
+const RECHARGE_TICKS = 1200; // периодично появяване на бонус (до 5 в света)
+const COOLDOWN_TICKS = 600;  // conquest: изчакване след провал (30 s), после reset
+const CHASE_MC = 14 * SCALE;
+/* Scatter като оригинала: на всеки SCT_PERIOD тика има SCT_WINDOW тика,
+   в които духовете НЕ преследват (разсейка). Без него 4 духовe при 92%
+   задушават след третата верига — омнишънт бот умира към 50–70%, т.е.
+   играта е неизиграема. Състоянието е ИЗВЕДЕНО от тика — без нов слой: в
+   класика от w.tick, в conquest от тика на ОПИТА (attemptTick, ред ~765).
+   Матрица probe-balance3..6: walk-прозорците дават 0 WIN-a; flee-прозорец
+   140/300 с dotSlow = 7/12 WIN (бот2, avg 94.3%). По-тесни прозорци
+   (70/100) и по-дълги (400) не стигат до WIN на 12-те seed-a. */
+const SCT_PERIOD = 300, SCT_WINDOW = 140;
+
+  /* ---- цветове: ЕДИН цвят на участник, без припокриване ----------------
+     Играчите са светли, духовете наситени. Множествата нямат общ елемент,
+     затова дух не може да се сбърка с играч. Индексите са стабилни (героят
+     по id, духът по номер на раждане) — и двата края рисуват един и същ
+     цвят, нужно за проверката на хашовете.
+     10 ное 2026: секстета на духовете мина валидатор на палитри (OKLab,
+     CVD + контраст, тъмен плочник). Старите сиви духа не се различаваха
+     от тюркоазения при протанопия (ΔE 2.3), а червеният от оранжевия —
+     и при здраво зрение (ΔE 11.3). Лилавото стана магента, тюркоазът —
+     по-светъл cyan, оранжевото — кехлибар, сивото — стомана; с новата
+     скала (#2d5476) минималното им разстояние е 7.2, а духът си остава
+     с вторичен белег: тъмен кант + сияние. */
+  const PLAYER_PAL = ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a",
+                      "#ffd9c0", "#5affc8"];
+  const GHOST_PAL  = ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8",
+                      "#ff9d2e", "#d0d8e8"];
+const CT0 = 520, CT_MIN = 330;      // ms за клетка (начало -> край)
+const TICK_MS = 50, SUB_MS = 5;     // 20 Hz, 10 substep-а по 5 ms
+const DIRS = [[0,-1],[1,0],[0,1],[-1,0]]; // N E S W
+
+function mulberry32(a){
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function fnv1a(s, h){               // за tick-hash и将来 sniff-ване
+  h = (h === undefined) ? 2166136261 : h;
+  for (let i = 0; i < s.length; i++){
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/* ---------- статична карта от конфигурационен файл (слой 1 на.slot) ----
+   Формат: редове знаци; ';' и празен ред = коментар. '#'/' ' = стена.
+   '.':точка  'o':енерджър  '-':отворено без точка  'P':старт герой
+   'G':старт дух. Един и същи текст + код = бит-идентичен свят у всеки;
+   по мрежата пътува само seed-ът, картата е ОБЩ файл (или event-стрим
+   в бъдеще). Невалиден вход = null → fallback към генератора. */
+function parseLayout(text){
+  const rows = text.split("\n").map(r => r.replace(/\r$/, ""))
+                  .filter(r => r.trim() !== "" && r[0] !== ";");
+  const ROWS = rows.length;
+  const COLS = rows.reduce((m, r) => Math.max(m, r.length), 0);
+  if (ROWS < 5 || COLS < 9) return null;
+  const maze = new Uint8Array(COLS * ROWS).fill(1);
+  const dots = [], energ = [], pawns = [], gsawns = [];
+  for (let y = 0; y < ROWS; y++){
+    const r = rows[y];
+    for (let x = 0; x < COLS && x < r.length; x++){
+      const c = r[x];
+      if (c !== "." && c !== "o" && c !== "-" && c !== "P" && c !== "G") continue;
+      maze[y * COLS + x] = 0;
+      if (c === ".") dots.push(x * 1000 + y);
+      else if (c === "o") energ.push(x * 1000 + y);
+      else if (c === "P") pawns.push([x, y]);
+      else if (c === "G") gsawns.push([x, y]);
+    }
+  }
+  if (!pawns.length || !gsawns.length || dots.length < 20) return null;
+  return { COLS, ROWS, maze, dots, energ, pawns, gsawns };
+}
+
+function createWorld(opts){
+  opts = opts || {};
+  // v3: арена вместо дълъг коридор. 50×70 е по-малко от 15×286, а целта е
+  // ВСИЧКИ точки — тестът се затваря за минути. ?maze=WxH &dots=X ги сменят.
+  const L = (typeof opts.layout === "string") ? parseLayout(opts.layout) : null;
+  if (typeof opts.layout === "string" && !L)
+    throw new Error("Невалидна конфигурация на карта (layout текст)");
+  const COLS = Math.max(9, L ? L.COLS : (opts.cols | 0 || DEF_COLS));
+  const ROWS = Math.max(L ? 5 : 30, L ? L.ROWS : (opts.rows | 0 || DEF_ROWS));
+  const SCX = (COLS >> 1) | 1, SCY = (ROWS - 8) | 1;   // център на старта
+  const PSX = L ? L.pawns[0][0] : SCX, PSY = L ? L.pawns[0][1] : SCY;
+  const DENSITY = (opts.density > 0 && opts.density <= 1) ? opts.density : 0.15;
+  // баланс-Knob-ове за пробите (стъпка 3 от HANDOFF v3); default = досегашното
+  const RESPAWN = opts.respawnMs > 0 ? opts.respawnMs : RESPAWN_MS;
+  const SCTP = opts.sctPeriod > 0 ? opts.sctPeriod : SCT_PERIOD;
+  const SCTW = opts.sctWindow >= 0 ? opts.sctWindow : SCT_WINDOW;
+  const DSLOW = opts.dotSlow !== false;  // дух в клетка с точка = 50% скорост (ориг.); default ВКЛЮЧЕН
+  // режим на разсейката: 'flee' (default) = духът в прозореца бяга НАДЯЛНО
+  // от nearest героят (BFSC-макс разстояние); 'walk' = случайна разходка.
+  const SCTM = opts.scatterMode === "walk" ? "walk" : "flee";
+  const nHeroes = Math.max(1, (opts.nHeroes | 0) || 1);
+  // Фаза A: режим. "classic" (default) = бит-идентичен с ядрото преди фаза A
+  // (test-conquest.js G1 го заковава); "conquest" = „завладей своя лабиринт".
+  const MODE = (opts.mode === undefined) ? "classic" : opts.mode;
+  if (MODE !== "classic" && MODE !== "conquest")
+    throw new Error("mode: непознат режим " + JSON.stringify(opts.mode) +
+                    " (classic|conquest)");
+  // conquest: изчакване след провал в тикове (страницата/релето го подават);
+  // невалидно = отказ като при mode. В classic не се ползва.
+  if (opts.coolTicks !== undefined &&
+      !(Number.isInteger(opts.coolTicks) && opts.coolTicks > 0))
+    throw new Error("coolTicks: трябва да е положително цяло число, дадено " +
+                    JSON.stringify(opts.coolTicks));
+  const COOLT = (opts.coolTicks === undefined) ? COOLDOWN_TICKS : opts.coolTicks;
+  // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
+  // тегленията — последователността е бит-идентична с преди (няма отместване
+  // на seed-калибрираните сценарии; проверено с _hyg-probe.js срещу
+  // _archive/първия core). Позицията (seed + брой тегления) влиза в
+  // serialize()-а, защото без нея духовете се различават за ~130 тика.
+  let _r0 = (opts.seed === undefined)
+    ? Math.random
+    : mulberry32(opts.seed >>> 0);
+  let rndN = 0;
+  const rnd = () => { rndN++; return _r0(); };
+  const seedU = (opts.seed === undefined) ? null : (opts.seed >>> 0);
+
+  const w = {
+    nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
+    mode: MODE,
+    cq: null,                      // conquest-състояние (initConquest); null в classic
+    maze: new Uint8Array(COLS * ROWS),
+    dots: new Set(),
+    energ: new Set(),              // енерджъри (едри точки); ключ = x*1000+y
+    dots0: 0,                       // точки при t0 (за темпо и % HUD)
+    heroes: [], ghosts: [],
+    // [обрано, брой]: при фиксирана карта = 1 начален + 3 releases до 4
+    // духа (като оригинала); при генератора си остава v3-та поредица.
+    spawnQueue: L ? [[40, 1], [110, 1], [180, 1]]
+                  : [[40, 1], [110, 2], [220, 2], [360, 2]],
+    state: "ready", msg: "",
+    tick: 0, simMs: 0, ct: CT0, loopErr: "", sct: false,
+    trace: null
+  };
+  // броят на духовете растя с играчите: 1 играч = 5 (както в v2); при
+  // фиксирана карта = 4 като оригинала (освен opt-ът да казва друго)
+  w.maxGhosts = (opts.maxGhosts | 0) || (L ? 4 : Math.max(5, 2 + (nHeroes >> 1)));
+  w.gsawns = null;
+  if (L){
+    // фиксирана карта: стени/точки/енерджъри от файла. Редът на вмъкване
+    // на точките е фиксиран (скен ред по ред) => tickHash един и същ у всеки.
+    w.maze.set(L.maze);
+    for (const k of L.dots) w.dots.add(k);
+    for (const k of L.energ) w.energ.add(k);
+    w.gsawns = L.gsawns.slice();    // кастинги: тук раждат и се връщат духовете
+  }
+
+  function cellOpen(cx, cy){
+    if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) return false;
+    return w.maze[cy * COLS + cx] === 0;
+  }
+  w.cell = cellOpen;
+  function openNeighbors(x, y){
+    const out = [];
+    for (const [dx, dy] of DIRS)
+      if (cellOpen(x + dx, y + dy)) out.push([x + dx, y + dy]);
+    return out;
+  }
+
+  /* ---------- генератор на лабиринта (както в v2, integer логика) ---- */
+  function buildMaze(){
+    w.maze.fill(1);
+    const inb = (x, y) => x >= 1 && x <= COLS - 2 && y >= 1 && y <= ROWS - 2;
+    const stack = [[SCX, SCY]];
+    w.maze[SCY * COLS + SCX] = 0;
+    // Мулти-семеен DFS: при арена едно семе оставя плътни блокове с
+    // джобове. 5-те допълнителни дървета + loop-отворите долу мрежат.
+    for (let i = 0; i < 5; i++){
+      const sx = 1 + ((rnd() * (COLS - 2)) | 0);
+      const sy = 1 + ((rnd() * (ROWS - 2)) | 0);
+      if (w.maze[sy * COLS + sx] === 1){
+        w.maze[sy * COLS + sx] = 0; stack.push([sx, sy]);
+      }
+    }
+    while (stack.length){
+      const [x, y] = stack[stack.length - 1];
+      const cands = [];
+      for (const [dx, dy] of DIRS){
+        const nx = x + dx * 2, ny = y + dy * 2, ex = x + dx, ey = y + dy;
+        if (inb(nx, ny) && w.maze[ny * COLS + nx] === 1 &&
+            w.maze[ey * COLS + ex] === 1) cands.push([ex, ey, nx, ny]);
+      }
+      if (!cands.length){ stack.pop(); continue; }
+      const [ex, ey, nx, ny] = cands[(rnd() * cands.length) | 0];
+      w.maze[ey * COLS + ex] = 0;
+      w.maze[ny * COLS + nx] = 0;
+      stack.push([nx, ny]);
+    }
+    for (let y = 1; y < ROWS - 1; y++){
+      for (let x = 1; x < COLS - 1; x++){
+        if (w.maze[y * COLS + x] !== 0) continue;
+        if (openNeighbors(x, y).length !== 1) continue;      // мъртъв ъгъл
+        const wallDirs = DIRS.filter(([dx, dy]) =>
+          inb(x + dx, y + dy) && w.maze[(y + dy) * COLS + x + dx] === 1);
+        const loopDirs = wallDirs.filter(([dx, dy]) =>
+          inb(x + dx * 2, y + dy * 2) &&
+          w.maze[(y + dy * 2) * COLS + x + dx * 2] === 0);
+        let pick = null;
+        if (loopDirs.length) pick = loopDirs[(rnd() * loopDirs.length) | 0];
+        else if (wallDirs.length && rnd() < 0.25)
+          pick = wallDirs[(rnd() * wallDirs.length) | 0];
+        if (pick) w.maze[(y + pick[1]) * COLS + x + pick[0]] = 0;
+      }
+    }
+    // Стarters room 5×5 + 4 изхода по 2 клетки — героите не са на остров:
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if (inb(SCX + dx, SCY + dy)) w.maze[(SCY + dy) * COLS + SCX + dx] = 0;
+    for (const [dx, dy] of DIRS){
+      if (!inb(SCX + dx * 4, SCY + dy * 4)) continue;
+      for (let k = 3; k <= 4; k++)
+        w.maze[(SCY + dy * k) * COLS + SCX + dx * k] = 0;
+    }
+  }
+
+  function reachFrom(sx, sy){
+    // BFS през отворените клетки: точки и духове само в достъпната зона —
+    // „обери всички точки" да е реална цел, без недостижими джобове.
+    const set = new Set([sy * COLS + sx]);
+    const q = [[sx, sy]];
+    while (q.length){
+      const [x, y] = q.pop();
+      for (const [dx, dy] of DIRS){
+        const nx = x + dx, ny = y + dy, k = ny * COLS + nx;
+        if (!cellOpen(nx, ny) || set.has(k)) continue;
+        set.add(k); q.push([nx, ny]);
+      }
+    }
+    return set;
+  }
+
+  function scatterDots(){
+    for (let y = 1; y < ROWS - 1; y++)
+      for (let x = 1; x < COLS - 1; x++){
+        if (!w.reach.has(y * COLS + x)) continue;
+        const dx = x - SCX, dy = y - SCY;
+        if (dx * dx + dy * dy < 16) continue;                // старт-зона
+        if (rnd() < DENSITY) w.dots.add(x * 1000 + y);
+      }
+  }
+
+  function spawnEnerg(minHeroDist){
+    // енерджър = отделна точка (не върху обикновена точка), на безопасно
+    // разстояние от ЖИВИТЕ играчи; детерминистичен rnd, както всичко тук
+    // conquest: таванът брои само НЕ-кулите (невзетите кули седят в energ,
+    // иначе на pacman — 8 в tick 0 — нищо периодично не би се появило)
+    let nE = w.energ.size;
+    if (w.cq) for (const t of w.cq.towers) if (!t.taken) nE--;
+    if (nE >= 5) return false;
+    for (let tries = 0; tries < 60; tries++){
+      const y = 1 + ((rnd() * (ROWS - 2)) | 0);
+      const x = 1 + ((rnd() * (COLS - 2)) | 0);
+      if (!w.reach.has(y * COLS + x)) continue;
+      if (w.energ.has(x * 1000 + y) || w.dots.has(x * 1000 + y)) continue;
+      // conquest: взета кула не се връща — и случаен енерджър не сяда там
+      if (w.cq && isTower(x * 1000 + y) >= 0) continue;
+      let far = true;
+      for (const h of w.heroes){
+        if (!h.alive) continue;
+        const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
+        if (Math.abs(x - hx) + Math.abs(y - hy) < minHeroDist){ far = false; break; }
+      }
+      if (!far) continue;
+      if (!openNeighbors(x, y).length) continue;
+      w.energ.add(x * 1000 + y);
+      return true;
+    }
+    return false;
+  }
+
+  /* ---------- "стена-тухла" (Adit, ное 2026) ----------------------------
+     Съотборник с ЕДНАКВО power-състояние не се пропуска: нито една стъпка,
+     чийто край пада на < 550 mc от жив съотборник с еднакво състояние, не
+     се допуска — движението СПИРА като пред стена (без убийство, без
+     визуален ефект). Смесено състояние (единият е на pow) = БЕЗ блокаж:
+     killCheck решава (безправният умира). Проверката е спрямо ТЕКУЩИТЕ
+     позиции на двамата и се прави при всяко собствено движение — няма
+     приоритет по индекс, симетрично при едновременно мръдване. */
+  function heroWall(m, x1, y1){
+    const myPow = m.pow > 0;
+    for (const o of w.heroes){
+      if (o === m || !o.alive) continue;
+      if (((o.pow || 0) > 0) === myPow){
+        const dx = x1 - o.x, dy = y1 - o.y;
+        if (dx * dx + dy * dy < KILL2) return true;
+      }
+    }
+    return false;
+  }
+
+  /* ---------- MOVE-ЪТ: advance в мили-клетки, само integer -----------
+     Бюджет = integer mc за substep-а (floor(5*1000/ct), 9..15).
+     Спрен (rest>0) = изразходва рест-а и НЕ мести нищо.
+     budgetIn е зададен = готов бюджет (hero на pow / дух през bacc);
+     без него = old default от темпото. */
+  function advance(m, onCenter, budgetIn){
+    if (m.rest > 0){ m.rest -= SUB_MS; return; }
+    let budget = budgetIn === undefined ? (5000 / w.ct) | 0 : budgetIn;
+    if (budget < 1) budget = 1;
+    let guard = 64;
+    while (budget > 0 && m.moving && guard-- > 0){
+      const cx = Math.round(m.x / SCALE), cy = Math.round(m.y / SCALE);
+      if (m.x === cx * SCALE && m.y === cy * SCALE){
+        // ТОЧЕН ЦЕНТЪР: решение, чак после сегмент.
+        onCenter(m);
+        if (!m.moving) break;
+        const d = DIRS[m.h];
+        if (!cellOpen(cx, cy) || !cellOpen(cx + d[0], cy + d[1])){
+          m.moving = false; break;
+        }
+        const step = budget < SCALE ? budget : SCALE;
+        if (m.side === 0 &&
+            heroWall(m, m.x + d[0] * step, m.y + d[1] * step)){
+          m.moving = false; break;         // съотборник = стена (ЦЕНТЪР)
+        }
+        const x0 = m.x, y0 = m.y;
+        m.x += d[0] * step; m.y += d[1] * step;
+        budget -= step;
+        if (w.trace) w.trace.push([x0, y0, m.x, m.y, m.side]);
+        continue;
+      }
+      // ПО СРЕДАТА на клетка: към центъра, към който се движим.
+      const d = DIRS[m.h];
+      let tx = cx, ty = cy;
+      if (d[0] === 1) tx = Math.floor(m.x / SCALE) + 1;
+      else if (d[0] === -1) tx = Math.ceil(m.x / SCALE) - 1;
+      else if (d[1] === 1) ty = Math.floor(m.y / SCALE) + 1;
+      else ty = Math.ceil(m.y / SCALE) - 1;
+      const ex = tx * SCALE, ey = ty * SCALE;
+      const len = Math.abs(ex - m.x) + Math.abs(ey - m.y);
+      if (!cellOpen(cx, cy) || !cellOpen(tx, ty)){
+        m.moving = false; break;                  // стена по пъта = СПИРАНЕ
+      }
+      if (m.side === 0 && heroWall(m, budget >= len ? ex : m.x + d[0] * budget,
+                                       budget >= len ? ey : m.y + d[1] * budget)){
+        m.moving = false; break;          // съотборник = стена (СРЕДАТА)
+      }
+      const x0 = m.x, y0 = m.y;
+      if (budget >= len){
+        m.x = ex; m.y = ey;                        // каца ТОЧНО в центъра
+        budget -= len;
+        if (w.trace) w.trace.push([x0, y0, m.x, m.y, m.side]);
+        continue;                                  // там го чака решение
+      }
+      m.x += d[0] * budget; m.y += d[1] * budget;
+      if (w.trace) w.trace.push([x0, y0, m.x, m.y, m.side]);
+      break;
+    }
+  }
+
+  function rotateCamTo(m, newH){
+    const delta = (newH - m.h + 4) % 4;
+    if (delta === 1) m.camTarget -= Math.PI / 2;
+    else if (delta === 3) m.camTarget += Math.PI / 2;
+    else if (delta === 2) m.camTarget += (m.lastTurnDir < 0 ? Math.PI : -Math.PI);
+    m.h = newH;
+  }
+
+  /* -------- герой: решение на център ----------------------------------*/
+  function decideHero(h){
+    const kx = Math.round(h.x / SCALE), ky = Math.round(h.y / SCALE);
+    if (w.dots.delete(kx * 1000 + ky)) h.score += 10;
+    if (w.energ.delete(kx * 1000 + ky)){
+      // прозорче: яде духове + убива играчи. Conquest: кулата пада завинаги
+      // (до reset) и дава пълното; случаен енерджър = късо прозорче.
+      const ti = isTower(kx * 1000 + ky);   // classic: винаги -1
+      if (ti >= 0) w.cq.towers[ti].taken = true;
+      h.pow = (w.cq && ti < 0) ? POW_SHORT_MS : POW_MS; h.score += 100;
+    }
+    const eaten = w.dots0 - w.dots.size;
+    // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
+    if (h === leader() && w.spawnQueue.length &&
+        eaten >= w.spawnQueue[0][0] && w.ghosts.length < w.maxGhosts){
+      const n = w.spawnQueue.shift()[1];
+      for (let i = 0; i < n; i++) spawnGhost();
+    }
+    // Победа = ВСИЧКИ точки обрани. Играта не спира по разстояние.
+    // Conquest: + и четирите кули взети. Решава се тук, ПРЕДИ killCheck на
+    // същия substep (substep спира при state !== "play") => ако героят би
+    // умрял в substep-а, в който взима последното, победата стои.
+    if (w.cq){
+      if (w.dots.size === 0 && w.cq.towers.every(t => t.taken)){
+        w.state = "win"; w.msg = "ЛАБИРИНТЪТ Е ТВОЙ"; w.conquered = true;
+        return;
+      }
+    } else if (w.dots.size === 0){
+      w.state = "win"; w.msg = "ИЗХОД! ВСИЧКИ ТОЧКИ ОБРАНИ";
+      return;
+    }
+    const wa = h.want, hh = h.h;
+    const openW = wa !== hh && cellOpen(kx + DIRS[wa][0], ky + DIRS[wa][1]);
+    const openH = cellOpen(kx + DIRS[hh][0], ky + DIRS[hh][1]);
+    if (openW){ rotateCamTo(h, wa); h.want = wa; }
+    else if (!openH){ h.moving = false; }          // стена = СПИРАНЕ
+  }
+
+  function resumeCheck(h){
+    const wa = h.want;
+    const cx = Math.round(h.x / SCALE), cy = Math.round(h.y / SCALE);
+    if (h.x === cx * SCALE && h.y === cy * SCALE){
+      // ТОЧЕН ЦЕНТЪР: тук завоят е легален и двата края на сегмента са по
+      //центрите, та проверките в advance гледат правилната двойка клетки.
+      if (cellOpen(cx + DIRS[wa][0], cy + DIRS[wa][1])){
+        rotateCamTo(h, wa); h.moving = true;
+      } else if (cellOpen(cx + DIRS[h.h][0], cy + DIRS[h.h][1])) h.moving = true;
+      return;
+    }
+    /* ИЗВЪН центъра (героят е спрян в средата на клетка от герой-стена или
+       от стена по пътя): посока НЕ се сменя. На такава позиция Math.round
+       дава съседна клетка по ДВЕТЕ оси, т.е. потегляне по want прави път
+       диагонал и фазата се чупи (стените/точките се гледат в грешната двойка
+       клетки). Потегля се САМО по текущата ос; want изчака следващия център,
+       където decideHero го прилага. Така „завой само на център" си остава
+       вярно и пътищата остават едноосни по конструкция. */
+    const d = DIRS[h.h];
+    let tx = cx, ty = cy;
+    if (d[0] === 1) tx = Math.floor(h.x / SCALE) + 1;
+    else if (d[0] === -1) tx = Math.ceil(h.x / SCALE) - 1;
+    else if (d[1] === 1) ty = Math.floor(h.y / SCALE) + 1;
+    else ty = Math.ceil(h.y / SCALE) - 1;
+    if (cellOpen(cx, cy) && cellOpen(tx, ty)) h.moving = true;
+  }
+
+  /* -------- духове ------------------------------------------------------*/
+  function bfsField(sx, sy, maxDepth){
+    const dist = new Map();
+    dist.set(sx * 1000 + sy, 0);
+    let frontier = [[sx, sy]];
+    for (let d = 0; d < maxDepth && frontier.length; d++){
+      const next = [];
+      for (const [x, y] of frontier){
+        for (const [dx, dy] of DIRS){
+          const nx = x + dx, ny = y + dy, k = nx * 1000 + ny;
+          if (!dist.has(k) && cellOpen(nx, ny)){ dist.set(k, d + 1); next.push([nx, ny]); }
+        }
+      }
+      frontier = next;
+    }
+    return dist;
+  }
+  function onDot(g){
+    const gx = Math.round(g.x / SCALE), gy = Math.round(g.y / SCALE);
+    return w.dots.has(gx * 1000 + gy);
+  }
+  function nearestHero(cx, cy){                    // Манхатън, tie = по-малък индекс
+    let best = null, bd = 0x7fffffff;
+    for (let i = 0; i < w.heroes.length; i++){
+      const h = w.heroes[i];
+      if (!h.alive) continue;
+      const d = Math.abs(cx * SCALE - h.x) + Math.abs(cy * SCALE - h.y);
+      if (d < bd){ bd = d; best = h; }
+    }
+    return best;
+  }
+  function leader(){
+    let lead = null;
+    for (const h of w.heroes){
+      if (!h.alive) continue;
+      if (!lead || h.y < lead.y) lead = h;         // по-малка y = по-напред
+    }
+    return lead;
+  }
+
+  function decideGhost(g){
+    const gx = Math.round(g.x / SCALE), gy = Math.round(g.y / SCALE);
+    const opts = openNeighbors(gx, gy);
+    if (!opts.length){ g.rest = 1e9; return; }     // капан: стои
+    const bk = DIRS[g.h];
+    let cand = opts.filter(o => o[0] !== gx - bk[0] || o[1] !== gy - bk[1]);
+    if (!cand.length) cand = opts;
+    let pick = null;
+    const tgt = nearestHero(gx, gy);
+    let pd = 0x7fffffff;
+    if (tgt) pd = Math.abs(gx * SCALE - tgt.x) + Math.abs(gy * SCALE - tgt.y);
+    if (w.frt){
+      // ПАНИКА (fright, оригинала): духът НЕ преследва. Случайна разходка
+      // без пауза, на 70% скорост (виж substep) — героят е +10%, т.е. духът
+      // е ловим и може да се вкара в капан. rnd е детерминистичен навсякъде.
+      const pf = cand[(rnd() * cand.length) | 0];
+      const dif = DIRS.findIndex(v => v[0] === pf[0] - gx && v[1] === pf[1] - gy);
+      if (dif >= 0){ g.h = dif; g.rest = 0; }
+      return;
+    }
+    if (w.sct){
+      // РАЗСЕЙКА: духът НЕ преследва и НЕ почива. 'walk' = случайна разходка;
+      // 'flee' = бяга надялно от nearest героят (max BFS разстояние). Целта е
+      // да счупи смъртната спирала от двама преследвачи на 92%.
+      let pf = null;
+      if (SCTM === "flee" && tgt){
+        const field = bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24);
+        let best = -1;
+        for (const o of cand){
+          const dd = field.get(o[0] * 1000 + o[1]);
+          const v = dd === undefined ? 99 : dd;   // недостижимо в 24 = далеч
+          if (v > best){ best = v; pf = o; }
+        }
+      }
+      if (!pf) pf = cand[(rnd() * cand.length) | 0];
+      const dif = DIRS.findIndex(v => v[0] === pf[0] - gx && v[1] === pf[1] - gy);
+      if (dif >= 0){ g.h = dif; g.rest = 0; }
+      return;
+    }
+    if (tgt && pd <= CHASE_MC){
+      const field = bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24);
+      let best = 1e9;
+      for (const o of cand){
+        const dd = field.get(o[0] * 1000 + o[1]);
+        if (dd !== undefined && dd < best){ best = dd; pick = o; }
+      }
+    }
+    let delay = 0;
+    if (pick){
+      // лов: веднага
+    } else if (((rnd() * 100) | 0) < (onDot(g) ? 60 : 85)){
+      pick = cand[(rnd() * cand.length) | 0];
+    } else {
+      // почивка: НОВА валидна посока + закъснение (integer tick-ова на ms)
+      pick = cand[(rnd() * cand.length) | 0];
+      delay = (w.ct * (500 + ((rnd() * 700) | 0))) / 1000 | 0;
+    }
+    if (pick){
+      const di = DIRS.findIndex(v => v[0] === pick[0] - gx && v[1] === pick[1] - gy);
+      if (di >= 0){ g.h = di; g.rest = delay; }
+    }
+  }
+
+  function spawnGhost(){
+    if (w.ghosts.length >= w.maxGhosts) return;
+    if (w.gsawns){
+      // при фиксирана карта духът ражда от кастинга (оригиналното гнездо);
+      // кастингите се въртят по индекс — без rnd за избора на клетка
+      if (w.gsI === undefined) w.gsI = 0;
+      const c = w.gsawns[w.gsI++ % w.gsawns.length];
+      const ops = openNeighbors(c[0], c[1]);
+      if (!ops.length) return;
+      const o = ops[(rnd() * ops.length) | 0];
+      const hd = DIRS.findIndex(v => v[0] === o[0] - c[0] && v[1] === o[1] - c[1]);
+      w.ghosts.push({ x: c[0] * SCALE, y: c[1] * SCALE, h: hd < 0 ? 0 : hd,
+                      ci: w.ghosts.length, moving: true,
+                      rest: 350 + ((rnd() * 250) | 0), side: 1, inWall: 0 });
+      return;
+    }
+    for (let tries = 0; tries < 80; tries++){
+      const y = 1 + ((rnd() * (ROWS - 2)) | 0);    // където и да е в арената
+      const x = 1 + ((rnd() * (COLS - 2)) | 0);
+      if (!w.reach.has(y * COLS + x)) continue;
+      let far = true;
+      for (const h of w.heroes){                   // далеч от ВСИЧКИ герои
+        if (!h.alive) continue;
+        const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
+        if (Math.abs(x - hx) + Math.abs(y - hy) < 14){ far = false; break; }
+      }
+      if (!far) continue;
+      const opts = openNeighbors(x, y);
+      if (!opts.length) continue;
+      const o = opts[(rnd() * opts.length) | 0];
+      const h = DIRS.findIndex(v => v[0] === o[0] - x && v[1] === o[1] - y);
+      w.ghosts.push({ x: x * SCALE, y: y * SCALE, h, ci: w.ghosts.length,
+                      moving: true,
+                      rest: 350 + ((rnd() * 250) | 0), side: 1, inWall: 0 });
+      return;
+    }
+  }
+
+  function resolveEnd(){
+    let anyAlive = false, anyDone = false;
+    for (const h of w.heroes){
+      if (h.alive) anyAlive = true;
+      if (h.done) anyDone = true;
+    }
+    if (!anyAlive && w.cq){
+      // conquest: смъртта е провал на опита — стаята остава, светът чака
+      // coolTicks тика и се нулира (tick → resetAttempt)
+      w.state = "cool"; w.msg = "ОПИТЪТ ПРОПАДНА";
+      w.cq.coolUntil = w.tick + w.cq.coolTicks;
+      return;
+    }
+    if (!anyAlive){
+      w.state = anyDone ? "win" : "over";
+      w.msg = anyDone ? "ИЗХОД! ПОБЕДИ ЛАБИРИНТА" : "КРАЙ — ВСИЧКИ ХВЪНАТИ";
+    }
+  }
+
+  function killCheck(){
+    // убийството е непрекъснато: проверка всеки substep, отрязват се
+    // ВСИЧКИ попадения от позициите ПРЕДИ триенето (консистентно при N).
+    // С активен енерджър обратното: духът се „рестартира" (телепорт далеч,
+    // както в оригинала), а безправният играч умира от правия.
+    const victims = [];   // {h, by} — by е маркер за екрана (deadTo), не
+    // симулационно състояние: пишува се ЕДНЪЖ при смъртта от
+    // детерминистично събитие, затова липсва в snapshot/tickHash.
+    // Ако физиката някога го прочете — задължително влиза в хаша.
+    const repelled = [];
+    for (const h of w.heroes){
+      if (!h.alive) continue;
+      for (const g of w.ghosts){
+        if (g.eaten) continue;            // „очите" не убиват и не се ядат
+        const dx = g.x - h.x, dy = g.y - h.y;
+        if (dx * dx + dy * dy < KILL2){
+          if (h.pow > 0){ if (repelled.indexOf(g) < 0){ repelled.push(g); h.score += 150; } }
+          else if (!w.frt && !victims.some(v => v.h === h)) victims.push({ h, by: "дух" });
+          break;
+        }
+      }
+    }
+    // играч хваща играч: само при СМЕСЕНО състояние има смърт —
+    // безправният умира, златният не. Еднакво състояние (и двамата без
+    // или и двамата на pow) = "стена-тухла": блокирането в advance() не
+    // допуска сблъсък, тук убийство няма (Adit, ное 2026).
+    for (let a = 0; a < w.heroes.length; a++){
+      const ha = w.heroes[a];
+      if (!ha.alive) continue;
+      for (let b = a + 1; b < w.heroes.length; b++){
+        const hb = w.heroes[b];
+        if (!hb.alive) continue;
+        const dx = ha.x - hb.x, dy = ha.y - hb.y;
+        if (dx * dx + dy * dy >= KILL2) continue;
+        const pa = ha.pow > 0, pb = hb.pow > 0;
+        if (pa !== pb){
+          const v = pa ? hb : ha;
+          const by = "П" + ((pa ? a : b) + 1) + " с енерджър";
+          if (!victims.some(q => q.h === v)) victims.push({ h: v, by: by });
+        }
+      }
+    }
+    // Изяден дух = „очи": телепорт в гнездото/далеч + RESPAWN_MS почивка,
+    // след която revive като обикновен. Не е премахнат от масива — кастинг
+    // си остава неговият, а maxGhosts не се преизпълва.
+    for (const g of repelled){
+      if (w.gsawns){
+        // прогонен дух се връща в гнездото (оригинално поведение): избягва
+        // клетка до жив герой, за да няма верижен respawn-кил
+        let pool = w.gsawns.filter(c => {
+          let ok = true;
+          for (const h of w.heroes){
+            if (!h.alive) continue;
+            const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
+            if (Math.abs(c[0] - hx) + Math.abs(c[1] - hy) < 10){ ok = false; break; }
+          }
+          return ok && openNeighbors(c[0], c[1]).length;
+        });
+        if (!pool.length) pool = w.gsawns.filter(c => openNeighbors(c[0], c[1]).length);
+        if (pool.length){
+          const c = pool[(rnd() * pool.length) | 0];
+          const ops = openNeighbors(c[0], c[1]);
+          const o = ops[(rnd() * ops.length) | 0];
+          const hd = DIRS.findIndex(v => v[0] === o[0] - c[0] && v[1] === o[1] - c[1]);
+          g.x = c[0] * SCALE; g.y = c[1] * SCALE;
+          if (hd >= 0) g.h = hd;
+          g.moving = true; g.eaten = true; g.rest = RESPAWN;
+          continue;
+        }
+      }
+      for (let tries = 0; tries < 80; tries++){
+        const y = 1 + ((rnd() * (ROWS - 2)) | 0);
+        const x = 1 + ((rnd() * (COLS - 2)) | 0);
+        if (!w.reach.has(y * COLS + x)) continue;
+        let far = true;
+        for (const h of w.heroes){
+          if (!h.alive) continue;
+          const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
+          if (Math.abs(x - hx) + Math.abs(y - hy) < 14){ far = false; break; }
+        }
+        if (!far) continue;
+        const opts = openNeighbors(x, y);
+        if (!opts.length) continue;
+        const o = opts[(rnd() * opts.length) | 0];
+        const h = DIRS.findIndex(v => v[0] === o[0] - x && v[1] === o[1] - y);
+        g.x = x * SCALE; g.y = y * SCALE;
+        if (h >= 0) g.h = h;
+        g.moving = true; g.eaten = true; g.rest = RESPAWN;
+        break;
+      }
+    }
+    for (const q of victims){ q.h.alive = false; q.h.moving = false;
+      q.h.deadTo = q.by; }
+    if (victims.length) resolveEnd();
+  }
+
+  /* ---------- substep: ЕДНАКВА стъпка за всеки ========================*/
+  function substep(){
+    // темпото на света = ct на ЛИДЕРА (в v2 = y на играча); compute преди
+    // движението, за да е една и съща константа за всички substep-участници
+    let anyAlive = false;
+    for (const h of w.heroes) if (h.alive){ anyAlive = true; break; }
+    if (!anyAlive) return;
+    const eaten = w.dots0 - w.dots.size;            // темпо по обрано
+    w.ct = Math.max(CT_MIN, CT0 - ((eaten / 40) | 0) * 11);
+    for (const h of w.heroes) if (h.pow > 0) h.pow -= SUB_MS;
+    // спрелият Пакман спира духовете: ако НИКОЙ герой не мести — freeze
+    let anyMoving = false;
+    for (const h of w.heroes){
+      if (!h.alive) continue;
+      if (!h.moving) resumeCheck(h);
+    }
+    for (const h of w.heroes){ if (h.alive && h.moving){ anyMoving = true; break; } }
+    if (!anyMoving) return;
+    // герой = 110% в power-прозореца (HPOW, ‰-акумулатор per-hero като при
+    // духовете — без catch-up burst); извън прозореца = обичайният бюджет.
+    const hb = Math.max(1, (5000 / w.ct) | 0);
+    for (const h of w.heroes){
+      if (!h.alive || !h.moving) continue;
+      if (h.pow > 0){
+        h.bacc = (h.bacc || 0) + hb * HPOW;
+        const hbud = (h.bacc / 1000) | 0;
+        h.bacc -= hbud * 1000;
+        if (hbud > 0) advance(h, decideHero, hbud);
+      } else {
+        advance(h, decideHero);
+      }
+    }
+    if (w.state !== "play") return;
+    // Паника: докато ЕДИН жив герой е на pow, духовете са fright (като в
+    // оригинала). Състоянието е ИЗВЕДЕНО от h.pow — без нов mutable слой,
+    // затова и без дупка в snapshot; единственото ново е флагът g.eaten.
+    w.frt = false;
+    for (const h of w.heroes){ if (h.alive && h.pow > 0){ w.frt = true; break; } }
+    // Разсейка (scatter): ИЗВЕДЕНО от w.tick — константа в рамките на тика,
+    // без нов mutable слой и без дума; двата края го пресмятат еднакво.
+    // conquest: фазата тече от началото на ОПИТА (cq.t0), не от тик 0 —
+    // всеки опит започва със същия ритъм (classic: t0 няма, = w.tick)
+    w.sct = (attemptTick() % SCTP) >= SCTP - SCTW;
+    // дух = 92% скорост на героя (константа GSPD, ‰). Акумулаторът държи
+    // остатъка между substep-ите — без „съкращение" след rest. В паника =
+    // GSPD_FRT (70%); смената на степента не трупа budgetcatch-up.
+    for (const g of w.ghosts){
+      if (!g.moving) continue;
+      if (g.eaten && g.rest <= 0) g.eaten = false;   // revive от гнездото
+      if (g.rest > 0){ g.rest -= SUB_MS; continue; }
+      // dot-bавност (оригинала): дух през клетки с точки си остава на 50% —
+      // героят откъсва преследвач, като минава през точки; капанът в право
+      // ъгли се прекъсва. knob dotSlow, default изключен за пробите.
+      const gspd = w.frt ? GSPD_FRT : (DSLOW && onDot(g) ? 500 : GSPD);
+      g.bacc = (g.bacc || 0) + hb * gspd;
+      const gb = (g.bacc / 1000) | 0;
+      g.bacc -= gb * 1000;
+      if (gb > 0) advance(g, decideGhost, gb);
+    }
+    killCheck();
+    // ФАЗА-детектор:>= 3 последователни стъпки в стена = летене
+    for (const m of w.heroes){
+      if (!m.alive) continue;
+      if (cellOpen(Math.round(m.x / SCALE), Math.round(m.y / SCALE))) m.inWall = 0;
+      else if ((m.inWall = (m.inWall || 0) + 1) >= 3 && !w.loopErr){
+        w.loopErr = "ФАЗА: точка в стена " + m.x + "," + m.y +
+                    " h=" + m.h + (m.side === 0 ? " ПАКМАН" : " дух");
+      }
+    }
+    for (const g of w.ghosts){
+      if (cellOpen(Math.round(g.x / SCALE), Math.round(g.y / SCALE))) g.inWall = 0;
+      else if ((g.inWall = (g.inWall || 0) + 1) >= 3 && !w.loopErr){
+        w.loopErr = "ФАЗА: точка в стена " + g.x + "," + g.y +
+                    " h=" + g.h + " дух";
+      }
+    }
+  }
+
+  /* ---------- tick: входът влиза ПЪРВИ, после 10 substep-а -------------
+     frame = масив кодове по герой (0..3); отсъстващ/undefined = 0. */
+  // тик спрямо началото на опита; classic = абсолютният (бит-идентично)
+  function attemptTick(){ return w.cq ? w.tick - w.cq.t0 : w.tick; }
+  function tick(frame){
+    if (w.state === "cool"){
+      // conquest-изчакване: тиковете вървят, нищо не се движи и не се чете вход
+      w.tick++;
+      if (w.tick >= w.cq.coolUntil) resetAttempt();
+      return;
+    }
+    if (w.state !== "play") return;
+    // периодичен енерджър: на всеки RECHARGE_TICKS тика (ако има място)
+    // conquest: графикът е спрямо началото на опита (cq.t0) — опит 2+ също
+    // взима бонуса на първия си play-тик, както опит 1
+    if (attemptTick() % RECHARGE_TICKS === 0) spawnEnerg(6);
+    for (let i = 0; i < w.heroes.length; i++){
+      const h = w.heroes[i];
+      if (!h.alive) continue;
+      const code = frame ? ((frame[i] | 0) || 0) : 0;
+      if (code === 1){ h.lastTurnDir = -1; h.want = (h.want + 3) % 4; }
+      else if (code === 2){ h.lastTurnDir = 1; h.want = (h.want + 1) % 4; }
+      else if (code === 3){
+        const nh = (h.h + 2) % 4;
+        rotateCamTo(h, nh);
+        h.want = nh;                               // изходен запис: не повтаря
+      }
+    }
+    for (let s = 0; s < TICK_MS / SUB_MS && w.state === "play"; s++){
+      substep();
+      w.simMs += SUB_MS;
+    }
+    w.tick++;
+  }
+
+  /* ---------- conquest (фаза A) -----------------------------------------
+     Състоянието на режима живее в w.cq; Tasks 2–4 го пълнят (кули, опит,
+     cooldown, копие на старта). В classic w.cq е null и нищо от тук не
+     влиза в hash-а. */
+  // Кула i = достижима отворена клетка с мин. Манхатън до ъгъл i
+  // (0 TL, 1 TR, 2 BR, 3 BL); равенство → първата при row-major скан.
+  // Само integer + w.reach, без rnd() — classic-веригата не се мести.
+  function findTowers(){
+    const C = [[0, 0], [COLS - 1, 0], [COLS - 1, ROWS - 1], [0, ROWS - 1]];
+    return C.map(([cx, cy]) => {
+      let key = -1, bd = COLS + ROWS;
+      for (let y = 0; y < ROWS; y++)
+        for (let x = 0; x < COLS; x++){
+          if (!w.reach.has(y * COLS + x)) continue;
+          const d = Math.abs(x - cx) + Math.abs(y - cy);
+          if (d < bd){ bd = d; key = x * 1000 + y; }
+        }
+      return { key, taken: false };
+    });
+  }
+  // attempt — номер на опита (1..); coolUntil — тик на reset-а, -1 извън cool;
+  // t0 — w.tick в началото на опита (енерджър-графикът и разсейката текат
+  // от него; влиза в cqSnap, защото симулацията го чете);
+  // coolTicks — константа на стаята; start — копие на началото на опита
+  // (попълва се в края на createWorld). coolTicks и start са константи след
+  // create: пътуват в serialize, но НЕ се хешират (cqSnap ги пропуска).
+  function initConquest(){
+    return { towers: findTowers(), attempt: 1, coolUntil: -1, t0: 0,
+             coolTicks: COOLT, start: null };
+  }
+  function takeStart(){
+    return {
+      dots: [...w.dots], en: [...w.energ],
+      he: w.heroes.map(h => ({...h})),
+      dq: w.spawnQueue.map(q => q.slice()),
+      n0: w.ghosts.length,
+    };
+  }
+  // светът се връща в изходно положение (спецификация §3.4); духовете се
+  // раждат наново през rnd() — детерминистично, веригата е обща за всички
+  function resetAttempt(){
+    const st = w.cq.start;
+    w.dots = new Set(st.dots);
+    w.energ = new Set(st.en);
+    for (const t of w.cq.towers) t.taken = false;
+    w.heroes = st.he.map(h => ({...h}));     // старт, жив, pow 0, score 0
+    w.spawnQueue = st.dq.map(q => q.slice());
+    w.ghosts = [];
+    w.gsI = 0;
+    for (let i = 0; i < st.n0; i++) spawnGhost();
+    w.ct = CT0; w.frt = false;
+    w.cq.coolUntil = -1;
+    w.cq.t0 = w.tick;                        // графиците тръгват от нулата
+    w.cq.attempt++;
+    w.state = "ready"; w.msg = "";
+  }
+  function isTower(key){
+    if (!w.cq) return -1;
+    const T = w.cq.towers;
+    for (let i = 0; i < T.length; i++) if (T[i].key === key) return i;
+    return -1;
+  }
+  function cqSnap(){
+    if (!w.cq) return "";
+    let m = 0;                                     // 4-битова маска на взетите
+    for (let i = 0; i < w.cq.towers.length; i++) if (w.cq.towers[i].taken) m |= 1 << i;
+    return "|Q" + m + "," + w.cq.attempt + "," + w.cq.coolUntil + "," + w.cq.t0 +
+           (w.conquered ? "C" : "");
+  }
+
+  /* ---------- хук за тестове/мрежа: snapshot и hash --------------------*/
+  function snapshot(){
+    let s = w.state.charCodeAt(0) + "," + w.tick + "," + w.dots.size +
+            "," + w.spawnQueue.length + "," + w.ghosts.length +
+            "," + w.energ.size;
+    for (const h of w.heroes){
+      s += "|H" + h.x + "," + h.y + "," + h.h + "," + h.want + "," +
+           (h.moving ? 1 : 0) + "," + (h.alive ? 1 : 0) + "," +
+           (h.done ? 1 : 0) + "," + h.score + "," + (h.pow > 0 ? 1 : 0);
+    }
+    for (const g of w.ghosts){
+      s += "|G" + g.x + "," + g.y + "," + g.h + "," + (g.moving ? 1 : 0) +
+           "," + g.rest + "," + (g.eaten ? 1 : 0);
+    }
+    return s + cqSnap();
+  }
+  function tickHash(){
+    // rolling hash = snapshot + dots ключовете в insertion order (детермин.)
+    let s = snapshot();
+    for (const k of w.dots) s += "," + k;
+    return fnv1a(s);
+  }
+  // Етап 2 (DESIGN-layers-v2): същият материал, но разсятен по слоеве —
+  // за АТРИБУЦИЯ на дивергенция и за manifest-а на веригата. НЕ е нов
+  // wire-хеш: tickHash си остава единният truth (няма втори източник).
+  // Conquest-суфиксът (|Q…, последен в snapshot-а) се отрязва ПРЕДИ
+  // разсяката и влиза в слоя dots (състоянието на картата: точки, кули) —
+  // иначе пада в отрязаните H/G-сегменти. В classic суфиксът е "" =>
+  // checksum-ите са бит-идентични с преди. net-layers.js project() = същото.
+  function layerChecksums(){
+    const s = snapshot(), q = cqSnap();
+    const sp = s.slice(0, s.length - q.length).split(/(?=\|[HG])/);
+    const dots = [...w.dots].join(",");
+    return {
+      live: fnv1a((sp[1] || "") + (sp[2] || "")),
+      dots: fnv1a((sp[0] || "") + q + (dots ? "," + dots : "")),
+    };
+  }
+  /* ---------- serialize/restore — state transfer за late-join (v1) ----
+     Форматът е доказан в _hydrate-core.js + _probe-hydrate.js (10/10
+     конфига бит-идентични); тук е production-ската му версия. Носи ВСИЧКО,
+     от което продължението на симулацията зависи: Set-овете с РЕДА на
+     вмъкване (tickHash зависи от него), таймерите/трупачите на движителите
+     и RNG-позицията (seed + брой тегени). frt/sct се препресмят per
+     substep — не се сериализат. Свят без seed (Math.random) не е
+     възстановим: restore хвърля, не гадае (невалиден вход = отказ). */
+  function serialize(){
+    return JSON.stringify({
+      v: 1,
+      seed: seedU, tick: w.tick, state: w.state, msg: w.msg,
+      simMs: w.simMs, ct: w.ct, loopErr: w.loopErr,
+      gsI: (w.gsI === undefined ? null : w.gsI),
+      dq: w.spawnQueue, dots: [...w.dots], en: [...w.energ],
+      he: w.heroes.map(h => ({...h})), gh: w.ghosts.map(g => ({...g})),
+      rn: rndN,
+      mo: w.mode, cq: w.cq,
+      cw: w.cq ? w.conquered : undefined   // classic: полето отсъства
+    });
+  }
+  function restore(str){
+    const d = (typeof str === "string") ? JSON.parse(str) : str;
+    if (!d || d.seed === null || d.seed === undefined)
+      throw new Error("restore: snapshot без seed — възстановяването е " +
+                      "невъзможно (оригиналният свят е бил на Math.random)");
+    // снап отпреди фаза A няма `mo` => classic; проверка ПРЕДИ да пипнем w
+    const mo = (d.mo === undefined) ? "classic" : d.mo;
+    if (mo !== "classic" && mo !== "conquest")
+      throw new Error("mode: непознат режим в снапа " + JSON.stringify(d.mo));
+    // conquest-снап без cq/start-копие (или с повредена форма) е повреден —
+    // отказ ПРЕДИ да пипнем w, не гадаене и не гърмене по средата на reset
+    if (mo === "conquest"){
+      const c = d.cq, st = c && c.start;
+      const bad = !c ? "cq"
+        : !st ? "cq.start"
+        : !(Array.isArray(st.dots) && Array.isArray(st.en) && Array.isArray(st.he) &&
+            Array.isArray(st.dq) && Number.isInteger(st.n0)) ? "валиден cq.start"
+        : !(Array.isArray(c.towers) && Number.isInteger(c.attempt) &&
+            Number.isInteger(c.coolUntil) && Number.isInteger(c.t0) &&
+            Number.isInteger(c.coolTicks) && c.coolTicks > 0) ? "валидни cq полета"
+        : "";
+      if (bad) throw new Error("restore: conquest-снап без " + bad);
+    }
+    w.tick = d.tick; w.state = d.state; w.msg = d.msg;
+    w.simMs = d.simMs; w.ct = d.ct; w.loopErr = d.loopErr;
+    if (d.gsI !== null && d.gsI !== undefined) w.gsI = d.gsI;
+    else delete w.gsI;
+    w.spawnQueue = d.dq.slice();
+    w.dots = new Set(d.dots); w.energ = new Set(d.en);
+    w.heroes = d.he.map(h => ({...h}));
+    w.ghosts = d.gh.map(g => ({...g}));
+    // RNG-пазач: СЪЩИЯТ seed, зареден до СЪЩИЯ брой тегления. Нов свят с
+    // един и същи opts е консумирал същия prefix при генерирането, но тук
+    // веригата се подновява изцяло — позицията е абсолютна (rndN от снапа).
+    _r0 = mulberry32(d.seed >>> 0);
+    for (let i = 0; i < d.rn; i++) _r0();
+    rndN = d.rn;
+    w.mode = mo;
+    w.cq = (mo !== "conquest") ? null : JSON.parse(JSON.stringify(d.cq));
+    w.conquered = d.cw === true;
+  }
+
+  /* ---------- старт -----------------------------------------------------*/
+  if (!L) buildMaze();                        // фиксирана карта = без генератор
+  w.reach = reachFrom(PSX, PSY);
+  if (!L) scatterDots();
+  // conquest: 4-те ъглови кули. Клетката държи КУЛА, не точка — ключът
+  // излиза от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо);
+  // кулата е енерджър в w.energ (вземането = decideHero).
+  w.conquered = false;                        // conquest: true = победа (cqSnap)
+  if (w.mode === "conquest"){
+    w.cq = initConquest();
+    for (const t of w.cq.towers){ w.dots.delete(t.key); w.energ.add(t.key); }
+  }
+  w.dots0 = w.dots.size;
+  // Героите НЕ раждат в една клетка: при 6-ма е тълпа, а с взаимното
+  // убийство щяха да се избият още в тик 0. Търсим отворени клетки по
+  // спирала около старта — без rnd(), за да остане светът възпроизводим.
+  function freeSpots(n){
+    const out = [], sx = PSX, sy = PSY;
+    for (let r = 0; r <= 6 && out.length < n; r++){
+      for (let dy = -r; dy <= r && out.length < n; dy++)
+        for (let dx = -r; dx <= r && out.length < n; dx++){
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const gx = sx + dx, gy = sy + dy;
+          if (!cellOpen(Math.round(gx), Math.round(gy))) continue;
+          if (out.some(q => (q[0] - gx) * (q[0] - gx) + (q[1] - gy) * (q[1] - gy) < 2.56)) continue;
+          out.push([gx, gy]);
+        }
+    }
+    while (out.length < n) out.push([sx, sy]);
+    return out;
+  }
+  const spots = freeSpots(nHeroes);
+  for (let i = 0; i < nHeroes; i++){
+    const sp = spots[i];
+    w.heroes.push({ id: i, x: sp[0] * SCALE, y: sp[1] * SCALE, h: 0, want: 0,
+                    moving: false, rest: 0, alive: true, done: false, deadTo: "", 
+                    score: 0, side: 0, inWall: 0, pow: 0,
+                    camTarget: 0, lastTurnDir: -1 });
+  }
+  // начални духове: 2 за соло (както v2); при N — повече, до maxGhosts
+  // начални духове: 2 за соло (както v2); при фиксирана карта = 1 (Блинки)
+  const n0 = Math.min(w.maxGhosts, (L ? 1 : 2) + ((nHeroes - 1) >> 1));
+  for (let i = 0; i < n0; i++) spawnGhost();
+  // начални енерджъри: 4 надалеч от всякой герой (като оригиналния Пакман);
+  // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта;
+  // в conquest ъгловите са кулите — без случайни (classic rnd() не се мести)
+  if (!L && !w.cq) for (let i = 0; i < 4; i++) spawnEnerg(10);
+  if (w.cq) w.cq.start = takeStart();         // начало на опита (за resetAttempt)
+
+  w.pal = { player: PLAYER_PAL, ghost: GHOST_PAL };
+  w.start = function(){
+    if (w.state !== "ready") return;
+    w.state = "play"; w.msg = "";
+    for (const h of w.heroes){ if (h.alive) h.moving = true; }
+  };
+  w.stepTick = tick;
+  w.snapshot = snapshot;
+  w.tickHash = tickHash;
+  w.layerChecksums = layerChecksums;
+  w.isTower = isTower;
+  w.serialize = serialize;
+  w.restore = restore;
+  // Сензор за карта (Етап 2): ЕДНА реализация в к-а — релей, страница и
+  // харнеси смятат един и същи стринг; сравним МЕЖДУ имплементациите.
+  // Покрита dims + стеновите бити — произходът (генератор/файл) е
+  // безразличен: еднакъв стринг = еднакъв лабиринт.
+  w.mazeId = function(){
+    return COLS + "x" + ROWS + ":" + fnv1a(w.maze.join(""));
+  };
+  // тестови инжекции (само за харнеса; render/бот ги ползват)
+  w.setPos = function(i, xCell, yCell, h){
+    const p = w.heroes[i];
+    if (!p) return;
+    p.x = Math.round(xCell * SCALE); p.y = Math.round(yCell * SCALE);
+    p.h = h; p.want = h; p.moving = true;
+  };
+  w.ghostSet = function(i, xCell, yCell, h, rest){
+    const g = w.ghosts[i];
+    if (!g) return;
+    g.x = Math.round(xCell * SCALE); g.y = Math.round(yCell * SCALE);
+    g.h = h; g.rest = rest; g.moving = true;
+  };
+  w.setWant = function(i, dir){
+    const p = w.heroes[i];
+    if (p) p.want = dir;
+  };
+  w.snap0 = function(){
+    const h = w.heroes[0];
+    return { state: w.state, x: h.x / SCALE, y: h.y / SCALE, h: h.h,
+             want: h.want, moving: h.moving, score: h.score,
+             dist: w.dots0 - w.dots.size };
+  };
+  return w;
+}
+
+export { createWorld, fnv1a, parseLayout, SCALE, TICK_MS, SUB_MS, DEF_COLS, DEF_ROWS, KILL2 };
