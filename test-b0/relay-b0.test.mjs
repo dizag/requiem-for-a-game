@@ -174,79 +174,113 @@ test("old-page create/join without rules still works and the room has no rules",
   assert.deepEqual(fwd, { id: "cid-old-a", t: "I", tick: 0, codes: [0, 1, 0] });
 });
 
-test("a cmd is forwarded and archived", async () => {
+// cap fix: the relay accepts X only from the owner seat of an owned room
+// (r.kind conquest, r.owner === the sender's CID); everywhere else it drops
+// it silently. Helpers: an owned room (create conquest -> conquered ->
+// owned) and a watcher of it (the owner CID on a second socket: conquest
+// rooms are private, and a watcher holds no seat).
+async function ownedRoom(cid, code) {
+  const o = await client(cid);
+  o.send({ t: "create", room: code, conquest: true, rules: RULES_HEX });
+  assert.ok(await waitT(o, "welcome"));
+  o.send({ t: "conquered", tick: 100, hash: 7 });
+  assert.ok(await waitT(o, "owned"));
+  return o;
+}
+async function watcherOf(cid, code) {
+  const w = await client(cid);
+  w.send({ t: "join", room: code, rules: RULES_HEX, watch: true });
+  const bun = await waitFor(w, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap, "no watcher bundle: " + JSON.stringify(bun));
+  return { w, bun };
+}
+const xsOf = (c) => c.msgs.filter((m) => m.t === "X");
+
+test("cap fix: X in a classic room is neither forwarded nor archived", async () => {
   const a = await client("cid-x-a"), b = await client("cid-x-b");
   a.send({ t: "create", room: "XROOM", N: 2, rules: RULES_HEX });
   await sleep(100);
   b.send({ t: "join", room: "XROOM", rules: RULES_HEX });
   assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
-  const own = { k: "own" };
-  const big = { k: "tpl", pad: "x".repeat(1100) };
-  a.send({ t: "X", tick: 5.5, c: own });            // tick not an integer
-  a.send({ t: "X", tick: "5", c: own });            // tick not a number
-  a.send({ t: "X", tick: 6, c: big });               // over 1024 bytes
-  a.send({ t: "X", tick: 5, c: own });               // valid
-  b.send({ t: "X", tick: 5, c: { k: "nope" } });    // valid shape; core refuses later
-  const xb = await waitFor(b, (m) => m.t === "X");
-  assert.deepEqual(xb, { t: "X", tick: 5, seat: 0, c: own });
-  const xa = await waitFor(a, (m) => m.t === "X");
-  assert.deepEqual(xa, { t: "X", tick: 5, seat: 1, c: { k: "nope" } });
-  await sleep(150);
-  assert.equal(b.msgs.filter((m) => m.t === "X").length, 1, "a bad X was forwarded");
-  // ruling R14: no self-echo — each sender saw only the OTHER seat's X
-  assert.equal(a.msgs.some((m) => m.t === "X" && m.seat === 0), false, "X echoed to seat 0");
-  assert.equal(b.msgs.some((m) => m.t === "X" && m.seat === 1), false, "X echoed to seat 1");
-  // both seats feed 20 ticks; a watcher's bundle carries the archived cmds
-  a.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
-  b.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
+  a.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // tops 9
+  b.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
   await sleep(100);
-  const w = await client("cid-x-w");
-  w.send({ t: "join", room: "XROOM", rules: RULES_HEX, watch: true });
-  const bun = await waitFor(w, (m) => m.t === "C" && m.snap);
-  assert.ok(bun, "no bundle: " + JSON.stringify(w.msgs));
-  assert.deepEqual(bun.cmds, [[5, 0, own], [5, 1, { k: "nope" }]]);
+  // inside the window, under every size/count limit: only the room is wrong
+  a.send({ t: "X", tick: 10, c: { k: "own" } });
+  b.send({ t: "X", tick: 10, c: { k: "tplClear", ghost: 0 } });
+  await sleep(200);
+  assert.deepEqual(xsOf(a), [], "a classic X reached seat 0");
+  assert.deepEqual(xsOf(b), [], "a classic X reached seat 1");
+  assert.equal((await cmdsOf("XROOM")).ticks, 0, "a classic X was archived");
+  a.send({ t: "I", tick: 10, codes: new Array(10).fill(0) });
+  b.send({ t: "I", tick: 10, codes: new Array(10).fill(0) });
+  await sleep(100);
+  const { bun } = await watcherOf("cid-x-w", "XROOM");
   assert.equal(bun.C, 20);
-  // a watcher's X is dropped silently
-  w.send({ t: "X", tick: 30, c: own });
-  await sleep(150);
-  assert.equal(a.msgs.filter((m) => m.t === "X").length, 1);
+  assert.deepEqual(bun.cmds || [], [], "the bundle carries a classic X");
 });
 
-test("X tick window and per-tick cap; an X at tick >= C reaches a joiner", async () => {
-  const a = await client("cid-xw-a"), b = await client("cid-xw-b");
-  a.send({ t: "create", room: "XWIN", N: 2, rules: RULES_HEX });
+test("cap fix: a conquest room drops X before own; the owner's X after own is forwarded and archived; a watcher's X is dropped", async () => {
+  const CID = "cid-x-own";
+  const o = await client(CID);
+  o.send({ t: "create", room: "XOWN", conquest: true, rules: RULES_HEX });
+  const wel = await waitT(o, "welcome");
+  assert.ok(wel); assert.equal(wel.owned, undefined, "a fresh CID's maze is not owned");
+  o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // top 9
   await sleep(100);
-  b.send({ t: "join", room: "XWIN", rules: RULES_HEX });
-  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
-  // seat 0's frontier F = 19 (I covers 0..19); seat 1's too
-  a.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
-  b.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
-  await sleep(100);
-  const x = (tick, n) => ({ t: "X", tick, c: { k: "own", n } });
-  a.send(x(19, "stale-at-F"));       // tick <= F: dropped
-  a.send(x(3, "stale"));             // dropped
-  a.send(x(-1, "negative"));         // dropped
-  a.send(x(60, "far"));              // F + 41 > horizon 40: dropped
-  a.send(x(59, "edge"));             // F + 40: accepted
-  a.send(x(20, "next"));             // F + 1: accepted (also >= C)
-  for (let i = 0; i < 6; i++) a.send(x(25, "cap" + i));   // only 4 kept
+  const { w } = await watcherOf(CID, "XOWN");
+  // the room is not owned yet: the seat is not an owner seat
+  o.send({ t: "X", tick: 10, c: { k: "own", n: "before" } });
   await sleep(200);
-  const got = b.msgs.filter((m) => m.t === "X").map((m) => m.c.n);
-  assert.deepEqual(got, ["edge", "next", "cap0", "cap1", "cap2", "cap3"]);
-  // the cap is per seat: seat 1 still gets its own 4 at tick 25
-  b.send(x(25, "b0"));
-  assert.ok(await waitFor(a, (m) => m.t === "X" && m.c.n === "b0"));
-  // a watcher's bundle (C = 20) carries the X at ticks >= C
-  const w = await client("cid-xw-w");
-  w.send({ t: "join", room: "XWIN", rules: RULES_HEX, watch: true });
-  const bun = await waitFor(w, (m) => m.t === "C" && m.snap);
-  assert.ok(bun, "no bundle: " + JSON.stringify(w.msgs));
+  assert.deepEqual(xsOf(w), [], "an X before own was forwarded");
+  assert.equal((await cmdsOf("XOWN")).ticks, 0, "an X before own was archived");
+  o.send({ t: "conquered", tick: 9, hash: 7 });
+  assert.ok(await waitT(o, "owned"));
+  const own = { k: "own", n: "after" };
+  const big = { k: "tpl", pad: "x".repeat(1100) };
+  o.send({ t: "X", tick: 5.5, c: own });            // tick not an integer
+  o.send({ t: "X", tick: "5", c: own });            // tick not a number
+  o.send({ t: "X", tick: 12, c: big });              // over 1024 bytes
+  o.send({ t: "X", tick: 11, c: own });              // valid, from the owner
+  w.send({ t: "X", tick: 12, c: { k: "own", n: "watcher" } });  // no seat
+  const x = await waitFor(w, (m) => m.t === "X");
+  assert.deepEqual(x, { t: "X", tick: 11, seat: 0, c: own });
+  await sleep(200);
+  assert.equal(xsOf(w).length, 1, "a bad or a watcher's X was forwarded");
+  assert.deepEqual(xsOf(o), [], "R14: the X was echoed to its sender");
+  assert.equal((await cmdsOf("XOWN")).ticks, 1);
+  o.send({ t: "I", tick: 10, codes: new Array(10).fill(0) });
+  await sleep(100);
+  const { bun } = await watcherOf(CID, "XOWN");
+  assert.equal(bun.C, 20);
+  assert.deepEqual(bun.cmds, [[11, 0, own]], "the archive is the owner's X only");
+});
+
+test("X tick window and per-tick cap (owned room); an X at tick >= C reaches a watcher's bundle", async () => {
+  const CID = "cid-xw-o";
+  const o = await ownedRoom(CID, "XWIN");
+  o.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });   // F = 19
+  await sleep(100);
+  const { w } = await watcherOf(CID, "XWIN");
+  const x = (tick, n) => ({ t: "X", tick, c: { k: "own", n } });
+  o.send(x(19, "stale-at-F"));       // tick <= F: dropped
+  o.send(x(3, "stale"));             // dropped
+  o.send(x(-1, "negative"));         // dropped
+  o.send(x(60, "far"));              // F + 41 > horizon 40: dropped
+  o.send(x(59, "edge"));             // F + 40: accepted
+  o.send(x(20, "next"));             // F + 1: accepted (also >= C)
+  for (let i = 0; i < 6; i++) o.send(x(25, "cap" + i));   // only 4 kept
+  await sleep(200);
+  assert.deepEqual(xsOf(w).map((m) => m.c.n), ["edge", "next", "cap0", "cap1", "cap2", "cap3"]);
+  // a second watcher's bundle (C = 20) carries the X at ticks >= C
+  const { bun } = await watcherOf(CID, "XWIN");
   assert.equal(bun.C, 20);
   assert.deepEqual(bun.cmds.map((e) => [e[0], e[1], e[2].n]),
     [[20, 0, "next"], [25, 0, "cap0"], [25, 0, "cap1"], [25, 0, "cap2"], [25, 0, "cap3"],
-     [25, 1, "b0"], [59, 0, "edge"]]);
+     [59, 0, "edge"]]);
 });
 
+// state shared by the owner tests below
 // state shared by the owner tests below
 const OWNER = "cid-owner-1";
 let ownerSeed = 0, snap = null;
@@ -264,7 +298,7 @@ async function xOldTicksDropped(code, newer, live, olds) {
   assert.deepEqual(bun.cmds || [], [], "an old X was archived");
 }
 
-test("new taker on a free seat mid-game: X at old ticks before its first I is dropped", async () => {
+test("new taker on a free seat mid-game (classic room): its X is dropped, no owned", async () => {
   const a = await client("cid-tk-a");
   a.send({ t: "create", room: "XTAKE", N: 2, rules: RULES_HEX });
   await sleep(100);
@@ -279,50 +313,48 @@ test("new taker on a free seat mid-game: X at old ticks before its first I is dr
   assert.ok(bun && bun.snap && bun.seat === 1 && bun.backPending, "no take: " + JSON.stringify(bun));
   assert.equal(bun.C, 60);
   a.msgs.length = 0;
-  // before the fix the window was 0..40 (no top for seat 1)
-  await xOldTicksDropped("XTAKE", t, a, [5, 30, 59]);
+  await xOldTicksDropped("XTAKE", t, a, [5, 30, 59, 60, 61]);
+  assert.equal(t.msgs.some((m) => m.t === "owned"), false, "owned in a classic room");
 });
 
-test("back with a stream: X at ticks the live boards stepped in the hole is dropped", async () => {
-  const a = await client("cid-bk-a"), b = await client("cid-bk-b");
-  a.send({ t: "create", room: "XBACK", N: 2, rules: RULES_HEX });
+test("owned room: the owner drops and resumes; owned follows the bundle; X below C is dropped, at C accepted", async () => {
+  const CID = "cid-bk-o";
+  const o = await ownedRoom(CID, "XBACK");
+  o.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });   // top 19
   await sleep(100);
-  b.send({ t: "join", room: "XBACK", rules: RULES_HEX });
-  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
-  a.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });   // a's top = 19
-  b.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
-  await sleep(100);
-  a.send({ t: "leave" });                        // seat 0: free, with a stream
-  await sleep(100);
-  for (let t = 20; t < 80; t += 20) b.send({ t: "I", tick: t, codes: new Array(20).fill(0) });
-  await sleep(100);
-  const a2 = await client("cid-bk-a2");
-  a2.send({ t: "resume", room: "XBACK", seat: 0, rules: RULES_HEX });
-  const bun = await waitFor(a2, (m) => m.t === "C" && (m.snap || m.refused));
-  assert.ok(bun && bun.snap && bun.seat === 0 && bun.resumeAt >= 80, "no BACK: " + JSON.stringify(bun));
-  b.msgs.length = 0;
-  // before the fix top stayed 19, so 30 and 50 were in (19, 59]
-  await xOldTicksDropped("XBACK", a2, b, [30, 50, 79]);
-  // the window still opens right above the seeded frontier
-  a2.send({ t: "X", tick: bun.resumeAt, c: { k: "own", n: "ok" } });
-  assert.ok(await waitFor(b, (m) => m.t === "X" && m.c.n === "ok"), "X at backAt dropped");
+  const { w } = await watcherOf(CID, "XBACK");
+  await closeC(o);                                 // the seat hangs (resume window)
+  const o2 = await client(CID);
+  o2.send({ t: "resume", room: "XBACK", seat: 0, rules: RULES_HEX });
+  const bun = await waitFor(o2, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap && bun.seat === 0, "no resume: " + JSON.stringify(bun));
+  assert.equal(bun.C, 20);
+  // the relay tells the seat it is the owner of an owned room, right after
+  // the bundle (the client's sendCmd waits for it)
+  await waitT(o2, "owned");
+  const iC = o2.msgs.findIndex((m) => m.t === "C"), iO = o2.msgs.findIndex((m) => m.t === "owned");
+  assert.ok(iO > iC, "owned must follow the seat bundle: " + JSON.stringify(o2.msgs.map((m) => m.t)));
+  for (const t of [5, 10, 19]) o2.send({ t: "X", tick: t, c: { k: "own", n: "old" + t } });
+  await sleep(200);
+  assert.deepEqual(xsOf(w), [], "an old X was forwarded");
+  o2.send({ t: "X", tick: bun.C, c: { k: "own", n: "ok" } });
+  assert.ok(await waitFor(w, (m) => m.t === "X" && m.c.n === "ok"), "X at C dropped");
 });
 
-test("the I/F frontier ignores float ticks and huge jumps", async () => {
-  const a = await client("cid-fj-a"), b = await client("cid-fj-b");
-  a.send({ t: "create", room: "XJUMP", N: 2, rules: RULES_HEX });
+test("the I/F frontier ignores float ticks and huge jumps (owned room)", async () => {
+  const CID = "cid-fj-o";
+  const o = await ownedRoom(CID, "XJUMP");
+  o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // top 9
   await sleep(100);
-  b.send({ t: "join", room: "XJUMP", rules: RULES_HEX });
-  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
-  a.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // top 9
-  a.send({ t: "F", tick: 9.5, code: 0 });                      // float: no move
-  a.send({ t: "F", tick: 1000, code: 0 });                     // jump: no move
-  a.send({ t: "I", tick: 500, codes: [0, 0] });                // jump: no move
+  const { w } = await watcherOf(CID, "XJUMP");
+  o.send({ t: "F", tick: 9.5, code: 0 });                      // float: no move
+  o.send({ t: "F", tick: 1000, code: 0 });                     // jump: no move
+  o.send({ t: "I", tick: 500, codes: [0, 0] });                // jump: no move
   await sleep(100);
-  const x = (tick, n) => a.send({ t: "X", tick, c: { k: "own", n } });
+  const x = (tick, n) => o.send({ t: "X", tick, c: { k: "own", n } });
   x(49, "edge"); x(50, "far"); x(1001, "afterjump");   // top + 40 is the edge
   await sleep(200);
-  assert.deepEqual(b.msgs.filter((m) => m.t === "X").map((m) => m.c.n), ["edge"]);
+  assert.deepEqual(xsOf(w).map((m) => m.c.n), ["edge"]);
 });
 
 test("snap too big and not owner", async () => {
@@ -536,7 +568,6 @@ test("fix 2a: an accepted ownedSnap prunes the cmds below its tick; the bundle s
   const st = await cmdsOf("PRB");
   assert.equal(st.baseAt, SNAP_AT);
   assert.equal(st.ticks, 1, "the cmd at 10 (below the base) is pruned, the one at 50 kept");
-  assert.equal(st.bytes, JSON.stringify(cmds[1][2]).length);
   await closeC(o);
   const r = await client("cid-owner-p");
   r.send({ t: "resume", room: "PRB", seat: 0, rules: RULES_HEX });
@@ -586,30 +617,31 @@ test("fix 3: after snap A, an accepted ownedSnap B is the base of the next resum
   assert.equal(jn.w.serialize(), fromB.serialize());
 });
 
-test("fix 2b: the archived cmds of a room have a byte cap; over it X is dropped", async () => {
-  const CAP = 262144;
-  const a = await client("cid-cap-a"), b = await client("cid-cap-b");
-  a.send({ t: "create", room: "XCAP", N: 2, rules: RULES_HEX });
+// cap fix: the room-wide byte cap (old fix 2b) is gone — a client cannot
+// mirror a room total, so its sender would apply an X its peers never see.
+// The owned room is bounded by pruning at each accepted ownedSnap plus the
+// per-tick limits. 360 X of ~930 bytes (over the old 256 KB) all go through.
+test("cap fix: no room byte cap — the owner's 360 X of ~930 B are all forwarded and archived", async () => {
+  const CID = "cid-cap-o";
+  const o = await ownedRoom(CID, "XCAP");
+  o.send({ t: "I", tick: 0, codes: [0] });
   await sleep(100);
-  b.send({ t: "join", room: "XCAP", rules: RULES_HEX });
-  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
+  const { w } = await watcherOf(CID, "XCAP");
   const pad = "p".repeat(900);
-  let total = 0, expect = 0, sent = 0;
+  let total = 0, sent = 0;
   for (let t = 0; t < 90; t++) {
-    a.send({ t: "I", tick: t, codes: [0] });
+    if (t > 0) o.send({ t: "I", tick: t, codes: [0] });
     for (let i = 0; i < 4; i++) {
       const c = { k: "own", n: t + "." + i, pad };
-      const len = JSON.stringify(c).length;
-      if (total + len <= CAP) { total += len; expect++; }
-      a.send({ t: "X", tick: t + 1, c });
+      total += JSON.stringify(c).length;
+      o.send({ t: "X", tick: t + 1, c });
       sent++;
     }
   }
-  assert.ok(expect < sent, "the test must cross the cap");
-  await sleep(600);
-  const got = b.msgs.filter((m) => m.t === "X").length;
-  assert.equal(got, expect, "X forwarded past the cap");
+  assert.ok(total > 262144, "the test must cross the old cap");
+  for (let i = 0; i < 200 && xsOf(w).length < sent; i++) await sleep(25);
+  assert.equal(xsOf(w).length, sent, "X dropped by a room byte cap");
   const st = await cmdsOf("XCAP");
-  assert.equal(st.bytes, total);
-  assert.ok(st.bytes <= CAP);
+  assert.equal(st.ticks, 90);
+  assert.equal("bytes" in st, false, "the byte accounting is gone");
 });

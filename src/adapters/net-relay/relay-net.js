@@ -29,6 +29,13 @@
 // others; never echoed. sendCmd mirrors the relay's acceptance rule (see
 // relTop below) and refuses — returns false, applies nothing — whatever the
 // relay would drop. Accepted cmds are delivered locally at the stamped tick.
+// Cap fix: the relay takes X only from the owner seat of an owned room
+// (net-server.js ownsRoom). S.ownRoom mirrors it and is set ONLY by the
+// relay's own word — {t:"welcome", owned:true} or {t:"owned"} — which the
+// relay sends after it set r.owner (never cleared). So every X this side
+// sends while S.ownRoom reaches the relay after r.owner: there is no point
+// in the stream where this side applies an X the relay drops. A seat
+// bundle clears S.ownRoom; the relay sends {t:"owned"} right after it.
 import { createLock, D } from "./lockstep.js";
 import { createRowFeed, splitBundle } from "./catchup.js";
 
@@ -67,6 +74,7 @@ export function createRelayNet(o) {
     stalled: false, forceH: false, wire: [], drop: false, dropN: 0, rc: 0,
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     cqSent: false, cqAck: false, snapRefused: "", refused: "",
+    ownRoom: false,             // the relay said: my seat owns this owned room
     // X state
     relTop: -1,                 // mirror of the relay's r.top for my seat
     topSure: true,              // relTop is proven equal to the relay's
@@ -164,6 +172,7 @@ export function createRelayNet(o) {
     }
     if (rulesDiffer(m)) return;
     if (m.owned) S.owned = true;
+    S.ownRoom = !!m.owned;       // the room is owned; its one seat is mine
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.role;
     S.relTop = -1; S.backPending = false; S.pending = new Map(); S.mine = new Map();
     S.topSure = true;            // a fresh room: the relay's top starts at -1
@@ -217,6 +226,7 @@ export function createRelayNet(o) {
     // the socket not open) sendCmd refuses (topSure). A taker's backAt
     // comes with BACK, so X also waits for BACK (backPending).
     S.backPending = !!m.backPending;
+    S.ownRoom = false;           // until the relay's {t:"owned"} after this bundle
     S.relTop = Math.max(S.relTop, m.C - 1, R - 1);
     S.topSure = false;
     S.topNeed = m.C + D - 1;
@@ -236,6 +246,7 @@ export function createRelayNet(o) {
   function onWatchBundle(m) {
     const sb = splitBundle(m);
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = -1; S.watch = true; S.ls = null;
+    S.ownRoom = false;
     S.feed = createRowFeed({ N: m.N, start: m.C, out: m.out, tl: m.tl });
     takeLater(sb.later);
     note("WATCHER · listening to the live stream from tick " + m.C);
@@ -257,7 +268,7 @@ export function createRelayNet(o) {
     }
     if (S.dead) return;
     if (m.t === "welcome") return onWelcome(m);
-    if (m.t === "owned") { S.cqAck = true; S.owned = true; return; }
+    if (m.t === "owned") { S.cqAck = true; S.owned = true; S.ownRoom = true; return; }
     if (m.t === "snapRefused") { S.snapRefused = String(m.why || ""); return; }
     if (m.t === "refused") {
       S.refused = String(m.why || "");
@@ -414,6 +425,7 @@ export function createRelayNet(o) {
 
   // -> the stamped tick, or false. Refused (never sent, never applied):
   // dead, watcher, no seat/lock, no rules (the relay keeps no X archive),
+  // not the owner of an owned room as the relay told it (S.ownRoom),
   // a taker before BACK or a seat bundle before an I/F with hi >= C+D-1
   // reached the relay (the relay's frontier is unknown), c undefined,
   // a tick the window forbids (<= relTop or > relTop+40, or already run),
@@ -422,6 +434,7 @@ export function createRelayNet(o) {
   // next batchAfterStep), so every peer holds it when it runs that tick.
   net.sendCmd = function (c) {
     if (S.dead || S.watch || !S.ls || S.seat < 0 || !rulesHex) return false;
+    if (!S.ownRoom) return false;
     if (S.backPending || !S.topSure || c === undefined) return false;
     const tick = S.relTop + 1;
     if (tick < S.ls.execTick) return false;
@@ -551,6 +564,7 @@ export function createRelayNet(o) {
       relTop: S.relTop, backPending: S.backPending, topSure: S.topSure,
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
       snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
+      ownRoom: S.ownRoom,
     };
   };
 

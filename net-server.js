@@ -36,12 +36,20 @@ const X_HORIZON = 40;      // тика (2 s) напред от фронта
 const X_PER_TICK = 4;      // най-много X от една седалка за един тик
 const TOP_JUMP = X_HORIZON; // най-голям скок на фронта от едно I/F
 const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
-/* B0 final fix 2: r.cmds (the archive of X) is copied into every catch-up
-   bundle. Two bounds: (a) an accepted ownedSnap is the room's base from its
-   tick on (r.baseAt) — no bundle starts below it, so the cmds below it are
-   pruned; (b) a per-room cap on the archived bytes (JSON.stringify(c)):
-   past it a new X is dropped silently, as any other over-limit X. */
-const CMD_BYTES = Number(process.env.PAC_CMD_BYTES || 262144);
+/* B0 final fix 2 + cap fix: r.cmds (the archive of X) is copied into every
+   catch-up bundle. It holds X of owned rooms only (ownsRoom below): an
+   accepted ownedSnap is the room's base from its tick on (r.baseAt) — no
+   bundle starts below it, so the cmds below it are pruned. There is no
+   room-wide byte cap: a sender cannot mirror a room total, so it would
+   apply an X its peers never see (cap fix, 2026-11-15). */
+/* cap fix: the seat of `ws` is the owner seat of an owned room — a conquest
+   room whose r.owner (set on {t:"conquered"} or at create from the CID's
+   ownership, never cleared) is this socket's CID. The client learns the
+   same fact only from the relay ({t:"welcome", owned} or {t:"owned"}),
+   after r.owner is set, so it never sends an X this rule drops. */
+function ownsRoom(r, ws) {
+  return !!r && r.kind === "conquest" && !!r.owner && !!ws.cid && r.owner === ws.cid;
+}
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -400,8 +408,7 @@ function startServer(port) {
             изхвърлени_за_него: ws.dropFor || 0,
           })),
           // fix 2: the X archive (new-core rooms only)
-          cmds: r.cmds ? { ticks: r.cmds.size, bytes: r.cmdBytes || 0,
-                           baseAt: r.baseAt } : undefined,
+          cmds: r.cmds ? { ticks: r.cmds.size, baseAt: r.baseAt } : undefined,
           последниКадри: r.log.slice(-(Number(u.searchParams.get("n") || 40))),
         });
         out.стаи = Array.from(rooms.values())
@@ -545,11 +552,7 @@ function startServer(port) {
     } catch (e) { return false; }
     r.base = s.data;
     r.baseAt = s.tick;
-    for (const t of Array.from(r.cmds.keys())) {
-      if (t >= s.tick) continue;
-      r.cmds.delete(t);
-      if (r.cmdB) { r.cmdBytes -= r.cmdB.get(t) || 0; r.cmdB.delete(t); }
-    }
+    for (const t of Array.from(r.cmds.keys())) if (t < s.tick) r.cmds.delete(t);
     pushLog(r, { q: ++r.seq, t: "BASE", tick: s.tick, hash: s.hash >>> 0, at: s.tick });
     return true;
   }
@@ -677,6 +680,13 @@ function startServer(port) {
                 ": седалка " + seat + " се възстановява (" + kb + "KB, T0=" +
                 b.T0 + ", опашка " + (b.C - b.T0) + " кода) — паузата пада");
     ws.send(JSON.stringify(b.msg));
+    /* cap fix: a seat bundle resets the client's "owner of an owned room"
+       (relay-net.js onSeatBundle); the relay says it again here, after the
+       bundle, with the existing {t:"owned", tick} (new-core rooms only —
+       the old page never gets it from here). Until it lands the client
+       refuses X: refusing what the relay would accept is harmless. */
+    if (r.rules && ownsRoom(r, ws))
+      ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
     /* Закъснелият трябва да получи и ПРАВИЛОТО за останалите вакантни места.
        Без тях той чака вход от седалка, която никога няма да проговори:
        10 s мълчание = мъртъв свят, а заедно с него умират и останалите,
@@ -889,7 +899,6 @@ function startServer(port) {
           // B0 T11: стая на новото ядро — правила + архив на командите
           if (mRules !== undefined) {
             r.rules = mRules; r.cmds = new Map();
-            r.cmdB = new Map(); r.cmdBytes = 0;   // fix 2: тик -> байтове, общо
           }
           if (conquest) {
             // Едно място, лабиринтът от началното семе на създателя, режимът
@@ -1119,24 +1128,26 @@ function startServer(port) {
          над CMD_MAX байта или тик не цяло = мълчком навън. Релето не
          проверява c: applyCmd на ядрото отказва еднакво при всички. Отива
          при ОСТАНАЛИТЕ (като I — изпращачът си я прилага сам) и при
-         наблюдателите като {t:"X", tick, seat, c}; архивира се в r.cmds. */
+         наблюдателите като {t:"X", tick, seat, c}; архивира се в r.cmds.
+         Cap fix: only from the owner seat of an owned room (ownsRoom); from
+         any other seat or room state it is dropped silently, like every
+         other over-limit X. Every drop rule here is one the sender checks
+         before it applies the cmd (relay-net.js sendCmd). The archive's
+         bound: pruning below each accepted ownedSnap (the page sends one
+         every 600 owned ticks, moveBase) times the per-tick limits —
+         X_PER_TICK (4) per seat per tick, CMD_MAX (1024 B) each. Classic
+         rooms and conquest rooms before own archive nothing. */
       if (m.t === "X") {
         const r = ws.room;
         if (!r || !r.cmds || ws.watch || ws.idx < 0 || r.players[ws.idx] !== ws) return;
+        if (!ownsRoom(r, ws)) return;
         if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.c === undefined) return;
         const top = topOf(r, ws.idx);
         if (m.tick <= top || m.tick > top + X_HORIZON) return;
         let list = r.cmds.get(m.tick);
         if (list && list.filter((e) => e[0] === ws.idx).length >= X_PER_TICK) return;
-        // fix 2b: the room's archive cap (bytes of the archived c)
-        const cb = JSON.stringify(m.c).length;
-        if ((r.cmdBytes || 0) + cb > CMD_BYTES) return;
         if (!list) r.cmds.set(m.tick, (list = []));
         list.push([ws.idx, m.c]);
-        if (r.cmdB) {
-          r.cmdB.set(m.tick, (r.cmdB.get(m.tick) || 0) + cb);
-          r.cmdBytes = (r.cmdBytes || 0) + cb;
-        }
         const out = JSON.stringify({ t: "X", tick: m.tick, seat: ws.idx, c: m.c });
         const to = [];
         for (const p of r.players) {
