@@ -63,6 +63,13 @@ function check(w, d, all){
   const nG = d.mo === "owned" ? (Array.isArray(gh) ? gh.length : -1) : 0;
   if (d.tpl.length !== nG)
     throw new Error("restore: tpl с " + d.tpl.length + " записа при " + nG + " духа");
+  // B0 final fix 4: g.ci indexes w.tpl (sim.js) — an integer 0..ghosts-1
+  if (Array.isArray(gh))
+    for (let i = 0; i < gh.length; i++){
+      const ci = gh[i] && gh[i].ci;
+      if (!Number.isInteger(ci) || ci < 0 || ci >= gh.length)
+        throw new Error("restore: дух " + i + " с невалиден ci " + JSON.stringify(ci));
+    }
   for (let i = 0; i < d.tpl.length; i++){
     const t = d.tpl[i];
     if (t === null) continue;

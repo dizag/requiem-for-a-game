@@ -36,6 +36,12 @@ const X_HORIZON = 40;      // тика (2 s) напред от фронта
 const X_PER_TICK = 4;      // най-много X от една седалка за един тик
 const TOP_JUMP = X_HORIZON; // най-голям скок на фронта от едно I/F
 const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
+/* B0 final fix 2: r.cmds (the archive of X) is copied into every catch-up
+   bundle. Two bounds: (a) an accepted ownedSnap is the room's base from its
+   tick on (r.baseAt) — no bundle starts below it, so the cmds below it are
+   pruned; (b) a per-room cap on the archived bytes (JSON.stringify(c)):
+   past it a new X is dropped silently, as any other over-limit X. */
+const CMD_BYTES = Number(process.env.PAC_CMD_BYTES || 262144);
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -393,6 +399,9 @@ function startServer(port) {
             приети: ws.rx || 0, препратени: ws.tx || 0,
             изхвърлени_за_него: ws.dropFor || 0,
           })),
+          // fix 2: the X archive (new-core rooms only)
+          cmds: r.cmds ? { ticks: r.cmds.size, bytes: r.cmdBytes || 0,
+                           baseAt: r.baseAt } : undefined,
           последниКадри: r.log.slice(-(Number(u.searchParams.get("n") || 40))),
         });
         out.стаи = Array.from(rooms.values())
@@ -501,6 +510,49 @@ function startServer(port) {
     if (r.coolTicks) mo.coolTicks = r.coolTicks;
     return mo;
   };
+
+  /* B0 final fix 2a + 3: an accepted ownedSnap {tick, hash, data} from the
+     owner becomes the room's base AT ITS TICK (r.base, r.baseAt): every
+     later bundle (resume / BACK / watcher) rebuilds from it, not from a
+     stale base (e.g. a snap the page found mismatched and replaced with a
+     clean maze). Only when the relay itself can stand on it: the snap
+     restores (new core, the room's map and rules) to exactly that tick and
+     hash, it is not older than the base it replaces, and the archive of
+     every seated seat already covers [0, tick) (so C >= baseAt). Then the
+     cmds below baseAt are pruned: no bundle starts below it any more. */
+  function moveBase(r, s) {
+    if (!r.rules || !r.cmds || !s || !Number.isInteger(s.tick)) return false;
+    if (Number.isInteger(r.baseAt) && s.tick < r.baseAt) return false;
+    for (let i = 0; s.tick > 0 && i < r.N; i++) {
+      if (r.free && r.free.has(i)) continue;
+      const a = r.arch && r.arch.get(i);
+      if (!a) return false;
+      let mx = -1;
+      for (const k of a.keys()) if (k > mx) mx = k;
+      if (mx + 1 < s.tick) return false;
+    }
+    const mo = mapOptsOf(r);
+    if (mo === null) return false;
+    try {
+      const o = { seed: r.seed >>> 0, nHeroes: r.N };
+      if (mo.mode) o.mode = mo.mode;
+      if (mo.coolTicks) o.coolTicks = mo.coolTicks;
+      if (mo.layout) o.layout = mo.layout;
+      if (mo.cols) { o.cols = mo.cols; o.rows = mo.rows; }
+      const w = NewCore.createWorld(o);
+      w.restore(s.data);
+      if (w.tick !== s.tick || (w.tickHash() >>> 0) !== (s.hash >>> 0)) return false;
+    } catch (e) { return false; }
+    r.base = s.data;
+    r.baseAt = s.tick;
+    for (const t of Array.from(r.cmds.keys())) {
+      if (t >= s.tick) continue;
+      r.cmds.delete(t);
+      if (r.cmdB) { r.cmdBytes -= r.cmdB.get(t) || 0; r.cmdB.delete(t); }
+    }
+    pushLog(r, { q: ++r.seq, t: "BASE", tick: s.tick, hash: s.hash >>> 0, at: s.tick });
+    return true;
+  }
 
   /* НАЧАЛНО СЕМЕ (спец §3.5–3.6): едно на CID, само в паметта на релето —
      „нищо на диска“. Живее колкото живее табът (CID-ът е в паметта на
@@ -694,6 +746,7 @@ function startServer(port) {
         }
         own.snap = { tick: m.tick, hash: m.hash >>> 0, data: m.data };
         pushLog(r, { q: ++r.seq, t: "SNAP", tick: m.tick, hash: own.snap.hash });
+        moveBase(r, own.snap);
         return;
       }
       /* {t:"conquered", tick, hash} от създателя: стаята става негова.
@@ -834,7 +887,10 @@ function startServer(port) {
             map: String(m.map || "").slice(0, 40).toLowerCase(),
           };
           // B0 T11: стая на новото ядро — правила + архив на командите
-          if (mRules !== undefined) { r.rules = mRules; r.cmds = new Map(); }
+          if (mRules !== undefined) {
+            r.rules = mRules; r.cmds = new Map();
+            r.cmdB = new Map(); r.cmdBytes = 0;   // fix 2: тик -> байтове, общо
+          }
           if (conquest) {
             // Едно място, лабиринтът от началното семе на създателя, режимът
             // и coolTicks пътуват със стаята (welcome, bundle, mapOptsOf).
@@ -1072,8 +1128,15 @@ function startServer(port) {
         if (m.tick <= top || m.tick > top + X_HORIZON) return;
         let list = r.cmds.get(m.tick);
         if (list && list.filter((e) => e[0] === ws.idx).length >= X_PER_TICK) return;
+        // fix 2b: the room's archive cap (bytes of the archived c)
+        const cb = JSON.stringify(m.c).length;
+        if ((r.cmdBytes || 0) + cb > CMD_BYTES) return;
         if (!list) r.cmds.set(m.tick, (list = []));
         list.push([ws.idx, m.c]);
+        if (r.cmdB) {
+          r.cmdB.set(m.tick, (r.cmdB.get(m.tick) || 0) + cb);
+          r.cmdBytes = (r.cmdBytes || 0) + cb;
+        }
         const out = JSON.stringify({ t: "X", tick: m.tick, seat: ws.idx, c: m.c });
         const to = [];
         for (const p of r.players) {

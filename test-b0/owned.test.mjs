@@ -249,3 +249,28 @@ test("restore refuses a snapshot whose mode family does not fit the built world"
   assert.equal(ow.mode, "conquest");
   assert.equal(ow.serialize(), sCq);
 });
+
+// final fix 4: a ghost's ci indexes w.tpl (sim.js) — a snap whose ci is not
+// an integer in 0..ghosts-1 is refused before anything is restored
+test("restore refuses a snap with a ghost ci out of range; the world is unchanged", () => {
+  const src = Core.createWorld({ seed: 21, mode: "conquest", owned: true });
+  for (let i = 0; i < 30; i++) src.stepTick([0]);
+  const good = JSON.parse(src.serialize());
+  const n = good.layers.actors.gh.length;
+  assert.ok(n > 0);
+  for (const bad of [n, 99, -1, 1.5, "0", null, undefined]) {
+    const w = Core.createWorld({ seed: 21, mode: "conquest", owned: true });
+    for (let i = 0; i < 5; i++) w.stepTick([0]);
+    const before = w.serialize(), h0 = w.tickHash();
+    const s = JSON.parse(JSON.stringify(good));
+    s.layers.actors.gh[n - 1].ci = bad;
+    if (bad === undefined) delete s.layers.actors.gh[n - 1].ci;
+    assert.throws(() => w.restore(s), /ci/, "ci " + JSON.stringify(bad) + " accepted");
+    assert.equal(w.serialize(), before, "ci " + JSON.stringify(bad) + " changed the world");
+    assert.equal(w.tickHash(), h0);
+  }
+  // the good snap still restores
+  const w = Core.createWorld({ seed: 21, mode: "conquest", owned: true });
+  w.restore(good);
+  assert.equal(w.tickHash(), src.tickHash());
+});

@@ -489,3 +489,127 @@ test("bundle from base with T0 > 0 (direct buildBundle, window 20)", () => {
   assert.ok(b2.ok, b2.why);
   assert.deepEqual(seen, [[0, "b"], [1, "a"], [1, "c"]]);
 });
+
+// ---- final fixes 2 and 3: the relay's base moves with the owner's snaps ----
+// a fresh owner CID with an accepted snap A (its own maze, ownedSnapData)
+async function freshOwner(cid, code) {
+  const h = await client(cid);
+  h.send({ t: "home" });
+  const seed = (await waitT(h, "home")).seed;
+  const o = await client(cid);
+  o.send({ t: "create", room: code, conquest: true, rules: RULES_HEX });
+  assert.ok(await waitT(o, "welcome"));
+  o.send({ t: "conquered", tick: 100, hash: 7 });
+  assert.ok(await waitT(o, "owned"));
+  const A = ownedSnapData(seed);
+  o.send({ t: "ownedSnap", ...A });
+  await sleep(150);
+  assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false);
+  await closeC(o); await closeC(h);
+  return { seed, A };
+}
+const cmdsOf = async (code) => (await debugRoom(code)).cmds;
+
+test("fix 2a: an accepted ownedSnap prunes the cmds below its tick; the bundle starts there and equals the client", async () => {
+  const { seed, A } = await freshOwner("cid-owner-p", "PRA");
+  const o = await client("cid-owner-p");
+  o.send({ t: "create", room: "PRB", conquest: true, rules: RULES_HEX });
+  const wel = await waitT(o, "welcome");
+  assert.equal(wel.owned, true);
+  const N = 80, SNAP_AT = 40, codes = codesOf(777, N);
+  const probe = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+  probe.restore(A.data); probe.rebase();
+  const cmds = [[10, 0, patrolCmd(probe)], [50, 0, { k: "tplClear", ghost: 0 }]];
+  o.send({ t: "I", tick: 0, codes: codes.slice(0, 10) });
+  o.send({ t: "X", tick: 10, c: cmds[0][2] });
+  o.send({ t: "I", tick: 10, codes: codes.slice(10, SNAP_AT) });
+  await sleep(100);
+  assert.equal((await cmdsOf("PRB")).ticks, 1, "the cmd at 10 is archived");
+  // the owner's snap at tick 40, as the page's saveOwned makes it
+  const cl40 = clientReplay(seed, A.data, codes, cmds, SNAP_AT);
+  assert.equal(cl40.w.tick, SNAP_AT);
+  o.send({ t: "ownedSnap", tick: cl40.w.tick, hash: cl40.w.tickHash() >>> 0,
+           data: JSON.parse(cl40.w.serialize()) });
+  o.send({ t: "X", tick: 50, c: cmds[1][2] });
+  o.send({ t: "I", tick: SNAP_AT, codes: codes.slice(SNAP_AT) });
+  await sleep(150);
+  const st = await cmdsOf("PRB");
+  assert.equal(st.baseAt, SNAP_AT);
+  assert.equal(st.ticks, 1, "the cmd at 10 (below the base) is pruned, the one at 50 kept");
+  assert.equal(st.bytes, JSON.stringify(cmds[1][2]).length);
+  await closeC(o);
+  const r = await client("cid-owner-p");
+  r.send({ t: "resume", room: "PRB", seat: 0, rules: RULES_HEX });
+  const bun = await waitFor(r, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap, "no bundle: " + JSON.stringify(bun));
+  assert.equal(bun.T0, SNAP_AT); assert.equal(bun.C, N);
+  assert.deepEqual(bun.cmds, [cmds[1]]);
+  const cl = clientReplay(seed, A.data, codes, cmds, N);
+  const jn = bundleReplay(seed, bun);
+  assert.equal(jn.w.tickHash(), cl.w.tickHash(), "late joiner != client at C");
+  assert.equal(jn.w.serialize(), cl.w.serialize());
+  for (const [t, hsh] of bun.hs) assert.equal(hsh, cl.hashes[t], "hs at tick " + t);
+  // a snap that does not restore to its own tick + hash does not move the base
+  r.send({ t: "ownedSnap", tick: 70, hash: 1, data: JSON.parse(cl.w.serialize()) });
+  await sleep(150);
+  assert.equal((await cmdsOf("PRB")).baseAt, SNAP_AT, "a bad snap moved the base");
+});
+
+test("fix 3: after snap A, an accepted ownedSnap B is the base of the next resume bundle", async () => {
+  const { seed, A } = await freshOwner("cid-owner-m", "MMA");
+  const hm = await client("cid-owner-m");
+  hm.send({ t: "home" });
+  assert.deepEqual((await waitT(hm, "home")).snap, A, "the page gets A");
+  const o = await client("cid-owner-m");
+  o.send({ t: "create", room: "MMB", conquest: true, rules: RULES_HEX });
+  assert.equal((await waitT(o, "welcome")).owned, true, "the room starts from A");
+  // the page: A did not fit -> a clean owned maze at tick 0, sent at once
+  const clean = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
+  const B = { tick: clean.tick, hash: clean.tickHash() >>> 0, data: JSON.parse(clean.serialize()) };
+  o.send({ t: "ownedSnap", ...B });
+  const N = 60, codes = codesOf(4343, N);
+  o.send({ t: "I", tick: 0, codes });
+  await sleep(150);
+  await closeC(o);
+  const r = await client("cid-owner-m");
+  r.send({ t: "resume", room: "MMB", seat: 0, rules: RULES_HEX });
+  const bun = await waitFor(r, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap, "no bundle: " + JSON.stringify(bun));
+  assert.equal(bun.T0, 0); assert.equal(bun.C, N);
+  const fromB = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+  fromB.restore(B.data);
+  for (let t = 0; t < N; t++) fromB.stepTick([codes[t]]);
+  const fromA = clientReplay(seed, A.data, codes, [], N).w;
+  assert.notEqual(fromA.tickHash(), fromB.tickHash(), "A and B must differ for this test");
+  const jn = bundleReplay(seed, bun);
+  assert.equal(jn.w.tickHash(), fromB.tickHash(), "the resume bundle is not built from B");
+  assert.equal(jn.w.serialize(), fromB.serialize());
+});
+
+test("fix 2b: the archived cmds of a room have a byte cap; over it X is dropped", async () => {
+  const CAP = 262144;
+  const a = await client("cid-cap-a"), b = await client("cid-cap-b");
+  a.send({ t: "create", room: "XCAP", N: 2, rules: RULES_HEX });
+  await sleep(100);
+  b.send({ t: "join", room: "XCAP", rules: RULES_HEX });
+  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
+  const pad = "p".repeat(900);
+  let total = 0, expect = 0, sent = 0;
+  for (let t = 0; t < 90; t++) {
+    a.send({ t: "I", tick: t, codes: [0] });
+    for (let i = 0; i < 4; i++) {
+      const c = { k: "own", n: t + "." + i, pad };
+      const len = JSON.stringify(c).length;
+      if (total + len <= CAP) { total += len; expect++; }
+      a.send({ t: "X", tick: t + 1, c });
+      sent++;
+    }
+  }
+  assert.ok(expect < sent, "the test must cross the cap");
+  await sleep(600);
+  const got = b.msgs.filter((m) => m.t === "X").length;
+  assert.equal(got, expect, "X forwarded past the cap");
+  const st = await cmdsOf("XCAP");
+  assert.equal(st.bytes, total);
+  assert.ok(st.bytes <= CAP);
+});

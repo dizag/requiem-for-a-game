@@ -163,3 +163,43 @@ test("panel helpers: pickGhost, regionOf, tplCmd", () => {
   assert.equal(tplCmd({ ghost: 0, region: null, onDetect: "passive", range: 3 }), null);
   assert.equal(tplCmd({ ghost: 0, region: [0, 0, 1, 1], onDetect: "passive", range: 9 }).range, 8);
 });
+
+// final fix 1: a tab close / reload / navigation (pagehide) sends the owned
+// maze's last snapshot once, on the open socket; a session that is not an
+// owned maze sends nothing
+test("pagehide: one ownedSnap from an owned maze, none otherwise", async () => {
+  const { bindPageClose } = await import("../src/app/page-close.js");
+  const { snap } = ownedSnap(11);
+  const N = fakeNet({ seat: 0, N: 1, seed: 11, mode: "conquest", snap });
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+    room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
+  await loop.start({ frames: false });
+  assert.equal(loop.world().mode, "owned");
+  for (let i = 0; i < 10; i++) N.tick();
+  assert.equal(N.snaps.length, 0);
+  let cur = { loop, net: N.net };
+  const saved = [];
+  const page = new EventTarget();
+  const off = bindPageClose(page, () => cur, (c) => saved.push(c));
+  page.dispatchEvent(new Event("pagehide"));
+  assert.equal(N.snaps.length, 1, "exactly one ownedSnap on pagehide");
+  assert.equal(N.snaps[0].tick, loop.world().tick);
+  assert.equal(N.snaps[0].hash, loop.world().tickHash() >>> 0);
+  assert.equal(saved.length, 1);
+  loop.stop();
+
+  // not owned: a classic room (a conquest world not owned) sends nothing
+  const M = fakeNet({ seat: 0, N: 1, seed: 12, mode: "conquest" });
+  const l2 = createLoop({ core: Core, net: M.net, render: fakeRender(), hud: fakeHud(),
+    room: { code: "ROOM-Y", opts: { create: true, mode: "conquest" } } });
+  await l2.start({ frames: false });
+  M.tick();
+  cur = { loop: l2, net: M.net };
+  page.dispatchEvent(new Event("pagehide"));
+  assert.equal(M.snaps.length, 0, "no snap when not owned");
+  cur = null;
+  page.dispatchEvent(new Event("pagehide"));   // no session: no throw
+  assert.equal(saved.length, 1);
+  off();
+  l2.stop();
+});

@@ -155,7 +155,16 @@
     //  е плътен, cascade-ът просто репликира ВСИЧКО от 0. Твърде
     //  краткият archive убиваше и връщащия се играч, и наблюдателя;
     //  реалният предпазител е проверката за ДУПКА по-горе.)
-    const T0 = Math.max(0, C - WINDOW);
+    // B0 final fix 2/3: a base the owner sent in THIS room session
+    // (room.baseAt = its tick, set by the relay when it accepts an
+    // ownedSnap) is the world at baseAt: the replay starts there, without
+    // rebase, and the relay has pruned the cmds below it. No baseAt = the
+    // creation base (restore + rebase, tick 0) or no base at all.
+    const baseAt = room.base !== undefined && room.base !== null &&
+      Number.isInteger(room.baseAt) && room.baseAt > 0 ? room.baseAt : 0;
+    const T0 = Math.max(baseAt, C - WINDOW);
+    if (C < T0)
+      return { ok: false, why: "архивът не стига до снимката (тик " + baseAt + ")" };
 
     // 3) ВРЕМЕВА ЛИНИЯ НА СЦЕНАТА + правилото „не чакай вход".
     //    двете са РАЗНЕ неща и преди бяха едно и също число:
@@ -218,9 +227,12 @@
         opts.cols ? { cols: opts.cols, rows: opts.rows } : {}));
       // B0 T11: стая от снимката на собственика (r.base) тръгва от нея:
       // createWorld(opts) -> restore(base) -> rebase(), както и страницата.
+      // (fix 3: room.baseAt set = a base from this session, not rebased)
       if (room.base !== undefined && room.base !== null) {
         w.restore(room.base);
-        w.rebase();
+        if (Number.isInteger(room.baseAt)) {
+          if (w.tick !== room.baseAt) throw new Error("base tick " + w.tick + " ≠ " + room.baseAt);
+        } else w.rebase();
       } else w.start();
     } catch (e) {
       return { ok: false, why: "свят не се построи: " + e.message };
@@ -251,7 +263,7 @@
     // B0 T11: в try — команда или снимка, която чупи ядрото, дава отказ
     // (ok:false), а не изключение в релето.
     try {
-    for (let t = 0; t < T0; t++) {
+    for (let t = baseAt; t < T0; t++) {
       cqAutoStart(w);
       applyStage(w, t);
       const f = [];

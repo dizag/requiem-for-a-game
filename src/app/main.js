@@ -23,6 +23,7 @@ import { createBot } from "../adapters/input-bot/bot.js";
 import { createVisitPolicy } from "./dev-visit.js";
 import { replayBundle } from "../adapters/net-relay/catchup.js";
 import { createLoop } from "./loop.js";
+import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
 
@@ -233,6 +234,9 @@ document.addEventListener("visibilitychange", () => {
   if (cur && cur.net) cur.net.setHidden(document.hidden);
 });
 $("exit").addEventListener("click", () => { exitRoom(); });
+// a tab close / reload / navigation: my owned maze sends its last snapshot
+// on the still-open socket ("one send on close"; best effort)
+bindPageClose(window, () => cur, (c) => { lastSnap = c.loop.snaps().last; });
 
 // the hooks the browser checks read (no game state is kept outside cur);
 // loop() / netApi() / exit() are for the test harness (src/harness/pac.js)
