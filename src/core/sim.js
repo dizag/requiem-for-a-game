@@ -25,6 +25,15 @@
 "use strict";
 import { fnv1a } from "./hash.js";
 import { createLayerSet } from "./layers/registry.js";
+import { compileTable } from "./rules/table.js";
+import { createActions, bindActions } from "./rules/actions.js";
+import { BASE_DIMS, BASE_ROWS, registerBaseActions } from "./rules/base-rules.js";
+
+// The rules table and its actions are built once per module: pure, stateless,
+// never part of serialize/tickHash/layerSums.
+const BASE_ACTIONS = createActions();
+registerBaseActions(BASE_ACTIONS);
+const BASE_TABLE = bindActions(compileTable(BASE_ROWS, BASE_DIMS), BASE_ACTIONS);
 
 const SCALE = 1000;                 // 1000 mc = 1 клетка
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
@@ -33,8 +42,7 @@ const GSPD = 920;            // ‰ скорост на духа = 8% по-ба�
 const GSPD_FRT = 700;        // ‰ скорост на духа в паника (fright) — ловим
 const RESPAWN_MS = 3000;     // "очи" в гнездото след изядване, после revive
 const HPOW = 1100;           // ‰ скорост на героя в power-прозореца (+10%)
-const POW_MS = 8000;         // прозорче на енерджъра (от вдигането)
-const POW_SHORT_MS = 4000;   // conquest: случаен (не-кула) енерджър = късо прозорче
+// POW_MS / POW_SHORT_MS live with the eating rows (rules/base-rules.js)
 const RECHARGE_TICKS = 1200; // периодично появяване на бонус (до 5 в света)
 const COOLDOWN_TICKS = 600;  // conquest: изчакване след провал (30 s), после reset
 const CHASE_MC = 14 * SCALE;
@@ -190,6 +198,12 @@ function createWorld(opts){
     return w.maze[cy * COLS + cx] === 0;
   }
   w.cell = cellOpen;
+  // w.fire(ctx): the matching row's actions run on this world; no row = no-op
+  w.fire = function(ctx){
+    const row = BASE_TABLE.lookup(ctx);
+    if (row) BASE_ACTIONS.run(w, row.then, ctx);
+    return row;
+  };
   function openNeighbors(x, y){
     const out = [];
     for (const [dx, dy] of DIRS)
@@ -399,14 +413,13 @@ function createWorld(opts){
   /* -------- герой: решение на център ----------------------------------*/
   function decideHero(h){
     const kx = Math.round(h.x / SCALE), ky = Math.round(h.y / SCALE);
-    if (w.dots.delete(kx * 1000 + ky)) h.score += 10;
-    if (w.energ.delete(kx * 1000 + ky)){
-      // прозорче: яде духове + убива играчи. Conquest: кулата пада завинаги
-      // (до reset) и дава пълното; случаен енерджър = късо прозорче.
-      const ti = isTower(kx * 1000 + ky);   // classic: винаги -1
-      if (ti >= 0) w.cq.towers[ti].taken = true;
-      h.pow = (w.cq && ti < 0) ? POW_SHORT_MS : POW_MS; h.score += 100;
-    }
+    // ядене = редове от таблицата (rules/base-rules.js): точка, после енерджър
+    const key = kx * 1000 + ky;
+    if (w.dots.has(key))
+      w.fire({ event: "enterCell", a: "hero", b: "dot", hero: h, key });
+    if (w.energ.has(key))
+      w.fire({ event: "enterCell", a: "hero", b: "energizer", hero: h, key,
+               tower: isTower(key) });
     const eaten = w.dots0 - w.dots.size;
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
     if (h === leader() && w.spawnQueue.length &&
