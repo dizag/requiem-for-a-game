@@ -5,6 +5,12 @@
 // ghost that has a template: into its patrol area while far, then at the
 // ghost (BFS over open cells, w.cell; other heroes block), else a wander on
 // its own LCG. It emits {k:"dir", d, seat:1} — solo only.
+// Once at a ghost the bot stays at it (`chase`, until that ghost is eaten,
+// loses its template or the visitor dies): siege Task 15 fix round 1 — a
+// red V1e run (test-b0-owned.py) showed the pick flipping with the
+// patrolling ghost's Manhattan distance (<= 6: its cell, 7: the area's
+// middle, two paths in opposite directions), so hero 1 rocked in place out
+// of the patrol's BFS range (test-b0/dev-visit.test.mjs).
 // Reads the world the bot is polled with; no DOM, no time, no Math.random.
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];      // N E S W
@@ -14,6 +20,7 @@ function createVisitPolicy(opts){
   let lcg = ((opts && opts.seed) >>> 0) || 0x2545f491;
   const rnd = (n) => { lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0; return lcg % n; };
   let wanderD = -1, wanderLeft = 0;
+  let chase = -1;                    // the ghost index the bot is at, or -1
 
   // the first step of a BFS path from (sx, sy) to (tx, ty), or -1
   // (other heroes block a hero: their cells are walls for this path)
@@ -46,16 +53,18 @@ function createVisitPolicy(opts){
   }
 
   return function visitPolicy(w){
-    if (w.mode !== "owned" || w.state !== "play") return [];
+    if (w.mode !== "owned" || w.state !== "play"){ chase = -1; return []; }
     const h = w.heroes[VISITOR];
-    if (!h || !h.alive) return [];
+    if (!h || !h.alive){ chase = -1; return []; }
     const S = w.SCALE;                       // the core keeps milli-cells
     const hx = Math.round(h.x / S), hy = Math.round(h.y / S);
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, bi = -1;
+    const has = (g, i) => !g.eaten && w.tpl && w.tpl[g.ci != null ? g.ci : i];
+    if (chase >= 0 && !(w.ghosts[chase] && has(w.ghosts[chase], chase))) chase = -1;
     w.ghosts.forEach((g, i) => {
-      if (g.eaten || !w.tpl || !w.tpl[g.ci != null ? g.ci : i]) return;
+      if (!has(g, i) || (chase >= 0 && i !== chase)) return;
       const d = Math.abs(g.x / S - hx) + Math.abs(g.y / S - hy);
-      if (d < bd){ bd = d; best = g; }
+      if (d < bd){ bd = d; best = g; bi = i; }
     });
     // stopped between two centres (another hero in the way): turn back
     if (!h.moving && (h.x % S || h.y % S)) return [{ k: "dir", d: (h.h + 2) % 4, seat: VISITOR }];
@@ -71,7 +80,7 @@ function createVisitPolicy(opts){
     if (best){
       const gx = Math.round(best.x / S), gy = Math.round(best.y / S);
       const r = w.tpl[best.ci].region;
-      if (bd <= 6 || !Array.isArray(r)){ tx = gx; ty = gy; }
+      if (chase === bi || bd <= 6 || !Array.isArray(r)){ tx = gx; ty = gy; chase = bi; }
       else {
         const mx = (r[0] + r[2]) / 2, my = (r[1] + r[3]) / 2;
         let rd = Infinity;
@@ -79,7 +88,7 @@ function createVisitPolicy(opts){
           const dd = Math.abs(x - mx) + Math.abs(y - my);
           if (w.cell(x, y) && dd < rd){ rd = dd; tx = x; ty = y; }
         }
-        if (tx === hx && ty === hy){ tx = gx; ty = gy; }
+        if (tx === hx && ty === hy){ tx = gx; ty = gy; chase = bi; }
       }
     }
     let d = tx >= 0 ? stepTo(w, hx, hy, tx, ty, busy) : -1;
