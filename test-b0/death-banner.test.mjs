@@ -6,10 +6,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
+import { setLang } from "../src/lang/index.js";
 
 const Core = await import("../src/core/index.js");
 
-test("a PvP energizer kill: the banner reads 'YOU DIED · by P1 on an energizer', no core marker", async () => {
+// a loop (fake net, my seat 1 of 2) whose hero 1 (me) was just killed by
+// hero 0 on an energizer; returns {loop, last()} after one frame
+async function pvpKill(){
   let tickCb = null, last = null;
   const fakeNet = {
     onTick(cb) { tickCb = cb; }, onResume() {},
@@ -35,10 +38,28 @@ test("a PvP energizer kill: the banner reads 'YOU DIED · by P1 on an energizer'
   assert.equal(v.alive, false, "the touch killed me");
   assert.equal(v.deadTo, "П1 с енерджър", "the core's marker");
   loop.frame(16);
+  return { loop, last: () => last };
+}
+
+test("a PvP energizer kill: the banner reads 'YOU DIED · by P1 on an energizer', no core marker", async () => {
+  setLang("en");
+  const { loop, last: lastView } = await pvpKill();
+  const last = lastView();
   const d = loop.deathNow();
   assert.ok(d, "dead in a running round: a banner");
   assert.match(d.text, /^YOU DIED · by P1 on an energizer · leaving in \d s$/);
   assert.equal(last.deathText, d.text, "the renderer shows the same text");
   assert.doesNotMatch(d.text, /[Ѐ-ӿ]/, "no Cyrillic on screen");
   loop.stop();
+});
+
+test("the death banner goes through the language file (bg)", async () => {
+  setLang("bg");
+  try {
+    const { loop, last } = await pvpKill();
+    const d = loop.deathNow();
+    assert.match(d.text, /^ЗАГИБНАХТЕ · от П1 с енерджър · излизане след \d с$/);
+    assert.equal(last().deathText, d.text);
+    loop.stop();
+  } finally { setLang("en"); }
 });

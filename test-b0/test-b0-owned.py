@@ -17,7 +17,7 @@
 #      values read at close; the clock is rebased.
 #   O6 snap mismatch: a page script corrupts snap.hash in the relay's home
 #      answer before restore -> a clean owned maze (no templates) and the
-#      message "Снимката не пасна — лабиринтът е чист".
+#      message key "owned.snapMismatch" (shown via t()).
 #   V1 ?dev=visit: no relay socket, a conquest world with 2 heroes; a win,
 #      COMMAND -> owned; hero 1 is foreign and the bot walks it; an
 #      aggressive patrol (the panel, a ghost in view) kills hero 1 within 600 ticks of the bot
@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = os.environ.get("PAC_OWNED_PORT", "8834")
 PAGE = os.environ.get("PAC_PAGE", "index.html")
 BASE = "http://127.0.0.1:%s/%s" % (PORT, PAGE)
-MISMATCH = "Снимката не пасна — лабиринтът е чист"
+MISMATCH = "owned.snapMismatch"
 VIS = ("Object.defineProperty(document,'hidden',{get:()=>false,"
        "configurable:true});Object.defineProperty(document,"
        "'visibilityState',{get:()=>'visible',configurable:true});")

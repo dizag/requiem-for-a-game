@@ -18,7 +18,7 @@ import { pickGhost, regionOf, tplCmd } from "../src/adapters/hud-dom/command-pan
 import { buildView } from "../src/core/view.js";
 
 const Core = await import("../src/core/index.js");
-const MISMATCH = "Снимката не пасна — лабиринтът е чист";
+const MISMATCH = "owned.snapMismatch";
 
 const fakeRender = () => ({ mount() {}, dispose() {}, frame() {} });
 const fakeHud = () => ({ update() {}, dispose() {} });
@@ -108,7 +108,7 @@ test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600
   loop.stop();
 });
 
-test("net: a snap that does not fit -> a clean owned maze and the Bulgarian message", async () => {
+test("net: a snap that does not fit -> a clean owned maze and the mismatch message key", async () => {
   const { snap } = ownedSnap(8);
   const bad = { ...snap, hash: (snap.hash + 1) >>> 0 };
   const N = fakeNet({ seat: 0, N: 1, seed: 8, mode: "conquest", snap: bad });

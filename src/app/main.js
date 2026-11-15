@@ -26,6 +26,11 @@ import { createLoop } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
+import { setLang, t } from "../lang/index.js";
+
+// ?lang=bg picks the language of every on-screen text (English otherwise);
+// set before any adapter builds its labels. Nothing is kept on disk.
+setLang(new URLSearchParams(location.search).get("lang"));
 
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
   .toString(16).padStart(8, "0");
@@ -61,7 +66,7 @@ const views = {};
 for (const p of Core.STD_PLUGINS)
   if (p.view) import(p.view).then((m) => { views[p.id] = m; },
                                   (e) => { console.error("view " + p.id + ": " + e); });
-const render = createCanvas2D({ assets: loadAssets(), views });
+const render = createCanvas2D({ assets: loadAssets(), views, t });
 render.mount($("cv"));
 const hud = createHud($("stage"));
 

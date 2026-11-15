@@ -174,7 +174,8 @@ test("classic: ghost touches a hero without power -> dead, game over", () => {
   assert.equal(h.moving, false);
   assert.equal(h.deadTo, "дух");
   assert.equal(w.state, "over");
-  assert.equal(w.msg, "КРАЙ — ВСИЧКИ ХВЪНАТИ");
+  assert.equal(w.msg, "classic.allCaught");
+  assert.equal(w.msgArgs, null);
 });
 
 test("conquest: ghost death -> cool for coolTicks, then the attempt resets", () => {
@@ -185,7 +186,7 @@ test("conquest: ghost death -> cool for coolTicks, then the attempt resets", () 
   w.stepTick([0]);
   assert.equal(w.heroes[0].alive, false);
   assert.equal(w.state, "cool");
-  assert.equal(w.msg, "ОПИТЪТ ПРОПАДНА");
+  assert.equal(w.msg, "attempt.failed");
   assert.equal(w.cq.coolUntil, t0 + 5);
   while (w.tick < t0 + 5) w.stepTick([0]);
   assert.equal(w.state, "ready");

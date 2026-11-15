@@ -1,8 +1,10 @@
 // render-canvas2d/render.js — the Render port on a 2D canvas (B0 T13): the
 // drawing of pac-render.js, fed by one View per frame instead of the page's
 // globals. It reads only the View, the assets and the plugin view modules
-// it is given; every colour comes from the assets (the theme). No import:
-// the View shape is the core's typedef (src/core/view.js), used by JSDoc only.
+// it is given; every colour comes from the assets (the theme), every word
+// from opts.t (the text port, src/lang t(key, args); the core's view.msg is
+// a key). No import: the View shape is the core's typedef (src/core/view.js),
+// used by JSDoc only.
 //
 // Layer order of a frame:
 //   1. background + vignette (screen space)
@@ -19,13 +21,13 @@
 const CELL = 34;                     // pixels per cell
 const R = 14;                        // cells drawn around my hero
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N E S W
-const DEATH_TXT = "ЗАГИБНАХТЕ";
 const font = (px, bold, fam) => (bold ? "700 " : "") + px + "px " + fam;
 
 /** @type {import("../../ports/render.js").CreateRenderer} */
 function createCanvas2D(opts){
   const A = opts.assets;
   const views = opts.views || {};
+  const t = opts.t || ((key) => key);          // no text port: the keys show
   const T = {
     bg: A.get("bg"), wall: A.get("wall"), dot: A.get("dot"), en: A.get("energizer"),
     hero: A.get("hero"), ghost: A.get("ghost"), tower: A.get("tower"),
@@ -356,18 +358,19 @@ function createCanvas2D(opts){
       ctx.lineWidth = 1;
     }
 
+    const msg = v.msg ? t(v.msg, v.msgArgs) : "";
     let txt = v.state === "ready"
-      ? (net && net.dead ? v.msg : "Press BUTTON or Space to start")
-      : v.msg;
-    if (!hero.alive) txt = v.deathText || DEATH_TXT;
-    let sub = v.state !== "ready" ? "button / Space = new game" : "";
+      ? (net && net.dead ? msg : t("start.prompt"))
+      : msg;
+    if (!hero.alive) txt = v.deathText || t("death.banner");
+    let sub = v.state !== "ready" ? t("banner.newGame") : "";
     const cq = v.conquest;
     if (cq){
-      if (v.state === "cool"){ txt = "ATTEMPT FAILED — retry in " + cq.secsLeft + " s"; sub = ""; }
+      if (v.state === "cool"){ txt = t("attempt.retryIn", { s: cq.secsLeft }); sub = ""; }
       else if (v.state === "win" && cq.conquered){
-        txt = "THE MAZE IS YOURS"; sub = "button / Space = menu";
+        txt = t("conquest.won"); sub = t("banner.menu");
       } else if (v.state === "ready" && cq.attempt > 1){
-        txt = "ATTEMPT " + cq.attempt; sub = "Press BUTTON or Space to start";
+        txt = t("attempt.n", { n: cq.attempt }); sub = t("start.prompt");
       }
     }
     if (el.dataset) el.dataset.msg = txt || "";      // what the banner shows (gates)

@@ -46,7 +46,8 @@ import { STD_PLUGINS } from "../plugins/index.js";
  * @property {number} tick
  * @property {number} simMs
  * @property {string} state     "ready" | "play" | "cool" | "win" | "over"
- * @property {string} msg
+ * @property {string} msg     a src/lang/en.js key, or "" (adapters call t(msg, msgArgs))
+ * @property {Object|null} msgArgs  the {name} values for msg, or null
  * @property {string} mode      "classic" | "conquest" | "owned"
  * @property {number} cols
  * @property {number} rows
@@ -124,7 +125,8 @@ function buildView(w, me, extras){
   } : null;
 
   return deepFreeze({
-    tick: w.tick, simMs: w.simMs, state: w.state, msg: w.msg, mode: w.mode,
+    tick: w.tick, simMs: w.simMs, state: w.state, msg: w.msg,
+    msgArgs: w.msgArgs ? { ...w.msgArgs } : null, mode: w.mode,
     cols: w.COLS, rows: w.ROWS,
     maze: Array.from(w.maze),
     dots: [...w.dots], dots0: w.dots0,

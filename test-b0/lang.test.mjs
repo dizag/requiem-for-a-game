@@ -52,3 +52,47 @@ test("KEYS lists every en key, including the required ones", () => {
     "siege.mazeTaken", "siege.underAttack", "siege.attackers", "refused.rules",
     "refused.proto", "refused.cool", "refused.noId"]) assert.ok(KEYS.includes(k), k);
 });
+
+// every key the code uses exists in en: t("…") literals anywhere in src/,
+// and every non-empty `w.msg = "…"` literal (the core's message keys)
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+const SRC = new URL("../src/", import.meta.url).pathname;
+function jsFiles(dir){
+  const out = [];
+  for (const n of readdirSync(dir)){
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) out.push(...jsFiles(p));
+    else if (p.endsWith(".js")) out.push(p);
+  }
+  return out;
+}
+
+test("every used key exists in en", () => {
+  const used = [];
+  for (const f of jsFiles(SRC)){
+    const s = readFileSync(f, "utf8");
+    for (const m of s.matchAll(/\bt\(\s*"([^"]*)"/g)) used.push([f, m[1]]);
+    for (const m of s.matchAll(/\bw\.msg\s*=\s*"([^"]*)"/g)) if (m[1] !== "") used.push([f, m[1]]);
+  }
+  assert.ok(used.length > 20, "the scan found the keys in use (" + used.length + ")");
+  const missing = used.filter(([, k]) => !KEYS.includes(k)).map(([f, k]) => f.slice(SRC.length) + ": " + k);
+  assert.deepEqual(missing, []);
+});
+
+test("bg has no key that en lacks", () => {
+  assert.deepEqual(Object.keys(bg).filter(k => !KEYS.includes(k)), []);
+});
+
+test("w.msgArgs travels in serialize/restore, not in tickHash", async () => {
+  const Core = await import("../src/core/index.js");
+  const w = Core.createWorld({ seed: 7 });
+  assert.equal(w.msgArgs, null);
+  const h0 = w.tickHash();
+  w.msg = "attempt.n"; w.msgArgs = { n: 3 };
+  assert.equal(w.tickHash(), h0, "msg/msgArgs are not hashed");
+  const w2 = Core.createWorld({ seed: 7 });
+  w2.restore(w.serialize());
+  assert.equal(w2.msg, "attempt.n");
+  assert.deepEqual(w2.msgArgs, { n: 3 });
+});

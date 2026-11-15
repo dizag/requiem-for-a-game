@@ -169,10 +169,12 @@ function createWorld(opts){
   const seedU = opts.seed >>> 0;
 
   // Not in a layer: config (COLS, nHeroes…) and the run header (tick,
-  // state, msg, simMs, loopErr, RNG position) — serialize() carries the header.
+  // state, msg + msgArgs, simMs, loopErr, RNG position) — serialize() carries
+  // the header. msg is a key of src/lang/en.js (or ""), msgArgs its {name}
+  // values (or null): the adapters translate; neither is in tickHash.
   const w = {
     nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
-    state: "ready", msg: "",
+    state: "ready", msg: "", msgArgs: null,
     tick: 0, simMs: 0, loopErr: "",
     trace: null
   };
@@ -450,11 +452,11 @@ function createWorld(opts){
       // нищо: празният лабиринт не печели наново
     } else if (w.cq){
       if (w.dots.size === 0 && HK.winCheck.every(f => f(w))){
-        w.state = "win"; w.msg = "ЛАБИРИНТЪТ Е ТВОЙ"; w.conquered = true;
+        w.state = "win"; w.msg = "conquest.won"; w.msgArgs = null; w.conquered = true;
         return;
       }
     } else if (w.dots.size === 0){
-      w.state = "win"; w.msg = "ИЗХОД! ВСИЧКИ ТОЧКИ ОБРАНИ";
+      w.state = "win"; w.msg = "classic.allDots"; w.msgArgs = null;
       return;
     }
     const wa = h.want, hh = h.h;
@@ -717,13 +719,14 @@ function createWorld(opts){
     if (!anyAlive && (cool || w.cq)){
       // conquest: смъртта е провал на опита — стаята остава, светът чака
       // coolTicks тика и се нулира (tick → resetAttempt)
-      w.state = "cool"; w.msg = "ОПИТЪТ ПРОПАДНА";
+      w.state = "cool"; w.msg = "attempt.failed"; w.msgArgs = null;
       w.cq.coolUntil = w.tick + w.cq.coolTicks;
       return;
     }
     if (!anyAlive){
       w.state = anyDone ? "win" : "over";
-      w.msg = anyDone ? "ИЗХОД! ПОБЕДИ ЛАБИРИНТА" : "КРАЙ — ВСИЧКИ ХВЪНАТИ";
+      if (anyDone) w.msg = "classic.exitWon"; else w.msg = "classic.allCaught";
+      w.msgArgs = null;
     }
   }
 
@@ -990,7 +993,7 @@ function createWorld(opts){
     w.cq.coolUntil = -1;
     w.cq.t0 = w.tick;                        // графиците тръгват от нулата
     w.cq.attempt++;
-    w.state = "ready"; w.msg = "";
+    w.state = "ready"; w.msg = ""; w.msgArgs = null;
   }
   // видът на енерджър-клетка според добавките (първият отговор), иначе undefined
   function kindAt(key){
@@ -1006,7 +1009,7 @@ function createWorld(opts){
      у всички — w.frt се смята наново от pow всеки substep), всеки дух без
      шаблон (tpl[i] = null). cq остава: t0/coolUntil/attempt текат в хаша. */
   function enterOwned(){
-    w.mode = "owned"; w.state = "play"; w.msg = "";
+    w.mode = "owned"; w.state = "play"; w.msg = ""; w.msgArgs = null;
     for (const h of w.heroes) h.pow = 0;
     w.frt = false;
     w.tpl = w.ghosts.map(() => null);
@@ -1115,7 +1118,7 @@ function createWorld(opts){
   function serialize(){
     return JSON.stringify({
       v: 2,
-      seed: seedU, rn: rndN, tick: w.tick, state: w.state, msg: w.msg,
+      seed: seedU, rn: rndN, tick: w.tick, state: w.state, msg: w.msg, msgArgs: w.msgArgs,
       simMs: w.simMs, loopErr: w.loopErr,
       layers: LS.serialize(w)
     });
@@ -1127,7 +1130,7 @@ function createWorld(opts){
     if (d.v !== 2) throw new Error("restore: непознат формат на снапа v=" + JSON.stringify(d.v));
     // LS.restore проверява всички пластове ПРЕДИ да пипне w (отказ, не гадаене)
     LS.restore(w, d.layers);
-    w.tick = d.tick; w.state = d.state; w.msg = d.msg;
+    w.tick = d.tick; w.state = d.state; w.msg = d.msg; w.msgArgs = d.msgArgs ?? null;
     w.simMs = d.simMs; w.loopErr = d.loopErr;
     // RNG-пазач: СЪЩИЯТ seed, зареден до СЪЩИЯ брой тегления. Нов свят с
     // един и същи opts е консумирал същия prefix при генерирането, но тук
@@ -1191,7 +1194,7 @@ function createWorld(opts){
   w.pal = { player: PLAYER_PAL, ghost: GHOST_PAL };
   w.start = function(){
     if (w.state !== "ready") return;
-    w.state = "play"; w.msg = "";
+    w.state = "play"; w.msg = ""; w.msgArgs = null;
     for (const h of w.heroes){ if (h.alive) h.moving = true; }
   };
   w.stepTick = tick;

@@ -15,7 +15,9 @@
 //    onDetect, range}, CLEAR sends {k:"tplClear", ghost}. While it is open
 //    the patrol areas are drawn (extras.panelOpen, see isOpen()).
 // Screen <-> maze goes through opts.toWorld(clientX, clientY) -> [wx, wy]
-// cells (the app asks the renderer). Text is English, textContent only.
+// cells (the app asks the renderer). Text comes from the text port (t, built
+// when the panel is made), textContent only.
+import { t } from "../../lang/index.js";
 
 const KIND = "ghost.patrol";
 const PICK_R = 1.0;          // a click within one cell of a ghost picks it
@@ -66,17 +68,17 @@ function createCommandPanel(o){
     if (text != null) e.textContent = text;
     return e;
   };
-  const btn = el("button", { id: "cmdBtn", type: "button" }, "COMMAND");
+  const btn = el("button", { id: "cmdBtn", type: "button" }, t("cmd.button"));
   const panel = el("div", { id: "cmdPanel", class: "cmdp" });
   const lGhost = el("span", { class: "cmdp-g" }), lArea = el("span", { class: "cmdp-a" });
-  const bPas = el("button", { type: "button", "data-x": "passive" }, "passive");
-  const bAgg = el("button", { type: "button", "data-x": "aggressive" }, "aggressive");
-  const lRange = el("label", {}, "RANGE ");
+  const bPas = el("button", { type: "button", "data-x": "passive" }, t("cmd.passive"));
+  const bAgg = el("button", { type: "button", "data-x": "aggressive" }, t("cmd.aggressive"));
+  const lRange = el("label", {}, t("cmd.range"));
   const iRange = el("input", { type: "number", name: "range", min: "1", max: "8", step: "1" });
   lRange.appendChild(iRange);
-  const bApply = el("button", { type: "button", "data-x": "apply" }, "APPLY");
-  const bClear = el("button", { type: "button", "data-x": "clear", class: "alt" }, "CLEAR");
-  const hint = el("div", { class: "cmdp-h" }, "tap a ghost · drag an area");
+  const bApply = el("button", { type: "button", "data-x": "apply" }, t("cmd.apply"));
+  const bClear = el("button", { type: "button", "data-x": "clear", class: "alt" }, t("cmd.clear"));
+  const hint = el("div", { class: "cmdp-h" }, t("cmd.hint"));
   const row1 = el("div", { class: "cmdp-r" }), row2 = el("div", { class: "cmdp-r" });
   row1.append(lGhost, lArea);
   row2.append(bPas, bAgg, lRange, bApply, bClear);
@@ -89,8 +91,8 @@ function createCommandPanel(o){
 
   function emit(c){ if (cb) cb({ k: "cmd", c }); }
   function paint(){
-    lGhost.textContent = S.ghost >= 0 ? "GHOST " + S.ghost : "GHOST —";
-    lArea.textContent = S.region ? "AREA " + S.region.join(",") : "AREA —";
+    lGhost.textContent = S.ghost >= 0 ? t("cmd.ghost", { n: S.ghost }) : t("cmd.ghostNone");
+    lArea.textContent = S.region ? t("cmd.area", { a: S.region.join(",") }) : t("cmd.areaNone");
     panel.dataset.ghost = S.ghost >= 0 ? String(S.ghost) : "";
     panel.dataset.region = S.region ? S.region.join(",") : "";
     bPas.className = S.onDetect === "passive" ? "on" : "";

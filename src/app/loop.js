@@ -24,6 +24,7 @@
 // Injected (hexagonal): core, net (or null), render, hud, inputs, makeWorld,
 // replay (the net adapter's replayBundle), now (wall clock), hooks.
 import { buildView } from "../core/view.js";
+import { t } from "../lang/index.js";
 
 const TICK = 50;
 const DBL_MS = 350;               // pac-io.js: double tap window (sim ms)
@@ -31,7 +32,6 @@ const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after deat
 const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
 const SNAP_TICKS = 600;           // B0 T16: an owned maze's snapshot to the relay
 const SNAP_MAX = 65536;            // ownedSnap data: at most 64 KiB of JSON
-const MISMATCH = "Снимката не пасна — лабиринтът е чист";
 
 /** pac-render.js camera: ease camA toward target, snapping when close. */
 export function easeCam(camA, target, dt){
@@ -209,7 +209,7 @@ export function createLoop(o){
       return w;
     } catch (e){
       const w = makeWorld(op.seed, op.N, { ...r, mode: "conquest", owned: true });
-      w.msg = MISMATCH;
+      w.msg = "owned.snapMismatch"; w.msgArgs = null;   // the banner: t(key)
       restoredInfo = { ok: false, hash: h, why: String((e && e.message) || e), tick: w.tick };
       return w;
     }
@@ -252,19 +252,21 @@ export function createLoop(o){
   }
 
   // ---- one frame ----
-  // the banner names the killer in English; the core's marker (h.deadTo,
-  // the old page's DEATH_TXT: "П1 с енерджър", "дух") is data, mapped here
+  // the banner names the killer through the language file; the core's
+  // marker (h.deadTo, the old page's DEATH_TXT: "П1 с енерджър", "дух") is
+  // data, mapped here to a key
   function killerName(by){
     const m = /^П(\d+)/.exec(by || "");
-    if (m) return "P" + m[1] + " on an energizer";
-    return by === "дух" ? "a ghost" : "";
+    if (m) return t("killer.pvp", { n: m[1] });
+    return by === "дух" ? t("killer.ghost") : "";
   }
   function deathText(){
     const left = deathAt && netSeat() && !netDead()
       ? Math.ceil((DEATH_EXIT_MS - (now() - deathAt)) / 1000) : 0;
     const mh = seat >= 0 ? world.heroes[seat] : null;
     const by = mh && !mh.alive ? killerName(mh.deadTo) : "";
-    return "YOU DIED" + (by ? " · by " + by : "") + (left > 0 ? " · leaving in " + left + " s" : "");
+    return t("death.banner") + (by ? " · " + t("death.by", { by }) : "") +
+      (left > 0 ? " · " + t("death.leaving", { s: left }) : "");
   }
   // while my hero lies dead in a running round: {text: the banner (the
   // harness's DEATH_TXT), by: the core's killer marker}; else null
@@ -317,7 +319,7 @@ export function createLoop(o){
       lastView = v;
       render.frame(v, 0);
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
-                      net: st ? st.msg : "SOLO · offline",
+                      net: st ? st.msg : t("hud.solo"),
                       cmd: !net || (netSeat() && !netDead()) });
     } catch (e){ world.loopErr = String((e && e.stack) || e); }
   }

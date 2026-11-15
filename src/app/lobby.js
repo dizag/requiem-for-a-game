@@ -10,7 +10,10 @@
 // classic room, or the one this tab opened), then every other room. A room
 // reads "live" (the relay runs it) or "open" (not started yet); its actions
 // are JOIN (the first free seat, the relay decides) and WATCH. A room the
-// relay marks join===false is stalled: no entry.
+// relay marks join===false is stalled: no entry. The words come from the
+// text port (t); everything from the wire is escaped (esc) before it goes in.
+import { t } from "../lang/index.js";
+
 function esc(s){ return String(s).replace(/[<>&"]/g, "·"); }
 
 /**
@@ -38,35 +41,37 @@ function createLobby(o){
   function actions(r){
     const a = rowActions(r);
     let h = "";
-    if (a.join) h += '<button data-x="join" data-code="' + esc(r.code) + '">JOIN</button>';
-    if (a.watch) h += '<button class="alt" data-x="watch" data-code="' + esc(r.code) + '">WATCH</button>';
+    if (a.join) h += '<button data-x="join" data-code="' + esc(r.code) + '">' + t("lobby.join") + '</button>';
+    if (a.watch) h += '<button class="alt" data-x="watch" data-code="' + esc(r.code) + '">' + t("lobby.watch") + '</button>';
     return h;
   }
   function roomRow(r, label){
     const a = rowActions(r);
-    const info = r.players + "/" + r.N + " · " + a.word + (a.full ? " · full" : "") +
-      (a.watch && !a.join ? " · watch only" : "");
+    const info = r.players + "/" + r.N + " · " + (a.word === "live" ? t("lobby.live") : t("lobby.open")) +
+      (a.full ? " · " + t("lobby.full") : "") +
+      (a.watch && !a.join ? " · " + t("lobby.watchOnly") : "");
     if (a.stalled)
       return '<div class="row dead"><span>' + label + '</span><span>' + info +
-        ' · stalled — no entry</span></div>';
+        ' · ' + t("lobby.stalled") + '</span></div>';
     return '<div class="row"><span>' + label + '</span><span>' + info + '</span>' +
       '<span class="acts">' + actions(r) + '</span></div>';
   }
   function listHtml(){
     let h = "";
-    if (S.refused) h += '<div class="err">ENTRY REFUSED: ' + esc(S.refused) + '</div>';
+    if (S.refused) h += '<div class="err">' + t("lobby.refused", { why: esc(S.refused) }) + '</div>';
     if (S.err) h += '<div class="err">' + esc(S.err) + '</div>';
-    h += '<button class="row mine" data-x="maze"><span>MY MAZE</span><span>' +
-      (S.owned ? "THE MAZE IS YOURS" : "conquer your own maze · you alone") + '</span></button>';
-    h += '<button class="row mine" data-x="solo"><span>SOLO</span><span>classic, offline</span></button>';
+    h += '<button class="row mine" data-x="maze"><span>' + t("lobby.myMaze") + '</span><span>' +
+      (S.owned ? t("conquest.won") : t("lobby.myMazeSub")) + '</span></button>';
+    h += '<button class="row mine" data-x="solo"><span>' + t("lobby.solo") + '</span><span>' +
+      t("lobby.soloSub") + '</span></button>';
     const mine = S.mine && S.data.find((r) => r.code === S.mine);
     if (!S.mine)
-      h += '<button class="row mine" data-x="create"><span>MY ROOM — open a private maze</span>' +
-        '<span>you play at once · others can join</span></button>';
+      h += '<button class="row mine" data-x="create"><span>' + t("lobby.myRoomNew") + '</span>' +
+        '<span>' + t("lobby.myRoomNewSub") + '</span></button>';
     else if (!mine || mine.join === false)
-      h += '<button class="row mine" data-x="create"><span>MY ROOM — finished</span>' +
-        '<span>press to open a new one</span></button>';
-    else h += roomRow(mine, "MY ROOM · " + esc(mine.code));
+      h += '<button class="row mine" data-x="create"><span>' + t("lobby.myRoomDone") + '</span>' +
+        '<span>' + t("lobby.myRoomDoneSub") + '</span></button>';
+    else h += roomRow(mine, t("lobby.myRoom", { code: esc(mine.code) }));
     for (const r of S.data){
       if (r.code === S.mine) continue;
       h += roomRow(r, esc(r.name || r.code) + (r.hid ? " · #" + esc(r.hid) : ""));
@@ -75,12 +80,13 @@ function createLobby(o){
   }
   function draw(){
     root.innerHTML = '<div class="panel">' +
-      '<h2>ROOMS · YOU: ' + esc(shell.myId()) + (shell.myNick() ? " · " + esc(shell.myNick()) : "") + '</h2>' +
-      '<div class="nickrow"><input id="lobbyNick" maxlength="20" placeholder="display name — maps to ID ' +
-      esc(shell.myId()) + ' (optional)" value="' + esc(shell.myNick()) + '"></div>' +
+      '<h2>' + t("lobby.title", { id: esc(shell.myId()) }) +
+      (shell.myNick() ? " · " + esc(shell.myNick()) : "") + '</h2>' +
+      '<div class="nickrow"><input id="lobbyNick" maxlength="20" placeholder="' +
+      t("lobby.nickHint", { id: esc(shell.myId()) }) + '" value="' + esc(shell.myNick()) + '"></div>' +
       '<div class="list" id="roomList">' + listHtml() + '</div>' +
-      '<div class="bar"><button data-x="refresh">REFRESH</button>' +
-      '<button class="alt" data-x="close">CLOSE MENU</button></div></div>';
+      '<div class="bar"><button data-x="refresh">' + t("lobby.refresh") + '</button>' +
+      '<button class="alt" data-x="close">' + t("lobby.close") + '</button></div></div>';
   }
   function drawList(){
     const el = root.querySelector(".list");
@@ -90,7 +96,7 @@ function createLobby(o){
     if (!S.open) return;
     const l = await shell.fetchRooms(fetchFn);
     if (!S.open) return;
-    S.err = l ? "" : "no rooms from the relay — is the server up?";
+    S.err = l ? "" : t("lobby.noRooms");
     if (l) S.data = l;
     drawList();
   }

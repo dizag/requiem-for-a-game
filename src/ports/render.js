@@ -29,6 +29,8 @@
  * @property {import("./assets.js").Assets} assets
  * @property {Object<string, PluginView2D>} [views] plugin id -> its view
  *           module (the app loads them: `await import(plugin.view)`)
+ * @property {function(string, Object=): string} [t] the text port
+ *           (src/lang t(key, args)); without it the banner shows the keys
  */
 
 /**

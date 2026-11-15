@@ -3,7 +3,9 @@
 // eaten in %, the conquest attempt / cool countdown (and THE MAZE IS YOURS
 // when the relay says this tab owns its maze) and the net status line.
 // It reads only the View (src/core/view.js typedefs) and the HudInfo; no
-// core import. Text is written with textContent only (no HTML from the wire).
+// core import. Its words come from the text port (t). Text is written with
+// textContent only (no HTML from the wire).
+import { t } from "../../lang/index.js";
 
 /** @type {import("../../ports/hud.js").CreateHud} */
 function createHud(root){
@@ -16,21 +18,21 @@ function createHud(root){
   box.append(line1, line2, line3);
   root.appendChild(box);
   const last = ["", "", ""];
-  const put = (el, i, t) => { if (last[i] !== t){ last[i] = t; el.textContent = t; } };
+  const put = (el, i, s) => { if (last[i] !== s){ last[i] = s; el.textContent = s; } };
 
   function update(v, info){
     const me = v.heroes[v.me] || v.heroes[0];
     const pct = v.dots0 > 0 ? Math.round(100 * (1 - v.dots.length / v.dots0)) : 0;
-    put(line1, 0, "SCORE " + (me ? me.score : 0) + " · DOTS " + pct + "%");
+    put(line1, 0, t("hud.score", { score: me ? me.score : 0, pct }));
     let cq = "";
     if (v.conquest){
-      const t = v.plugins && v.plugins.towers && v.plugins.towers.towers;
-      const tw = t ? " · TOWERS " + t.filter((x) => x.taken).length + "/" + t.length : "";
+      const tws = v.plugins && v.plugins.towers && v.plugins.towers.towers;
+      const tw = tws ? " · " + t("hud.towers", { k: tws.filter((x) => x.taken).length, n: tws.length }) : "";
       cq = v.state === "cool"
-        ? "ATTEMPT " + v.conquest.attempt + " FAILED · retry in " + v.conquest.secsLeft + " s"
-        : "ATTEMPT " + v.conquest.attempt + tw;
+        ? t("hud.attemptFailed", { n: v.conquest.attempt, s: v.conquest.secsLeft })
+        : t("attempt.n", { n: v.conquest.attempt }) + tw;
     }
-    if (info && info.owned) cq = "THE MAZE IS YOURS" + (cq ? " · " + cq : "");
+    if (info && info.owned) cq = t("conquest.won") + (cq ? " · " + cq : "");
     put(line2, 1, cq);
     put(line3, 2, (info && info.net) || "");
     line2.hidden = !cq;
