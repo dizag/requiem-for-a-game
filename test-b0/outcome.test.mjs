@@ -101,6 +101,12 @@ async function hotRoom(code, ids, worldOpts) {
   return cs;
 }
 
+// Task 8 fix round 2 (I2): a seat commits its input codes for ticks
+// tick..tick+n-1 (the relay's committed frontier for O)
+const commit = (cs, tick, n) => {
+  for (const c of cs) c.send({ t: "I", tick, codes: new Array(n || 10).fill(0) });
+};
+
 // ---- 1. core ----
 function win(w){
   w.dots.clear();
@@ -142,16 +148,24 @@ test("conquered via O", async () => {
   await sleep(300);
   assert.equal(o.msgs.some((m) => m.t === "owned"), false, "{t:\"conquered\"} still owns a room");
   assert.ok(!(await debugRoom("OCQ")).owner);
-  // the win as an outcome: the only live seat reports, the relay accepts it
+  // (fix round 2, I2: an O beyond the committed frontier is dropped)
   o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
+  await sleep(2400);
+  assert.equal(o.msgs.some((m) => m.t === "owned"), false, "an O beyond the frontier was accepted");
+  assert.ok(!(await debugRoom("OCQ")).owner);
+  // the win as an outcome: the only live seat reports, the relay accepts it
+  // (fix round 2: within the frontier — the seat committed ticks 0..9; was tick 100)
+  commit([o], 0, 10);
+  await sleep(50);
+  o.send({ t: "O", tick: 5, r: { k: "conquered" }, h: 7 });
   const own = await waitT(o, "owned");
-  assert.deepEqual(own, { t: "owned", tick: 100 });
+  assert.deepEqual(own, { t: "owned", tick: 5 });
   d = await debugRoom("OCQ");
   assert.ok(d.owner, "no owner after O");
   assert.equal(d.ownerSeat, 0);
   // a repeat (the page re-sends after a resume) is answered again, not a desync
   o.msgs.length = 0;
-  o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
+  o.send({ t: "O", tick: 5, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   assert.equal(o.msgs.some((m) => m.t === "desync"), false);
   // the owner record is kept: home says owned
@@ -163,6 +177,8 @@ test("conquered via O", async () => {
 
 async function forged(code, ids, oa, ob) {
   const [a, b] = await hotRoom(code, ids);
+  commit([a, b], 0, 10);          // (fix round 2: O within the committed frontier)
+  await sleep(50);
   a.send({ t: "O", tick: 5, ...oa });
   b.send({ t: "O", tick: 5, ...ob });
   for (const c of [a, b]) {
@@ -182,14 +198,20 @@ test("forged O → desync", async () => {
                { r: { k: "owner", seat: 1 }, h: 1 }, { r: { k: "owner", seat: 1 }, h: 2 });
 });
 
-// (fix round 1, I2: replaces "a seat silent for O_WAIT is not counted" —
-// a live seat that keeps sending H past T without an O for T disagrees)
-test("O: a forged O from one tab while the honest tab keeps sending H → desync, no owner change", async () => {
+// (fix round 1, I2: replaced "a seat silent for O_WAIT is not counted".
+// Fix round 2, I2: the dissent is a seat whose committed codes passed
+// T + O_LAG (10) without an equal O(T) — no longer the timing of its H)
+test("O: a forged O from one tab while the honest tab plays on → desync, no owner change", async () => {
   const [a, b] = await hotRoom("OSIL", ["cid-os-a", "cid-os-b"]);
-  b.send({ t: "H", tick: 4, h: 77, src: 0 });            // b runs tick 4 ...
-  await sleep(100);
-  a.send({ t: "O", tick: 4, r: { k: "owner", seat: 0 }, h: 5 });   // ... a forges O for it
-  b.send({ t: "H", tick: 9, h: 78, src: 0 });            // b goes on, still no O
+  commit([a, b], 0, 8);                  // both committed ticks 0..7
+  await sleep(50);
+  // T = 2: before any seat's first H (tick 4) — the round-1 hole
+  a.send({ t: "O", tick: 2, r: { k: "owner", seat: 0 }, h: 5 });   // a forges O(2)
+  await sleep(300);
+  assert.equal(a.msgs.some((m) => m.t === "desync" || m.t === "owned"), false,
+               "decided before b passed T + O_LAG");
+  b.send({ t: "H", tick: 4, h: 77, src: 0 });
+  commit([b], 8, 8);                      // b plays on: codes to tick 15 > 2 + 10
   for (const c of [a, b]) {
     const m = await waitT(c, "desync", 1500);
     assert.deepEqual(m, { t: "desync", key: "outcome.mismatch" }, "the lone forged O was not a desync");
@@ -197,19 +219,62 @@ test("O: a forged O from one tab while the honest tab keeps sending H → desync
     assert.equal(c.msgs.some((x) => x.t === "owned"), false, "the forged O was accepted");
   }
   assert.equal(await debugRoom("OSIL"), undefined, "the room is still there");
-  // the order matters the other way too: an O that arrives after the
-  // honest seat's H for that tick is a desync at once
+  // an O that arrives after the honest seat already passed T + O_LAG is a
+  // desync at once
   const [c, d] = await hotRoom("OSIM", ["cid-om-a", "cid-om-b"]);
-  d.send({ t: "H", tick: 4, h: 77, src: 0 });
+  commit([c], 0, 10);
+  commit([d], 0, 20);                     // d at tick 19 > 4 + 10
   await sleep(100);
   const t0 = Date.now();
   c.send({ t: "O", tick: 4, r: { k: "owner", seat: 0 }, h: 5 });
-  assert.ok(await waitT(c, "desync", 1500), "an O behind a seat's H for that tick waited");
+  assert.ok(await waitT(c, "desync", 1500), "an O behind a seat past T + O_LAG waited");
   assert.ok(Date.now() - t0 < 1000, "the dissent waited for O_WAIT");
+});
+
+test("O: a forged O far beyond the committed frontier is dropped, no owner change", async () => {
+  const [a, b] = await hotRoom("OFAR", ["cid-ofa-a", "cid-ofa-b"]);
+  const own0 = (await debugRoom("OFAR")).ownerSeat;
+  commit([a, b], 0, 10);
+  await sleep(50);
+  a.send({ t: "O", tick: 5000, r: { k: "owner", seat: 0 }, h: 5 });   // b never gets there
+  for (let t = 10; t < 40; t += 10) { commit([a, b], t, 10); await sleep(30); }   // both play on
+  await sleep(2400);                       // past O_WAIT
+  for (const c of [a, b])
+    assert.equal(c.msgs.some((m) => m.t === "owned" || m.t === "desync" || m.t === "roomGone"), false,
+                 "an O beyond the frontier counted");
+  const d = await debugRoom("OFAR");
+  assert.equal(d.ownerSeat, own0, "the owner seat changed");
+  assert.ok(!d.owner, "an owner from a dropped O");
+});
+
+test("O: a forged O right after a takeover → desync", async () => {
+  const ids = ["cid-otk-a", "cid-otk-b", "cid-otk-c"];
+  const [a, b, c] = await hotRoom("OTKO", ids);
+  for (let t = 0; t < 30; t += 10) { commit([a, b, c], t, 10); await sleep(20); }
+  await sleep(100);
+  b.ws.close();                              // b's tab drops ...
+  await until(() => b.ws.readyState === 3, 2000, "b closed");
+  await sleep(150);
+  const b2 = await client(ids[1]);           // ... and takes its seat back
+  b2.send({ t: "resume", room: "OTKO", seat: 1, rules: RULES_HEX });
+  const bun = await waitFor(b2, (m) => m.t === "C", 3000);
+  assert.ok(bun && bun.snap && !bun.refused, "no resume: " + JSON.stringify(bun && bun.key));
+  // right after the takeover the new socket forges an outcome; the honest
+  // seats play on past it
+  b2.send({ t: "O", tick: 25, r: { k: "owner", seat: 1 }, h: 5 });
+  commit([a, c], 30, 10);
+  for (const x of [a, c, b2]) {
+    const m = await waitT(x, "desync", 2500);
+    assert.deepEqual(m, { t: "desync", key: "outcome.mismatch" }, "the forged O after a takeover was not a desync");
+    assert.equal(x.msgs.some((y) => y.t === "owned"), false);
+  }
+  assert.equal(await debugRoom("OTKO"), undefined, "the room is still there");
 });
 
 test("O: a lone live seat's O is accepted after O_WAIT; agreeing seats at once", async () => {
   const [a, b] = await hotRoom("OLON", ["cid-ol-a", "cid-ol-b"]);
+  commit([a, b], 0, 10);          // (fix round 2: O within the committed frontier)
+  await sleep(50);
   const t0 = Date.now();
   a.send({ t: "O", tick: 4, r: { k: "owner", seat: 1 }, h: 5 });   // b sends nothing
   const own = await waitT(b, "owned", 4000);
@@ -247,6 +312,8 @@ test("O: a room without rules ignores O", async () => {
 test("O: an owner outcome for a closed seat moves both fields; the reserved seat follows", async () => {
   const ids = ["cid-o3-a", "cid-o3-b", "cid-o3-c"];
   const [a, b, c] = await hotRoom("OSPL", ids, CQ);
+  commit([a, b, c], 0, 10);       // (fix round 2: O within the committed frontier)
+  await sleep(50);
   for (const x of [a, b, c]) x.send({ t: "O", tick: 3, r: { k: "owner", seat: 0 }, h: 9 });
   assert.ok(await waitT(a, "owned"), "seat 0 was not made owner");
   let d = await debugRoom("OSPL");
@@ -259,7 +326,8 @@ test("O: an owner outcome for a closed seat moves both fields; the reserved seat
   await until(() => b.ws.readyState === 3, 2000, "b closed");
   await sleep(200);
   a.msgs.length = 0;
-  for (const x of [a, c]) x.send({ t: "O", tick: 40, r: { k: "owner", seat: 1 }, h: 9 });
+  // (fix round 2: tick 15, within the frontier 18 and not 10 behind it; was 40)
+  for (const x of [a, c]) x.send({ t: "O", tick: 15, r: { k: "owner", seat: 1 }, h: 9 });
   await sleep(300);
   d = await debugRoom("OSPL");
   assert.equal(d.ownerSeat, 1, "the owner seat did not move");
@@ -295,6 +363,8 @@ test("O: a malformed outcome is ignored", async () => {
     { tick: 2, r: { k: "owner", seat: 0 }, h: "1" },
     { tick: 2, r: { k: "owner", seat: 0 }, h: 1, pad: "x".repeat(2000) },
   ];
+  commit([a, b], 0, 10);          // (fix round 2: O within the committed frontier;
+  await sleep(50);                // the watcher bundle below needs it too)
   for (const m of bad) a.send({ t: "O", ...m });
   b.send({ t: "O", tick: 2, r: { k: "owner", seat: 1 }, h: 1 });   // a lone, valid one
   await sleep(2600);
@@ -304,8 +374,6 @@ test("O: a malformed outcome is ignored", async () => {
   assert.equal((await debugRoom("OBAD")).ownerSeat, 1, "the valid lone O was not accepted");
   // a watcher's O is not a seat's (the archive needs both seats' codes for
   // a watcher bundle)
-  for (const c of [a, b]) c.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
-  await sleep(100);
   const w = await client("cid-ob-w");
   w.send({ t: "join", room: "OBAD", proto: 1, rules: RULES_HEX, watch: true });
   const bun = await waitFor(w, (m) => m.t === "C" && (m.snap || m.refused));
@@ -389,10 +457,12 @@ function seatLoop(id, code, opts) {
   nets.push(net);
   // hold: while true, the app does not take a carry (onCarry answers false,
   // the request stays in the adapter's queue, as an app busy elsewhere)
-  const rec = { net, hs: new Map(), loop: null, tplAt: -1, tplN: 0, hold: false, carried: [] };
+  // oAt: {T, r} — send O(T) while tick T runs, as the app does from w.out
+  const rec = { net, hs: new Map(), loop: null, tplAt: -1, tplN: 0, hold: false, carried: [], oAt: null };
   // the loop owns net.onTick; record its world's wireHash after each tick
   const spy = { ...net, onTick(cb) {
     net.onTick((tick, codes, cmds, stage, needHash) => {
+      if (rec.oAt && tick === rec.oAt.T) rec.oSent = net.sendOutcome(tick, rec.oAt.r, 99);
       const r = cb(tick, codes, cmds, stage, needHash);
       rec.hs.set(tick, rec.loop.world().wireHash());
       rec.tplN += cmds.filter((e) => e[1] && e[1].k === "tpl").length;
@@ -425,10 +495,11 @@ test("XC carried lands on same tick everywhere", async () => {
     assert.deepEqual(ops.map((o) => o.seat), [0, 1, 2]);
     await until(() => live.every((r) => r.loop.world().tick > 10), 8000, "the round runs");
     // every seat reports: seat 0 owns the room
-    // (fix round 1, I2: a seat past T without O for T dissents, so the
-    // test's outcome is for a tick none of them has run yet)
-    const oT = Math.max(...live.map((r) => r.loop.world().tick)) + 200;
-    for (const r of live) assert.equal(r.net.sendOutcome(oT, { k: "owner", seat: 0 }, 99), true);
+    // (fix round 2, I2: each seat sends O(T) while it runs T, as the app
+    // does — an O beyond the committed frontier is dropped, and a seat past
+    // T + O_LAG without O(T) dissents; round 1 sent it for a future tick)
+    const oT = Math.max(...live.map((r) => r.loop.world().tick)) + 20;
+    for (const r of live) r.oAt = { T: oT, r: { k: "owner", seat: 0 } };
     await until(() => A.net.status().owned, 4000, "owned");
     assert.equal((await debugRoom(CODE)).ownerSeat, 0);
     // the owner leaves its seat and watches (the commander)
@@ -497,8 +568,8 @@ test("I1: a delayed stamp after a re-hand and a stale carry after a reconnect", 
     await sleep(100);
     await Promise.all([opA, B.loop.start({ frames: false }), Cc.loop.start({ frames: false })]);
     await until(() => live.every((r) => r.loop.world().tick > 10), 8000, "the round runs");
-    const oT = Math.max(...live.map((r) => r.loop.world().tick)) + 200;
-    for (const r of live) assert.equal(r.net.sendOutcome(oT, { k: "owner", seat: 0 }, 99), true);
+    const oT = Math.max(...live.map((r) => r.loop.world().tick)) + 20;
+    for (const r of live) r.oAt = { T: oT, r: { k: "owner", seat: 0 } };
     await until(() => A.net.status().owned, 4000, "owned");
     live.splice(0, 1);
     A.loop.stop(); await A.net.close();

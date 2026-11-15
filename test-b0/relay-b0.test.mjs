@@ -210,7 +210,10 @@ async function ownedRoom(cid, code) {
   const o = await client(cid);
   o.send({ t: "create", room: code, conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
-  o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
+  // (Task 8 fix round 2, I2: an O beyond the committed frontier is dropped,
+  // so the seat commits its code for tick 0 and wins there; was tick 100)
+  o.send({ t: "I", tick: 0, codes: [0] });
+  o.send({ t: "O", tick: 0, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   return o;
 }
@@ -405,7 +408,10 @@ test("snap too big and not owner", async () => {
   o.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
   assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "not owner" });
   o.msgs.length = 0;
-  o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
+  // (Task 8 fix round 2, I2: an O beyond the committed frontier is dropped,
+  // so the seat commits its code for tick 0 and wins there; was tick 100)
+  o.send({ t: "I", tick: 0, codes: [0] });
+  o.send({ t: "O", tick: 0, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   // 65537 bytes of JSON: refused; 65536: accepted
   // {"s":"…"} = n + 8 bytes of JSON
@@ -568,7 +574,10 @@ async function freshOwner(cid, code) {
   const o = await client(cid);
   o.send({ t: "create", room: code, conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
-  o.send({ t: "O", tick: 100, r: { k: "conquered" }, h: 7 });
+  // (Task 8 fix round 2, I2: an O beyond the committed frontier is dropped,
+  // so the seat commits its code for tick 0 and wins there; was tick 100)
+  o.send({ t: "I", tick: 0, codes: [0] });
+  o.send({ t: "O", tick: 0, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   const A = ownedSnapData(seed);
   o.send({ t: "ownedSnap", ...A });
@@ -721,7 +730,8 @@ test("a foreign CID is refused from a live conquest room with refused.private, b
   assert.equal(gotT(a, "roomGone"), false, "the creator's room was closed");
   a.send({ t: "I", tick: 0, codes: new Array(24).fill(0), src: 0 });
   await sleep(80);
-  a.send({ t: "O", tick: 123, r: { k: "conquered" }, h: 456789 });
+  // (fix round 2, I2: within the committed frontier 23; was tick 123)
+  a.send({ t: "O", tick: 20, r: { k: "conquered" }, h: 456789 });
   assert.ok(await waitT(a, "owned"), "the win (O) was not acknowledged");
   for (const [k, hello] of tries) await expectRefused(hello, "refused.private", "after conquered: foreign " + k);
   assert.equal(gotT(a, "roomGone"), false);
