@@ -50,6 +50,30 @@ const PROTO = 1;
    JSON. The relay stores it and returns it unchanged; createWorld alone
    reads and checks it (an invalid one = refused.worldOpts at create). */
 const WORLD_OPTS_MAX = 1024;
+
+/* Net §6.8 (Task 7 fix I1): worldOpts must be plain JSON data — a plain
+   object at the top, then only plain objects, arrays, strings, finite
+   numbers, booleans and null, and no own key "__proto__", "constructor" or
+   "prototype" at any depth. Shape only: the relay stays blind to what the
+   options mean. Such keys would make a merge depend on its style. */
+const BAD_OPT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+function isPlainOpts(v) {
+  const plainObj = (o) => o !== null && typeof o === "object" && !Array.isArray(o) &&
+    Object.getPrototypeOf(o) === Object.prototype;
+  const walk = (x, depth) => {
+    if (depth > 32) return false;
+    if (x === null || typeof x === "string" || typeof x === "boolean") return true;
+    if (typeof x === "number") return Number.isFinite(x);
+    if (Array.isArray(x)) return x.every((e) => walk(e, depth + 1));
+    if (!plainObj(x)) return false;
+    for (const k of Object.keys(x)) {
+      if (BAD_OPT_KEYS.has(k)) return false;
+      if (!walk(x[k], depth + 1)) return false;
+    }
+    return Object.getOwnPropertyNames(x).every((k) => !BAD_OPT_KEYS.has(k));
+  };
+  return plainObj(v) && walk(v, 0);
+}
 const CMD_MAX = 1024;      // {t:"X"}: по-голямо съобщение се хвърля мълчком
 /* X-прозорец (B0 T11 fix): фронтът F на седалката = най-високият тик, който
    тя вече е пратила като I/F (r.top; -1 преди първия). Приема се само
@@ -577,8 +601,8 @@ function startServer(port) {
     const mo = mapOptsOf(r);
     if (mo === null) return false;
     try {
-      const o = Object.assign({}, r.worldOpts || {},
-        { plugins: r.pluginSet, seed: r.seed >>> 0, nHeroes: r.N });
+      // spread, as catch-up and the page merge worldOpts (net §6.8)
+      const o = { ...(r.worldOpts || {}), plugins: r.pluginSet, seed: r.seed >>> 0, nHeroes: r.N };
       if (mo.layout) o.layout = mo.layout;
       if (mo.cols) { o.cols = mo.cols; o.rows = mo.rows; }
       const w = NewCore.createWorld(o);
@@ -889,10 +913,10 @@ function startServer(port) {
         // the only judge of what is inside)
         if (mSet && m.worldOpts !== undefined) {
           const wo = m.worldOpts;
-          let ok = !!wo && typeof wo === "object" && !Array.isArray(wo);
+          let ok = isPlainOpts(wo);
           try {
             ok = ok && Buffer.byteLength(JSON.stringify(wo), "utf8") <= WORLD_OPTS_MAX;
-            if (ok) NewCore.createWorld(Object.assign({}, wo, { plugins: mSet, seed: 1, nHeroes: 1 }));
+            if (ok) NewCore.createWorld({ ...wo, plugins: mSet, seed: 1, nHeroes: 1 });
           } catch (e) { ok = false; }
           if (!ok) {
             refuseC(ws, "refused.worldOpts");

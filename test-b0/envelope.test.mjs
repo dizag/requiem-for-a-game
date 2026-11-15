@@ -24,7 +24,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const Core = await import("../src/core/index.js");
-const { buildBundle, splitBundle, replayBundle } =
+const { buildBundle, splitBundle, replayBundle, cqAutoStart } =
   await import("../src/adapters/net-relay/catchup.js");
 const PROBE = (await import("./fixtures/opts-probe.mjs")).default;
 
@@ -236,4 +236,90 @@ test("worldOpts: a plain object of <= 1024 bytes the core accepts, else refused.
   const wel = await waitT(c, "welcome");
   assert.ok(wel, "a 1024-byte worldOpts got no welcome: " + JSON.stringify(c.msgs));
   assert.deepEqual(wel.worldOpts, fit);
+});
+
+// Task 7 fix I1: a "__proto__" key (own data key after JSON.parse) would let
+// an Object.assign merge and a spread merge build different worlds. The relay
+// refuses such keys at create (shape only), and every merge is a spread.
+test("worldOpts with a __proto__ / constructor / prototype key is refused (raw wire JSON)", async () => {
+  const raw = (room, wo) => '{"t":"create","room":"' + room + '","N":2,"proto":1,"rules":"' +
+    STD_HEX + '","worldOpts":' + wo + '}';
+  const cases = [
+    ["PPA", '{"__proto__":{"mode":"conquest"}}'],
+    ["PPB", '{"a":{"b":[{"__proto__":{"x":1}}]}}'],
+    ["PPC", '{"constructor":{"prototype":{"mode":"conquest"}}}'],
+    ["PPD", '{"deep":{"prototype":1}}'],
+  ];
+  // the trap itself: the two merge styles disagree on the first case
+  const wo = JSON.parse(cases[0][1]);
+  assert.equal(Object.assign({}, wo).mode, "conquest");
+  assert.equal(({ ...wo }).mode, undefined);
+  for (const [room, w] of cases) {
+    const c = await client(null);
+    c.ws.send(raw(room, w).replace('{"t"', '{"id":"cid-' + room + '","t"'));
+    const r = await refusedC(c);
+    assert.ok(r, "no refusal for " + w);
+    assert.equal(r.key, "refused.worldOpts", w);
+    assert.equal(await debugRoom(room), undefined, "a refused create made a room");
+  }
+  // the same keys as plain values (not keys) are fine
+  const ok = await client("cid-PPE");
+  ok.ws.send(raw("PPE", '{"note":"__proto__ constructor prototype"}').replace('{"t"', '{"id":"cid-PPE","t"'));
+  ok.send({ t: "start" });
+  assert.ok(await waitFor(ok, (m) => m.t === "welcome" || (m.t === "C" && m.refused), 3000)
+    .then((m) => m && m.t === "welcome"), "a value naming __proto__ was refused");
+});
+
+test("one merge style: relay catch-up and the page build the same world (wireHash) from the same worldOpts", async () => {
+  const W2 = { mode: "conquest", coolTicks: 40, probe: { tag: "same", list: [1, [2, 3]] } };
+  const code = "ENVH";
+  const a = await client("cid-h-a"), b = await client("cid-h-b");
+  a.send({ t: "create", room: code, N: 2, proto: 1, rules: PROBE_HEX, plugins: PIDS, worldOpts: W2 });
+  await sleep(100);
+  b.send({ t: "join", room: code, proto: 1, rules: PROBE_HEX });
+  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
+  for (const c of [a, b]) c.send({ t: "I", tick: 0, codes: new Array(60).fill(0) });
+  await sleep(150);
+  const w = await client("cid-h-w");
+  w.send({ t: "join", room: code, proto: 1, rules: PROBE_HEX, watch: true });
+  const bun = await waitFor(w, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap, "no watcher bundle: " + JSON.stringify(bun));
+  assert.equal(bun.T0, 0);
+  // the page's construction (loop.js roomRules + main.js makeWorld: spreads)
+  const pageRules = { ...(bun.worldOpts || {}), ...(bun.plugins ? { plugins: Core.pluginsFor(bun.plugins, REG) } : {}) };
+  const page = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
+  assert.equal(page.mode, "conquest"); assert.equal(page.cq.coolTicks, 40);
+  // the relay's catch-up world at T0 = 0, as it serialized it
+  const relay0 = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
+  relay0.restore(bun.snap);
+  // the relay's snap is taken after the conquest auto-start (state play)
+  const page0 = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
+  cqAutoStart(page0);
+  assert.equal(relay0.serialize(), page0.serialize(), "relay T0 world != page world");
+  assert.equal(relay0.wireHash(), page0.wireHash(), "relay T0 wireHash != page wireHash");
+  // and through the replay, checked against the relay's hs reference hashes
+  const { bundle } = splitBundle(bun);
+  const r = replayBundle(page, bundle);
+  assert.ok(r.ok, r.why);
+  assert.ok(bun.hs.length > 0);
+  // the src catch-up (buildBundle) on the same room facts: same T0 world
+  const room = { seed: bun.seed, N: 2, worldOpts: W2, plugins: PIDS,
+                 arch: new Map([[0, new Map([[0, 0]])], [1, new Map([[0, 0]])]]) };
+  const sb = buildBundle(room, Core, { pluginSet: Core.pluginsFor(PIDS, REG), window: 0 });
+  assert.ok(sb.ok, sb.why);
+  const src0 = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: 2 });
+  src0.restore(sb.msg.snap);
+  assert.equal(JSON.parse(sb.msg.snap).layers.probe.v.tag, "same");
+  // a hostile worldOpts reaching a catch-up directly is merged like the page does
+  const hostile = JSON.parse('{"__proto__":{"mode":"conquest"}}');
+  const hb = buildBundle({ seed: 5, N: 1, worldOpts: hostile, arch: new Map([[0, new Map([[0, 0]])]]) },
+                         Core, { window: 0 });
+  assert.ok(hb.ok, hb.why);
+  assert.equal(hb.msg.T0, 1); assert.equal(hb.msg.C, 1);         // window 0: the snap is at tick 1
+  const pw = Core.createWorld({ ...hostile, seed: 5 });
+  assert.equal(pw.mode, "classic");
+  pw.start(); pw.stepTick([0]);               // as the catch-up: started, one tick
+  const hw = Core.createWorld({ ...hostile, seed: 5 });
+  hw.restore(hb.msg.snap);                     // a conquest snap would not restore here
+  assert.equal(hw.wireHash(), pw.wireHash(), "catch-up merged the hostile key unlike the page");
 });

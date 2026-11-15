@@ -48,7 +48,10 @@ export function makeCatchup(PacCore) {
     // The room's own facts (seed, nHeroes, map) go last: an option never
     // overrides them. A room without them builds exactly as before.
     const plugins = opts.pluginSet || room.plugins;
-    const rules = Object.assign({}, room.worldOpts || {}, plugins ? { plugins: plugins } : {});
+    // one merge style everywhere (net §6.8): object spread copies a key such as
+    // "__proto__" as a plain own key, as the page does; Object.assign would
+    // run its setter and build a different world
+    const rules = { ...(room.worldOpts || {}), ...(plugins ? { plugins: plugins } : {}) };
     const arch = room.arch || new Map();
     const free = room.free || new Set();
     // B0 T11: команди на новото ядро (r.cmds: тик -> [[seat, c], ...] по
@@ -226,10 +229,10 @@ export function makeCatchup(PacCore) {
     //    със същите убийства на седалките в точния им тик.
     let w;
     try {
-      w = Core.createWorld(Object.assign(
-        {}, rules, { seed: room.seed >>> 0, nHeroes: N },
-        opts.layout ? { layout: opts.layout } : {},
-        opts.cols ? { cols: opts.cols, rows: opts.rows } : {}));
+      w = Core.createWorld({
+        ...rules, seed: room.seed >>> 0, nHeroes: N,
+        ...(opts.layout ? { layout: opts.layout } : {}),
+        ...(opts.cols ? { cols: opts.cols, rows: opts.rows } : {}) });
       // B0 T11: стая от снимката на собственика (r.base) тръгва от нея:
       // createWorld(opts) -> restore(base) -> rebase(), както и страницата.
       // (fix 3: room.baseAt set = a base from this session, not rebased)
@@ -327,7 +330,7 @@ export function makeCatchup(PacCore) {
     const snapStr = w.serialize();          // състояние НА T0 — то се предава
     if (!opts.layout && !opts.cols) try {
       const rw = Core.createWorld(
-        Object.assign({}, rules, { seed: room.seed >>> 0, nHeroes: N }));
+        { ...rules, seed: room.seed >>> 0, nHeroes: N });
       rw.restore(snapStr);
       for (let t = T0; t < C; t++) {
         cqAutoStart(rw);
@@ -390,9 +393,9 @@ export function makeCatchup(PacCore) {
   function createWatcher(opts) {
     const Core = opts.PacCore || PacCore;
     // net §6.8: the bundle's envelope (worldOpts, plugin ids) as it is
-    const w = opts.world || Core.createWorld(Object.assign(
-      {}, opts.worldOpts || {}, opts.plugins ? { plugins: opts.plugins } : {},
-      { seed: opts.seed >>> 0, nHeroes: opts.N }));
+    const w = opts.world || Core.createWorld({
+      ...(opts.worldOpts || {}), ...(opts.plugins ? { plugins: opts.plugins } : {}),
+      seed: opts.seed >>> 0, nHeroes: opts.N });
     // Сензор за карта: картата трябва да е ЕДНАКВА преди snapshot-ът да
     // е повярван — при different map позициите кацат в стени. Отказ с
     // причина, не игра във фалшив свят.
