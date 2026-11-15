@@ -50,6 +50,28 @@
 //               patrol-aggressive -> killHero) is specificity 7. Owned deaths
 //               never reach the cool branch (resolveEnd returns in owned).
 //
+// ctx for event "touch" with b "hero" (siege Task 14, spec §2.2/§7.1): two
+// alive heroes closer than KILL2 (killCheck), or a hero's next step that
+// would end that close to another (heroWall, sim.js). Fired for the ordered
+// pair (a, b), in seat order; killCheck fires both (a, b) and (b, a).
+//   dims  event:"touch", a:"hero", b:"hero";
+//         aState / bState  "powered" | "plain" (the hero's power; in owned a
+//               power that ran out during the current tick still counts as
+//               "powered" until the tick ends, so two powers that end in the
+//               same tick only block: spec §2.2);
+//         rel   b relative to a: "own" when both are on the same side (the
+//               owner, w.ownerSeat, or the attackers), else "foreign";
+//               "none" in classic, as for hero x ghost;
+//         mode  w.mode.
+//   refs  hero (a), other (b); out: {victims, repelled, cool, block}.
+//   poweredEatsHero  a powered, b plain -> killHero on b, by "П<a+1> с
+//               енерджър", no score (the old hard-coded pass, unchanged);
+//   heroBlocks  the default for the pair -> heroBlock (out.block = true).
+// A pair blocks unless one of the two eats the other: heroWall fires both
+// orders and treats any queued victim as "no wall". With rel and mode "*",
+// a later, more specific row (a clan that does not eat its own, or the
+// siege entry shield) overrides either row without touching these.
+//
 // ctx for event "enterCell" with b "portal" (B0 T8, a seam: no layout has a
 // PORTAL cell yet, so nothing fires it in B0):
 //   dims  event:"enterCell", a:"hero", b:"portal";
@@ -103,6 +125,12 @@ const BASE_ROWS = Object.freeze([
     when: { event: "touch", a: "hero", b: "ghost", aState: "alive",
             mode: "owned", rel: "foreign" },
     then: [] },
+  { id: "poweredEatsHero",
+    when: { event: "touch", a: "hero", b: "hero", aState: "powered", bState: "plain" },
+    then: [["killHero", { on: "b" }]] },
+  { id: "heroBlocks",                    // brick wall: nobody steps into the other
+    when: { event: "touch", a: "hero", b: "hero" },
+    then: [["heroBlock", {}]] },
   { id: "enterPortal", guard: "heroConqueredOwn",
     when: { event: "enterCell", a: "hero", b: "portal", rel: "own" },
     then: [["enterMaze", {}]] },
@@ -120,10 +148,15 @@ function registerBaseActions(actions){
     }
   });
   // touch: the effects are queued; killCheck applies them after the pass
-  actions.register("killHero", (w, ctx) => {
-    const h = ctx.hero, v = ctx.out.victims;
-    if (!v.some(q => q.h === h)) v.push({ h, by: "дух" });
+  // params.on "b": hero x hero, a (ctx.hero) eats b (ctx.other); the marker
+  // names the eater's seat as the old hard-coded pass did
+  actions.register("killHero", (w, ctx, p) => {
+    const onB = p && p.on === "b";
+    const h = onB ? ctx.other : ctx.hero, v = ctx.out.victims;
+    const by = onB ? "П" + (ctx.hero.id + 1) + " с енерджър" : "дух";
+    if (!v.some(q => q.h === h)) v.push({ h, by });
   });
+  actions.register("heroBlock", (w, ctx) => { ctx.out.block = true; });
   // conquest: the death fails the attempt — killCheck's end check turns this
   // into cool once no hero is left alive (a living team-mate keeps playing)
   actions.register("startCool", (w, ctx) => { ctx.out.cool = true; });

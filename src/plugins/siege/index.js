@@ -17,6 +17,13 @@
 //   onTick          at the start of each owned play tick: due dots back in
 //                   dotBack order, then due tower energizers (towerBack -1)
 //                   by tower index.
+// Task 14 (spec §2.2): hero meets hero is the base rows poweredEatsHero /
+//                   heroBlocks (rules/base-rules.js), for every pair and
+//                   every mode; the core gives owned its same-tick power
+//                   rule (sim.js heroPowState). The entry shield (Task 16)
+//                   hangs here as more specific touch hero hero rows with
+//                   mode "owned" (spec §7.1: a shielded hero is neither
+//                   eaten nor blocks); nothing of it is built yet.
 //   flags[i]     seat holding tower i's flag (-1 = none); owner at start
 //   towerBack[i] tick tower i comes back (-1 = not coming back)
 //   dotBack      [[key, tick], ...]: eaten dots and the tick each returns

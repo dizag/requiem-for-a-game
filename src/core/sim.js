@@ -366,21 +366,50 @@ function createWorld(opts){
   }
 
   /* ---------- "стена-тухла" (Adit, ное 2026) ----------------------------
-     Съотборник с ЕДНАКВО power-състояние не се пропуска: нито една стъпка,
-     чийто край пада на < 550 mc от жив съотборник с еднакво състояние, не
-     се допуска — движението СПИРА като пред стена (без убийство, без
-     визуален ефект). Смесено състояние (единият е на pow) = БЕЗ блокаж:
-     killCheck решава (безправният умира). Проверката е спрямо ТЕКУЩИТЕ
-     позиции на двамата и се прави при всяко собствено движение — няма
-     приоритет по индекс, симетрично при едновременно мръдване. */
+     Герой не се пропуска през друг герой: нито една стъпка, чийто край пада
+     на < 550 mc от жив герой, не се допуска, ако двамата се „блъскат" —
+     движението СПИРА като пред стена (без убийство, без визуален ефект).
+     Siege Task 14 (spec §2.2/§7.1): дали се блъскат решава таблицата
+     (touch hero hero, rules/base-rules.js): heroBlocks = стена, освен ако
+     единият изяжда другия (poweredEatsHero; тогава killCheck решава).
+     Днешните редове дават старото: еднакво power-състояние = стена,
+     смесено = без блокаж. Проверката е спрямо ТЕКУЩИТЕ позиции на двамата
+     и се прави при всяко собствено движение — няма приоритет по индекс,
+     симетрично при едновременно мръдване. */
+  // power state for hero x hero: live pow; in owned a power that ran out
+  // during this tick counts until the tick ends (powAtTick: pow > 0 at the
+  // tick's start, by seat), so two powers ending in the same tick only block
+  // (spec §2.2). powAtTick is derived from the serialized pow at the start
+  // of every tick (tick()), before any substep reads it.
+  let powAtTick = [];
+  function heroPowState(h){
+    return h.pow > 0 || (w.mode === "owned" && powAtTick[h.id] === true)
+      ? "powered" : "plain";
+  }
+  // b relative to a: same side (the owner, or the attackers) = "own";
+  // classic has no sides ("none", as for hero x ghost)
+  function heroRel(a, b){
+    if (w.mode === "classic") return "none";
+    return (a.id === w.ownerSeat) === (b.id === w.ownerSeat) ? "own" : "foreign";
+  }
+  function heroTouch(a, b, out){
+    w.fire({ event: "touch", a: "hero", b: "hero",
+             aState: heroPowState(a), bState: heroPowState(b),
+             rel: heroRel(a, b), mode: w.mode, hero: a, other: b, out });
+  }
+  // a pair blocks unless one of the two eats the other (the queued victims
+  // are thrown away here: killCheck alone kills)
+  function heroesBlock(m, o){
+    const out = { victims: [], repelled: [], cool: false, block: false };
+    heroTouch(m, o, out);
+    heroTouch(o, m, out);
+    return out.block && !out.victims.length;
+  }
   function heroWall(m, x1, y1){
-    const myPow = m.pow > 0;
     for (const o of w.heroes){
       if (o === m || !o.alive) continue;
-      if (((o.pow || 0) > 0) === myPow){
-        const dx = x1 - o.x, dy = y1 - o.y;
-        if (dx * dx + dy * dy < KILL2) return true;
-      }
+      const dx = x1 - o.x, dy = y1 - o.y;
+      if (dx * dx + dy * dy < KILL2 && heroesBlock(m, o)) return true;
     }
     return false;
   }
@@ -741,8 +770,8 @@ function createWorld(opts){
     }
   }
 
-  // cool: a ghost death asked for it (row startCool). Hero-vs-hero deaths are
-  // not table rows yet, so in conquest they still fail the attempt via w.cq.
+  // cool: a ghost death asked for it (row startCool). Hero-vs-hero deaths
+  // (poweredEatsHero) ask for no cool: in conquest they fail the attempt via w.cq.
   function resolveEnd(cool){
     // owned (B0): мъртвият си остава мъртъв (PvP жертва или убит от агресивен
     // патрул) — без cool, без нулиране на опита, без край; лабиринтът е в play
@@ -787,7 +816,7 @@ function createWorld(opts){
     const repelled = [];
     // герой×дух = ред от таблицата (rules/base-rules.js, event "touch");
     // редовете само трупат в out, прилага се след прохода (ред както преди)
-    const out = { victims, repelled, cool: false };
+    const out = { victims, repelled, cool: false, block: false };
     for (const h of w.heroes){
       const aState = h.alive ? "alive" : "dead";
       // B0 T9: classic = "none"; conquest/owned = собственикът ли е героят
@@ -802,24 +831,21 @@ function createWorld(opts){
         if (bState !== "eyes") break;     // „очите" не спират търсенето
       }
     }
-    // играч хваща играч: само при СМЕСЕНО състояние има смърт —
-    // безправният умира, златният не. Еднакво състояние (и двамата без
-    // или и двамата на pow) = "стена-тухла": блокирането в advance() не
-    // допуска сблъсък, тук убийство няма (Adit, ное 2026).
+    // играч хваща играч = ред от таблицата (touch hero hero, siege Task 14):
+    // всяка наредена двойка живи герои под KILL2, по ред на мястото (a, после
+    // b). poweredEatsHero трупа жертвата; heroBlocks тук не прави нищо
+    // (блокирането е в heroWall). Със днешните редове: безправният умира от
+    // правия, еднакво състояние = без убийство (Adit, ное 2026); жертва на
+    // двама прави носи „by" на по-малкото място, както преди.
     for (let a = 0; a < w.heroes.length; a++){
       const ha = w.heroes[a];
       if (!ha.alive) continue;
-      for (let b = a + 1; b < w.heroes.length; b++){
+      for (let b = 0; b < w.heroes.length; b++){
         const hb = w.heroes[b];
-        if (!hb.alive) continue;
+        if (b === a || !hb.alive) continue;
         const dx = ha.x - hb.x, dy = ha.y - hb.y;
         if (dx * dx + dy * dy >= KILL2) continue;
-        const pa = ha.pow > 0, pb = hb.pow > 0;
-        if (pa !== pb){
-          const v = pa ? hb : ha;
-          const by = "П" + ((pa ? a : b) + 1) + " с енерджър";
-          if (!victims.some(q => q.h === v)) victims.push({ h: v, by: by });
-        }
+        heroTouch(ha, hb, out);
       }
     }
     // Изяден дух = „очи": телепорт в гнездото/далеч + RESPAWN_MS почивка,
@@ -986,6 +1012,7 @@ function createWorld(opts){
         h.want = nh;                               // изходен запис: не повтаря
       }
     }
+    powAtTick = w.heroes.map(h => h.pow > 0);   // hero x hero, owned (heroPowState)
     for (let s = 0; s < TICK_MS / SUB_MS && w.state === "play"; s++){
       substep();
       w.simMs += SUB_MS;
