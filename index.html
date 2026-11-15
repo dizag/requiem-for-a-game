@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SCROLL MAZE</title>
 <script type="importmap">{ "imports": {} }</script>
+<script>
+  // A ?room= link opens the relay socket here, before the module graph
+  // runs: the handshake overlaps the app's start-up, as on the old page
+  // whose classic scripts connected before load. src/app/main.js adopts
+  // it (WarmWS) or closes it.
+  if (/[?&]room=/.test(location.search)) try {
+    window.__PAC_WARM = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room");
+  } catch (e) {}
+</script>
 <style>
   html,body{margin:0;color:#cfe0ff;
     background:#04060d radial-gradient(120% 80% at 50% -12%,#0b1533 0%,rgba(11,21,51,0) 60%);

@@ -5,8 +5,8 @@
 // returns the last buildView View. Test-only: the core never sees it and
 // the app runs the same without it.
 //
-// main.js loads with a top-level await (the map file, the view modules),
-// so this module may run first: every member reads __PAC_APP at call time,
+// main.js may still await (a ?map= file link waits for its file), so
+// this module may run first: every member reads __PAC_APP at call time,
 // and net.open() waits for it.
 //
 // The old page's own globals that the browser gates reach are mirrored

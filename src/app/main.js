@@ -27,11 +27,40 @@ const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
 const $ = (id) => document.getElementById(id);
 
 const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
-await shell.loadMap(fetch.bind(globalThis));
+
+// A ?room= link's relay socket is already connecting: index.html opened
+// it (window.__PAC_WARM) before the module graph ran, as the old page's
+// classic scripts connected before load. Without it the seat landed
+// ~10-20 ms later, and a gate polling on a 0.5 s grid saw a world 10
+// ticks further on. The first room open to the same URL adopts the
+// socket (WarmWS); any other URL closes it.
+const ROOM_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
+let warm = window.__PAC_WARM || null;
+window.__PAC_WARM = null;
+if (!warm && shell.params.room){ try { warm = new WebSocket(ROOM_URL); } catch (e){ warm = null; } }
+function WarmWS(u){
+  const w = warm; warm = null;
+  if (w && u === ROOM_URL && w.readyState <= 1){
+    // already open: its open event is gone, so call the handler the net
+    // attaches in the same synchronous step, right after construction
+    if (w.readyState === 1) queueMicrotask(() => { if (w.onopen) w.onopen(); });
+    return w;
+  }
+  if (w) w.close();
+  return new WebSocket(u);
+}
+
+// Only a ?map= file link waits for its file. Otherwise this module runs to
+// the end in one go, so the page's load event comes after a ?room= link
+// has sent its join, as on the old page (its classic scripts connected
+// before load). The plugins' view modules load in the background: the
+// renderer looks a view up per frame and skips one not loaded yet.
+if (shell.params.file) await shell.loadMap(fetch.bind(globalThis));
 
 const views = {};
 for (const p of Core.STD_PLUGINS)
-  if (p.view) views[p.id] = await import(p.view);
+  if (p.view) import(p.view).then((m) => { views[p.id] = m; },
+                                  (e) => { console.error("view " + p.id + ": " + e); });
 const render = createCanvas2D({ assets: loadAssets(), views });
 render.mount($("cv"));
 const hud = createHud($("stage"));
@@ -137,8 +166,8 @@ async function play(pick){
 
   let loop = null;
   const net = createRelayNet({
-    url: pick.url || (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room",
-    id: shell.cid, rulesHex: RULES_HEX, WebSocket,
+    url: pick.url || ROOM_URL,
+    id: shell.cid, rulesHex: RULES_HEX, WebSocket: WarmWS,
     isLive: () => !!(loop && loop.live()),
   });
   loop = createLoop({ core: Core, net, render, hud, inputs: [keys, touch], room,

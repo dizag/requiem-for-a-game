@@ -39,6 +39,6 @@ test("a PvP energizer kill: the banner reads 'YOU DIED · by P1 on an energizer'
   assert.ok(d, "dead in a running round: a banner");
   assert.match(d.text, /^YOU DIED · by P1 on an energizer · leaving in \d s$/);
   assert.equal(last.deathText, d.text, "the renderer shows the same text");
-  assert.doesNotMatch(d.text, /[А-я]/, "no Cyrillic on screen");
+  assert.doesNotMatch(d.text, /[Ѐ-ӿ]/, "no Cyrillic on screen");
   loop.stop();
 });
