@@ -61,6 +61,12 @@ const hooks = {
     s.list = findTowers(w);
     for (const t of s.list){ w.dots.delete(t.key); w.energ.add(t.key); }
   },
+  // owned:true creation: every tower taken, as after a win (takeTower's
+  // writes minus the hero part: out of w.energ, taken = true)
+  onOwned(w){
+    const s = st(w);
+    if (s) for (const t of s.list){ w.energ.delete(t.key); t.taken = true; }
+  },
   onReset(w){
     const s = st(w);
     if (s) for (const t of s.list) t.taken = false;

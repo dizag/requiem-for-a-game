@@ -145,6 +145,12 @@ function createWorld(opts){
     throw new Error("coolTicks: трябва да е положително цяло число, дадено " +
                     JSON.stringify(opts.coolTicks));
   const COOLT = (opts.coolTicks === undefined) ? COOLDOWN_TICKS : opts.coolTicks;
+  // B0 T9: owned:true = a conquest world built, then turned into its owned
+  // shape at the end of creation (makeOwned below) — no extra w.rnd() draw
+  if (opts.owned !== undefined && typeof opts.owned !== "boolean")
+    throw new Error("owned: трябва да е true/false, дадено " + JSON.stringify(opts.owned));
+  if (opts.owned === true && MODE !== "conquest")
+    throw new Error("owned: само с mode conquest");
   // B0 T7: base rules + plugins (opts.plugins, default STD_PLUGINS) merged
   // into this world's own table, actions and hooks (plugins.js). Pure and
   // stateless: never part of serialize/tickHash/layerSums.
@@ -438,7 +444,10 @@ function createWorld(opts){
     // Решава се тук, ПРЕДИ killCheck на
     // същия substep (substep спира при state !== "play") => ако героят би
     // умрял в substep-а, в който взима последното, победата стои.
-    if (w.cq){
+    // owned (B0 T9): лабиринтът вече е спечелен — без проверка за победа
+    if (w.mode === "owned"){
+      // нищо: празният лабиринт не печели наново
+    } else if (w.cq){
       if (w.dots.size === 0 && HK.winCheck.every(f => f(w))){
         w.state = "win"; w.msg = "ЛАБИРИНТЪТ Е ТВОЙ"; w.conquered = true;
         return;
@@ -521,6 +530,11 @@ function createWorld(opts){
     return lead;
   }
 
+  // разходка: духът поема към съседната клетка pf, без почивка
+  function walkTo(g, gx, gy, pf){
+    const dif = DIRS.findIndex(v => v[0] === pf[0] - gx && v[1] === pf[1] - gy);
+    if (dif >= 0){ g.h = dif; g.rest = 0; }
+  }
   function decideGhost(g){
     const gx = Math.round(g.x / SCALE), gy = Math.round(g.y / SCALE);
     const opts = openNeighbors(gx, gy);
@@ -528,6 +542,13 @@ function createWorld(opts){
     const bk = DIRS[g.h];
     let cand = opts.filter(o => o[0] !== gx - bk[0] || o[1] !== gy - bk[1]);
     if (!cand.length) cand = opts;
+    // owned (B0 T9): дух без шаблон (tpl[g.ci] == null) = разходката на
+    // scatterMode "walk" — без преследване, без почивка. g.ci = индексът му
+    // в w.ghosts (духовете не се махат от масива).
+    if (w.mode === "owned" && w.tpl[g.ci] == null){
+      walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
+      return;
+    }
     let pick = null;
     const tgt = nearestHero(gx, gy);
     let pd = 0x7fffffff;
@@ -536,9 +557,7 @@ function createWorld(opts){
       // ПАНИКА (fright, оригинала): духът НЕ преследва. Случайна разходка
       // без пауза, на 70% скорост (виж substep) — героят е +10%, т.е. духът
       // е ловим и може да се вкара в капан. rnd е детерминистичен навсякъде.
-      const pf = cand[(rnd() * cand.length) | 0];
-      const dif = DIRS.findIndex(v => v[0] === pf[0] - gx && v[1] === pf[1] - gy);
-      if (dif >= 0){ g.h = dif; g.rest = 0; }
+      walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
       return;
     }
     if (w.sct){
@@ -556,8 +575,7 @@ function createWorld(opts){
         }
       }
       if (!pf) pf = cand[(rnd() * cand.length) | 0];
-      const dif = DIRS.findIndex(v => v[0] === pf[0] - gx && v[1] === pf[1] - gy);
-      if (dif >= 0){ g.h = dif; g.rest = 0; }
+      walkTo(g, gx, gy, pf);
       return;
     }
     if (tgt && pd <= CHASE_MC){
@@ -658,12 +676,15 @@ function createWorld(opts){
     const out = { victims, repelled, cool: false };
     for (const h of w.heroes){
       const aState = h.alive ? "alive" : "dead";
+      // B0 T9: classic = "none"; conquest/owned = собственикът ли е героят
+      const rel = w.mode === "classic" ? "none"
+                : (h.id === w.ownerSeat ? "own" : "foreign");
       for (const g of w.ghosts){
         const dx = g.x - h.x, dy = g.y - h.y;
         if (dx * dx + dy * dy >= KILL2) continue;
         const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
         w.fire({ event: "touch", a: "hero", b: "ghost", aState, bState,
-                 mode: w.mode, hero: h, ghost: g, out });
+                 mode: w.mode, rel, hero: h, ghost: g, out });
         if (bState !== "eyes") break;     // „очите" не спират търсенето
       }
     }
@@ -904,6 +925,48 @@ function createWorld(opts){
     }
     return undefined;
   }
+  /* ---------- owned (B0 T9) -------------------------------------------
+     Спечелен conquest-лабиринт става спокойно място. enterOwned е общото
+     между командата own и owned:true: режим, play, паника изключена (pow 0
+     у всички — w.frt се смята наново от pow всеки substep), всеки дух без
+     шаблон (tpl[i] = null). cq остава: t0/coolUntil/attempt текат в хаша. */
+  function enterOwned(){
+    w.mode = "owned"; w.state = "play"; w.msg = "";
+    for (const h of w.heroes) h.pow = 0;
+    w.frt = false;
+    w.tpl = w.ghosts.map(() => null);
+  }
+  // owned:true: conquest светът е готов (вкл. cq.start); тук само се
+  // изчиства до формата след победа — без w.rnd()
+  function makeOwned(){
+    w.dots.clear();
+    for (const f of HK.onOwned) f(w);        // кулите: всички взети
+    w.conquered = true;
+    enterOwned();
+  }
+  /* applyCmd(seat, c) -> {ok, why?}: командите, вторият детерминистичен
+     вход до движението. Приложението/релето ги подава в началото на тика,
+     преди stepTick, по ред на мястото, после по ред на пристигане.
+     Невалидна команда = {ok:false, why} (английски, за лога) и нищо не се
+     пипа. */
+  function applyCmd(seat, c){
+    if (!c || typeof c !== "object" || typeof c.k !== "string")
+      return { ok: false, why: "bad command" };
+    if (c.k === "own"){
+      if (w.mode !== "conquest") return { ok: false, why: "own: not in conquest" };
+      if (w.state !== "win" || !w.conquered) return { ok: false, why: "own: conquest not won" };
+      if (seat !== w.ownerSeat) return { ok: false, why: "own: not owner" };
+      enterOwned();
+      return { ok: true };
+    }
+    return { ok: false, why: "unknown command" };
+  }
+  // часовникът на owned-лабиринта отначало (за снапа на релето, T11/T16)
+  function rebase(){
+    if (w.mode !== "owned") throw new Error("rebase: only in owned");
+    w.tick = 0; w.simMs = 0;
+    w.cq.t0 = 0; w.cq.coolUntil = -1;
+  }
   function cqSnap(){
     if (!w.cq) return "";
     // маската на взетите кули идва от добавката (legacyHash); без добавки = 0
@@ -1032,6 +1095,7 @@ function createWorld(opts){
   // в conquest ъгловите са кулите — без случайни (classic rnd() не се мести)
   if (!L && !w.cq) for (let i = 0; i < 4; i++) spawnEnerg(10);
   if (w.cq) w.cq.start = takeStart();         // начало на опита (за resetAttempt)
+  if (opts.owned === true) makeOwned();       // B0 T9: след старта, без rnd()
 
   w.pal = { player: PLAYER_PAL, ghost: GHOST_PAL };
   w.start = function(){
@@ -1040,6 +1104,8 @@ function createWorld(opts){
     for (const h of w.heroes){ if (h.alive) h.moving = true; }
   };
   w.stepTick = tick;
+  w.applyCmd = applyCmd;
+  w.rebase = rebase;
   w.snapshot = snapshot;
   w.tickHash = tickHash;
   w.layerChecksums = layerChecksums;

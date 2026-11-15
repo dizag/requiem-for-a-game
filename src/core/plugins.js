@@ -25,6 +25,9 @@
 //                     energizers off such cells.
 //   energReserved(w)  energizers the plugin keeps in w.energ that do not
 //                     count toward the random-energizer cap (summed)
+//   onOwned(w)        B0 T9: createWorld({owned:true}) puts the plugin's
+//                     state into its after-win shape (towers: all taken),
+//                     at the end of creation; no w.rnd() draw allowed
 // kindAt/energReserved are not in spec §11's list: they are the two places
 // the old core read towers outside the take/reset/win/hash (spawnEnerg and the
 // enterCell kind), kept generic so the core never names a plugin.
@@ -36,7 +39,8 @@ import { compileTable } from "./rules/table.js";
 import { createActions, bindActions, createGuards } from "./rules/actions.js";
 import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
 
-const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved"];
+const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
+               "onOwned"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

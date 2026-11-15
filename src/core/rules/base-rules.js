@@ -16,7 +16,11 @@
 //   dims  event:"touch", a:"hero", b:"ghost";
 //         aState "alive" | "dead" (h.alive);
 //         bState "eyes" (g.eaten) | "fright" (w.frt) | "normal";
-//         mode   w.mode ("classic" | "conquest"); rel left undefined.
+//         mode   w.mode ("classic" | "conquest" | "owned");
+//         rel    (B0 T9) "none" in classic; otherwise "own" when
+//                hero.id === w.ownerSeat, else "foreign" (ownerSeat is 0,
+//                the creator's seat, in conquest and owned). Rows before T9
+//                leave rel "*", so classic/conquest touches are unchanged.
 //   refs  hero, ghost; out: the pass collector {victims, repelled, cool}.
 // Touch actions only queue into ctx.out. killCheck applies the queue after
 // the pass, in the old order: eaten ghosts teleport (w.rnd()), victims die,
@@ -27,16 +31,25 @@
 // heroPowered (ctx.hero.pow > 0) picks heroEatsGhost (prio 1); without it
 // the explicit row frightPass (prio 0, nothing to do) wins — the hero just
 // passes the frightened ghost, as in the old code. eatGhost has no pow check.
+// Owned (B0 T9): ownedTouchOwn / ownedTouchForeign (mode "owned", rel, and
+// aState "alive") do nothing — the owned maze is calm. aState "alive" makes
+// them specificity 6, above every mode-free touch row (5) and next to
+// ghostKillsHeroConquest (6, mode "conquest"), so they never tie (overlap)
+// and win any alive touch in owned, fright included (no eating there either).
+// A dead hero in owned meets no row (no-op), as everywhere. T10 adds the
+// aggressive foreign row (more specific via its own dim).
 //
 // ctx for event "enterCell" with b "portal" (B0 T8, a seam: no layout has a
 // PORTAL cell yet, so nothing fires it in B0):
 //   dims  event:"enterCell", a:"hero", b:"portal";
-//         rel "own"   = this maze w is the hero's own maze: w.ownerSeat ===
-//                       the hero's seat (its index in w.heroes, the seat
-//                       world.js place() gives); "other" otherwise, and
-//                       "other" when w.ownerSeat is null (unowned maze).
+//         rel   the same values as for touch (filled since T9 at the touch
+//               site): "own" = this maze w is the hero's own maze,
+//               w.ownerSeat === the hero's seat (hero.id, its index in
+//               w.heroes, the seat world.js place() gives); "foreign" for
+//               any other hero; "none" in classic (w.ownerSeat null).
 //         The firing site (decideHero, at the cell center, when a later
-//         phase adds portals) fills rel; aState, bState, mode undefined.
+//         phase adds portals) fills rel the same way; aState, bState, mode
+//         undefined.
 //   refs  hero, key (the portal cell).
 //   guard heroConqueredOwn = w.conquered: the hero's own maze (w, since rel
 //         is "own") is conquered. Unconquered: no row, the portal is a no-op.
@@ -70,6 +83,14 @@ const BASE_ROWS = Object.freeze([
     then: [] },
   { id: "eyesPass",                      // „очите" не убиват и не се ядат
     when: { event: "touch", a: "hero", b: "ghost", bState: "eyes" },
+    then: [] },
+  { id: "ownedTouchOwn",                 // owned: calm, the owner is safe
+    when: { event: "touch", a: "hero", b: "ghost", aState: "alive",
+            mode: "owned", rel: "own" },
+    then: [] },
+  { id: "ownedTouchForeign",             // T10 adds the aggressive row
+    when: { event: "touch", a: "hero", b: "ghost", aState: "alive",
+            mode: "owned", rel: "foreign" },
     then: [] },
   { id: "enterPortal", guard: "heroConqueredOwn",
     when: { event: "enterCell", a: "hero", b: "portal", rel: "own" },
