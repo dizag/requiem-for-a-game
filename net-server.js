@@ -34,6 +34,7 @@ const CMD_MAX = 1024;      // {t:"X"}: по-голямо съобщение се
    минали (архивът би лъгал), а далечното бъдеще само трупа r.cmds. */
 const X_HORIZON = 40;      // тика (2 s) напред от фронта
 const X_PER_TICK = 4;      // най-много X от една седалка за един тик
+const TOP_JUMP = X_HORIZON; // най-голям скок на фронта от едно I/F
 const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
 
 const MIME = {
@@ -203,6 +204,18 @@ function spanOpen(r, seat, at) {
   list.push([at, null]);
   return true;
 }
+/* B0 T11: X-фронтът на седалка (r.top). -1 преди всичко. seedTop само го
+   вдига — при предаване на седалка новият държач не може да праща X за
+   тикове, които живите табла вече са стъпили. */
+function topOf(r, seat) {
+  r.top = r.top || new Map();
+  return r.top.has(seat) ? r.top.get(seat) : -1;
+}
+function seedTop(r, seat, t) {
+  if (!r.cmds || !Number.isInteger(t)) return;
+  if (t > topOf(r, seat)) r.top.set(seat, t);
+}
+
 function spanClose(r, seat, at) {
   const list = r.vac && r.vac.get(seat);
   if (!list || !list.length) return false;
@@ -564,12 +577,16 @@ function startServer(port) {
     ws.room = r; ws.idx = seat; ws.__idx = seat;
     ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
     b.msg.seat = seat;              // маркер: поемане на седалка, не наблюдение
+    // B0 T11 fix 2: новият собственик не наследява стария X-фронт — живите
+    // табла вече са стъпили до C-1 (бандълът), а при BACK и до backAt-1.
+    let seed = b.C - 1;
     if (back) {
       if (r.free) r.free.delete(seat);
       // Дупката се затваря от общ тик: нулите спират, входът ПAKI се чака.
       // Тикът НЕ е гадане: той е измерената граница на живите табла + резерв.
       const rev = revivalTick(r, Date.now(), ws);
       const backAt = rev.at;
+      seed = Math.max(seed, backAt - 1);
       const hadStream = r.arch.has(seat) && r.arch.get(seat).size > 0;
       if (hadStream) {
         spanClose(r, seat, backAt);   // дупката свършва на общия тик
@@ -595,6 +612,7 @@ function startServer(port) {
         pushLog(r, { q: ++r.seq, t: "TAKE", seat: seat, at: backAt });
       }
     }
+    seedTop(r, seat, seed);
     const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
     pushLog(r, { q: ++r.seq, t: "RESUME", seat: seat,
                  надб: kb + "KB T0=" + b.T0 + " tail=" + (b.C - b.T0) });
@@ -1050,7 +1068,7 @@ function startServer(port) {
         const r = ws.room;
         if (!r || !r.cmds || ws.watch || ws.idx < 0 || r.players[ws.idx] !== ws) return;
         if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.c === undefined) return;
-        const top = r.top && r.top.has(ws.idx) ? r.top.get(ws.idx) : -1;
+        const top = topOf(r, ws.idx);
         if (m.tick <= top || m.tick > top + X_HORIZON) return;
         let list = r.cmds.get(m.tick);
         if (list && list.filter((e) => e[0] === ws.idx).length >= X_PER_TICK) return;
@@ -1091,6 +1109,7 @@ function startServer(port) {
                         " · табла без доказателство: " + rev.unknown);
             r.takers.delete(ws.idx);
             r.free.delete(ws.idx);
+            seedTop(r, ws.idx, at - 1);   // B0 T11 fix 2: общият тик на BACK
             spanClose(r, ws.idx, at);  // поемателят проговори: дупката свърши
             const backMsg = JSON.stringify({ t: "BACK", seat: ws.idx, from: at });
             // BACK-ът отива и към поемателя: на неговата страница няма
@@ -1117,11 +1136,15 @@ function startServer(port) {
           else if (m.t === "F") a.set(m.tick, m.code | 0);
           // B0 T11 fix: фронтът на седалката за X-прозореца (само в стая
           // на новото ядро — старата стая не носи r.top)
-          if (r.cmds && typeof m.tick === "number") {
+          // fix 2: само цял тик >= текущия фронт, и скок не над TOP_JUMP —
+          // дробен тик или огромен скок не местят фронта
+          if (r.cmds && Number.isInteger(m.tick)) {
+            const top = topOf(r, ws.idx);
             const hi = m.t === "I" && Array.isArray(m.codes)
               ? m.tick + m.codes.length - 1 : m.tick;
-            r.top = r.top || new Map();
-            if (!(r.top.get(ws.idx) >= hi)) r.top.set(ws.idx, hi);
+            // (началото на batch-а нормално е ПОД фронта — той носи опашка
+            // от минали тикове; мери се краят hi)
+            if (m.tick >= 0 && hi > top && hi <= top + TOP_JUMP) r.top.set(ws.idx, hi);
           }
         }
         const to = [];

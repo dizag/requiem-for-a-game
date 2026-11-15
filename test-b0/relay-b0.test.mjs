@@ -251,6 +251,80 @@ test("X tick window and per-tick cap; an X at tick >= C reaches a joiner", async
 const OWNER = "cid-owner-1";
 let ownerSeed = 0, snap = null;
 
+// fix 2: a seat handed to a new socket gets the X frontier of the live boards
+// (bundle C-1, or backAt-1 on BACK), not the old holder's top or -1.
+async function xOldTicksDropped(code, newer, live, olds) {
+  for (const t of olds) newer.send({ t: "X", tick: t, c: { k: "own", n: "old" + t } });
+  await sleep(200);
+  assert.equal(live.msgs.some((m) => m.t === "X"), false, "an old X was forwarded");
+  const w = await client("cid-" + code + "-w");
+  w.send({ t: "join", room: code, rules: RULES_HEX, watch: true });
+  const bun = await waitFor(w, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap, "no bundle: " + JSON.stringify(bun));
+  assert.deepEqual(bun.cmds || [], [], "an old X was archived");
+}
+
+test("new taker on a free seat mid-game: X at old ticks before its first I is dropped", async () => {
+  const a = await client("cid-tk-a");
+  a.send({ t: "create", room: "XTAKE", N: 2, rules: RULES_HEX });
+  await sleep(100);
+  a.send({ t: "start", now: 1 });                // seat 1 is a hole from tick 0
+  assert.ok(await waitT(a, "welcome"));
+  a.send({ t: "I", tick: 0, codes: new Array(30).fill(0) });
+  a.send({ t: "I", tick: 30, codes: new Array(30).fill(0) });
+  await sleep(100);
+  const t = await client("cid-tk-t");
+  t.send({ t: "resume", room: "XTAKE", seat: 1, rules: RULES_HEX });
+  const bun = await waitFor(t, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap && bun.seat === 1 && bun.backPending, "no take: " + JSON.stringify(bun));
+  assert.equal(bun.C, 60);
+  a.msgs.length = 0;
+  // before the fix the window was 0..40 (no top for seat 1)
+  await xOldTicksDropped("XTAKE", t, a, [5, 30, 59]);
+});
+
+test("back with a stream: X at ticks the live boards stepped in the hole is dropped", async () => {
+  const a = await client("cid-bk-a"), b = await client("cid-bk-b");
+  a.send({ t: "create", room: "XBACK", N: 2, rules: RULES_HEX });
+  await sleep(100);
+  b.send({ t: "join", room: "XBACK", rules: RULES_HEX });
+  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
+  a.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });   // a's top = 19
+  b.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
+  await sleep(100);
+  a.send({ t: "leave" });                        // seat 0: free, with a stream
+  await sleep(100);
+  for (let t = 20; t < 80; t += 20) b.send({ t: "I", tick: t, codes: new Array(20).fill(0) });
+  await sleep(100);
+  const a2 = await client("cid-bk-a2");
+  a2.send({ t: "resume", room: "XBACK", seat: 0, rules: RULES_HEX });
+  const bun = await waitFor(a2, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap && bun.seat === 0 && bun.resumeAt >= 80, "no BACK: " + JSON.stringify(bun));
+  b.msgs.length = 0;
+  // before the fix top stayed 19, so 30 and 50 were in (19, 59]
+  await xOldTicksDropped("XBACK", a2, b, [30, 50, 79]);
+  // the window still opens right above the seeded frontier
+  a2.send({ t: "X", tick: bun.resumeAt, c: { k: "own", n: "ok" } });
+  assert.ok(await waitFor(b, (m) => m.t === "X" && m.c.n === "ok"), "X at backAt dropped");
+});
+
+test("the I/F frontier ignores float ticks and huge jumps", async () => {
+  const a = await client("cid-fj-a"), b = await client("cid-fj-b");
+  a.send({ t: "create", room: "XJUMP", N: 2, rules: RULES_HEX });
+  await sleep(100);
+  b.send({ t: "join", room: "XJUMP", rules: RULES_HEX });
+  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
+  a.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // top 9
+  a.send({ t: "F", tick: 9.5, code: 0 });                      // float: no move
+  a.send({ t: "F", tick: 1000, code: 0 });                     // jump: no move
+  a.send({ t: "I", tick: 500, codes: [0, 0] });                // jump: no move
+  await sleep(100);
+  const x = (tick, n) => a.send({ t: "X", tick, c: { k: "own", n } });
+  x(49, "edge"); x(50, "far"); x(1001, "afterjump");   // top + 40 is the edge
+  await sleep(200);
+  assert.deepEqual(b.msgs.filter((m) => m.t === "X").map((m) => m.c.n), ["edge"]);
+});
+
 test("snap too big and not owner", async () => {
   const h = await client(OWNER);
   h.send({ t: "home" });
