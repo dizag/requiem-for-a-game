@@ -328,6 +328,96 @@ test("O: a stalled honest seat is not counted; the O is accepted", async () => {
   assert.equal((await debugRoom("OSTL")).ownerSeat, 1);
 });
 
+// Fix round 4 (I2): the stall clock starts when a seat really becomes its
+// own — at round start for lobby seats, at BACK for a taker — and an O
+// before the round started is dropped. A seat that waited longer than
+// O_WAIT before it could commit is not "stalled" when its play begins.
+test("O: a forged O at round start after a lobby wait > O_WAIT → desync, no owner change", async () => {
+  const a = await client("cid-olb-a");              // the honest seat waits in the lobby
+  a.send({ t: "create", room: "OLBW", N: 2, proto: 1, rules: RULES_HEX });
+  await sleep(2200);                                 // longer than O_WAIT
+  const b = await client("cid-olb-b");               // the forger joins: the round starts
+  b.send({ t: "join", room: "OLBW", proto: 1, rules: RULES_HEX });
+  for (const c of [a, b]) assert.ok(await waitT(c, "welcome"), "no welcome");
+  const own0 = (await debugRoom("OLBW")).ownerSeat;
+  await sleep(100);
+  b.send({ t: "O", tick: 0, r: { k: "owner", seat: 1 }, h: 5 });   // before a's first I
+  await sleep(100);
+  assert.equal(b.msgs.some((m) => m.t === "owned"), false, "the forged O was accepted at round start");
+  // both play on; the forger withholds nothing
+  for (let t = 0; t < 40; t += 5) {
+    if (a.msgs.some((m) => m.t === "desync")) break;
+    commit([a, b], t, 5); await sleep(60);
+  }
+  for (const c of [a, b]) {
+    const m = await waitT(c, "desync", 2000);
+    assert.deepEqual(m, { t: "desync", key: "outcome.mismatch" }, "the forged O was not a desync");
+    assert.equal(c.msgs.some((x) => x.t === "owned"), false, "the forged O was accepted");
+  }
+  const d = await debugRoom("OLBW");
+  assert.ok(d === undefined || (d.ownerSeat === own0 && !d.owner), "the owner moved");
+});
+
+test("O: an O sent in the lobby, before the round started, is dropped", async () => {
+  const a = await client("cid-olq-a");
+  a.send({ t: "create", room: "OLBQ", N: 3, proto: 1, rules: RULES_HEX });
+  await sleep(100);
+  const b = await client("cid-olq-b");
+  b.send({ t: "join", room: "OLBQ", proto: 1, rules: RULES_HEX });
+  await sleep(2200);                                 // a has waited longer than O_WAIT
+  const own0 = (await debugRoom("OLBQ")).ownerSeat;
+  b.send({ t: "O", tick: 0, r: { k: "owner", seat: 1 }, h: 5 });   // in the lobby
+  await sleep(300);
+  assert.equal(b.msgs.some((m) => m.t === "owned"), false, "an O in the lobby was accepted");
+  const c = await client("cid-olq-c");
+  c.send({ t: "join", room: "OLBQ", proto: 1, rules: RULES_HEX });
+  for (const x of [a, b, c]) assert.ok(await waitT(x, "welcome"), "no welcome");
+  for (let t = 0; t < 30; t += 10) { commit([a, b, c], t, 10); await sleep(30); }
+  await sleep(300);
+  for (const x of [a, b, c])
+    assert.equal(x.msgs.some((m) => m.t === "owned" || m.t === "desync"), false,
+                 "the lobby O counted after the start");
+  const d = await debugRoom("OLBQ");
+  assert.equal(d.ownerSeat, own0, "the owner seat changed"); assert.ok(!d.owner);
+});
+
+test("O: a taker whose first input came > O_WAIT after its seating is not stalled at BACK", async () => {
+  const a = await client("cid-otw-a");               // the forger plays alone
+  a.send({ t: "create", room: "OTKW", N: 2, proto: 1, rules: RULES_HEX });
+  await sleep(100);
+  a.send({ t: "start", now: 1 });                    // seat 1 is a hole from tick 0
+  assert.ok(await waitT(a, "welcome"));
+  commit([a], 0, 30);
+  await sleep(100);
+  const own0 = (await debugRoom("OTKW")).ownerSeat;
+  const t = await client("cid-otw-t");               // the honest taker
+  t.send({ t: "resume", room: "OTKW", seat: 1, rules: RULES_HEX });
+  const bun = await waitFor(t, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap && bun.backPending, "no take: " + JSON.stringify(bun && bun.key));
+  await sleep(2200);                                 // a slow page: first input late
+  t.send({ t: "I", tick: 0, codes: [0] });           // its first input → BACK
+  const back = await waitFor(t, (m) => m.t === "BACK" && m.seat === 1, 2000);
+  assert.ok(back, "no BACK");
+  const at = back.from;
+  for (let x = 30; x < at + 5; x += 10) commit([a], x, 10);   // the forger is ahead of BACK
+  await sleep(50);
+  a.send({ t: "O", tick: at, r: { k: "owner", seat: 0 }, h: 5 });  // the forger, at once
+  await sleep(100);
+  assert.equal(a.msgs.some((m) => m.t === "owned"), false, "accepted: the taker counted as stalled");
+  // both play on from BACK; the taker passes at + O_LAG without O(at)
+  for (let k = 0; k < 6; k++) {
+    if (t.msgs.some((m) => m.t === "desync")) break;
+    commit([a, t], at + 5 * k, 5); await sleep(60);
+  }
+  for (const x of [a, t]) {
+    const m = await waitT(x, "desync", 2000);
+    assert.deepEqual(m, { t: "desync", key: "outcome.mismatch" }, "the forged O was not a desync");
+    assert.equal(x.msgs.some((y) => y.t === "owned"), false, "the forged O was accepted");
+  }
+  const d = await debugRoom("OTKW");
+  assert.ok(d === undefined || (d.ownerSeat === own0 && !d.owner), "the owner moved");
+});
+
 test("O: a lone live seat's O is accepted after O_WAIT; agreeing seats at once", async () => {
   const [a, b] = await hotRoom("OLON", ["cid-ol-a", "cid-ol-b"]);
   commit([a, b], 0, 10);          // (fix round 2: O within the committed frontier)

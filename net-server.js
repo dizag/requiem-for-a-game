@@ -102,7 +102,9 @@ const XC_TTL = 2000;       // ms
 /* net §6.5: results {t:"O", tick, r, h} from every live seat. The relay acts
    once all live seats reported the same r and h; a seat that has not
    reported and has committed no new codes for O_WAIT (stalled) is not
-   counted (fix round 3). Two different
+   counted (fix round 3). The stall clock starts at the round start (lobby
+   seats) or at the seating (resume, takeover, a taker's BACK), and an O
+   before the round started is dropped (fix round 4). Two different
    values = desync: the room closes (outcome.mismatch). */
 const O_WAIT = 2000;       // ms
 /* Fix round 2 (I2): a seat that committed codes past T + O_LAG ticks
@@ -332,6 +334,10 @@ function doStart(r) {
   const live = r.players.filter((p) => p && p.readyState === 1);
   if (live.length < 1) return;
   r.started = true;
+  // Task 8 fix round 4 (I2): a lobby seat's stall clock starts with the
+  // round — a wait in the lobby is not a stall
+  const t0 = Date.now();
+  for (const p of live) p.topAt = t0;
   if (!r.hot) {
     r.N = live.length;
     r.players = live;
@@ -944,12 +950,17 @@ function startServer(port) {
   // the first tick a socket's seat is its own (its codes from there on)
   function noteFrom(r, ws, t) {
     if (Number.isInteger(t)) ws.oFrom = Math.max(Number.isInteger(ws.oFrom) ? ws.oFrom : 0, t);
-    if (!ws.topAt) ws.topAt = Date.now();     // seated = the stall clock starts
+    // seated = the stall clock starts. Fix round 4 (I2): every seating
+    // (join, resume/takeover, a taker's BACK) restarts it — a taker that
+    // waited for its first input is not stalled when BACK seats it; a lobby
+    // seat's clock restarts again in doStart.
+    ws.topAt = Date.now();
   }
   function onOutcome(ws, m, buf) {
     const r = ws.room;
     if (!r || rooms.get(r.code) !== r || !r.rules || ws.watch || ws.idx < 0 ||
         r.players[ws.idx] !== ws) return;
+    if (!r.started) return;     // fix round 4 (I2): no outcome before the round
     if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.tick < 0 ||
         typeof m.h !== "number" || !m.r || typeof m.r !== "object") return;
     let canon;
