@@ -73,6 +73,7 @@ export function createLoop(o){
   let opened = !net;               // net: the welcome / bundle arrived
   let acc = 0, pending = [], wantQ = [], cmdQ = [];
   let tapT = -9e9, tapDir = 0;
+  let lastView = null;
   let camA = 0, deathAt = 0, exited = false, cqWinAt = 0, endFired = false, deadFired = false;
   let running = false, rafId = 0, dogId = 0;
 
@@ -184,10 +185,26 @@ export function createLoop(o){
   }
 
   // ---- one frame ----
+  // the banner names the killer in English; the core's marker (h.deadTo,
+  // the old page's DEATH_TXT: "П1 с енерджър", "дух") is data, mapped here
+  function killerName(by){
+    const m = /^П(\d+)/.exec(by || "");
+    if (m) return "P" + m[1] + " on an energizer";
+    return by === "дух" ? "a ghost" : "";
+  }
   function deathText(){
     const left = deathAt && netSeat() && !netDead()
       ? Math.ceil((DEATH_EXIT_MS - (now() - deathAt)) / 1000) : 0;
-    return "YOU DIED" + (left > 0 ? " · leaving in " + left + " s" : "");
+    const mh = seat >= 0 ? world.heroes[seat] : null;
+    const by = mh && !mh.alive ? killerName(mh.deadTo) : "";
+    return "YOU DIED" + (by ? " · by " + by : "") + (left > 0 ? " · leaving in " + left + " s" : "");
+  }
+  // while my hero lies dead in a running round: {text: the banner, by: the
+  // core's killer marker}; else null (the harness's DEATH_TXT reads it)
+  function deathNow(){
+    const mh = seat >= 0 ? world.heroes[seat] : null;
+    return world.state === "play" && mh && !mh.alive
+      ? { text: deathText(), by: mh.deadTo || "" } : null;
   }
   function afterStep(){
     if (net && netDead() && !deadFired){
@@ -230,6 +247,7 @@ export function createLoop(o){
         deathText: deathText(),
         panelOpen: false,
       });
+      lastView = v;
       render.frame(v, 0);
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       net: st ? st.msg : "SOLO · offline" });
@@ -276,6 +294,20 @@ export function createLoop(o){
       (!!world.cq && (world.state === "cool" || world.state === "ready" || world.state === "win"));
   }
 
+  // ---- the test harness's hooks (src/harness/pac.js; the old pac-harness.js
+  // reached the page globals instead) ----
+  // tap: the old tapTurn(dir) with the raw dir (its double tap compares the
+  // raw value); step: the old runSim(ms), solo only; cmd: a command intent
+  // (net: the stamped tick or false); begin: the solo world.start()
+  const tap = (d) => turn(d);
+  function step(ms){ if (!net) runSolo(ms); return world.loopErr; }
+  function cmd(c){
+    if (!net){ cmdQ.push(c); return true; }
+    return net.sendCmd(c);
+  }
+  function begin(){ if (net) return false; world.start(); acc = 0; pending = []; return true; }
+
   return { start, stop, frame, live, world: () => world, seat: () => seat,
-           opened: () => opened };
+           opened: () => opened, tap, step, cmd, begin, cam: () => camA,
+           view: () => lastView, deathNow, acc: () => acc };
 }

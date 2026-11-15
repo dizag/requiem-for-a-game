@@ -6,7 +6,8 @@
 //  * MY MAZE's private code: "MAZE-" + fnv1a(CID) as 8 upper hex digits;
 //  * MY ROOM's code: NICK (or GUEST) + "-" + 4 ID chars, a "-k" tail when
 //    the list already holds it, "@4" seats;
-//  * ?cool=<ticks> (1..9999999), ?room=CODE (direct entry), ?maze= (WxH or
+//  * ?cool=<ticks> (1..9999999), ?room=CODE (direct entry; with ?seat=N,
+//    0..15, the BACK link: resume that seat), ?maze= (WxH or
 //    a mazes/ file) and ?dots= (0..1] — the map declaration that travels in
 //    the join so a room with another map is refused, not desynced;
 //  * the /rooms list (never cached).
@@ -31,9 +32,11 @@ function readParams(search){
     map = file;
   }
   const dv = parseFloat(q.get("dots"));
+  const st = q.get("seat");                // a BACK link (pac-loop.js URL_NET)
+  const seat = /^\d{1,2}$/.test(st || "") && +st < 16 ? +st : -1;
   return {
     cool: /^[1-9][0-9]{0,6}$/.test(cool) ? +cool : 0,
-    room, map, dims, file,
+    room, seat: room ? seat : -1, map, dims, file,
     density: dv > 0 && dv <= 1 ? dv : 0,
   };
 }

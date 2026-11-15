@@ -37,7 +37,7 @@ LOSS = float(part[2] or 0); SEED = int(part[3]) if len(part) > 3 else 777
 if LOSS > 1.0:  # честна грешка на формата, не профил: спри, не пипай код
     sys.exit("ПРОБЛЕМ: PAC_LAN е 'lag,jit,loss[,seed]' — loss е ВЕРОЯТНОСТ "
              "(0..1), а не проценти; получи се %r" % (prof,))
-BASE = f"http://{HOST}:{PORT}/pacman-scroll-maze.html"
+BASE = f'http://{HOST}:{PORT}/{os.environ.get("PAC_PAGE", "pacman-scroll-maze.html")}'
 VIS = "Object.defineProperty(document,'visibilityState',{get:()=>'visible'});"
 
 def lagws_js(lag, jit, loss, seed):

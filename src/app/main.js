@@ -64,6 +64,21 @@ async function leave(){
   }
 }
 
+// leaving a room drops ?room= / ?seat= from the address (the old netExit's
+// history.replaceState): a reload opens the list, not the room again
+function forgetRoomUrl(){
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has("room") && !u.searchParams.has("seat")) return;
+    u.searchParams.delete("room"); u.searchParams.delete("seat");
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+  } catch (e){}
+}
+function exitRoom(){
+  forgetRoomUrl();
+  return leave().then(() => lobby.open());
+}
+
 function soloSeed(){
   const a = new Uint32Array(1);
   crypto.getRandomValues(a);
@@ -81,34 +96,48 @@ function hooks(net){
       lobby.setOwned(owned || !!(st && st.owned));
       lobby.open();
     },
-    onExit(){ leave().then(() => lobby.open()); },
+    onExit(){ exitRoom(); },
     onDead(msg){ lobby.setRefused(msg); lobby.open(); },
     owned: () => owned,
     hidden: () => document.hidden,
   };
 }
 
+// a solo session at once (no await: the harness's init/start need the
+// world in the same call); a room still open is closed in the background
+function soloNow(seed){
+  if (cur){ const c = cur; cur = null; c.loop.stop(); if (c.net) c.net.close(); }
+  const loop = createLoop({ core: Core, net: null, render, hud, inputs: [keys, touch],
+                            seed: seed != null ? seed >>> 0 : soloSeed(),
+                            makeWorld, hooks: hooks(null) });
+  cur = { loop, net: null };
+  return loop;
+}
+
+// pick: {kind: "solo"|"maze"|"create"|"join"|"watch", code?, seed? (solo),
+// url? (the relay; default this host), resumeSeat? (a BACK link),
+// mode?/coolTicks? (a conquest room by code)}
 async function play(pick){
   await leave();
   lobby.setRefused("");
   if (pick.kind === "solo"){
-    const loop = createLoop({ core: Core, net: null, render, hud, inputs: [keys, touch],
-                              seed: soloSeed(), makeWorld, hooks: hooks(null) });
-    cur = { loop, net: null };
-    await loop.start();
+    await soloNow(pick.seed).start();
     return;
   }
   let room;
   if (pick.kind === "maze")
     room = { code: shell.conquestCode(), opts: { create: true, mode: "conquest",
              ...(shell.params.cool ? { coolTicks: shell.params.cool } : {}) } };
-  else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch" } };
+  else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
+                ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
+                ...(pick.coolTicks ? { coolTicks: pick.coolTicks } : {}),
+                ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}) } };
   room.opts.nick = shell.myNick();
   if (shell.params.map) room.opts.map = shell.params.map;
 
   let loop = null;
   const net = createRelayNet({
-    url: (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room",
+    url: pick.url || (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room",
     id: shell.cid, rulesHex: RULES_HEX, WebSocket,
     isLive: () => !!(loop && loop.live()),
   });
@@ -127,11 +156,17 @@ lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onP
 document.addEventListener("visibilitychange", () => {
   if (cur && cur.net) cur.net.setHidden(document.hidden);
 });
-$("exit").addEventListener("click", () => { leave().then(() => lobby.open()); });
+$("exit").addEventListener("click", () => { exitRoom(); });
 
-// the hooks the browser checks read (no game state is kept outside cur)
+// the hooks the browser checks read (no game state is kept outside cur);
+// loop() / netApi() / exit() are for the test harness (src/harness/pac.js)
 window.__PAC_APP = { world: () => cur && cur.loop.world(), seat: () => cur && cur.loop.seat(),
-                     net: () => cur && cur.net && cur.net.status(), play, lobby };
+                     net: () => cur && cur.net && cur.net.status(), play, lobby,
+                     loop: () => cur && cur.loop, netApi: () => cur && cur.net,
+                     exit: exitRoom,
+                     solo: (seed) => { lobby.close(); const l = soloNow(seed); l.start(); return l; } };
 
-if (shell.params.room) play({ kind: "join", code: shell.params.room });
+if (shell.params.room)
+  play({ kind: "join", code: shell.params.room,
+         ...(shell.params.seat >= 0 ? { resumeSeat: shell.params.seat } : {}) });
 else lobby.open();

@@ -44,7 +44,8 @@ function createLobby(o){
   }
   function roomRow(r, label){
     const a = rowActions(r);
-    const info = r.players + "/" + r.N + " · " + a.word + (a.full ? " · full" : "");
+    const info = r.players + "/" + r.N + " · " + a.word + (a.full ? " · full" : "") +
+      (a.watch && !a.join ? " · watch only" : "");
     if (a.stalled)
       return '<div class="row dead"><span>' + label + '</span><span>' + info +
         ' · stalled — no entry</span></div>';
@@ -77,7 +78,7 @@ function createLobby(o){
       '<h2>ROOMS · YOU: ' + esc(shell.myId()) + (shell.myNick() ? " · " + esc(shell.myNick()) : "") + '</h2>' +
       '<div class="nickrow"><input id="lobbyNick" maxlength="20" placeholder="display name — maps to ID ' +
       esc(shell.myId()) + ' (optional)" value="' + esc(shell.myNick()) + '"></div>' +
-      '<div class="list">' + listHtml() + '</div>' +
+      '<div class="list" id="roomList">' + listHtml() + '</div>' +
       '<div class="bar"><button data-x="refresh">REFRESH</button>' +
       '<button class="alt" data-x="close">CLOSE MENU</button></div></div>';
   }

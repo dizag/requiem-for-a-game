@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = os.environ.get("PAC_TEST_PORT", "8796")
-BASE = f"http://127.0.0.1:{PORT}/pacman-scroll-maze.html"
+BASE = f'http://127.0.0.1:{PORT}/{os.environ.get("PAC_PAGE", "pacman-scroll-maze.html")}'
 VIS = "Object.defineProperty(document,'visibilityState',{get:()=>'visible'});"
 
 fails = []

@@ -359,6 +359,15 @@ export function createRelayNet(o) {
       try { ws = new WS(url); } catch (e) { openRes = openRej = null; rej(e); return; }
       S.ws = ws;
       attach(ws, () => {
+        // a BACK link (?seat=N, pac-net.js P2 resume): the first message is
+        // {t:"resume"} instead of the join — no start, the round runs; the
+        // relay answers with the seat bundle or a refusal
+        if (opts.resumeSeat != null) {
+          note("returning to seat " + opts.resumeSeat + " · room " + p.room + "…");
+          sendRaw({ t: "resume", room: p.room, seat: opts.resumeSeat, id: id,
+                    ...(rulesHex ? { rules: rulesHex } : {}) });
+          return;
+        }
         if (conquest) sendRaw({ t: "home", id: id });
         sendRaw({ t: opts.create ? "create" : "join", room: p.room, N: p.n,
                   nick: String(opts.nick || "").trim().slice(0, 20) || undefined, id: id,
@@ -520,6 +529,7 @@ export function createRelayNet(o) {
     return {
       stalled: S.stalled, paused: !!(ls && ls.paused), held: !!(ls && ls.held),
       lead: ls ? ls.sentThrough - ls.execTick : 0, dropN: S.dropN, wire: S.wire,
+      exec: ls ? ls.execTick : -1, acc: S.acc, sent: ls ? ls.sentThrough : -1,
       dead: S.dead, msg: S.msg, tick: nextTick(), seat: S.seat, watch: S.watch,
       relTop: S.relTop, backPending: S.backPending, topSure: S.topSure,
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
@@ -559,15 +569,32 @@ export function createRelayNet(o) {
     S.stalled = false;
   };
 
+  // the last n own tick hashes as [tick, hash] (the old probe's hist)
+  net.hist = function (n) {
+    const a = Array.from(S.ownH.entries());
+    return n == null ? a : a.slice(-n);
+  };
+  // {t:"leave"} only, the socket stays (the old harness's net.leave)
+  net.leave = function () {
+    return sendRaw({ t: "leave" });
+  };
+  // a drop: the socket closes without a leave (the old NET.ws.close());
+  // onClose then tries the resume as for any lost connection
+  net.dropSocket = function () {
+    const ws = S.ws;
+    if (!ws) return false;
+    try { ws.close(); } catch (e) { return false; }
+    return true;
+  };
+  net.socketState = function () { return S.ws ? S.ws.readyState : 3; };
+
   // pac-io.js netExit: the one way out of a room — {t:"leave"} frees the
   // seat at once (a bare close is a drop the relay holds for a resume)
   net.close = function () {
     return new Promise((res) => {
       const ws = S.ws;
       stopKeep();
-      if (ws && ws.readyState === 1 && !S.dead) {
-        try { ws.send(JSON.stringify({ t: "leave" })); } catch (e) {}
-      }
+      if (ws && ws.readyState === 1 && !S.dead) net.leave();
       if (!S.dead) die("closed");
       if (!ws || ws.readyState > 1) { res(); return; }
       let done = false;
