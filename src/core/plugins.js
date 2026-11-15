@@ -60,7 +60,9 @@
 // wire hash; say why in a comment); anything else throws ("plugin <id>:
 // layer <lid> needs checksum (or checksum: null)").
 // A layer may carry `modes: [...]`: the world builds it only in those modes
-// (towers: conquest only, so classic stays bit-identical).
+// (towers: conquest only, so classic stays bit-identical). A conquest world
+// also builds the layers of "owned" (it turns owned at runtime via own).
+// onEnterOwned(w): fired at the end of w.enterOwned (own and owned:true).
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
@@ -68,7 +70,8 @@ import { createActions, bindActions, createGuards } from "./rules/actions.js";
 import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
-               "onOwned", "ghostTarget", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack"];
+               "onOwned", "ghostTarget", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
+               "onEnterOwned"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

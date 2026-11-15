@@ -26,8 +26,9 @@ for (const id of ["cl-gen-1", "cq-gen-9"]) {
     assert.deepEqual(w2.layerSums(), w.layerSums());
     assert.deepEqual(w2.layerChecksums(), w.layerChecksums());
     assert.equal(w2.serialize(), w.serialize());
-    // B0 T7: a conquest world also has the towers plugin's layer
-    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers"] : IDS;
+    // B0 T7: a conquest world also has the towers plugin's layer;
+    // siege Task 12: and the siege layer (conquest/owned family)
+    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers", "siege"] : IDS;
     assert.deepEqual(Object.keys(w.layerSums()).sort(), [...ids].sort());
     // and the two keep running in step
     for (let t = 0; t < 200; t++) {

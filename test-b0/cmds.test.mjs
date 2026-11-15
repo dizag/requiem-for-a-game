@@ -54,7 +54,7 @@ test("bundle.cmds: frozen, STD owns exit/own/tpl/tplClear; sessionHash covers th
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
   assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "own", "tpl", "tplClear"]);
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "ghost-patrol"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol"]);
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   assert.equal(a.table.hash, c.table.hash);
   assert.deepEqual(a.ids, c.ids);

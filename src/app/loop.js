@@ -29,6 +29,7 @@
 // replay (the net adapter's replayBundle), now (wall clock), hooks.
 import { buildView } from "../core/view.js";
 import { t } from "../lang/index.js";
+import { SIEGE_SEATS } from "../plugins/siege/index.js";
 
 const TICK = 50;
 const DBL_MS = 350;               // pac-io.js: double tap window (sim ms)
@@ -226,11 +227,15 @@ export function createLoop(o){
   // MY MAZE again: the welcome carries the relay's snap. Restore it, check
   // its wireHash against snap.hash, then rebase (the relay's catch-up does
   // restore + rebase too). A snap that does not fit -> a clean owned maze.
+  // Siege Task 12: the owned world has SIEGE_SEATS seats (the relay's owned
+  // room has N = SIEGE_SEATS too) and the ghost count of the conquest: the
+  // relay puts it in worldOpts.ghosts; without it, the count of the 1-seat
+  // conquest world of the same rules and seed (what the relay computes).
   function fromSnap(op){
-    const r = roomRules(op), snap = op.snap;
+    const r = ownedRules(op), snap = op.snap;
     let h = 0;
     try {
-      const w = makeWorld(op.seed, op.N, r);
+      const w = makeWorld(op.seed, SIEGE_SEATS, r);
       w.restore(snap.data);
       h = w.wireHash() >>> 0;
       if (h !== (snap.hash >>> 0)) throw new Error("hash " + h + " ≠ " + (snap.hash >>> 0));
@@ -241,7 +246,7 @@ export function createLoop(o){
       restoredInfo.tick = w.tick;
       return w;
     } catch (e){
-      const w = makeWorld(op.seed, op.N, { ...r, mode: "conquest", owned: true });
+      const w = makeWorld(op.seed, SIEGE_SEATS, { ...r, mode: "conquest", owned: true });
       w.msg = "owned.snapMismatch"; w.msgArgs = null;   // the banner: t(key)
       restoredInfo = { ok: false, hash: h, why: String((e && e.message) || e), tick: w.tick };
       return w;
@@ -253,6 +258,12 @@ export function createLoop(o){
   // go into the create.
   function roomRules(m){
     return { ...(m.worldOpts || {}), ...(m.plugins ? { plugins: m.plugins } : {}) };
+  }
+  function ownedRules(m){
+    const r = roomRules(m);
+    if (r.ghosts !== undefined) return r;
+    const { owned, ...c } = r;
+    return { ...r, ghosts: makeWorld(m.seed, 1, { ...c, mode: "conquest" }).cq.start.n0 };
   }
   function fromBundle(b){
     const w = makeWorld(b.seed, b.N, roomRules(b));

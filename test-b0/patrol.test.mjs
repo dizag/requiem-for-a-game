@@ -78,7 +78,7 @@ function boxAround(w, cx, cy, r){
 }
 
 test("plugin is in STD_PLUGINS and adds dim gTpl, a hook and the aggressive row", () => {
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "ghost-patrol"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol"]);
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(b.dims.includes("gTpl"));
   assert.equal(b.hooks.ghostTarget.length, 1);
@@ -284,6 +284,9 @@ test("owned: when every hero is dead the world stays in play (no cool branch)", 
 
 test("ghosts spawned after own get an explicit null template", () => {
   const w = ownedWorld(1);
+  // siege Task 12: the owned maze is full of dots again; the spawn queue
+  // counts eaten dots, so empty the maze to reach its first step
+  w.dots.clear();
   const n0 = w.ghosts.length;
   const drive = driver(99);
   for (let t = 0; t < 3000 && w.ghosts.length === n0; t++){ drive(w, 0); w.stepTick(); }

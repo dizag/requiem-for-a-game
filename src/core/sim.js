@@ -155,6 +155,11 @@ function createWorld(opts){
     throw new Error("owned: трябва да е true/false, дадено " + JSON.stringify(opts.owned));
   if (opts.owned === true && MODE !== "conquest")
     throw new Error("owned: само с mode conquest");
+  // Siege Task 12: opts.ghosts = the start ghost count (the owned maze keeps
+  // the count it had at conquest, whatever its seats); absent = the default
+  // from nHeroes below, so classic/phase A stay bit-identical
+  if (opts.ghosts !== undefined && !(Number.isInteger(opts.ghosts) && opts.ghosts >= 0))
+    throw new Error("ghosts: must be a non-negative integer, got " + JSON.stringify(opts.ghosts));
   // B0 T7: base rules + plugins (opts.plugins, default STD_PLUGINS) merged
   // into this world's own table, actions and hooks (plugins.js). Pure and
   // stateless: never part of serialize/tickHash/layerSums.
@@ -198,8 +203,11 @@ function createWorld(opts){
   // Layers (spec §6): terrain maze/gsawns/reach; pickups dots/energ/dots0;
   // actors heroes/ghosts/spawnQueue/gsI; effects ct/frt/sct; ownership
   // mode/cq/conquered/ownerSeat/tpl. All reachable as w.<name>.
-  // plugin layers join the set once, only in the modes they name
-  const LS = createLayerSet(PB.layers.filter(l => !l.modes || l.modes.indexOf(MODE) >= 0));
+  // plugin layers join the set once, only in the modes they name. A
+  // conquest world becomes owned at runtime (own), so it is built with the
+  // whole conquest/owned family: a layer of "owned" joins it too.
+  const FAM = MODE === "conquest" ? ["conquest", "owned"] : [MODE];
+  const LS = createLayerSet(PB.layers.filter(l => !l.modes || l.modes.some(m => FAM.indexOf(m) >= 0)));
   LS.init(w, {
     mode: MODE, ct: CT0,
     // [обрано, брой]: при фиксирана карта = 1 начален + 3 releases до 4
@@ -1027,12 +1035,16 @@ function createWorld(opts){
      между командата own (добавката core-cmds, през w.enterOwned) и
      owned:true: режим, play, паника изключена (pow 0 у всички — w.frt се
      смята наново от pow всеки substep), всеки дух без шаблон (tpl[i] =
-     null). cq остава: t0/coolUntil/attempt текат в хаша. */
+     null). cq остава: t0/coolUntil/attempt текат в хаша.
+     Siege Task 12: the dots are full again (cq.start.dots, in their start
+     order) and onEnterOwned lets the plugins start their owned state. */
   function enterOwned(){
     w.mode = "owned"; w.state = "play"; w.msg = ""; w.msgArgs = null;
     for (const h of w.heroes) h.pow = 0;
     w.frt = false;
     w.tpl = w.ghosts.map(() => null);
+    w.dots = new Set(w.cq.start.dots);
+    for (const f of HK.onEnterOwned) f(w);
   }
   // owned:true: conquest светът е готов (вкл. cq.start); тук само се
   // изчиства до формата след победа — без w.rnd()
@@ -1073,11 +1085,23 @@ function createWorld(opts){
     h.alive = k === "in" || k === "back";
     h.moving = false;
   }
-  // часовникът на owned-лабиринта отначало (за снапа на релето, T11/T16)
+  // часовникът на owned-лабиринта отначало (за снапа на релето, T11/T16).
+  // Siege Task 12: a snap with fewer heroes than this world's seats (the
+  // owner's 1-seat conquest room) grows to nHeroes here: each missing seat
+  // gets its start spot, off the scene (alive false) until it comes in.
+  // Page and relay both restore then rebase, so both grow the same way.
   function rebase(){
     if (w.mode !== "owned") throw new Error("rebase: only in owned");
     w.tick = 0; w.simMs = 0;
     w.cq.t0 = 0; w.cq.coolUntil = -1;
+    if (w.heroes.length < nHeroes){
+      const sp = freeSpots(nHeroes);
+      for (let i = w.heroes.length; i < nHeroes; i++){
+        const h = newHero(i, sp[i]);
+        h.alive = false;
+        w.heroes.push(h);
+      }
+    }
   }
   function cqSnap(){
     if (!w.cq) return "";
@@ -1200,17 +1224,19 @@ function createWorld(opts){
     while (out.length < n) out.push([sx, sy]);
     return out;
   }
-  const spots = freeSpots(nHeroes);
-  for (let i = 0; i < nHeroes; i++){
-    const sp = spots[i];
-    w.heroes.push({ id: i, x: sp[0] * SCALE, y: sp[1] * SCALE, h: 0, want: 0,
-                    moving: false, rest: 0, alive: true, done: false, deadTo: "", 
-                    score: 0, side: 0, inWall: 0, pow: 0,
-                    camTarget: 0, lastTurnDir: -1 });
+  function newHero(i, sp){
+    return { id: i, x: sp[0] * SCALE, y: sp[1] * SCALE, h: 0, want: 0,
+             moving: false, rest: 0, alive: true, done: false, deadTo: "",
+             score: 0, side: 0, inWall: 0, pow: 0,
+             camTarget: 0, lastTurnDir: -1 };
   }
+  const spots = freeSpots(nHeroes);
+  for (let i = 0; i < nHeroes; i++) w.heroes.push(newHero(i, spots[i]));
   // начални духове: 2 за соло (както v2); при N — повече, до maxGhosts
   // начални духове: 2 за соло (както v2); при фиксирана карта = 1 (Блинки)
-  const n0 = Math.min(w.maxGhosts, (L ? 1 : 2) + ((nHeroes - 1) >> 1));
+  // Siege Task 12: opts.ghosts (the count at conquest) overrides it
+  const n0 = opts.ghosts !== undefined ? opts.ghosts
+    : Math.min(w.maxGhosts, (L ? 1 : 2) + ((nHeroes - 1) >> 1));
   for (let i = 0; i < n0; i++) spawnGhost();
   // начални енерджъри: 4 надалеч от всякой герой (като оригиналния Пакман);
   // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта;

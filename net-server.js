@@ -38,6 +38,9 @@ for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boo
   PLUGIN_REG[p.id] = p;
 }
 const STD_IDS = NewCore.STD_PLUGINS.map((p) => p.id);
+/* Siege Task 12: an owned maze (MY MAZE with the owner's snap, new core)
+   has SIEGE_SEATS seats; the unseated ones are holes from tick 0. */
+const { SIEGE_SEATS } = require("./src/plugins/siege/index.js");
 const rulesHexOf = (set) => (NewCore.sessionHash(NewCore.loadPlugins(set)) >>> 0)
   .toString(16).padStart(8, "0");
 const coreOf = (r) => (r.rules ? NewCore : PacCore);
@@ -1577,12 +1580,17 @@ function startServer(port) {
           if (who) nickRooms.set(who, code);
           // Броя играчи го КАЗВА първият, който отваря картата (код "ЛАБ@4"
           // или --n=4). По-рано беше резба 2..4 — трима+ клиенти нямаха шанс.
-          const nSeat = conquest ? 1 : Math.max(2, Math.min(MAXN || 9999,
-                                       Math.round(Number(m.N) || 2)));
+          // Siege Task 12: MY MAZE of a new-core page whose owner has a snap
+          // = an owned maze with SIEGE_SEATS seats (the base below)
+          const ownBase = conquest && mRules !== undefined && ownedBy(ws.cid);
+          const sieged = !!(ownBase && ownBase.snap);
+          const nSeat = sieged ? SIEGE_SEATS : conquest ? 1 :
+                        Math.max(2, Math.min(MAXN || 9999, Math.round(Number(m.N) || 2)));
           // HOT по подразбиране (v9): местата на картата НЕ се свиват до
           // дошлите — непостъпилите са обявени дупки от тик 0 и се поемат
           // и насред рунда. PAC_HOT=0 връща старото поведение за регресиите.
-          const hotOn = (m.hot != null) ? !!m.hot
+          // (an owned maze is always hot: its free seats are holes from 0)
+          const hotOn = sieged ? true : (m.hot != null) ? !!m.hot
                         : (process.env.PAC_HOT === undefined ? true
                            : Number(process.env.PAC_HOT) !== 0);
           r = {
@@ -1644,6 +1652,18 @@ function startServer(port) {
                    then "in" at tick 0 in every catch-up; the owner's page
                    stages the same "in" at tick 0 (relay-net onWelcome). */
                 r.vac.set(r.ownerSeat, [[0, 0]]);
+                /* Siege Task 12: the owned world keeps the ghost count of
+                   the conquest (the 1-seat world of these rules and seed),
+                   whatever its seats: it travels in worldOpts, so the page
+                   and every catch-up build the same world. */
+                if (sieged) {
+                  r.sieged = true;
+                  const wo = Object.assign({}, r.worldOpts);
+                  delete wo.owned; delete wo.ghosts; delete wo.nHeroes;
+                  const cw = NewCore.createWorld({ ...wo, plugins: r.pluginSet,
+                                                   seed: r.seed >>> 0, mode: "conquest" });
+                  r.worldOpts = Object.assign({}, r.worldOpts, { ghosts: cw.cq.start.n0 });
+                }
               }
             }
           }
@@ -1764,7 +1784,9 @@ function startServer(port) {
         const nLive = r.players.filter((p) => p && p.readyState === 1).length;
         console.log("[staya " + code + "] +1 (" + nLive + "/" + r.N + ")");
         if (!r.hot && r.players.length === r.N) doStart(r);
-        if (r.hot && nLive === r.N) doStart(r);
+        // Siege Task 12: an owned maze starts with its owner, as the 1-seat
+        // maze did; the other seats are holes from tick 0 (doStart)
+        if (r.hot && (nLive === r.N || (r.sieged && seat === r.ownerSeat))) doStart(r);
         return;
       }
       // 'start' = "пусни с каквито има". Без него стаята с 6 места чака

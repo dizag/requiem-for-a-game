@@ -32,6 +32,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const Catchup = require(path.join(ROOT, "net-catchup.js"));
 const Core = await import("../src/core/index.js");
+const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
 
 const PORT = 8831;
 const URL = "ws://127.0.0.1:" + PORT + "/room";
@@ -122,13 +123,15 @@ function unownedSnapData(seed) {
   return { data: JSON.parse(w.serialize()), tick: w.tick, hash: w.wireHash() >>> 0 };
 }
 // the client side: build from base, restore + rebase, then codes and commands
-function clientReplay(seed, base, codes, cmds, upTo) {
-  const w = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+// siege Task 12: n seats (an owned room has SIEGE_SEATS; the others are
+// holes, code 0); extra = more world options (the room's ghosts)
+function clientReplay(seed, base, codes, cmds, upTo, n = 1, extra = {}) {
+  const w = Core.createWorld({ ...extra, seed, nHeroes: n, mode: "conquest" });
   w.restore(base); w.rebase();
   const hashes = [];
   for (let t = 0; t < upTo; t++) {
     for (const [ct, , c] of cmds) if (ct === t) assert.equal(w.applyCmd(0, c), true);
-    w.stepTick([codes[t]]);
+    w.stepTick([codes[t], ...new Array(n - 1).fill(0)]);
     hashes.push(w.wireHash());           // the bundle's hs carry wireHash (net §6.3)
   }
   return { w, hashes };
@@ -545,9 +548,14 @@ test("bundle from base: the relay's rebuild equals a client that did restore+reb
   const bun = await waitFor(r, (m) => m.t === "C" && (m.snap || m.refused));
   assert.ok(bun && bun.snap, "no bundle: " + JSON.stringify(bun));
   assert.equal(bun.T0, 0); assert.equal(bun.C, N);
-  assert.deepEqual(bun.tail, [codes], "the bundle's codes are not the sent codes");
+  // siege Task 12 (named contract change): the owned room has SIEGE_SEATS
+  // seats; the unseated ones are holes from tick 0 with no codes
+  assert.equal(bun.N, SIEGE_SEATS);
+  assert.deepEqual(bun.tail, [codes, ...new Array(SIEGE_SEATS - 1).fill(null).map(() => [])],
+                   "the bundle's codes are not the sent codes");
   assert.deepEqual(bun.cmds, cmds);
-  const cl = clientReplay(ownerSeed, snap.data, codes, cmds, N);
+  const G = Core.createWorld({ seed: ownerSeed, mode: "conquest" }).cq.start.n0;
+  const cl = clientReplay(ownerSeed, snap.data, codes, cmds, N, SIEGE_SEATS, { ghosts: G });
   const jn = bundleReplay(ownerSeed, bun);
   assert.equal(jn.w.tickHash(), cl.w.tickHash(), "joiner != client at C");
   assert.equal(jn.w.serialize(), cl.w.serialize());

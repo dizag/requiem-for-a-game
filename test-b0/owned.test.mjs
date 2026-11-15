@@ -170,7 +170,8 @@ test("owned:true creation gives an owned maze directly", () => {
   assert.equal(w.mode, "owned");
   assert.equal(w.state, "play");
   assert.equal(w.conquered, true);
-  assert.equal(w.dots.size, 0);
+  // siege Task 12: the owned maze has its start dots back
+  assert.equal(w.dots.size, w.cq.start.dots.length);
   const towers = w.layerState.towers.list;
   assert.equal(towers.length, 4);
   assert.ok(towers.every(t => t.taken));
@@ -182,7 +183,7 @@ test("owned:true creation gives an owned maze directly", () => {
   assert.equal(w2.serialize(), w.serialize());
   const cq = Core.createWorld({ seed: 9, mode: "conquest" });
   assert.equal(JSON.parse(w.serialize()).rn, JSON.parse(cq.serialize()).rn);
-  // it plays: no win check re-fires on the empty maze
+  // it plays: no win check re-fires in the owned maze
   const drive = driver(7);
   for (let t = 0; t < 300; t++){ drive(w, 0); w.stepTick(); }
   assert.equal(w.state, "play");

@@ -57,7 +57,7 @@ test("wireHash is the spec formula over the sorted plugin layer ids", () => {
   for (let t = 0; t < 40; t++) w.stepTick();
   const sums = w.layerSums();
   const ids = Object.keys(sums).filter(id => BASE_IDS.indexOf(id) < 0).sort();
-  assert.deepEqual(ids, ["towers"]);
+  assert.deepEqual(ids, ["siege", "towers"]);
   const want = Core.fnv1a(String(w.tickHash()) + "|" +
                           ids.map(id => id + ":" + sums[id]).join(","));
   assert.equal(w.wireHash(), want);

@@ -20,7 +20,7 @@
 #      runs exit cmd -> snap -> leave, net §6.8); the clock is rebased; the
 #      owner's hero, out in the close snap, is alive after the reopen.
 #   O6 snap mismatch: a page script corrupts snap.hash in the relay's home
-#      answer before restore -> a clean owned maze (no templates) and the
+#      answer before restore -> a clean owned maze (no templates, full dots) and the
 #      message key "owned.snapMismatch" (shown via t()).
 #   V1 ?dev=visit: no relay socket, a conquest world with 2 heroes; a win,
 #      COMMAND -> owned; hero 1 is foreign and the bot walks it; an
@@ -36,6 +36,7 @@ PORT = os.environ.get("PAC_OWNED_PORT", "8834")
 PAGE = os.environ.get("PAC_PAGE", "index.html")
 BASE = "http://127.0.0.1:%s/%s" % (PORT, PAGE)
 MISMATCH = "owned.snapMismatch"
+SIEGE_SEATS = 8                  # src/plugins/siege/index.js
 VIS = ("Object.defineProperty(document,'hidden',{get:()=>false,"
        "configurable:true});Object.defineProperty(document,"
        "'visibilityState',{get:()=>'visible',configurable:true});")
@@ -61,6 +62,7 @@ ST = """() => { const w = window.world; if (!w) return null;
   const a = window.__PAC_APP, n = a.net();
   return { tick: w.tick, state: w.state, mode: w.mode, msg: w.msg,
            conquered: !!w.conquered, dots: w.dots.size, heroes: w.heroes.length,
+           dfull: w.cq && w.cq.start ? w.cq.start.dots.length : -1,
            alive: w.heroes.map(h => h.alive), owner: w.ownerSeat,
            tpl0: w.tpl && w.tpl[0] ? { kind: w.tpl[0].kind, region: w.tpl[0].region,
                   onDetect: w.tpl[0].onDetect, range: w.tpl[0].range } : null,
@@ -264,9 +266,11 @@ def run_owned(b):
     t5 = A.evaluate("() => window.world.tick")
     wait(lambda: A.evaluate("() => window.world.tick") >= t5 + 10, 5, 0.2)
     s5 = A.evaluate(ST)
+    # siege Task 12: the owned maze has SIEGE_SEATS (8) seats; the owner is
+    # seat 0, the other seats are holes from tick 0 (no hero on the scene)
     check(bool(s5) and s5["mode"] == "owned" and s5["tick"] >= t5 + 10
-          and s5["alive"] == [True],
-          "O5i after the reopen the owner's hero is alive (in at tick 0)", s5)
+          and s5["heroes"] == SIEGE_SEATS and s5["alive"] == [True] + [False] * (SIEGE_SEATS - 1),
+          "O5i after the reopen the owner's hero is alive (in at tick 0), the other seats empty", s5)
     # O6: corrupt snap.hash in the relay's home answer, then reopen
     A.evaluate("""() => {
       const Base = window.WebSocket;
@@ -288,7 +292,7 @@ def run_owned(b):
     s = wait(lambda: (lambda x: x if x["mode"] == "owned" and x["net"] else None)(A.evaluate(ST)), 8)
     r = A.evaluate("() => window.__PAC_APP.loop() && window.__PAC_APP.loop().restored()")
     check(bool(s) and r is not None and r["ok"] is False and s["msg"] == MISMATCH
-          and sum(s["tpls"]) == 0 and s["dots"] == 0,
+          and sum(s["tpls"]) == 0 and s["dots"] == s["dfull"] and s["dfull"] > 0,
           "O6 snap mismatch -> the clean owned maze and the Bulgarian message", (s, r))
     check(not errs, "O7 no page errors", errs)
     ctx.close()
