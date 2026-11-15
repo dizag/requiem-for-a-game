@@ -1,6 +1,22 @@
 // siege — the owned maze under attack (siege spec §7.1, plan Task 12).
-// This task lays the ground only: the numbers, the `siege` layer and
-// siegeOn(w); the rules that use them come in the later tasks.
+// Task 12 laid the ground: the numbers, the `siege` layer and siegeOn(w).
+// Task 13 (spec §2.3, §2.4, §7.1): towers are flags, dots come back.
+//   siegeTakeTower  enterCell hero tower, mode owned (more specific than
+//                   towers' takeTower, which stays as it is for phase A):
+//                   the hero's flag goes up on every pass; if the tower
+//                   energizer is there (towerBack -1) the hero gets POW_MS
+//                   (the owner at its own tower too) and the energizer is
+//                   gone until tick + TOWER_BACK. The tower energizer lives
+//                   in the layer only (towerBack -1 = there), never in
+//                   w.energ: owned keeps the towers out of w.energ as
+//                   makeOwned left them (spec §7.1), so the random-energizer
+//                   cap and the base eatEnergizer never see it.
+//   siegeEatDot     enterCell hero dot, mode owned: the base eatDot, then
+//                   the dot is queued [key, tick + DOT_BACK] in eating order;
+//                   eaten[seat]++ for attackers only (the owner eats too).
+//   onTick          at the start of each owned play tick: due dots back in
+//                   dotBack order, then due tower energizers (towerBack -1)
+//                   by tower index.
 //   flags[i]     seat holding tower i's flag (-1 = none); owner at start
 //   towerBack[i] tick tower i comes back (-1 = not coming back)
 //   dotBack      [[key, tick], ...]: eaten dots and the tick each returns
@@ -13,6 +29,8 @@
 // `own` and owned:true pass through.
 // Pure: no DOM, no Math.random, no time.
 import { sumOf } from "../../core/hash.js";
+import { POW_MS } from "../../core/rules/base-rules.js";
+import { towerAt } from "../towers/index.js";
 
 const NEED_PCT = 75;
 const DOT_BACK = 400;        // ticks
@@ -72,9 +90,42 @@ function siegeOn(w){
   return w.mode === "owned" && w.heroes.some(h => h.alive && h.id !== w.ownerSeat);
 }
 
+// the siege layer when this world is owned, else null
+const owned = w => (w.mode === "owned" ? st(w) : null);
+
 const hooks = {
   // own and owned:true both end here: the siege starts from nothing
+  // (towerBack -1: every tower energizer in place)
   onEnterOwned(w){ if (st(w)) w.layerState.siege = fresh(w); },
+  onTick(w){
+    const s = owned(w);
+    if (!s) return;
+    const q = s.dotBack;
+    let n = 0;
+    while (n < q.length && q[n][1] <= w.tick){ w.dots.add(q[n][0]); n++; }
+    if (n) q.splice(0, n);
+    for (let i = 0; i < s.towerBack.length; i++)
+      if (s.towerBack[i] !== -1 && s.towerBack[i] <= w.tick) s.towerBack[i] = -1;
+  },
+};
+
+const actions = {
+  siegeFlag(w, ctx){
+    const s = st(w), i = towerAt(w, ctx.key);
+    if (!s || i < 0) return;
+    s.flags[i] = ctx.hero.id;
+    if (s.towerBack[i] === -1){
+      ctx.hero.pow = POW_MS;
+      s.towerBack[i] = w.tick + TOWER_BACK;
+    }
+  },
+  // after the base eatDot (fired only when the dot is there)
+  siegeDotBack(w, ctx){
+    const s = st(w);
+    if (!s) return;
+    s.dotBack.push([ctx.key, w.tick + DOT_BACK]);
+    if (ctx.hero.id !== w.ownerSeat) s.eaten[ctx.hero.id]++;
+  },
 };
 
 export default {
@@ -82,8 +133,13 @@ export default {
   dims: [],
   layers: [siegeLayer],
   kinds: [],
-  rules: [],
-  actions: {},
+  rules: [
+    { id: "siegeTakeTower", when: { event: "enterCell", a: "hero", b: "tower", mode: "owned" },
+      then: [["siegeFlag", {}]] },
+    { id: "siegeEatDot", when: { event: "enterCell", a: "hero", b: "dot", mode: "owned" },
+      then: [["eatDot", {}], ["siegeDotBack", {}]] },
+  ],
+  actions,
   templates: [],
   hooks,
 };

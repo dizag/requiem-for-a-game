@@ -27,7 +27,9 @@
 //                     are joined by ":" — only towers has one today)
 //   kindAt(w, key)    refines the kind of an energizer cell (first defined
 //                     answer wins; none = "energizer"). Also keeps random
-//                     energizers off such cells.
+//                     energizers off such cells. Siege Task 13: a claimed
+//                     cell fires its enterCell on every pass, energizer
+//                     there or not (the plugin's row decides).
 //   energReserved(w)  energizers the plugin keeps in w.energ that do not
 //                     count toward the random-energizer cap (summed)
 //   onOwned(w)        B0 T9: createWorld({owned:true}) puts the plugin's
@@ -63,6 +65,9 @@
 // (towers: conquest only, so classic stays bit-identical). A conquest world
 // also builds the layers of "owned" (it turns owned at runtime via own).
 // onEnterOwned(w): fired at the end of w.enterOwned (own and owned:true).
+// onTick(w): Siege Task 13, at the start of every play tick (w.tick is the
+// tick being stepped), before the energizer schedule and the input; pure,
+// no w.rnd() draw. A plugin keeps its timers in its layer.
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
@@ -71,7 +76,7 @@ import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from ".
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
                "onOwned", "ghostTarget", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
-               "onEnterOwned"];
+               "onEnterOwned", "onTick"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

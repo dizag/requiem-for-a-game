@@ -3,13 +3,17 @@
 //
 // ctx for event "enterCell" (fired from decideHero, at a hero's cell center):
 //   dims  event:"enterCell", a:"hero", b:"dot"|"energizer"|<plugin kind>;
-//         aState, bState, mode and rel are left undefined, so only "*" rows
+//         mode  w.mode (Siege Task 13; the base rows leave it "*");
+//         aState, bState and rel are left undefined, so only "*" rows
 //         match on them. An energizer cell a plugin claims (hook kindAt, e.g.
 //         towers -> "tower") fires with that kind instead of "energizer", at
-//         the same spot, so its row (takeTower) runs where eatEnergizer did.
+//         the same spot, so its row (takeTower) runs where eatEnergizer did;
+//         since Siege Task 13 a claimed cell fires on every pass, energizer
+//         there or not (takeTower finds none and does nothing).
 //   refs  hero: the hero object; key: the cell key (x*1000+y).
 // Actions are the old decideHero branches moved verbatim; the caller fires
-// only when the pickup is present, in the old order (dot, then energizer).
+// a dot or a plain energizer only when it is present, in the old order (dot,
+// then energizer).
 //
 // ctx for event "touch" (B0 Task 6; fired from killCheck for every hero x
 // ghost pair closer than KILL2, heroes then ghosts in array order):

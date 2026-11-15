@@ -458,14 +458,18 @@ function createWorld(opts){
     const kx = Math.round(h.x / SCALE), ky = Math.round(h.y / SCALE);
     // ядене = редове от таблицата (rules/base-rules.js): точка, после енерджър
     const key = kx * 1000 + ky;
+    // mode (Siege Task 13): an owned row (siegeEatDot, siegeTakeTower) is
+    // more specific than the base/towers row; elsewhere only "*" rows match
     if (w.dots.has(key))
-      w.fire({ event: "enterCell", a: "hero", b: "dot", hero: h, key });
-    // енерджър-клетка, която добавка е взела (кула) = нейният вид и ред
-    if (w.energ.has(key)){
-      const k = kindAt(key);
+      w.fire({ event: "enterCell", a: "hero", b: "dot", mode: w.mode, hero: h, key });
+    // енерджър-клетка, която добавка е взела (кула) = нейният вид и ред.
+    // A cell a plugin claims (kindAt) fires on every pass, energizer or not:
+    // its row decides (takeTower is a no-op once the energizer is gone; the
+    // siege flag changes hands on every pass).
+    const k = kindAt(key);
+    if (k !== undefined || w.energ.has(key))
       w.fire({ event: "enterCell", a: "hero", b: k === undefined ? "energizer" : k,
-               hero: h, key });
-    }
+               mode: w.mode, hero: h, key });
     const eaten = w.dots0 - w.dots.size;
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
     if (h === leader() && w.spawnQueue.length &&
@@ -963,6 +967,9 @@ function createWorld(opts){
       return;
     }
     if (w.state !== "play") return;
+    // Siege Task 13: plugins' per-tick timers (returning dots/energizers),
+    // before the energizer schedule and any input
+    for (const f of HK.onTick) f(w);
     // периодичен енерджър: на всеки RECHARGE_TICKS тика (ако има място)
     // conquest: графикът е спрямо началото на опита (cq.t0) — опит 2+ също
     // взима бонуса на първия си play-тик, както опит 1
