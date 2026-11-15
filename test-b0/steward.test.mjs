@@ -13,12 +13,21 @@
 //     carried by the entrant at its first tick.
 //  6. (follow-up) the last seat's exit snap holds the exit: re-entry from
 //     it does not revive the exited hero.
+//  7. (fix round 1) the queued XC through the real client path (createLoop +
+//     the relay adapter): fresh -> relTop = C-1 -> onCarry -> stamp lands at
+//     C, in the entrant's first delivered tick, and the same tick reaches
+//     the commander and a later watcher's bundle.
+//  8. (fix round 1) MY MAZE from the exit snap: the owner's hero comes in at
+//     tick 0 (an "in" seat event) on the page and in a watcher's catch-up.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createLoop } from "../src/app/loop.js";
+import { createRelayNet } from "../src/adapters/net-relay/relay-net.js";
+import { replayBundle } from "../src/adapters/net-relay/catchup.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -32,7 +41,7 @@ const RULES_HEX = (Core.sessionHash(PLUGINS) >>> 0).toString(16).padStart(8, "0"
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let relay = null;
-const socks = [];
+const socks = [], nets = [];
 before(async () => {
   relay = spawn(process.execPath, ["net-server.js"], {
     cwd: ROOT, env: { ...process.env, PAC_PORT: String(PORT), PAC_LOBBY: "30000" },
@@ -47,6 +56,7 @@ before(async () => {
 });
 after(async () => {
   for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
+  for (const n of nets) { try { await n.close(); } catch (e) {} }
   if (relay) { relay.removeAllListeners("exit"); relay.kill("SIGKILL"); }
 });
 
@@ -233,15 +243,20 @@ test("XC queued in empty maze applied at re-entry first tick", async () => {
   await sleep(2600);                         // > XC_TTL: frozen while nobody plays
   assert.equal(ow.msgs.some((m) => m.t === "XC" && m.ok === false), false,
                "the XC timed out in the empty maze");
-  // an entrant: the queue comes to it, it stamps at its first tick
+  // an entrant: the queue rides in its wake bundle (carry), it stamps at
+  // its first tick; no separate XR follows (it would land behind the
+  // entrant's first I frame)
   const c = await client(ids[2]);
   join(c, "SXC");
   const bun = await waitFor(c, (m) => m.t === "C");
   assert.ok(bun && !bun.refused, "no bundle: " + JSON.stringify(bun));
-  const xr = await waitT(c, "XR");
-  assert.ok(xr, "the queued XC was not handed to the entrant");
+  assert.ok(Array.isArray(bun.carry) && bun.carry.length === 1,
+            "the queued XC was not handed to the entrant: " + JSON.stringify(bun.carry));
+  const xr = bun.carry[0];
   assert.equal(xr.seat, 1);
-  assert.ok(c.msgs.indexOf(bun) < c.msgs.indexOf(xr), "XR before the bundle");
+  assert.deepEqual(xr.c, { k: "exit" });
+  await sleep(200);
+  assert.equal(c.msgs.some((m) => m.t === "XR"), false, "the XC was also handed as a separate XR");
   c.send({ t: "X", tick: bun.C, ref: xr.id });
   const x = await waitFor(ow, (m) => m.t === "X" && m.tick === bun.C && m.seat === 1);
   assert.ok(x, "the carried command did not land at the first tick");
@@ -292,4 +307,154 @@ test("re-entry from the exit snap does not revive the exited hero", async () => 
   back.restore(bun.snap);
   assert.equal(back.wireHash() >>> 0, h, "the bundle is not the exit snap");
   assert.equal(back.heroes[1].alive, false, "re-entry revived the exited hero");
+});
+
+// ---- fix round 1: the empty-maze XC through the real client path ----
+const fakeRender = () => ({ mount() {}, dispose() {}, frame() {} });
+const fakeHud = () => ({ update() {}, dispose() {} });
+async function until(pred, ms, what) {
+  const t0 = Date.now();
+  while (!pred()) {
+    if (Date.now() - t0 > ms) throw new Error("timeout: " + what);
+    await sleep(5);
+  }
+}
+// a real page: createLoop + the relay adapter + replayBundle; records the
+// ticks it delivered with their cmds, its carries, its wireHash per tick
+// and the bundle it replayed
+function realLoop(id, code, opts) {
+  const net = createRelayNet({ url: URL, id, rulesHex: RULES_HEX, WebSocket, wireMax: 100000 });
+  nets.push(net);
+  const rec = { net, loop: null, ticks: [], carried: [], hs: new Map(), bundle: null };
+  const spy = { ...net, onTick(cb) {
+    net.onTick((tick, codes, cmds, stage, needHash) => {
+      rec.ticks.push([tick, cmds.map((e) => [e[0], e[1]])]);
+      const r = cb(tick, codes, cmds, stage, needHash);
+      rec.hs.set(tick, rec.loop.world().wireHash() >>> 0);
+      return r;
+    });
+  }, onCarry(cb) {
+    net.onCarry((req) => {
+      const t = cb(req);
+      if (typeof t === "number") rec.carried.push([req.id, t]);
+      return t;
+    });
+  } };
+  const replay = (w, b, ...rest) => { rec.bundle = b; return replayBundle(w, b, ...rest); };
+  rec.loop = createLoop({ core: Core, net: spy, render: fakeRender(), hud: fakeHud(),
+                          replay, room: { code, opts } });
+  return rec;
+}
+
+test("XC queued in empty maze: the real client path stamps it at C, the first tick, on every client", async () => {
+  const ids = ["cid-sxr-a", "cid-sxr-b", "cid-sxr-e", "cid-sxr-w"];
+  const { a, b } = await ownedRoom("SXR", ids.slice(0, 2));
+  a.send({ t: "leave" }); b.send({ t: "leave" });
+  await sleep(300);
+  assert.equal((await debugRoom("SXR")).sleeping, true);
+  const C = 6;                               // the snap of tick 5 (ownedRoom)
+  // the commander (the owner, seat 1) watches the empty maze and commands
+  const ow = await client(ids[1]);
+  join(ow, "SXR", { watch: true });
+  await sleep(100);
+  const cmd = { k: "exit" };
+  ow.send({ t: "XC", c: cmd });
+  await sleep(300);
+  const live = [];
+  const iv = setInterval(() => { for (const r of live) r.loop.frame(50); }, 20);
+  try {
+    const E = realLoop(ids[2], "SXR", {});
+    live.push(E);
+    const opE = await E.loop.start({ frames: false });
+    assert.equal(opE.seat, 0, "the entrant is not on the lowest free seat");
+    await until(() => E.ticks.length > 20, 6000, "the entrant runs");
+    // the carry went out through onCarry -> stamp at relTop + 1 = C
+    assert.equal(E.carried.length, 1, "the queued XC was not carried");
+    assert.equal(E.carried[0][1], C, "the carried XC was not stamped at C");
+    // the entrant's first delivered tick is C and it carries the command
+    assert.equal(E.ticks[0][0], C, "the entrant ran a tick before C");
+    assert.deepEqual(E.ticks[0][1], [[1, cmd]], "the command is not in the first tick");
+    for (const [t, cs] of E.ticks.slice(1)) assert.deepEqual(cs, [], "a cmd at tick " + t);
+    // the commander hears the same tick
+    const x = await waitFor(ow, (m) => m.t === "X" && m.seat === 1);
+    assert.ok(x, "the commander got no X");
+    assert.equal(x.tick, C);
+    // a later watcher: its bundle holds the command at C and its world
+    // agrees with the entrant's on every common tick
+    const W = realLoop(ids[3], "SXR", { watch: true });
+    live.push(W);
+    const opW = await W.loop.start({ frames: false });
+    assert.equal(opW.seat, -1);
+    assert.ok(W.bundle, "the watcher replayed no bundle");
+    assert.deepEqual((W.bundle.cmds || []).filter((e) => e[0] === C).map((e) => e.slice(0, 3)), [[C, 1, cmd]],
+                     "the watcher's bundle does not carry the command at C");
+    const t1 = E.ticks[E.ticks.length - 1][0];
+    await until(() => W.loop.world().tick > t1 + 10 && E.loop.world().tick > t1 + 10, 6000, "both run on");
+    let common = 0;
+    for (const [t, h] of W.hs) if (E.hs.has(t)) { assert.equal(E.hs.get(t), h, "wireHash differs at tick " + t); common++; }
+    assert.ok(common > 5, "too few common ticks: " + common);
+    assert.equal((await debugRoom("SXR")).cmds.ticks, 1);
+    for (const r of live) assert.equal(r.net.status().dead, false, r.net.status().msg);
+  } finally {
+    clearInterval(iv);
+    for (const r of live) r.loop.stop();
+  }
+});
+
+// Fix round 1 (I1, net §6.8): MY MAZE reopens from the close snap, which
+// holds the owner's exit (its hero is out). The reopen brings the owner's
+// hero in at tick 0 the way the wake brings its entrant in (an "in" seat
+// event): on the owner's page (the relay adapter's welcome) and in every
+// catch-up (a watcher's bundle), so both run the same world.
+test("MY MAZE reopens from the exit snap with the owner's hero in, on the page and in the bundle", async () => {
+  const OWN = "cid-smy-o", CQ = { mode: "conquest" };
+  const h = await client(OWN);
+  h.send({ t: "home" });
+  const seed = (await waitT(h, "home")).seed >>> 0;
+  // the first visit: the win, then the close snap with the exit applied
+  const o = await client(OWN);
+  o.send({ t: "create", room: "SMYA", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
+  assert.ok(await waitT(o, "welcome"));
+  o.send({ t: "I", tick: 0, codes: [0] });
+  o.send({ t: "O", tick: 0, r: { k: "conquered" }, h: 7 });
+  assert.ok(await waitT(o, "owned"));
+  const w = Core.createWorld({ ...CQ, owned: true, plugins: Core.STD_PLUGINS, seed, nHeroes: 1 });
+  assert.equal(w.mode, "owned");
+  assert.equal(w.applyCmd(0, { k: "exit" }), true, "the owned world takes no exit");
+  w.stepTick([0]);
+  assert.equal(w.heroes[0].alive, false, "the exit snap does not hold the exit");
+  o.send({ t: "snap", tick: 0, h: w.wireHash() >>> 0, data: JSON.parse(w.serialize()) });
+  await sleep(200);
+  assert.deepEqual(refusals(o), [], "the exit snap was refused");
+  o.send({ t: "leave" });
+  await sleep(100);
+  // MY MAZE again: the real page path (createLoop + the relay adapter)
+  const live = [];
+  const iv = setInterval(() => { for (const r of live) r.loop.frame(50); }, 20);
+  try {
+    const P = realLoop(OWN, "SMYB", { create: true, mode: "conquest", worldOpts: CQ });
+    live.push(P);
+    const op = await P.loop.start({ frames: false });
+    assert.equal(op.seat, 0);
+    assert.ok(op.snap, "the welcome carried no home snap");
+    assert.equal(P.loop.restored().ok, true, "the page did not restore the snap: " +
+                 JSON.stringify(P.loop.restored()));
+    await until(() => P.ticks.length > 20, 6000, "the reopened maze runs");
+    assert.equal(P.loop.world().mode, "owned");
+    assert.equal(P.loop.world().heroes[0].alive, true, "the owner's hero is still out after the reopen");
+    // a watcher (the owner's second tab): the catch-up brings the hero in
+    // at tick 0 too, and its world agrees with the page's on common ticks
+    const W = realLoop(OWN, "SMYB", { watch: true, mode: "conquest" });
+    live.push(W);
+    const opW = await W.loop.start({ frames: false });
+    assert.equal(opW.seat, -1);
+    assert.ok(W.bundle, "the watcher replayed no bundle");
+    assert.equal(W.loop.world().heroes[0].alive, true, "the watcher's hero is out");
+    const t1 = P.ticks[P.ticks.length - 1][0];
+    const nCommon = () => { let n = 0; for (const t of W.hs.keys()) if (P.hs.has(t)) n++; return n; };
+    await until(() => W.loop.world().tick > t1 + 10 && nCommon() > 10, 6000, "both run on together");
+    let common = 0;
+    for (const [t, hs] of W.hs) if (P.hs.has(t)) { assert.equal(hs, P.hs.get(t), "hash at tick " + t); common++; }
+    assert.ok(common > 5, "too few common ticks: " + common);
+  } finally { clearInterval(iv); }
 });

@@ -112,6 +112,15 @@ function ownedSnapData(seed) {
   }
   return { data: JSON.parse(w.serialize()), tick: w.tick, hash: w.wireHash() >>> 0 };
 }
+// Fix round 1 (I2): a conquest maze before its win, the world after net
+// tick 0 — a snap that restores to its own hash (mode "conquest", not
+// "owned")
+function unownedSnapData(seed) {
+  const w = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+  w.stepTick([0]);
+  assert.notEqual(w.mode, "owned");
+  return { data: JSON.parse(w.serialize()), tick: w.tick, hash: w.wireHash() >>> 0 };
+}
 // the client side: build from base, restore + rebase, then codes and commands
 function clientReplay(seed, base, codes, cmds, upTo) {
   const w = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
@@ -406,14 +415,24 @@ test("snap too big and not steward", async () => {
   const o = await client(OWNER);
   o.send({ t: "create", room: "OWNA", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
-  // before the win: the lone steward may snap, but {a:1} does not restore
-  // (Task 9: any steward snaps; was "not owner")
-  o.send({ t: "snap", tick: 1, h: 1, data: { a: 1 } });
-  assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "mismatch" });
-  o.msgs.length = 0;
+  // before the win: the lone steward may snap (Task 9: any steward snaps;
+  // was "not owner"). Fix round 1 (I2): a real snap that restores — the
+  // room's world after net tick 0 — passes every check of acceptSnap and
+  // reaches its owner gate: the room has no owner yet, so it is the room's
+  // base but not the owner's own.snap, and home returns no snap.
   // (Task 8 fix round 2, I2: an O beyond the committed frontier is dropped,
   // so the seat commits its code for tick 0 and wins there; was tick 100)
   o.send({ t: "I", tick: 0, codes: [0] });
+  const pre = unownedSnapData(ownerSeed);
+  o.send({ t: "snap", tick: 0, h: pre.hash, data: pre.data });
+  await sleep(150);
+  assert.deepEqual(o.msgs.filter((m) => m.t === "snapRefused"), [], "the restorable pre-win snap was refused");
+  assert.equal((await debugRoom("OWNA")).cmds.baseAt, 1, "the pre-win snap is not the room's base");
+  const hp = await client(OWNER);
+  hp.send({ t: "home" });
+  assert.equal("snap" in (await waitT(hp, "home")), false, "a snap before the win became the owner's");
+  await closeC(hp);
+  o.msgs.length = 0;
   o.send({ t: "O", tick: 0, r: { k: "conquered" }, h: 7 });
   assert.ok(await waitT(o, "owned"));
   // 65537 bytes of JSON: refused; 65536: passes the size cap
@@ -458,10 +477,20 @@ test("snap too big and not steward", async () => {
   const s3 = await client("cid-stranger-3");
   s3.send({ t: "create", room: "OWNB", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(s3, "welcome"));
-  // (Task 9: s3 is its room's lone steward, so it may snap; {a:1} does not
-  // restore — was "not owner")
-  s3.send({ t: "snap", tick: 1, h: 1, data: { a: 1 } });
-  assert.deepEqual(await waitT(s3, "snapRefused"), { t: "snapRefused", why: "mismatch" });
+  // (Task 9: s3 is its room's lone steward, so it may snap — was "not
+  // owner". Fix round 1 (I2): a real snap that restores reaches the owner
+  // gate; the maze is not owned, so home gives s3 no snap)
+  const s3seed = (s3.msgs.find((m) => m.t === "welcome").seed) >>> 0;
+  s3.send({ t: "I", tick: 0, codes: [0] });
+  const s3snap = unownedSnapData(s3seed);
+  s3.send({ t: "snap", tick: 0, h: s3snap.hash, data: s3snap.data });
+  await sleep(150);
+  assert.deepEqual(s3.msgs.filter((m) => m.t === "snapRefused"), [], "s3's restorable snap was refused");
+  assert.equal((await debugRoom("OWNB")).cmds.baseAt, 1, "s3's snap is not its room's base");
+  const h3 = await client("cid-stranger-3");
+  h3.send({ t: "home" });
+  assert.equal("snap" in (await waitT(h3, "home")), false, "an unowned maze's snap became s3's");
+  await closeC(h3);
   // a socket with no room at all
   const s4 = await client("cid-stranger-4");
   s4.send({ t: "snap", tick: 1, h: 1, data: { a: 1 } });

@@ -17,7 +17,8 @@
 #   O5 MY MAZE is closed (EXIT) and opened again: the restored world's dots
 #      count, the ghosts' templates and its wireHash (net §6.3) before rebase equal the
 #      values read at close (the world after the exit's tick: the close
-#      runs exit cmd -> snap -> leave, net §6.8); the clock is rebased.
+#      runs exit cmd -> snap -> leave, net §6.8); the clock is rebased; the
+#      owner's hero, out in the close snap, is alive after the reopen.
 #   O6 snap mismatch: a page script corrupts snap.hash in the relay's home
 #      answer before restore -> a clean owned maze (no templates) and the
 #      message key "owned.snapMismatch" (shown via t()).
@@ -257,6 +258,15 @@ def run_owned(b):
               "O5f the ghosts' templates == the saved ones", (r, saved))
         check(r["tick"] == 0, "O5g the clock is rebased", r)
     check(bool(s) and s["msg"] != MISMATCH, "O5h no mismatch message", s)
+    # Fix round 1 (I1, net §6.8): the close snap holds the exit, so the
+    # reopen brings the owner's hero in at tick 0 (an "in" seat event, the
+    # wake's entry path); a few ticks on it is alive and the world is owned
+    t5 = A.evaluate("() => window.world.tick")
+    wait(lambda: A.evaluate("() => window.world.tick") >= t5 + 10, 5, 0.2)
+    s5 = A.evaluate(ST)
+    check(bool(s5) and s5["mode"] == "owned" and s5["tick"] >= t5 + 10
+          and s5["alive"] == [True],
+          "O5i after the reopen the owner's hero is alive (in at tick 0)", s5)
     # O6: corrupt snap.hash in the relay's home answer, then reopen
     A.evaluate("""() => {
       const Base = window.WebSocket;

@@ -202,6 +202,10 @@ export function createRelayNet(o) {
                   worldOpts: m.worldOpts, plugins: m.plugins };
     if (S.mode === "conquest" && S.home && S.home.owned && S.home.snap){
       res.base = S.home.snap.data; res.snap = S.home.snap;      // T16: the page checks its hash
+      // Fix round 1 (I1, net §6.8): the snap holds my exit — my hero comes
+      // in at tick 0, the "in" seat event the wake uses (the relay's
+      // timeline for my seat is the hole [0, 0), so catch-up agrees)
+      S.ls.reviveAt.set(m.role, 0);
     }
     resolveOpen(res);
   }
@@ -255,6 +259,15 @@ export function createRelayNet(o) {
     takeLater(sb.later);
     S.ls = ls; S.feed = null; S.watch = false;
     S.ownH = new Map(); S.hIn = new Map(); S.stalled = false;
+    // Fix round 1 (net §6.4.5): a wake bundle carries the empty maze's
+    // queued XC; they are stamped now, at C (relTop = C - 1), before the
+    // preload I below covers C — so they run at the first tick, before
+    // its step, on every machine
+    if (m.fresh && Array.isArray(m.carry)) {
+      for (const q of m.carry)
+        if (q && q.c !== undefined) S.carry.push({ id: q.id, seat: q.seat, c: q.c });
+      tryCarry();
+    }
     ls.resumeAt(m.C);
     note("net.back", { seat: m.seat, c: m.C });
     const res = { seat: m.seat, N: m.N, seed: S.seed, bundle: sb.bundle };

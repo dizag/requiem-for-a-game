@@ -896,6 +896,18 @@ function startServer(port) {
     noteFrom(r, ws, at);
     const wm = JSON.stringify(b.msg);
     b.msg.seat = seat; b.msg.resumeAt = at; b.msg.fresh = 1;
+    /* Fix round 1 (net §6.4.5): the queued XC ride in the wake bundle as
+       carry [{id, seat, c}] in arrival order, handed to the entrant here.
+       It stamps them at `at` before its first I frame; an XR after the
+       bundle would reach it behind that frame and land at at + D. */
+    const carry = [];
+    if (r.xc) for (const e of r.xc.values()) {
+      if (e.late || holds(r, e)) continue;   // late: carryXC drops it below
+      e.cws = ws;
+      armXC(r, e, true);
+      carry.push({ id: e.id, seat: e.seat, c: e.c });
+    }
+    if (carry.length) b.msg.carry = carry;
     ws.send(JSON.stringify(b.msg));
     if (r.owner && ws.cid === r.owner) ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
     for (let s = 0; s < r.N; s++)
@@ -1467,6 +1479,13 @@ function startServer(port) {
                 r.base = own.snap.data;
                 pushLog(r, { q: ++r.seq, t: "BASE", tick: own.snap.tick,
                              hash: own.snap.hash });
+                /* Fix round 1 (I1, net §6.8): the close snap holds the
+                   owner's exit, so its hero is out in the base. MY MAZE
+                   brings it in at tick 0 the way the wake brings its
+                   entrant in: a hole [0, 0) that closes at once = "out"
+                   then "in" at tick 0 in every catch-up; the owner's page
+                   stages the same "in" at tick 0 (relay-net onWelcome). */
+                r.vac.set(r.ownerSeat, [[0, 0]]);
               }
             }
           }
