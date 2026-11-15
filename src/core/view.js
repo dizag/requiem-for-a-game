@@ -1,0 +1,148 @@
+// view.js — the View (B0 Task 13): one plain, frozen data snapshot of a maze
+// world for whatever draws it (the 2D canvas today, an isometric Three.js
+// city later). A renderer reads only this object, never the world, the net
+// or page globals. It holds everything pac-render.js read from `world`,
+// `NET` and `HERO`, in plain arrays and objects (no Set, Map, typed array or
+// function), so it structured-clones and can cross a worker boundary.
+// Positions are in cells (the core's milli-cells / SCALE). Colours are not
+// here: a hero is drawn by its id, a ghost by its colour index `ci`, through
+// the theme (src/adapters/assets-pixelnight).
+// Pure: no DOM, no time source, no randomness; it never writes to w.
+//
+// Plugin entries: each plugin may declare a pure `viewData(w, extras)` next
+// to its `view` module; buildView calls it, in plugin order, and stores a
+// non-null answer under view.plugins[plugin.id]. An answer may list
+// `ownCells` (cell keys x*1000+y): energizer cells the plugin draws itself,
+// left out of view.energ (the towers). The plugin list is extras.plugins,
+// default STD_PLUGINS (the world does not expose the list it was built with).
+import { STD_PLUGINS } from "../plugins/index.js";
+
+/**
+ * @typedef {Object} ViewHero
+ * @property {number} id
+ * @property {number} x          cells
+ * @property {number} y          cells
+ * @property {number} h          direction 0 N, 1 E, 2 S, 3 W
+ * @property {number} want       queued direction
+ * @property {boolean} moving
+ * @property {boolean} alive
+ * @property {boolean} done
+ * @property {number} pow        power ms left (> 0 = powered)
+ * @property {number} score
+ * @property {number} camTarget  the camera angle this hero's turns ask for
+ */
+
+/**
+ * @typedef {Object} ViewGhost
+ * @property {number} x   cells
+ * @property {number} y   cells
+ * @property {number} h   direction
+ * @property {number} ci  colour index (= ghost index; w.tpl key)
+ * @property {boolean} eaten
+ */
+
+/**
+ * @typedef {Object} View
+ * @property {number} tick
+ * @property {number} simMs
+ * @property {string} state     "ready" | "play" | "cool" | "win" | "over"
+ * @property {string} msg
+ * @property {string} mode      "classic" | "conquest" | "owned"
+ * @property {number} cols
+ * @property {number} rows
+ * @property {number[]} maze    row-major, 1 = wall
+ * @property {number[]} dots    cell keys x*1000+y
+ * @property {number} dots0
+ * @property {number[]} energ   cell keys, minus the plugins' ownCells
+ * @property {number} nHeroes
+ * @property {ViewHero[]} heroes
+ * @property {ViewGhost[]} ghosts
+ * @property {number} me        my seat (HERO); falls back to 0 if no hero
+ * @property {number} heading   my hero's direction (for a rotating camera)
+ * @property {{attempt:number, secsLeft:number, conquered:boolean,
+ *             ownerSeat:number}|null} conquest  null in classic
+ * @property {{dead:boolean, watch:boolean, lobby:boolean}|null} net
+ *           null = no net (solo)
+ * @property {{angle:number}} camera
+ * @property {string} deathText  "" = the renderer's default
+ * @property {Object<string, Object>} plugins  plugin id -> its view data
+ */
+
+/**
+ * @typedef {Object} ViewExtras
+ * @property {{dead?:boolean, watch?:boolean, lobby?:boolean}} [net]
+ *           the net status bits the old renderer read (NET.dead, NET.watch,
+ *           NET.ls -> lobby); leave it out when there is no net
+ * @property {{angle:number}} [camera]  the smoothed camera angle; default
+ *           my hero's camTarget
+ * @property {boolean} [panelOpen]      the owner's command panel is open
+ * @property {string} [deathText]       the banner for a dead hero
+ * @property {Array<Object>} [plugins]  default STD_PLUGINS
+ */
+
+function deepFreeze(o){
+  if (o && typeof o === "object" && !Object.isFrozen(o)){
+    Object.freeze(o);
+    for (const k of Object.keys(o)) deepFreeze(o[k]);
+  }
+  return o;
+}
+
+// plain JSON-safe copy of a plugin's answer (it must not alias the world)
+const plain = d => JSON.parse(JSON.stringify(d));
+
+/**
+ * @param {Object} w        a world from createWorld
+ * @param {number} me       my seat
+ * @param {ViewExtras} [extras]
+ * @returns {View}
+ */
+function buildView(w, me, extras){
+  const ex = extras || {};
+  const S = w.SCALE;
+  const seat = w.heroes[me] ? me : 0;
+  const hero = w.heroes[seat];
+  const net = ex.net;
+
+  const plugins = {}, own = new Set();
+  for (const p of (ex.plugins || STD_PLUGINS)){
+    if (typeof p.viewData !== "function") continue;
+    const d = p.viewData(w, ex);
+    if (d === null || d === undefined) continue;
+    plugins[p.id] = plain(d);
+    for (const k of (d.ownCells || [])) own.add(k);
+  }
+
+  const cq = w.cq;
+  const tps = 1000 / w.TICK_MS;
+  const conquest = cq ? {
+    attempt: cq.attempt,
+    secsLeft: (w.state === "cool" && cq.coolUntil >= 0)
+      ? Math.max(0, Math.ceil((cq.coolUntil - w.tick) / tps)) : 0,
+    conquered: !!w.conquered,
+    ownerSeat: w.ownerSeat,
+  } : null;
+
+  return deepFreeze({
+    tick: w.tick, simMs: w.simMs, state: w.state, msg: w.msg, mode: w.mode,
+    cols: w.COLS, rows: w.ROWS,
+    maze: Array.from(w.maze),
+    dots: [...w.dots], dots0: w.dots0,
+    energ: [...w.energ].filter(k => !own.has(k)),
+    nHeroes: w.nHeroes,
+    heroes: w.heroes.map(h => ({
+      id: h.id, x: h.x / S, y: h.y / S, h: h.h, want: h.want, moving: h.moving,
+      alive: h.alive, done: h.done, pow: h.pow, score: h.score, camTarget: h.camTarget,
+    })),
+    ghosts: w.ghosts.map(g => ({ x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten })),
+    me: seat,
+    heading: hero ? hero.h : 0,
+    conquest,
+    net: net ? { dead: !!net.dead, watch: !!net.watch, lobby: !!net.lobby } : null,
+    camera: { angle: ex.camera ? ex.camera.angle : (hero ? hero.camTarget : 0) },
+    deathText: ex.deathText || "",
+    plugins,
+  });
+}
+
+export { buildView };

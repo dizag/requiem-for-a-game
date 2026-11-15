@@ -144,6 +144,21 @@ function ghostTarget(w, g){
   return step;
 }
 
+// B0 T13: the plugin's entry in the View (src/core/view.js): the ghosts with
+// a patrol template, their region and colour index (the theme maps ci to a
+// colour). show = the owner's command panel is open (extras.panelOpen):
+// view.js draws the outlines only then.
+function viewData(w, extras){
+  const ghosts = [];
+  const tpl = w.tpl || [];
+  for (let i = 0; i < tpl.length; i++){
+    const p = tpl[i];
+    if (!p || p.kind !== KIND) continue;
+    ghosts.push({ ghost: i, ci: i, region: p.region.slice() });   // tpl key = g.ci
+  }
+  return { show: !!(extras && extras.panelOpen), ghosts };
+}
+
 const template = {
   kind: KIND, check, make, valid,
   gTpl: p => "patrol-" + p.onDetect,
@@ -165,6 +180,7 @@ export default {
   hooks: { ghostTarget },
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
+  viewData,
 };
 
 export { KIND, regionCells };

@@ -1,0 +1,51 @@
+// src/ports/render.js — the Render port (B0 T13). JSDoc typedefs only: no
+// code. The app hands a renderer one View per frame (src/core/view.js
+// buildView) and nothing else: a renderer never reads the world, the net or
+// page globals. The adapter today is src/adapters/render-canvas2d/render.js
+// (createCanvas2D); the planned one is an isometric Three.js city.
+
+/** @typedef {import("../core/view.js").View} View */
+
+/**
+ * A plugin's adapter-side module (the file a plugin's `view` URL names).
+ * draw2d is called by the 2D canvas after the base layers (walls, dots,
+ * energizers), in plugin order, with ctx in world space (cell centres at
+ * cell * theme.cell), the plugin's own entry view.plugins[id] and the theme.
+ * @typedef {Object} PluginView2D
+ * @property {function(CanvasRenderingContext2D, Object, PluginTheme): void} draw2d
+ */
+
+/**
+ * @typedef {Object} PluginTheme
+ * @property {number} cell       pixels per cell
+ * @property {string} halo       tower halo colour
+ * @property {string} core       tower core colour
+ * @property {string[]} ghost    ghost palette (by ci)
+ * @property {string[]} player   player palette (by hero id)
+ */
+
+/**
+ * @typedef {Object} RenderOpts
+ * @property {import("./assets.js").Assets} assets
+ * @property {Object<string, PluginView2D>} [views] plugin id -> its view
+ *           module (the app loads them: `await import(plugin.view)`)
+ */
+
+/**
+ * @typedef {Object} Renderer
+ * @property {function(*): void} mount       el = the drawing surface
+ *           (a canvas for the 2D adapter)
+ * @property {function(View, number): void} frame  draw one View; alpha in
+ *           [0, 1] is the sub-tick fraction (the 2D canvas draws the tick
+ *           state as is, as the old page did)
+ * @property {function(): void} dispose     drop the surface; later frames
+ *           draw nothing
+ */
+
+/**
+ * @callback CreateRenderer
+ * @param {RenderOpts} opts
+ * @returns {Renderer}
+ */
+
+export {};

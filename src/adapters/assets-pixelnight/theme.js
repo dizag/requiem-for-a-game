@@ -1,0 +1,55 @@
+// assets-pixelnight/theme.js — the "Pixel night" look (B0 T13), the Assets
+// port for the 2D canvas. Every colour pac-render.js drew with lives here,
+// the player/ghost palettes from sim.js included, so the renderer holds no
+// colour of its own and another manifest swaps the whole look.
+// Pixel checks: no colour here may enter r(50..100), g>190, b>235 (the
+// window the gates count player 2's cyan in) — the values are the old ones.
+
+const PIXEL_NIGHT = {
+  bg: { fill: "#0b1826", waiting: "#04070f",
+        vignetteIn: "rgba(14,26,58,0)", vignetteOut: "rgba(1,2,8,.9)" },
+  wall: { shade: "rgba(0,0,0,.5)", body: "#2d5476", plate: "rgba(0,0,0,.16)",
+          seam: "rgba(2,6,12,.62)", rim: "rgba(150,214,246,.30)",
+          mini: "rgba(74,140,186,.55)" },
+  dot: { fill: "#ffd94a", glow: "rgba(255,214,110,.85)" },
+  energizer: { halo: "rgba(120,240,255,.18)", core: "#fff2b0" },
+  tower: { halo: "rgba(120,240,255,.18)", core: "#fff2b0" },
+  hero: { power: "#fff2b0", glow: "rgba(255,214,110,.9)", rim: "rgba(255,240,180,.35)",
+          dead: "rgba(155,165,185,.8)", marker: "rgba(120,240,255,.55)",
+          mini: "#ffd94a" },
+  ghost: { frightA: "#3d5cff", frightB: "#e8eeff", rim: "rgba(2,6,18,.9)",
+           eye: "#fff", pupil: "#081018", mini: "#ff4040" },
+  palette: {
+    player: ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8"],
+    ghost: ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8", "#ff9d2e", "#d0d8e8"],
+  },
+  hud: { text: "#cfe0ff", sub: "#9fb0e8", win: "#5dff8f", lose: "#ff5a5a",
+         queued: "#7dfcff", wallWarn: "rgba(255,90,90,.95)",
+         miniBg: "rgba(3,7,20,.85)", miniRim: "rgba(77,242,255,.4)",
+         bannerBg: "rgba(2,5,16,.82)", bannerRim: "rgba(77,242,255,.28)",
+         dangerOuter: "255,45,85", dangerInner: "255,60,90",
+         font: "ui-monospace,monospace" },
+};
+
+function deepFreeze(o){
+  if (o && typeof o === "object" && !Object.isFrozen(o)){
+    Object.freeze(o);
+    for (const k of Object.keys(o)) deepFreeze(o[k]);
+  }
+  return o;
+}
+
+/** @type {import("../../ports/assets.js").LoadAssets} */
+function loadAssets(manifest){
+  const m = deepFreeze(JSON.parse(JSON.stringify(manifest || PIXEL_NIGHT)));
+  return {
+    get(name){
+      if (!Object.hasOwn(m, name)) throw new Error("assets: unknown asset " + name);
+      return m[name];
+    },
+  };
+}
+
+deepFreeze(PIXEL_NIGHT);
+
+export { PIXEL_NIGHT, loadAssets };

@@ -102,6 +102,17 @@ const actions = {
   },
 };
 
+// B0 T13: the plugin's entry in the View (src/core/view.js), plain data for
+// towers/view.js draw2d; ownCells keeps the tower cells out of the base
+// energizers (the plugin draws them). null outside conquest (no layer).
+function viewData(w){
+  const s = st(w);
+  if (!s) return null;
+  return { simMs: w.simMs,
+           towers: s.list.map(t => ({ x: (t.key / 1000) | 0, y: t.key % 1000, taken: t.taken })),
+           ownCells: s.list.map(t => t.key) };
+}
+
 export default {
   id: "towers", version: 1,
   dims: [],
@@ -116,6 +127,7 @@ export default {
   hooks,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
+  viewData,
 };
 
 export { towerAt };
