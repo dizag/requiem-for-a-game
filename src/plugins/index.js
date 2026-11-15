@@ -13,6 +13,23 @@ const STD_PLUGINS = Object.freeze([coreCmds, towers, ghostPatrol]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 
+// Test config only (net §8.1): the plugins a test may add by id, as module
+// paths from the repo root (the form PAC_TEST_PLUGINS takes on the relay).
+// Never in STD_PLUGINS or REGISTRY: the page imports one only behind
+// ?plugins=<id> and joins it with registryWith; the lobby never offers it.
+const TEST_PLUGINS = Object.freeze({ probe: "test-b0/fixtures/probe-plugin/index.js" });
+
+// REGISTRY plus the given plugin objects (a superset for pluginsFor); an
+// id REGISTRY already has throws.
+function registryWith(extra){
+  const reg = Object.assign({}, REGISTRY);
+  for (const p of extra){
+    if (Object.prototype.hasOwnProperty.call(reg, p.id)) throw new Error("plugin twice: " + p.id);
+    reg[p.id] = p;
+  }
+  return Object.freeze(reg);
+}
+
 // ids -> plugin objects in the given order; throws on an unknown id.
 // `registry` defaults to REGISTRY (a test may pass its own superset).
 function pluginsFor(ids, registry = REGISTRY){
@@ -24,4 +41,4 @@ function pluginsFor(ids, registry = REGISTRY){
   });
 }
 
-export { STD_PLUGINS, REGISTRY, pluginsFor };
+export { STD_PLUGINS, REGISTRY, TEST_PLUGINS, registryWith, pluginsFor };

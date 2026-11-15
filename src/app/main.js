@@ -12,6 +12,7 @@
 // patrol panel), the owned maze's snapshots (the loop) and ?dev=visit — a
 // local 2-hero conquest world, no relay, hero 1 walked by a bot once owned.
 import * as Core from "../core/index.js";
+import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { createHud } from "../adapters/hud-dom/hud.js";
@@ -32,9 +33,19 @@ import { setLang, t } from "../lang/index.js";
 // set before any adapter builds its labels. Nothing is kept on disk.
 setLang(new URLSearchParams(location.search).get("lang"));
 
-const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
+const STD_IDS = Core.STD_PLUGINS.map((p) => p.id);
+// Test config only (net §8.1): ?plugins=<id,...> adds test plugins (ids of
+// TEST_PLUGINS, others ignored) after the standard set, for the rooms this
+// page creates and joins. Without it the set is STD_PLUGINS, as before.
+const TEST_IDS = (new URLSearchParams(location.search).get("plugins") || "").split(",")
+  .filter((id, i, a) => Object.hasOwn(TEST_PLUGINS, id) && a.indexOf(id) === i);
+const PLUGIN_REG = TEST_IDS.length
+  ? registryWith(await Promise.all(TEST_IDS.map((id) =>
+      import("../../" + TEST_PLUGINS[id]).then((m) => m.default))))
+  : Core.REGISTRY;
+const PLUGIN_IDS = [...STD_IDS, ...TEST_IDS];          // the set behind RULES_HEX
+const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.pluginsFor(PLUGIN_IDS, PLUGIN_REG))) >>> 0)
   .toString(16).padStart(8, "0");
-const STD_IDS = Core.STD_PLUGINS.map((p) => p.id);   // the set behind RULES_HEX
 const $ = (id) => document.getElementById(id);
 
 const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
@@ -100,6 +111,9 @@ const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") });
 function makeWorld(seed, n, r){
   const opts = { ...(r || {}), seed: seed >>> 0, ...shell.mapOpts() };
   if (n > 1) opts.nHeroes = n;
+  // the room's plugin ids, from this page's registry (a test plugin too)
+  if (Array.isArray(opts.plugins) && opts.plugins.every((p) => typeof p === "string"))
+    opts.plugins = Core.pluginsFor(opts.plugins, PLUGIN_REG);
   try { return Core.createWorld(opts); }
   catch (e){ delete opts.layout; return Core.createWorld(opts); }
 }
@@ -180,7 +194,8 @@ function soloNow(seed){
 
 // pick: {kind: "solo"|"maze"|"create"|"join"|"watch", code?, seed? (solo),
 // url? (the relay; default this host), resumeSeat? (a BACK link),
-// mode?/coolTicks? (a conquest room by code)}
+// mode?/coolTicks? (a conquest room by code), worldOpts? (test harness
+// only: extra world options of a room this page creates)}
 async function play(pick){
   await leave();
   lobby.setRefused("");
@@ -197,7 +212,8 @@ async function play(pick){
              worldOpts: conquestOpts(shell.params.cool) } };
   else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
                 ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
-                worldOpts: pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {},
+                worldOpts: { ...(pick.worldOpts || {}),
+                             ...(pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {}) },
                 ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}) } };
   room.opts.nick = shell.myNick();
   if (shell.params.map) room.opts.map = shell.params.map;
@@ -205,7 +221,7 @@ async function play(pick){
   let loop = null;
   const net = createRelayNet({
     url: pick.url || ROOM_URL,
-    id: shell.cid, rulesHex: RULES_HEX, plugins: STD_IDS, warm: takeWarm(),
+    id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: takeWarm(),
     isLive: () => !!(loop && loop.live()),
   });
   loop = createLoop({ core: Core, net, render, hud: huds, inputs: [keys, touch, panel], room,
