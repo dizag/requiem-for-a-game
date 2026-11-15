@@ -98,13 +98,13 @@ test("net loop: onTick applies stage, then cmds in order, then stepTick; answers
   const ap = w.applyCmd, st = w.stepTick;
   w.applyCmd = (s, c) => { calls.push(["cmd", s, c.n, w.heroes[0].alive]); return ap(s, c); };
   w.stepTick = (f) => { calls.push(["step", f.slice()]); return st(f); };
-  const h = tickCb(0, [0, 2], [[0, { k: "x", n: 1 }], [1, { k: "x", n: 2 }]], [[0, 0]], true);
+  const h = tickCb(0, [0, 2], [[0, { k: "x", n: 1 }], [1, { k: "x", n: 2 }]], [[0, "out"]], true);
   assert.deepEqual(calls, [["cmd", 0, 1, false], ["cmd", 1, 2, false], ["step", [0, 2]]]);
   assert.equal(h, w.tickHash(), "needHash -> the world's tickHash after the step");
   assert.equal(w.tick, 1);
-  assert.equal(w.heroes[0].alive, false, "stage [0,0] took hero 0 off the scene");
-  assert.equal(tickCb(1, [0, 0], [], [[0, 1]], false), undefined);
-  assert.equal(w.heroes[0].alive, true, "stage [0,1] brought it back");
+  assert.equal(w.heroes[0].alive, false, "stage [0,\"out\"] took hero 0 off the scene");
+  assert.equal(tickCb(1, [0, 0], [], [[0, "in"]], false), undefined);
+  assert.equal(w.heroes[0].alive, true, "stage [0,\"in\"] brought it back");
   loop.frame(50);
   assert.deepEqual(calls.at(-1), ["advance", 50], "the frame drives net.advance");
   loop.stop();

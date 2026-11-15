@@ -373,12 +373,13 @@ test("cap fix: the sender applies a cmd iff the relay accepts it (conquest befor
 // createRowFeed. Parity with the old UMD net-catchup.js createWatcher: the
 // same message stream (tail, I, a gap, F, V with codes, BACK, a late V,
 // a wrong H) on the same core gives the same rows, ticks, hashes, scene
-// and desync at every step.
+// and desync at every step. Net protocol §6.1: the ported watcher applies
+// scene events through w.applySys, so the shared core is src/core (the old
+// pacman-core.js has none); net-catchup.js uses applySys when present.
 test("watcher parity: the ported createWatcher (on createRowFeed) = net-catchup.js", async () => {
-  const OldCore = require("../pacman-core.js");
   const Old = require("../net-catchup.js");
   const { makeCatchup } = await import("../src/adapters/net-relay/catchup.js");
-  const New = makeCatchup(OldCore);
+  const New = makeCatchup(Core);
   const N = 3, seed = 4242;
   let rnd = 7;
   const r = () => (rnd = (Math.imul(rnd, 1103515245) + 12345) >>> 0) % 5;
@@ -406,7 +407,7 @@ test("watcher parity: the ported createWatcher (on createRowFeed) = net-catchup.
     { t: "V", seat: 0, from: 3, codes: [] },        // late V: ignored after desync
     ["step", 5],
   ];
-  const mk = (Lib) => Lib.createWatcher({ PacCore: OldCore, seed, N, T0: 0, C: 10,
+  const mk = (Lib) => Lib.createWatcher({ PacCore: Core, seed, N, T0: 0, C: 10,
                                           snap: null, tail, out: [], tl: [], hs: [] });
   const run = (wt) => {
     const log = [];

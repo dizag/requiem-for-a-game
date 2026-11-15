@@ -19,7 +19,8 @@
 //
 // What the app does now (no core import here — the injection choice):
 //  * stepping: onTick(cb(tick, codes, cmds, stage, needHash)) — the app
-//    applies stage, then cmds, then stepTick(codes), and returns its
+//    applies stage (seat events [seat, "in"|"out"|"away"|"back"] through
+//    w.applySys), then cmds, then stepTick(codes), and returns its
 //    tickHash when needHash;
 //  * catch-up: open() resolves with the bundle (cmds < C) and the app runs
 //    catchup.js replayBundle(world, bundle) before pumping; a resume during
@@ -540,8 +541,8 @@ export function createRelayNet(o) {
       if (S.stalled) { S.stalled = false; S.forceH = true; note("net.resuming", { tick: T }); }
       const f = ls.frame(T);
       const stage = [];
-      for (const [seat, tk] of ls.retiring) if (tk === T) stage.push([seat, 0]);
-      for (const [seat, tk] of ls.reviveAt) if (tk === T) stage.push([seat, 1]);
+      for (const [seat, tk] of ls.retiring) if (tk === T) stage.push([seat, "out"]);
+      for (const [seat, tk] of ls.reviveAt) if (tk === T) stage.push([seat, "in"]);
       const r = deliver(T, f, stage);
       if (S.dead) break;
       ls.advance();

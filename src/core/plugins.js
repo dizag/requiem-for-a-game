@@ -39,6 +39,12 @@
 //                     answer wins; none = the owned random walk). An adjacent
 //                     cell is taken as the next step (reverse allowed); any
 //                     other cell is steered to by BFS. May draw w.rnd().
+//   onSeatIn / onSeatOut / onSeatAway / onSeatBack (w, seat, ev)
+//                     net protocol §6.1: w.applySys(seat, ev) runs the hook
+//                     of ev.k ("in"/"out"/"away"/"back") in list order; the
+//                     first that returns true handles the event. None = the
+//                     core's default (in/back: alive, out/away: off the
+//                     scene; moving=false either way).
 //
 // Templates (B0 T10): a plugin's `templates` are {kind, check(w, c) -> why |
 // null, make(c) -> params, valid(w, params) -> why | null, gTpl(params) ->
@@ -58,7 +64,7 @@ import { createActions, bindActions, createGuards } from "./rules/actions.js";
 import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
-               "onOwned", "ghostTarget"];
+               "onOwned", "ghostTarget", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

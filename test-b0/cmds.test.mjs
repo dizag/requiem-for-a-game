@@ -50,10 +50,10 @@ test("duplicate cmd key throws", () => {
                 /plugin d: cmd y needs check and apply/);
 });
 
-test("bundle.cmds: frozen, STD owns own/tpl/tplClear; sessionHash covers the keys", () => {
+test("bundle.cmds: frozen, STD owns exit/own/tpl/tplClear; sessionHash covers the keys", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
-  assert.deepEqual(Object.keys(b.cmds).sort(), ["own", "tpl", "tplClear"]);
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "own", "tpl", "tplClear"]);
   assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "ghost-patrol"]);
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   assert.equal(a.table.hash, c.table.hash);

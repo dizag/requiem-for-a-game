@@ -1037,6 +1037,23 @@ function createWorld(opts){
     d.apply(w, seat, c);
     return true;
   }
+  /* applySys(seat, ev): a seat event (net protocol §6.1): the seat came
+     in, went out, went away or came back. The net only says what happened;
+     the plugins decide what it means (onSeatIn/Out/Away/Back, the first
+     that returns true handles it). None: in/back put the hero on the scene,
+     out/away take it off, moving=false either way: exactly the old stage
+     write. A seat without a hero is a no-op; an unknown kind throws (the
+     same on every machine). */
+  const SEAT_HOOK = { in: "onSeatIn", out: "onSeatOut", away: "onSeatAway", back: "onSeatBack" };
+  function applySys(seat, ev){
+    const k = ev && ev.k;
+    if (!Object.hasOwn(SEAT_HOOK, k)) throw new Error("applySys: unknown kind " + k);
+    const h = w.heroes[seat];
+    if (!h) return;
+    for (const f of HK[SEAT_HOOK[k]]) if (f(w, seat, ev) === true) return;
+    h.alive = k === "in" || k === "back";
+    h.moving = false;
+  }
   // часовникът на owned-лабиринта отначало (за снапа на релето, T11/T16)
   function rebase(){
     if (w.mode !== "owned") throw new Error("rebase: only in owned");
@@ -1181,6 +1198,7 @@ function createWorld(opts){
   };
   w.stepTick = tick;
   w.applyCmd = applyCmd;
+  w.applySys = applySys;
   w.enterOwned = enterOwned;                  // core-cmds' own
   w.templateOf = kind => TPL.get(kind);       // ghost-patrol's tpl (B0 T10 lookup)
   w.rebase = rebase;

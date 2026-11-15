@@ -34,6 +34,19 @@
      the stream. Classic: w.cq is null, nothing changes. */
   function cqAutoStart(w) { if (w && w.cq && w.state === "ready") w.start(); }
 
+  // A seat event (net protocol §6.1) on a replayed world: the new core
+  // (src/core, rooms with rules) decides through w.applySys; the old core
+  // (pacman-core.js, rooms without rules) has no plugins, so its effect is
+  // the default: in/back on the scene, out/away off it.
+  const SEAT_ON = { in: true, back: true, out: false, away: false };
+  function seatEv(w, s, k) {
+    if (typeof w.applySys === "function") { w.applySys(s, { k: k }); return; }
+    if (!Object.prototype.hasOwnProperty.call(SEAT_ON, k))
+      throw new Error("seat event: unknown kind " + k);
+    const hh = w.heroes[s];
+    if (hh) { hh.alive = SEAT_ON[k]; hh.moving = false; }
+  }
+
   function buildBundle(room, Core, opts) {
     opts = opts || {};
     const WINDOW = opts.window == null ? 2000 : opts.window;
@@ -182,24 +195,26 @@
     // Изходен формат: [seat, from] = ОТВОРЕН прозорец (край не се знае);
     // [seat, from, to] = ЗАТВОРЕН — героят се връща на `to`.
     const out = [];
-    const stage = new Map();                        // тик -> [[седалка, жив?]]
-    const putEv = (t, s, alive) => {
+    // net protocol §6.1: an event is a kind, "in"/"out" (later "away"/
+    // "back"); the core's w.applySys decides what it does to the world
+    const stage = new Map();                        // tick -> [[seat, kind]]
+    const putEv = (t, s, k) => {
       if (t < 0) return;
       // Събитие над C също пътува — в tl. BACK-ът за него се изпраща ЕДНЪЖ
       // при поемането и НЕ се повтаря към кацналия по-късно; без тик-а на
       // връщане трите табла се различават от него нататък.
       let a = stage.get(t);
       if (!a) stage.set(t, (a = []));
-      a.push([s, alive]);
+      a.push([s, k]);
     };
     if (room.vac && room.vac.size) {
       for (let s = 0; s < N; s++) {
         const list = room.vac.get(s);
         if (!list || !list.length) continue;
         for (const sp of list) {
-          putEv(sp[0], s, 0);                       // героят слиза
+          putEv(sp[0], s, "out");                   // героят слиза
           if (sp[1] === null) { out.push([s, sp[0]]); continue; }
-          putEv(sp[1], s, 1);                       // и се връща на общ тик
+          putEv(sp[1], s, "in");                    // и се връща на общ тик
           out.push([s, sp[0], sp[1]]);              // затворен прозорец с край
         }
       }
@@ -214,7 +229,7 @@
         for (const k of a.keys()) if (k > mx) mx = k;
         out.push([s, mx + 1]);
       }
-      for (const pr of out.slice()) putEv(pr[1], pr[0], 0);
+      for (const pr of out.slice()) putEv(pr[1], pr[0], "out");
     }
 
     // 4) Референден headless-реплей за снапшота: целият стррийм [0..T0),
@@ -249,10 +264,7 @@
     const applyStage = (ww, t) => {
       const es = stage.get(t);
       if (!es) return;
-      for (const e of es) {
-        const hh = ww.heroes[e[0]];
-        if (hh) { hh.alive = !!e[1]; hh.moving = false; }
-      }
+      for (const e of es) seatEv(ww, e[0], e[1]);
     };
     // tl = същите събития в предадения вид [T0..C). Каскадата и репликата
     // вървят по ЕДНА линия, не по две близки — иначе hs-кръстоската се
@@ -420,7 +432,7 @@
     const reviveAt = new Map();             // seat -> тик на възкресение
     const retiring = new Map();
     for (const [s, from] of out) if (from >= opts.T0) retiring.set(s, from);
-    // Времева линия на сцената [седалка, тик, жив?]. Когато дойде с
+    // Времева линия на сцената [седалка, тик, вид]. Когато дойде с
     // бандела, тя Е единственият разказ за реплея (единичният retiring по
     // изхода я замества само при стаи, построени на ръка); reviveAt/outTo
     // си остават за живия канал V/BACK.
@@ -429,7 +441,7 @@
       if (!e || e.length < 3) continue;
       let a = stageAt.get(e[1]);
       if (!a) stageAt.set(e[1], (a = []));
-      a.push([e[0], e[2] | 0]);
+      a.push([e[0], e[2]]);
     }
     const outAt = (s, T) => {
       const f = out.get(s);
@@ -484,21 +496,12 @@
         // възкресяване, нова дупка = реална смърт). Където линията вече
         // е говорила за седалката на същия тик, тя печели.
         const es = stageAt.size ? stageAt.get(T) : null;
-        if (es) for (const e of es) {
-          const hh = w.heroes[e[0]];
-          if (hh) { hh.alive = !!e[1]; hh.moving = false; }
-        }
+        if (es) for (const e of es) seatEv(w, e[0], e[1]);
         const told = (s) => !!(es && es.some(e => e[0] === s));
         for (const [s, tk] of retiring)
-          if (tk === T && !told(s)) {
-            const hh = w.heroes[s];
-            if (hh) { hh.alive = false; hh.moving = false; }
-          }
+          if (tk === T && !told(s)) seatEv(w, s, "out");
         for (const [s, tk] of reviveAt)
-          if (tk === T && !told(s)) {
-            const hh = w.heroes[s];
-            if (hh) { hh.alive = true; hh.moving = false; }
-          }
+          if (tk === T && !told(s)) seatEv(w, s, "in");
         w.stepTick(st.frameAt(T));
         rows.delete(T);
         if (T % 5 === 4 || refH.has(T)) {

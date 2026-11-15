@@ -165,10 +165,7 @@ export function createLoop(o){
   }
   function onTick(tick, codes, cmds, stage, needHash){
     const w = world;
-    for (const [s, alive] of stage){
-      const h = w.heroes[s];
-      if (h){ h.alive = !!alive; h.moving = false; }
-    }
+    for (const [s, k] of stage) w.applySys(s, { k });
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
     maybeConquered();

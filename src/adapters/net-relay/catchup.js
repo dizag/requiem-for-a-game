@@ -182,24 +182,26 @@ export function makeCatchup(PacCore) {
     // Изходен формат: [seat, from] = ОТВОРЕН прозорец (край не се знае);
     // [seat, from, to] = ЗАТВОРЕН — героят се връща на `to`.
     const out = [];
-    const stage = new Map();                        // тик -> [[седалка, жив?]]
-    const putEv = (t, s, alive) => {
+    // net protocol §6.1: an event is a kind, "in"/"out" (later "away"/
+    // "back"); the core's w.applySys decides what it does to the world
+    const stage = new Map();                        // tick -> [[seat, kind]]
+    const putEv = (t, s, k) => {
       if (t < 0) return;
       // Събитие над C също пътува — в tl. BACK-ът за него се изпраща ЕДНЪЖ
       // при поемането и НЕ се повтаря към кацналия по-късно; без тик-а на
       // връщане трите табла се различават от него нататък.
       let a = stage.get(t);
       if (!a) stage.set(t, (a = []));
-      a.push([s, alive]);
+      a.push([s, k]);
     };
     if (room.vac && room.vac.size) {
       for (let s = 0; s < N; s++) {
         const list = room.vac.get(s);
         if (!list || !list.length) continue;
         for (const sp of list) {
-          putEv(sp[0], s, 0);                       // героят слиза
+          putEv(sp[0], s, "out");                   // героят слиза
           if (sp[1] === null) { out.push([s, sp[0]]); continue; }
-          putEv(sp[1], s, 1);                       // и се връща на общ тик
+          putEv(sp[1], s, "in");                    // и се връща на общ тик
           out.push([s, sp[0], sp[1]]);              // затворен прозорец с край
         }
       }
@@ -214,7 +216,7 @@ export function makeCatchup(PacCore) {
         for (const k of a.keys()) if (k > mx) mx = k;
         out.push([s, mx + 1]);
       }
-      for (const pr of out.slice()) putEv(pr[1], pr[0], 0);
+      for (const pr of out.slice()) putEv(pr[1], pr[0], "out");
     }
 
     // 4) Референден headless-реплей за снапшота: целият стррийм [0..T0),
@@ -249,10 +251,7 @@ export function makeCatchup(PacCore) {
     const applyStage = (ww, t) => {
       const es = stage.get(t);
       if (!es) return;
-      for (const e of es) {
-        const hh = ww.heroes[e[0]];
-        if (hh) { hh.alive = !!e[1]; hh.moving = false; }
-      }
+      for (const e of es) ww.applySys(e[0], { k: e[1] });
     };
     // tl = същите събития в предадения вид [T0..C). Каскадата и репликата
     // вървят по ЕДНА линия, не по две близки — иначе hs-кръстоската се
@@ -441,10 +440,7 @@ export function makeCatchup(PacCore) {
         // линия живите събития също се прилагат (закъснял BACK = реално
         // възкресяване, нова дупка = реална смърт). Където линията вече
         // е говорила за седалката на същия тик, тя печели.
-        for (const e of st.stageFor(T)) {
-          const hh = w.heroes[e[0]];
-          if (hh) { hh.alive = !!e[1]; hh.moving = false; }
-        }
+        for (const e of st.stageFor(T)) w.applySys(e[0], { k: e[1] });
         w.stepTick(st.frameAt(T));
         rows.delete(T);
         if (T % 5 === 4 || refH.has(T)) {
@@ -665,7 +661,7 @@ export function makeCatchup(PacCore) {
       if (!e || e.length < 3) continue;
       let a = stageAt.get(e[1]);
       if (!a) stageAt.set(e[1], (a = []));
-      a.push([e[0], e[2] | 0]);
+      a.push([e[0], e[2]]);
     }
     const outAt = (s, T) => {
       const f = out.get(s);
@@ -690,15 +686,16 @@ export function makeCatchup(PacCore) {
       if (r) for (let s = 0; s < N; s++) if (r[s] !== undefined) f[s] = r[s];
       return f;
     };
-    // the scene events of tick T as [[seat, alive 0|1]], in createWatcher's
-    // order: the bundle's line first, then live V/BACK where it is silent
+    // the scene events of tick T as [[seat, kind]] (net protocol §6.1), in
+    // createWatcher's order: the bundle's line first, then live V/BACK
+    // ("out"/"in") where it is silent
     st.stageFor = function (T) {
       const ev = [];
       const es = stageAt.size ? stageAt.get(T) : null;
-      if (es) for (const e of es) ev.push([e[0], e[1] ? 1 : 0]);
+      if (es) for (const e of es) ev.push([e[0], e[1]]);
       const told = (s) => !!(es && es.some(e => e[0] === s));
-      for (const [s, tk] of retiring) if (tk === T && !told(s)) ev.push([s, 0]);
-      for (const [s, tk] of reviveAt) if (tk === T && !told(s)) ev.push([s, 1]);
+      for (const [s, tk] of retiring) if (tk === T && !told(s)) ev.push([s, "out"]);
+      for (const [s, tk] of reviveAt) if (tk === T && !told(s)) ev.push([s, "in"]);
       return ev;
     };
     st.consume = function (T) { rows.delete(T); stageAt.delete(T); st.cursor = T + 1; };
@@ -807,11 +804,9 @@ export function makeCatchup(PacCore) {
         }
         const evs = tlR.size ? tlR.get(t) : null;
         cqAutoStart(w);
-        if (evs) for (const e of evs) { const hh = w.heroes[e[0]];
-                                        if (hh) { hh.alive = !!e[2]; hh.moving = false; } }
+        if (evs) for (const e of evs) w.applySys(e[0], { k: e[2] });
         else for (const pr of (b.out || []))
-          if (pr[1] === t) { const hh = w.heroes[pr[0]];
-                             if (hh) { hh.alive = false; hh.moving = false; } }
+          if (pr[1] === t) w.applySys(pr[0], { k: "out" });
         const cl = cmdR.get(t);
         if (cl) for (const e of cl.slice().sort((x, y) => x[1] - y[1]))
           w.applyCmd(e[1], e[2]);

@@ -1,0 +1,136 @@
+// seat-events.test.mjs — net protocol §6.1 (plan Task 5): a seat joining,
+// leaving, going away or coming back is a core event. w.applySys(seat,
+// {k: "in"|"out"|"away"|"back"}) runs the plugins' onSeatIn/onSeatOut/
+// onSeatAway/onSeatBack hooks in plugin order; the first that returns true
+// handles it. None = the default, exactly the old stage effect: in/back set
+// alive=true, moving=false; out/away set alive=false, moving=false.
+// The relay's bundle line (tl) and every stage list carry the kinds:
+// [seat, tick, "out"|"in"] on the wire, [seat, kind] per tick.
+// The {k:"exit"} command (core-cmds) takes a living seat out through the
+// same event; a later relay "out" for that seat changes nothing.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const Core = await import("../src/core/index.js");
+const { buildBundle, replayBundle } = await import("../src/adapters/net-relay/catchup.js");
+const RelayCatchup = require("../net-catchup.js");     // the relay's buildBundle
+
+const plug = (id, hooks) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
+  actions: {}, templates: [], hooks, cmds: {} });
+
+function codesOf(seed, n, N){
+  let s = seed >>> 0; const out = [];
+  for (let i = 0; i < n; i++){
+    const f = [];
+    for (let k = 0; k < N; k++){
+      s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+      f.push((s >>> 16) % 7 === 0 ? 1 + ((s >>> 8) % 3) : 0);
+    }
+    out.push(f);
+  }
+  return out;
+}
+
+test("default in/out equals legacy", () => {
+  const N = 3, T = 400, seed = 777;
+  const codes = codesOf(91, T, N);
+  // stage events: [tick, seat, kind]; each kind on several seats and ticks
+  const evs = [[20, 1, "out"], [60, 1, "in"], [90, 2, "away"], [130, 2, "back"],
+               [150, 0, "out"], [151, 0, "out"], [200, 0, "in"], [250, 1, "away"],
+               [251, 2, "out"], [300, 1, "back"], [300, 2, "in"]];
+  const legacy = Core.createWorld({ seed, nHeroes: N });
+  const sys = Core.createWorld({ seed, nHeroes: N });
+  legacy.start(); sys.start();
+  const alive = { in: true, back: true, out: false, away: false };
+  for (let t = 0; t < T; t++){
+    for (const [tk, s, k] of evs) if (tk === t){
+      const h = legacy.heroes[s];
+      h.alive = alive[k]; h.moving = false;          // the old stage write
+      sys.applySys(s, { k });
+    }
+    legacy.stepTick(codes[t]); sys.stepTick(codes[t]);
+    assert.equal(sys.tickHash(), legacy.tickHash(), "tick " + t);
+  }
+  assert.equal(sys.serialize(), legacy.serialize());
+  // a seat with no hero is ignored, an unknown kind is refused
+  sys.applySys(9, { k: "in" });
+  assert.throws(() => sys.applySys(0, { k: "gone" }), /applySys: unknown kind gone/);
+});
+
+test("hook handles in", () => {
+  const seen = [];
+  const mover = plug("mover", {
+    onSeatIn(w, seat, ev){
+      seen.push(["mover", seat, ev.k]);
+      const h = w.heroes[seat];
+      h.x = 1 * Core.SCALE; h.y = 1 * Core.SCALE; h.alive = true; h.moving = false;
+      return true;
+    },
+    onSeatOut(w, seat){ seen.push(["mover-out", seat]); return false; },
+  });
+  const late = plug("late", { onSeatIn(){ seen.push(["late"]); return true; } });
+  const w = Core.createWorld({ seed: 5, nHeroes: 2, plugins: [...Core.STD_PLUGINS, mover, late] });
+  w.start();
+  w.applySys(1, { k: "out" });                       // hook says no: the default
+  assert.equal(w.heroes[1].alive, false);
+  w.applySys(1, { k: "in" });
+  assert.deepEqual(seen, [["mover-out", 1], ["mover", 1, "in"]], "first true wins; late never runs");
+  const h = w.heroes[1];
+  assert.equal(h.x, Core.SCALE); assert.equal(h.y, Core.SCALE);
+  assert.equal(h.alive, true);
+  // the same event with no plugin hook leaves the hero where it was
+  const d = Core.createWorld({ seed: 5, nHeroes: 2 });
+  d.start();
+  const x0 = d.heroes[1].x, y0 = d.heroes[1].y;
+  d.applySys(1, { k: "out" }); d.applySys(1, { k: "in" });
+  assert.deepEqual([d.heroes[1].x, d.heroes[1].y, d.heroes[1].alive], [x0, y0, true]);
+  assert.notDeepEqual([x0, y0], [Core.SCALE, Core.SCALE], "the hook did move it");
+});
+
+test("exit then out is idempotent", () => {
+  const w = Core.createWorld({ seed: 11, nHeroes: 2 });
+  w.start();
+  w.stepTick([1, 2]);
+  assert.equal(w.applyCmd(1, { k: "exit" }), true);
+  assert.equal(w.heroes[1].alive, false);
+  assert.equal(w.heroes[1].moving, false);
+  const h1 = w.tickHash(), s1 = w.serialize();
+  w.applySys(1, { k: "out" });                       // the relay's later out
+  assert.equal(w.tickHash(), h1);
+  assert.equal(w.serialize(), s1);
+  assert.equal(w.applyCmd(1, { k: "exit" }), false, "a seat already out cannot exit");
+  assert.equal(w.serialize(), s1);
+  assert.equal(w.heroes[0].alive, true, "the other seat is untouched");
+});
+
+test("the bundle's scene line carries kinds; its replay = the live seat events", () => {
+  const N = 2, T = 120, seed = 4321;
+  const codes = codesOf(17, T, N);
+  for (let t = 30; t < 60; t++) codes[t][1] = 0;    // seat 1 is off the scene
+  const arch = new Map([[0, new Map()], [1, new Map()]]);
+  for (let t = 0; t < T; t++) for (let s = 0; s < N; s++) arch.get(s).set(t, codes[t][s]);
+  const room = { seed, N, arch, free: new Set(), vac: new Map([[1, [[30, 60]]]]) };
+  // the live client: stage events through the core
+  const live = Core.createWorld({ seed, nHeroes: N });
+  live.start();
+  const hs = new Map();
+  for (let t = 0; t < T; t++){
+    if (t === 30) live.applySys(1, { k: "out" });
+    if (t === 60) live.applySys(1, { k: "in" });
+    live.stepTick(codes[t]);
+    hs.set(t, live.tickHash());
+  }
+  for (const [name, bb] of [["src", buildBundle], ["relay", RelayCatchup.buildBundle]]){
+    const b = bb(room, Core, { window: 100 });
+    assert.ok(b.ok, name + ": " + b.why);
+    assert.equal(b.C, T);
+    assert.deepEqual(b.msg.tl, [[1, 30, "out"], [1, 60, "in"]], name + " tl");
+    for (const [t, h] of b.msg.hs) assert.equal(h, hs.get(t), name + " hs at " + t);
+    const w = Core.createWorld({ seed, nHeroes: N });
+    const r = replayBundle(w, { ...b.msg, cmds: [] });
+    assert.ok(r.ok, name + ": " + r.why);
+    assert.equal(w.tickHash(), live.tickHash(), name + " replay = live");
+  }
+});

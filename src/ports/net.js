@@ -81,7 +81,8 @@
 
 /**
  * Called once per delivered tick, in tick order. The app applies, in this
- * order: `stage` (hero alive flags [seat, 0|1]), `cmds` (applyCmd(seat, c),
+ * order: `stage` (seat events [seat, "in"|"out"|"away"|"back"], each
+ * applySys(seat, {k}); net protocol §6.1), `cmds` (applyCmd(seat, c),
  * already in seat order then arrival order), then stepTick(codes).
  * `codes` has all N seats, vacant/unplaced seats included (their code is
  * the relay's rule, normally 0; the core drops input for unplaced pids).
@@ -92,7 +93,7 @@
  * @param {number} tick
  * @param {number[]} codes
  * @param {Array<[number, *]>} cmds
- * @param {Array<[number, number]>} stage
+ * @param {Array<[number, string]>} stage
  * @param {boolean} needHash
  * @returns {number|undefined}
  */
