@@ -97,6 +97,11 @@ async function until(pred, ms, what) {
     await sleep(5);
   }
 }
+// Task 7 (net §6.8, named contract change): the room kind (mode) and the
+// world's options are separate; a conquest create carries its world's mode
+// in the opaque worldOpts envelope, as the app does (main.js conquestOpts).
+const CQ = { mode: "conquest" };
+
 // deterministic per-seat script: a key now and then, a cmd now and then.
 // accept: whether the room takes this seat's cmds (cap fix: only the owner
 // of an owned room) — sendCmd must say so exactly
@@ -117,7 +122,7 @@ function script(rec, seat, accept) {
 // page's {t:"conquered"}; the relay's {t:"owned"} makes this seat the owner
 async function ownedNet(id, code) {
   const a = makeNet(id);
-  const op = await a.net.open(code, { create: true, mode: "conquest" });
+  const op = await a.net.open(code, { create: true, mode: "conquest", worldOpts: CQ });
   assert.equal(op.seat, 0);
   assert.equal(a.net.status().ownRoom, false, "a fresh maze is not owned");
   assert.equal(a.net.sendConquered(0, 0), true);
@@ -205,7 +210,11 @@ test("cmd ordering (owned room): stamped past the committed frontier, X before t
       checked++;
     }
     assert.ok(checked >= 10, "checked " + checked + " cmds");
-    // the sender applied exactly what the relay accepted
+    // the sender applied exactly what the relay accepted. Race fix (Task 7):
+    // the pumps stop first — a cmd the script sent while /debug was in
+    // flight (seen: n=13 before the fetch, 14 after) is not a mismatch.
+    stop(); if (stop2) stop2();
+    await sleep(200);
     const rx = await relayXs("ORDER");
     assert.deepEqual(rx.log, a.sent.map((s) => s.S));
   } finally { stop(); if (stop2) stop2(); }
@@ -294,7 +303,7 @@ test("taker in a classic room: no cmds in the bundle, refused before and after B
 test("resume (owned room): no cmd until the frontier is proven and owned is back, then stamped > C+D-1", async () => {
   const ID = "12121212-0000-4000-8000-000000000007";
   const a = makeNet(ID, undefined, { isLive: () => false });
-  await a.net.open("RESUME", { create: true, mode: "conquest" });
+  await a.net.open("RESUME", { create: true, mode: "conquest", worldOpts: CQ });
   assert.equal(a.net.sendConquered(0, 0), true);
   await until(() => a.net.status().ownRoom === true, 5000, "owned");
   const stop = pumpAll([a]);
@@ -339,7 +348,7 @@ test("resume (owned room): no cmd until the frontier is proven and owned is back
 test("cap fix: the sender applies a cmd iff the relay accepts it (conquest before own, right after conquered, after owned, watcher)", async () => {
   const ID = "c4c4c4c4-0000-4000-8000-00000000000c";
   const a = makeNet(ID);
-  await a.net.open("IFF", { create: true, mode: "conquest" });
+  await a.net.open("IFF", { create: true, mode: "conquest", worldOpts: CQ });
   const stop = pumpAll([a]);
   let stop2 = null;
   try {
@@ -503,13 +512,17 @@ test("setHidden(false) after more than deadMs hidden: the net dies (the match is
   assert.match(a.status().msg, /paused 10 s/);
 });
 
-test("the welcome carries the room's rules: a conquest create with coolTicks 5 opens with the relay's 20", async () => {
+// §6.8 (Task 7, named contract change): the relay no longer clamps coolTicks;
+// it stores worldOpts opaque and hands them back unchanged, the core clamps.
+test("the welcome carries the room's worldOpts unchanged; the core clamps coolTicks 5 to 20", async () => {
   const id = "abababab-0000-4000-8000-000000000007";
   const a = createRelayNet({ url: URL, id: id, rulesHex: RULES_HEX, WebSocket: WebSocket });
   nets.push(a);
   a.onTick(() => {});
   const code = "MAZE-" + (Core.fnv1a(id) >>> 0).toString(16).padStart(8, "0").toUpperCase();
-  const op = await a.open(code, { create: true, mode: "conquest", coolTicks: 5 });
+  const op = await a.open(code, { create: true, mode: "conquest", worldOpts: { mode: "conquest", coolTicks: 5 } });
   assert.equal(op.mode, "conquest");
-  assert.equal(op.coolTicks, 20, "the relay clamps cool to 20..6000");
+  assert.deepEqual(op.worldOpts, { mode: "conquest", coolTicks: 5 }, "worldOpts come back unchanged");
+  assert.equal(op.coolTicks, undefined, "no named coolTicks on the wire any more");
+  assert.equal(Core.createWorld({ seed: 1, ...op.worldOpts }).cq.coolTicks, 20, "the core clamps cool to 20..6000");
 });

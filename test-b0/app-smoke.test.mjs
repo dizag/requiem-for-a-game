@@ -161,14 +161,14 @@ test("net open(): the world is built from the welcome's rules, not the requested
   const made = [];
   const fakeNet = {
     onTick() {}, onResume() {},
-    open: async () => ({ seat: 0, N: 1, seed: 9, mode: "conquest", coolTicks: 20 }),
+    open: async () => ({ seat: 0, N: 1, seed: 9, mode: "conquest", worldOpts: { mode: "conquest", coolTicks: 20 } }),
     advance() { return 0; }, startNow() {}, sendCode() { return true; },
     sendCmd() { return false; }, sendConquered() { return false; }, setHidden() {},
     status: () => ({ msg: "", dead: false, watch: false, owned: false, seat: 0 }),
     close: async () => {},
   };
   const loop = createLoop({ core: Core, net: fakeNet, render: fakeRender(), hud: fakeHud(),
-    room: { code: "MAZE-X", opts: { create: true, mode: "conquest", coolTicks: 5 } },
+    room: { code: "MAZE-X", opts: { create: true, worldOpts: { mode: "conquest", coolTicks: 5 } } },
     makeWorld: (seed, n, r) => { made.push([seed, n, r]); return Core.createWorld({ seed, ...(r.mode ? { mode: r.mode } : {}), ...(r.coolTicks ? { coolTicks: r.coolTicks } : {}) }); } });
   await loop.start({ frames: false });
   assert.deepEqual(made.at(-1), [9, 1, { mode: "conquest", coolTicks: 20 }]);

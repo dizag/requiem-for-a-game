@@ -41,12 +41,14 @@ export function makeCatchup(PacCore) {
     if (room.seed === undefined || room.seed === null)
       return { ok: false, why: "стаята е без seed (Math.random) — светът не е възстановим" };
     const N = room.N;
-    // Фаза A (спец §3.7): правилата на стаята (mode/coolTicks) идват в opts
-    // от mapOptsOf заедно с картата; всеки createWorld тук ги получава.
-    // Класическа стая ги няма — опциите са същите като преди.
-    const rules = {};
-    if (opts.mode) rules.mode = opts.mode;
-    if (opts.coolTicks) rules.coolTicks = opts.coolTicks;
+    // Net §6.8: the room's world options (room.worldOpts) and plugin set
+    // (room.plugins, ids) are an envelope: every createWorld here gets them
+    // as they are, the bundle echoes them unchanged. opts.pluginSet (the
+    // relay's plugin objects for those ids) wins over the ids when given.
+    // The room's own facts (seed, nHeroes, map) go last: an option never
+    // overrides them. A room without them builds exactly as before.
+    const plugins = opts.pluginSet || room.plugins;
+    const rules = Object.assign({}, room.worldOpts || {}, plugins ? { plugins: plugins } : {});
     const arch = room.arch || new Map();
     const free = room.free || new Set();
     // B0 T11: команди на новото ядро (r.cmds: тик -> [[seat, c], ...] по
@@ -225,7 +227,7 @@ export function makeCatchup(PacCore) {
     let w;
     try {
       w = Core.createWorld(Object.assign(
-        { seed: room.seed >>> 0, nHeroes: N }, rules,
+        {}, rules, { seed: room.seed >>> 0, nHeroes: N },
         opts.layout ? { layout: opts.layout } : {},
         opts.cols ? { cols: opts.cols, rows: opts.rows } : {}));
       // B0 T11: стая от снимката на собственика (r.base) тръгва от нея:
@@ -325,7 +327,7 @@ export function makeCatchup(PacCore) {
     const snapStr = w.serialize();          // състояние НА T0 — то се предава
     if (!opts.layout && !opts.cols) try {
       const rw = Core.createWorld(
-        Object.assign({ seed: room.seed >>> 0, nHeroes: N }, rules));
+        Object.assign({}, rules, { seed: room.seed >>> 0, nHeroes: N }));
       rw.restore(snapStr);
       for (let t = T0; t < C; t++) {
         cqAutoStart(rw);
@@ -353,7 +355,7 @@ export function makeCatchup(PacCore) {
     }
     const msg = { t: "C", seed: room.seed >>> 0, N: N, T0: T0, C: C,
                   mapId: w.mazeId(),
-                  mode: rules.mode, coolTicks: rules.coolTicks,
+                  worldOpts: room.worldOpts, plugins: room.plugins,
                   snap: snapStr, tail: tail, out: out, tl: tl, hs: hs };
     // B0 T11: командите от T0 нататък ([тик, seat, c] по тик, после по
     // мястото, после по пристигане) — и тези над C: изпратени са преди
@@ -387,10 +389,10 @@ export function makeCatchup(PacCore) {
   }
   function createWatcher(opts) {
     const Core = opts.PacCore || PacCore;
+    // net §6.8: the bundle's envelope (worldOpts, plugin ids) as it is
     const w = opts.world || Core.createWorld(Object.assign(
-      { seed: opts.seed >>> 0, nHeroes: opts.N },
-      opts.mode ? { mode: opts.mode } : {},
-      opts.coolTicks ? { coolTicks: opts.coolTicks } : {}));
+      {}, opts.worldOpts || {}, opts.plugins ? { plugins: opts.plugins } : {},
+      { seed: opts.seed >>> 0, nHeroes: opts.N }));
     // Сензор за карта: картата трябва да е ЕДНАКВА преди snapshot-ът да
     // е повярван — при different map позициите кацат в стени. Отказ с
     // причина, не игра във фалшив свят.
@@ -770,8 +772,8 @@ export function makeCatchup(PacCore) {
 
   // replayBundle(w, b) -> {ok, steps} | {ok:false, why}: the app's side of
   // the catch-up, moved from pac-net.js's resume branch. w is a world the
-  // caller made (createWorld({seed, nHeroes:N, mode, coolTicks}) of the
-  // room) — the core is never imported here. Map check BEFORE restore,
+  // caller made (createWorld({...worldOpts, plugins, seed, nHeroes:N}) of
+  // the room) — the core is never imported here. Map check BEFORE restore,
   // restore(snap), then for t in [T0, C): conquest auto-start, the scene
   // line tl (or the out pairs), the commands of t (seat order, then
   // arrival — as buildBundle), stepTick(tail frame); the hs reference

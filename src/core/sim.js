@@ -26,7 +26,7 @@
 import { fnv1a } from "./hash.js";
 import { createLayerSet } from "./layers/registry.js";
 import { loadPlugins } from "./plugins.js";
-import { STD_PLUGINS } from "../plugins/index.js";
+import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 
 const SCALE = 1000;                 // 1000 mc = 1 клетка
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
@@ -38,6 +38,7 @@ const HPOW = 1100;           // ‰ скорост на героя в power-пр
 // POW_MS / POW_SHORT_MS live with the eating rows (rules/base-rules.js)
 const RECHARGE_TICKS = 1200; // периодично появяване на бонус (до 5 в света)
 const COOLDOWN_TICKS = 600;  // conquest: изчакване след провал (30 s), после reset
+const COOL_MIN = 20, COOL_MAX = 6000;  // coolTicks bounds (1 s .. 5 min), net §6.8
 const CHASE_MC = 14 * SCALE;
 /* Scatter като оригинала: на всеки SCT_PERIOD тика има SCT_WINDOW тика,
    в които духовете НЕ преследват (разсейка). Без него 4 духовe при 92%
@@ -144,7 +145,10 @@ function createWorld(opts){
       !(Number.isInteger(opts.coolTicks) && opts.coolTicks > 0))
     throw new Error("coolTicks: трябва да е положително цяло число, дадено " +
                     JSON.stringify(opts.coolTicks));
-  const COOLT = (opts.coolTicks === undefined) ? COOLDOWN_TICKS : opts.coolTicks;
+  // net §6.8: the bounds the relay used to apply (1 s .. 5 min) live here
+  // now — coolTicks reaches the core inside the room's opaque worldOpts
+  const COOLT = (opts.coolTicks === undefined) ? COOLDOWN_TICKS
+    : Math.max(COOL_MIN, Math.min(COOL_MAX, opts.coolTicks));
   // B0 T9: owned:true = a conquest world built, then turned into its owned
   // shape at the end of creation (makeOwned below) — no extra w.rnd() draw
   if (opts.owned !== undefined && typeof opts.owned !== "boolean")
@@ -154,8 +158,12 @@ function createWorld(opts){
   // B0 T7: base rules + plugins (opts.plugins, default STD_PLUGINS) merged
   // into this world's own table, actions and hooks (plugins.js). Pure and
   // stateless: never part of serialize/tickHash/layerSums.
-  const PB = loadPlugins(opts.plugins === undefined || opts.plugins === null
-                         ? STD_PLUGINS : opts.plugins);
+  // net §6.0: opts.plugins may be the room's plugin ids (strings), taken
+  // from the registry (unknown id = throw), or the plugin objects themselves.
+  const PL = opts.plugins === undefined || opts.plugins === null ? STD_PLUGINS
+    : (Array.isArray(opts.plugins) && opts.plugins.every(p => typeof p === "string"))
+      ? pluginsFor(opts.plugins) : opts.plugins;
+  const PB = loadPlugins(PL);
   const HK = PB.hooks;
   const TPL = new Map(PB.templates.map(t => [t.kind, t]));   // B0 T10: kind -> template
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
@@ -172,7 +180,11 @@ function createWorld(opts){
   // state, msg + msgArgs, simMs, loopErr, RNG position) — serialize() carries
   // the header. msg is a key of src/lang/en.js (or ""), msgArgs its {name}
   // values (or null): the adapters translate; neither is in tickHash.
+  // w.opts (net §6.8): the options this world was built with, read-only, so
+  // a plugin reads its own world option (the room's worldOpts) without the
+  // core naming it. Construction input like the seed: not in serialize/hashes.
   const w = {
+    opts: Object.freeze({ ...opts }),
     nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
     state: "ready", msg: "", msgArgs: null,
     tick: 0, simMs: 0, loopErr: "",

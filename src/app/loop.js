@@ -49,7 +49,7 @@ export function easeCam(camA, target, dt){
  * @param {number} [o.seed]          solo world seed
  * @param {{code:string, opts:Object}} [o.room]  net: what to open
  * @param {function(number, number, Object): Object} [o.makeWorld]
- *        (seed, nHeroes, {mode, coolTicks}) -> world
+ *        (seed, nHeroes, {...worldOpts, plugins?, owned?}) -> world
  * @param {function(Object, Object): {ok:boolean, why?:string}} [o.replay]
  * @param {function(): number} [o.now]   wall clock ms (death/win timers)
  * @param {{onEnd?:Function, onExit?:Function, onDead?:Function,
@@ -63,13 +63,12 @@ export function createLoop(o){
   const hooks = o.hooks || {};
   const now = o.now || (() => Date.now());
   const room = o.room || { code: "", opts: {} };
-  const rules = { mode: room.opts && room.opts.mode, coolTicks: room.opts && room.opts.coolTicks };
+  // solo: the requested world options; net: the room's (roomRules)
+  const rules = (room.opts && room.opts.worldOpts) || {};
   const makeWorld = o.makeWorld || ((seed, n, r) => core.createWorld({
+    ...(r || {}),
     seed: seed >>> 0,
     ...(n > 1 ? { nHeroes: n } : {}),
-    ...(r && r.mode ? { mode: r.mode } : {}),
-    ...(r && r.coolTicks ? { coolTicks: r.coolTicks } : {}),
-    ...(r && r.owned ? { owned: true } : {}),
   }));
 
   let world = makeWorld(net ? 0 : (o.seed >>> 0), 1, net ? {} : rules);
@@ -212,9 +211,11 @@ export function createLoop(o){
     }
   }
   // the room is the authority on its rules (pac-net.js netRoomRules): the
-  // welcome / bundle carries them; the requested ones only go into the create
+  // welcome / bundle carries its worldOpts and plugin ids as envelopes
+  // (net §6.8); they reach createWorld as they are. The requested ones only
+  // go into the create.
   function roomRules(m){
-    return { mode: m.mode || undefined, coolTicks: m.coolTicks || undefined };
+    return { ...(m.worldOpts || {}), ...(m.plugins ? { plugins: m.plugins } : {}) };
   }
   function fromBundle(b){
     const w = makeWorld(b.seed, b.N, roomRules(b));

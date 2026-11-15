@@ -34,6 +34,7 @@ setLang(new URLSearchParams(location.search).get("lang"));
 
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
   .toString(16).padStart(8, "0");
+const STD_IDS = Core.STD_PLUGINS.map((p) => p.id);   // the set behind RULES_HEX
 const $ = (id) => document.getElementById(id);
 
 const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
@@ -93,14 +94,12 @@ let lobby = null;
 const keys = createKeys(window, { enabled: () => !(lobby && lobby.isOpen()) });
 const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") });
 
-// world options: the URL's map, then the room's rules; a broken layout
+// world options: the room's rules (its worldOpts and plugin ids as they
+// are, net §6.8), then the URL's map and the room's facts; a broken layout
 // falls back to the generator (the old newWorld) and says so
 function makeWorld(seed, n, r){
-  const opts = { seed: seed >>> 0, ...shell.mapOpts() };
+  const opts = { ...(r || {}), seed: seed >>> 0, ...shell.mapOpts() };
   if (n > 1) opts.nHeroes = n;
-  if (r && r.mode) opts.mode = r.mode;
-  if (r && r.coolTicks) opts.coolTicks = r.coolTicks;
-  if (r && r.owned) opts.owned = true;
   try { return Core.createWorld(opts); }
   catch (e){ delete opts.layout; return Core.createWorld(opts); }
 }
@@ -190,12 +189,15 @@ async function play(pick){
     return;
   }
   let room;
+  // the page's world options for a room it creates (net §6.8: an envelope
+  // the relay returns unchanged; createWorld checks and clamps them)
+  const conquestOpts = (cool) => ({ mode: "conquest", ...(cool ? { coolTicks: cool } : {}) });
   if (pick.kind === "maze")
     room = { code: shell.conquestCode(), opts: { create: true, mode: "conquest",
-             ...(shell.params.cool ? { coolTicks: shell.params.cool } : {}) } };
+             worldOpts: conquestOpts(shell.params.cool) } };
   else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
                 ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
-                ...(pick.coolTicks ? { coolTicks: pick.coolTicks } : {}),
+                worldOpts: pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {},
                 ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}) } };
   room.opts.nick = shell.myNick();
   if (shell.params.map) room.opts.map = shell.params.map;
@@ -203,7 +205,7 @@ async function play(pick){
   let loop = null;
   const net = createRelayNet({
     url: pick.url || ROOM_URL,
-    id: shell.cid, rulesHex: RULES_HEX, warm: takeWarm(),
+    id: shell.cid, rulesHex: RULES_HEX, plugins: STD_IDS, warm: takeWarm(),
     isLive: () => !!(loop && loop.live()),
   });
   loop = createLoop({ core: Core, net, render, hud: huds, inputs: [keys, touch, panel], room,

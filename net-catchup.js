@@ -57,7 +57,14 @@
     // Фаза A (спец §3.7): правилата на стаята (mode/coolTicks) идват в opts
     // от mapOptsOf заедно с картата; всеки createWorld тук ги получава.
     // Класическа стая ги няма — опциите са същите като преди.
-    const rules = {};
+    // Net §6.8: a room with rules carries its world options (room.worldOpts)
+    // and plugin set (room.plugins, ids) as an envelope: createWorld gets
+    // them as they are, the bundle echoes them unchanged (opts.pluginSet =
+    // the relay's plugin objects for those ids). opts.mode/coolTicks stay
+    // for the old page's rooms (pacman-core.js) and its probes, as before.
+    // The room's own facts (seed, nHeroes, map) go last.
+    const plugins = opts.pluginSet || room.plugins;
+    const rules = Object.assign({}, room.worldOpts || {}, plugins ? { plugins: plugins } : {});
     if (opts.mode) rules.mode = opts.mode;
     if (opts.coolTicks) rules.coolTicks = opts.coolTicks;
     const arch = room.arch || new Map();
@@ -238,7 +245,7 @@
     let w;
     try {
       w = Core.createWorld(Object.assign(
-        { seed: room.seed >>> 0, nHeroes: N }, rules,
+        {}, rules, { seed: room.seed >>> 0, nHeroes: N },
         opts.layout ? { layout: opts.layout } : {},
         opts.cols ? { cols: opts.cols, rows: opts.rows } : {}));
       // B0 T11: стая от снимката на собственика (r.base) тръгва от нея:
@@ -338,7 +345,7 @@
     const snapStr = w.serialize();          // състояние НА T0 — то се предава
     if (!opts.layout && !opts.cols) try {
       const rw = Core.createWorld(
-        Object.assign({ seed: room.seed >>> 0, nHeroes: N }, rules));
+        Object.assign({}, rules, { seed: room.seed >>> 0, nHeroes: N }));
       rw.restore(snapStr);
       for (let t = T0; t < C; t++) {
         cqAutoStart(rw);
@@ -368,7 +375,8 @@
     }
     const msg = { t: "C", seed: room.seed >>> 0, N: N, T0: T0, C: C,
                   mapId: w.mazeId(),
-                  mode: rules.mode, coolTicks: rules.coolTicks,
+                  mode: opts.mode || undefined, coolTicks: opts.coolTicks || undefined,
+                  worldOpts: room.worldOpts, plugins: room.plugins,
                   snap: snapStr, tail: tail, out: out, tl: tl, hs: hs };
     // B0 T11: командите от T0 нататък ([тик, seat, c] по тик, после по
     // мястото, после по пристигане) — и тези над C: изпратени са преди
@@ -403,9 +411,10 @@
   function createWatcher(opts) {
     const Core = opts.PacCore || PacCore;
     const w = opts.world || Core.createWorld(Object.assign(
-      { seed: opts.seed >>> 0, nHeroes: opts.N },
+      {}, opts.worldOpts || {}, opts.plugins ? { plugins: opts.plugins } : {},
       opts.mode ? { mode: opts.mode } : {},
-      opts.coolTicks ? { coolTicks: opts.coolTicks } : {}));
+      opts.coolTicks ? { coolTicks: opts.coolTicks } : {},
+      { seed: opts.seed >>> 0, nHeroes: opts.N }));
     // Сензор за карта: картата трябва да е ЕДНАКВА преди snapshot-ът да
     // е повярван — при different map позициите кацат в стени. Отказ с
     // причина, не игра във фалшив свят.

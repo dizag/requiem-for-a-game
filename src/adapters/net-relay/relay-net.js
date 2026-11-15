@@ -46,6 +46,7 @@ const X_PER_TICK = 4;      // net-server.js: at most 4 X per seat per tick
 const CMD_MAX = 1024;      // net-server.js: bytes of the X message
 const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
 const SNAP_MAX = 65536;    // net-server.js: JSON of ownedSnap.data
+const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
 
 const enc = new TextEncoder();
 
@@ -63,6 +64,9 @@ export function createRelayNet(o) {
   }
   const id = o.id;
   const rulesHex = o.rulesHex;
+  // net §6.0: the plugin ids behind rulesHex, sent with a create (none =
+  // the relay's standard set)
+  const plugins = o.plugins;
   const wireMax = o.wireMax || 300;
   const tickMs = o.tickMs || 50;
   const isLive = o.isLive || (() => true);
@@ -185,9 +189,10 @@ export function createRelayNet(o) {
     S.ls = createLock({ me: m.role, N: m.N, send: netSend });
     S.ls.preload();
     note("net.playing", { role: m.role, n: m.N, seed: S.seed });
-    // the room is the authority on its rules (pac-net.js netRoomRules)
-    const res = { seat: m.role, N: m.N, seed: S.seed,
-                  mode: m.mode || undefined, coolTicks: m.coolTicks || undefined };
+    // the room is the authority on its rules (pac-net.js netRoomRules): its
+    // worldOpts and plugin ids come back as the relay stored them (§6.8)
+    const res = { seat: m.role, N: m.N, seed: S.seed, mode: m.mode || undefined,
+                  worldOpts: m.worldOpts, plugins: m.plugins };
     if (S.mode === "conquest" && S.home && S.home.owned && S.home.snap){
       res.base = S.home.snap.data; res.snap = S.home.snap;      // T16: the page checks its hash
     }
@@ -403,12 +408,15 @@ export function createRelayNet(o) {
           return;
         }
         if (conquest) sendRaw({ t: "home", id: id });
+        // net §6.8/§6.9: a page with rules says its protocol version; its
+        // create carries the plugin ids and the world options as envelopes
         sendRaw({ t: opts.create ? "create" : "join", room: p.room, N: p.n,
                   nick: String(opts.nick || "").trim().slice(0, 20) || undefined, id: id,
-                  ...(rulesHex ? { rules: rulesHex } : {}),
+                  ...(rulesHex ? { proto: PROTO, rules: rulesHex } : {}),
+                  ...(rulesHex && opts.create && plugins ? { plugins: plugins } : {}),
+                  ...(rulesHex && opts.create ? { worldOpts: opts.worldOpts || {} } : {}),
                   ...(opts.watch ? { watch: true } : {}),
                   ...(conquest && opts.create ? { conquest: true } : {}),
-                  ...(conquest && opts.coolTicks ? { coolTicks: opts.coolTicks } : {}),
                   ...(S.map ? { map: S.map } : {}) });
         sendRaw({ t: "start" });
         if (S.jump && !S.jumpSent) { S.jumpSent = true; sendRaw({ t: "start", now: 1 }); }

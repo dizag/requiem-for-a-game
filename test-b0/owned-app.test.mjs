@@ -76,7 +76,7 @@ test("solo: a won conquest takes the own command intent (COMMAND) -> owned", () 
 
 test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600 ticks and on save", async () => {
   const { w: src, snap } = ownedSnap(7);
-  const N = fakeNet({ seat: 0, N: 1, seed: 7, mode: "conquest", snap });
+  const N = fakeNet({ seat: 0, N: 1, seed: 7, mode: "conquest", worldOpts: { mode: "conquest" }, snap });
   const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
     room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
   await loop.start({ frames: false });
@@ -111,7 +111,7 @@ test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600
 test("net: a snap that does not fit -> a clean owned maze and the mismatch message key", async () => {
   const { snap } = ownedSnap(8);
   const bad = { ...snap, hash: (snap.hash + 1) >>> 0 };
-  const N = fakeNet({ seat: 0, N: 1, seed: 8, mode: "conquest", snap: bad });
+  const N = fakeNet({ seat: 0, N: 1, seed: 8, mode: "conquest", worldOpts: { mode: "conquest" }, snap: bad });
   const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
     room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
   await loop.start({ frames: false });
@@ -129,7 +129,7 @@ test("net: a snap that does not fit -> a clean owned maze and the mismatch messa
 });
 
 test("net: own on a won conquest goes through sendCmd; the loop pumps until its tick", async () => {
-  const N = fakeNet({ seat: 0, N: 1, seed: 9, mode: "conquest" });
+  const N = fakeNet({ seat: 0, N: 1, seed: 9, mode: "conquest", worldOpts: { mode: "conquest" } });
   let adv = 0;
   N.net.advance = () => { adv++; return 0; };
   const bot = createBot({});
@@ -170,7 +170,7 @@ test("panel helpers: pickGhost, regionOf, tplCmd", () => {
 test("pagehide: one ownedSnap from an owned maze, none otherwise", async () => {
   const { bindPageClose } = await import("../src/app/page-close.js");
   const { snap } = ownedSnap(11);
-  const N = fakeNet({ seat: 0, N: 1, seed: 11, mode: "conquest", snap });
+  const N = fakeNet({ seat: 0, N: 1, seed: 11, mode: "conquest", worldOpts: { mode: "conquest" }, snap });
   const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
     room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
   await loop.start({ frames: false });
@@ -189,7 +189,7 @@ test("pagehide: one ownedSnap from an owned maze, none otherwise", async () => {
   loop.stop();
 
   // not owned: a classic room (a conquest world not owned) sends nothing
-  const M = fakeNet({ seat: 0, N: 1, seed: 12, mode: "conquest" });
+  const M = fakeNet({ seat: 0, N: 1, seed: 12, mode: "conquest", worldOpts: { mode: "conquest" } });
   const l2 = createLoop({ core: Core, net: M.net, render: fakeRender(), hud: fakeHud(),
     room: { code: "ROOM-Y", opts: { create: true, mode: "conquest" } } });
   await l2.start({ frames: false });

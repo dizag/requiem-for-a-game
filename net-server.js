@@ -24,9 +24,32 @@ const Catchup = require("./net-catchup.js");
    Стая с r.rules върви по новото ядро в buildBundle; стая без r.rules е
    старата страница и минава по PacCore, както досега. */
 const NewCore = require("./src/core/index.js");
-const RULES_HEX = (NewCore.sessionHash(NewCore.loadPlugins(NewCore.STD_PLUGINS)) >>> 0)
+/* Net §6.0: the room names its plugin set by ids (create {plugins}); the
+   relay takes them from the same registry the page loads
+   (src/plugins/index.js) and checks the page's rules hex against the
+   sessionHash of THAT set (rulesHexOf). A create with rules and no plugins
+   is the standard set. Test config only: PAC_TEST_PLUGINS = comma-separated
+   module paths (from the repo root) whose default export joins this relay's
+   registry; never set in play. */
+const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
+for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boolean)) {
+  const mod = require(path.resolve(__dirname, f));
+  const p = mod && mod.default ? mod.default : mod;
+  PLUGIN_REG[p.id] = p;
+}
+const STD_IDS = NewCore.STD_PLUGINS.map((p) => p.id);
+const rulesHexOf = (set) => (NewCore.sessionHash(NewCore.loadPlugins(set)) >>> 0)
   .toString(16).padStart(8, "0");
 const coreOf = (r) => (r.rules ? NewCore : PacCore);
+/* Net §6.9: the protocol version. A create/join of a room with rules (a
+   plugin set) must carry proto === PROTO; a different proto is always
+   refused (refused.proto). No proto at all is the classic wire of the old
+   page — accepted only for a room without plugins and without worldOpts. */
+const PROTO = 1;
+/* Net §6.8: worldOpts is an opaque envelope of at most this many bytes of
+   JSON. The relay stores it and returns it unchanged; createWorld alone
+   reads and checks it (an invalid one = refused.worldOpts at create). */
+const WORLD_OPTS_MAX = 1024;
 const CMD_MAX = 1024;      // {t:"X"}: по-голямо съобщение се хвърля мълчком
 /* X-прозорец (B0 T11 fix): фронтът F на седалката = най-високият тик, който
    тя вече е пратила като I/F (r.top; -1 преди първия). Приема се само
@@ -290,7 +313,9 @@ function doStart(r) {
     pl.send(JSON.stringify({ t: "welcome", role: pl.__idx, seed: r.seed,
                              N: r.N, map: r.map || undefined,
                              mode: r.mode || undefined,          // спец §3.7
-                             coolTicks: r.coolTicks || undefined,
+                             coolTicks: r.coolTicks || undefined, // old page only
+                             worldOpts: r.worldOpts,              // net §6.8
+                             plugins: r.plugins,
                              owned: r.owner ? true : undefined,  // I1: CID-owned maze
                              nick: pl.nick || "" })));
   for (const s of holes) {
@@ -510,12 +535,23 @@ function startServer(port) {
   };
   // Фаза A (спец §3.7): режимът пътува със стаята като картата — и coolTicks
   // с него. Само когато са зададени: класическата стая дава СЪЩИТЕ опции.
+  // Net §6.8: that is the old page's room only. A room with rules carries
+  // worldOpts and plugin ids on r (buildBundle reads the envelope there);
+  // here it adds only the plugin objects of its set (pluginSet).
   const mapOptsOf = (r) => {
     const mo = mapOnlyOf(r);
     if (mo === null) return null;
+    if (r.rules) { mo.pluginSet = r.pluginSet; return mo; }
     if (r.mode) mo.mode = r.mode;
     if (r.coolTicks) mo.coolTicks = r.coolTicks;
     return mo;
+  };
+  // the catch-up bundle; a rules room's bundle also carries the room kind
+  // (mode, as its welcome does) next to the envelope
+  const bundleOf = (r, mo) => {
+    const b = Catchup.buildBundle(r, coreOf(r), mo);
+    if (b.ok && r.rules && r.mode) b.msg.mode = r.mode;
+    return b;
   };
 
   /* B0 final fix 2a + 3: an accepted ownedSnap {tick, hash, data} from the
@@ -541,9 +577,8 @@ function startServer(port) {
     const mo = mapOptsOf(r);
     if (mo === null) return false;
     try {
-      const o = { seed: r.seed >>> 0, nHeroes: r.N };
-      if (mo.mode) o.mode = mo.mode;
-      if (mo.coolTicks) o.coolTicks = mo.coolTicks;
+      const o = Object.assign({}, r.worldOpts || {},
+        { plugins: r.pluginSet, seed: r.seed >>> 0, nHeroes: r.N });
       if (mo.layout) o.layout = mo.layout;
       if (mo.cols) { o.cols = mo.cols; o.rows = mo.rows; }
       const w = NewCore.createWorld(o);
@@ -592,7 +627,9 @@ function startServer(port) {
      след като стаята на собственика е закрита (final review, minor 2). */
   const mazeCodeOf = (cid) =>
     "MAZE-" + PacCore.fnv1a(String(cid || "")).toString(16).padStart(8, "0").toUpperCase();
-  // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min)
+  // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min).
+  // Net §6.8: only the old page's room (no rules); a rules room's coolTicks
+  // is inside worldOpts and createWorld clamps it.
   const COOL_MIN = 20, COOL_MAX = 6000;
   /* Отказите са ключове на езиковия файл (src/lang/en.js, Lang T3): релето
      не носи текст за играча, страницата превежда t(key, args). {t:"refused"}
@@ -621,7 +658,7 @@ function startServer(port) {
       refuseC(ws, "refused.noMap", { map: r.map });
       return false;
     }
-    const b = Catchup.buildBundle(r, coreOf(r), mo);
+    const b = bundleOf(r, mo);
     if (!b.ok) {
       // дупка или отровен архив: отказваме, играта не замира заради отказ
       if (pd) pd.release();
@@ -820,7 +857,49 @@ function startServer(port) {
           console.log("[stая " + code + "] чужд " + m.t + " към частна стая — отказ");
           return;
         }
-        if (mRules !== undefined && mRules !== RULES_HEX) { rulesMismatch(); return; }
+        // Net §6.9 (controller ruling on a missing proto): a room with a
+        // plugin set needs proto; without one only the classic wire passes
+        const envelope = m.plugins !== undefined || m.worldOpts !== undefined;
+        if (m.proto !== undefined && m.proto !== PROTO) {
+          refuseC(ws, "refused.proto");
+          console.log("[stая " + code + "] " + m.t + " с друг proto — отказ");
+          return;
+        }
+        if (m.proto === undefined && (mRules !== undefined || envelope || (r && r.rules))) {
+          refuseC(ws, "refused.proto");
+          console.log("[stая " + code + "] " + m.t + " без proto към стая с правила — отказ");
+          return;
+        }
+        if (envelope && mRules === undefined) { rulesMismatch(); return; }
+        // Net §6.0: the set of a room this message makes (a create, or a
+        // join to a code with no room): ids from the registry (unknown =
+        // refused.rules), and the page's rules must be that set's hash. A
+        // join to a live room only compares rules with the room's (below).
+        let mSet = null;
+        if (mRules !== undefined && (isCreate || !r)) {
+          const ids = m.plugins === undefined ? STD_IDS : m.plugins;
+          try {
+            mSet = NewCore.pluginsFor(ids, PLUGIN_REG);
+            if (rulesHexOf(mSet) !== mRules) mSet = null;
+          } catch (e) { mSet = null; }
+          if (!mSet) { rulesMismatch(); return; }
+        }
+        // Net §6.8: worldOpts — a plain object, at most WORLD_OPTS_MAX bytes
+        // of JSON, and one createWorld accepts with this set (the core is
+        // the only judge of what is inside)
+        if (mSet && m.worldOpts !== undefined) {
+          const wo = m.worldOpts;
+          let ok = !!wo && typeof wo === "object" && !Array.isArray(wo);
+          try {
+            ok = ok && Buffer.byteLength(JSON.stringify(wo), "utf8") <= WORLD_OPTS_MAX;
+            if (ok) NewCore.createWorld(Object.assign({}, wo, { plugins: mSet, seed: 1, nHeroes: 1 }));
+          } catch (e) { ok = false; }
+          if (!ok) {
+            refuseC(ws, "refused.worldOpts");
+            console.log("[stая " + code + "] " + m.t + " с невалиден worldOpts — отказ");
+            return;
+          }
+        }
         const conquest = isCreate && m.conquest === true;
         if (conquest && !ws.cid) { refuse(ws, "refused.noId"); return; }
         // MAZE-код: само собственият CID и само за MY MAZE (няма заемане на
@@ -907,6 +986,10 @@ function startServer(port) {
           // B0 T11: стая на новото ядро — правила + архив на командите
           if (mRules !== undefined) {
             r.rules = mRules; r.cmds = new Map();
+            // net §6.0/§6.8: the envelope, stored and returned unchanged
+            r.plugins = mSet.map((p) => p.id);
+            r.pluginSet = mSet;
+            r.worldOpts = (isCreate && m.worldOpts !== undefined) ? m.worldOpts : {};
           }
           if (conquest) {
             // Едно място, лабиринтът от началното семе на създателя, режимът
@@ -917,7 +1000,7 @@ function startServer(port) {
             r.mode = "conquest";
             r.creator = ws.cid;
             r.seed = homeSeed(ws.cid);
-            if (Number.isInteger(m.coolTicks) && m.coolTicks > 0)
+            if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
               r.coolTicks = Math.max(COOL_MIN, Math.min(COOL_MAX, m.coolTicks));
             // I1: табът вече притежава лабиринта си — новата стая е завладяна
             // от самото начало (не опит 1 без собственик)
@@ -975,7 +1058,7 @@ function startServer(port) {
             console.log("[stая " + code + "] late join: отказ — карта " + r.map);
             return;
           }
-          const b = Catchup.buildBundle(r, coreOf(r), mo);
+          const b = bundleOf(r, mo);
           if (!b.ok) {
             pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
             console.log("[staya " + code + "] late join: отказ — " + b.why);

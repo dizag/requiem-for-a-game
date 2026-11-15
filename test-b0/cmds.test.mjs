@@ -123,9 +123,9 @@ test("cmd check runs in replay", () => {
     if (!byTick.has(t)) byTick.set(t, []);
     byTick.get(t).push([s, c]);
   }
-  const room = { seed, N: 2, free: new Set(), base, cmds: byTick,
+  const room = { seed, N: 2, free: new Set(), base, cmds: byTick, worldOpts: { mode: "conquest" },
                  arch: new Map(codes.map((row, s) => [s, new Map(row.map((v, t) => [t, v]))])) };
-  const b = buildBundle(room, Core, { mode: "conquest", window: 20 });
+  const b = buildBundle(room, Core, { window: 20 });
   assert.ok(b.ok, b.why);
   assert.equal(b.T0, 50); assert.equal(b.C, N);
   const { bundle } = splitBundle(b.msg);

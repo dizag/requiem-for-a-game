@@ -69,6 +69,7 @@ export default {
   // entry refusals (sent by the relay as keys)
   "refused.rules": "Entry refused: different rules",
   "refused.proto": "Entry refused: different game version",
+  "refused.worldOpts": "Entry refused: invalid world options",
   "refused.cool": "Entry refused: wait before attacking again",
   "refused.noId": "Entry refused: no player id",
   "refused.private": "Entry refused: this maze is private",

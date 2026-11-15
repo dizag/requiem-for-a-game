@@ -178,8 +178,12 @@ test("classic: ghost touches a hero without power -> dead, game over", () => {
   assert.equal(w.msgArgs, null);
 });
 
+// §6.8 (Task 7, named contract change): the 20..6000 clamp moved from the relay
+// into createWorld, so the shortest cool the core gives is 20 ticks.
 test("conquest: ghost death -> cool for coolTicks, then the attempt resets", () => {
-  const w = Core.createWorld({ seed: 4, mode: "conquest", coolTicks: 5 });
+  assert.equal(Core.createWorld({ seed: 4, mode: "conquest", coolTicks: 5 }).cq.coolTicks, 20, "clamped up");
+  assert.equal(Core.createWorld({ seed: 4, mode: "conquest", coolTicks: 99999 }).cq.coolTicks, 6000, "clamped down");
+  const w = Core.createWorld({ seed: 4, mode: "conquest", coolTicks: 20 });
   w.start(); freezeGhosts(w);
   const t0 = w.tick;
   ghostOnHero(w);
@@ -187,8 +191,8 @@ test("conquest: ghost death -> cool for coolTicks, then the attempt resets", () 
   assert.equal(w.heroes[0].alive, false);
   assert.equal(w.state, "cool");
   assert.equal(w.msg, "attempt.failed");
-  assert.equal(w.cq.coolUntil, t0 + 5);
-  while (w.tick < t0 + 5) w.stepTick([0]);
+  assert.equal(w.cq.coolUntil, t0 + 20);
+  while (w.tick < t0 + 20) w.stepTick([0]);
   assert.equal(w.state, "ready");
   assert.equal(w.cq.attempt, 2);
   assert.equal(w.cq.coolUntil, -1);

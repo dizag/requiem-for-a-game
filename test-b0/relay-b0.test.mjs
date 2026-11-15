@@ -4,6 +4,8 @@
 //     differs from the room's (one side missing counts), gets
 //     {t:"C", refused:true, key:"refused.rules"}. Rooms without rules are the
 //     old page. Every relay refusal names a lang key (Lang T3), never text.
+//     Task 7 (net §6.9): a create/join with rules also says proto:1; a missing
+//     proto into a rules room is refused.proto.
 //  2. {t:"X", tick, c} from a seated player (ruling R1: X, not C — C is the
 //     refusal/bundle message): forwarded as {t:"X", tick, seat, c}, archived
 //     in r.cmds and replayed by buildBundle via w.applyCmd before stepTick.
@@ -129,11 +131,16 @@ function bundleReplay(seed, msg) {
   return { w, hs };
 }
 
+// Task 7 (net §6.8, named contract change): the relay no longer turns a
+// conquest create into mode:"conquest" for the world — the world's options
+// travel as the opaque worldOpts envelope, so a conquest create carries them.
+const CQ = { mode: "conquest" };
+
 test("rules mismatch both ways", async () => {
   assert.ok(RULES_HEX.length <= 16);
   // a create with a foreign rules hash
   const a = await client("cid-rm-a");
-  a.send({ t: "create", room: "RMBAD", N: 2, rules: "deadbeef" });
+  a.send({ t: "create", room: "RMBAD", N: 2, proto: 1, rules: "deadbeef" });
   assert.equal((await refusedC(a)).key, "refused.rules");
   assert.equal(await debugRoom("RMBAD"), undefined, "a refused create made a room");
   // new page joins a room made by the old page
@@ -141,18 +148,20 @@ test("rules mismatch both ways", async () => {
   o1.send({ t: "create", room: "RMOLD", N: 2 });
   await sleep(100);
   const n1 = await client("cid-rm-n1");
-  n1.send({ t: "join", room: "RMOLD", rules: RULES_HEX });
+  n1.send({ t: "join", room: "RMOLD", proto: 1, rules: RULES_HEX });
   assert.equal((await refusedC(n1)).key, "refused.rules");
   // old page joins a room made by the new page
   const n2 = await client("cid-rm-n2");
-  n2.send({ t: "create", room: "RMNEW", N: 2, rules: RULES_HEX });
+  n2.send({ t: "create", room: "RMNEW", N: 2, proto: 1, rules: RULES_HEX });
   await sleep(100);
   const o2 = await client("cid-rm-o2");
+  // net §6.9 (Task 7, named contract change): an old page sends no proto;
+  // a room with a plugin set refuses that with refused.proto (was .rules)
   o2.send({ t: "join", room: "RMNEW" });
-  assert.equal((await refusedC(o2)).key, "refused.rules");
+  assert.equal((await refusedC(o2)).key, "refused.proto");
   // the matching new page sits down and the game starts
   const n3 = await client("cid-rm-n3");
-  n3.send({ t: "join", room: "RMNEW", rules: RULES_HEX });
+  n3.send({ t: "join", room: "RMNEW", proto: 1, rules: RULES_HEX });
   assert.ok(await waitT(n3, "welcome"), "matching join got no welcome");
   assert.ok(await waitT(n2, "welcome"));
   assert.equal((await debugRoom("RMNEW")).rules, RULES_HEX);
@@ -160,7 +169,7 @@ test("rules mismatch both ways", async () => {
 
 test("rules mismatch refusal is a key", async () => {
   const a = await client("cid-rk-a");
-  a.send({ t: "join", room: "RKBAD", rules: "deadbeef" });
+  a.send({ t: "join", room: "RKBAD", proto: 1, rules: "deadbeef" });
   const r = await refusedC(a);
   assert.equal(r.key, "refused.rules");
   assert.equal(r.refused, true);
@@ -197,7 +206,7 @@ test("old-page create/join without rules still works and the room has no rules",
 // rooms are private, and a watcher holds no seat).
 async function ownedRoom(cid, code) {
   const o = await client(cid);
-  o.send({ t: "create", room: code, conquest: true, rules: RULES_HEX });
+  o.send({ t: "create", room: code, conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
   o.send({ t: "conquered", tick: 100, hash: 7 });
   assert.ok(await waitT(o, "owned"));
@@ -205,7 +214,7 @@ async function ownedRoom(cid, code) {
 }
 async function watcherOf(cid, code) {
   const w = await client(cid);
-  w.send({ t: "join", room: code, rules: RULES_HEX, watch: true });
+  w.send({ t: "join", room: code, proto: 1, rules: RULES_HEX, watch: true });
   const bun = await waitFor(w, (m) => m.t === "C" && (m.snap || m.refused));
   assert.ok(bun && bun.snap, "no watcher bundle: " + JSON.stringify(bun));
   return { w, bun };
@@ -214,9 +223,9 @@ const xsOf = (c) => c.msgs.filter((m) => m.t === "X");
 
 test("cap fix: X in a classic room is neither forwarded nor archived", async () => {
   const a = await client("cid-x-a"), b = await client("cid-x-b");
-  a.send({ t: "create", room: "XROOM", N: 2, rules: RULES_HEX });
+  a.send({ t: "create", room: "XROOM", N: 2, proto: 1, rules: RULES_HEX });
   await sleep(100);
-  b.send({ t: "join", room: "XROOM", rules: RULES_HEX });
+  b.send({ t: "join", room: "XROOM", proto: 1, rules: RULES_HEX });
   assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
   a.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // tops 9
   b.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
@@ -239,7 +248,7 @@ test("cap fix: X in a classic room is neither forwarded nor archived", async () 
 test("cap fix: a conquest room drops X before own; the owner's X after own is forwarded and archived; a watcher's X is dropped", async () => {
   const CID = "cid-x-own";
   const o = await client(CID);
-  o.send({ t: "create", room: "XOWN", conquest: true, rules: RULES_HEX });
+  o.send({ t: "create", room: "XOWN", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   const wel = await waitT(o, "welcome");
   assert.ok(wel); assert.equal(wel.owned, undefined, "a fresh CID's maze is not owned");
   o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // top 9
@@ -308,7 +317,7 @@ async function xOldTicksDropped(code, newer, live, olds) {
   await sleep(200);
   assert.equal(live.msgs.some((m) => m.t === "X"), false, "an old X was forwarded");
   const w = await client("cid-" + code + "-w");
-  w.send({ t: "join", room: code, rules: RULES_HEX, watch: true });
+  w.send({ t: "join", room: code, proto: 1, rules: RULES_HEX, watch: true });
   const bun = await waitFor(w, (m) => m.t === "C" && (m.snap || m.refused));
   assert.ok(bun && bun.snap, "no bundle: " + JSON.stringify(bun));
   assert.deepEqual(bun.cmds || [], [], "an old X was archived");
@@ -316,7 +325,7 @@ async function xOldTicksDropped(code, newer, live, olds) {
 
 test("new taker on a free seat mid-game (classic room): its X is dropped, no owned", async () => {
   const a = await client("cid-tk-a");
-  a.send({ t: "create", room: "XTAKE", N: 2, rules: RULES_HEX });
+  a.send({ t: "create", room: "XTAKE", N: 2, proto: 1, rules: RULES_HEX });
   await sleep(100);
   a.send({ t: "start", now: 1 });                // seat 1 is a hole from tick 0
   assert.ok(await waitT(a, "welcome"));
@@ -378,7 +387,7 @@ test("snap too big and not owner", async () => {
   h.send({ t: "home" });
   ownerSeed = (await waitT(h, "home")).seed;
   const o = await client(OWNER);
-  o.send({ t: "create", room: "OWNA", conquest: true, rules: RULES_HEX });
+  o.send({ t: "create", room: "OWNA", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
   // before the win: not the owner yet
   o.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
@@ -418,7 +427,7 @@ test("snap too big and not owner", async () => {
   s1.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
   assert.deepEqual(await waitT(s1, "snapRefused"), { t: "snapRefused", why: "not owner" });
   const s3 = await client("cid-stranger-3");
-  s3.send({ t: "create", room: "OWNB", conquest: true, rules: RULES_HEX });
+  s3.send({ t: "create", room: "OWNB", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(s3, "welcome"));
   s3.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
   assert.deepEqual(await waitT(s3, "snapRefused"), { t: "snapRefused", why: "not owner" });
@@ -452,7 +461,7 @@ test("home returns the snap", async () => {
 test("bundle from base: the relay's rebuild equals a client that did restore+rebase", async () => {
   assert.ok(snap, "needs the snap test");
   const o = await client(OWNER);
-  o.send({ t: "create", room: "OWNC", conquest: true, rules: RULES_HEX });
+  o.send({ t: "create", room: "OWNC", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   const wel = await waitT(o, "welcome");
   assert.ok(wel); assert.equal(wel.owned, true); assert.equal(wel.seed, ownerSeed);
   const N = 60, codes = codesOf(4242, N);
@@ -545,7 +554,7 @@ async function freshOwner(cid, code) {
   h.send({ t: "home" });
   const seed = (await waitT(h, "home")).seed;
   const o = await client(cid);
-  o.send({ t: "create", room: code, conquest: true, rules: RULES_HEX });
+  o.send({ t: "create", room: code, conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.ok(await waitT(o, "welcome"));
   o.send({ t: "conquered", tick: 100, hash: 7 });
   assert.ok(await waitT(o, "owned"));
@@ -561,7 +570,7 @@ const cmdsOf = async (code) => (await debugRoom(code)).cmds;
 test("fix 2a: an accepted ownedSnap prunes the cmds below its tick; the bundle starts there and equals the client", async () => {
   const { seed, A } = await freshOwner("cid-owner-p", "PRA");
   const o = await client("cid-owner-p");
-  o.send({ t: "create", room: "PRB", conquest: true, rules: RULES_HEX });
+  o.send({ t: "create", room: "PRB", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   const wel = await waitT(o, "welcome");
   assert.equal(wel.owned, true);
   const N = 80, SNAP_AT = 40, codes = codesOf(777, N);
@@ -608,7 +617,7 @@ test("fix 3: after snap A, an accepted ownedSnap B is the base of the next resum
   hm.send({ t: "home" });
   assert.deepEqual((await waitT(hm, "home")).snap, A, "the page gets A");
   const o = await client("cid-owner-m");
-  o.send({ t: "create", room: "MMB", conquest: true, rules: RULES_HEX });
+  o.send({ t: "create", room: "MMB", conquest: true, proto: 1, rules: RULES_HEX, worldOpts: CQ });
   assert.equal((await waitT(o, "welcome")).owned, true, "the room starts from A");
   // the page: A did not fit -> a clean owned maze at tick 0, sent at once
   const clean = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
