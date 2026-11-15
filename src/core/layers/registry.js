@@ -65,9 +65,14 @@ function createLayerSet(extraLayers = []){
       for (const l of list) out[l.id] = l.serialize(w);
       return out;
     },
-    // every check first, then every restore: a refused snapshot leaves w as it was
+    // every check first, then every restore: a refused snapshot leaves w as it was.
+    // The snapshot's layer ids must be exactly this set's: a missing one or one
+    // this set does not know (e.g. a plugin layer the world was built without)
+    // is refused.
     restore(w, json){
       if (!json || typeof json !== "object") throw new Error("restore: снап без пластове");
+      for (const k of Object.keys(json))
+        if (!Object.hasOwn(byId, k)) throw new Error("restore: непознат пласт " + k);
       for (const l of list)
         if (!(l.id in json)) throw new Error("restore: снап без пласт " + l.id);
       for (const l of list) if (l.check) l.check(w, json[l.id]);

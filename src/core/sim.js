@@ -25,15 +25,8 @@
 "use strict";
 import { fnv1a } from "./hash.js";
 import { createLayerSet } from "./layers/registry.js";
-import { compileTable } from "./rules/table.js";
-import { createActions, bindActions } from "./rules/actions.js";
-import { BASE_DIMS, BASE_ROWS, registerBaseActions } from "./rules/base-rules.js";
-
-// The rules table and its actions are built once per module: pure, stateless,
-// never part of serialize/tickHash/layerSums.
-const BASE_ACTIONS = createActions();
-registerBaseActions(BASE_ACTIONS);
-const BASE_TABLE = bindActions(compileTable(BASE_ROWS, BASE_DIMS), BASE_ACTIONS);
+import { loadPlugins } from "./plugins.js";
+import { STD_PLUGINS } from "../plugins/index.js";
 
 const SCALE = 1000;                 // 1000 mc = 1 клетка
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
@@ -152,6 +145,12 @@ function createWorld(opts){
     throw new Error("coolTicks: трябва да е положително цяло число, дадено " +
                     JSON.stringify(opts.coolTicks));
   const COOLT = (opts.coolTicks === undefined) ? COOLDOWN_TICKS : opts.coolTicks;
+  // B0 T7: base rules + plugins (opts.plugins, default STD_PLUGINS) merged
+  // into this world's own table, actions and hooks (plugins.js). Pure and
+  // stateless: never part of serialize/tickHash/layerSums.
+  const PB = loadPlugins(opts.plugins === undefined || opts.plugins === null
+                         ? STD_PLUGINS : opts.plugins);
+  const HK = PB.hooks;
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
   // тегленията — последователността е бит-идентична с преди (няма отместване
   // на seed-калибрираните сценарии; проверено с _hyg-probe.js срещу
@@ -173,7 +172,8 @@ function createWorld(opts){
   // Layers (spec §6): terrain maze/gsawns/reach; pickups dots/energ/dots0;
   // actors heroes/ghosts/spawnQueue/gsI; effects ct/frt/sct; ownership
   // mode/cq/conquered/ownerSeat/tpl. All reachable as w.<name>.
-  const LS = createLayerSet();
+  // plugin layers join the set once, only in the modes they name
+  const LS = createLayerSet(PB.layers.filter(l => !l.modes || l.modes.indexOf(MODE) >= 0));
   LS.init(w, {
     mode: MODE, ct: CT0,
     // [обрано, брой]: при фиксирана карта = 1 начален + 3 releases до 4
@@ -200,8 +200,8 @@ function createWorld(opts){
   w.cell = cellOpen;
   // w.fire(ctx): the matching row's actions run on this world; no row = no-op
   w.fire = function(ctx){
-    const row = BASE_TABLE.lookup(ctx);
-    if (row) BASE_ACTIONS.run(w, row.then, ctx);
+    const row = PB.table.lookup(ctx);
+    if (row) PB.actions.run(w, row.then, ctx);
     return row;
   };
   function openNeighbors(x, y){
@@ -297,9 +297,10 @@ function createWorld(opts){
     // енерджър = отделна точка (не върху обикновена точка), на безопасно
     // разстояние от ЖИВИТЕ играчи; детерминистичен rnd, както всичко тук
     // conquest: таванът брои само НЕ-кулите (невзетите кули седят в energ,
-    // иначе на pacman — 8 в tick 0 — нищо периодично не би се появило)
+    // иначе на pacman — 8 в tick 0 — нищо периодично не би се появило);
+    // добавките казват колко от energ са техни (hook energReserved)
     let nE = w.energ.size;
-    if (w.cq) for (const t of w.cq.towers) if (!t.taken) nE--;
+    for (const f of HK.energReserved) nE -= f(w);
     if (nE >= 5) return false;
     for (let tries = 0; tries < 60; tries++){
       const y = 1 + ((rnd() * (ROWS - 2)) | 0);
@@ -307,7 +308,8 @@ function createWorld(opts){
       if (!w.reach.has(y * COLS + x)) continue;
       if (w.energ.has(x * 1000 + y) || w.dots.has(x * 1000 + y)) continue;
       // conquest: взета кула не се връща — и случаен енерджър не сяда там
-      if (w.cq && isTower(x * 1000 + y) >= 0) continue;
+      // (клетка, която добавка е взела за свой вид — hook kindAt)
+      if (kindAt(x * 1000 + y) !== undefined) continue;
       let far = true;
       for (const h of w.heroes){
         if (!h.alive) continue;
@@ -417,9 +419,12 @@ function createWorld(opts){
     const key = kx * 1000 + ky;
     if (w.dots.has(key))
       w.fire({ event: "enterCell", a: "hero", b: "dot", hero: h, key });
-    if (w.energ.has(key))
-      w.fire({ event: "enterCell", a: "hero", b: "energizer", hero: h, key,
-               tower: isTower(key) });
+    // енерджър-клетка, която добавка е взела (кула) = нейният вид и ред
+    if (w.energ.has(key)){
+      const k = kindAt(key);
+      w.fire({ event: "enterCell", a: "hero", b: k === undefined ? "energizer" : k,
+               hero: h, key });
+    }
     const eaten = w.dots0 - w.dots.size;
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
     if (h === leader() && w.spawnQueue.length &&
@@ -428,11 +433,12 @@ function createWorld(opts){
       for (let i = 0; i < n; i++) spawnGhost();
     }
     // Победа = ВСИЧКИ точки обрани. Играта не спира по разстояние.
-    // Conquest: + и четирите кули взети. Решава се тук, ПРЕДИ killCheck на
+    // Conquest: + всеки winCheck на добавките (кулите: и четирите взети).
+    // Решава се тук, ПРЕДИ killCheck на
     // същия substep (substep спира при state !== "play") => ако героят би
     // умрял в substep-а, в който взима последното, победата стои.
     if (w.cq){
-      if (w.dots.size === 0 && w.cq.towers.every(t => t.taken)){
+      if (w.dots.size === 0 && HK.winCheck.every(f => f(w))){
         w.state = "win"; w.msg = "ЛАБИРИНТЪТ Е ТВОЙ"; w.conquered = true;
         return;
       }
@@ -851,22 +857,8 @@ function createWorld(opts){
      Състоянието на режима живее в w.cq; Tasks 2–4 го пълнят (кули, опит,
      cooldown, копие на старта). В classic w.cq е null и нищо от тук не
      влиза в hash-а. */
-  // Кула i = достижима отворена клетка с мин. Манхатън до ъгъл i
-  // (0 TL, 1 TR, 2 BR, 3 BL); равенство → първата при row-major скан.
-  // Само integer + w.reach, без rnd() — classic-веригата не се мести.
-  function findTowers(){
-    const C = [[0, 0], [COLS - 1, 0], [COLS - 1, ROWS - 1], [0, ROWS - 1]];
-    return C.map(([cx, cy]) => {
-      let key = -1, bd = COLS + ROWS;
-      for (let y = 0; y < ROWS; y++)
-        for (let x = 0; x < COLS; x++){
-          if (!w.reach.has(y * COLS + x)) continue;
-          const d = Math.abs(x - cx) + Math.abs(y - cy);
-          if (d < bd){ bd = d; key = x * 1000 + y; }
-        }
-      return { key, taken: false };
-    });
-  }
+  // Кулите са добавка (виж src/plugins, „кули“): onCreate ги слага, onReset ги
+  // вдига, winCheck/legacyHash ги четат.
   // attempt — номер на опита (1..); coolUntil — тик на reset-а, -1 извън cool;
   // t0 — w.tick в началото на опита (енерджър-графикът и разсейката текат
   // от него; влиза в cqSnap, защото симулацията го чете);
@@ -874,7 +866,7 @@ function createWorld(opts){
   // (попълва се в края на createWorld). coolTicks и start са константи след
   // create: пътуват в serialize, но НЕ се хешират (cqSnap ги пропуска).
   function initConquest(){
-    return { towers: findTowers(), attempt: 1, coolUntil: -1, t0: 0,
+    return { attempt: 1, coolUntil: -1, t0: 0,
              coolTicks: COOLT, start: null };
   }
   function takeStart(){
@@ -891,7 +883,7 @@ function createWorld(opts){
     const st = w.cq.start;
     w.dots = new Set(st.dots);
     w.energ = new Set(st.en);
-    for (const t of w.cq.towers) t.taken = false;
+    for (const f of HK.onReset) f(w);         // кулите: невзети
     w.heroes = st.he.map(h => ({...h}));     // старт, жив, pow 0, score 0
     w.spawnQueue = st.dq.map(q => q.slice());
     w.ghosts = [];
@@ -903,16 +895,18 @@ function createWorld(opts){
     w.cq.attempt++;
     w.state = "ready"; w.msg = "";
   }
-  function isTower(key){
-    if (!w.cq) return -1;
-    const T = w.cq.towers;
-    for (let i = 0; i < T.length; i++) if (T[i].key === key) return i;
-    return -1;
+  // видът на енерджър-клетка според добавките (първият отговор), иначе undefined
+  function kindAt(key){
+    for (const f of HK.kindAt){
+      const k = f(w, key);
+      if (k !== undefined) return k;
+    }
+    return undefined;
   }
   function cqSnap(){
     if (!w.cq) return "";
-    let m = 0;                                     // 4-битова маска на взетите
-    for (let i = 0; i < w.cq.towers.length; i++) if (w.cq.towers[i].taken) m |= 1 << i;
+    // маската на взетите кули идва от добавката (legacyHash); без добавки = 0
+    const m = HK.legacyHash.length ? HK.legacyHash.map(f => f(w)).join(":") : 0;
     return "|Q" + m + "," + w.cq.attempt + "," + w.cq.coolUntil + "," + w.cq.t0 +
            (w.conquered ? "C" : "");
   }
@@ -995,14 +989,12 @@ function createWorld(opts){
   if (!L) buildMaze();                        // фиксирана карта = без генератор
   w.reach = reachFrom(PSX, PSY);
   if (!L) scatterDots();
-  // conquest: 4-те ъглови кули. Клетката държи КУЛА, не точка — ключът
-  // излиза от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо);
-  // кулата е енерджър в w.energ (вземането = decideHero).
+  // conquest: добавките (кулите) стъпват тук — onCreate вади клетките си
+  // от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо); кулата е
+  // енерджър в w.energ (вземането = редът takeTower от decideHero).
   w.conquered = false;                        // conquest: true = победа (cqSnap)
-  if (w.mode === "conquest"){
-    w.cq = initConquest();
-    for (const t of w.cq.towers){ w.dots.delete(t.key); w.energ.add(t.key); }
-  }
+  if (w.mode === "conquest") w.cq = initConquest();
+  for (const f of HK.onCreate) f(w);
   w.dots0 = w.dots.size;
   // Героите НЕ раждат в една клетка: при 6-ма е тълпа, а с взаимното
   // убийство щяха да се избият още в тик 0. Търсим отворени клетки по
@@ -1051,7 +1043,6 @@ function createWorld(opts){
   w.tickHash = tickHash;
   w.layerChecksums = layerChecksums;
   w.layerSums = layerSums;
-  w.isTower = isTower;
   w.serialize = serialize;
   w.restore = restore;
   // Сензор за карта (Етап 2): ЕДНА реализация в к-а — релей, страница и

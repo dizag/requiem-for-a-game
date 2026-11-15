@@ -2,10 +2,12 @@
 // Rows here are the base game; plugins add their own rows later.
 //
 // ctx for event "enterCell" (fired from decideHero, at a hero's cell center):
-//   dims  event:"enterCell", a:"hero", b:"dot"|"energizer"; aState, bState,
-//         mode and rel are left undefined, so only "*" rows match on them.
-//   refs  hero: the hero object; key: the cell key (x*1000+y);
-//         tower (energizer only): index into w.cq.towers, -1 = not a tower.
+//   dims  event:"enterCell", a:"hero", b:"dot"|"energizer"|<plugin kind>;
+//         aState, bState, mode and rel are left undefined, so only "*" rows
+//         match on them. An energizer cell a plugin claims (hook kindAt, e.g.
+//         towers -> "tower") fires with that kind instead of "energizer", at
+//         the same spot, so its row (takeTower) runs where eatEnergizer did.
+//   refs  hero: the hero object; key: the cell key (x*1000+y).
 // Actions are the old decideHero branches moved verbatim; the caller fires
 // only when the pickup is present, in the old order (dot, then energizer).
 //
@@ -26,7 +28,7 @@ const BASE_DIMS = ["event", "a", "b", "aState", "bState", "mode", "rel"];
 const POW_MS = 8000;         // прозорче на енерджъра (от вдигането)
 const POW_SHORT_MS = 4000;   // conquest: случаен (не-кула) енерджър = късо прозорче
 
-const BASE_ROWS = [
+const BASE_ROWS = Object.freeze([
   { id: "eatDot", when: { event: "enterCell", a: "hero", b: "dot" },
     then: [["eatDot", {}]] },
   { id: "eatEnergizer", when: { event: "enterCell", a: "hero", b: "energizer" },
@@ -44,7 +46,7 @@ const BASE_ROWS = [
   { id: "eyesPass",                      // „очите" не убиват и не се ядат
     when: { event: "touch", a: "hero", b: "ghost", bState: "eyes" },
     then: [] },
-];
+]);
 
 function registerBaseActions(actions){
   actions.register("eatDot", (w, ctx) => {
@@ -52,11 +54,9 @@ function registerBaseActions(actions){
   });
   actions.register("eatEnergizer", (w, ctx) => {
     if (w.energ.delete(ctx.key)){
-      // прозорче: яде духове + убива играчи. Conquest: кулата пада завинаги
-      // (до reset) и дава пълното; случаен енерджър = късо прозорче.
-      const ti = ctx.tower;                 // classic: винаги -1
-      if (ti >= 0) w.cq.towers[ti].taken = true;
-      ctx.hero.pow = (w.cq && ti < 0) ? POW_SHORT_MS : POW_MS; ctx.hero.score += 100;
+      // прозорче: яде духове + убива играчи. Conquest: случаен енерджър =
+      // късо прозорче (кулата е добавка: редът takeTower дава пълното).
+      ctx.hero.pow = w.cq ? POW_SHORT_MS : POW_MS; ctx.hero.score += 100;
     }
   });
   // touch: the effects are queued; killCheck applies them after the pass
@@ -75,4 +75,4 @@ function registerBaseActions(actions){
   });
 }
 
-export { BASE_DIMS, BASE_ROWS, registerBaseActions };
+export { BASE_DIMS, BASE_ROWS, registerBaseActions, POW_MS, POW_SHORT_MS };

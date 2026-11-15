@@ -1,0 +1,193 @@
+// plugins.test.mjs — B0 Task 7: plugin loader; the corner towers of conquest
+// are the first plugin (spec §11). STD_PLUGINS = [towers] until Task 10.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const Core = await import("../src/core/index.js");
+const { loadPlugins } = await import("../src/core/plugins.js");
+const { createLayerSet } = await import("../src/core/layers/registry.js");
+const { createActions } = await import("../src/core/rules/actions.js");
+const towers = (await import("../src/plugins/towers/index.js")).default;
+
+const key = (x, y) => x * 1000 + y;
+const towerList = w => w.layerState.towers.list;
+
+function runHashes(opts, n){
+  const w = Core.createWorld(opts);
+  w.start();
+  const out = [];
+  for (let t = 0; t < n; t++){ w.stepTick(); out.push(w.tickHash()); }
+  return { w, out };
+}
+
+test("plugin shape is spec §11", () => {
+  assert.equal(towers.id, "towers");
+  assert.equal(towers.version, 1);
+  for (const k of ["dims", "layers", "kinds", "rules", "templates"])
+    assert.ok(Array.isArray(towers[k]), k);
+  assert.equal(typeof towers.actions.takeTower, "function");
+  for (const k of ["onCreate", "onReset", "winCheck", "legacyHash"])
+    assert.equal(typeof towers.hooks[k], "function", k);
+  assert.deepEqual(towers.kinds, ["tower"]);
+  assert.ok(towers.view, "view entry (adapter side)");
+});
+
+test("STD_PLUGINS = [towers]; index exports sessionHash", () => {
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["towers"]);
+  assert.equal(typeof Core.sessionHash, "function");
+});
+
+test("loadPlugins: merged bundle in list order", () => {
+  const b = loadPlugins([towers]);
+  assert.deepEqual(b.ids, ["towers@1"]);
+  assert.deepEqual(b.kinds, ["tower"]);
+  assert.ok(b.rows.some(r => r.id === "takeTower"));
+  assert.ok(b.rows.some(r => r.id === "eatDot"), "base rows included");
+  assert.deepEqual(b.layers.map(l => l.id), ["towers"]);
+  assert.equal(b.hooks.winCheck.length, 1);
+  assert.ok(b.actions.has("takeTower") && b.actions.has("eatDot"));
+  assert.deepEqual(loadPlugins([]).ids, []);
+});
+
+test("loadPlugins([towers, towers]) throws plugin twice", () => {
+  assert.throws(() => loadPlugins([towers, towers]), /^Error: plugin twice: towers$/);
+});
+
+test("a plugin row overlapping a base row throws (T4)", () => {
+  const bad = { ...towers, id: "bad", rules: [
+    { id: "eatDot2", when: { event: "enterCell", a: "hero", b: "dot" }, then: [] }] ,
+    actions: {}, layers: [], kinds: [] };
+  assert.throws(() => loadPlugins([bad]), /rules overlap: eatDot eatDot2/);
+});
+
+test("a plugin action named like a base or another plugin's action throws", () => {
+  const p = (id, name) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
+    actions: { [name]: () => {} }, templates: [], hooks: {} });
+  assert.throws(() => loadPlugins([p("x", "eatDot")]), /action twice: eatDot/);
+  assert.throws(() => loadPlugins([p("x", "zap"), p("y", "zap")]), /action twice: zap/);
+  const a = createActions();
+  a.register("k", () => {});
+  assert.throws(() => a.register("k", () => {}), /action twice: k/);
+});
+
+test("sessionHash: uint32, stable, changes with the towers version", () => {
+  const h1 = Core.sessionHash(loadPlugins([towers]));
+  assert.equal(h1, h1 >>> 0);
+  assert.equal(Core.sessionHash(loadPlugins([towers])), h1);
+  const h2 = Core.sessionHash(loadPlugins([{ ...towers, version: 2 }]));
+  assert.notEqual(h2, h1);
+  assert.notEqual(Core.sessionHash(loadPlugins([])), h1);
+});
+
+test("worlds do not share rows: a plugin row in one world is absent in another", () => {
+  const log = [];
+  const spy = { id: "spy", version: 1, dims: [], layers: [], kinds: ["thing"],
+    rules: [{ id: "spyRow", when: { event: "enterCell", a: "hero", b: "thing" },
+              then: [["spyAct", {}]] }],
+    actions: { spyAct: () => log.push(1) }, templates: [], hooks: {} };
+  const a = Core.createWorld({ seed: 1, plugins: [spy] });
+  const b = Core.createWorld({ seed: 1 });
+  const ctx = { event: "enterCell", a: "hero", b: "thing" };
+  assert.ok(a.fire({ ...ctx }));
+  assert.equal(b.fire({ ...ctx }), null);
+  assert.deepEqual(log, [1]);
+});
+
+test("conquest STD: towers live in the plugin's layer, not in cq", () => {
+  const w = Core.createWorld({ seed: 4, mode: "conquest" });
+  assert.equal(w.cq.towers, undefined);
+  const T = towerList(w);
+  assert.equal(T.length, 4);
+  for (const t of T){ assert.equal(t.taken, false); assert.ok(w.energ.has(t.key)); }
+  assert.ok("towers" in w.layerSums());
+  assert.ok("towers" in JSON.parse(w.serialize()).layers);
+});
+
+test("takeTower row: entering a tower takes it with the full window", () => {
+  const w = Core.createWorld({ seed: 4, mode: "conquest" });
+  const h = w.heroes[0], tw = towerList(w)[0];
+  const row = w.fire({ event: "enterCell", a: "hero", b: "tower", hero: h, key: tw.key });
+  assert.equal(row.id, "takeTower");
+  assert.equal(tw.taken, true);
+  assert.equal(w.energ.has(tw.key), false);
+  assert.equal(h.pow, 8000);
+  assert.equal(h.score, 100);
+  assert.equal(towers.hooks.legacyHash(w), 1);
+});
+
+test("plugins: [] on conquest: no towers, win = all dots gone", () => {
+  const w = Core.createWorld({ seed: 4, mode: "conquest", plugins: [] });
+  assert.equal(w.layerState.towers, undefined);
+  assert.equal("towers" in w.layerSums(), false);
+  assert.equal(w.energ.size, 0, "no tower energizers");
+  assert.ok(w.snapshot().includes("|Q0,1,-1,0"));
+  w.start();
+  for (const g of w.ghosts) g.rest = 1e9;
+  w.spawnQueue = [];
+  const h = w.heroes[0];
+  const hx = Math.round(h.x / w.SCALE), hy = Math.round(h.y / w.SCALE);
+  const d = w.DIRS.findIndex(v => w.cell(hx + v[0], hy + v[1]));
+  const nx = hx + w.DIRS[d][0], ny = hy + w.DIRS[d][1];
+  w.dots = new Set([key(nx, ny)]);
+  w.setPos(0, hx, hy, d);
+  for (let t = 0; t < 40 && w.state === "play"; t++) w.stepTick();
+  assert.equal(w.state, "win");
+  assert.equal(w.conquered, true);
+});
+
+test("STD conquest: all dots gone but a tower standing is not a win", () => {
+  const w = Core.createWorld({ seed: 4, mode: "conquest" });
+  assert.equal(towers.hooks.winCheck(w), false);
+  w.dots = new Set();
+  assert.equal(towers.hooks.winCheck(w), false);
+  for (const t of towerList(w)) t.taken = true;
+  assert.equal(towers.hooks.winCheck(w), true);
+  towers.hooks.onReset(w);
+  assert.ok(towerList(w).every(t => !t.taken));
+});
+
+test("classic is bit-identical with or without the towers plugin", () => {
+  for (const seed of [1, 7]){
+    const a = runHashes({ seed }, 300), b = runHashes({ seed, plugins: [] }, 300);
+    assert.deepEqual(a.out, b.out);
+    assert.equal(a.w.serialize(), b.w.serialize());
+    assert.deepEqual(a.w.layerSums(), b.w.layerSums());
+    assert.equal("towers" in a.w.layerSums(), false);
+  }
+});
+
+test("restore refuses a snapshot with an unknown layer id (and a missing one)", () => {
+  const set = createLayerSet();
+  const w = Core.createWorld({ seed: 2 });
+  const d = JSON.parse(w.serialize());
+  assert.throws(() => set.restore(w, { ...d.layers, zz: {} }), /непознат пласт zz/);
+  // conquest with towers -> conquest without: refused, world untouched
+  const withT = Core.createWorld({ seed: 4, mode: "conquest" });
+  const noT = Core.createWorld({ seed: 4, mode: "conquest", plugins: [] });
+  const before = noT.serialize();
+  assert.throws(() => noT.restore(withT.serialize()), /непознат пласт towers/);
+  assert.equal(noT.serialize(), before);
+  assert.throws(() => withT.restore(before), /снап без пласт towers/);
+});
+
+test("conquest restore round-trip keeps the towers", () => {
+  const a = Core.createWorld({ seed: 4, mode: "conquest" });
+  towerList(a)[2].taken = true;
+  const b = Core.createWorld({ seed: 4, mode: "conquest" });
+  b.restore(a.serialize());
+  assert.deepEqual(towerList(b), towerList(a));
+  assert.equal(b.tickHash(), a.tickHash());
+  assert.deepEqual(b.layerSums(), a.layerSums());
+});
+
+test("towers view: pure import, draw2d draws untaken towers only", async () => {
+  const view = await import(towers.view);
+  assert.equal(typeof view.draw2d, "function");
+  const calls = [];
+  const ctx = new Proxy({}, { get: (o, k) => k in o ? o[k]
+    : (typeof k === "string" ? (...a) => calls.push([k, ...a]) : undefined),
+    set: (o, k, v) => { o[k] = v; return true; } });
+  view.draw2d(ctx, { simMs: 0, towers: [{ x: 1, y: 1, taken: false }, { x: 5, y: 5, taken: true }] },
+              { cell: 24 });
+  assert.equal(calls.filter(c => c[0] === "arc").length, 2, "halo + core for one tower");
+});

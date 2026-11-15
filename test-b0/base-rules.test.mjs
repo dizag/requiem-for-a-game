@@ -75,16 +75,17 @@ test("w.fire: direct ctx runs the row; unmatched ctx is a no-op", () => {
   assert.equal(w.dots.has(key(2, 1)), false);
 });
 
+// B0 T7: towers are the towers plugin's layer; a tower cell fires b "tower"
 test("conquest: tower energizer is taken with the full window, a stray one is short", () => {
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   const h = w.heroes[0];
-  const tw = w.cq.towers[0];
-  w.fire({ event: "enterCell", a: "hero", b: "energizer", hero: h, key: tw.key, tower: 0 });
+  const tw = w.layerState.towers.list[0];
+  w.fire({ event: "enterCell", a: "hero", b: "tower", hero: h, key: tw.key });
   assert.equal(tw.taken, true);
   assert.equal(h.pow, 8000);
   const h2 = { score: 0, pow: 0 };
   w.energ.add(key(1, 1));
-  w.fire({ event: "enterCell", a: "hero", b: "energizer", hero: h2, key: key(1, 1), tower: -1 });
+  w.fire({ event: "enterCell", a: "hero", b: "energizer", hero: h2, key: key(1, 1) });
   assert.equal(h2.pow, 4000);
   assert.equal(h2.score, 100);
   assert.equal(w.energ.has(key(1, 1)), false);
@@ -244,7 +245,7 @@ test("F5: death in the win substep -> win, not cool", () => {
     w.setPos(0, x, y, w.DIRS.findIndex(v => w.cell(x + v[0], y + v[1])));
     w.stepTick([0]);
   };
-  const T = w.cq.towers.map(t => t.key);
+  const T = w.layerState.towers.list.map(t => t.key);
   const last = [...w.dots].find(k => T.every(t => Math.abs(((k / 1000) | 0) - ((t / 1000) | 0)) + Math.abs(k % 1000 - t % 1000) > 4));
   w.dots = new Set([last]);
   for (let i = 0; i < 4; i++) eatAt(T[i]);

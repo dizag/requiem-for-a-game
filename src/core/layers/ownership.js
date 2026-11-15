@@ -1,7 +1,7 @@
 // ownership — mode, conquest state cq, conquered flag, owner seat and the
 // player's ghost templates (tpl, empty until Task 10).
-// NOTE: cq still holds the tower list (cq.towers, hashed as the taken mask
-// in cqSnap). Task 7 moves towers into the towers plugin's own layer.
+// Towers are not here: since Task 7 they live in the towers plugin's own
+// layer (src/plugins/towers); cqSnap gets their mask from its legacyHash.
 import { sumOf } from "../hash.js";
 
 const id = "ownership", kind = "EVENT", deps = ["terrain"];
@@ -27,7 +27,7 @@ function check(w, d){
       : !st ? "cq.start"
       : !(Array.isArray(st.dots) && Array.isArray(st.en) && Array.isArray(st.he) &&
           Array.isArray(st.dq) && Number.isInteger(st.n0)) ? "валиден cq.start"
-      : !(Array.isArray(c.towers) && Number.isInteger(c.attempt) &&
+      : !(Number.isInteger(c.attempt) &&
           Number.isInteger(c.coolUntil) && Number.isInteger(c.t0) &&
           Number.isInteger(c.coolTicks) && c.coolTicks > 0) ? "валидни cq полета"
       : "";
