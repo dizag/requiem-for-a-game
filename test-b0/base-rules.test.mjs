@@ -100,3 +100,158 @@ test("w.fire stays out of serialize / tickHash / layerSums", () => {
   assert.equal(w2.tickHash(), w.tickHash());
   assert.deepEqual(w2.layerSums(), w.layerSums());
 });
+
+// ---------- B0 Task 6: touch hero/ghost and deaths as table rows ----------
+// killCheck fires `touch hero ghost` per touching pair; rows queue their
+// effects into ctx.out ({victims, repelled, cool}) and killCheck applies them
+// after the pass, in the old order (ghost teleports, deaths, end check).
+const touch = (aState, bState, mode) => ({ event: "touch", a: "hero", b: "ghost", aState, bState, mode });
+const freshOut = () => ({ victims: [], repelled: [], cool: false });
+// ghost 0 sits on hero i (rest = never moves): the touch happens in substep 1
+function ghostOnHero(w, i = 0){
+  const h = w.heroes[i];
+  h.moving = true;
+  w.ghostSet(0, h.x / w.SCALE, h.y / w.SCALE, 0, 1e9);
+}
+function freezeGhosts(w){
+  for (const g of w.ghosts) g.rest = 1e9;
+  w.spawnQueue = [];
+}
+
+test("touch rows: each (aState, bState, mode) picks its row", () => {
+  const t = compileTable(BASE_ROWS, BASE_DIMS);
+  const names = ctx => { const r = t.lookup(ctx); return r && r.then.map(x => x[0]); };
+  assert.deepEqual(names(touch("alive", "normal", "classic")), ["killHero"]);
+  assert.deepEqual(names(touch("alive", "normal", "conquest")), ["killHero", "startCool"]);
+  assert.deepEqual(names(touch("alive", "fright", "classic")), ["eatGhost"]);
+  assert.deepEqual(names(touch("alive", "fright", "conquest")), ["eatGhost"]);
+  // eyes: the row exists and wins for any hero state, with nothing to do
+  for (const aState of ["alive", "dead"]) {
+    const r = t.lookup(touch(aState, "eyes", "classic"));
+    assert.ok(r, "eyes row matches " + aState);
+    assert.deepEqual(r.then, []);
+  }
+  // a dead hero touching a live ghost: no row
+  assert.equal(t.lookup(touch("dead", "normal", "classic")), null);
+  assert.equal(t.lookup(touch("dead", "fright", "conquest")), null);
+  const acts = createActions();
+  registerBaseActions(acts);
+  assert.doesNotThrow(() => bindActions(t, acts));
+});
+
+test("w.fire touch: eyes / dead-hero ctx change nothing; killHero only queues", () => {
+  const w = tinyWorld();
+  const h = w.heroes[0], g = w.ghosts[0];
+  const before = w.serialize();
+  const out = freshOut();
+  const eyes = w.fire({ ...touch("alive", "eyes", "classic"), hero: h, ghost: g, out });
+  assert.ok(eyes && eyes.then.length === 0, "eyes row returned");
+  assert.equal(w.fire({ ...touch("dead", "normal", "classic"), hero: h, ghost: g, out }), null);
+  assert.deepEqual(out, freshOut());
+  assert.equal(w.serialize(), before);
+  w.fire({ ...touch("alive", "normal", "conquest"), hero: h, ghost: g, out });
+  assert.deepEqual(out.victims, [{ h, by: "дух" }]);
+  assert.equal(out.cool, true);
+  assert.equal(h.alive, true, "death is applied by killCheck, not by the row");
+  assert.equal(w.serialize(), before);
+});
+
+test("classic: ghost touches a hero without power -> dead, game over", () => {
+  const w = tinyWorld();
+  ghostOnHero(w);
+  w.stepTick([0]);
+  const h = w.heroes[0];
+  assert.equal(h.alive, false);
+  assert.equal(h.moving, false);
+  assert.equal(h.deadTo, "дух");
+  assert.equal(w.state, "over");
+  assert.equal(w.msg, "КРАЙ — ВСИЧКИ ХВЪНАТИ");
+});
+
+test("conquest: ghost death -> cool for coolTicks, then the attempt resets", () => {
+  const w = Core.createWorld({ seed: 4, mode: "conquest", coolTicks: 5 });
+  w.start(); freezeGhosts(w);
+  const t0 = w.tick;
+  ghostOnHero(w);
+  w.stepTick([0]);
+  assert.equal(w.heroes[0].alive, false);
+  assert.equal(w.state, "cool");
+  assert.equal(w.msg, "ОПИТЪТ ПРОПАДНА");
+  assert.equal(w.cq.coolUntil, t0 + 5);
+  while (w.tick < t0 + 5) w.stepTick([0]);
+  assert.equal(w.state, "ready");
+  assert.equal(w.cq.attempt, 2);
+  assert.equal(w.cq.coolUntil, -1);
+  assert.equal(w.heroes[0].alive, true);
+});
+
+test("conquest, 2 heroes: one ghost death does not cool while a hero lives", () => {
+  const w = Core.createWorld({ seed: 4, mode: "conquest", nHeroes: 2 });
+  w.start(); freezeGhosts(w);
+  ghostOnHero(w, 0);
+  w.stepTick([0, 0]);
+  assert.equal(w.heroes[0].alive, false);
+  assert.equal(w.heroes[1].alive, true);
+  assert.equal(w.state, "play");
+  assert.equal(w.cq.coolUntil, -1);
+});
+
+test("fright: a powered hero eats the ghost -> eyes, +150, hero lives", () => {
+  const w = tinyWorld();
+  const h = w.heroes[0], g = w.ghosts[0];
+  h.pow = 8000;
+  ghostOnHero(w);
+  const s0 = h.score;
+  w.stepTick([0]);
+  assert.equal(h.alive, true);
+  assert.equal(g.eaten, true);
+  assert.equal(g.rest > 0, true);
+  assert.ok(h.score >= s0 + 150, "score " + h.score);
+  assert.equal(w.state, "play");
+});
+
+test("fright from another hero's power: an unpowered hero neither dies nor eats", () => {
+  const w = Core.createWorld({ seed: 4, nHeroes: 2 });
+  w.start(); freezeGhosts(w);
+  w.heroes[1].pow = 8000;
+  ghostOnHero(w, 0);
+  const g = w.ghosts[0], s0 = w.heroes[0].score;
+  w.stepTick([0, 0]);
+  assert.equal(w.heroes[0].alive, true);
+  assert.ok(!g.eaten);
+  assert.ok(w.heroes[0].score - s0 < 150);
+});
+
+test("eyes: an eaten ghost touching a hero changes nothing", () => {
+  const w = tinyWorld();
+  const h = w.heroes[0], g = w.ghosts[0];
+  ghostOnHero(w);
+  g.eaten = true;
+  const s0 = h.score;
+  w.stepTick([0]);
+  assert.equal(h.alive, true);
+  assert.equal(w.state, "play");
+  assert.ok(h.score - s0 < 150);
+});
+
+// F5 from test-conquest.js: the last dot + all 4 towers in the same substep
+// as a ghost touch -> win, not cool
+test("F5: death in the win substep -> win, not cool", () => {
+  const w = Core.createWorld({ seed: 2, mode: "conquest" });
+  w.start(); freezeGhosts(w);
+  const eatAt = (key) => {
+    const x = (key / 1000) | 0, y = key % 1000;
+    w.setPos(0, x, y, w.DIRS.findIndex(v => w.cell(x + v[0], y + v[1])));
+    w.stepTick([0]);
+  };
+  const T = w.cq.towers.map(t => t.key);
+  const last = [...w.dots].find(k => T.every(t => Math.abs(((k / 1000) | 0) - ((t / 1000) | 0)) + Math.abs(k % 1000 - t % 1000) > 4));
+  w.dots = new Set([last]);
+  for (let i = 0; i < 4; i++) eatAt(T[i]);
+  w.heroes[0].pow = 0;
+  w.ghostSet(0, (last / 1000) | 0, last % 1000, 0, 1e9);
+  eatAt(last);
+  assert.equal(w.state, "win");
+  assert.equal(w.conquered, true);
+  assert.equal(w.cq.coolUntil, -1);
+});

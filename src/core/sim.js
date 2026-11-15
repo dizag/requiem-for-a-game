@@ -615,13 +615,15 @@ function createWorld(opts){
     }
   }
 
-  function resolveEnd(){
+  // cool: a ghost death asked for it (row startCool). Hero-vs-hero deaths are
+  // not table rows yet, so in conquest they still fail the attempt via w.cq.
+  function resolveEnd(cool){
     let anyAlive = false, anyDone = false;
     for (const h of w.heroes){
       if (h.alive) anyAlive = true;
       if (h.done) anyDone = true;
     }
-    if (!anyAlive && w.cq){
+    if (!anyAlive && (cool || w.cq)){
       // conquest: смъртта е провал на опита — стаята остава, светът чака
       // coolTicks тика и се нулира (tick → resetAttempt)
       w.state = "cool"; w.msg = "ОПИТЪТ ПРОПАДНА";
@@ -644,16 +646,18 @@ function createWorld(opts){
     // детерминистично събитие, затова липсва в snapshot/tickHash.
     // Ако физиката някога го прочете — задължително влиза в хаша.
     const repelled = [];
+    // герой×дух = ред от таблицата (rules/base-rules.js, event "touch");
+    // редовете само трупат в out, прилага се след прохода (ред както преди)
+    const out = { victims, repelled, cool: false };
     for (const h of w.heroes){
-      if (!h.alive) continue;
+      const aState = h.alive ? "alive" : "dead";
       for (const g of w.ghosts){
-        if (g.eaten) continue;            // „очите" не убиват и не се ядат
         const dx = g.x - h.x, dy = g.y - h.y;
-        if (dx * dx + dy * dy < KILL2){
-          if (h.pow > 0){ if (repelled.indexOf(g) < 0){ repelled.push(g); h.score += 150; } }
-          else if (!w.frt && !victims.some(v => v.h === h)) victims.push({ h, by: "дух" });
-          break;
-        }
+        if (dx * dx + dy * dy >= KILL2) continue;
+        const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
+        w.fire({ event: "touch", a: "hero", b: "ghost", aState, bState,
+                 mode: w.mode, hero: h, ghost: g, out });
+        if (bState !== "eyes") break;     // „очите" не спират търсенето
       }
     }
     // играч хваща играч: само при СМЕСЕНО състояние има смърт —
@@ -727,7 +731,7 @@ function createWorld(opts){
     }
     for (const q of victims){ q.h.alive = false; q.h.moving = false;
       q.h.deadTo = q.by; }
-    if (victims.length) resolveEnd();
+    if (victims.length) resolveEnd(out.cool);
   }
 
   /* ---------- substep: ЕДНАКВА стъпка за всеки ========================*/
