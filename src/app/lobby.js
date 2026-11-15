@@ -13,23 +13,39 @@
 // relay marks join===false is stalled: no entry.
 function esc(s){ return String(s).replace(/[<>&"]/g, "·"); }
 
+/**
+ * What a /rooms row offers (pac-rooms.js roomRows): a room the relay marks
+ * join===false is stalled (no entry). JOIN = the first free seat: an open
+ * room with players < N, a live room only with a hole (a plain join on a
+ * live room without one answers "full"). WATCH only on a live room: the
+ * relay seats a watch request on a room that has not started.
+ * @param {{state:string, players:number, N:number, join?:boolean, holes?:number[]}} r
+ * @returns {{word:"live"|"open", join:boolean, watch:boolean, stalled:boolean, full:boolean}}
+ */
+function rowActions(r){
+  const live = r.state === "тече";
+  const word = live ? "live" : "open";
+  if (r.join === false) return { word, join: false, watch: false, stalled: true, full: false };
+  const join = live ? (r.holes && r.holes.length) > 0 : r.players < r.N;
+  return { word, join, watch: live, stalled: false, full: !join && !live };
+}
+
 function createLobby(o){
   const root = o.root, shell = o.shell, onPick = o.onPick;
   const fetchFn = o.fetch;
   const S = { open: false, timer: 0, data: [], err: "", mine: "", refused: "", owned: false };
 
-  const stateWord = (r) => r.state === "тече" ? "live" : "open";
-  const canJoin = (r) => r.state === "тече" ? (r.holes && r.holes.length) > 0 || r.players < r.N
-                                            : r.players < r.N;
   function actions(r){
+    const a = rowActions(r);
     let h = "";
-    if (canJoin(r)) h += '<button data-x="join" data-code="' + esc(r.code) + '">JOIN</button>';
-    h += '<button class="alt" data-x="watch" data-code="' + esc(r.code) + '">WATCH</button>';
+    if (a.join) h += '<button data-x="join" data-code="' + esc(r.code) + '">JOIN</button>';
+    if (a.watch) h += '<button class="alt" data-x="watch" data-code="' + esc(r.code) + '">WATCH</button>';
     return h;
   }
   function roomRow(r, label){
-    const info = r.players + "/" + r.N + " · " + stateWord(r);
-    if (r.join === false)
+    const a = rowActions(r);
+    const info = r.players + "/" + r.N + " · " + a.word + (a.full ? " · full" : "");
+    if (a.stalled)
       return '<div class="row dead"><span>' + label + '</span><span>' + info +
         ' · stalled — no entry</span></div>';
     return '<div class="row"><span>' + label + '</span><span>' + info + '</span>' +
@@ -124,4 +140,4 @@ function createLobby(o){
   };
 }
 
-export { createLobby };
+export { createLobby, rowActions };

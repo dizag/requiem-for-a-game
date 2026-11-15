@@ -46,10 +46,12 @@ export function createRelayNet(o) {
   const tickMs = o.tickMs || 50;
   const isLive = o.isLive || (() => true);
   const onStatus = o.onStatus || null;
+  const now = o.now || (() => Date.now());
+  const keepMs = o.keepMs || 2000;       // pac-loop.js: hidden-tab keepalive
 
   const S = {
     ws: null, ls: null, feed: null, dead: false, msg: "", seat: -1,
-    watch: false, room: "", mode: "classic", map: "", N: 0, seed: 0,
+    watch: false, hidden: false, room: "", mode: "classic", map: "", N: 0, seed: 0,
     stalled: false, forceH: false, wire: [], drop: false, dropN: 0, rc: 0,
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     cqSent: false, cqAck: false, snapRefused: "", refused: "",
@@ -156,7 +158,9 @@ export function createRelayNet(o) {
     S.ls = createLock({ me: m.role, N: m.N, send: netSend });
     S.ls.preload();
     note("PLAYING · role " + m.role + " of " + m.N + " · seed " + S.seed);
-    const res = { seat: m.role, N: m.N, seed: S.seed };
+    // the room is the authority on its rules (pac-net.js netRoomRules)
+    const res = { seat: m.role, N: m.N, seed: S.seed,
+                  mode: m.mode || undefined, coolTicks: m.coolTicks || undefined };
     if (S.mode === "conquest" && S.home && S.home.owned && S.home.snap)
       res.base = S.home.snap.data;
     resolveOpen(res);
@@ -523,9 +527,47 @@ export function createRelayNet(o) {
     };
   };
 
+  // A hidden tab (pac-loop.js visibilitychange): the pumps stand still and
+  // the peers get a 'p' keepalive every 2 s, so they wait (the common pause
+  // lasts up to 60 s) instead of declaring a drop. Back after more than
+  // deadMs without our input = the match is over; else 'p' on:0.
+  let keepT = 0, hiddenAt = 0;
+  function stopKeep() { if (keepT) { clearInterval(keepT); keepT = 0; } }
+  net.setHidden = function (on) {
+    if (S.dead || !S.ls) { stopKeep(); return; }
+    if (on) {
+      if (S.hidden) return;
+      S.hidden = true; hiddenAt = now();
+      netSend({ t: "p", on: 1, src: S.ls.me });
+      if (!keepT) keepT = setInterval(() => {
+        if (!S.hidden || S.dead || !S.ls) { stopKeep(); return; }
+        netSend({ t: "p", on: 1, src: S.ls.me });
+      }, keepMs);
+      return;
+    }
+    if (!S.hidden) return;
+    S.hidden = false;
+    stopKeep();
+    S.acc = 0;                       // no burst of the hidden time on return
+    const gap = now() - hiddenAt;
+    if (gap > S.ls.deadMs) {
+      die("THE OTHER SIDE STOPPED (you were paused " + (gap / 1000).toFixed(0) +
+          " s) — R for a new game");
+      return;
+    }
+    netSend({ t: "p", on: 0, src: S.ls.me });
+    S.stalled = false;
+  };
+
+  // pac-io.js netExit: the one way out of a room — {t:"leave"} frees the
+  // seat at once (a bare close is a drop the relay holds for a resume)
   net.close = function () {
     return new Promise((res) => {
       const ws = S.ws;
+      stopKeep();
+      if (ws && ws.readyState === 1 && !S.dead) {
+        try { ws.send(JSON.stringify({ t: "leave" })); } catch (e) {}
+      }
       if (!S.dead) die("closed");
       if (!ws || ws.readyState > 1) { res(); return; }
       let done = false;

@@ -151,8 +151,10 @@ export function createLoop(o){
     maybeConquered();
     return needHash ? w.tickHash() : undefined;
   }
-  function roomRules(b){
-    return { mode: b.mode || rules.mode, coolTicks: b.coolTicks || rules.coolTicks };
+  // the room is the authority on its rules (pac-net.js netRoomRules): the
+  // welcome / bundle carries them; the requested ones only go into the create
+  function roomRules(m){
+    return { mode: m.mode || undefined, coolTicks: m.coolTicks || undefined };
   }
   function fromBundle(b){
     const w = makeWorld(b.seed, b.N, roomRules(b));
@@ -166,7 +168,7 @@ export function createLoop(o){
     net.onTick(onTick);
     net.onResume((b) => { world = fromBundle(b); maybeConquered(); });
     const op = await net.open(room.code, room.opts);
-    const w = op.bundle ? fromBundle(op.bundle) : makeWorld(op.seed, op.N, rules);
+    const w = op.bundle ? fromBundle(op.bundle) : makeWorld(op.seed, op.N, roomRules(op));
     if (!op.bundle) w.start();          // pac-net.js netInit
     world = w; seat = op.seat; opened = true; acc = 0;
     maybeConquered();

@@ -138,3 +138,40 @@ test("src/app has no 'waiting' or 'take a seat' wording", () => {
     assert.doesNotMatch(txt, /waiting|take a seat/i, f);
   }
 });
+
+// ---- T14 fix round 1 ----
+import { rowActions } from "../src/app/lobby.js";
+
+test("lobby rows: JOIN/WATCH per the old rules (WATCH only live; live JOIN only with a hole)", () => {
+  const L = "тече", O = "чака";
+  assert.deepEqual(rowActions({ state: O, players: 1, N: 4 }),
+                   { word: "open", join: true, watch: false, stalled: false, full: false });
+  assert.deepEqual(rowActions({ state: O, players: 4, N: 4 }),
+                   { word: "open", join: false, watch: false, stalled: false, full: true });
+  assert.deepEqual(rowActions({ state: L, players: 2, N: 4 }),
+                   { word: "live", join: false, watch: true, stalled: false, full: false },
+                   "live with free seats but no hole: a join would answer full");
+  assert.deepEqual(rowActions({ state: L, players: 3, N: 4, holes: [1] }),
+                   { word: "live", join: true, watch: true, stalled: false, full: false });
+  assert.deepEqual(rowActions({ state: L, players: 1, N: 2, join: false }),
+                   { word: "live", join: false, watch: false, stalled: true, full: false });
+});
+
+test("net open(): the world is built from the welcome's rules, not the requested ones", async () => {
+  const made = [];
+  const fakeNet = {
+    onTick() {}, onResume() {},
+    open: async () => ({ seat: 0, N: 1, seed: 9, mode: "conquest", coolTicks: 20 }),
+    advance() { return 0; }, startNow() {}, sendCode() { return true; },
+    sendCmd() { return false; }, sendConquered() { return false; }, setHidden() {},
+    status: () => ({ msg: "", dead: false, watch: false, owned: false, seat: 0 }),
+    close: async () => {},
+  };
+  const loop = createLoop({ core: Core, net: fakeNet, render: fakeRender(), hud: fakeHud(),
+    room: { code: "MAZE-X", opts: { create: true, mode: "conquest", coolTicks: 5 } },
+    makeWorld: (seed, n, r) => { made.push([seed, n, r]); return Core.createWorld({ seed, ...(r.mode ? { mode: r.mode } : {}), ...(r.coolTicks ? { coolTicks: r.coolTicks } : {}) }); } });
+  await loop.start({ frames: false });
+  assert.deepEqual(made.at(-1), [9, 1, { mode: "conquest", coolTicks: 20 }]);
+  assert.ok(loop.world().cq, "a conquest world");
+  loop.stop();
+});

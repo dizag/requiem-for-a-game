@@ -373,3 +373,85 @@ test("watcher parity: the ported createWatcher (on createRowFeed) = net-catchup.
   assert.ok(lo.some((x) => JSON.parse(x).alive[2] === false) &&
             JSON.parse(lo[lo.length - 3]).alive[2] === true, "seat 2 left and came back");
 });
+
+// ---- T14 fix round 1 ----
+// a WebSocket that records every message it sends (JSON-parsed)
+function recordingWS(out) {
+  return class extends WebSocket {
+    send(d) { try { out.push(JSON.parse(String(d))); } catch (e) {} return super.send(d); }
+  };
+}
+
+test("close() sends {t:\"leave\"}: the peer sees the seat freed (V) at once, not after the resume hold", async () => {
+  const sent = [];
+  const a = createRelayNet({ url: URL, id: "cccccccc-0000-4000-8000-000000000003", rulesHex: RULES_HEX,
+                             WebSocket: recordingWS(sent), wireMax: 100000 });
+  const ra = { net: a, stream: [] };
+  a.onTick((t) => { ra.stream.push(t); });
+  nets.push(a);
+  const b = makeNet("dddddddd-0000-4000-8000-000000000004");
+  const pa = a.open("LEAVE@2", { create: true });
+  await sleep(50);
+  const pb = b.net.open("LEAVE@2", {});
+  const [oa] = await Promise.all([pa, pb]);
+  const stop = pumpAll([ra, b]);
+  try {
+    await until(() => ra.stream.length >= 20 && b.stream.length >= 20, 10000, "20 ticks");
+    const t0 = Date.now();
+    await a.close();
+    assert.ok(sent.some((m) => m.t === "leave"), "leave went out before the close");
+    await until(() => b.net.status().wire.some((e) => e.d === "rx" && e.t === "V"), 1200, "V for the left seat");
+    // PAC_RESUME_MS is 1500 here: a bare close would free the seat only after it
+    assert.ok(Date.now() - t0 < 1200, "freed at once (" + (Date.now() - t0) + " ms)");
+    assert.equal(oa.seat >= 0, true);
+  } finally { stop(); }
+});
+
+test("setHidden(true) sends p on:1 every keepMs; setHidden(false) sends p on:0 and the net lives", async () => {
+  const sent = [];
+  const a = createRelayNet({ url: URL, id: "eeeeeeee-0000-4000-8000-000000000005", rulesHex: RULES_HEX,
+                             WebSocket: recordingWS(sent), wireMax: 100000, keepMs: 60 });
+  nets.push(a);
+  a.onTick(() => {});
+  const po = a.open("HIDE@2", { create: true });
+  a.startNow();                       // alone in a 2-seat room: start now
+  await po;
+  a.setHidden(true);
+  await sleep(400);
+  const on1 = sent.filter((m) => m.t === "p" && m.on === 1);
+  assert.ok(on1.length >= 4, "keepalive repeats while hidden (" + on1.length + ")");
+  assert.ok(on1.every((m) => m.src === a.status().seat));
+  a.setHidden(false);
+  const n = sent.length;
+  await sleep(200);
+  assert.deepEqual(sent.filter((m) => m.t === "p").at(-1), { t: "p", on: 0, src: a.status().seat });
+  assert.equal(sent.slice(n).filter((m) => m.t === "p" && m.on === 1).length, 0, "the keepalive stopped");
+  assert.equal(a.status().dead, false);
+});
+
+test("setHidden(false) after more than deadMs hidden: the net dies (the match is over)", async () => {
+  let t = 1000;
+  const a = createRelayNet({ url: URL, id: "ffffffff-0000-4000-8000-000000000006", rulesHex: RULES_HEX,
+                             WebSocket: WebSocket, now: () => t });
+  nets.push(a);
+  a.onTick(() => {});
+  const po = a.open("HIDE2@2", { create: true });
+  a.startNow();                       // alone in a 2-seat room: start now
+  await po;
+  a.setHidden(true);
+  t += 10001;
+  a.setHidden(false);
+  assert.equal(a.status().dead, true);
+  assert.match(a.status().msg, /paused 10 s/);
+});
+
+test("the welcome carries the room's rules: a conquest create with coolTicks 5 opens with the relay's 20", async () => {
+  const id = "abababab-0000-4000-8000-000000000007";
+  const a = createRelayNet({ url: URL, id: id, rulesHex: RULES_HEX, WebSocket: WebSocket });
+  nets.push(a);
+  a.onTick(() => {});
+  const code = "MAZE-" + (Core.fnv1a(id) >>> 0).toString(16).padStart(8, "0").toUpperCase();
+  const op = await a.open(code, { create: true, mode: "conquest", coolTicks: 5 });
+  assert.equal(op.mode, "conquest");
+  assert.equal(op.coolTicks, 20, "the relay clamps cool to 20..6000");
+});

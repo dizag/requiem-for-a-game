@@ -6,7 +6,8 @@
 // rooms), or ?room=CODE straight from the link. Leaving a session closes
 // its socket and its loop before the next one opens.
 //
-// Kept in the net adapter (not here): reconnect, BACK and the held seat.
+// Kept in the net adapter (not here): reconnect, BACK, the held seat, the
+// leave message on close and the hidden-tab keepalive (setHidden).
 // Not yet: the owned-maze commands and snapshots (Task 16) — the hook is
 // net.status().owned, shown by the HUD and the lobby.
 import * as Core from "../core/index.js";
@@ -121,6 +122,11 @@ async function play(pick){
 }
 
 lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play });
+// a hidden tab is a pause, not a drop: the net keeps its peers on hold
+// (keepalive) and the loop stops advancing (hooks.hidden)
+document.addEventListener("visibilitychange", () => {
+  if (cur && cur.net) cur.net.setHidden(document.hidden);
+});
 $("exit").addEventListener("click", () => { leave().then(() => lobby.open()); });
 
 // the hooks the browser checks read (no game state is kept outside cur)

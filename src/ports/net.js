@@ -52,6 +52,8 @@
  * @property {number} seat        my seat, -1 for a watcher
  * @property {number} N
  * @property {number} seed
+ * @property {string} [mode]      the room's rules (the relay's welcome is
+ * @property {number} [coolTicks] the authority, not the requested ones)
  * @property {NetBundle} [bundle] present when entering mid-stream (taker,
  *                                resume, watcher): replay it first
  * @property {Object} [base]      conquest create by the owner: the owned
@@ -119,7 +121,13 @@
  * @property {function(number): number} advance   real-time pacing (ms)
  * @property {function(): void} startNow
  * @property {function(): NetStatus} status
- * @property {function(): Promise<void>} close
+ * @property {function(boolean): void} setHidden  the tab hid (true) or came
+ *           back (false): while hidden, a {t:"p",on:1} keepalive every 2 s
+ *           holds the peers' common pause (up to 60 s) instead of a drop;
+ *           back after more than deadMs = dead, else {t:"p",on:0}
+ * @property {function(): Promise<void>} close  sends {t:"leave"} first when
+ *           the socket is open and the net is alive (the relay frees the
+ *           seat at once instead of holding it for a resume)
  */
 
 export {};
