@@ -106,9 +106,9 @@ function makeWorld(seed, n, r){
 
 let cur = null;            // {loop, net}
 let owned = false;
-let lastSnap = null;       // the last ownedSnap sent, {tick, hash} (for the checks)
+let lastSnap = null;       // the last steward snap sent, {tick, hash} (for the checks)
 
-// a session closing: an owned maze sends its last snapshot first
+// a session closing: the last seat's steward sends its exit and snap first
 function saveOwned(c){
   if (c.loop.saveOwned()) lastSnap = c.loop.snaps().last;
 }

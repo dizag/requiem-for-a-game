@@ -123,6 +123,13 @@
     //    (стаята си е записала прозорците при поемането), а кодове, паднали
     //    в празния прозорец, се игнорират. Истинската дупка (героят е на
     //    сцената, кодът липсва) си остава отказ: нищо не се измисля.
+    // Siege Task 9 (net §6.6): a base the steward's snap gave in THIS room
+    // session (room.baseAt = the net tick after the snap, set by the relay
+    // when it accepts {t:"snap"}) is the world at baseAt: the replay starts
+    // there, without rebase, and nothing below it is needed. No baseAt = the
+    // creation base (restore + rebase, tick 0) or no base at all.
+    const baseAt = room.base !== undefined && room.base !== null &&
+      Number.isInteger(room.baseAt) && room.baseAt > 0 ? room.baseAt : 0;
     const live = [];
     for (let s = 0; s < N; s++) {
       if (free.has(s)) continue;
@@ -133,6 +140,9 @@
         // Няма записан вход. Честно е, ако мястото е било без героят сега
         // (обявен прозорец = правилото дава нула и ничия игра не спира).
         if (hasV && list[list.length - 1][1] === null) continue;
+        // Task 9: the entrant of a woken empty maze (its hole closes at
+        // baseAt) has sent nothing yet: live, covered up to baseAt
+        if (hasV && baseAt > 0 && list[list.length - 1][1] === baseAt) { live.push(s); continue; }
         // Без времева линия (стаи, строени на ръка): старият път байт по
         // байт — празен, но ЗАПИСАН архив е валиден стрийм от нула неща
         // (договор 6 ное: краткото не е невалидно); липсващ архив е отказ.
@@ -171,20 +181,19 @@
     let C = Infinity;
     for (const s of live) {
       let mx = -1;
-      for (const k of arch.get(s).keys()) if (k > mx) mx = k;
+      const a = arch.get(s);
+      if (a) for (const k of a.keys()) if (k > mx) mx = k;
+      // Task 9: the woken entrant's hole closes at the base — below it its
+      // code is the rule's 0, so it covers up to baseAt before its first I
+      const vl = room.vac && room.vac.get(s);
+      if (baseAt > 0 && vl && vl.length && vl[vl.length - 1][1] === baseAt && mx < baseAt - 1)
+        mx = baseAt - 1;
       if (mx + 1 < C) C = mx + 1;
     }
     // (Нямаше такова правило: кратко != невалидно — целият архив до C
     //  е плътен, cascade-ът просто репликира ВСИЧКО от 0. Твърде
     //  краткият archive убиваше и връщащия се играч, и наблюдателя;
     //  реалният предпазител е проверката за ДУПКА по-горе.)
-    // B0 final fix 2/3: a base the owner sent in THIS room session
-    // (room.baseAt = its tick, set by the relay when it accepts an
-    // ownedSnap) is the world at baseAt: the replay starts there, without
-    // rebase, and the relay has pruned the cmds below it. No baseAt = the
-    // creation base (restore + rebase, tick 0) or no base at all.
-    const baseAt = room.base !== undefined && room.base !== null &&
-      Number.isInteger(room.baseAt) && room.baseAt > 0 ? room.baseAt : 0;
     const T0 = Math.max(baseAt, C - WINDOW);
     if (C < T0)
       return { ok: false, why: "архивът не стига до снимката (тик " + baseAt + ")" };
@@ -257,7 +266,10 @@
       if (room.base !== undefined && room.base !== null) {
         w.restore(room.base);
         if (Number.isInteger(room.baseAt)) {
-          if (w.tick !== room.baseAt) throw new Error("base tick " + w.tick + " ≠ " + room.baseAt);
+          // Task 9: the snap's world tick (w.tick steps only in play/cool,
+          // so it may differ from the net tick baseAt)
+          const bt = Number.isInteger(room.baseTick) ? room.baseTick : room.baseAt;
+          if (w.tick !== bt) throw new Error("base tick " + w.tick + " ≠ " + bt);
         } else w.rebase();
       } else w.start();
     } catch (e) {

@@ -82,10 +82,10 @@ const CMD_MAX = 1024;      // {t:"X"}: по-голямо съобщение се
 const X_HORIZON = 40;      // тика (2 s) напред от фронта
 const X_PER_TICK = 4;      // най-много X от една седалка за един тик
 const TOP_JUMP = X_HORIZON; // най-голям скок на фронта от едно I/F
-const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
+const SNAP_MAX = 65536;    // {t:"snap"}: JSON.stringify(data).length
 /* B0 final fix 2 + cap fix: r.cmds (the archive of X) is copied into every
-   catch-up bundle. An accepted ownedSnap is the room's base from its tick
-   on (r.baseAt) — no bundle starts below it, so the cmds below it are
+   catch-up bundle. An accepted steward snap (Task 9, net §6.6) is the
+   room's base from the tick after it on (r.baseAt) — no bundle starts below it, so the cmds below it are
    pruned. There is no room-wide byte cap: a sender cannot mirror a room
    total, so it would apply an X its peers never see (cap fix, 2026-11-15).
    Siege Task 8 (net §6.2, named contract change): X comes from ANY seat of
@@ -118,6 +118,20 @@ const O_LAG = 10;          // ticks
 const O_AHEAD = 40;        // ticks (= TOP_JUMP)
 const O_POLL = 200;        // ms: an open report is re-checked for stalled seats
 let xcSeq = 0;             // XC ids, unique per relay process
+/* Siege Task 9 (net §6.6/§6.8): the steward is the lowest live seat (the
+   carrier, carrierOf); the relay names it to the room as {t:"steward",
+   seat, live} on every change. The steward sends {t:"snap", tick, h, data}
+   (the world after net tick `tick`, h its wireHash). It is accepted when
+   another live seat's H (or O.h) for that tick equals h, or the steward is
+   alone; otherwise it waits up to O_WAIT for one, then is refused
+   ("mismatch" / "unverified"). An accepted snap is the room's base from
+   tick + 1 (r.baseAt); r.hrec keeps the seats' H/O hashes of the last
+   HREC_MAX ticks. When the last seat leaves a rules room with a snap
+   (not a private conquest maze: it lives on the owner's own.snap), the
+   room sleeps on that snap: nothing runs, a queued XC's TTL stands
+   still, and the next entry starts a fresh archive at the snap. */
+const HREC_MAX = 256;      // ticks of H/O hashes kept per room
+const SLEEP_MAX = 64;      // sleeping rooms at most (the oldest is closed)
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -376,6 +390,8 @@ function doStart(r) {
   }
   console.log("[staya " + r.code + "] starta s " + outs.length + "/" + r.N +
               (r.hot ? " na kartata (hot, dupki ot 0)" : " na kartata"));
+  // Task 9: the first steward (a closure the server sets on the room)
+  if (typeof r.afterStart === "function") r.afterStart();
 }
 
 /* ЧЕСТЕН СПИСЪК (8 Nov 2026): сталинг стая рекламираше столове и
@@ -484,6 +500,10 @@ function startServer(port) {
           })),
           // fix 2: the X archive (new-core rooms only)
           cmds: r.cmds ? { ticks: r.cmds.size, baseAt: r.baseAt } : undefined,
+          // Task 9: the steward, the last accepted snap, the empty maze
+          steward: r.rules ? r.stewardSeat : undefined,
+          snap: r.snap ? { tick: r.snap.tick, at: r.snap.at, h: r.snap.h } : undefined,
+          sleeping: r.rules ? !!r.sleeping : undefined,
           последниКадри: r.log.slice(-(Number(u.searchParams.get("n") || 40))),
         });
         out.стаи = Array.from(rooms.values())
@@ -539,6 +559,7 @@ function startServer(port) {
   function clearRoomTimers(r) {
     if (r.xc) { for (const e of r.xc.values()) clearTimeout(e.timer); r.xc.clear(); }
     if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
+    if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
   }
   // a seat that plays now: a live socket, not a hole (a taker counts)
   const seatLive = (r, i) => {
@@ -580,8 +601,49 @@ function startServer(port) {
       if (holds(r, e)) continue;
       if (e.late) { dropXC(r, e); continue; }
       e.cws = cw;
+      armXC(r, e, !!cw);
       if (cw) cw.send(JSON.stringify({ t: "XR", id: e.id, seat: e.seat, c: e.c }));
     }
+  }
+  /* Task 9 (dispatch ruling): XC_TTL runs only while a seat is live. No
+     carrier = the clock stops (the timer is cleared); a carrier again = a
+     full XC_TTL from then. Fix round 1 (I1): judged here only, on the
+     relay's clock, and only for an id never stamped (a stamped id has left
+     r.xc). An id a live carrier holds is not dropped under it; the id is
+     dropped at the TTL only when no live carrier holds it. */
+  function armXC(r, e, run) {
+    if (!run) { clearTimeout(e.timer); e.timer = 0; return; }
+    if (e.timer || e.late) return;
+    e.timer = setTimeout(() => {
+      e.timer = 0;
+      if (!r.xc || r.xc.get(e.id) !== e) return;
+      e.late = true;
+      if (!holds(r, e)) dropXC(r, e);
+    }, XC_TTL);
+  }
+  // Task 9: the steward (= the carrier) and the number of live seats
+  function liveCount(r) {
+    let n = 0;
+    for (let i = 0; i < r.N; i++) if (seatLive(r, i)) n++;
+    return n;
+  }
+  /* Task 9: the seats changed (a start, a seating, a leave, a close, a
+     wake): a new steward or live count goes to the room; a new seat's
+     socket (newWs) hears it in any case; then the XC queue is re-handed. */
+  function seatsChanged(r, newWs) {
+    if (rooms.get(r.code) !== r) return;
+    if (r.rules) {
+      const c = carrierOf(r);
+      const seat = c ? c.__idx : -1, live = liveCount(r);
+      const msg = JSON.stringify({ t: "steward", seat: seat, live: live });
+      if (r.stewardSeat !== seat || r.stewardLive !== live) {
+        r.stewardSeat = seat; r.stewardLive = live;
+        for (const p of r.players) if (p && p.readyState === 1) p.send(msg);
+        for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(msg);
+        pushLog(r, { q: ++r.seq, t: "STEWARD", seat: seat, live: live });
+      } else if (newWs && newWs.readyState === 1) newWs.send(msg);
+    }
+    carryXC(r);
   }
   const killRoom = (r, why) => {
     clearRoomTimers(r);
@@ -654,43 +716,194 @@ function startServer(port) {
     return b;
   };
 
-  /* B0 final fix 2a + 3: an accepted ownedSnap {tick, hash, data} from the
-     owner becomes the room's base AT ITS TICK (r.base, r.baseAt): every
-     later bundle (resume / BACK / watcher) rebuilds from it, not from a
-     stale base (e.g. a snap the page found mismatched and replaced with a
-     clean maze). Only when the relay itself can stand on it: the snap
-     restores (new core, the room's map and rules) to exactly that tick and
-     hash, it is not older than the base it replaces, and the archive of
-     every seated seat already covers [0, tick) (so C >= baseAt). Then the
-     cmds below baseAt are pruned: no bundle starts below it any more. */
+  /* Task 9 (was B0 final fix 2a + 3, from the owner's ownedSnap): an
+     accepted steward snap {at, wtick, h, data} becomes the room's base AT
+     THE NET TICK AFTER IT (r.base, r.baseAt = at; r.baseTick = the world's
+     own tick, which steps only in play/cool): every later bundle (resume /
+     BACK / watcher / wake) rebuilds from it. Only when the relay can stand
+     on it: it is not older than the base it replaces, and the archive of
+     every seated seat already covers [0, at) (so C >= baseAt). Then the
+     cmds below baseAt are pruned: no bundle starts below it any more. (The
+     snap's restore and hash were checked when it arrived.) */
   function moveBase(r, s) {
-    if (!r.rules || !r.cmds || !s || !Number.isInteger(s.tick)) return false;
-    if (Number.isInteger(r.baseAt) && s.tick < r.baseAt) return false;
-    for (let i = 0; s.tick > 0 && i < r.N; i++) {
+    if (!r.rules || !r.cmds || !s || !Number.isInteger(s.at)) return false;
+    if (Number.isInteger(r.baseAt) && s.at < r.baseAt) return false;
+    for (let i = 0; i < r.N; i++) {
       if (r.free && r.free.has(i)) continue;
       const a = r.arch && r.arch.get(i);
       if (!a) return false;
       let mx = -1;
       for (const k of a.keys()) if (k > mx) mx = k;
-      if (mx + 1 < s.tick) return false;
+      if (mx + 1 < s.at) return false;
     }
+    r.base = s.data;
+    r.baseAt = s.at;
+    r.baseTick = s.wtick;
+    for (const t of Array.from(r.cmds.keys())) if (t < s.at) r.cmds.delete(t);
+    pushLog(r, { q: ++r.seq, t: "BASE", tick: s.wtick, hash: s.h >>> 0, at: s.at });
+    return true;
+  }
+  // Task 9: a seat's hash for a tick (H, or O.h) — what a snap is checked against
+  function noteH(r, seat, tick, h) {
+    if (!r.rules || !Number.isInteger(tick) || tick < 0 || typeof h !== "number") return;
+    r.hrec = r.hrec || new Map();
+    let e = r.hrec.get(tick);
+    if (!e) {
+      r.hrec.set(tick, (e = new Map()));
+      while (r.hrec.size > HREC_MAX) r.hrec.delete(r.hrec.keys().next().value);
+    }
+    e.set(seat, h >>> 0);
+    if (r.snapWait && r.snapWait.tick === tick) judgeSnap(r, false);
+  }
+  // Task 9: the waiting snap against the other live seats' hashes. final =
+  // O_WAIT passed: a seat still silent no longer holds it back
+  function judgeSnap(r, final) {
+    const sw = r.snapWait;
+    if (!sw || rooms.get(r.code) !== r) return;
+    const e = r.hrec && r.hrec.get(sw.tick);
+    let others = 0, heard = 0, agree = false, differ = false;
+    for (let i = 0; i < r.N; i++) {
+      if (i === sw.seat || !seatLive(r, i)) continue;
+      others++;
+      const v = e && e.get(i);
+      if (v === undefined) continue;
+      heard++;
+      if (v === sw.h) agree = true; else differ = true;
+    }
+    let verdict = "";
+    if (agree || others === 0) verdict = "ok";
+    else if (heard === others) verdict = "mismatch";
+    else if (final) verdict = differ ? "mismatch" : "unverified";
+    if (!verdict) return;
+    clearTimeout(sw.timer);
+    r.snapWait = null;
+    if (verdict === "ok") acceptSnap(r, sw);
+    else refuseSnap(r, sw.ws, verdict, sw.tick);
+  }
+  function refuseSnap(r, ws, why, tick) {
+    if (r) pushLog(r, { q: ++r.seq, t: "SNAP-", tick: tick, why: why });
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "snapRefused", why: why }));
+  }
+  function acceptSnap(r, sw) {
+    const s = { tick: sw.tick, at: sw.tick + 1, wtick: sw.wtick, h: sw.h, data: sw.data };
+    if (!moveBase(r, s)) { refuseSnap(r, sw.ws, "base", sw.tick); return; }
+    r.snap = s;
+    pushLog(r, { q: ++r.seq, t: "SNAP", tick: s.tick, hash: s.h, wtick: s.wtick });
+    // the private maze's owner keeps it for the next MY MAZE (spec §3.6):
+    // only an owned world, the page restores it as one (loop.js fromSnap)
+    const own = r.kind === "conquest" && r.owner ? ownedBy(r.owner) : null;
+    if (own && own.seed === r.seed && sw.mode === "owned")
+      own.snap = { tick: s.wtick, hash: s.h, data: s.data };
+  }
+  /* Task 9: {t:"snap", tick, h, data} from the steward. Not the steward of
+     a started rules room -> "not steward"; malformed (tick not an integer
+     >= 0, h not a number, data not an object) -> dropped silently; JSON of
+     data > SNAP_MAX -> "too big"; data that does not restore (the room's
+     map and rules) to a world with wireHash h -> "mismatch". Then judged
+     against the other live seats (judgeSnap); a new snap replaces a
+     waiting one. */
+  function onSnap(ws, m) {
+    const r = ws.room;
+    if (!(r && rooms.get(r.code) === r && r.rules && r.started && !r.sleeping &&
+          !ws.watch && ws.idx >= 0 && r.players[ws.idx] === ws && carrierOf(r) === ws)) {
+      refuseSnap(r && rooms.get(r.code) === r ? r : null, ws, "not steward", m && m.tick);
+      return;
+    }
+    if (!Number.isInteger(m.tick) || m.tick < 0 || typeof m.h !== "number" ||
+        m.data === null || typeof m.data !== "object") return;
+    if (JSON.stringify(m.data).length > SNAP_MAX) { refuseSnap(r, ws, "too big", m.tick); return; }
     const mo = mapOptsOf(r);
-    if (mo === null) return false;
-    try {
+    let w = null;
+    if (mo !== null) try {
       // spread, as catch-up and the page merge worldOpts (net §6.8)
       const o = { ...(r.worldOpts || {}), plugins: r.pluginSet, seed: r.seed >>> 0, nHeroes: r.N };
       if (mo.layout) o.layout = mo.layout;
       if (mo.cols) { o.cols = mo.cols; o.rows = mo.rows; }
-      const w = NewCore.createWorld(o);
-      w.restore(s.data);
-      // net §6.3: the snap's hash is the page's wireHash (plugin layers in)
-      if (w.tick !== s.tick || (w.wireHash() >>> 0) !== (s.hash >>> 0)) return false;
-    } catch (e) { return false; }
-    r.base = s.data;
-    r.baseAt = s.tick;
-    for (const t of Array.from(r.cmds.keys())) if (t < s.tick) r.cmds.delete(t);
-    pushLog(r, { q: ++r.seq, t: "BASE", tick: s.tick, hash: s.hash >>> 0, at: s.tick });
-    return true;
+      w = NewCore.createWorld(o);
+      w.restore(m.data);
+      // net §6.3: the hash is the page's wireHash (plugin layers in)
+      if ((w.wireHash() >>> 0) !== (m.h >>> 0)) w = null;
+    } catch (e) { w = null; }
+    if (!w) { refuseSnap(r, ws, "mismatch", m.tick); return; }
+    if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
+    const sw = { ws: ws, seat: ws.idx, tick: m.tick, h: m.h >>> 0, data: m.data,
+                 wtick: w.tick, mode: w.mode, timer: 0 };
+    r.snapWait = sw;
+    sw.timer = setTimeout(() => { if (r.snapWait === sw) judgeSnap(r, true); }, O_WAIT);
+    judgeSnap(r, false);
+  }
+  /* Task 9 (net §6.8): the empty maze. A rules room (not a private
+     conquest maze) whose last seat left sleeps on its last accepted snap;
+     without one it is forgotten as before. */
+  const canSleep = (r) => !!(r.rules && r.hot && r.started && r.snap && r.kind !== "conquest");
+  function sleepRoom(r) {
+    if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
+    if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
+    if (r.pending) {
+      for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
+      r.pending = new Map();
+    }
+    r.sleeping = true;
+    r.sleptAt = Date.now();
+    seatsChanged(r);                  // steward -1; the XC clocks stop
+    pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at });
+    console.log("[stая " + r.code + "] празна → спи на снимката (тик " + r.snap.at + ")");
+    const sleepers = Array.from(rooms.values()).filter((q) => q.sleeping);
+    if (sleepers.length > SLEEP_MAX) {
+      sleepers.sort((x, y) => x.sleptAt - y.sleptAt);
+      killRoom(sleepers[0], "твърде много празни лабиринти");
+    }
+  }
+  /* Task 9 (net §6.8): the first entry into a sleeping room. A fresh
+     archive starts at the snap's next tick `at`: the entrant's hole is
+     [0, at) (its hero comes in at at), every other seat is a hole from at;
+     the bundle is the snap itself (T0 = C = at, fresh: the relay's top is
+     at - 1). The owner gets its seat back; anybody else the lowest seat
+     that is not reserved. Then the steward and the XC queue (in arrival
+     order) go to the entrant. */
+  function wakeRoom(r, ws, nick) {
+    const sn = r.snap, at = sn.at;
+    let seat = -1;
+    if (Number.isInteger(r.ownerSeat) && r.owner && ws.cid === r.owner) seat = r.ownerSeat;
+    else for (let i = 0; i < r.N; i++) if (!reserved(r, i, ws)) { seat = i; break; }
+    if (seat < 0) { ws.send(JSON.stringify({ t: "full", runд: false })); return; }
+    const mo = mapOptsOf(r);
+    if (mo === null) { refuseC(ws, "refused.noMap", { map: r.map }); return; }
+    r.arch = new Map(); r.vac = new Map(); r.cmds = new Map(); r.top = new Map();
+    r.takers = new Map(); r.pending = new Map(); r.oRep = new Map(); r.oDone = new Map();
+    r.hrec = new Map(); r.free = new Set(); r.players = new Array(r.N).fill(null);
+    for (let i = 0; i < r.N; i++) {
+      if (i === seat) { r.vac.set(i, [[0, at]]); continue; }
+      r.free.add(i);
+      r.vac.set(i, [[at, null]]);
+    }
+    r.maxT = at; r.base = sn.data; r.baseAt = at; r.baseTick = sn.wtick;
+    r.players[seat] = ws;
+    ws.nick = nick; ws.room = r; ws.idx = seat; ws.__idx = seat;
+    ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
+    const b = bundleOf(r, mo);
+    if (!b.ok) {
+      r.players[seat] = null; ws.room = null; ws.idx = -1;
+      r.free.add(seat); r.vac.set(seat, [[at, null]]);
+      pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+      console.log("[stая " + r.code + "] събуждане: отказ — " + b.why);
+      refuseC(ws, "refused.archive");
+      return;
+    }
+    r.sleeping = false;
+    noteSeatCid(r, seat, ws);
+    seedTop(r, seat, at - 1);
+    noteFrom(r, ws, at);
+    const wm = JSON.stringify(b.msg);
+    b.msg.seat = seat; b.msg.resumeAt = at; b.msg.fresh = 1;
+    ws.send(JSON.stringify(b.msg));
+    if (r.owner && ws.cid === r.owner) ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
+    for (let s = 0; s < r.N; s++)
+      if (s !== seat) ws.send(JSON.stringify({ t: "V", seat: s, from: at, codes: [] }));
+    for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(wm);
+    pushLog(r, { q: ++r.seq, t: "WAKE", seat: seat, at: at, wtick: sn.wtick });
+    console.log("[stая " + r.code + "] събуждане: седалка " + seat + " от снимката (тик " + at + ")");
+    seatsChanged(r, ws);
   }
 
   /* НАЧАЛНО СЕМЕ (спец §3.5–3.6): едно на CID, само в паметта на релето —
@@ -834,7 +1047,7 @@ function startServer(port) {
        win as O). */
     if (r.rules && r.owner && ws.cid === r.owner)
       ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
-    carryXC(r);
+    seatsChanged(r, ws);            // Task 9: the steward; the XC queue
     /* Закъснелият трябва да получи и ПРАВИЛОТО за останалите вакантни места.
        Без тях той чака вход от седалка, която никога няма да проговори:
        10 s мълчание = мъртъв свят, а заедно с него умират и останалите,
@@ -878,16 +1091,8 @@ function startServer(port) {
     }
     r.xc = r.xc || new Map();
     const e = { id: id, seat: r.ownerSeat, c: m.c, cws: null, timer: 0, from: ws, late: false };
-    /* Fix round 1 (I1): XC_TTL is judged here only, on the relay's clock,
-       and only for an id never stamped (a stamped id has left r.xc). An id
-       a live carrier holds is not dropped under it — its stamp is accepted
-       whenever it comes; the id is dropped at the TTL only when no live
-       carrier holds it (now, or later when the holder dies). */
-    e.timer = setTimeout(() => {
-      if (!r.xc || r.xc.get(id) !== e) return;
-      e.late = true;
-      if (!holds(r, e)) dropXC(r, e);
-    }, XC_TTL);
+    // (XC_TTL: armXC — it runs only while a seat is live, Task 9)
+    armXC(r, e, !!carrierOf(r));
     r.xc.set(id, e);
     pushLog(r, { q: ++r.seq, t: "XC", xc: id, за: e.seat });
     carryXC(r);
@@ -994,6 +1199,7 @@ function startServer(port) {
       r.oRep.set(key, rep);
     }
     rep.by.set(ws.idx, canon + "#" + (m.h >>> 0));
+    noteH(r, ws.idx, m.tick, m.h);    // Task 9: O.h checks a snap too
     pushLog(r, { q: ++r.seq, t: "O", от: ws.idx, tk: m.tick, r: canon, h: m.h >>> 0 });
     if (oState(r, key, rep) !== "open") settleO(r, key);
   }
@@ -1068,31 +1274,7 @@ function startServer(port) {
                                  ...(own && own.snap ? { snap: own.snap } : {}) }));
         return;
       }
-      /* B0 T11: {t:"ownedSnap", tick, hash, data} — снимката на завладения
-         лабиринт, само в паметта (до CID-а, като собствеността). Приема се
-         само от собственика в собствената му conquest стая; иначе отказ
-         {t:"snapRefused", why}. Неправилна форма (тик не цяло >= 0, data не
-         обект или null) се хвърля мълчком. */
-      if (m.t === "ownedSnap") {
-        const r = ws.room;
-        const own = ownedBy(ws.cid);
-        if (!(r && r.kind === "conquest" && !ws.watch && !foreign(r, ws) &&
-              r.players[ws.idx] === ws && r.owner === ws.cid &&
-              own && own.seed === r.seed)) {
-          ws.send(JSON.stringify({ t: "snapRefused", why: "not owner" }));
-          return;
-        }
-        if (!Number.isInteger(m.tick) || m.tick < 0 ||
-            m.data === null || typeof m.data !== "object") return;
-        if (JSON.stringify(m.data).length > SNAP_MAX) {
-          ws.send(JSON.stringify({ t: "snapRefused", why: "too big" }));
-          return;
-        }
-        own.snap = { tick: m.tick, hash: m.hash >>> 0, data: m.data };
-        pushLog(r, { q: ++r.seq, t: "SNAP", tick: m.tick, hash: own.snap.hash });
-        moveBase(r, own.snap);
-        return;
-      }
+      if (m.t === "snap") { onSnap(ws, m); return; }
       /* Task 8 (net §6.5, named contract change): {t:"conquered"} is gone;
          the win is the outcome {t:"O", tick, r:{k:"conquered"}, h}. */
       if (m.t === "O") { onOutcome(ws, m, buf); return; }
@@ -1289,12 +1471,25 @@ function startServer(port) {
             }
           }
           rooms.set(code, r);
+          r.afterStart = () => seatsChanged(r);   // Task 9: doStart's steward
           // нов свят по същия код = нов живот: старият белег „приключила“
           // не бива да виси над жива стая (marker-ът важи само когато стаята
           // я няма — тук я има)
           ended.delete(code);
           console.log("[staya " + code + "] nova, seed=" + r.seed + ", N=" + r.N +
                       (nick0 ? " · стопанин " + nick0 : ""));
+        }
+        /* Task 9 (net §6.8): the empty maze. A watcher just waits on it (no
+           bundle: nothing runs); a player wakes it from the snap. */
+        if (r.sleeping) {
+          if (m.watch) {
+            ws.watch = true; ws.room = r;
+            (r.watch = r.watch || []).push(ws);
+            ws.send(JSON.stringify({ t: "steward", seat: -1, live: 0 }));
+            return;
+          }
+          wakeRoom(r, ws, nick0);
+          return;
         }
         if (r.started) {
           /* v9 (G2): в HOT стаята местата остават ОТВОРЕНИ и насред рунда.
@@ -1434,7 +1629,7 @@ function startServer(port) {
         const r = rooms.get(code);
         const seat = Math.round(Number(m.seat));
         if (r && foreign(r, ws)) { refuse(ws, "refused.private"); return; }
-        if (!r || !r.started) {
+        if (!r || !r.started || r.sleeping) {   // Task 9: no seat to resume
           refuseC(ws, "refused.noRound", { code: code });
           return;
         }
@@ -1484,7 +1679,7 @@ function startServer(port) {
             releaseSeat(r, seat);
           }
           try { ws.close(); } catch (e) {}
-          carryXC(r);
+          seatsChanged(r);              // Task 9: the steward; the XC queue
         }
         return;
       }
@@ -1500,7 +1695,7 @@ function startServer(port) {
          only its current carrier may stamp it, once. Every drop rule here
          is one the sender checks before it applies the cmd (relay-net.js
          sendCmd / sendCmdAs). The archive's bound: pruning below each
-         accepted ownedSnap (moveBase) times the per-tick limits —
+         accepted steward snap (moveBase) times the per-tick limits —
          X_PER_TICK (4) per sending seat per tick, CMD_MAX (1024 B) each. */
       if (m.t === "X") {
         const r = ws.room;
@@ -1542,6 +1737,9 @@ function startServer(port) {
         ws.rx = (ws.rx || 0) + 1; ws.lastRx = Date.now();
         if (typeof m.tick === "number" && m.tick > r.maxT) r.maxT = m.tick;
         notePos(ws, m);        // от тук релето знае КОЙ КЪДЕ е (виж по-горе)
+        // Task 9: a seated seat's H checks the steward's snap at that tick
+        if (m.t === "H" && ws.idx >= 0 && r.players[ws.idx] === ws)
+          noteH(r, ws.idx, m.tick, m.h);
         if (r.takers && (m.t === "I" || m.t === "F")) {
           const tk = r.takers.get(ws.idx);
           if (tk && tk.ws === ws) {
@@ -1636,8 +1834,10 @@ function startServer(port) {
       }
       const seat = ws.idx;
       if (r.players[seat] !== ws) return;   // заменен socket (resume-замяна)
-      carryXC(r);                           // Task 8: the next seat carries
+      seatsChanged(r);                      // Task 8/9: the next seat carries
       const allGone = () => r.players.every((p) => !p || p.readyState !== 1);
+      // Task 9: the last seat gone: a room with a snap sleeps, else forgotten
+      const rest = () => { if (canSleep(r)) sleepRoom(r); else wipe(); };
       const wipe = () => {
         clearRoomTimers(r);
         rooms.delete(r.code);
@@ -1653,7 +1853,7 @@ function startServer(port) {
         console.log("[staya " + r.code + "] prazna → zabravena");
       };
       if (ws.left) {
-        if (allGone()) wipe();
+        if (allGone()) rest();
         return;
       }
       if (r.takers && r.takers.get(seat) && r.takers.get(seat).ws === ws) {
@@ -1663,14 +1863,14 @@ function startServer(port) {
         r.takers.delete(seat);
         r.players[seat] = null;
         if (r.free) r.free.add(seat);
-        if (allGone()) wipe();
+        if (allGone()) rest();
         return;
       }
       if (!r.started || RESUME_MS <= 0){
         // Стара схема: веднага дупка + правило (MECH §2). До старт няма
         // какво да чака; PAC_RESUME_MS=0 я връща за регресионните тествания.
         releaseSeat(r, seat);
-        if (allGone()) wipe();
+        if (allGone()) rest();
         return;
       }
       /* P2 resume (DESIGN-resume-p2 D1–D3): седалката НЕ умира веднага.
@@ -1691,7 +1891,8 @@ function startServer(port) {
           clearTimeout(pd.timer);
           pauseSend(r, seat, 0);
           releaseSeat(r, seat);
-          if (allGone()) wipe();
+          seatsChanged(r);
+          if (allGone()) rest();
         };
         pd.release = release;
         pd.timer = setTimeout(release, RESUME_MS);
@@ -1703,7 +1904,7 @@ function startServer(port) {
                     "resume прозорец " + (RESUME_MS / 1000) + " s (обща " +
                     "пауза); после дупка");
       }
-      if (allGone() && r.pending.size === 0) wipe();
+      if (allGone() && r.pending.size === 0) rest();
     });
   });
   return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));

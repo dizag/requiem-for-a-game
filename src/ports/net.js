@@ -126,6 +126,8 @@
  *                               hi >= C+D-1 reached the relay)
  * @property {boolean|string} desync
  * @property {string} snapRefused
+ * @property {number} steward     Task 9: the steward seat ({t:"steward"}), -1 none
+ * @property {number} stewardLive Task 9: the live seats the relay counts
  * @property {boolean} owned
  * @property {number} xcDropped  my XC the relay reported dropped (net §6.2)
  * @property {number} carrying   commander requests I still have to carry
@@ -162,7 +164,10 @@
  *           seated only. The relay acts when every live seat agrees; a
  *           mismatch closes the room ({t:"desync"} -> dead). Replaces the
  *           old sendConquered (named contract change)
- * @property {function({tick:number, hash:number, data:Object}): boolean} sendOwnedSnap
+ * @property {function({tick:number, h:number, data:Object}): boolean} sendSnap
+ *           net §6.6 (Task 9): the steward's snapshot, the world after net
+ *           tick `tick` with its wireHash h, as {t:"snap", tick, h, data};
+ *           seated only, data <= SNAP_MAX of JSON. Replaces sendOwnedSnap
  * @property {function(number=): number} pump     deliver up to n ready ticks
  * @property {function(number): number} advance   real-time pacing (ms)
  * @property {function(): void} startNow

@@ -34,8 +34,8 @@ const TICK = 50;
 const DBL_MS = 350;               // pac-io.js: double tap window (sim ms)
 const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after death
 const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
-const SNAP_TICKS = 600;           // B0 T16: an owned maze's snapshot to the relay
-const SNAP_MAX = 65536;            // ownedSnap data: at most 64 KiB of JSON
+const SNAP_TICKS = 600;           // Task 9 (net §6.6): the steward's snapshot period
+const SNAP_MAX = 65536;            // snap data: at most 64 KiB of JSON
 
 /** pac-render.js camera: ease camA toward target, snapping when close. */
 export function easeCam(camA, target, dt){
@@ -86,8 +86,9 @@ export function createLoop(o){
   // B0 T16: the owned maze. cmdHold = the last tick a command of mine was
   // stamped for (the net keeps pumping a won world until it runs);
   // restored = what the welcome's snap gave back; snapsSent / lastSnap =
-  // the ownedSnap reports sent to the relay
-  let cmdHold = -1, restoredInfo = null, ownedN = 0, snapsSent = 0, lastSnap = null;
+  // the steward snaps sent to the relay (Task 9); snapSoon = send one at the
+  // next tick (a snap from the welcome that did not fit)
+  let cmdHold = -1, restoredInfo = null, snapsSent = 0, lastSnap = null, snapSoon = false;
 
   const steps = () => world.state === "play" || (!!world.cq && world.state === "cool");
   const playing = () => world.state === "play";
@@ -184,22 +185,36 @@ export function createLoop(o){
       for (const e of w.out) net.sendOutcome(tick, e, oh);
     }
     const h = needHash ? w.wireHash() : undefined;       // net §6.3
-    if (w.mode === "owned" && seat === w.ownerSeat && netSeat()){
-      if (++ownedN % SNAP_TICKS === 0) saveOwned();
+    // Task 9 (net §6.6): the steward snaps every SNAP_TICKS net ticks and at
+    // the tick of every result (the relay checks it against the H / O of
+    // another live seat for the same tick)
+    if (isSteward() && ((tick + 1) % SNAP_TICKS === 0 || w.out.length || snapSoon)){
+      snapSoon = false;
+      sendSnap(tick);
     }
     return h;
   }
-  // B0 T16: the owner's snapshot of the owned maze to the relay (every 600
-  // owned ticks and on close); the relay keeps it for the next MY MAZE
-  function saveOwned(){
+  const isSteward = () => netSeat() && net.status().steward === seat;
+  // the world after net tick `tick` (= the world now) to the relay
+  function sendSnap(tick){
     const w = world;
-    if (!net || !opened || w.mode !== "owned" || seat !== w.ownerSeat || !netSeat()) return false;
     const json = w.serialize();
     if (json.length > SNAP_MAX) return false;     // the relay's cap: it would refuse it
-    const s = { tick: w.tick, hash: w.wireHash() >>> 0, data: JSON.parse(json) };
-    if (!net.sendOwnedSnap || !net.sendOwnedSnap(s)) return false;
-    snapsSent++; lastSnap = { tick: s.tick, hash: s.hash };
+    const s = { tick: tick, h: w.wireHash() >>> 0, data: JSON.parse(json) };
+    if (!net.sendSnap || !net.sendSnap(s)) return false;
+    snapsSent++; lastSnap = { tick: s.tick, hash: s.h };
     return true;
+  }
+  // Task 9 (net §6.6, dispatch ruling): the session closes. The last live
+  // seat's steward sends its exit, then the snap of the world now (after
+  // net tick exec - 1: the exit lands later, so the snap holds the hero),
+  // then the caller closes. The name stays (main.js, page-close.js).
+  function saveOwned(){
+    if (!net || !opened || !isSteward() || net.status().stewardLive > 1) return false;
+    const exec = net.status().exec;
+    if (!(exec > 0)) return false;
+    net.sendCmd({ k: "exit" });
+    return sendSnap(exec - 1);
   }
   // MY MAZE again: the welcome carries the relay's snap. Restore it, check
   // its wireHash against snap.hash, then rebase (the relay's catch-up does
@@ -255,9 +270,10 @@ export function createLoop(o){
     if (!op.bundle && !op.snap) w.start();          // pac-net.js netInit
     world = w; seat = op.seat; opened = true; acc = 0;
     reportWon();
-    // a snap that did not fit: the clean maze replaces it on the relay now,
-    // so the next MY MAZE does not get the bad one again
-    if (restoredInfo && !restoredInfo.ok) saveOwned();
+    // a snap that did not fit: the clean maze replaces it on the relay at
+    // the next tick (if I am the steward), so the next MY MAZE does not get
+    // the bad one again
+    if (restoredInfo && !restoredInfo.ok) snapSoon = true;
     return op;
   }
   function runNet(ms){

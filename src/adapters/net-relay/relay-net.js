@@ -50,7 +50,7 @@ const X_HORIZON = 40;      // net-server.js: X window (top, top+40]
 const X_PER_TICK = 4;      // net-server.js: at most 4 X per seat per tick
 const CMD_MAX = 1024;      // net-server.js: bytes of the X message
 const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
-const SNAP_MAX = 65536;    // net-server.js: JSON of ownedSnap.data
+const SNAP_MAX = 65536;    // net-server.js: JSON of snap.data (Task 9)
 const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
 
 const enc = new TextEncoder();
@@ -85,6 +85,7 @@ export function createRelayNet(o) {
     stalled: false, forceH: false, wire: [], drop: false, dropN: 0, rc: 0,
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     snapRefused: "", refused: "",
+    steward: -1, stewardLive: 0,  // Task 9: {t:"steward"} — the seat that snaps
     carry: [],                  // {id, seat, c, at}: XR waiting for the app
     xcDropped: 0,               // my XC the relay reported dropped
     // X state
@@ -232,7 +233,8 @@ export function createRelayNet(o) {
         ls.reviveAt.delete(pr[0]);
       }
     }
-    if (R > m.C) ls.reviveAt.set(m.seat, R);
+    // Task 9: a wake bundle (fresh) brings my hero in at C itself
+    if (R > m.C || (m.fresh && R === m.C)) ls.reviveAt.set(m.seat, R);
     else if (m.backPending) ls.reviveAt.set(m.seat, Infinity);
     // The relay seeds my frontier with max(C-1, backAt-1) and only raises
     // it (seedTop), so its top is max(T_old, C-1, R-1), where T_old is the
@@ -247,6 +249,9 @@ export function createRelayNet(o) {
     S.relTop = Math.max(S.relTop, m.C - 1, R - 1);
     S.topSure = false;
     S.topNeed = m.C + D - 1;
+    // Task 9 (net §6.8): a wake bundle starts a fresh archive — the relay's
+    // top for my seat is exactly C - 1 (no previous holder)
+    if (m.fresh) { S.relTop = m.C - 1; S.topSure = true; }
     takeLater(sb.later);
     S.ls = ls; S.feed = null; S.watch = false;
     S.ownH = new Map(); S.hIn = new Map(); S.stalled = false;
@@ -265,7 +270,12 @@ export function createRelayNet(o) {
     S.feed = createRowFeed({ N: m.N, start: m.C, out: m.out, tl: m.tl });
     takeLater(sb.later);
     note("net.watcher", { c: m.C });
-    resolveOpen({ seat: -1, N: m.N, seed: S.seed, bundle: sb.bundle });
+    const first = !!openRes;
+    if (first) { resolveOpen({ seat: -1, N: m.N, seed: S.seed, bundle: sb.bundle }); return; }
+    // Task 9: an empty maze woke under me — the world restarts from its snap
+    if (!resumeCb) { die("net.resumeNoHandler"); return; }
+    try { resumeCb(sb.bundle); }
+    catch (err) { die("net.resumeBroken", { err: err.message }); }
   }
 
   // a relay refusal ({t:"refused"} or {t:"C", refused:true}) names a key
@@ -290,6 +300,12 @@ export function createRelayNet(o) {
     if (S.dead) return;
     if (m.t === "welcome") return onWelcome(m);
     if (m.t === "owned") { S.owned = true; return; }
+    // Task 9 (net §6.6): the steward (the lowest live seat) and the live count
+    if (m.t === "steward") {
+      S.steward = Number.isInteger(m.seat) ? m.seat : -1;
+      S.stewardLive = Number.isInteger(m.live) ? m.live : 0;
+      return;
+    }
     // net §6.5: the seats disagreed on a result; the relay closes the room
     if (m.t === "desync") return die("net.desync", { why: t(String(m.key || "")) });
     // net §6.2: a carry request (I am the lowest live seat) / my XC dropped
@@ -533,13 +549,17 @@ export function createRelayNet(o) {
     if (ok) log({ d: "tx", t: "O", tk: tick, k: r.k });
     return ok;
   };
-  net.sendOwnedSnap = function (s) {
-    if (S.dead || !s || !Number.isInteger(s.tick) || s.tick < 0 ||
-        s.data === null || typeof s.data !== "object") return false;
+  // Task 9 (net §6.6): the steward's snapshot — the world after net tick
+  // `tick`, h its wireHash. Seated only; the relay checks it is the steward.
+  net.sendSnap = function (s) {
+    if (S.dead || S.watch || S.seat < 0 || !s || !Number.isInteger(s.tick) || s.tick < 0 ||
+        typeof s.h !== "number" || s.data === null || typeof s.data !== "object") return false;
     let j; try { j = JSON.stringify(s.data); } catch (e) { return false; }
     if (j.length > SNAP_MAX) return false;
     S.snapRefused = "";
-    return sendRaw({ t: "ownedSnap", tick: s.tick, hash: s.hash >>> 0, data: s.data });
+    const ok = sendRaw({ t: "snap", tick: s.tick, h: s.h >>> 0, data: s.data });
+    if (ok) log({ d: "tx", t: "snap", tk: s.tick });
+    return ok;
   };
   net.setDrop = function (on) { S.drop = !!on; };
 
@@ -640,6 +660,7 @@ export function createRelayNet(o) {
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
       snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
       xcDropped: S.xcDropped, carrying: S.carry.length,
+      steward: S.steward, stewardLive: S.stewardLive,
     };
   };
 

@@ -1,8 +1,8 @@
 // src/app/page-close.js — B0 final fix 1: the owned maze's "one send on
 // close" for a tab close, reload or navigation. Best effort: on pagehide
-// the current session's loop sends its last ownedSnap on the still-open
-// socket (loop.saveOwned checks owned / owner / seat / size itself, so a
-// session that is not my owned maze sends nothing).
+// the current session's loop sends its exit and last snap on the
+// still-open socket (loop.saveOwned checks steward / last seat / size
+// itself, so a session that is not the last steward sends nothing).
 // target: an EventTarget (window in the page); current(): the session
 // {loop, net} or null; onSaved(c): after a snap went out.
 export function bindPageClose(target, current, onSaved){
