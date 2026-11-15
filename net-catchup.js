@@ -39,6 +39,8 @@
   // (pacman-core.js, rooms without rules) has no plugins, so its effect is
   // the default: in/back on the scene, out/away off it.
   const SEAT_ON = { in: true, back: true, out: false, away: false };
+  // net §6.7: a tl kind is the kind itself; an old line's 1/0 is in/out
+  function kindOf(v) { return typeof v === "string" ? v : (v ? "in" : "out"); }
   function seatEv(w, s, k) {
     if (typeof w.applySys === "function") { w.applySys(s, { k: k }); return; }
     if (!Object.prototype.hasOwnProperty.call(SEAT_ON, k))
@@ -215,8 +217,8 @@
     // [seat, from, to] = ЗАТВОРЕН — героят се връща на `to`.
     const out = [];
     // net protocol §6.1: in memory an event is a kind, "in"/"out"; the
-    // core's w.applySys decides what it does to the world. The wire line
-    // (tl, below) still carries 1/0 until Task 10 (§6.7).
+    // core's w.applySys decides what it does to the world. Net §6.7: the
+    // wire line (tl, below) carries the kind itself (in/out/away/back).
     const stage = new Map();                        // tick -> [[seat, kind]]
     const putEv = (t, s, k) => {
       if (t < 0) return;
@@ -232,9 +234,13 @@
         const list = room.vac.get(s);
         if (!list || !list.length) continue;
         for (const sp of list) {
-          putEv(sp[0], s, "out");                   // героят слиза
+          // net §6.7: a span is [from, to, kindOut, kindIn, mid]; the
+          // kinds default to out/in, mid = [[tick, kind]] inside the hole
+          // (an away that became out at AWAY_MS)
+          putEv(sp[0], s, sp[2] || "out");          // героят слиза
+          if (sp[4]) for (const e of sp[4]) putEv(e[0], s, e[1]);
           if (sp[1] === null) { out.push([s, sp[0]]); continue; }
-          putEv(sp[1], s, "in");                    // и се връща на общ тик
+          putEv(sp[1], s, sp[3] || "in");           // и се връща на общ тик
           out.push([s, sp[0], sp[1]]);              // затворен прозорец с край
         }
       }
@@ -294,7 +300,7 @@
     // проверява срещу еталон, построен от същото загубено объявление.
     const tl = [];
     for (const t of Array.from(stage.keys()).sort((x, y) => x - y))
-      if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1] === "in" ? 1 : 0]);
+      if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1]]);
     // B0 T11: в try — команда или снимка, която чупи ядрото, дава отказ
     // (ok:false), а не изключение в релето.
     try {
@@ -460,6 +466,8 @@
     const reviveAt = new Map();             // seat -> тик на възкресение
     const retiring = new Map();
     for (const [s, from] of out) if (from >= opts.T0) retiring.set(s, from);
+    // net §6.7: the kinds of the live V/BACK and an out inside an open hole
+    const retKind = new Map(), revKind = new Map(), mid = new Map();
     // Времева линия на сцената [седалка, тик, жив?]. Когато дойде с
     // бандела, тя Е единственият разказ за реплея (единичният retiring по
     // изхода я замества само при стаи, построени на ръка); reviveAt/outTo
@@ -469,7 +477,7 @@
       if (!e || e.length < 3) continue;
       let a = stageAt.get(e[1]);
       if (!a) stageAt.set(e[1], (a = []));
-      a.push([e[0], e[2] | 0]);
+      a.push([e[0], kindOf(e[2])]);
     }
     const outAt = (s, T) => {
       const f = out.get(s);
@@ -524,12 +532,14 @@
         // възкресяване, нова дупка = реална смърт). Където линията вече
         // е говорила за седалката на същия тик, тя печели.
         const es = stageAt.size ? stageAt.get(T) : null;
-        if (es) for (const e of es) seatEv(w, e[0], e[1] ? "in" : "out");
+        if (es) for (const e of es) seatEv(w, e[0], e[1]);
         const told = (s) => !!(es && es.some(e => e[0] === s));
         for (const [s, tk] of retiring)
-          if (tk === T && !told(s)) seatEv(w, s, "out");
+          if (tk === T && !told(s)) seatEv(w, s, retKind.get(s) || "out");
+        for (const e of (mid.get(T) || [])) if (!told(e[0])) seatEv(w, e[0], e[1]);
+        mid.delete(T);
         for (const [s, tk] of reviveAt)
-          if (tk === T && !told(s)) seatEv(w, s, "in");
+          if (tk === T && !told(s)) seatEv(w, s, revKind.get(s) || "in");
         w.stepTick(st.frameAt(T));
         rows.delete(T);
         if (T % 5 === 4 || refH.has(T)) {
@@ -624,6 +634,19 @@
         // бъг; миналото не се пренаписва. (Б.bundle-ът си носеше rule-а за
         // [1000..1400); live-V със същия от-тик е само за event-слоя.)
         const existing = out.get(s);
+        // net §6.7: an out inside the open hole (away -> out at AWAY_MS)
+        // is a scene event only; the hole and its zeros stay
+        if (m.kind === "out" && existing !== undefined && !outTo.has(s)) {
+          if (from < st.cursor) {
+            st.desync = "vacant:late out седалка " + s + " @тик " + from +
+                        " (cursor " + st.cursor + ")";
+            return;
+          }
+          let a = mid.get(from);
+          if (!a) mid.set(from, (a = []));
+          a.push([s, "out"]);
+          return;
+        }
         if (from < st.cursor && !(existing !== undefined && existing <= from)) {
           //exec-нат тик без обявено правило = протоколен проблем (като LS)
           st.desync = "vacant:late седалка " + s + " @тик " + from +
@@ -643,6 +666,7 @@
         if (existing === undefined) {
           out.set(s, from);
           retiring.set(s, from);
+          retKind.set(s, m.kind || "out");
         } else if (outTo.has(s)) {
           // BACK беше затворил дупката, а играчът си отиде — дупката
           // се подновява от `from`; краят ѝ и revive-ът отпадат
@@ -650,6 +674,7 @@
           reviveAt.delete(s);
           out.set(s, from);
           retiring.set(s, from);
+          retKind.set(s, m.kind || "out");
         }
       } else if (m.t === "BACK") {
         const b = m.from | 0;
@@ -657,6 +682,7 @@
           if (b > st.cursor) {
             outTo.set(m.seat, b);
             reviveAt.set(m.seat, b);
+            revKind.set(m.seat, m.kind || "in");
           } else {
             st.desync = "закъснял BACK @тик" + st.cursor;
           }

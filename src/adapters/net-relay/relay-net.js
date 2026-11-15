@@ -240,6 +240,17 @@ export function createRelayNet(o) {
     // Task 9: a wake bundle (fresh) brings my hero in at C itself
     if (R > m.C || (m.fresh && R === m.C)) ls.reviveAt.set(m.seat, R);
     else if (m.backPending) ls.reviveAt.set(m.seat, Infinity);
+    // net §6.7: my own return's kind (back after away, in after out)
+    if (m.resumeKind) ls.revKind.set(m.seat, m.resumeKind);
+    // the bundle's line from C on: its kinds come first at their tick
+    S.tlAt = new Map();
+    for (const e of (m.tl || [])) {
+      if (!e || e.length < 3 || e[1] < m.C || e[0] === m.seat) continue;
+      let a = S.tlAt.get(e[1]);
+      if (!a) S.tlAt.set(e[1], (a = []));
+      a.push([e[0], typeof e[2] === "string" ? e[2] : (e[2] ? "in" : "out")]);
+    }
+    S.cut = false;
     // The relay seeds my frontier with max(C-1, backAt-1) and only raises
     // it (seedTop), so its top is max(T_old, C-1, R-1), where T_old is the
     // seat's previous holder's top — unknown here. INVARIANT relied on:
@@ -351,6 +362,17 @@ export function createRelayNet(o) {
     if (m.t === "BACK" && m.seat === S.seat && S.seat >= 0) {
       S.relTop = Math.max(S.relTop, (m.from | 0) - 1);   // seedTop(at-1)
       S.backPending = false;
+    }
+    // net §6.7: the relay cut my seat (my codes were LAG_CUT late): the
+    // pump stops, and BACK runs on this same socket (the resume bundle)
+    if (m.t === "cut") {
+      if (S.watch || S.seat < 0 || !S.ls || S.cut) return;
+      S.cut = true;
+      S.ls.onMsg(m);
+      note("net.cut", { seat: S.seat, from: m.from });
+      sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
+                ...(rulesHex ? { rules: rulesHex } : {}) });
+      return;
     }
     if (S.watch && S.feed) {
       if (m.t === "H") { S.hIn.set(m.tick + "," + m.src, m.h); checkH(m.tick, m.src, m.h); return; }
@@ -624,6 +646,7 @@ export function createRelayNet(o) {
       }
       const ls = S.ls;
       if (!ls) break;
+      if (S.cut) break;                     // net §6.7: cut — BACK is on its way
       const T = ls.execTick;
       const st = ls.status(T);
       if (ls.desync) { die("net.desync", { why: ls.desync }); break; }
@@ -638,9 +661,18 @@ export function createRelayNet(o) {
       }
       if (S.stalled) { S.stalled = false; S.forceH = true; note("net.resuming", { tick: T }); }
       const f = ls.frame(T);
+      // net §6.7: the bundle's line first (its kinds), then the live
+      // V/BACK kinds of the seats it does not tell at T
       const stage = [];
-      for (const [seat, tk] of ls.retiring) if (tk === T) stage.push([seat, "out"]);
-      for (const [seat, tk] of ls.reviveAt) if (tk === T) stage.push([seat, "in"]);
+      const tl = S.tlAt && S.tlAt.get(T);
+      if (tl) { for (const e of tl) stage.push([e[0], e[1]]); S.tlAt.delete(T); }
+      const told = (s) => !!(tl && tl.some((e) => e[0] === s));
+      for (const [seat, tk] of ls.retiring)
+        if (tk === T && !told(seat)) stage.push([seat, ls.retKind.get(seat) || "out"]);
+      const ex = ls.extra.get(T);
+      if (ex) { for (const e of ex) if (!told(e[0])) stage.push([e[0], e[1]]); ls.extra.delete(T); }
+      for (const [seat, tk] of ls.reviveAt)
+        if (tk === T && !told(seat)) stage.push([seat, ls.revKind.get(seat) || "in"]);
       const r = deliver(T, f, stage);
       if (S.dead) break;
       ls.advance();
@@ -669,7 +701,7 @@ export function createRelayNet(o) {
       lead: ls ? ls.sentThrough - ls.execTick : 0, dropN: S.dropN, wire: S.wire,
       exec: ls ? ls.execTick : -1, acc: S.acc, sent: ls ? ls.sentThrough : -1,
       dead: S.dead, msg: S.msg, tick: nextTick(), seat: S.seat, watch: S.watch,
-      relTop: S.relTop, backPending: S.backPending, topSure: S.topSure,
+      relTop: S.relTop, backPending: S.backPending, topSure: S.topSure, cut: !!S.cut,
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
       snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
       xcDropped: S.xcDropped, carrying: S.carry.length,

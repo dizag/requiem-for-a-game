@@ -157,6 +157,19 @@ const MAXN = Number(process.env.PAC_N || 16);  // макс. места на ка
 const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? 15000
                               : process.env.PAC_RESUME_MS);
 const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS чака 60 s)
+/* Net §6.7 (siege Task 10): the clock deadline. In a rules room a seat
+   whose codes hold the others back LAG_CUT ms on the relay's clock is cut:
+   the room hears V {kind:"away"} (its code is 0 from there), the seat
+   hears {t:"cut", from} and comes back through BACK on the same socket. A
+   socket that closed is cut the same way LAG_CUT after the close. An away
+   seat that is not back within AWAY_MS becomes "out". A hidden tab's `p`
+   (the page's peer pause, 4 s per keepalive) holds the clock up to
+   HOLD_MS, as the lockstep does. PAC_LAG_CUT=0 turns the cut off (the old
+   RESUME_MS pause on close). */
+const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? 1000 : process.env.PAC_LAG_CUT);
+const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
+const HOLD_MS = 60000;        // lockstep.js HOLD_MS: the longest common pause
+const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
 // LOBBY_MS: колко време стаята бави старта, за да събере още хора. От
 // 9 ное 2026 по подразбиране е 0: самият създател влиза и играе веднага,
 // никой не чака непознат. Закъснелият не се заключва — в горещата стая
@@ -252,25 +265,34 @@ function pauseSend(r, seat, on) {
    покритието C, после "0 от C+1" — заедно, не на сляпо. Служи и на
    close (преди старт / изключен прозорец), и на изтичането на прозореца,
    и на отказал resume. */
-function releaseSeat(r, seat) {
+function releaseSeat(r, seat, kind) {
+  kind = kind || "out";               // net §6.7: out | away
   const a = r.arch && r.arch.get(seat);
   let cov = -1;
   if (a) for (const t of a.keys()) if (t > cov) cov = t;
   // Седалка БЕЗ реален поток (ново поемане, което е угаснало): дупката
   // е от сегашния ръб, не от тик 0 — V от 0 би бил "кърпа на миналото"
   // и всеки LS би я прочел като desync. Правилото и без това важи там.
-  const from = cov >= 0 ? cov + 1 : r.maxT + 1;
+  // Net §6.7: in a rules room the seat's committed frontier says it
+  // exactly (a seat cut at round start before any code: from 0).
+  let from = cov >= 0 ? cov + 1 : r.maxT + 1;
+  if (cov < 0 && r.cmds) from = Math.max(0, topOf(r, seat) + 1);
+  // a seat back from a hole is its own from its BACK tick (seedTop), not
+  // from its last archived code: the hole opens at its frontier
+  else if (r.cmds) from = Math.max(from, topOf(r, seat) + 1);
   const codes = [];
-  const start = Math.max(0, cov - 255);
+  const last = cov >= 0 ? from - 1 : cov;   // codes are [from - len .. from - 1]
+  const start = Math.max(0, last - 255);
   // Дупки вътре в прозореца (нефинализирани entria) се пълнят със 0 —
   // от общия запис са, не нагодени на клиента.
-  for (let t = start; t <= cov; t++) codes.push((a && a.get(t)) || 0);
+  for (let t = start; t <= last; t++) codes.push((a && a.get(t)) || 0);
   r.free = r.free || new Set();
   r.free.add(seat);
-  spanOpen(r, seat, from);            // напускането отваря нов интервал
-  const msg = JSON.stringify({ t: "V", seat: seat, from: from, codes: codes });
+  spanOpen(r, seat, from, kind);      // напускането отваря нов интервал
+  const msg = JSON.stringify({ t: "V", seat: seat, from: from, codes: codes, kind: kind });
+  const self = r.players[seat];       // a cut seat hears {t:"cut"} instead
   for (const p of r.players)
-    if (p !== null && p.readyState === 1) p.send(msg);
+    if (p !== null && p.readyState === 1 && !(kind === "away" && p === self)) p.send(msg);
   for (const wt of (r.watch || []))
     if (wt.readyState === 1) wt.send(msg);
   pushLog(r, { q: ++r.seq, t: "V+STREAM", от: "релето", седалка: seat,
@@ -278,6 +300,7 @@ function releaseSeat(r, seat) {
   console.log("[stая " + r.code + "] място " + seat +
               " е свободно от тик " + from + " (поток " + codes.length +
               " кода) — играта продължава");
+  return from;
 }
 
 /* ВРЕМЕВА ЛИНИЯ НА СЦЕНАТА. r.vac: седалка -> списък [от, до] интервали,
@@ -291,13 +314,15 @@ function releaseSeat(r, seat) {
    жив/мъртъв, първият от тик 0, при едни и същи входове. Затова списъкът
    се трума там, където вакантността реално се променя, и се предава
    целия (net-catchup.js го чете). */
-function spanOpen(r, seat, at) {
+// net §6.7: a span is [from, to, kindOut, kindIn, mid]: the kinds of its
+// two ends (default out/in) and mid = [[tick, kind]] inside the hole
+function spanOpen(r, seat, at, kind) {
   r.vac = r.vac || new Map();
   let list = r.vac.get(seat);
   if (!list) r.vac.set(seat, (list = []));
   if (list.length && list[list.length - 1][1] === null)
     return false;                     // дупката вече е отворена — не се удвоява
-  list.push([at, null]);
+  list.push(kind && kind !== "out" ? [at, null, kind] : [at, null]);
   return true;
 }
 /* B0 T11: X-фронтът на седалка (r.top). -1 преди всичко. seedTop само го
@@ -312,15 +337,25 @@ function seedTop(r, seat, t) {
   if (t > topOf(r, seat)) r.top.set(seat, t);
 }
 
-function spanClose(r, seat, at) {
+function spanClose(r, seat, at, kind) {
   const list = r.vac && r.vac.get(seat);
   if (!list || !list.length) return false;
   const last = list[list.length - 1];
   if (last[1] !== null) return false; // няма открита дупка за затваряне
   last[1] = at;
+  if (kind && kind !== "in") { last[2] = last[2] || "out"; last[3] = kind; }
   return true;
 }
-/* Правило 0 в ЗАТВОРЕНА дупка [от, до): там кодът на мястото Е 0 за ВСИЧКИ.
+// net §6.7: BACK after away is "back"; after out (or an away that became
+// out at AWAY_MS) it is "in"
+function backKind(r, seat) {
+  const list = r.vac && r.vac.get(seat);
+  const sp = list && list.length ? list[list.length - 1] : null;
+  return sp && sp[1] === null && sp[2] === "away" && !(sp[4] && sp[4].length) ? "back" : "in";
+}
+/* Net §6.7: the code in ANY hole — closed [от, до) or still open [от, ...)
+   — is 0 for everyone (a cut seat's socket may still send late codes).
+   Правило 0 в ЗАТВОРЕНА дупка [от, до): там кодът на мястото Е 0 за ВСИЧКИ.
    Поемателят (нов или върнат) започва от C < до и праща свои кодове за
    тиковете преди общото възкресение. Таблата не чакат дупката (outAt) и
    прилагат кода само ако е кацнал ПРЕДИ тяхната стъпка — едно табло вижда
@@ -333,7 +368,7 @@ function zeroInHole(r, seat, m) {
   if (!list || !list.length) return;
   const inHole = (t) => {
     for (const sp of list)
-      if (sp[1] !== null && t >= sp[0] && t < sp[1]) return true;
+      if (t >= sp[0] && (sp[1] === null || t < sp[1])) return true;
     return false;
   };
   if (m.t === "I" && Array.isArray(m.codes)) {
@@ -351,7 +386,7 @@ function doStart(r) {
   // Task 8 fix round 4 (I2): a lobby seat's stall clock starts with the
   // round — a wait in the lobby is not a stall
   const t0 = Date.now();
-  for (const p of live) p.topAt = t0;
+  for (const p of live) { p.topAt = t0; p.seatAt = t0; }   // net §6.7: LAG_CUT too
   if (!r.hot) {
     r.N = live.length;
     r.players = live;
@@ -854,6 +889,120 @@ function startServer(port) {
       killRoom(sleepers[0], "твърде много празни лабиринти");
     }
   }
+  /* Net §6.7: room helpers shared by close, leave and the AWAY_MS expiry. */
+  const allGone = (r) => r.players.every((p) => !p || p.readyState !== 1);
+  function wipeRoom(r) {
+    clearRoomTimers(r);
+    if (r.pending) {
+      for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
+      r.pending = new Map();
+    }
+    rooms.delete(r.code);
+    ended.set(r.code, { at: Date.now(), seed: r.seed });
+    if (ended.size > 64) ended.delete(ended.keys().next().value);
+    for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
+    r.watch = [];
+    for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
+    // Запаметяваме огледа: иначе след като затворя браузерите, няма какво
+    // да чета, а точно тогава ми трябва (кое отиде и кое не).
+    archPush({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
+               затворена: true, кадри: r.log.slice(-120) });
+    console.log("[staya " + r.code + "] prazna → zabravena");
+  }
+  // Task 9: the last seat gone: a room with a snap sleeps, else forgotten
+  const restRoom = (r) => { if (canSleep(r)) sleepRoom(r); else wipeRoom(r); };
+  /* Net §6.7: the seat `s` is cut — away from its frontier. The hole opens
+     there (V kind "away"); the seat hears {t:"cut", from} on its own socket,
+     which stays open: its late codes are forwarded as 0 (zeroInHole), and it
+     may come back with resume (BACK kind "back"). After AWAY_MS the away
+     becomes out. */
+  function cutSeat(r, s) {
+    const ws = r.players[s];
+    r.pending = r.pending || new Map();
+    const old = r.pending.get(s);
+    if (old) { clearInterval(old.iv); clearTimeout(old.timer); r.pending.delete(s); }
+    const from = releaseSeat(r, s, "away");
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "cut", from: from }));
+    const pd = { cut: true, quiet: true, iv: 0, timer: 0, release: null,
+                 cid: (ws && ws.cid) || "" };
+    pd.release = () => expireAway(r, s, pd);
+    pd.timer = setTimeout(pd.release, AWAY_MS);
+    r.pending.set(s, pd);
+    seatsChanged(r);
+    pushLog(r, { q: ++r.seq, t: "CUT", seat: s, from: from, ms: AWAY_MS });
+    console.log("[stая " + r.code + "] седалка " + s + " изостана — cut от тик " +
+                from + " (away " + (AWAY_MS / 1000) + " s)");
+  }
+  // Net §6.7: an away seat that did not come back is out at a common tick
+  function expireAway(r, s, pd) {
+    if (rooms.get(r.code) !== r || !r.pending || r.pending.get(s) !== pd) return;
+    r.pending.delete(s);
+    clearInterval(pd.iv);
+    clearTimeout(pd.timer);
+    const at = revivalTick(r, Date.now()).at;
+    const list = r.vac && r.vac.get(s);
+    const sp = list && list.length ? list[list.length - 1] : null;
+    if (sp && sp[1] === null) {
+      if (!sp[2]) sp[2] = "away";
+      if (sp.length < 4) sp[3] = "in";
+      (sp[4] = sp[4] || []).push([at, "out"]);
+    }
+    const msg = JSON.stringify({ t: "V", seat: s, from: at, kind: "out", codes: [] });
+    for (let i = 0; i < r.N; i++) {
+      const p = r.players[i];
+      if (i === s || !p || p.readyState !== 1) continue;
+      if (r.free && r.free.has(i) && !(r.takers && r.takers.has(i))) continue;
+      p.send(msg);
+    }
+    for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(msg);
+    const z = r.players[s];
+    r.players[s] = null;
+    if (z) { try { z.terminate(); } catch (e) {} }
+    seatsChanged(r);
+    pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
+    console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
+    if (allGone(r) && r.pending.size === 0) restRoom(r);
+  }
+  /* Net §6.7: the LAG_CUT clock. eff(X) = min(top X, top Y + D for every
+     other seat Y) is how far X can step; lead = the furthest. r.leadAt
+     remembers when lead first reached each tick. A seat s holds the lead
+     back once lead reached top s + D; after LAG_CUT of that (counted from
+     its seating and its last peer pause, a hidden tab being paused up to
+     HOLD_MS) it is cut. */
+  function lagSweep(r, now) {
+    if (!r.cmds || !r.started || r.sleeping || LAG_CUT <= 0) return;
+    const S = [];
+    // (a taker waiting for its first input is not a seat yet: its top is
+    // a seed, and its code is 0 by rule until BACK)
+    for (let i = 0; i < r.N; i++)
+      if (r.players[i] && !(r.free && r.free.has(i)) && !(r.takers && r.takers.has(i))) S.push(i);
+    if (S.length < 2) return;
+    let lead = -Infinity, low = Infinity;
+    for (const x of S) {
+      let e = topOf(r, x);
+      for (const y of S) if (y !== x) e = Math.min(e, topOf(r, y) + DLY);
+      if (e > lead) lead = e;
+      if (topOf(r, x) + DLY < low) low = topOf(r, x) + DLY;
+    }
+    r.leadAt = r.leadAt || new Map();
+    for (const k of Array.from(r.leadAt.keys())) if (k > lead || k < low) r.leadAt.delete(k);
+    const start = r.lead === undefined || r.lead > lead ? Math.max(low, lead) : r.lead + 1;
+    for (let t = Math.max(start, low); t <= lead; t++) if (!r.leadAt.has(t)) r.leadAt.set(t, now);
+    r.lead = lead;
+    for (const s of S) {
+      const p = r.players[s];
+      if (!p || p.readyState !== 1 || (r.pending && r.pending.has(s))) continue;
+      const at = r.leadAt.get(topOf(r, s) + DLY);
+      if (at === undefined) continue;
+      if ((p.pausedUntil || 0) > now && now - (p.pauseSince || now) < HOLD_MS) continue;
+      if (now - Math.max(at, p.seatAt || 0, p.pausedUntil || 0) >= LAG_CUT) cutSeat(r, s);
+    }
+  }
+  const lagIv = setInterval(() => {
+    const now = Date.now();
+    for (const r of rooms.values()) lagSweep(r, now);
+  }, 10);
+  if (lagIv.unref) lagIv.unref();
   /* Task 9 (net §6.8): the first entry into a sleeping room. A fresh
      archive starts at the snap's next tick `at`: the entrant's hole is
      [0, at) (its hero comes in at at), every other seat is a hole from at;
@@ -872,6 +1021,7 @@ function startServer(port) {
     r.arch = new Map(); r.vac = new Map(); r.cmds = new Map(); r.top = new Map();
     r.takers = new Map(); r.pending = new Map(); r.oRep = new Map(); r.oDone = new Map();
     r.hrec = new Map(); r.free = new Set(); r.players = new Array(r.N).fill(null);
+    r.leadAt = new Map(); r.lead = undefined;      // net §6.7: a fresh clock
     for (let i = 0; i < r.N; i++) {
       if (i === seat) { r.vac.set(i, [[0, at]]); continue; }
       r.free.add(i);
@@ -995,10 +1145,11 @@ function startServer(port) {
       r.pending.delete(seat);
       clearInterval(pd.iv);
       clearTimeout(pd.timer);
-      pauseSend(r, seat, 0);        // паузата пада — играта тръгва
+      if (!pd.quiet) pauseSend(r, seat, 0);   // паузата пада — играта тръгва
     }
     const old = r.players[seat];
-    if (old) { try { old.terminate(); } catch (e) {} }
+    // net §6.7: a cut seat comes back on its own socket — not terminated
+    if (old && old !== ws) { try { old.terminate(); } catch (e) {} }
     r.players[seat] = ws;
     noteSeatCid(r, seat, ws);
     ws.room = r; ws.idx = seat; ws.__idx = seat;
@@ -1016,13 +1167,15 @@ function startServer(port) {
       seed = Math.max(seed, backAt - 1);
       const hadStream = r.arch.has(seat) && r.arch.get(seat).size > 0;
       if (hadStream) {
-        spanClose(r, seat, backAt);   // дупката свършва на общия тик
-        const backMsg = JSON.stringify({ t: "BACK", seat: seat, from: backAt });
+        const kind = backKind(r, seat);   // net §6.7: back after away, else in
+        spanClose(r, seat, backAt, kind);   // дупката свършва на общия тик
+        const backMsg = JSON.stringify({ t: "BACK", seat: seat, from: backAt, kind: kind });
         for (const p of r.players)
           if (p !== null && p !== ws && p.readyState === 1) p.send(backMsg);
         for (const w of (r.watch || []))
           if (w.readyState === 1) w.send(backMsg);
         b.msg.resumeAt = backAt;    // страницата подравнява возобновяването
+        b.msg.resumeKind = kind;
         pushLog(r, { q: ++r.seq, t: "BACK", seat: seat, from: backAt,
                      мерен: rev.measured, граница: rev.guess,
                      бездоказ: rev.unknown });
@@ -1071,8 +1224,7 @@ function startServer(port) {
     const stillFree = [];
     for (let s = 0; s < r.N; s++) {
       if (s === seat) continue;
-      const q = r.players[s];
-      if (q && q.readyState === 1) continue;
+      if (seatLive(r, s)) continue;     // net §6.7: a cut seat's socket is not live
       const a = r.arch && r.arch.get(s);
       // Седалка СЪС записан поток бандълът го обявява сам през {t:"out"}
       // (страницата :280-284 го слага в ls.out/retiring от тика на напускане).
@@ -1172,11 +1324,12 @@ function startServer(port) {
     // waited for its first input is not stalled when BACK seats it; a lobby
     // seat's clock restarts again in doStart.
     ws.topAt = Date.now();
+    ws.seatAt = ws.topAt;             // net §6.7: the LAG_CUT clock too
   }
   function onOutcome(ws, m, buf) {
     const r = ws.room;
     if (!r || rooms.get(r.code) !== r || !r.rules || ws.watch || ws.idx < 0 ||
-        r.players[ws.idx] !== ws) return;
+        r.players[ws.idx] !== ws || !seatLive(r, ws.idx)) return;   // §6.7: not a cut seat
     if (!r.started) return;     // fix round 4 (I2): no outcome before the round
     if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.tick < 0 ||
         typeof m.h !== "number" || !m.r || typeof m.r !== "object") return;
@@ -1526,6 +1679,7 @@ function startServer(port) {
             for (const sIdx of order) {
               if (!r.free || !r.free.has(sIdx)) continue;
               if (reserved(r, sIdx, ws)) continue;
+              if (r.pending && r.pending.has(sIdx)) continue;   // §6.7: away, kept for its holder
               const occ = r.players[sIdx];
               if (occ && occ.readyState === 1) continue;
               if (giveSeat(r, ws, sIdx, null, true)) {
@@ -1662,11 +1816,19 @@ function startServer(port) {
           return;
         }
         const old = r.players[seat];
-        if ((old && old !== ws && old.readyState === 1) || reserved(r, seat, ws)) {
+        const pd = r.pending && r.pending.get(seat);
+        // net §6.7: a cut seat's socket may still be open — the seat is away
+        if ((old && old !== ws && old.readyState === 1 && !(pd && pd.cut)) ||
+            reserved(r, seat, ws)) {
           refuseC(ws, "refused.seatTaken", { seat: seat });
           return;
         }
-        const pd = r.pending && r.pending.get(seat);
+        if (pd && pd.cut) {
+          // BACK after away: the hole closes at a common tick (a refused
+          // bundle turns the away into out via pd.release)
+          giveSeat(r, ws, seat, pd, true);
+          return;
+        }
         // BACK-режим (DESIGN-hotjoin-v1): изтекъл прозорец ≠ отказ. Седалка
         // в r.free е дупка с ПЪЛЕН архив (нулите са обявено правило).
         // Връщането затваря дупката от общ тик C и връща героя; нулите
@@ -1687,15 +1849,17 @@ function startServer(port) {
             r.takers.delete(seat);
             r.players[seat] = null;
             if (r.free) r.free.add(seat);
+          } else if (r.pending && r.pending.get(seat) && r.pending.get(seat).cut) {
+            expireAway(r, seat, r.pending.get(seat));   // §6.7: away -> out now
           } else {
             if (r.pending && r.pending.has(seat)) {
               const pd = r.pending.get(seat);
               r.pending.delete(seat);
               clearInterval(pd.iv);
               clearTimeout(pd.timer);
-              pauseSend(r, seat, 0);
+              if (!pd.quiet) pauseSend(r, seat, 0);
             }
-            releaseSeat(r, seat);
+            releaseSeat(r, seat, "out");   // net §6.7: leave after exit = out
           }
           try { ws.close(); } catch (e) {}
           seatsChanged(r);              // Task 9: the steward; the XC queue
@@ -1719,6 +1883,7 @@ function startServer(port) {
       if (m.t === "X") {
         const r = ws.room;
         if (!r || !r.cmds || ws.watch || ws.idx < 0 || r.players[ws.idx] !== ws) return;
+        if (!seatLive(r, ws.idx)) return;      // net §6.7: a cut seat sends nothing
         if (buf.length > CMD_MAX || !Number.isInteger(m.tick)) return;
         const xe = m.ref !== undefined ? (r.xc && r.xc.get(m.ref)) : null;
         if (m.ref !== undefined && !(xe && xe.cws === ws)) return;
@@ -1754,8 +1919,27 @@ function startServer(port) {
         const r = ws.room;
         if (ws.watch) return;   // наблюдателят само слуша; вход от него няма
         ws.rx = (ws.rx || 0) + 1; ws.lastRx = Date.now();
-        if (typeof m.tick === "number" && m.tick > r.maxT) r.maxT = m.tick;
-        notePos(ws, m);        // от тук релето знае КОЙ КЪДЕ е (виж по-горе)
+        /* Net §6.7: a cut seat's socket stays open. Its late I/F are
+           forwarded with the archive's codes before the hole and 0 inside
+           it — they never move the archive, the frontier or the clocks. */
+        const zomb = ws.idx >= 0 && r.players[ws.idx] === ws && r.free &&
+                     r.free.has(ws.idx) && !(r.takers && r.takers.has(ws.idx));
+        if (zomb) {
+          if (m.t !== "I" && m.t !== "F") return;
+          const za = r.arch && r.arch.get(ws.idx);
+          const old = (t) => (za && za.has(t) ? za.get(t) : 0);
+          if (m.t === "I" && Array.isArray(m.codes))
+            for (let i = 0; i < m.codes.length; i++) m.codes[i] = old(m.tick + i);
+          else if (m.t === "F") m.code = old(m.tick);
+        }
+        if (!zomb && typeof m.tick === "number" && m.tick > r.maxT) r.maxT = m.tick;
+        if (!zomb) notePos(ws, m);   // от тук релето знае КОЙ КЪДЕ е (виж по-горе)
+        if (m.t === "p" && ws.idx >= 0 && r.players[ws.idx] === ws) {
+          // net §6.7: a hidden tab's pause holds the LAG_CUT clock (HOLD_MS)
+          const now = Date.now();
+          if (m.on) { ws.pausedUntil = now + PEER_PAUSE_MS; ws.pauseSince = ws.pauseSince || now; }
+          else { ws.pausedUntil = now; ws.pauseSince = 0; }
+        }
         // Task 9: a seated seat's H checks the steward's snap at that tick
         if (m.t === "H" && ws.idx >= 0 && r.players[ws.idx] === ws)
           noteH(r, ws.idx, m.tick, m.h);
@@ -1774,8 +1958,9 @@ function startServer(port) {
             r.free.delete(ws.idx);
             seedTop(r, ws.idx, at - 1);   // B0 T11 fix 2: общият тик на BACK
             noteFrom(r, ws, at);          // fix round 2 (I2): seated from BACK
-            spanClose(r, ws.idx, at);  // поемателят проговори: дупката свърши
-            const backMsg = JSON.stringify({ t: "BACK", seat: ws.idx, from: at });
+            const kind = backKind(r, ws.idx);   // net §6.7: back | in
+            spanClose(r, ws.idx, at, kind);  // поемателят проговори: дупката свърши
+            const backMsg = JSON.stringify({ t: "BACK", seat: ws.idx, from: at, kind: kind });
             // BACK-ът отива и към поемателя: на неговата страница няма
             // ls.out за СВОЯТА седалка (тя е в replay-а), затова revive-ът
             // му идва от същия общ тик, а не от локачен часовник.
@@ -1792,7 +1977,7 @@ function startServer(port) {
         // което останалите са МОГЛИ да получат (входовете пътуват само
         // през релето). При напускане този архив става потокът на мъртвия.
         if (m.t === "I" || m.t === "F") zeroInHole(r, ws.idx, m);
-        if ((m.t === "I" || m.t === "F") && r.arch) {
+        if ((m.t === "I" || m.t === "F") && r.arch && !zomb) {
           let a = r.arch.get(ws.idx);
           if (!a) { a = new Map(); r.arch.set(ws.idx, a); }
           if (m.t === "I" && Array.isArray(m.codes))
@@ -1854,25 +2039,10 @@ function startServer(port) {
       const seat = ws.idx;
       if (r.players[seat] !== ws) return;   // заменен socket (resume-замяна)
       seatsChanged(r);                      // Task 8/9: the next seat carries
-      const allGone = () => r.players.every((p) => !p || p.readyState !== 1);
-      // Task 9: the last seat gone: a room with a snap sleeps, else forgotten
-      const rest = () => { if (canSleep(r)) sleepRoom(r); else wipe(); };
-      const wipe = () => {
-        clearRoomTimers(r);
-        rooms.delete(r.code);
-        ended.set(r.code, { at: Date.now(), seed: r.seed });
-        if (ended.size > 64) ended.delete(ended.keys().next().value);
-        for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
-        r.watch = [];
-        for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
-        // Запаметяваме огледа: иначе след като затворя браузерите, няма какво
-        // да чета, а точно тогава ми трябва (кое отиде и кое не).
-        archPush({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
-                   затворена: true, кадри: r.log.slice(-120) });
-        console.log("[staya " + r.code + "] prazna → zabravena");
-      };
+      const rest = () => { if (rooms.get(r.code) === r && !r.sleeping) restRoom(r); };
+      const gone = () => allGone(r) && (!r.pending || r.pending.size === 0);
       if (ws.left) {
-        if (allGone()) rest();
+        if (allGone(r)) rest();
         return;
       }
       if (r.takers && r.takers.get(seat) && r.takers.get(seat).ws === ws) {
@@ -1882,14 +2052,39 @@ function startServer(port) {
         r.takers.delete(seat);
         r.players[seat] = null;
         if (r.free) r.free.add(seat);
-        if (allGone()) rest();
+        if (allGone(r)) rest();
+        return;
+      }
+      if (r.pending && r.pending.get(seat) && r.pending.get(seat).cut) {
+        // net §6.7: a cut seat's socket closed — it stays away till AWAY_MS
+        if (gone()) rest();
         return;
       }
       if (!r.started || RESUME_MS <= 0){
         // Стара схема: веднага дупка + правило (MECH §2). До старт няма
         // какво да чака; PAC_RESUME_MS=0 я връща за регресионните тествания.
-        releaseSeat(r, seat);
-        if (allGone()) rest();
+        releaseSeat(r, seat, "out");
+        if (allGone(r)) rest();
+        return;
+      }
+      if (r.cmds && LAG_CUT > 0) {
+        /* Net §6.7: a rules room does not pause for a closed socket. The
+           seat has LAG_CUT to resume (the others stall at most that long),
+           then it is cut — away, its hole from its frontier. */
+        r.pending = r.pending || new Map();
+        if (!r.pending.has(seat)) {
+          const pd = { cut: false, quiet: true, iv: 0, timer: 0, release: null,
+                       cid: ws.cid || "" };
+          pd.release = () => {
+            if (rooms.get(r.code) !== r || r.pending.get(seat) !== pd) return;
+            r.pending.delete(seat);
+            clearTimeout(pd.timer);
+            cutSeat(r, seat);
+          };
+          pd.timer = setTimeout(pd.release, LAG_CUT);
+          r.pending.set(seat, pd);
+          pushLog(r, { q: ++r.seq, t: "PEND", seat: seat, ms: LAG_CUT });
+        }
         return;
       }
       /* P2 resume (DESIGN-resume-p2 D1–D3): седалката НЕ умира веднага.
@@ -1909,9 +2104,9 @@ function startServer(port) {
           clearInterval(pd.iv);
           clearTimeout(pd.timer);
           pauseSend(r, seat, 0);
-          releaseSeat(r, seat);
+          releaseSeat(r, seat, "away");   // net §6.7: a closed socket is away
           seatsChanged(r);
-          if (allGone()) rest();
+          if (gone()) rest();
         };
         pd.release = release;
         pd.timer = setTimeout(release, RESUME_MS);
@@ -1923,7 +2118,7 @@ function startServer(port) {
                     "resume прозорец " + (RESUME_MS / 1000) + " s (обща " +
                     "пауза); после дупка");
       }
-      if (allGone() && r.pending.size === 0) rest();
+      if (gone()) rest();
     });
   });
   return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));

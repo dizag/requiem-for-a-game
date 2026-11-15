@@ -298,8 +298,11 @@ function netStart(code, url, opts){
             // същото правило, което помпата прилага надолу по веригата
             const evs = tlR.size ? tlR.get(t) : null;
             NetCatchup.cqAutoStart(world);  // conquest: next attempt (see above)
+            // net §6.7: the line's kind (in/back on the scene, out/away
+            // off it); an old line's 1/0 reads the same
             if (evs) for (const e of evs){ const hh = world.heroes[e[0]];
-                              if (hh){ hh.alive = !!e[2]; hh.moving = false; } }
+                              if (hh){ hh.alive = e[2] === 1 || e[2] === "in" || e[2] === "back";
+                                       hh.moving = false; } }
             else for (const pr of (m.out || []))
               if (pr[1] === t){ const hh = world.heroes[pr[0]];
                                 if (hh){ hh.alive = false; hh.moving = false; } }

@@ -51,6 +51,7 @@ export function createLock(opts) {
   // commit на MY вход за бъдещ tick; по-късен от прозореца = отхвърлен
   ls.commitOwn = function (tick, code) {
     if (tick < ls.execTick) return false;
+    if (tick >= ls.cutAt) return false;    // net §6.7: cut — my seat is a hole
     const rv = ls.reviveAt.get(ls.me);   // дупка до възкресението = 0
     if (rv !== undefined && tick < rv) code = 0;
     ls.own.set(tick, code);
@@ -77,6 +78,14 @@ export function createLock(opts) {
                                              // героят слиза от сцената
   ls.outTo = new Map();                    // seat -> краен тик на дупката
   ls.reviveAt = new Map();                 // seat -> тик на възкресение
+  // net §6.7: the kinds of the seat events. retKind/revKind: the kind of
+  // the retiring/reviveAt event (out|away, in|back); extra: an out inside
+  // a hole that is already open (away -> out at AWAY_MS), tick ->
+  // [[seat, kind]]; cutAt: the relay cut my seat from this tick.
+  ls.retKind = new Map();
+  ls.revKind = new Map();
+  ls.extra = new Map();
+  ls.cutAt = Infinity;
   ls.outAt = function (p, T) {
     const from = ls.out.get(p);
     if (from === undefined) return false;
@@ -84,8 +93,19 @@ export function createLock(opts) {
     if (to !== undefined && T >= to) return false;
     return T >= from;
   };
-  ls.vacant = function (p, from, codes) {
+  ls.vacant = function (p, from, codes, kind) {
     if (p === ls.me) return;
+    if (kind === "out" && ls.out.has(p) && !ls.outTo.has(p)) {
+      // the hole is open: the seat only changes its kind (away -> out)
+      if (from < ls.execTick) {
+        ls.desync = "vacant-out:" + p + "@tick" + from + " (вече-извършен " + ls.execTick + ")";
+        return;
+      }
+      let a = ls.extra.get(from);
+      if (!a) ls.extra.set(from, (a = []));
+      a.push([p, "out"]);
+      return;
+    }
     if (from < ls.execTick) {               // долу от execTick = вече-
       ls.desync = "vacant:" + p + "@tick" + from + " (вече-извършен " + ls.execTick + ")";
       return;                                // изпълнен тик — протоколен
@@ -122,6 +142,7 @@ export function createLock(opts) {
     ls.outTo.delete(p);        // BACK-краят отпада: дупката се подновява
     ls.reviveAt.delete(p);     // героят си отива заедно с revive-а
     ls.retiring.set(p, from);
+    ls.retKind.set(p, kind || "out");
   };
 
   // 'ok' | 'wait:p' | 'stall:p' | 'dead:p'
@@ -175,7 +196,7 @@ export function createLock(opts) {
     // препратеното, net-server.js zeroInHole). Собственият кадър следва
     // същото правило, иначе само поемателят прилага кода си.
     const rv = ls.reviveAt.get(ls.me);
-    f[ls.me] = (rv !== undefined && T < rv) ? 0 : (ls.own.get(T) || 0);
+    f[ls.me] = ((rv !== undefined && T < rv) || T >= ls.cutAt) ? 0 : (ls.own.get(T) || 0);
     ls.own.delete(T);
     for (let p = 0; p < ls.N; p++) {
       if (p === ls.me) continue;
@@ -300,7 +321,14 @@ export function createLock(opts) {
   if (true) {
     const on0 = ls.onMsg;
     ls.onMsg = function (m) {
-      if (m && m.t === "V") { ls.vacant(m.seat, m.from | 0, m.codes); return; }
+      if (m && m.t === "V") { ls.vacant(m.seat, m.from | 0, m.codes, m.kind); return; }
+      // net §6.7: the relay cut my seat (LAG_CUT): from `from` my codes
+      // are 0 for everyone; the adapter runs BACK on the same socket
+      if (m && m.t === "cut") {
+        const f = m.from | 0;
+        if (f < ls.cutAt) ls.cutAt = f;
+        return;
+      }
       if (m && m.t === "BACK" && m.seat != null) {
         // дупката е с краен тик: от `from` нататък седалката ПAKI е
         // жив вход (изчакване по edge-a, не нула). Няма кърпа на
@@ -311,14 +339,17 @@ export function createLock(opts) {
           // НЕГО (тя е в replay-а), затова ls.out я няма. BACK-ът е
           // единственият ѝ сигнал за възкресение — на СЕЩНИЯ общ тик
           // като при другите. Часовник на влизането нямаме открай време.
-          if (back > ls.execTick) ls.reviveAt.set(m.seat, back);
-          else ls.desync = "BACK@me@тик" + ls.execTick;
+          if (back > ls.execTick) {
+            ls.reviveAt.set(m.seat, back);
+            ls.revKind.set(m.seat, m.kind || "in");
+          } else ls.desync = "BACK@me@тик" + ls.execTick;
           return;
         }
         if (ls.out.has(m.seat)) {
           if (back > ls.execTick) {
             ls.outTo.set(m.seat, back);
             ls.reviveAt.set(m.seat, back);
+            ls.revKind.set(m.seat, m.kind || "in");
           } else {
             ls.desync = "BACK@тик" + ls.execTick +
                         " — дупката вече се играе като нули";
