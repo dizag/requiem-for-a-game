@@ -18,6 +18,17 @@ const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 const PacCore = require("./pacman-core.js");
 const Catchup = require("./net-catchup.js");
+/* B0 T11: новото ESM ядро (src/core), require()-нато синхронно (Node 24,
+   без top-level await). RULES_HEX = sessionHash на STD добавките като hex
+   (8 знака, малки букви, с водещи нули) — идентичността на правилата.
+   Стая с r.rules върви по новото ядро в buildBundle; стая без r.rules е
+   старата страница и минава по PacCore, както досега. */
+const NewCore = require("./src/core/index.js");
+const RULES_HEX = (NewCore.sessionHash(NewCore.loadPlugins(NewCore.STD_PLUGINS)) >>> 0)
+  .toString(16).padStart(8, "0");
+const coreOf = (r) => (r.rules ? NewCore : PacCore);
+const CMD_MAX = 1024;      // {t:"X"}: по-голямо съобщение се хвърля мълчком
+const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -355,7 +366,7 @@ function startServer(port) {
           стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed, N: r.N,
           // CID-ът е единственото удостоверение (foreign()), затова огледът
           // НЕ го показва: само етикет — 8 hex от sha256, необратим.
-          kind: r.kind, mode: r.mode,
+          kind: r.kind, mode: r.mode, rules: r.rules,
           owner: r.owner ? cidTag(r.owner) : undefined, ownedAt: r.ownedAt,
           дупка: { към: r.dropTo, остава: r.dropLeft },
           играчи: r.players.filter(Boolean).map((ws) => ({
@@ -528,7 +539,7 @@ function startServer(port) {
         r.map + "“, а релето не намери mazes/ файла ѝ" }));
       return false;
     }
-    const b = Catchup.buildBundle(r, PacCore, mo);
+    const b = Catchup.buildBundle(r, coreOf(r), mo);
     if (!b.ok) {
       // дупка или отровен архив: отказваме, играта не замира заради отказ
       if (pd) pd.release();
@@ -631,8 +642,33 @@ function startServer(port) {
       if (m.t === "home") {
         if (!ws.cid) { refuse(ws, "NO ID"); return; }
         const seed = homeSeed(ws.cid);
+        const own = ownedBy(ws.cid);
         ws.send(JSON.stringify({ t: "home", seed: seed,
-                                 ...(ownedBy(ws.cid) ? { owned: true } : {}) }));
+                                 ...(own ? { owned: true } : {}),
+                                 ...(own && own.snap ? { snap: own.snap } : {}) }));
+        return;
+      }
+      /* B0 T11: {t:"ownedSnap", tick, hash, data} — снимката на завладения
+         лабиринт, само в паметта (до CID-а, като собствеността). Приема се
+         само от собственика в собствената му conquest стая; иначе отказ
+         {t:"snapRefused", why}. Неправилна форма (тик не цяло >= 0, без
+         data) се хвърля мълчком. */
+      if (m.t === "ownedSnap") {
+        const r = ws.room;
+        const own = ownedBy(ws.cid);
+        if (!(r && r.kind === "conquest" && !ws.watch && !foreign(r, ws) &&
+              r.players[ws.idx] === ws && r.owner === ws.cid &&
+              own && own.seed === r.seed)) {
+          ws.send(JSON.stringify({ t: "snapRefused", why: "not owner" }));
+          return;
+        }
+        if (!Number.isInteger(m.tick) || m.tick < 0 || m.data === undefined) return;
+        if (JSON.stringify(m.data).length > SNAP_MAX) {
+          ws.send(JSON.stringify({ t: "snapRefused", why: "too big" }));
+          return;
+        }
+        own.snap = { tick: m.tick, hash: m.hash >>> 0, data: m.data };
+        pushLog(r, { q: ++r.seq, t: "SNAP", tick: m.tick, hash: own.snap.hash });
         return;
       }
       /* {t:"conquered", tick, hash} от създателя: стаята става негова.
@@ -665,6 +701,13 @@ function startServer(port) {
         // join към съществуващ код. Никът идва от профила на клиента; без
         // ник стаята е анонимна КАКТО ПРЕДИ (test-net/test-resume го правят).
         const isCreate = m.t === "create";
+        // B0 T11: правилата на страницата (sessionHash hex). Липсващи = старата
+        // страница. Дадени, но различни от релето = отказ още тук.
+        const mRules = (m.rules === undefined || m.rules === null) ? undefined : m.rules;
+        const rulesMismatch = () => {
+          ws.send(JSON.stringify({ t: "C", refused: "RULES MISMATCH" }));
+          console.log("[stая " + code + "] " + m.t + " с други правила — отказ");
+        };
         const nick0 = String(m.nick || "").trim().slice(0, 20);
         const code = String(m.room || (isCreate && nick0
                            ? nick0.toUpperCase() + "МАЗЕ" : "DEFAULT"))
@@ -680,6 +723,7 @@ function startServer(port) {
           console.log("[stая " + code + "] чужд " + m.t + " към частна стая — отказ");
           return;
         }
+        if (mRules !== undefined && mRules !== RULES_HEX) { rulesMismatch(); return; }
         const conquest = isCreate && m.conquest === true;
         if (conquest && !ws.cid) { refuse(ws, "NO ID"); return; }
         // MAZE-код: само собственият CID и само за MY MAZE (няма заемане на
@@ -702,6 +746,8 @@ function startServer(port) {
         // Завладяването никога не сяда в чужда (жива) стая по същия код:
         // иначе държи истинска седалка, която не праща вход, и чуждата игра
         // засяда. Същото и за собствената жива стая — нова не се прави отгоре.
+        // нова страница в стара стая или обратното: отказ, никога разминаване
+        if (r && r.rules !== mRules) { rulesMismatch(); return; }
         if (conquest && r) {
           refuse(ws, "CODE TAKEN");
           console.log("[stая " + code + "] conquest create по зает код — отказ");
@@ -762,6 +808,8 @@ function startServer(port) {
                   .slice(0, 6).toUpperCase() || "GUEST"),
             map: String(m.map || "").slice(0, 40).toLowerCase(),
           };
+          // B0 T11: стая на новото ядро — правила + архив на командите
+          if (mRules !== undefined) { r.rules = mRules; r.cmds = new Map(); }
           if (conquest) {
             // Едно място, лабиринтът от началното семе на създателя, режимът
             // и coolTicks пътуват със стаята (welcome, bundle, mapOptsOf).
@@ -781,6 +829,13 @@ function startServer(port) {
               r.ownedAt = own.ownedAt;
               r.ownedHash = own.ownedHash;
               pushLog(r, { q: ++r.seq, t: "OWNED", tick: own.ownedAt });
+              // B0 T11: снимката на лабиринта е началото на новия свят
+              // (само за новото ядро: старото не я чете)
+              if (own.snap && r.rules) {
+                r.base = own.snap.data;
+                pushLog(r, { q: ++r.seq, t: "BASE", tick: own.snap.tick,
+                             hash: own.snap.hash });
+              }
             }
           }
           rooms.set(code, r);
@@ -823,7 +878,7 @@ function startServer(port) {
             console.log("[stая " + code + "] late join: отказ — карта " + r.map);
             return;
           }
-          const b = Catchup.buildBundle(r, PacCore, mo);
+          const b = Catchup.buildBundle(r, coreOf(r), mo);
           if (!b.ok) {
             pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
             console.log("[staya " + code + "] late join: отказ — " + b.why);
@@ -971,6 +1026,33 @@ function startServer(port) {
           }
           try { ws.close(); } catch (e) {}
         }
+        return;
+      }
+      /* B0 T11: {t:"X", tick, c} — команда (ruling R1: X, защото {t:"C"} е
+         отказът и bundle-ът). Само от седнал играч в стая на новото ядро;
+         над CMD_MAX байта или тик не цяло = мълчком навън. Релето не
+         проверява c: applyCmd на ядрото отказва еднакво при всички. Отива
+         при ОСТАНАЛИТЕ (като I — изпращачът си я прилага сам) и при
+         наблюдателите като {t:"X", tick, seat, c}; архивира се в r.cmds. */
+      if (m.t === "X") {
+        const r = ws.room;
+        if (!r || !r.cmds || ws.watch || ws.idx < 0 || r.players[ws.idx] !== ws) return;
+        if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.c === undefined) return;
+        let list = r.cmds.get(m.tick);
+        if (!list) r.cmds.set(m.tick, (list = []));
+        list.push([ws.idx, m.c]);
+        const out = JSON.stringify({ t: "X", tick: m.tick, seat: ws.idx, c: m.c });
+        const to = [];
+        for (const p of r.players) {
+          if (p === ws || !p || p.readyState !== 1) continue;
+          if (r.free && r.free.has(p.__idx) &&
+              !(r.takers && r.takers.has(p.__idx))) continue;
+          p.send(out);
+          to.push(p.__idx);
+        }
+        for (const wt of (r.watch || []))
+          if (wt.readyState === 1) wt.send(out);
+        pushLog(r, { q: ++r.seq, t: "X", от: ws.idx, към: to, tk: m.tick });
         return;
       }
       // 'N' = NACK (искат се закъснели входове) — без него дупката е фатална.

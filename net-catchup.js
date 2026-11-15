@@ -49,6 +49,19 @@
     if (opts.coolTicks) rules.coolTicks = opts.coolTicks;
     const arch = room.arch || new Map();
     const free = room.free || new Set();
+    // B0 T11: команди на новото ядро (r.cmds: тик -> [[seat, c], ...] по
+    // ред на пристигане). Прилагат се преди stepTick на своя тик — по ред
+    // на мястото, после по ред на пристигане (sort-ът е стабилен). Стая без
+    // r.cmds (старата страница) минава по стария път байт по байт.
+    const cmdsAt = (t) => {
+      const list = room.cmds && room.cmds.get(t);
+      if (!list || !list.length) return null;
+      return list.slice().sort((x, y) => x[0] - y[0]);
+    };
+    const applyCmds = (ww, t) => {
+      const list = cmdsAt(t);
+      if (list) for (const e of list) ww.applyCmd(e[0], e[1]);
+    };
 
     // Чете времевата линия. r.vac казва КОГА седалката е била без героят;
     // спрямо ТОВА се проверява стриймът, не спрямо „начни от тик 0".
@@ -203,7 +216,12 @@
         { seed: room.seed >>> 0, nHeroes: N }, rules,
         opts.layout ? { layout: opts.layout } : {},
         opts.cols ? { cols: opts.cols, rows: opts.rows } : {}));
-      w.start();
+      // B0 T11: стая от снимката на собственика (r.base) тръгва от нея:
+      // createWorld(opts) -> restore(base) -> rebase(), както и страницата.
+      if (room.base !== undefined && room.base !== null) {
+        w.restore(room.base);
+        w.rebase();
+      } else w.start();
     } catch (e) {
       return { ok: false, why: "свят не се построи: " + e.message };
     }
@@ -248,6 +266,7 @@
           return { ok: false, why: "дупка под снапшота: седалка " + s + ", тик " + t };
         f.push(0);                // V-реплика (обяснено по-горе)
       }
+      applyCmds(w, t);
       w.stepTick(f);
     }
 
@@ -303,6 +322,7 @@
                           s + ", тик " + t };
           f[s] = v;
         }
+        applyCmds(rw, t);
         rw.stepTick(f);
         if ((t - T0) % HS_EVERY === HS_EVERY - 1) {
           const lc = rw.layerChecksums();
@@ -313,11 +333,22 @@
       return { ok: false,
                why: "референден реплей на опашката се счупи: " + e.message };
     }
-    return { ok: true, T0: T0, C: C,
-             msg: { t: "C", seed: room.seed >>> 0, N: N, T0: T0, C: C,
-                    mapId: w.mazeId(),
-                    mode: rules.mode, coolTicks: rules.coolTicks,
-                    snap: snapStr, tail: tail, out: out, tl: tl, hs: hs } };
+    const msg = { t: "C", seed: room.seed >>> 0, N: N, T0: T0, C: C,
+                  mapId: w.mazeId(),
+                  mode: rules.mode, coolTicks: rules.coolTicks,
+                  snap: snapStr, tail: tail, out: out, tl: tl, hs: hs };
+    // B0 T11: командите от T0 нататък ([тик, seat, c] по тик, после по
+    // мястото, после по пристигане) — и тези над C: изпратени са преди
+    // поемането и закъснелият иначе не би ги видял. Само в стая с r.cmds.
+    if (room.cmds) {
+      const cl = [];
+      for (const t of Array.from(room.cmds.keys()).sort((x, y) => x - y)) {
+        if (t < T0) continue;
+        for (const e of cmdsAt(t) || []) cl.push([t, e[0], e[1]]);
+      }
+      msg.cmds = cl;
+    }
+    return { ok: true, T0: T0, C: C, msg: msg };
   }
 
   // ---------- страната на закъснелия наблюдател ----------

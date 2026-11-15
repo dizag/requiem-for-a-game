@@ -1,0 +1,339 @@
+// relay-b0.test.mjs — B0 Task 11: the relay's three additive messages.
+//  1. `rules` on create/join: the sessionHash of the STD plugin set as hex.
+//     A create whose rules is not the relay's RULES_HEX, or a join whose rules
+//     differs from the room's (one side missing counts), gets
+//     {t:"C", refused:"RULES MISMATCH"}. Rooms without rules are the old page.
+//  2. {t:"X", tick, c} from a seated player (ruling R1: X, not C — C is the
+//     refusal/bundle message): forwarded as {t:"X", tick, seat, c}, archived
+//     in r.cmds and replayed by buildBundle via w.applyCmd before stepTick.
+//  3. {t:"ownedSnap", tick, hash, data} from the owner CID in its own conquest
+//     room: stored in memory, returned by {t:"home"}, and a later conquest
+//     create by that CID starts its world from it (restore + rebase).
+// The relay is a separate process (node net-server.js, PAC_PORT=8831); only
+// that child is killed at the end.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { WebSocket } = require("ws");
+const Catchup = require(path.join(ROOT, "net-catchup.js"));
+const Core = await import("../src/core/index.js");
+
+const PORT = 8831;
+const URL = "ws://127.0.0.1:" + PORT + "/room";
+const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
+  .toString(16).padStart(8, "0");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let relay = null;
+const socks = [];
+before(async () => {
+  relay = spawn(process.execPath, ["net-server.js"], {
+    cwd: ROOT, env: { ...process.env, PAC_PORT: String(PORT) },
+    stdio: ["ignore", "pipe", "pipe"] });
+  await new Promise((res, rej) => {
+    const to = setTimeout(() => rej(new Error("relay did not start")), 8000);
+    relay.stdout.on("data", (b) => {
+      if (String(b).includes("HOST SERVER")) { clearTimeout(to); res(); }
+    });
+    relay.on("exit", (c) => { clearTimeout(to); rej(new Error("relay exited " + c)); });
+  });
+});
+after(() => {
+  for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
+  if (relay) { relay.removeAllListeners("exit"); relay.kill("SIGKILL"); }
+});
+
+function client(id) {
+  return new Promise((res, rej) => {
+    const c = { msgs: [], ws: new WebSocket(URL) };
+    socks.push(c);
+    c.ws.on("error", rej);
+    c.ws.on("message", (b) => { try { c.msgs.push(JSON.parse(b.toString())); } catch (e) {} });
+    c.send = (m) => c.ws.send(JSON.stringify(id ? { id, ...m } : m));
+    c.ws.on("open", () => res(c));
+  });
+}
+async function waitFor(c, pred, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (ms || 3000)) {
+    const m = c.msgs.find(pred);
+    if (m) return m;
+    await sleep(15);
+  }
+  return null;
+}
+const waitT = (c, t, ms) => waitFor(c, (m) => m.t === t, ms);
+const refusedC = (c) => waitFor(c, (m) => m.t === "C" && m.refused !== undefined);
+const debugRoom = async (code) => {
+  const d = await (await fetch("http://127.0.0.1:" + PORT + "/debug?room=" + code + "&n=0")).json();
+  return d.стаи[0];
+};
+const closeC = (c) => new Promise((res) => { c.ws.once("close", res); c.ws.close(); });
+
+// deterministic test codes (own LCG, never w.rnd)
+function codesOf(seed, n) {
+  let s = seed >>> 0; const out = [];
+  for (let i = 0; i < n; i++) {
+    s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+    out.push((s >>> 16) % 7 === 0 ? 1 + ((s >>> 8) % 3) : 0);
+  }
+  return out;
+}
+const cellOf = (m) => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
+function patrolCmd(w) {
+  const [gx, gy] = cellOf(w.ghosts[0]);
+  return { k: "tpl", ghost: 0, kind: "ghost.patrol",
+           region: [Math.max(0, gx - 3), Math.max(0, gy - 3),
+                    Math.min(w.COLS - 1, gx + 3), Math.min(w.ROWS - 1, gy + 3)],
+           onDetect: "aggressive", range: 4 };
+}
+// the owner's own maze after a while, as Task 16's page will snap it
+function ownedSnapData(seed) {
+  const w = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
+  const cs = codesOf(seed ^ 77, 40);
+  for (let t = 0; t < 40; t++) {
+    if (t === 5) assert.equal(w.applyCmd(0, patrolCmd(w)).ok, true);
+    w.stepTick([cs[t]]);
+  }
+  return { data: JSON.parse(w.serialize()), tick: w.tick, hash: w.tickHash() >>> 0 };
+}
+// the client side: build from base, restore + rebase, then codes and commands
+function clientReplay(seed, base, codes, cmds, upTo) {
+  const w = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+  w.restore(base); w.rebase();
+  const hashes = [];
+  for (let t = 0; t < upTo; t++) {
+    for (const [ct, , c] of cmds) if (ct === t) assert.equal(w.applyCmd(0, c).ok, true);
+    w.stepTick([codes[t]]);
+    hashes.push(w.tickHash());
+  }
+  return { w, hashes };
+}
+// the joiner side: fresh world + bundle snap, then the bundle's tail + cmds
+function bundleReplay(seed, msg) {
+  const w = Core.createWorld({ seed, nHeroes: msg.N, mode: msg.mode });
+  w.restore(msg.snap);
+  const hs = new Map();
+  for (let t = msg.T0; t < msg.C; t++) {
+    for (const [ct, s, c] of (msg.cmds || [])) if (ct === t) w.applyCmd(s, c);
+    w.stepTick(msg.tail.map((row) => row[t - msg.T0]));
+    hs.set(t, w.tickHash());
+  }
+  return { w, hs };
+}
+
+test("rules mismatch both ways", async () => {
+  assert.ok(RULES_HEX.length <= 16);
+  // a create with a foreign rules hash
+  const a = await client("cid-rm-a");
+  a.send({ t: "create", room: "RMBAD", N: 2, rules: "deadbeef" });
+  assert.equal((await refusedC(a)).refused, "RULES MISMATCH");
+  assert.equal(await debugRoom("RMBAD"), undefined, "a refused create made a room");
+  // new page joins a room made by the old page
+  const o1 = await client("cid-rm-o1");
+  o1.send({ t: "create", room: "RMOLD", N: 2 });
+  await sleep(100);
+  const n1 = await client("cid-rm-n1");
+  n1.send({ t: "join", room: "RMOLD", rules: RULES_HEX });
+  assert.equal((await refusedC(n1)).refused, "RULES MISMATCH");
+  // old page joins a room made by the new page
+  const n2 = await client("cid-rm-n2");
+  n2.send({ t: "create", room: "RMNEW", N: 2, rules: RULES_HEX });
+  await sleep(100);
+  const o2 = await client("cid-rm-o2");
+  o2.send({ t: "join", room: "RMNEW" });
+  assert.equal((await refusedC(o2)).refused, "RULES MISMATCH");
+  // the matching new page sits down and the game starts
+  const n3 = await client("cid-rm-n3");
+  n3.send({ t: "join", room: "RMNEW", rules: RULES_HEX });
+  assert.ok(await waitT(n3, "welcome"), "matching join got no welcome");
+  assert.ok(await waitT(n2, "welcome"));
+  assert.equal((await debugRoom("RMNEW")).rules, RULES_HEX);
+});
+
+test("old-page create/join without rules still works and the room has no rules", async () => {
+  const a = await client("cid-old-a"), b = await client("cid-old-b");
+  a.send({ t: "create", room: "OLDPAGE", N: 2 });
+  await sleep(100);
+  b.send({ t: "join", room: "OLDPAGE" });
+  const wa = await waitT(a, "welcome"), wb = await waitT(b, "welcome");
+  assert.ok(wa && wb, "no welcome");
+  assert.deepEqual(Object.keys(wa).sort(), ["N", "nick", "role", "seed", "t"]);
+  assert.equal(a.msgs.some((m) => m.refused), false);
+  const d = await debugRoom("OLDPAGE");
+  assert.equal("rules" in d, false, "old room carries rules");
+  // the old input traffic is untouched
+  a.send({ t: "I", tick: 0, codes: [0, 1, 0] });
+  const fwd = await waitT(b, "I");
+  assert.deepEqual(fwd, { id: "cid-old-a", t: "I", tick: 0, codes: [0, 1, 0] });
+});
+
+test("a cmd is forwarded and archived", async () => {
+  const a = await client("cid-x-a"), b = await client("cid-x-b");
+  a.send({ t: "create", room: "XROOM", N: 2, rules: RULES_HEX });
+  await sleep(100);
+  b.send({ t: "join", room: "XROOM", rules: RULES_HEX });
+  assert.ok(await waitT(a, "welcome")); assert.ok(await waitT(b, "welcome"));
+  const own = { k: "own" };
+  const big = { k: "tpl", pad: "x".repeat(1100) };
+  a.send({ t: "X", tick: 5.5, c: own });            // tick not an integer
+  a.send({ t: "X", tick: "5", c: own });            // tick not a number
+  a.send({ t: "X", tick: 6, c: big });               // over 1024 bytes
+  a.send({ t: "X", tick: 5, c: own });               // valid
+  b.send({ t: "X", tick: 5, c: { k: "nope" } });    // valid shape; core refuses later
+  const xb = await waitFor(b, (m) => m.t === "X");
+  assert.deepEqual(xb, { t: "X", tick: 5, seat: 0, c: own });
+  const xa = await waitFor(a, (m) => m.t === "X");
+  assert.deepEqual(xa, { t: "X", tick: 5, seat: 1, c: { k: "nope" } });
+  await sleep(150);
+  assert.equal(b.msgs.filter((m) => m.t === "X").length, 1, "a bad X was forwarded");
+  // both seats feed 20 ticks; a watcher's bundle carries the archived cmds
+  a.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
+  b.send({ t: "I", tick: 0, codes: new Array(20).fill(0) });
+  await sleep(100);
+  const w = await client("cid-x-w");
+  w.send({ t: "join", room: "XROOM", rules: RULES_HEX, watch: true });
+  const bun = await waitFor(w, (m) => m.t === "C" && m.snap);
+  assert.ok(bun, "no bundle: " + JSON.stringify(w.msgs));
+  assert.deepEqual(bun.cmds, [[5, 0, own], [5, 1, { k: "nope" }]]);
+  assert.equal(bun.C, 20);
+  // a watcher's X is dropped silently
+  w.send({ t: "X", tick: 30, c: own });
+  await sleep(150);
+  assert.equal(a.msgs.filter((m) => m.t === "X").length, 1);
+});
+
+// state shared by the owner tests below
+const OWNER = "cid-owner-1";
+let ownerSeed = 0, snap = null;
+
+test("snap too big and not owner", async () => {
+  const h = await client(OWNER);
+  h.send({ t: "home" });
+  ownerSeed = (await waitT(h, "home")).seed;
+  const o = await client(OWNER);
+  o.send({ t: "create", room: "OWNA", conquest: true, rules: RULES_HEX });
+  assert.ok(await waitT(o, "welcome"));
+  // before the win: not the owner yet
+  o.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "not owner" });
+  o.msgs.length = 0;
+  o.send({ t: "conquered", tick: 100, hash: 7 });
+  assert.ok(await waitT(o, "owned"));
+  // 65537 bytes of JSON: refused; 65536: accepted
+  o.send({ t: "ownedSnap", tick: 1, hash: 1, data: "y".repeat(65535) });
+  assert.deepEqual(await waitT(o, "snapRefused"), { t: "snapRefused", why: "too big" });
+  o.msgs.length = 0;
+  o.send({ t: "ownedSnap", tick: 1, hash: 1, data: "y".repeat(65534) });
+  await sleep(150);
+  assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false, "65536 bytes refused");
+  // a stranger in a classic room, and another CID's own (unowned) maze
+  const s1 = await client("cid-stranger"), s2 = await client("cid-stranger-2");
+  s1.send({ t: "create", room: "STRANGE", N: 2 });
+  await sleep(100);
+  s2.send({ t: "join", room: "STRANGE" });
+  assert.ok(await waitT(s1, "welcome"));
+  s1.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(s1, "snapRefused"), { t: "snapRefused", why: "not owner" });
+  const s3 = await client("cid-stranger-3");
+  s3.send({ t: "create", room: "OWNB", conquest: true, rules: RULES_HEX });
+  assert.ok(await waitT(s3, "welcome"));
+  s3.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(s3, "snapRefused"), { t: "snapRefused", why: "not owner" });
+  // a socket with no room at all
+  const s4 = await client("cid-stranger-4");
+  s4.send({ t: "ownedSnap", tick: 1, hash: 1, data: { a: 1 } });
+  assert.deepEqual(await waitT(s4, "snapRefused"), { t: "snapRefused", why: "not owner" });
+  // the real snapshot of the owned maze
+  snap = ownedSnapData(ownerSeed);
+  assert.ok(JSON.stringify(snap.data).length <= 65536);
+  o.send({ t: "ownedSnap", ...snap });
+  await sleep(150);
+  assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false);
+  await closeC(o); await closeC(h);
+});
+
+test("home returns the snap", async () => {
+  assert.ok(snap, "needs the snap test");
+  const h = await client(OWNER);
+  h.send({ t: "home" });
+  const m = await waitT(h, "home");
+  assert.equal(m.seed, ownerSeed);
+  assert.equal(m.owned, true);
+  assert.deepEqual(m.snap, snap);
+  // other CIDs: no snap field at all
+  const h2 = await client("cid-stranger-3");
+  h2.send({ t: "home" });
+  assert.equal("snap" in (await waitT(h2, "home")), false);
+});
+
+test("bundle from base: the relay's rebuild equals a client that did restore+rebase", async () => {
+  assert.ok(snap, "needs the snap test");
+  const o = await client(OWNER);
+  o.send({ t: "create", room: "OWNC", conquest: true, rules: RULES_HEX });
+  const wel = await waitT(o, "welcome");
+  assert.ok(wel); assert.equal(wel.owned, true); assert.equal(wel.seed, ownerSeed);
+  const N = 60, codes = codesOf(4242, N);
+  const probe = Core.createWorld({ seed: ownerSeed, nHeroes: 1, mode: "conquest" });
+  probe.restore(snap.data); probe.rebase();
+  const cmds = [[10, 0, { k: "tplClear", ghost: 0 }], [10, 0, patrolCmd(probe)]];
+  // X for tick T goes before the I that covers T
+  o.send({ t: "I", tick: 0, codes: codes.slice(0, 10) });
+  for (const [t, , c] of cmds) o.send({ t: "X", tick: t, c });
+  o.send({ t: "I", tick: 10, codes: codes.slice(10) });
+  await sleep(150);
+  await closeC(o);                                   // the seat hangs (resume window)
+  const r = await client(OWNER);
+  r.send({ t: "resume", room: "OWNC", seat: 0 });
+  const bun = await waitFor(r, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap, "no bundle: " + JSON.stringify(bun));
+  assert.equal(bun.T0, 0); assert.equal(bun.C, N);
+  assert.deepEqual(bun.tail, [codes], "the bundle's codes are not the sent codes");
+  assert.deepEqual(bun.cmds, cmds);
+  const cl = clientReplay(ownerSeed, snap.data, codes, cmds, N);
+  const jn = bundleReplay(ownerSeed, bun);
+  assert.equal(jn.w.tickHash(), cl.w.tickHash(), "joiner != client at C");
+  assert.equal(jn.w.serialize(), cl.w.serialize());
+  assert.ok(bun.hs.length >= 2, "blind reference");
+  for (const [t, hsh] of bun.hs) assert.equal(hsh, cl.hashes[t], "hs at tick " + t);
+  // the old-core bundle would not even carry the owned state
+  assert.equal(JSON.parse(bun.snap).layers.ownership !== undefined, true);
+});
+
+test("bundle from base with T0 > 0 (direct buildBundle, window 20)", () => {
+  const seed = 31337, base = ownedSnapData(seed).data, N = 70;
+  const codes = codesOf(99, N);
+  const probe = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+  probe.restore(base); probe.rebase();
+  const cmds = [[12, 0, patrolCmd(probe)], [55, 0, { k: "tplClear", ghost: 0 }]];
+  const room = { seed, N: 1, arch: new Map([[0, new Map(codes.map((c, t) => [t, c]))]]),
+                 free: new Set(), rules: RULES_HEX, base,
+                 cmds: new Map([[12, [[0, cmds[0][2]]]], [55, [[0, cmds[1][2]]]]]) };
+  const b = Catchup.buildBundle(room, Core, { mode: "conquest", window: 20 });
+  assert.ok(b.ok, b.why);
+  assert.equal(b.T0, 50); assert.equal(b.C, N);
+  assert.deepEqual(b.msg.cmds, [cmds[1]]);
+  const cl = clientReplay(seed, base, codes, cmds, N);
+  const jn = bundleReplay(seed, b.msg);
+  assert.equal(jn.w.tickHash(), cl.w.tickHash());
+  for (const [t, hsh] of b.msg.hs) assert.equal(hsh, cl.hashes[t], "hs at tick " + t);
+  // seat order, then arrival order, at one tick
+  const r2 = { ...room, base: undefined, N: 2, arch: new Map([[0, room.arch.get(0)], [1, room.arch.get(0)]]),
+               cmds: new Map([[3, [[1, { k: "a" }], [0, { k: "b" }], [1, { k: "c" }]]]]) };
+  const seen = [];
+  const Spy = { ...Core, createWorld: (o) => {
+    const w = Core.createWorld(o);
+    const ac = w.applyCmd;
+    w.applyCmd = (s, c) => { seen.push([s, c.k]); return ac(s, c); };
+    return w;
+  } };
+  const b2 = Catchup.buildBundle(r2, Spy, { mode: "conquest", window: 0 });
+  assert.ok(b2.ok, b2.why);
+  assert.deepEqual(seen, [[0, "b"], [1, "a"], [1, "c"]]);
+});
