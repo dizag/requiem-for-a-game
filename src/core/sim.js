@@ -1,5 +1,7 @@
-// src/core/sim.js — the old pacman-core.js as an ES module. The body is the
-// old core byte for byte; only the UMD wrapper became an export list.
+// src/core/sim.js — the old pacman-core.js as an ES module, the coordinator
+// of one maze. Game logic is the old core's; since B0 Task 3 the world state
+// lives in layers (src/core/layers/*, spec §6) and w.dots, w.heroes, w.cq…
+// are get/set accessors into them (registry.js installs the facade).
 /* =====================================================================
    pacman-core.js — v3 ЯДРО (Фаза 1 на PLAN-lockstep.md)
    Детерминистична симулация: фиксиран tick 20 Hz (50 ms = 10 substep
@@ -21,6 +23,8 @@
    - Спрели герои (ВСИЧКИ) спират духовете (времева синхронност).
    ===================================================================== */
 "use strict";
+import { fnv1a } from "./hash.js";
+import { createLayerSet } from "./layers/registry.js";
 
 const SCALE = 1000;                 // 1000 mc = 1 клетка
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
@@ -72,14 +76,7 @@ function mulberry32(a){
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function fnv1a(s, h){               // за tick-hash и将来 sniff-ване
-  h = (h === undefined) ? 2166136261 : h;
-  for (let i = 0; i < s.length; i++){
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
+// fnv1a lives in hash.js (layer checksums use it too); re-exported below
 
 /* ---------- статична карта от конфигурационен файл (слой 1 на.slot) ----
    Формат: редове знаци; ';' и празен ред = коментар. '#'/' ' = стена.
@@ -113,6 +110,8 @@ function parseLayout(text){
 
 function createWorld(opts){
   opts = opts || {};
+  // R7: one seeded RNG chain, always — no unseeded fallback
+  if (opts.seed === undefined) throw new Error("createWorld: seed required");
   // v3: арена вместо дълъг коридор. 50×70 е по-малко от 15×286, а целта е
   // ВСИЧКИ точки — тестът се затваря за минути. ?maze=WxH &dots=X ги сменят.
   const L = (typeof opts.layout === "string") ? parseLayout(opts.layout) : null;
@@ -150,34 +149,33 @@ function createWorld(opts){
   // на seed-калибрираните сценарии; проверено с _hyg-probe.js срещу
   // _archive/първия core). Позицията (seed + брой тегления) влиза в
   // serialize()-а, защото без нея духовете се различават за ~130 тика.
-  let _r0 = (opts.seed === undefined)
-    ? Math.random
-    : mulberry32(opts.seed >>> 0);
+  let _r0 = mulberry32(opts.seed >>> 0);
   let rndN = 0;
   const rnd = () => { rndN++; return _r0(); };
-  const seedU = (opts.seed === undefined) ? null : (opts.seed >>> 0);
+  const seedU = opts.seed >>> 0;
 
+  // Not in a layer: config (COLS, nHeroes…) and the run header (tick,
+  // state, msg, simMs, loopErr, RNG position) — serialize() carries the header.
   const w = {
     nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
-    mode: MODE,
-    cq: null,                      // conquest-състояние (initConquest); null в classic
-    maze: new Uint8Array(COLS * ROWS),
-    dots: new Set(),
-    energ: new Set(),              // енерджъри (едри точки); ключ = x*1000+y
-    dots0: 0,                       // точки при t0 (за темпо и % HUD)
-    heroes: [], ghosts: [],
+    state: "ready", msg: "",
+    tick: 0, simMs: 0, loopErr: "",
+    trace: null
+  };
+  // Layers (spec §6): terrain maze/gsawns/reach; pickups dots/energ/dots0;
+  // actors heroes/ghosts/spawnQueue/gsI; effects ct/frt/sct; ownership
+  // mode/cq/conquered/ownerSeat/tpl. All reachable as w.<name>.
+  const LS = createLayerSet();
+  LS.init(w, {
+    mode: MODE, ct: CT0,
     // [обрано, брой]: при фиксирана карта = 1 начален + 3 releases до 4
     // духа (като оригинала); при генератора си остава v3-та поредица.
     spawnQueue: L ? [[40, 1], [110, 1], [180, 1]]
                   : [[40, 1], [110, 2], [220, 2], [360, 2]],
-    state: "ready", msg: "",
-    tick: 0, simMs: 0, ct: CT0, loopErr: "", sct: false,
-    trace: null
-  };
+  });
   // броят на духовете растя с играчите: 1 играч = 5 (както в v2); при
   // фиксирана карта = 4 като оригинала (освен opt-ът да казва друго)
   w.maxGhosts = (opts.maxGhosts | 0) || (L ? 4 : Math.max(5, 2 + (nHeroes >> 1)));
-  w.gsawns = null;
   if (L){
     // фиксирана карта: стени/точки/енерджъри от файла. Редът на вмъкване
     // на точките е фиксиран (скен ред по ред) => tickHash един и същ у всеки.
@@ -940,68 +938,41 @@ function createWorld(opts){
       dots: fnv1a((sp[0] || "") + q + (dots ? "," + dots : "")),
     };
   }
-  /* ---------- serialize/restore — state transfer за late-join (v1) ----
-     Форматът е доказан в _hydrate-core.js + _probe-hydrate.js (10/10
-     конфига бит-идентични); тук е production-ската му версия. Носи ВСИЧКО,
+  /* ---------- serialize/restore — state transfer за late-join (v2) ----
+     v2 (B0 T3): заглавие (seed, RNG-позиция, tick, state, msg, simMs,
+     loopErr) + layers: {id: json} от регистъра на пластовете. Носи ВСИЧКО,
      от което продължението на симулацията зависи: Set-овете с РЕДА на
      вмъкване (tickHash зависи от него), таймерите/трупачите на движителите
-     и RNG-позицията (seed + брой тегени). frt/sct се препресмят per
-     substep — не се сериализат. Свят без seed (Math.random) не е
-     възстановим: restore хвърля, не гадае (невалиден вход = отказ). */
+     и RNG-позицията (seed + брой тегления). terrain е STATIC — пътува само
+     сумата му (друг лабиринт = отказ). Снап без seed не е възстановим:
+     restore хвърля, не гадае (невалиден вход = отказ). v1 не се чете. */
   function serialize(){
     return JSON.stringify({
-      v: 1,
-      seed: seedU, tick: w.tick, state: w.state, msg: w.msg,
-      simMs: w.simMs, ct: w.ct, loopErr: w.loopErr,
-      gsI: (w.gsI === undefined ? null : w.gsI),
-      dq: w.spawnQueue, dots: [...w.dots], en: [...w.energ],
-      he: w.heroes.map(h => ({...h})), gh: w.ghosts.map(g => ({...g})),
-      rn: rndN,
-      mo: w.mode, cq: w.cq,
-      cw: w.cq ? w.conquered : undefined   // classic: полето отсъства
+      v: 2,
+      seed: seedU, rn: rndN, tick: w.tick, state: w.state, msg: w.msg,
+      simMs: w.simMs, loopErr: w.loopErr,
+      layers: LS.serialize(w)
     });
   }
   function restore(str){
     const d = (typeof str === "string") ? JSON.parse(str) : str;
     if (!d || d.seed === null || d.seed === undefined)
-      throw new Error("restore: snapshot без seed — възстановяването е " +
-                      "невъзможно (оригиналният свят е бил на Math.random)");
-    // снап отпреди фаза A няма `mo` => classic; проверка ПРЕДИ да пипнем w
-    const mo = (d.mo === undefined) ? "classic" : d.mo;
-    if (mo !== "classic" && mo !== "conquest")
-      throw new Error("mode: непознат режим в снапа " + JSON.stringify(d.mo));
-    // conquest-снап без cq/start-копие (или с повредена форма) е повреден —
-    // отказ ПРЕДИ да пипнем w, не гадаене и не гърмене по средата на reset
-    if (mo === "conquest"){
-      const c = d.cq, st = c && c.start;
-      const bad = !c ? "cq"
-        : !st ? "cq.start"
-        : !(Array.isArray(st.dots) && Array.isArray(st.en) && Array.isArray(st.he) &&
-            Array.isArray(st.dq) && Number.isInteger(st.n0)) ? "валиден cq.start"
-        : !(Array.isArray(c.towers) && Number.isInteger(c.attempt) &&
-            Number.isInteger(c.coolUntil) && Number.isInteger(c.t0) &&
-            Number.isInteger(c.coolTicks) && c.coolTicks > 0) ? "валидни cq полета"
-        : "";
-      if (bad) throw new Error("restore: conquest-снап без " + bad);
-    }
+      throw new Error("restore: snapshot без seed — възстановяването е невъзможно");
+    if (d.v !== 2) throw new Error("restore: непознат формат на снапа v=" + JSON.stringify(d.v));
+    // LS.restore проверява всички пластове ПРЕДИ да пипне w (отказ, не гадаене)
+    LS.restore(w, d.layers);
     w.tick = d.tick; w.state = d.state; w.msg = d.msg;
-    w.simMs = d.simMs; w.ct = d.ct; w.loopErr = d.loopErr;
-    if (d.gsI !== null && d.gsI !== undefined) w.gsI = d.gsI;
-    else delete w.gsI;
-    w.spawnQueue = d.dq.slice();
-    w.dots = new Set(d.dots); w.energ = new Set(d.en);
-    w.heroes = d.he.map(h => ({...h}));
-    w.ghosts = d.gh.map(g => ({...g}));
+    w.simMs = d.simMs; w.loopErr = d.loopErr;
     // RNG-пазач: СЪЩИЯТ seed, зареден до СЪЩИЯ брой тегления. Нов свят с
     // един и същи opts е консумирал същия prefix при генерирането, но тук
     // веригата се подновява изцяло — позицията е абсолютна (rndN от снапа).
     _r0 = mulberry32(d.seed >>> 0);
     for (let i = 0; i < d.rn; i++) _r0();
     rndN = d.rn;
-    w.mode = mo;
-    w.cq = (mo !== "conquest") ? null : JSON.parse(JSON.stringify(d.cq));
-    w.conquered = d.cw === true;
   }
+  // per-layer checksums {terrain, pickups, actors, effects, ownership}
+  // (B0, new); tickHash/layerChecksums above stay the legacy sensors
+  function layerSums(){ return LS.sums(w); }
 
   /* ---------- старт -----------------------------------------------------*/
   if (!L) buildMaze();                        // фиксирана карта = без генератор
@@ -1062,6 +1033,7 @@ function createWorld(opts){
   w.snapshot = snapshot;
   w.tickHash = tickHash;
   w.layerChecksums = layerChecksums;
+  w.layerSums = layerSums;
   w.isTower = isTower;
   w.serialize = serialize;
   w.restore = restore;
