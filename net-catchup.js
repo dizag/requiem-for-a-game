@@ -248,6 +248,9 @@
     const tl = [];
     for (const t of Array.from(stage.keys()).sort((x, y) => x - y))
       if (t >= T0) for (const e of stage.get(t)) tl.push([e[0], t, e[1]]);
+    // B0 T11: в try — команда или снимка, която чупи ядрото, дава отказ
+    // (ok:false), а не изключение в релето.
+    try {
     for (let t = 0; t < T0; t++) {
       cqAutoStart(w);
       applyStage(w, t);
@@ -268,6 +271,9 @@
       }
       applyCmds(w, t);
       w.stepTick(f);
+    }
+    } catch (e) {
+      return { ok: false, why: "реплей до снапшота се счупи: " + e.message };
     }
 
     // 5) Опашка [T0..C) — кодовете, от които закъснелият строи отново.

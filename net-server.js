@@ -28,6 +28,12 @@ const RULES_HEX = (NewCore.sessionHash(NewCore.loadPlugins(NewCore.STD_PLUGINS))
   .toString(16).padStart(8, "0");
 const coreOf = (r) => (r.rules ? NewCore : PacCore);
 const CMD_MAX = 1024;      // {t:"X"}: по-голямо съобщение се хвърля мълчком
+/* X-прозорец (B0 T11 fix): фронтът F на седалката = най-високият тик, който
+   тя вече е пратила като I/F (r.top; -1 преди първия). Приема се само
+   F < tick <= F + X_HORIZON: на тик <= F живите табла може вече да са
+   минали (архивът би лъгал), а далечното бъдеще само трупа r.cmds. */
+const X_HORIZON = 40;      // тика (2 s) напред от фронта
+const X_PER_TICK = 4;      // най-много X от една седалка за един тик
 const SNAP_MAX = 65536;    // {t:"ownedSnap"}: JSON.stringify(data).length
 
 const MIME = {
@@ -651,8 +657,8 @@ function startServer(port) {
       /* B0 T11: {t:"ownedSnap", tick, hash, data} — снимката на завладения
          лабиринт, само в паметта (до CID-а, като собствеността). Приема се
          само от собственика в собствената му conquest стая; иначе отказ
-         {t:"snapRefused", why}. Неправилна форма (тик не цяло >= 0, без
-         data) се хвърля мълчком. */
+         {t:"snapRefused", why}. Неправилна форма (тик не цяло >= 0, data не
+         обект или null) се хвърля мълчком. */
       if (m.t === "ownedSnap") {
         const r = ws.room;
         const own = ownedBy(ws.cid);
@@ -662,7 +668,8 @@ function startServer(port) {
           ws.send(JSON.stringify({ t: "snapRefused", why: "not owner" }));
           return;
         }
-        if (!Number.isInteger(m.tick) || m.tick < 0 || m.data === undefined) return;
+        if (!Number.isInteger(m.tick) || m.tick < 0 ||
+            m.data === null || typeof m.data !== "object") return;
         if (JSON.stringify(m.data).length > SNAP_MAX) {
           ws.send(JSON.stringify({ t: "snapRefused", why: "too big" }));
           return;
@@ -981,6 +988,11 @@ function startServer(port) {
                                   " — resume става само насред рунд" }));
           return;
         }
+        // B0 T11 fix: симетрично с join — правилата на страницата и стаята
+        if ((m.rules === null ? undefined : m.rules) !== r.rules) {
+          ws.send(JSON.stringify({ t: "C", refused: "RULES MISMATCH" }));
+          return;
+        }
         if (!(seat >= 0 && seat < r.N)) {
           ws.send(JSON.stringify({ t: "C", refused: "невалиден седалка " + m.seat }));
           return;
@@ -1038,7 +1050,10 @@ function startServer(port) {
         const r = ws.room;
         if (!r || !r.cmds || ws.watch || ws.idx < 0 || r.players[ws.idx] !== ws) return;
         if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.c === undefined) return;
+        const top = r.top && r.top.has(ws.idx) ? r.top.get(ws.idx) : -1;
+        if (m.tick <= top || m.tick > top + X_HORIZON) return;
         let list = r.cmds.get(m.tick);
+        if (list && list.filter((e) => e[0] === ws.idx).length >= X_PER_TICK) return;
         if (!list) r.cmds.set(m.tick, (list = []));
         list.push([ws.idx, m.c]);
         const out = JSON.stringify({ t: "X", tick: m.tick, seat: ws.idx, c: m.c });
@@ -1100,6 +1115,14 @@ function startServer(port) {
           if (m.t === "I" && Array.isArray(m.codes))
             for (let i = 0; i < m.codes.length; i++) a.set(m.tick + i, m.codes[i] | 0);
           else if (m.t === "F") a.set(m.tick, m.code | 0);
+          // B0 T11 fix: фронтът на седалката за X-прозореца (само в стая
+          // на новото ядро — старата стая не носи r.top)
+          if (r.cmds && typeof m.tick === "number") {
+            const hi = m.t === "I" && Array.isArray(m.codes)
+              ? m.tick + m.codes.length - 1 : m.tick;
+            r.top = r.top || new Map();
+            if (!(r.top.get(ws.idx) >= hi)) r.top.set(ws.idx, hi);
+          }
         }
         const to = [];
         for (const p of r.players) {
