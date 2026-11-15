@@ -42,6 +42,7 @@ test("owned world has SIEGE_SEATS heroes, ghosts as at conquest", () => {
   assert.deepEqual(s.eaten, new Array(SIEGE_SEATS).fill(0));
   assert.equal(s.shield.length, SIEGE_SEATS);
   assert.deepEqual(s.away, new Array(SIEGE_SEATS).fill(-1));
+  assert.deepEqual(s.reenter, new Array(SIEGE_SEATS).fill(0));
   assert.equal(s.need, Math.ceil(NEED_PCT / 100 * w.cq.start.dots.length));
   // only the owner is in: no siege
   for (let i = 1; i < SIEGE_SEATS; i++) w.heroes[i].alive = false;
@@ -74,6 +75,7 @@ test("siege layer serialize/restore roundtrip", () => {
   s.eaten[3] = 12;
   s.shield[3] = 55;
   s.away[3] = 30;
+  s.reenter[0] = 1;
   const snap = w.serialize();
   const h = w.wireHash();
   const r = ownedWorld();

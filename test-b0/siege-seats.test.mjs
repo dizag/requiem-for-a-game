@@ -9,9 +9,11 @@
 //   away  the hero stays in, alive, and can be eaten; still away after
 //         AWAY_TICKS (deadMs, 10 s) = the same death
 //   back  nothing changes: the hero goes on from where it is
-// away/back/out/deadMs apply to every seat, the owner's included. in
-// applies to an attacker, and to the owner only when its hero was eaten
-// (the relay's tick-0 out+in for the owner keeps the core's default). The owner's flags
+// out/back apply to every seat; away/deadMs to every seat while an attack
+// is on (an alive foreign hero when away starts), else the owner's away is
+// the core's default. in applies to an attacker, and to the owner only with
+// its re-enter marker (set when eaten or dead by deadMs; the relay's tick-0
+// out+in for a never-eaten owner keeps the core's default). The owner's flags
 // are never touched by entry or death.
 // Heroes and ghosts move through the real sim (stepTick, killCheck).
 import { test } from "node:test";
@@ -312,6 +314,7 @@ test("owner in keeps the default unless eaten; owner away/back are the siege's",
   const w = ownedWorld();
   const [x, y] = corridor(w);
   const o = stand(w, OWNER, x, y, 3000);
+  stand(w, FOE, x + 4, y);                        // an attack is on
   const at = [o.x, o.y, o.pow];
   w.applySys(OWNER, { k: "in" });                 // the relay's tick-0 in
   assert.deepEqual([o.x, o.y, o.pow, o.alive], [...at, true], "in where it stands");
@@ -328,6 +331,46 @@ test("owner in keeps the default unless eaten; owner away/back are the siege's",
   w.applySys(OWNER, { k: "in" });
   assert.deepEqual([o.x, o.y, o.pow, o.alive], [...at, true], "out+in: where it stood");
   assert.equal(s(w).shield[OWNER], 0, "out+in: no shield");
+  // a stale deadTo (a snapshot from older code) does not make it an entry
+  o.deadTo = "g0";
+  w.applySys(OWNER, { k: "out" });
+  w.applySys(OWNER, { k: "in" });
+  assert.deepEqual([o.x, o.y, o.pow, o.alive], [...at, true], "stale deadTo: where it stood");
+  assert.equal(s(w).shield[OWNER], 0, "stale deadTo: no shield");
+  assert.equal(s(w).reenter[OWNER], 0);
+});
+
+test("owner alone: away is the core's default (no attack, no deadMs)", () => {
+  const w = ownedWorld();
+  const [x, y] = corridor(w);
+  const o = stand(w, OWNER, x, y);
+  w.applySys(OWNER, { k: "away" });
+  assert.equal(o.alive, false, "off the scene");
+  assert.equal(s(w).away[OWNER], -1, "no deadMs timer");
+  for (let t = 0; t < AWAY_TICKS + 5; t++) w.stepTick();
+  assert.equal(s(w).reenter[OWNER], 0, "not dead by deadMs");
+  w.applySys(OWNER, { k: "back" });
+  assert.equal(o.alive, true, "back on");
+  assert.deepEqual([o.x, o.y], [x * w.SCALE, y * w.SCALE], "where it was");
+  assert.equal(s(w).shield[OWNER], 0);
+});
+
+test("attack on is decided when away starts", () => {
+  const w = ownedWorld();
+  const [x, y] = corridor(w);
+  const o = stand(w, OWNER, x, y);
+  const m = mover(w, x, y);                       // the attack
+  w.applySys(OWNER, { k: "away" });
+  assert.equal(s(w).away[OWNER], w.tick, "the siege's away");
+  for (let t = 0; t < 10; t++) step(w);
+  w.applySys(OTHER, { k: "out" });                // the attacker leaves
+  assert.equal(m.alive, false);
+  for (let t = 10; t < AWAY_TICKS; t++){
+    w.stepTick();
+    assert.equal(o.alive, true, "still in at step " + t);
+  }
+  w.stepTick();
+  assert.equal(o.alive, false, "deadMs still runs");
 });
 
 test("owner away can be eaten, flags kept", () => {
@@ -335,8 +378,8 @@ test("owner away can be eaten, flags kept", () => {
   const [x, y] = corridor(w);
   const o = stand(w, OWNER, x + 3, y);
   s(w).flags = [OWNER, FOE, OWNER, -1];
-  w.applySys(OWNER, { k: "away" });
   put(w, FOE, x, y, E, 8000);                     // the owner's ghosts spare it
+  w.applySys(OWNER, { k: "away" });               // the attack is on
   for (let t = 0; t < 30 && o.alive; t++) w.stepTick();
   assert.equal(o.alive, false, "eaten while away");
   assert.equal(s(w).away[OWNER], -1);
@@ -345,8 +388,9 @@ test("owner away can be eaten, flags kept", () => {
   assert.equal(o.alive, false, "back does not revive");
 });
 
-test("owner away past deadMs dies, flags kept", () => {
+test("owner away past deadMs dies, flags kept, re-enters", () => {
   const w = ownedWorld();
+  const start = [w.heroes[OWNER].x, w.heroes[OWNER].y];
   const [x, y] = corridor(w);
   const o = stand(w, OWNER, x, y);
   s(w).flags = [OWNER, FOE, OWNER, -1];
@@ -360,6 +404,15 @@ test("owner away past deadMs dies, flags kept", () => {
   assert.equal(o.alive, false, "out after deadMs");
   assert.equal(s(w).away[OWNER], -1);
   assert.deepEqual(s(w).flags, [OWNER, FOE, OWNER, -1]);
+  assert.equal(s(w).reenter[OWNER], 1, "may re-enter");
+  w.applySys(OWNER, { k: "back" });
+  assert.equal(o.alive, false, "back does not revive");
+  w.applySys(OWNER, { k: "in" });
+  assert.equal(o.alive, true);
+  assert.deepEqual([o.x, o.y], start, "in at the entry spot");
+  assert.equal(s(w).shield[OWNER], w.tick + SHIELD_TICKS);
+  assert.equal(s(w).reenter[OWNER], 0, "entry clears the marker");
+  assert.deepEqual(s(w).flags, [OWNER, FOE, OWNER, -1]);
 });
 
 test("eaten owner comes in at the entry spot with a shield", () => {
@@ -371,6 +424,7 @@ test("eaten owner comes in at the entry spot with a shield", () => {
   s(w).flags = [OWNER, FOE, OWNER, -1];
   for (let t = 0; t < 30 && o.alive; t++) w.stepTick();
   assert.equal(o.alive, false, "the owner is eaten");
+  assert.equal(s(w).reenter[OWNER], 1, "eaten: may re-enter");
   o.want = 2; o.inWall = 3; o.rest = 4; o.lastTurnDir = 1; o.h = W;
   w.applySys(OWNER, { k: "in" });
   assert.deepEqual([o.x, o.y], start, "in at the start spot");

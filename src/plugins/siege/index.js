@@ -51,6 +51,10 @@
 //   shield[seat] the tick the seat's entry shield ends (on while
 //                w.tick < shield[seat]; 0 = never had one)
 //   away[seat]   the tick the seat went away (-1 = not away)
+//   reenter[seat] 1 = the seat's hero died in the siege by the table
+//                (eaten) or by deadMs and its next "in" is an entry; 0 =
+//                not (cleared on entry). Only the owner reads it: an
+//                attacker's "in" is always an entry.
 // Task 16 (spec §7.1 "Смърт или излизане на нападател", "Къде влиза
 // нападателят"; net §6.7), the seat hooks of every seat in owned; every
 // seat outside owned keeps the core's default (classic and phase A do not
@@ -69,13 +73,18 @@
 //                so leaving counts as death.
 //   onHeroDie    a hero the table killed (ghost, powered hero): the same
 //                fall; the owner eaten is out (commander mode, the core's
-//                killHero already took it off) and its flags stay.
-//   onSeatAway   the hero stays in the maze, alive, with code 0 (the net
-//                zeroes its input) and can be eaten; away[seat] = tick.
-//   onSeatBack   away cleared; the hero goes on from where it is.
+//                killHero already took it off) and its flags stay;
+//                reenter[seat] = 1.
+//   onSeatAway   while an attack is on (an alive hero other than the
+//                owner, read when away starts): the hero stays in the maze,
+//                alive, with code 0 (the net zeroes its input) and can be
+//                eaten; away[seat] = tick. No attack: the core's default.
+//   onSeatBack   away cleared; the hero goes on from where it is (a dead
+//                one stays dead). The owner back from the core's away
+//                takes the core's default (on again).
 //   onTick       a seat still away AWAY_TICKS (deadMs, 10 s) after it went
-//                is out: the same fall (net §6.7). The relay's RESUME_MS
-//                (15 s) is its own timer and stays.
+//                is out: the same fall (net §6.7), reenter[seat] = 1. The
+//                relay's RESUME_MS (15 s) is its own timer and stays.
 //   Shield rows: dims aShield/bShield ("on" | "off", filled by the core in
 //   owned from shield[seat]). touch hero ghost with aShield on (rel
 //   foreign, specificity 8 over Task 15's 7) and touch hero hero with any
@@ -113,6 +122,7 @@ function fresh(w){
     need: Math.ceil(NEED_PCT * n / 100),
     shield: new Array(SIEGE_SEATS).fill(0),
     away: new Array(SIEGE_SEATS).fill(-1),
+    reenter: new Array(SIEGE_SEATS).fill(0),
   };
 }
 
@@ -121,7 +131,7 @@ function copy(s){
     flags: s.flags.slice(), towerBack: s.towerBack.slice(),
     dotBack: s.dotBack.map(e => [e[0], e[1]]),
     eaten: s.eaten.slice(), need: s.need, shield: s.shield.slice(),
-    away: s.away.slice(),
+    away: s.away.slice(), reenter: s.reenter.slice(),
   };
 }
 
@@ -140,7 +150,8 @@ const siegeLayer = {
         !intArr(d.eaten, SIEGE_SEATS, v => v >= 0) ||
         !isInt(d.need) || d.need < 0 ||
         !intArr(d.shield, SIEGE_SEATS, v => v >= 0) ||
-        !intArr(d.away, SIEGE_SEATS, v => v >= -1))
+        !intArr(d.away, SIEGE_SEATS, v => v >= -1) ||
+        !intArr(d.reenter, SIEGE_SEATS, v => v === 0 || v === 1))
       throw new Error("restore: invalid layer siege");
   },
   restore(w, d){ w.layerState.siege = copy(d); },
@@ -156,15 +167,21 @@ function siegeOn(w){
 const owned = w => (w.mode === "owned" ? st(w) : null);
 
 // the siege layer for a seat's "in" in owned, else null (the core's
-// default then): an attacker always; the owner only when its hero was
-// eaten (dead with deadTo set by killCheck; spec §2.2 "the eaten owner may
-// come in again"). The relay's reference replay sends the owner "out" then
-// "in" at tick 0 (net seat start); that pair leaves deadTo "" and stays the
-// core's default, so the owner stays where the snapshot has it.
+// default then): an attacker always; the owner only with its re-enter
+// marker (eaten or dead by deadMs; spec §2.2 "the eaten owner may come in
+// again"). The relay's reference replay sends the owner "out" then "in" at
+// tick 0 (net seat start); a never-eaten owner has no marker, so that pair
+// stays the core's default and the owner stays where the snapshot has it.
 const entering = (w, seat) => {
-  const h = w.heroes[seat];
-  return seat !== w.ownerSeat || (!h.alive && h.deadTo !== "") ? owned(w) : null;
+  const s = owned(w);
+  return s && (seat !== w.ownerSeat || s.reenter[seat] === 1) ? s : null;
 };
+
+// an attack is on: some hero other than the owner is alive in the maze
+// (spec §7.1, net §6.7 "При нападение"). Read once, when a seat goes away:
+// that decides whether the away is the siege's (stays in, deadMs) or the
+// core's default (off the scene), and the decision holds until back.
+const attackOn = w => w.heroes.some((h, i) => i !== w.ownerSeat && h.alive);
 
 // a hero's death in the siege (out, exit, eaten, away past deadMs): off the
 // scene; an attacker loses its counter and its flags, the owner keeps its
@@ -194,8 +211,10 @@ const hooks = {
     for (let i = 0; i < s.towerBack.length; i++)
       if (s.towerBack[i] !== -1 && s.towerBack[i] <= w.tick) s.towerBack[i] = -1;
     for (let seat = 0; seat < s.away.length; seat++)
-      if (s.away[seat] !== -1 && w.tick - s.away[seat] >= AWAY_TICKS && w.heroes[seat])
+      if (s.away[seat] !== -1 && w.tick - s.away[seat] >= AWAY_TICKS && w.heroes[seat]){
         fall(w, s, seat);
+        s.reenter[seat] = 1;
+      }
   },
   onSeatIn(w, seat){
     const s = entering(w, seat);
@@ -204,7 +223,8 @@ const hooks = {
     // a new life: every per-life field as the core's newHero has it
     h.x = x * w.SCALE; h.y = y * w.SCALE; h.h = 0; h.want = 0;
     h.alive = true; h.moving = false; h.rest = 0; h.inWall = 0;
-    h.pow = 0; h.deadTo = ""; h.lastTurnDir = -1;
+    h.pow = 0; h.deadTo = ""; h.lastTurnDir = -1; h.camTarget = 0;
+    s.reenter[seat] = 0;
     if (seat !== w.ownerSeat) s.eaten[seat] = 0;
     s.shield[seat] = w.tick + SHIELD_TICKS;
     s.away[seat] = -1;
@@ -218,19 +238,22 @@ const hooks = {
   },
   onSeatAway(w, seat){
     const s = owned(w);
-    if (!s) return false;
+    if (!s || !attackOn(w)) return false;      // no attack: the core's away
     if (w.heroes[seat].alive && s.away[seat] === -1) s.away[seat] = w.tick;
     return true;
   },
   onSeatBack(w, seat){
     const s = owned(w);
     if (!s) return false;
+    // the owner back from the core's away (no attack then, no marker): the
+    // core's back puts it on again; any other back leaves the hero as it is
+    if (seat === w.ownerSeat && s.away[seat] === -1 && s.reenter[seat] === 0) return false;
     s.away[seat] = -1;
     return true;
   },
   onHeroDie(w, h){
     const s = owned(w);
-    if (s) fall(w, s, h.id);
+    if (s){ fall(w, s, h.id); s.reenter[h.id] = 1; }
   },
 };
 
