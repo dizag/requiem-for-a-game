@@ -23,9 +23,12 @@ const scenarios = [
   { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: PACMAN }, ticks: T, script: START },
   // ghost 0 dropped onto hero 0's tick-50 position -> death -> cool (20 ticks)
   // -> reset (attempt 2, state ready) -> start again at t 100.
+  // (21, 62.5) is hero 0's position at t 50, taken from a pre-run of this
+  // scenario without the ghostSet. It depends on the driver in run.cjs:
+  // RECOMPUTE it whenever the driver changes, or the forced death is lost.
   { id: "cq-cool", opts: { seed: 9, mode: "conquest", coolTicks: 20 }, ticks: T,
     script: [...START,
-      { t: 50, op: "ghostSet", i: 0, x: 24.5, y: 61, h: 1, rest: 0 },
+      { t: 50, op: "ghostSet", i: 0, x: 21, y: 62.5, h: 2, rest: 0 },
       { t: 100, op: "start" }] },
   // test-conquest.js W4 on seed 9: all dots but one gone, hero 0 placed on
   // the 4 towers one tick each, then on the last dot -> win.

@@ -14,12 +14,15 @@ const Core = require(path.join(ROOT, "pacman-core.js"));
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
+const results = new Map();          // id -> runScenario result (for coverage)
+
 for (const sc of scenarios) {
   test("golden old core: " + sc.id, () => {
     const file = path.join(ROOT, "golden", sc.id + ".json");
     assert.ok(fs.existsSync(file), "missing golden file " + file);
     const gold = JSON.parse(fs.readFileSync(file, "utf8"));
     const r = runScenario(Core, sc);
+    results.set(sc.id, r);
     assert.equal(r.hashes.length, sc.ticks);
     assert.deepEqual(
       { id: sc.id, ticks: sc.ticks, hashes: r.hashes, sums: r.sums, winTick: r.winTick },
@@ -32,6 +35,29 @@ for (const sc of scenarios) {
     }
   });
 }
+
+test("cl-restore: snapRestore at 600 is invisible (same hashes and sums)", () => {
+  const sc = scenarios.find(s => s.id === "cl-restore");
+  const plain = { ...sc, script: sc.script.filter(o => o.op !== "snapRestore") };
+  assert.ok(plain.script.length < sc.script.length);
+  const a = runScenario(Core, sc), b = runScenario(Core, plain);
+  assert.deepEqual(a.hashes, b.hashes);
+  assert.deepEqual(a.sums, b.sums);
+});
+
+// The golden runs must exercise eating, power and death, or later parity
+// checks would miss regressions there. Never lower these to go green.
+test("golden coverage: dots, energizers, ghosts, natural death", () => {
+  assert.equal(results.size, scenarios.length, "scenario tests must run first");
+  const cov = [...results].map(([id, r]) => ({ id, ...r.cov }));
+  const clGen = cov.filter(c => c.id.startsWith("cl-gen"));
+  const best = Math.max(...clGen.map(c => c.dotsEaten / c.dots0));
+  assert.ok(best >= 0.40, "best classic generator dot share " + best.toFixed(3));
+  const sum = k => cov.reduce((a, c) => a + c[k], 0);
+  assert.ok(sum("energEaten") >= 1, "no energizer eaten");
+  assert.ok(sum("ghostsEaten") >= 1, "no ghost eaten");
+  assert.ok(sum("naturalDeaths") >= 1, "no natural hero death");
+});
 
 test("scenario list is the one in the brief", () => {
   assert.deepEqual(scenarios.map(s => s.id), [
