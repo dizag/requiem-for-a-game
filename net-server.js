@@ -548,7 +548,8 @@ function startServer(port) {
       if (mo.cols) { o.cols = mo.cols; o.rows = mo.rows; }
       const w = NewCore.createWorld(o);
       w.restore(s.data);
-      if (w.tick !== s.tick || (w.tickHash() >>> 0) !== (s.hash >>> 0)) return false;
+      // net §6.3: the snap's hash is the page's wireHash (plugin layers in)
+      if (w.tick !== s.tick || (w.wireHash() >>> 0) !== (s.hash >>> 0)) return false;
     } catch (e) { return false; }
     r.base = s.data;
     r.baseAt = s.tick;

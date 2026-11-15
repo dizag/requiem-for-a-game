@@ -169,7 +169,7 @@ export function createLoop(o){
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
     maybeConquered();
-    const h = needHash ? w.tickHash() : undefined;
+    const h = needHash ? w.wireHash() : undefined;       // net §6.3
     if (w.mode === "owned" && seat === w.ownerSeat && netSeat()){
       if (++ownedN % SNAP_TICKS === 0) saveOwned();
     }
@@ -182,13 +182,13 @@ export function createLoop(o){
     if (!net || !opened || w.mode !== "owned" || seat !== w.ownerSeat || !netSeat()) return false;
     const json = w.serialize();
     if (json.length > SNAP_MAX) return false;     // the relay's cap: it would refuse it
-    const s = { tick: w.tick, hash: w.tickHash() >>> 0, data: JSON.parse(json) };
+    const s = { tick: w.tick, hash: w.wireHash() >>> 0, data: JSON.parse(json) };
     if (!net.sendOwnedSnap || !net.sendOwnedSnap(s)) return false;
     snapsSent++; lastSnap = { tick: s.tick, hash: s.hash };
     return true;
   }
   // MY MAZE again: the welcome carries the relay's snap. Restore it, check
-  // its tickHash against snap.hash, then rebase (the relay's catch-up does
+  // its wireHash against snap.hash, then rebase (the relay's catch-up does
   // restore + rebase too). A snap that does not fit -> a clean owned maze.
   function fromSnap(op){
     const r = roomRules(op), snap = op.snap;
@@ -196,7 +196,7 @@ export function createLoop(o){
     try {
       const w = makeWorld(op.seed, op.N, r);
       w.restore(snap.data);
-      h = w.tickHash() >>> 0;
+      h = w.wireHash() >>> 0;
       if (h !== (snap.hash >>> 0)) throw new Error("hash " + h + " ≠ " + (snap.hash >>> 0));
       if (w.mode !== "owned") throw new Error("not owned");
       restoredInfo = { ok: true, hash: h, dots: w.dots.size, tpl0: JSON.stringify(w.tpl[0] ?? null),

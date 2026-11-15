@@ -357,7 +357,9 @@
         rw.stepTick(f);
         if ((t - T0) % HS_EVERY === HS_EVERY - 1) {
           const lc = rw.layerChecksums();
-          hs.push([t, rw.tickHash(), lc.dots, lc.live]);
+          // net §6.3: the new core's wireHash (what its H carries); the old
+          // core has none and its H is tickHash, as before
+          hs.push([t, rw.wireHash ? rw.wireHash() : rw.tickHash(), lc.dots, lc.live]);
         }
       }
     } catch (e) {
@@ -506,7 +508,7 @@
         w.stepTick(st.frameAt(T));
         rows.delete(T);
         if (T % 5 === 4 || refH.has(T)) {
-          const h = w.tickHash();
+          const h = w.wireHash ? w.wireHash() : w.tickHash();   // net §6.3
           const rp = refH.get(T);
           if (rp) {
             st.cmp++;

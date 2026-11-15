@@ -2,7 +2,7 @@
 // no relay): the loop and the command panel's pure helpers.
 //  1. solo: a won conquest world takes the {k:"own"} command intent (the
 //     COMMAND button) although the round no longer steps -> mode owned;
-//  2. net: the welcome's snap is restored, its tickHash compared with
+//  2. net: the welcome's snap is restored, its wireHash (net §6.3) compared with
 //     snap.hash, then rebased; restored() reports what came back; an owned
 //     world sends ownedSnap every 600 ticks and once more on saveOwned();
 //  3. net: a snap whose hash does not fit -> a clean owned world with the
@@ -60,7 +60,7 @@ function ownedSnap(seed){
   assert.equal(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
     region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "passive", range: 3 }), true);
   for (let i = 0; i < 40; i++) w.stepTick([0]);
-  return { w, snap: { tick: w.tick, hash: w.tickHash() >>> 0, data: JSON.parse(w.serialize()) } };
+  return { w, snap: { tick: w.tick, hash: w.wireHash() >>> 0, data: JSON.parse(w.serialize()) } };
 }
 
 test("solo: a won conquest takes the own command intent (COMMAND) -> owned", () => {
@@ -96,7 +96,7 @@ test("net: the welcome's snap is restored, checked, rebased; ownedSnap every 600
   assert.equal(N.snaps.length, 1, "one snap at 600 owned ticks");
   const s = N.snaps[0];
   assert.equal(s.tick, w.tick);
-  assert.equal(s.hash, w.tickHash() >>> 0);
+  assert.equal(s.hash, w.wireHash() >>> 0);
   assert.equal(typeof s.data, "object");
   assert.ok(JSON.stringify(s.data).length <= 65536);
   for (let i = 0; i < 600; i++) N.tick();
@@ -123,7 +123,7 @@ test("net: a snap that does not fit -> a clean owned maze and the mismatch messa
   assert.ok(w.tpl.every((t) => t === null), "no templates: clean");
   // fix round 1: the clean maze replaces the bad snap on the relay at once
   assert.equal(N.snaps.length, 1, "one ownedSnap right after the mismatch");
-  assert.equal(N.snaps[0].hash, w.tickHash() >>> 0);
+  assert.equal(N.snaps[0].hash, w.wireHash() >>> 0);
   assert.equal(N.snaps[0].tick, w.tick);
   loop.stop();
 });
@@ -184,7 +184,7 @@ test("pagehide: one ownedSnap from an owned maze, none otherwise", async () => {
   page.dispatchEvent(new Event("pagehide"));
   assert.equal(N.snaps.length, 1, "exactly one ownedSnap on pagehide");
   assert.equal(N.snaps[0].tick, loop.world().tick);
-  assert.equal(N.snaps[0].hash, loop.world().tickHash() >>> 0);
+  assert.equal(N.snaps[0].hash, loop.world().wireHash() >>> 0);
   assert.equal(saved.length, 1);
   loop.stop();
 

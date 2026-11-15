@@ -102,7 +102,7 @@ function ownedSnapData(seed) {
     if (t === 5) assert.equal(w.applyCmd(0, patrolCmd(w)), true);
     w.stepTick([cs[t]]);
   }
-  return { data: JSON.parse(w.serialize()), tick: w.tick, hash: w.tickHash() >>> 0 };
+  return { data: JSON.parse(w.serialize()), tick: w.tick, hash: w.wireHash() >>> 0 };
 }
 // the client side: build from base, restore + rebase, then codes and commands
 function clientReplay(seed, base, codes, cmds, upTo) {
@@ -112,7 +112,7 @@ function clientReplay(seed, base, codes, cmds, upTo) {
   for (let t = 0; t < upTo; t++) {
     for (const [ct, , c] of cmds) if (ct === t) assert.equal(w.applyCmd(0, c), true);
     w.stepTick([codes[t]]);
-    hashes.push(w.tickHash());
+    hashes.push(w.wireHash());           // the bundle's hs carry wireHash (net §6.3)
   }
   return { w, hashes };
 }
@@ -576,7 +576,7 @@ test("fix 2a: an accepted ownedSnap prunes the cmds below its tick; the bundle s
   // the owner's snap at tick 40, as the page's saveOwned makes it
   const cl40 = clientReplay(seed, A.data, codes, cmds, SNAP_AT);
   assert.equal(cl40.w.tick, SNAP_AT);
-  o.send({ t: "ownedSnap", tick: cl40.w.tick, hash: cl40.w.tickHash() >>> 0,
+  o.send({ t: "ownedSnap", tick: cl40.w.tick, hash: cl40.w.wireHash() >>> 0,
            data: JSON.parse(cl40.w.serialize()) });
   o.send({ t: "X", tick: 50, c: cmds[1][2] });
   o.send({ t: "I", tick: SNAP_AT, codes: codes.slice(SNAP_AT) });
@@ -612,7 +612,7 @@ test("fix 3: after snap A, an accepted ownedSnap B is the base of the next resum
   assert.equal((await waitT(o, "welcome")).owned, true, "the room starts from A");
   // the page: A did not fit -> a clean owned maze at tick 0, sent at once
   const clean = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
-  const B = { tick: clean.tick, hash: clean.tickHash() >>> 0, data: JSON.parse(clean.serialize()) };
+  const B = { tick: clean.tick, hash: clean.wireHash() >>> 0, data: JSON.parse(clean.serialize()) };
   o.send({ t: "ownedSnap", ...B });
   const N = 60, codes = codesOf(4343, N);
   o.send({ t: "I", tick: 0, codes });

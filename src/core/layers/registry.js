@@ -4,7 +4,8 @@
 // LIVE, then id. Duplicate id, unknown kind/dep or a cycle throws.
 //
 // Layer module: {id, kind, deps, fields?, init(w, opts), serialize(w),
-// check?(w, json, all), restore(w, json), checksum(w) -> uint32}; `all` is the
+// check?(w, json, all), restore(w, json), checksum(w) -> uint32 | null}
+// (null: a plugin layer kept out of sums/wireHash, net §6.3); `all` is the
 // whole snapshot's layer map, for a check that must cross layers (B0 T10). Layer data lives
 // in w.layerState[id]; `fields` become get/set accessors on w (the facade),
 // so old code that reads or reassigns w.dots etc. reaches the layer storage.
@@ -46,8 +47,10 @@ function order(layers){
 function createLayerSet(extraLayers = []){
   const list = order([...BASE, ...extraLayers]);
   const byId = Object.fromEntries(list.map(l => [l.id, l]));
+  // net §6.3: the non-base layers with a checksum, sorted by id (wireHash)
+  const wireIds = extraLayers.filter(l => l.checksum !== null).map(l => l.id).sort();
   return {
-    list, byId,
+    list, byId, wireIds,
     // allocates storage and installs the facade accessors on w
     init(w, opts){
       if (!w.layerState) Object.defineProperty(w, "layerState", { value: {} });
@@ -81,7 +84,7 @@ function createLayerSet(extraLayers = []){
     },
     sums(w){
       const out = {};
-      for (const l of list) out[l.id] = l.checksum(w) >>> 0;
+      for (const l of list) if (l.checksum !== null) out[l.id] = l.checksum(w) >>> 0;
       return out;
     },
   };

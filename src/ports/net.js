@@ -88,7 +88,7 @@
  * already in seat order then arrival order), then stepTick(codes).
  * `codes` has all N seats, vacant/unplaced seats included (their code is
  * the relay's rule, normally 0; the core drops input for unplaced pids).
- * When `needHash` is true the callback returns the world's tickHash() after
+ * When `needHash` is true the callback returns the world's wireHash() after
  * the step: it is sent as H and compared with the peers' (a difference
  * kills the net with "DESYNC").
  * @callback NetTickCb

@@ -21,7 +21,7 @@
 //  * stepping: onTick(cb(tick, codes, cmds, stage, needHash)) — the app
 //    applies stage (seat events [seat, "in"|"out"|"away"|"back"] through
 //    w.applySys), then cmds, then stepTick(codes), and returns its
-//    tickHash when needHash;
+//    wireHash when needHash (net §6.3);
 //  * catch-up: open() resolves with the bundle (cmds < C) and the app runs
 //    catchup.js replayBundle(world, bundle) before pumping; a resume during
 //    play calls onResume(bundle) the same way (no handler = dead).

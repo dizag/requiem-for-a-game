@@ -132,7 +132,6 @@ test("cmd check runs in replay", () => {
   const rw = fresh();
   const r = replayBundle(rw, bundle);
   assert.ok(r.ok, r.why);
-  // TODO(Task 6): compare wireHash() once it exists; tickHash until then
-  assert.equal(rw.tickHash(), live.tickHash());
+  assert.equal(rw.wireHash(), live.wireHash());
   assert.equal(rw.serialize(), live.serialize());
 });

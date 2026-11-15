@@ -314,7 +314,7 @@ export function makeCatchup(PacCore) {
     //    поток с реплея на наблюдателя. Не продължение върху live-света —
     //    това би било replay-срещу-live, две stream-а, които се разминат
     //    веднага (инвариант DESIGN-layers-v2: сравняват се ЕДНАКВИ stream-
-    //    а, не паралелни източници). На всеки 25 тика: [tick, tickHash,
+    //    а, не паралелни източници). На всеки 25 тика: [tick, wireHash,
     //    dots, live] (25 = кратно на 5 — аларменият период не се чупи).
     //    Слоевите хешове са само за атрибуция на слоя. Без записа каскадата
     //    е сляпа; с него отрова се вижда до 25 тика след влизането ѝ.
@@ -344,7 +344,7 @@ export function makeCatchup(PacCore) {
         rw.stepTick(f);
         if ((t - T0) % HS_EVERY === HS_EVERY - 1) {
           const lc = rw.layerChecksums();
-          hs.push([t, rw.tickHash(), lc.dots, lc.live]);
+          hs.push([t, rw.wireHash(), lc.dots, lc.live]);
         }
       }
     } catch (e) {
@@ -412,7 +412,7 @@ export function makeCatchup(PacCore) {
     const st = createRowFeed({ N: opts.N, start: opts.T0, out: opts.out,
                                tl: opts.tl, tail: opts.tail });
     const rows = st.rows, out = st.out, retiring = st.retiring;
-    const refH = new Map();   // тик -> [tickHash, dots, live] ОТ БАНДЕЛА:
+    const refH = new Map();   // тик -> [wireHash, dots, live] ОТ БАНДЕЛА:
                               // реплей на релето над СЪЩИЯ поток. Не е втори
                               // източник на истина — сравнението е само на
                               // ЕДНАКВИ тикове и върху една и съща stream;
@@ -420,7 +420,7 @@ export function makeCatchup(PacCore) {
                               // единствената ЖИВА истина (договор за една
                               // имплементация, не за два паралелни източника)
     for (const r of (opts.hs || [])) if (r && r.length >= 4) refH.set(r[0], r);
-    const ownH = new Map();                 // тик -> моят tickHash (mod 5)
+    const ownH = new Map();                 // тик -> моят wireHash (mod 5)
     const hIn = new Map();                  // "тик,src" -> чужд хаш
     Object.assign(st, {
       w: w, N: opts.N, cursor: opts.T0, cap: cap,
@@ -445,7 +445,7 @@ export function makeCatchup(PacCore) {
         w.stepTick(st.frameAt(T));
         rows.delete(T);
         if (T % 5 === 4 || refH.has(T)) {
-          const h = w.tickHash();
+          const h = w.wireHash();       // net §6.3: what H carries
           const rp = refH.get(T);
           if (rp) {
             st.cmp++;
@@ -813,7 +813,7 @@ export function makeCatchup(PacCore) {
           w.applyCmd(e[1], e[2]);
         w.stepTick(f);
         steps++;
-        if (refR.has(t) && refR.get(t)[1] !== w.tickHash())
+        if (refR.has(t) && refR.get(t)[1] !== w.wireHash())
           return { ok: false, why: "stream difference @" + t };
       }
       return { ok: true, steps: steps };

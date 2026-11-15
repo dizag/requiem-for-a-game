@@ -55,6 +55,10 @@
 // kindAt/energReserved are not in spec §11's list: they are the two places
 // the old core read towers outside the take/reset/win/hash (spawnEnerg and the
 // enterCell kind), kept generic so the core never names a plugin.
+// Layers (net §6.3): a plugin layer needs `checksum(w)` (folded into
+// w.wireHash) or an explicit `checksum: null` (kept out of layerSums and the
+// wire hash; say why in a comment); anything else throws ("plugin <id>:
+// layer <lid> needs checksum (or checksum: null)").
 // A layer may carry `modes: [...]`: the world builds it only in those modes
 // (towers: conquest only, so classic stays bit-identical).
 // `view` is adapter-side: the core never imports it.
@@ -88,7 +92,13 @@ function loadPlugins(list){
       if (kinds.indexOf(k) >= 0) throw new Error("plugin " + p.id + ": kind twice: " + k);
       kinds.push(k);
     }
-    layers.push(...(p.layers || []));
+    for (const l of (p.layers || [])){
+      // net §6.3: a plugin layer is folded into w.wireHash by its checksum;
+      // one that must stay out says so with `checksum: null`
+      if (l.checksum !== null && typeof l.checksum !== "function")
+        throw new Error("plugin " + p.id + ": layer " + l.id + " needs checksum (or checksum: null)");
+      layers.push(l);
+    }
     rows.push(...(p.rules || []));
     for (const t of (p.templates || [])){
       if (templates.some(q => q.kind === t.kind))

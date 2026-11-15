@@ -138,7 +138,13 @@ export function makeLayers(PacCore) {
 
   // Атрибуция на разминаване: кой лейър пръв се е разминал. Извиква се
   // САМО след хванат дивергенция — на топъл свят, за минути, не на минути.
+  // net §6.3: first every id of w.layerSums() (base and plugin layers, in
+  // the layer set's order) that ref carries, then the legacy dots/live
+  // projections — a {dots, live}-only ref is attributed as before.
   function attribute(w, ref) {
+    const sums = w.layerSums ? w.layerSums() : {};
+    for (const id of Object.keys(sums))
+      if (ref[id] !== undefined && sums[id] !== ref[id]) return id;
     const p = project(w);
     for (const l of ["dots", "live"])
       if (ref[l] !== undefined && p[l] !== ref[l]) return l;

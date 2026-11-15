@@ -1141,6 +1141,16 @@ function createWorld(opts){
   // per-layer checksums {terrain, pickups, actors, effects, ownership}
   // (B0, new); tickHash/layerChecksums above stay the legacy sensors
   function layerSums(){ return LS.sums(w); }
+  // net §6.3: the hash peers compare (H, catch-up, the relay's snapshot
+  // check). No plugin layers (classic) = tickHash bit for bit; otherwise
+  // tickHash + the plugin layers' checksums (LS.wireIds: sorted by id, the
+  // value layerSums() gives), so a plugin-layer desync is seen on the wire.
+  function wireHash(){
+    const h = tickHash();
+    if (!LS.wireIds.length) return h;
+    return fnv1a(String(h) + "|" +
+                 LS.wireIds.map(id => id + ":" + (LS.byId[id].checksum(w) >>> 0)).join(","));
+  }
 
   /* ---------- старт -----------------------------------------------------*/
   if (!L) buildMaze();                        // фиксирана карта = без генератор
@@ -1206,6 +1216,7 @@ function createWorld(opts){
   w.tickHash = tickHash;
   w.layerChecksums = layerChecksums;
   w.layerSums = layerSums;
+  w.wireHash = wireHash;
   w.serialize = serialize;
   w.restore = restore;
   // Сензор за карта (Етап 2): ЕДНА реализация в к-а — релей, страница и

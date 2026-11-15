@@ -13,7 +13,7 @@
 #      around it, passive, range 5, APPLY -> it carries the patrol template.
 #   O4 700 ticks later the page has sent a periodic ownedSnap.
 #   O5 MY MAZE is closed (EXIT) and opened again: the restored world's dots
-#      count, the ghosts' templates and its tickHash before rebase equal the
+#      count, the ghosts' templates and its wireHash (net §6.3) before rebase equal the
 #      values read at close; the clock is rebased.
 #   O6 snap mismatch: a page script corrupts snap.hash in the relay's home
 #      answer before restore -> a clean owned maze (no templates) and the
@@ -229,7 +229,7 @@ def run_owned(b):
     check(bool(ok) and snaps["sent"] > snaps0["sent"],
           "O4 700 ticks later a periodic ownedSnap was sent", (snaps0, snaps))
     saved = A.evaluate("""() => { const w = window.world;
-        const v = { dots: w.dots.size, hash: w.tickHash() >>> 0,
+        const v = { dots: w.dots.size, hash: w.wireHash() >>> 0,
                     tpl: JSON.stringify(w.tpl) };
         window.__PAC_APP.exit(); return v; }""")
     check(bool(wait(lambda: A.evaluate("() => window.__PAC_APP.lobby.isOpen()"), 5)),
@@ -243,7 +243,7 @@ def run_owned(b):
     r = A.evaluate("() => window.__PAC_APP.loop().restored()")
     check(bool(s) and r and r["ok"], "O5c MY MAZE opens again owned, from the snap", (s, r))
     if r:
-        check(r["hash"] == saved["hash"], "O5d tickHash before rebase == the saved one", (r, saved))
+        check(r["hash"] == saved["hash"], "O5d wireHash before rebase == the saved one", (r, saved))
         check(r["dots"] == saved["dots"], "O5e dots count == the saved one", (r, saved))
         check(r["tpl"] == saved["tpl"] and saved["tpl"] != "[]" and "ghost.patrol" in saved["tpl"],
               "O5f the ghosts' templates == the saved ones", (r, saved))
