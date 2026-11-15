@@ -1,0 +1,44 @@
+// death-banner.test.mjs — B0 T15 fix: the English death banner names the
+// killer. A net loop (fake net, my seat 1 of 2) steps a PvP energizer kill
+// through onTick: hero 0 on an energizer touches hero 1 (me). The core marks
+// the victim with deadTo "П1 с енерджър"; the banner the renderer gets (and
+// the harness's DEATH_TXT, = deathNow().text) must read "by P1", in English.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createLoop } from "../src/app/loop.js";
+
+const Core = await import("../src/core/index.js");
+
+test("a PvP energizer kill: the banner reads 'YOU DIED · by P1 on an energizer', no core marker", async () => {
+  let tickCb = null, last = null;
+  const fakeNet = {
+    onTick(cb) { tickCb = cb; }, onResume() {},
+    open: async () => ({ seat: 1, N: 2, seed: 9 }),
+    advance() { return 0; }, pump() { return 0; }, startNow() {},
+    sendCode() { return true; }, sendCmd() { return false; }, sendConquered() { return false; },
+    status: () => ({ msg: "PLAYING", dead: false, watch: false, owned: false, seat: 1 }),
+    close: async () => {},
+  };
+  const loop = createLoop({ core: Core, net: fakeNet, inputs: [],
+                            render: { mount() {}, dispose() {}, frame(v) { last = v; } },
+                            hud: { update() {}, dispose() {} },
+                            room: { code: "T@2", opts: { create: true } } });
+  await loop.start({ frames: false });
+  const w = loop.world();
+  assert.equal(loop.seat(), 1);
+  assert.equal(w.state, "play");
+  assert.equal(loop.deathNow(), null, "alive: no banner");
+  // the pvp-kill gate's injection: me (hero 1) on top of hero 0, hero 0 powered
+  const a = w.heroes[0], v = w.heroes[1];
+  v.x = a.x; v.y = a.y; a.pow = 8000;
+  for (let t = 0; t < 5 && v.alive; t++) tickCb(w.tick, [0, 0], [], [], false);
+  assert.equal(v.alive, false, "the touch killed me");
+  assert.equal(v.deadTo, "П1 с енерджър", "the core's marker");
+  loop.frame(16);
+  const d = loop.deathNow();
+  assert.ok(d, "dead in a running round: a banner");
+  assert.match(d.text, /^YOU DIED · by P1 on an energizer · leaving in \d s$/);
+  assert.equal(last.deathText, d.text, "the renderer shows the same text");
+  assert.doesNotMatch(d.text, /[А-я]/, "no Cyrillic on screen");
+  loop.stop();
+});

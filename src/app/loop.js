@@ -199,8 +199,8 @@ export function createLoop(o){
     const by = mh && !mh.alive ? killerName(mh.deadTo) : "";
     return "YOU DIED" + (by ? " · by " + by : "") + (left > 0 ? " · leaving in " + left + " s" : "");
   }
-  // while my hero lies dead in a running round: {text: the banner, by: the
-  // core's killer marker}; else null (the harness's DEATH_TXT reads it)
+  // while my hero lies dead in a running round: {text: the banner (the
+  // harness's DEATH_TXT), by: the core's killer marker}; else null
   function deathNow(){
     const mh = seat >= 0 ? world.heroes[seat] : null;
     return world.state === "play" && mh && !mh.alive

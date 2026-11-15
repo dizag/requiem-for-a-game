@@ -12,7 +12,7 @@
 // The old page's own globals that the browser gates reach are mirrored
 // here too: NET.ws (readyState, close() = a drop without leave), world
 // (the live world object), netExit (the exit; a gate may wrap it) and
-// DEATH_TXT (the death banner with the core's killer marker, or null).
+// DEATH_TXT (exactly the on-screen death banner, or null).
 const S = 1000;                        // core scale: 1000 mc = 1 cell
 const CELL = 34, ANCHOR = { x: 230, y: 500 };
 
@@ -159,7 +159,7 @@ Object.defineProperty(window, "DEATH_TXT", {
   configurable: true,
   get(){
     const l = loop(), d = l && l.deathNow();
-    return d ? d.text + (d.by ? " · " + d.by : "") : null;
+    return d ? d.text : null;
   },
 });
 window.netExit = () => { const a = app(); if (a) a.exit(); };
