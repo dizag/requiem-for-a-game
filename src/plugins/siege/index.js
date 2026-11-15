@@ -55,6 +55,9 @@
 //                (eaten) or by deadMs and its next "in" is an entry; 0 =
 //                not (cleared on entry). Only the owner reads it: an
 //                attacker's "in" is always an entry.
+//   on           1 = a siege is on: an attacker came in (onSeatIn) and
+//                some foreign hero has been alive since; 0 = peace. The
+//                end of the siege (below) fires once, when it goes 1 -> 0.
 // Task 16 (spec §7.1 "Смърт или излизане на нападател", "Къде влиза
 // нападателят"; net §6.7), the seat hooks of every seat in owned; every
 // seat outside owned keeps the core's default (classic and phase A do not
@@ -90,6 +93,22 @@
 //   foreign, specificity 8 over Task 15's 7) and touch hero hero with any
 //   side shielded (specificity 6 over poweredEatsHero 5 / heroBlocks 3) do
 //   nothing: the shielded hero is not eaten, eats nobody and blocks nobody.
+// Task 17 (spec §2.4, §2.6.3, §7.1 "Победа", "Край на нападението"), both
+// at the start of each owned play tick (onTick, after the timers and
+// deadMs), in this order:
+//   win          the first seat (by number) with an alive foreign hero,
+//                eaten[seat] >= need and all four flags its own takes the
+//                maze: ownerSeat = seat, every ghost template null, every
+//                eaten 0, w.msg "siege.mazeTaken", w.out {k:"owner", seat}.
+//                need stays: it is the maze's (cq.start.dots), not the
+//                owner's. The old owner, if alive inside, is now foreign
+//                (rel is read from ownerSeat) and the siege goes on.
+//   end          on is 1 and no foreign hero is alive (all fell, or the
+//                winner was the last attacker): every dot back from
+//                cq.start.dots, dotBack empty, every tower energizer there
+//                (towerBack -1), all four flags the owner's; on = 0. A
+//                peace tick does nothing, so the owner's dots eaten in
+//                peace come back by dotBack as usual.
 // The layer is built in the conquest/owned family (modes ["owned"]: a
 // conquest world becomes owned at runtime through `own`, so it carries the
 // layer from creation) and is reset by onEnterOwned, the one point both
@@ -123,6 +142,7 @@ function fresh(w){
     shield: new Array(SIEGE_SEATS).fill(0),
     away: new Array(SIEGE_SEATS).fill(-1),
     reenter: new Array(SIEGE_SEATS).fill(0),
+    on: 0,
   };
 }
 
@@ -131,7 +151,7 @@ function copy(s){
     flags: s.flags.slice(), towerBack: s.towerBack.slice(),
     dotBack: s.dotBack.map(e => [e[0], e[1]]),
     eaten: s.eaten.slice(), need: s.need, shield: s.shield.slice(),
-    away: s.away.slice(), reenter: s.reenter.slice(),
+    away: s.away.slice(), reenter: s.reenter.slice(), on: s.on,
   };
 }
 
@@ -151,7 +171,8 @@ const siegeLayer = {
         !isInt(d.need) || d.need < 0 ||
         !intArr(d.shield, SIEGE_SEATS, v => v >= 0) ||
         !intArr(d.away, SIEGE_SEATS, v => v >= -1) ||
-        !intArr(d.reenter, SIEGE_SEATS, v => v === 0 || v === 1))
+        !intArr(d.reenter, SIEGE_SEATS, v => v === 0 || v === 1) ||
+        (d.on !== 0 && d.on !== 1))
       throw new Error("restore: invalid layer siege");
   },
   restore(w, d){ w.layerState.siege = copy(d); },
@@ -195,6 +216,32 @@ function fall(w, s, seat){
   for (let i = 0; i < s.flags.length; i++) if (s.flags[i] === seat) s.flags[i] = -1;
 }
 
+// a foreign hero who has eaten enough and holds every flag takes the maze
+// (spec §7.1 "Победа"): the first such seat by number
+function win(w, s){
+  for (let seat = 0; seat < w.heroes.length; seat++){
+    const h = w.heroes[seat];
+    if (!h.alive || seat === w.ownerSeat || s.eaten[seat] < s.need) continue;
+    if (!s.flags.every(f => f === seat)) continue;
+    w.ownerSeat = seat;
+    w.tpl = w.tpl.map(() => null);            // the new owner starts with no orders
+    s.eaten.fill(0);
+    w.msg = "siege.mazeTaken"; w.msgArgs = null;
+    w.out.push({ k: "owner", seat });
+    return;
+  }
+}
+
+// the siege is over (spec §2.6.3, §7.1 "Край на нападението"): the maze
+// goes back whole to its owner
+function endSiege(w, s){
+  w.dots = new Set(w.cq.start.dots);
+  s.dotBack = [];
+  s.towerBack.fill(-1);
+  s.flags.fill(w.ownerSeat);
+  s.on = 0;
+}
+
 const hooks = {
   // spec §7.1: in owned the ghosts never panic (the owner's power included)
   noFright(w){ return w.mode === "owned"; },
@@ -215,6 +262,8 @@ const hooks = {
         fall(w, s, seat);
         s.reenter[seat] = 1;
       }
+    win(w, s);
+    if (s.on === 1 && !siegeOn(w)) endSiege(w, s);
   },
   onSeatIn(w, seat){
     const s = entering(w, seat);
@@ -225,7 +274,7 @@ const hooks = {
     h.alive = true; h.moving = false; h.rest = 0; h.inWall = 0;
     h.pow = 0; h.deadTo = ""; h.lastTurnDir = -1; h.camTarget = 0;
     s.reenter[seat] = 0;
-    if (seat !== w.ownerSeat) s.eaten[seat] = 0;
+    if (seat !== w.ownerSeat){ s.eaten[seat] = 0; s.on = 1; }
     s.shield[seat] = w.tick + SHIELD_TICKS;
     s.away[seat] = -1;
     return true;
