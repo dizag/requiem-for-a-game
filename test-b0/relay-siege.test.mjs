@@ -20,6 +20,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { splitBundle, replayBundle } from "../src/adapters/net-relay/catchup.js";
+import { createRelayNet } from "../src/adapters/net-relay/relay-net.js";
+import { t as tr } from "../src/lang/index.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -393,4 +395,92 @@ test("won room becomes owned while the owner stays", async () => {
   assert.deepEqual((await roomsList()).find((e) => e.code === code),
                    { code, kind: "owned", owner: "WHISKEY", attackers: 1 });
   for (const c of [a, o]) await closeC(c);
+});
+
+/* Task 19 fix round 1 (net §6.4.5, §6.8; siege §7.3): a watcher of a
+   sleeping owned maze (the commander from the lobby's WATCH) gets a bundle
+   built from the stored snap at once: T0 = C = the snap's next tick, no
+   tail, no open seat, no line — a frozen world, nothing for its feed to
+   run. The room stays asleep. An XC sent then waits in the queue and
+   rides the wake bundle of the next entry (carry, stamped at that tick);
+   the watcher then gets the wake bundle too. */
+test("watcher of sleeping maze gets frozen snap bundle", async () => {
+  const A = "cid-sg-sierra", B = "cid-sg-tango";
+  const { code } = await ownMaze(A, "SIERRA");
+  let d = await debugRoom(code);
+  assert.ok(d && d.sleeping, "the owned maze is not asleep");
+  const w = await client(A);
+  w.send({ t: "join", room: code, watch: true, ...JOIN });
+  const b = await bundleOf(w, 2000);
+  assert.ok(b, "a watcher of the sleeping maze got no bundle: " + JSON.stringify(w.msgs.slice(-3)));
+  assert.equal(b.seat, undefined, "the watcher got a seat");
+  assert.equal(b.N, SIEGE_SEATS);
+  assert.equal(b.T0, b.C, "the sleep bundle has a tail");
+  assert.deepEqual(b.out, [], "the sleep bundle opens a seat (its feed would run)");
+  assert.deepEqual(b.tl, [], "the sleep bundle stages a seat event");
+  assert.ok(b.tail.every((r) => r.length === 0), "the sleep bundle carries codes");
+  const rw = Core.createWorld({ ...(b.worldOpts || {}), seed: b.seed, nHeroes: b.N,
+                                plugins: Core.pluginsFor(b.plugins, Core.REGISTRY) });
+  const rr = replayBundle(rw, splitBundle(b).bundle);
+  assert.ok(rr.ok, rr.why);
+  assert.equal(rw.mode, "owned");
+  assert.equal(rw.heroes.length, SIEGE_SEATS);
+  const st = await waitT(w, "steward");
+  assert.deepEqual([st.seat, st.live], [-1, 0], "the watcher was not told the maze is empty");
+  await sleep(300);
+  d = await debugRoom(code);
+  assert.ok(d && d.sleeping, "the watcher woke the sleeping maze");
+  // the commander's XC while empty: queued, handed to the next entrant
+  w.send({ t: "XC", c: { k: "test", tag: "asleep" } });
+  await sleep(100);
+  assert.equal(w.msgs.some((m) => m.t === "XC" && m.ok === false), false, "the XC was refused while asleep");
+  const { a, b: wb } = await attack(B, code);
+  assert.ok(wb, "the attacker got no wake bundle");
+  assert.equal(wb.C, b.C, "the wake is not at the sleep bundle's tick");
+  assert.ok(Array.isArray(wb.carry) && wb.carry.some((q) => q.c && q.c.tag === "asleep"),
+            "the queued XC did not ride the wake bundle: " + JSON.stringify(wb.carry));
+  const again = await waitFor(w, (m) => m.t === "C" && !m.refused && m !== b, 2000);
+  assert.ok(again, "the watcher did not get the wake bundle");
+  for (const c of [a, w]) await closeC(c);
+});
+
+/* Task 19 fix round 1 (M1, the page side): the adapter's WATCH on a
+   sleeping owned maze resolves at once with the frozen bundle, says the
+   maze is asleep (net.asleep, not a silent screen), runs no tick, and its
+   commander cmd leaves as XC; the next entry's wake restarts the watcher
+   from the wake bundle (onResume) and the cmd rides it. */
+test("page watcher of sleeping maze: frozen, asleep line, XC queued", async () => {
+  const A = "cid-sg-uniform", B = "cid-sg-victor";
+  const { code } = await ownMaze(A, "UNIF");
+  const net = createRelayNet({ url: "ws://127.0.0.1:" + PORT + "/room", id: A, rulesHex: RULES_HEX,
+                               WebSocket, wireMax: 100000 });
+  const ticks = [];
+  net.onTick((T) => { ticks.push(T); });
+  let resumed = null;
+  net.onResume((b) => { resumed = b; });
+  try {
+    const op = await Promise.race([net.open(code, { watch: true, mode: "conquest" }),
+                                   sleep(3000).then(() => null)]);
+    assert.ok(op, "WATCH on the sleeping maze hangs");
+    assert.equal(op.seat, -1);
+    const rw = Core.createWorld({ ...(op.bundle.worldOpts || {}), seed: op.seed, nHeroes: op.N,
+                                  plugins: Core.pluginsFor(op.bundle.plugins, Core.REGISTRY) });
+    assert.ok(replayBundle(rw, op.bundle).ok);
+    assert.equal(rw.mode, "owned");
+    await sleep(200);
+    assert.equal(net.pump(8), 0, "the sleeping maze ran a tick");
+    assert.deepEqual(ticks, []);
+    assert.equal(net.status().msg, tr("net.asleep"), "no asleep line: " + net.status().msg);
+    assert.equal(net.status().dead, false);
+    assert.equal(net.sendCmd({ k: "test", tag: "page-asleep" }), true, "the commander's XC did not leave");
+    await sleep(100);
+    const { a, b } = await attack(B, code);
+    assert.ok(b && Array.isArray(b.carry) && b.carry.some((q) => q.c && q.c.tag === "page-asleep"),
+              "the queued XC did not ride the wake bundle");
+    const t0 = Date.now();
+    while (!resumed && Date.now() - t0 < 3000) await sleep(15);
+    assert.ok(resumed, "the watcher did not restart from the wake bundle");
+    assert.equal(net.status().dead, false, net.status().msg);
+    await closeC(a);
+  } finally { try { await net.close(); } catch (e) {} }
 });

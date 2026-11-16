@@ -348,6 +348,9 @@ export function createRelayNet(o) {
     if (m.t === "steward") {
       S.steward = Number.isInteger(m.seat) ? m.seat : -1;
       S.stewardLive = Number.isInteger(m.live) ? m.live : 0;
+      // Task 19 fix round 1 (M1): a watcher of an empty maze stands on its
+      // snap — say so, not a silent frozen screen
+      if (S.watch && S.stewardLive === 0) note("net.asleep");
       return;
     }
     // net §6.5: the seats disagreed on a result; the relay closes the room

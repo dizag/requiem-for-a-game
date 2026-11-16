@@ -1093,6 +1093,31 @@ function startServer(port) {
      at - 1). The owner gets its seat back; anybody else the lowest seat
      that is not reserved. Then the steward and the XC queue (in arrival
      order) go to the entrant. */
+  /* Task 19 fix round 1 (net §6.4.5, §6.8; siege §7.3): the watcher of an
+     empty maze (the commander from the lobby's WATCH) sees it standing on
+     its snap. The bundle is the snap itself: T0 = C = at, no tail, no open
+     seat, no line, no cmds — the watcher's feed has nothing to run, so its
+     world stands still, and the room stays asleep (nothing here touches
+     its archive, clock or queue). It is built on a shim room (the woken
+     entrant's shape: a hole [0, at), the same base) so the world, map and
+     plugin envelope come out exactly as the wake bundle's; then the
+     entrant's parts are dropped. The wake later sends the watchers the
+     wake bundle as before, and the page restarts from it. */
+  function sleepBundleOf(r, mo) {
+    const sn = r.snap, at = sn && sn.at;
+    if (!Number.isInteger(at) || at < 1) return { ok: false, why: "без снимка" };
+    const shim = { seed: r.seed, N: r.N, worldOpts: r.worldOpts, plugins: r.plugins,
+                   rules: r.rules, mode: r.mode, base: sn.data, baseAt: at, baseTick: sn.wtick,
+                   arch: new Map(), free: new Set(), cmds: new Map(), vac: new Map() };
+    shim.vac.set(0, [[0, at]]);
+    for (let i = 1; i < r.N; i++) shim.free.add(i);
+    const b = bundleOf(shim, mo);
+    if (!b.ok) return b;
+    b.msg.tail = b.msg.tail.map(() => []);
+    b.msg.out = []; b.msg.tl = []; b.msg.hs = []; b.msg.cmds = [];
+    b.msg.asleep = 1;
+    return b;
+  }
   function wakeRoom(r, ws, nick) {
     const sn = r.snap, at = sn.at;
     let seat = -1;
@@ -2002,12 +2027,25 @@ function startServer(port) {
           console.log("[staya " + code + "] nova, seed=" + r.seed + ", N=" + r.N +
                       (nick0 ? " · стопанин " + nick0 : ""));
         }
-        /* Task 9 (net §6.8): the empty maze. A watcher just waits on it (no
-           bundle: nothing runs); a player wakes it from the snap. */
+        /* Task 9 (net §6.8): the empty maze. A player wakes it from the
+           snap. Task 19 fix round 1: a watcher gets the frozen snap bundle
+           (sleepBundleOf) and the room sleeps on — nothing runs. */
         if (r.sleeping) {
           if (m.watch) {
+            /* Task 19 fix round 1: the frozen snap bundle first (the page
+               builds the standing maze and the commander panel), then the
+               steward line that says the maze is empty */
+            const mo = mapOptsOf(r);
+            const b = mo === null ? { ok: false, why: "карта " + r.map } : sleepBundleOf(r, mo);
+            if (!b.ok) {
+              pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+              console.log("[stая " + code + "] наблюдател на празен лабиринт: отказ — " + b.why);
+              refuseC(ws, mo === null ? "refused.noMap" : "refused.archive", mo === null ? { map: r.map } : undefined);
+              return;
+            }
             ws.watch = true; ws.room = r;
             (r.watch = r.watch || []).push(ws);
+            ws.send(JSON.stringify(b.msg));
             ws.send(JSON.stringify({ t: "steward", seat: -1, live: 0 }));
             return;
           }

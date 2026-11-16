@@ -97,6 +97,7 @@ export default {
   "net.diffMap": "DIFFERENT MAP: the room plays \"{room}\", you have \"{mine}\" — share one link (one link = one world)",
   "net.playing": "PLAYING · role {role} of {n} · seed {seed}",
   "net.back": "BACK · seat {seat} · caught up to tick {c}",
+  "net.asleep": "THE MAZE IS EMPTY · it stands still until a player enters — commands wait for that entry",
   "net.watcher": "WATCHER · listening to the live stream from tick {c}",
   "net.returning": "returning to seat {seat} · room {room}…",
   "net.resumeMap": "BROKEN RESUME: different map (room {room} ≠ yours {mine})",
