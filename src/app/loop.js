@@ -54,6 +54,19 @@ export function ownerFell(w, seat){
   return w.mode === "owned" && seat === w.ownerSeat && !!h && !h.alive;
 }
 
+/** Siege Task 21: DEFEND on an alert — my MY MAZE code opens MY MAZE;
+ *  another owned maze is joined as a conquest room (its welcome says
+ *  conquest; a classic join dies on DIFFERENT RULES). */
+export function defendPick(code, homeCode){
+  return code === homeCode ? { kind: "maze" } : { kind: "join", code, mode: "conquest" };
+}
+/** Siege Task 19: EXIT — the owner eaten in its maze (a net room with a
+ *  code) goes on as the commander outside: a watcher of that code; null =
+ *  back to the list. */
+export function exitPick(net, w, seat, code){
+  return net && w && code && ownerFell(w, seat) ? { kind: "watch", code, mode: "conquest" } : null;
+}
+
 /** pac-render.js camera: ease camA toward target, snapping when close. */
 export function easeCam(camA, target, dt){
   if (Math.abs(target - camA) < 0.003) return target;

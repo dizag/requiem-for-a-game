@@ -16,7 +16,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLoop } from "../src/app/loop.js";
+import { createLoop, defendPick, exitPick } from "../src/app/loop.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
 
 const require = createRequire(import.meta.url);
@@ -292,6 +292,31 @@ test("ownerFell: the owner's seat dead in its owned world -> commander mode", ()
   const c = Core.createWorld({ seed: 5, mode: "conquest" });
   c.start(); c.heroes[0].alive = false;
   assert.equal(ownerFell(c, 0), false, "not an owned world");
+});
+
+/* Final review T21: the two app routes into an owned maze that no gate
+   walks. DEFEND on an alert for a maze that is not my MY MAZE code joins
+   it with mode conquest (a classic join dies on DIFFERENT RULES); my own
+   code opens MY MAZE. The owner who fell in its maze leaves on EXIT as
+   the commander (a watcher of that code, mode conquest); anyone else, a
+   solo loop, or a page with no code goes back to the list (null). */
+test("defendPick: my code -> MY MAZE; another owned maze -> join with mode conquest", () => {
+  assert.deepEqual(defendPick("MAZE-AAAA", "MAZE-AAAA"), { kind: "maze" });
+  assert.deepEqual(defendPick("MAZE-BBBB", "MAZE-AAAA"), { kind: "join", code: "MAZE-BBBB", mode: "conquest" });
+  assert.deepEqual(defendPick("MAZE-BBBB", null), { kind: "join", code: "MAZE-BBBB", mode: "conquest" });
+});
+
+test("exitPick: the owner fell in its owned maze -> watch it as commander; else the list", () => {
+  const w = Core.createWorld({ seed: 5, mode: "conquest", owned: true, ghosts: 4, nHeroes: 8 });
+  w.start();
+  const net = {};
+  assert.equal(exitPick(net, w, 0, "MAZE-AAAA"), null, "the owner is alive");
+  w.heroes[0].alive = false;
+  assert.deepEqual(exitPick(net, w, 0, "MAZE-AAAA"), { kind: "watch", code: "MAZE-AAAA", mode: "conquest" });
+  assert.equal(exitPick(net, w, 3, "MAZE-AAAA"), null, "an attacker goes to the list");
+  assert.equal(exitPick(null, w, 0, "MAZE-AAAA"), null, "a solo loop goes to the list");
+  assert.equal(exitPick(net, w, 0, ""), null, "no room code");
+  assert.equal(exitPick(net, null, 0, "MAZE-AAAA"), null, "no world");
 });
 
 test("commander: a watcher of my maze gets cmd + commander and the siege bar data", async () => {

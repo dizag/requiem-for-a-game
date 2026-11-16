@@ -30,7 +30,7 @@ import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
 import { createBot } from "../adapters/input-bot/bot.js";
 import { createVisitPolicy } from "./dev-visit.js";
 import { replayBundle } from "../adapters/net-relay/catchup.js";
-import { createLoop, ownerFell } from "./loop.js";
+import { createLoop, defendPick, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
@@ -214,11 +214,9 @@ function hooks(net){
     onExit(){
       // the owner eaten in its maze: off the seat (the relay cools it),
       // on as the commander outside; anyone else back to the list
-      const c = cur, code = curCode;
-      if (net && c && code && ownerFell(c.loop.world(), c.loop.seat())){
-        play({ kind: "watch", code, mode: "conquest" });
-        return;
-      }
+      const c = cur;
+      const pick = c ? exitPick(net, c.loop.world(), c.loop.seat(), curCode) : null;
+      if (pick){ play(pick); return; }
       exitRoom();
     },
     commander: () => !!net && !!curCode && mine.has(curCode),
@@ -304,7 +302,7 @@ function devVisit(){
 // the alert bar (every screen, over the lobby too): DEFEND enters with the
 // hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
 const alertBar = createAlertBar(document, {
-  onDefend(code){ lobby.close(); play(code === homeCode ? { kind: "maze" } : { kind: "join", code, mode: "conquest" }); },
+  onDefend(code){ lobby.close(); play(defendPick(code, homeCode)); },
   onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
 });
 lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
