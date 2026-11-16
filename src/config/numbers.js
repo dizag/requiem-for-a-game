@@ -30,6 +30,12 @@ export const NUMBERS = Object.freeze({
   CHASE_MC:       N(14000, 1000,  100000, "mc",    "How far a ghost can see a hero and start the chase."),
   SCT_PERIOD:     N(300,   20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),
   SCT_WINDOW:     N(140,   0,     72000,  "ticks", "Scatter part of each cycle, when ghosts do not chase; 0 = never scatter."),
+  // ---- ghost types (the HUNT and AMBUSH ghost templates)
+  HUNT_GSPD:      N(850,   100,   2000,   "‰",     "HUNT ghost speed, per mille of its normal speed."),
+  AMBUSH_SENSE:   N(7,     1,     30,     "cells", "How far (path steps) a lurking AMBUSH ghost senses an attacker."),
+  AMBUSH_CREEP:   N(450,   100,   2000,   "‰",     "AMBUSH ghost speed while it creeps after a sensed attacker, per mille of its normal speed."),
+  AMBUSH_RANGE:   N(3,     1,     30,     "cells", "How close (path steps) an attacker must come before the AMBUSH ghost springs."),
+  AMBUSH_WAKE_TICKS: N(200, 20,   72000,  "ticks", "How long a sprung AMBUSH ghost chases at normal speed before it hides again."),
   // ---- eating rules (src/core/rules/base-rules.js)
   POW_MS:         N(8000,  500,   60000,  "ms",    "Power time after eating an energizer (tower energizer in conquest)."),
   POW_SHORT_MS:   N(4000,  500,   60000,  "ms",    "Conquest: power time after a random (non-tower) energizer."),

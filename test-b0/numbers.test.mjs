@@ -17,6 +17,8 @@ const TODAY = {
   NEED_PCT: 75, DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 30000,
   SHIELD_TICKS: 60, AWAY_TICKS: 200,
   LAG_CUT: 1000, RESUME_MS: 15000,
+  HUNT_GSPD: 850, AMBUSH_SENSE: 7, AMBUSH_CREEP: 450, AMBUSH_RANGE: 3,
+  AMBUSH_WAKE_TICKS: 200,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

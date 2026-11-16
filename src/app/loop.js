@@ -396,18 +396,20 @@ export function createLoop(o){
       const st = net ? net.status() : null;
       const me = world.heroes[seat] || world.heroes[0];
       if (me) camA = easeCam(camA, me.camTarget, dt);
+      // Task 19: the commander = a watcher of a maze this tab owns (the app
+      // knows which: hooks.commander); its commands go out as XC. The View
+      // shows it the lurking ghosts, as it does the owner's seat.
+      const commander = !!net && opened && !!st.watch && !netDead() &&
+        !!(hooks.commander && hooks.commander());
       const v = buildView(world, seat, {
         net: st ? { dead: st.dead, watch: st.watch, lobby: !opened } : undefined,
         camera: { angle: camA },
         deathText: deathText(),
         panelOpen: !!(hooks.panelOpen && hooks.panelOpen()),
+        commander,
       });
       lastView = v;
       render.frame(v, 0);
-      // Task 19: the commander = a watcher of a maze this tab owns (the app
-      // knows which: hooks.commander); its commands go out as XC
-      const commander = !!net && opened && !!st.watch && !netDead() &&
-        !!(hooks.commander && hooks.commander());
       const sg = world.mode === "owned" && world.layerState && world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       net: st ? st.msg : t("hud.solo"),

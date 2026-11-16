@@ -208,4 +208,4 @@ export default {
   viewData,
 };
 
-export { KIND, regionCells };
+export { KIND, regionCells, bfs, detect, key };

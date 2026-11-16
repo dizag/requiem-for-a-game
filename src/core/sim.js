@@ -483,9 +483,9 @@ function createWorld(opts){
     while (budget > 0 && m.moving && guard-- > 0){
       const cx = Math.round(m.x / SCALE), cy = Math.round(m.y / SCALE);
       if (m.x === cx * SCALE && m.y === cy * SCALE){
-        // ТОЧЕН ЦЕНТЪР: решение, чак после сегмент.
-        onCenter(m);
-        if (!m.moving) break;
+        // ТОЧЕН ЦЕНТЪР: решение, чак после сегмент. true = „стой“ (ghost
+        // types T1: decideGhost на дух, чийто шаблон каза -1) — без стъпка.
+        if (onCenter(m) === true || !m.moving) break;
         const d = DIRS[m.h];
         if (!cellOpen(cx, cy) || !cellOpen(cx + d[0], cy + d[1])){
           m.moving = false; break;
@@ -712,7 +712,7 @@ function createWorld(opts){
     return pf ? pf[0] * 1000 + pf[1] : null;
   };
   // B0 T10: шаблонът казва целта (hook ghostTarget, първият отговор);
-  // null = без мнение
+  // null = без мнение; -1 = „стой на тази клетка“ (ghost types T1)
   function ghostTarget(g){
     for (const f of HK.ghostTarget){
       const k = f(w, g);
@@ -720,6 +720,21 @@ function createWorld(opts){
     }
     return null;
   }
+  // ghost types T1: множител ‰ от шаблона (hook ghostSpeed, първият
+  // не-null отговор); null = нормалната скорост. Само owned + шаблон.
+  function ghostSpeed(g){
+    if (w.mode !== "owned" || !w.tpl[g.ci]) return null;
+    for (const f of HK.ghostSpeed){
+      const v = f(w, g);
+      if (v !== null && v !== undefined) return v;
+    }
+    return null;
+  }
+  // ghost types T1: дебне ли духът (hook ghostHidden, някой true)? Само
+  // owned + шаблон; чете го View-то (скрит за всички освен собственика)
+  w.ghostLurks = function(g){
+    return w.mode === "owned" && !!w.tpl[g.ci] && HK.ghostHidden.some(f => f(w, g) === true);
+  };
   // към клетката key: съседна = направо (и назад); иначе по BFS (без обратния
   // път, ако може); недостижима = false
   function steerTo(g, gx, gy, opts, cand, key){
@@ -744,6 +759,9 @@ function createWorld(opts){
     if (w.mode === "owned"){
       if (w.tpl[g.ci] !== null){
         const k = ghostTarget(g);
+        // ghost types T1: -1 = стой — почивка един тик, после ново решение;
+        // true казва на advance да не прави стъпка сега
+        if (k === -1){ g.rest = TICK_MS; return true; }
         if (k !== null && steerTo(g, gx, gy, opts, cand, k)) return;
       }
       walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
@@ -1020,7 +1038,9 @@ function createWorld(opts){
       // dot-bавност (оригинала): дух през клетки с точки си остава на 50% —
       // героят откъсва преследвач, като минава през точки; капанът в право
       // ъгли се прекъсва. knob dotSlow, default изключен за пробите.
-      const gspd = w.frt ? NUM.GSPD_FRT : (DSLOW && onDot(g) ? NUM.GSPD_DOT : NUM.GSPD);
+      let gspd = w.frt ? NUM.GSPD_FRT : (DSLOW && onDot(g) ? NUM.GSPD_DOT : NUM.GSPD);
+      const gf = ghostSpeed(g);                    // ghost types T1: шаблонът (‰)
+      if (gf !== null) gspd = (gspd * gf / 1000) | 0;
       g.bacc = (g.bacc || 0) + hb * gspd;
       const gb = (g.bacc / 1000) | 0;
       g.bacc -= gb * 1000;

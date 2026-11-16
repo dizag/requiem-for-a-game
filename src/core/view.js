@@ -40,6 +40,10 @@ import { STD_PLUGINS } from "../plugins/index.js";
  * @property {number} h   direction
  * @property {number} ci  colour index (= ghost index; w.tpl key)
  * @property {boolean} eaten
+ * @property {boolean} lurk    its template says it lurks (hook ghostHidden)
+ * @property {boolean} hidden  lurk, and this viewer is not the maze's owner
+ *           (my seat is not w.ownerSeat and extras.commander is not set):
+ *           a renderer does not draw it
  */
 
 /**
@@ -83,6 +87,9 @@ import { STD_PLUGINS } from "../plugins/index.js";
  * @property {{angle:number}} [camera]  the smoothed camera angle; default
  *           my hero's camTarget
  * @property {boolean} [panelOpen]      the owner's command panel is open
+ * @property {boolean} [commander]      this tab is the owned maze's
+ *           commander (its owner, watching after its hero fell): it sees
+ *           lurking ghosts like the owner's seat does
  * @property {string} [deathText]       the banner for a dead hero
  * @property {Array<Object>} [plugins]  default STD_PLUGINS
  */
@@ -110,6 +117,9 @@ function buildView(w, me, extras){
   const seat = w.heroes[me] ? me : 0;
   const hero = w.heroes[seat];
   const net = ex.net;
+  // the owner sees its lurking ghosts: its own seat (the asked one, not the
+  // seat-0 fallback) or its commander tab
+  const owner = me === w.ownerSeat || !!ex.commander;
 
   const plugins = {}, own = new Set();
   for (const p of (ex.plugins || STD_PLUGINS)){
@@ -153,7 +163,11 @@ function buildView(w, me, extras){
       alive: h.alive, done: h.done, pow: h.pow, score: h.score, camTarget: h.camTarget,
       ci: h.id,
     })),
-    ghosts: w.ghosts.map(g => ({ x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten })),
+    ghosts: w.ghosts.map(g => {
+      const lurk = w.ghostLurks(g);
+      return { x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten,
+               lurk, hidden: lurk && !owner };
+    }),
     me: seat,
     heading: hero ? hero.h : 0,
     conquest,
