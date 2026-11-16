@@ -11,19 +11,26 @@
 // B0 T16: the owner's command panel (COMMAND on a won maze I own, then the
 // patrol panel), the owned maze's snapshots (the loop) and ?dev=visit — a
 // local 2-hero conquest world, no relay, hero 1 walked by a bot once owned.
+// Siege Task 19 (spec §7.2/§7.3): the mazes this tab owns (`mine`, from
+// the relay's home / owned / lost) and its MY MAZE code (home.code: a new
+// one after a loss); a lobby socket (openPresence) once it owns one, so the
+// relay's alert reaches the lobby too; the alert bar (DEFEND = enter with
+// the hero, WATCH = the commander outside); the commander = a watcher of a
+// maze in `mine` (hooks.commander); an owner eaten in its maze leaves the
+// seat (the relay's ATTACK_COOL starts) and watches it as commander.
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
-import { createHud } from "../adapters/hud-dom/hud.js";
+import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
-import { createRelayNet } from "../adapters/net-relay/relay-net.js";
+import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
 import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
 import { createBot } from "../adapters/input-bot/bot.js";
 import { createVisitPolicy } from "./dev-visit.js";
 import { replayBundle } from "../adapters/net-relay/catchup.js";
-import { createLoop } from "./loop.js";
+import { createLoop, ownerFell } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
@@ -121,6 +128,36 @@ function makeWorld(seed, n, r){
 let cur = null;            // {loop, net}
 let owned = false;
 let lastSnap = null;       // the last steward snap sent, {tick, hash} (for the checks)
+// Siege Task 19: what the relay said this identity owns, its MY MAZE code,
+// the room this session is in, the lobby socket
+const mine = new Set();
+let homeCode = "", curCode = "", presence = null;
+
+function ensurePresence(){
+  if (presence || !mine.size) return;
+  presence = openPresence({ url: ROOM_URL, id: shell.cid, onMsg: onSignal });
+}
+// the relay's word on my mazes (any socket: a room's or the lobby's)
+function onSignal(m){
+  if (!m) return;
+  if (m.t === "home"){
+    if (typeof m.code === "string" && m.code) homeCode = m.code;
+    if (m.owned && homeCode){ mine.add(homeCode); owned = true; }
+  } else if (m.t === "owned" && m.code){
+    mine.add(m.code);
+    if (m.code === homeCode) owned = true;
+  } else if (m.t === "lost" && m.code){
+    mine.delete(m.code);
+    if (alertBar.code() === m.code) alertBar.hide();
+    // my MY MAZE went: the relay has a new starter code for me
+    if (m.code === homeCode){ owned = false; homeCode = ""; if (presence) presence.home(); }
+  } else if (m.t === "alert" && m.code){
+    mine.add(m.code);
+    if (!(cur && cur.net && curCode === m.code)) alertBar.show(m.code, m.n | 0);
+  } else return;
+  ensurePresence();
+  if (lobby){ lobby.setMine(mine, homeCode); lobby.setOwned(owned); }
+}
 
 // a session closing: the last seat's steward sends its exit and snap first
 function saveOwned(c){
@@ -132,6 +169,7 @@ async function leave(){
   if (!c) return;
   saveOwned(c);
   c.loop.stop();
+  curCode = "";
   if (c.net){
     owned = owned || !!c.net.status().owned;
     await c.net.close();
@@ -173,7 +211,17 @@ function hooks(net){
       lobby.setOwned(owned || !!(st && st.owned));
       lobby.open();
     },
-    onExit(){ exitRoom(); },
+    onExit(){
+      // the owner eaten in its maze: off the seat (the relay cools it),
+      // on as the commander outside; anyone else back to the list
+      const c = cur, code = curCode;
+      if (net && c && code && ownerFell(c.loop.world(), c.loop.seat())){
+        play({ kind: "watch", code });
+        return;
+      }
+      exitRoom();
+    },
+    commander: () => !!net && !!curCode && mine.has(curCode),
     onDead(msg){ lobby.setRefused(msg); lobby.open(); },
     owned: () => owned,
     panelOpen: () => panel.isOpen(),
@@ -208,7 +256,7 @@ async function play(pick){
   // the relay returns unchanged; createWorld checks and clamps them)
   const conquestOpts = (cool) => ({ mode: "conquest", ...(cool ? { coolTicks: cool } : {}) });
   if (pick.kind === "maze")
-    room = { code: shell.conquestCode(), opts: { create: true, mode: "conquest",
+    room = { code: homeCode || shell.conquestCode(), opts: { create: true, mode: "conquest",
              worldOpts: conquestOpts(shell.params.cool) } };
   else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
                 ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
@@ -216,6 +264,8 @@ async function play(pick){
                              ...(pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {}) },
                 ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}) } };
   room.opts.nick = shell.myNick();
+  curCode = String(room.code).split("@")[0];
+  if (alertBar.code() === curCode) alertBar.hide();
   if (shell.params.map) room.opts.map = shell.params.map;
 
   let loop = null;
@@ -223,6 +273,7 @@ async function play(pick){
     url: pick.url || ROOM_URL,
     id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: takeWarm(),
     isLive: () => !!(loop && loop.live()),
+    onSignal,
   });
   loop = createLoop({ core: Core, net, render, hud: huds, inputs: [keys, touch, panel], room,
                       makeWorld, replay: replayBundle, hooks: hooks(net) });
@@ -250,7 +301,18 @@ function devVisit(){
   return loop;
 }
 
-lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play });
+// the alert bar (every screen, over the lobby too): DEFEND enters with the
+// hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
+const alertBar = createAlertBar(document, {
+  onDefend(code){ lobby.close(); play(code === homeCode ? { kind: "maze" } : { kind: "join", code }); },
+  onWatch(code){ lobby.close(); play({ kind: "watch", code }); },
+});
+lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
+  // the list says the alerted maze has no attackers left: the alert is over
+  onRooms(l){
+    const c = alertBar.code(), r = c && l.find((x) => x.code === c);
+    if (r && r.kind === "owned" && !(r.attackers > 0)) alertBar.hide();
+  } });
 // a hidden tab is a pause, not a drop: the net keeps its peers on hold
 // (keepalive) and the loop stops advancing (hooks.hidden)
 document.addEventListener("visibilitychange", () => {
@@ -276,6 +338,8 @@ window.__PAC_APP = { world: () => cur && cur.loop.world(), seat: () => cur && cu
                        return [r.left + p[0] * r.width / cv.width, r.top + p[1] * r.height / cv.height];
                      },
                      lastSnap: () => lastSnap,
+                     siege: () => ({ mine: [...mine], home: homeCode, cur: curCode,
+                                     alert: alertBar.code(), presence: !!presence }),
                      solo: (seed) => { lobby.close(); const l = soloNow(seed); l.start(); return l; } };
 
 if (shell.params.dev === "visit") devVisit();

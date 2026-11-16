@@ -175,3 +175,186 @@ test("net open(): the world is built from the welcome's rules, not the requested
   assert.ok(loop.world().cq, "a conquest world");
   loop.stop();
 });
+
+// ---- Siege Task 19: the page side of the siege (DOM-less parts) ----
+import { ownedRow } from "../src/app/lobby.js";
+import { siegeBar, siegeRole } from "../src/adapters/hud-dom/hud.js";
+import { createRelayNet, openPresence } from "../src/adapters/net-relay/relay-net.js";
+import { otherWin, ownerFell } from "../src/app/loop.js";
+import { setLang } from "../src/lang/index.js";
+
+test("lobby: an owned row — ATTACK on someone else's, ENTER/WATCH on mine (MY MAZE code -> maze)", () => {
+  setLang("en");
+  const r = { code: "MAZE-AAAA0001", kind: "owned", owner: "bob", attackers: 2 };
+  assert.deepEqual(ownedRow(r, new Set(), "MAZE-HOME0001"), {
+    label: "MAZE-AAAA0001 · bob", info: "UNDER ATTACK (2)",
+    acts: [{ x: "join", text: "ATTACK", alt: false }] });
+  assert.deepEqual(ownedRow({ ...r, attackers: 0 }, new Set(), "").info, "CONQUERED");
+  // mine, not my MY MAZE code (a maze I took): ENTER is a plain join
+  assert.deepEqual(ownedRow(r, new Set([r.code]), "MAZE-HOME0001").acts, [
+    { x: "join", text: "ENTER", alt: false }, { x: "watch", text: "WATCH", alt: true }]);
+  // mine and my MY MAZE code: ENTER is MY MAZE
+  const h = { code: "MAZE-HOME0001", kind: "owned", owner: "me", attackers: 1 };
+  assert.deepEqual(ownedRow(h, new Set([h.code]), h.code).acts, [
+    { x: "maze", text: "ENTER", alt: false }, { x: "watch", text: "WATCH", alt: true }]);
+  setLang("bg");
+  try { assert.equal(ownedRow(r, new Set(), "").acts[0].text, "АТАКУВАЙ"); }
+  finally { setLang("en"); }
+});
+
+function siegeView(me, alive){
+  return { me, mode: "owned", conquest: { ownerSeat: 0 },
+           heroes: alive.map((a) => ({ alive: a })) };
+}
+test("top bar: attacker DOTS n/need · TOWERS k/4; owner ATTACKERS n + the tower holders", () => {
+  setLang("en");
+  const s = { flags: [0, 2, 2, -1], eaten: [0, 0, 5, 0, 0, 0, 0, 0], need: 9 };
+  const v = siegeView(2, [true, false, true, false, false, true, false, false]);
+  assert.equal(siegeBar(v, s, "attacker"), "DOTS 5/9 · TOWERS 2/4");
+  assert.equal(siegeBar({ ...v, me: 0 }, s, "owner"), "ATTACKERS 2 · FLAGS YOU P3 P3 —");
+  assert.equal(siegeBar(v, s, "watch"), "ATTACKERS 2 · FLAGS P1 P3 P3 —");
+  assert.equal(siegeBar(v, null, "attacker"), "", "no siege layer: no bar");
+  assert.equal(siegeBar({ ...v, mode: "conquest" }, s, "attacker"), "", "not owned: no bar");
+  // the role: a commander (watching) or my seat = ownerSeat is the owner
+  assert.equal(siegeRole(v, { commander: true }), "owner");
+  assert.equal(siegeRole({ ...v, me: 0 }, { cmd: true }), "owner");
+  assert.equal(siegeRole(v, { cmd: true }), "attacker");
+  assert.equal(siegeRole(v, { cmd: false }), "watch");
+  setLang("bg");
+  try { assert.equal(siegeBar(v, s, "attacker"), "ТОЧКИ 5/9 · КУЛИ 2/4"); }
+  finally { setLang("en"); }
+});
+
+function sigNet(opened, st){
+  const N = { adv: 0, outs: [] };
+  N.net = {
+    onTick() {}, onResume() {}, open: async () => opened,
+    advance() { N.adv++; return 0; }, pump() { return 0; }, startNow() {}, sendCode() { return true; },
+    sendCmd() { return true; }, sendOutcome(t, e) { N.outs.push(e); return true; },
+    sendCmdAs() { return false; }, onCarry() {}, setHidden() {},
+    status: () => ({ msg: "", dead: false, watch: false, owned: false, seat: opened.seat, exec: 0,
+                     steward: 0, stewardLive: 2, ...(st || {}) }),
+    close: async () => {},
+  };
+  return N;
+}
+
+test("no-snap MY MAZE: the welcome's owned:true builds the 8-hero owned world", async () => {
+  const seed = 4242;
+  const wo = { mode: "conquest", owned: true, ghosts: 4 };
+  const N = sigNet({ seat: 0, N: 8, seed, mode: "conquest", worldOpts: wo });
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+                            room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
+  await loop.start({ frames: false });
+  const w = loop.world();
+  assert.equal(w.mode, "owned");
+  assert.equal(w.nHeroes, 8);
+  const ref = Core.createWorld({ ...wo, seed, nHeroes: 8 });
+  ref.start();
+  assert.equal(w.wireHash(), ref.wireHash(), "the same world the relay builds");
+  loop.stop();
+});
+
+function wonAt(w){
+  w.dots.clear();
+  for (const t of w.layerState.towers.list){ w.energ.delete(t.key); t.taken = true; }
+  for (let i = 0; i < 5 && w.state === "play"; i++) w.stepTick(new Array(w.nHeroes).fill(0));
+  assert.equal(w.state, "win");
+}
+
+test("someone else's win: an attacker keeps pumping, sends no conquered, no end", async () => {
+  let t = 0, ends = 0;
+  const N = sigNet({ seat: 3, N: 8, seed: 77, mode: "conquest", worldOpts: { mode: "conquest" } });
+  const hud = fakeHud();
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud, now: () => t,
+                            room: { code: "MAZE-Y", opts: {} }, hooks: { onEnd(){ ends++; } } });
+  await loop.start({ frames: false });
+  const w = loop.world();
+  wonAt(w);
+  assert.equal(w.ownerSeat, 0);
+  assert.equal(otherWin(w, 3), true);
+  assert.equal(otherWin(w, 0), false, "my own win is not someone else's");
+  const a0 = N.adv;
+  for (let i = 0; i < 80; i++){ t += 50; loop.frame(50); }
+  assert.ok(N.adv > a0, "the attacker pumps the win world (the owner's own needs its codes)");
+  assert.equal(ends, 0, "someone else's win is not my end");
+  assert.ok(!N.outs.some((e) => e.k === "conquered"), "no conquered O from a non-owner seat");
+  loop.stop();
+});
+
+test("ownerFell: the owner's seat dead in its owned world -> commander mode", () => {
+  const w = Core.createWorld({ seed: 5, mode: "conquest", owned: true, ghosts: 4, nHeroes: 8 });
+  w.start();
+  assert.equal(ownerFell(w, 0), false, "alive");
+  w.heroes[0].alive = false;
+  assert.equal(ownerFell(w, 0), true);
+  assert.equal(ownerFell(w, 3), false, "an attacker is not the owner");
+  const c = Core.createWorld({ seed: 5, mode: "conquest" });
+  c.start(); c.heroes[0].alive = false;
+  assert.equal(ownerFell(c, 0), false, "not an owned world");
+});
+
+test("commander: a watcher of my maze gets cmd + commander and the siege bar data", async () => {
+  const N = sigNet({ seat: -1, N: 8, seed: 9, mode: "conquest",
+                     worldOpts: { mode: "conquest", owned: true, ghosts: 4 } }, { watch: true });
+  const hud = fakeHud();
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud,
+                            room: { code: "MAZE-Z", opts: { watch: true } },
+                            hooks: { commander: () => true } });
+  await loop.start({ frames: false });
+  loop.frame(50);
+  const info = hud.h.last.info;
+  assert.equal(info.commander, true);
+  assert.equal(info.cmd, true);
+  assert.deepEqual(Object.keys(info.siege).sort(), ["eaten", "flags", "need"]);
+  assert.equal(info.siege.flags.length, 4);
+  loop.stop();
+});
+
+// a fake socket: open by hand, messages by hand
+function fakeWS(){
+  const F = { all: [] };
+  F.WS = class { constructor(url){ this.url = url; this.readyState = 0; this.sent = []; F.all.push(this); }
+                 send(d){ this.sent.push(JSON.parse(d)); } close(){ this.readyState = 3; if (this.onclose) this.onclose(); } };
+  F.up = (ws) => { ws.readyState = 1; ws.onopen && ws.onopen(); };
+  F.rx = (ws, m) => ws.onmessage({ data: JSON.stringify(m) });
+  return F;
+}
+
+test("relay-net: owned with another code is not this room's; alert/lost/owned reach onSignal; home.code kept", () => {
+  const F = fakeWS(), sig = [];
+  const net = createRelayNet({ url: "ws://x/room", id: "cid-1", rulesHex: "00000000", WebSocket: F.WS,
+                               onSignal: (m) => sig.push(m) });
+  net.open("MAZE-A", { mode: "conquest" }).catch(() => {});
+  const ws = F.all[0];
+  F.up(ws);
+  F.rx(ws, { t: "home", seed: 3, code: "MAZE-N" });
+  assert.equal(net.status().home.code, "MAZE-N");
+  F.rx(ws, { t: "owned", tick: 9, code: "MAZE-B" });
+  assert.equal(net.status().owned, false, "another maze's owned does not make this room mine");
+  F.rx(ws, { t: "owned", tick: 9 });
+  assert.equal(net.status().owned, true, "the win's owned (no code) is this room's");
+  F.rx(ws, { t: "owned", tick: 9, code: "MAZE-A" });
+  F.rx(ws, { t: "alert", code: "MAZE-A", n: 2 });
+  F.rx(ws, { t: "lost", code: "MAZE-A" });
+  assert.deepEqual(sig.map((m) => m.t + ":" + m.code), [
+    "home:MAZE-N", "owned:MAZE-B", "owned:MAZE-A", "owned:MAZE-A", "alert:MAZE-A", "lost:MAZE-A"]);
+  assert.equal(sig[4].n, 2);
+});
+
+test("openPresence: a lobby socket says home with my id and passes the siege signals on", () => {
+  const F = fakeWS(), sig = [];
+  const p = openPresence({ url: "ws://x/room", id: "cid-2", WebSocket: F.WS, onMsg: (m) => sig.push(m),
+                           retryMs: 0 });
+  const ws = F.all[0];
+  F.up(ws);
+  assert.deepEqual(ws.sent, [{ t: "home", id: "cid-2" }]);
+  F.rx(ws, { t: "alert", code: "MAZE-A", n: 1 });
+  F.rx(ws, { t: "X", tick: 1 });
+  F.rx(ws, { t: "home", seed: 1, code: "MAZE-Q" });
+  assert.deepEqual(sig.map((m) => m.t), ["alert", "home"]);
+  p.home();
+  assert.deepEqual(ws.sent.at(-1), { t: "home", id: "cid-2" });
+  p.close();
+  assert.equal(F.all.length, 1, "a close by me does not reconnect");
+});

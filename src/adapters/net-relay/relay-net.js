@@ -98,6 +98,15 @@ export function createRelayNet(o) {
     jump: false, jumpSent: false, acc: 0,
   };
   let tickCb = null, resumeCb = null, carryCb = null;
+  // Siege Task 19: the relay's word on mazes this identity owns or lost
+  // ({t:"home"}, {t:"owned", code}, {t:"lost", code}, {t:"alert", code, n})
+  // goes to the app as it is (an owned without code gets this room's)
+  const onSignal = o.onSignal || null;
+  function signal(m) { if (onSignal) try { onSignal(m); } catch (e) {} }
+  // {t:"home"} -> S.home; code = this identity's MY MAZE code now (a new
+  // one after a loss, Task 18)
+  const homeOf = (m) => ({ seed: m.seed >>> 0, owned: !!m.owned, snap: m.snap,
+                           ...(typeof m.code === "string" ? { code: m.code } : {}) });
   let openRes = null, openRej = null, homeWait = [];
 
   // status lines are lang keys (src/lang/en.js); S.msg holds the text
@@ -315,15 +324,26 @@ export function createRelayNet(o) {
     if (m.t === "I" && Array.isArray(m.codes)) ent.hi = m.tick + m.codes.length - 1;
     log(ent);
     if (m.t === "home") {
-      S.home = { seed: m.seed >>> 0, owned: !!m.owned, snap: m.snap };
+      S.home = homeOf(m);
       if (m.owned) S.owned = true;
       const ws0 = homeWait; homeWait = [];
       for (const f of ws0) f(S.home);
+      signal(m);
       return;
     }
     if (S.dead) return;
     if (m.t === "welcome") return onWelcome(m);
-    if (m.t === "owned") { S.owned = true; return; }
+    // Siege Task 18/19 (spec §7.2): {t:"owned", tick} after my win is this
+    // room's; {t:"owned", code} goes to every socket of the new owner, so
+    // another code is another maze (the app hears it, this room does not)
+    if (m.t === "owned") {
+      if (m.code && m.code !== S.room) { signal(m); return; }
+      S.owned = true;
+      signal({ ...m, code: S.room });
+      return;
+    }
+    if (m.t === "lost" && m.code === S.room) S.owned = false;
+    if (m.t === "alert" || m.t === "lost") { signal(m); return; }
     // Task 9 (net §6.6): the steward (the lowest live seat) and the live count
     if (m.t === "steward") {
       S.steward = Number.isInteger(m.seat) ? m.seat : -1;
@@ -439,8 +459,9 @@ export function createRelayNet(o) {
         let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
         if (m.t !== "home") return;
         clearTimeout(to);
-        S.home = { seed: m.seed >>> 0, owned: !!m.owned, snap: m.snap };
+        S.home = homeOf(m);
         if (m.owned) S.owned = true;
+        signal(m);
         try { ws.close(); } catch (err) {}
         res(S.home);
       };
@@ -779,4 +800,48 @@ export function createRelayNet(o) {
   return net;
 }
 
-export { D };
+/**
+ * Siege Task 19 (spec §7.2/§7.3): the lobby's line to the relay. A socket
+ * that says {t:"home", id} and stays open, so the relay's alert / lost /
+ * owned for this identity reach a tab that sits in the lobby (a room's
+ * socket gets them too). It reconnects after a drop while not closed.
+ * @param {{url:string, id:string, WebSocket?:Function, onMsg:function(Object),
+ *          retryMs?:number}} o
+ * @returns {{home:function(), close:function()}}
+ */
+function openPresence(o) {
+  const WS = o.WebSocket || globalThis.WebSocket;
+  const retryMs = o.retryMs == null ? 3000 : o.retryMs;
+  const PASS = new Set(["home", "alert", "lost", "owned"]);
+  let ws = null, closed = false, timer = 0;
+  const hello = () => {
+    if (ws && ws.readyState === 1) try { ws.send(JSON.stringify({ t: "home", id: o.id })); } catch (e) {}
+  };
+  function connect() {
+    timer = 0;
+    if (closed || !WS) return;
+    let s;
+    try { s = new WS(o.url); } catch (e) { retry(); return; }
+    ws = s;
+    s.onopen = hello;
+    s.onmessage = (e) => {
+      let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
+      if (m && PASS.has(m.t)) try { o.onMsg(m); } catch (err) {}
+    };
+    s.onerror = () => {};
+    s.onclose = () => { if (ws === s) { ws = null; retry(); } };
+  }
+  function retry() { if (!closed && !timer && retryMs > 0) timer = setTimeout(connect, retryMs); }
+  connect();
+  return {
+    home: hello,
+    close() {
+      closed = true;
+      if (timer) { clearTimeout(timer); timer = 0; }
+      const s = ws; ws = null;
+      if (s) try { s.close(); } catch (e) {}
+    },
+  };
+}
+
+export { D, openPresence };

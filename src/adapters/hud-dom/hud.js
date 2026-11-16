@@ -5,7 +5,96 @@
 // It reads only the View (src/core/view.js typedefs) and the HudInfo; no
 // core import. Its words come from the text port (t). Text is written with
 // textContent only (no HTML from the wire).
+//
+// Siege Task 19 (spec §7.3): the siege bar (a first line, owned maze only)
+// from HudInfo.siege (the loop's copy of w.layerState.siege: flags, eaten,
+// need): an attacker reads DOTS n/need · TOWERS k/4, the owner (seated or
+// the commander outside) ATTACKERS n · FLAGS (who holds each tower), a
+// plain watcher the same without YOU. And the alert bar (createAlertBar):
+// YOUR MAZE IS UNDER ATTACK, blinking, DEFEND / WATCH, on every screen,
+// with a short WebAudio beep once the page had a user gesture.
 import { t } from "../../lang/index.js";
+
+/**
+ * Who the bar is for: the commander or my seat = the owner seat -> owner;
+ * a seat that may act (info.cmd) -> attacker; anyone else -> watch.
+ * @returns {"owner"|"attacker"|"watch"}
+ */
+function siegeRole(v, info){
+  if (info && info.commander) return "owner";
+  if (info && info.cmd) return v.conquest && v.me === v.conquest.ownerSeat ? "owner" : "attacker";
+  return "watch";
+}
+
+/**
+ * The siege bar's text, "" when there is no siege (not owned, no layer).
+ * @param {Object} v  the View (heroes, me, mode, conquest.ownerSeat)
+ * @param {{flags:number[], eaten:number[], need:number}|null} s
+ * @param {"owner"|"attacker"|"watch"} role
+ */
+function siegeBar(v, s, role){
+  if (!s || !v || v.mode !== "owned" || !v.conquest) return "";
+  const own = v.conquest.ownerSeat;
+  if (role === "attacker")
+    return t("siege.dots", { n: s.eaten[v.me] | 0, need: s.need }) + " · " +
+      t("siege.towers", { k: s.flags.filter((f) => f === v.me).length });
+  const n = v.heroes.filter((h, i) => i !== own && h.alive).length;
+  const who = s.flags.map((f) => f < 0 ? t("siege.flagNone")
+    : f === own && role === "owner" ? t("siege.flagYou") : t("siege.flagSeat", { n: f + 1 }));
+  return t("siege.attackers", { n }) + " · " + t("siege.flags", { list: who.join(" ") });
+}
+
+/**
+ * The alert bar (spec §7.3): fixed at the top of the page, over the lobby
+ * too. show(code, n) / hide(); DEFEND and WATCH call o.onDefend(code) /
+ * o.onWatch(code). The beep needs a user gesture first (browser rules):
+ * the first pointerdown / keydown unlocks it; before that show() is silent.
+ * @param {Document} doc
+ * @param {{onDefend:function(string), onWatch:function(string)}} o
+ */
+function createAlertBar(doc, o){
+  const win = doc.defaultView;
+  const bar = doc.createElement("div");
+  bar.id = "siegeAlert"; bar.className = "siege-alert"; bar.hidden = true;
+  const txt = doc.createElement("span");
+  const bDef = doc.createElement("button"), bWatch = doc.createElement("button");
+  bDef.type = bWatch.type = "button";
+  bDef.setAttribute("data-x", "defend"); bWatch.setAttribute("data-x", "watch");
+  bWatch.className = "alt";
+  bDef.textContent = t("siege.defend"); bWatch.textContent = t("siege.watch");
+  bar.append(txt, bDef, bWatch);
+  doc.body.appendChild(bar);
+  let code = "", gesture = false, ac = null;
+  const unlock = () => { gesture = true; };
+  win.addEventListener("pointerdown", unlock, true);
+  win.addEventListener("keydown", unlock, true);
+  function beep(){
+    if (!gesture) return;
+    try {
+      const AC = win.AudioContext || win.webkitAudioContext;
+      if (!AC) return;
+      ac = ac || new AC();
+      const os = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime;
+      os.frequency.value = 880; os.type = "square";
+      g.gain.setValueAtTime(0.08, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.25);
+      os.connect(g); g.connect(ac.destination);
+      os.start(t0); os.stop(t0 + 0.26);
+    } catch (e){}
+  }
+  bDef.addEventListener("click", () => { const c = code; hide(); if (c) o.onDefend(c); });
+  bWatch.addEventListener("click", () => { const c = code; hide(); if (c) o.onWatch(c); });
+  function show(c, n){
+    const fresh = bar.hidden || c !== code;
+    code = c;
+    txt.textContent = t("siege.underAttack") + (n > 0 ? " · " + t("siege.attackers", { n }) : "");
+    bar.hidden = false;
+    if (fresh) beep();
+  }
+  function hide(){ code = ""; bar.hidden = true; }
+  return { show, hide, code: () => code, isShown: () => !bar.hidden,
+           dispose(){ bar.remove(); win.removeEventListener("pointerdown", unlock, true);
+                      win.removeEventListener("keydown", unlock, true); } };
+}
 
 /** @type {import("../../ports/hud.js").CreateHud} */
 function createHud(root){
@@ -13,11 +102,12 @@ function createHud(root){
   const box = doc.createElement("div");
   box.className = "hud";
   const line1 = doc.createElement("div"), line2 = doc.createElement("div");
-  const line3 = doc.createElement("div");
+  const line3 = doc.createElement("div"), line0 = doc.createElement("div");
   line1.className = "hud-score"; line2.className = "hud-cq"; line3.className = "hud-net";
-  box.append(line1, line2, line3);
+  line0.className = "hud-siege"; line0.hidden = true;
+  box.append(line0, line1, line2, line3);
   root.appendChild(box);
-  const last = ["", "", ""];
+  const last = ["", "", "", ""];
   const put = (el, i, s) => { if (last[i] !== s){ last[i] = s; el.textContent = s; } };
 
   function update(v, info){
@@ -36,9 +126,12 @@ function createHud(root){
     put(line2, 1, cq);
     put(line3, 2, (info && info.net) || "");
     line2.hidden = !cq;
+    const sb = siegeBar(v, info && info.siege, siegeRole(v, info));
+    put(line0, 3, sb);
+    line0.hidden = !sb;
   }
   function dispose(){ box.remove(); }
   return { update, dispose };
 }
 
-export { createHud };
+export { createHud, createAlertBar, siegeBar, siegeRole };

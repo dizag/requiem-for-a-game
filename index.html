@@ -79,6 +79,16 @@
   #menu .bar button{flex:1;padding:14px 2px}
   #menu button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
   #menu .err{color:#ff8a8a;font-size:12px;line-height:1.4}
+  /* Siege Task 19: the alert bar (every screen, over the lobby) and the siege bar */
+  .siege-alert{position:fixed;top:0;left:0;right:0;z-index:40;display:flex;flex-wrap:wrap;gap:8px;
+    justify-content:center;align-items:center;padding:8px 10px;background:#c4001f;color:#fff;
+    font-size:13px;font-weight:700;letter-spacing:.6px;animation:siegeBlink 1s steps(1,end) infinite}
+  .siege-alert[hidden]{display:none}
+  .siege-alert button{font:inherit;font-size:12px;padding:6px 10px;border:0;border-radius:6px;
+    background:#fff;color:#7a0013;cursor:pointer}
+  .siege-alert button.alt{background:#2a0008;color:#ffd6dc}
+  @keyframes siegeBlink{50%{background:#5a000e}}
+  .hud-siege{color:#ff9aa8}
 </style>
 </head>
 <body>

@@ -38,6 +38,22 @@ const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
 const SNAP_TICKS = 600;           // Task 9 (net §6.6): the steward's snapshot period
 const SNAP_MAX = 65536;            // snap data: at most 64 KiB of JSON
 
+/**
+ * Siege Task 19: someone else's win. An attacker that came into a won maze
+ * before its owner pressed COMMAND gets the conquest world in its win
+ * state (the room already has SIEGE_SEATS seats). That win is the owner's,
+ * not this seat's end: no end menu, no conquered report; the round goes on
+ * once the owner's own turns it into the owned maze.
+ */
+export function otherWin(w, seat){
+  return !!w.cq && w.state === "win" && seat >= 0 && w.nHeroes > 1 && seat !== w.ownerSeat;
+}
+/** Siege Task 19 (spec §2.2): the owner's hero fell in its owned maze -> commander mode */
+export function ownerFell(w, seat){
+  const h = seat >= 0 ? w.heroes[seat] : null;
+  return w.mode === "owned" && seat === w.ownerSeat && !!h && !h.alive;
+}
+
 /** pac-render.js camera: ease camA toward target, snapping when close. */
 export function easeCam(camA, target, dt){
   if (Math.abs(target - camA) < 0.003) return target;
@@ -102,7 +118,7 @@ export function createLoop(o){
     if (world.state === "ready" && (!net || (netSeat() && !netDead()))){
       world.start(); acc = 0; return;    // solo start / next conquest attempt
     }
-    if (world.state !== "play" && hooks.onEnd) hooks.onEnd();
+    if (world.state !== "play" && !otherWin(world, seat) && hooks.onEnd) hooks.onEnd();
   }
   function turn(s){
     if (!playing()){ startOrNext(); return; }
@@ -169,7 +185,7 @@ export function createLoop(o){
   // the relay says owned; a repeat is answered, never counted twice
   function reportWon(){
     if (net && world.cq && world.state === "win" && world.conquered && netSeat() &&
-        !net.status().owned)
+        seat === world.ownerSeat && !net.status().owned)
       net.sendOutcome(world.tick - 1, { k: "conquered" }, world.wireHash());
   }
   function onTick(tick, codes, cmds, stage, needHash){
@@ -298,8 +314,11 @@ export function createLoop(o){
     if (!opened || netDead()) return;
     if (hooks.hidden && hooks.hidden()) return;
     if (seat < 0 && world.cq && world.state === "ready") world.start();  // watcher: cqAutoStart
-    // a won world stands still, unless a command of mine (own) waits for its tick
-    if (!steps() && !(cmdHold >= net.status().exec)) return;
+    // a won world stands still, unless a command of mine (own) waits for its
+    // tick, or other seats are in it (Task 19: an attacker came in before the
+    // owner's own — every live seat's codes carry the lock to that tick)
+    if (!steps() && !(cmdHold >= net.status().exec) &&
+        !(world.cq && world.state === "win" && net.status().stewardLive > 1)) return;
     poll();
     net.advance(ms);
   }
@@ -342,7 +361,8 @@ export function createLoop(o){
       }
     } else if (mh && mh.alive) deathAt = 0;
     if (!opened) return;
-    if (world.cq && world.state === "win"){
+    if (otherWin(world, seat)) cqWinAt = 0;
+    else if (world.cq && world.state === "win"){
       if (!cqWinAt) cqWinAt = now();
       else if (cqWinAt > 0 && now() - cqWinAt > WIN_MENU_MS){
         cqWinAt = -1;
@@ -371,9 +391,16 @@ export function createLoop(o){
       });
       lastView = v;
       render.frame(v, 0);
+      // Task 19: the commander = a watcher of a maze this tab owns (the app
+      // knows which: hooks.commander); its commands go out as XC
+      const commander = !!net && opened && !!st.watch && !netDead() &&
+        !!(hooks.commander && hooks.commander());
+      const sg = world.mode === "owned" && world.layerState && world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       net: st ? st.msg : t("hud.solo"),
-                      cmd: !net || (netSeat() && !netDead()) });
+                      cmd: !net || (netSeat() && !netDead()) || commander,
+                      commander,
+                      siege: sg ? { flags: sg.flags.slice(), eaten: sg.eaten.slice(), need: sg.need } : null });
     } catch (e){ world.loopErr = String((e && e.stack) || e); }
   }
 

@@ -12,6 +12,15 @@
 // are JOIN (the first free seat, the relay decides) and WATCH. A room the
 // relay marks join===false is stalled: no entry. The words come from the
 // text port (t); everything from the wire is escaped (esc) before it goes in.
+//
+// Siege Task 19 (spec §7.3): the conquered mazes the relay lists ({code,
+// kind:"owned", owner, attackers}) get their own row: code · owner label,
+// UNDER ATTACK (n) or CONQUERED, and ATTACK (a plain join: the relay seats
+// an attacker). A maze this tab owns (setMine: the codes the relay said
+// are mine) offers ENTER (my MY MAZE code: MY MAZE itself; another maze I
+// took: a plain join, the relay gives the owner its seat back) and WATCH
+// (the commander from outside). MY MAZE opens the home code the relay
+// gave (a new one after a loss; setMine's home).
 import { t } from "../lang/index.js";
 
 function esc(s){ return String(s).replace(/[<>&"]/g, "·"); }
@@ -33,10 +42,31 @@ function rowActions(r){
   return { word, join, watch: live, stalled: false, full: !join && !live };
 }
 
+/**
+ * An owned row (Task 19): what it reads and what it offers. x is the pick
+ * kind the click sends (maze | join | watch); the texts are plain (the
+ * caller escapes the wire's code and label).
+ * @param {{code:string, owner?:string, attackers?:number}} r
+ * @param {Set<string>} mine   the codes this tab owns
+ * @param {string} home        this tab's MY MAZE code
+ * @returns {{label:string, info:string, acts:Array<{x:string, text:string, alt:boolean}>}}
+ */
+function ownedRow(r, mine, home){
+  const n = r.attackers | 0;
+  const label = String(r.code) + (r.owner ? " · " + r.owner : "");
+  const info = n > 0 ? t("lobby.underAttack", { n }) : t("lobby.conquered");
+  const acts = mine && mine.has(r.code)
+    ? [{ x: r.code === home ? "maze" : "join", text: t("lobby.enter"), alt: false },
+       { x: "watch", text: t("lobby.watch"), alt: true }]
+    : [{ x: "join", text: t("lobby.attack"), alt: false }];
+  return { label, info, acts };
+}
+
 function createLobby(o){
   const root = o.root, shell = o.shell, onPick = o.onPick;
   const fetchFn = o.fetch;
-  const S = { open: false, timer: 0, data: [], err: "", mine: "", refused: "", refusedArgs: null, owned: false };
+  const S = { open: false, timer: 0, data: [], err: "", mine: "", refused: "", refusedArgs: null, owned: false,
+              mineSet: new Set(), home: "" };
 
   function actions(r){
     const a = rowActions(r);
@@ -55,6 +85,13 @@ function createLobby(o){
         ' · ' + t("lobby.stalled") + '</span></div>';
     return '<div class="row"><span>' + label + '</span><span>' + info + '</span>' +
       '<span class="acts">' + actions(r) + '</span></div>';
+  }
+  function ownedHtml(r){
+    const m = ownedRow(r, S.mineSet, S.home);
+    return '<div class="row' + (S.mineSet.has(r.code) ? ' mine' : '') + '"><span>' + esc(m.label) +
+      '</span><span>' + m.info + '</span><span class="acts">' +
+      m.acts.map((a) => '<button' + (a.alt ? ' class="alt"' : '') + ' data-x="' + a.x +
+        '" data-code="' + esc(r.code) + '">' + a.text + '</button>').join("") + '</span></div>';
   }
   function listHtml(){
     let h = "";
@@ -75,6 +112,7 @@ function createLobby(o){
     else h += roomRow(mine, t("lobby.myRoom", { code: esc(mine.code) }));
     for (const r of S.data){
       if (r.code === S.mine) continue;
+      if (r.kind === "owned"){ h += ownedHtml(r); continue; }
       h += roomRow(r, esc(r.name || r.code) + (r.hid ? " · #" + esc(r.hid) : ""));
     }
     return h;
@@ -99,6 +137,7 @@ function createLobby(o){
     if (!S.open) return;
     S.err = l ? "" : t("lobby.noRooms");
     if (l) S.data = l;
+    if (l && o.onRooms) try { o.onRooms(l); } catch (e){}
     drawList();
   }
   function open(){
@@ -144,8 +183,10 @@ function createLobby(o){
     isOpen: () => S.open,
     setRefused(key, args){ S.refused = key || ""; S.refusedArgs = args; if (S.open) drawList(); },
     setOwned(v){ S.owned = !!v; if (S.open) drawList(); },
+    // Task 19: the codes this tab owns and its MY MAZE code
+    setMine(set, home){ S.mineSet = new Set(set || []); S.home = home || ""; if (S.open) drawList(); },
     dispose(){ close(); root.removeEventListener("click", click); root.removeEventListener("input", input); },
   };
 }
 
-export { createLobby, rowActions };
+export { createLobby, rowActions, ownedRow };

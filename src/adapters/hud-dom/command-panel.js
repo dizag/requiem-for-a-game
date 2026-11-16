@@ -9,6 +9,8 @@
 //    send commands): a COMMAND button that sends {k:"own"}. Once the maze is
 //    owned the same button opens / closes the panel; the panel opens by
 //    itself right after the own the button asked for.
+//  * Siege Task 19: the same in commander mode (HudInfo.commander: a
+//    watcher of a maze this tab owns; the loop sends its commands as XC).
 //  * The panel (owned only): a click on a ghost picks it, a drag over the
 //    maze picks an area, passive / aggressive and the range 1..8 set the
 //    patrol; APPLY sends {k:"tpl", ghost, kind:"ghost.patrol", region,
@@ -101,8 +103,10 @@ function createCommandPanel(o){
   }
   paint();
 
+  // Task 19: the commander (watching my maze, its commands go as XC) is the
+  // owner too — a watcher has no seat of its own (v.me is only a fallback)
   const isOwner = (v, info) => !!(v && v.conquest && info && info.cmd &&
-                                  v.me === v.conquest.ownerSeat);
+                                  (info.commander || v.me === v.conquest.ownerSeat));
   const canOwn = (v, info) => isOwner(v, info) && v.mode === "conquest" &&
                               v.state === "win" && v.conquest.conquered;
   const owns = (v, info) => isOwner(v, info) && v.mode === "owned";
