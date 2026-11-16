@@ -420,7 +420,8 @@ function createCanvas2D(opts){
     let txt = v.state === "ready"
       ? (net && net.dead ? msg : t("start.prompt"))
       : msg;
-    if (!hero.alive) txt = v.deathText || t("death.banner");
+    // a watcher has no seat: hero is the view's fallback, never "my" death
+    if (!hero.alive && !(net && net.watch)) txt = v.deathText || t("death.banner");
     let sub = v.state !== "ready" ? t("banner.newGame") : "";
     const cq = v.conquest;
     if (cq){

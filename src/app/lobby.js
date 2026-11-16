@@ -91,7 +91,7 @@ function createLobby(o){
     return '<div class="row' + (S.mineSet.has(r.code) ? ' mine' : '') + '"><span>' + esc(m.label) +
       '</span><span>' + m.info + '</span><span class="acts">' +
       m.acts.map((a) => '<button' + (a.alt ? ' class="alt"' : '') + ' data-x="' + a.x +
-        '" data-code="' + esc(r.code) + '">' + a.text + '</button>').join("") + '</span></div>';
+        '" data-code="' + esc(r.code) + '" data-mode="conquest">' + a.text + '</button>').join("") + '</span></div>';
   }
   function listHtml(){
     let h = "";
@@ -169,7 +169,10 @@ function createLobby(o){
       close(); onPick({ kind: "create", code });
     } else if (x === "join" || x === "watch"){
       const code = b.getAttribute("data-code");
-      if (code){ close(); onPick({ kind: x, code }); }
+      // an owned maze is a conquest room: its entry says so (relay-net
+      // otherwise dies on DIFFERENT RULES); a plain room's pick is as before
+      const mode = b.getAttribute("data-mode");
+      if (code){ close(); onPick(mode ? { kind: x, code, mode } : { kind: x, code }); }
     }
   }
   function input(e){

@@ -216,7 +216,7 @@ function hooks(net){
       // on as the commander outside; anyone else back to the list
       const c = cur, code = curCode;
       if (net && c && code && ownerFell(c.loop.world(), c.loop.seat())){
-        play({ kind: "watch", code });
+        play({ kind: "watch", code, mode: "conquest" });
         return;
       }
       exitRoom();
@@ -304,8 +304,8 @@ function devVisit(){
 // the alert bar (every screen, over the lobby too): DEFEND enters with the
 // hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
 const alertBar = createAlertBar(document, {
-  onDefend(code){ lobby.close(); play(code === homeCode ? { kind: "maze" } : { kind: "join", code }); },
-  onWatch(code){ lobby.close(); play({ kind: "watch", code }); },
+  onDefend(code){ lobby.close(); play(code === homeCode ? { kind: "maze" } : { kind: "join", code, mode: "conquest" }); },
+  onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
 });
 lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
   // the list says the alerted maze has no attackers left: the alert is over
