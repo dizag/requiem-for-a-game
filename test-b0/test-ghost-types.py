@@ -12,10 +12,13 @@
 #   G3  B ATTACKs from the lobby and walks toward ghost 1. While ghost 1
 #       lurks (B's own world: w.ghostLurks) B's View marks it hidden and B's
 #       canvas never draws it (no "1" / "1~" in dataset.ghosts, every frame);
-#       when it springs B's canvas draws it ("1"). (A first follows ghost 1
-#       to see it faded, then walks ~14 cells from the home so B never meets
-#       A's hero; a B caught by another ghost first attacks again, up to 3
-#       tries, a later try heading for ghost 1's own cell.)
+#       when it springs B's canvas draws it ("1"). Only frames with ghost 1
+#       inside B's canvas rect count (at least 10 of them), so the check is
+#       never vacuous. (A first follows ghost 1 to see it faded, then roams
+#       between two cells far from the home: the ghosts freeze while no hero
+#       moves. B stands off 5 steps from ghost 1, inside AMBUSH_SENSE and
+#       outside AMBUSH_RANGE, so it creeps to B unseen and springs; if not,
+#       B walks into it. A caught B ends the try; up to 4 tries.)
 #   G4  A's panel: ghost 0, HUNT, APPLY -> ghost 0 carries ghost.hunt on A
 #       and on B while B still plays (a caught B has left: A only).
 #   G5  A's panel PATROL: clicks on 7 free cells keep 6 route points, CLEAR
@@ -112,12 +115,17 @@ FREE = """([fx, fy, n, hfar]) => { const a = window.__PAC_APP, w = a.world(), S 
 # (loop.tap) on the relay, as test-siege.py's WALK does (arm the turn at the
 # next centre, a double tap = BACK, never two taps of one side within 450
 # sim ms). __WALK_STOP ends it.
-WALK = """(goalKind) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
+WALK = """(goalArg) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
   window.__WALK_STOP = false;
-  const W = { t: -1e9, s: 0, want: -1 };
+  // one walker per tab: a newer WALK ends the older one
+  const gen = window.__WALK_GEN = (window.__WALK_GEN || 0) + 1;
+  // a list of goals = roam: on reaching one, head for the next (round)
+  const list = Array.isArray(goalArg) ? goalArg : [goalArg];
+  let gi = 0;
+  const W = { t: -1e9, s: 0, want: -1, px: 0, py: 0, pt: 0 };
   const tap = (l, w, h, sd) => { l.tap(sd); W.s = sd; W.t = w.simMs; W.want = h.want; };
   const step = () => { const a = window.__PAC_APP, l = a.loop(), w = l && l.world();
-    if (window.__WALK_STOP) return;
+    if (window.__WALK_STOP || gen !== window.__WALK_GEN) return;
     if (!w || !l.opened()){ requestAnimationFrame(step); return; }
     const me = a.seat(), h = w.heroes[me];
     if (!h || !h.alive){ requestAnimationFrame(step); return; }
@@ -126,18 +134,31 @@ WALK = """(goalKind) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
     const sx = atC ? fx : hd[0] > 0 ? Math.ceil(fx) : hd[0] < 0 ? Math.floor(fx) : Math.round(fx);
     const sy = atC ? fy : hd[1] > 0 ? Math.ceil(fy) : hd[1] < 0 ? Math.floor(fy) : Math.round(fy);
     let goals;
+    const goalKind = list[gi];
     if (goalKind.indexOf("ghost:") === 0){ const g = w.ghosts[+goalKind.slice(6)];
       goals = [[Math.round(g.x / S), Math.round(g.y / S)]]; }
     else goals = [goalKind.slice(5).split(",").map(Number)];
     const ok = (x, y) => x >= 0 && y >= 0 && x < C && y < R && w.cell(x, y);
-    const dist = new Int32Array(C * R).fill(-1), q = [];
-    for (const [x, y] of goals) if (ok(x, y)){ dist[y * C + x] = 0; q.push(x, y); }
-    for (let i = 0; i < q.length; i += 2) for (let d = 0; d < 4; d++){
-      const nx = q[i] + D[d][0], ny = q[i + 1] + D[d][1];
-      if (!ok(nx, ny) || dist[ny * C + nx] !== -1) continue;
-      dist[ny * C + nx] = dist[q[i + 1] * C + q[i]] + 1; q.push(nx, ny); }
+    // the other live heroes block (as test-siege.py's WALK): route around them
+    const field = (block) => { const dist = new Int32Array(C * R).fill(-1), q = [];
+      if (block) w.heroes.forEach((o, i) => { if (i === me || !o.alive) return;
+        for (const ox of [Math.floor(o.x / S), Math.ceil(o.x / S)]) for (const oy of [Math.floor(o.y / S), Math.ceil(o.y / S)])
+          if (ok(ox, oy) && !(ox === sx && oy === sy)) dist[oy * C + ox] = -2; });
+      for (const [x, y] of goals) if (ok(x, y) && dist[y * C + x] !== -2){ dist[y * C + x] = 0; q.push(x, y); }
+      for (let i = 0; i < q.length; i += 2) for (let d = 0; d < 4; d++){
+        const nx = q[i] + D[d][0], ny = q[i + 1] + D[d][1];
+        if (!ok(nx, ny) || dist[ny * C + nx] !== -1) continue;
+        dist[ny * C + nx] = dist[q[i + 1] * C + q[i]] + 1; q.push(nx, ny); }
+      return dist; };
+    let dist = field(true);
+    if (dist[sy * C + sx] < 0) dist = field(false);
     const at = (x, y) => ok(x, y) ? dist[y * C + x] : -1;
-    const d0 = at(sx, sy);
+    let d0 = at(sx, sy);
+    if (d0 === 0 && list.length > 1){ gi = (gi + 1) % list.length; requestAnimationFrame(step); return; }
+    // stuck (no move for 1.5 s of sim time with the goal not reached): BACK
+    if (h.x !== W.px || h.y !== W.py){ W.px = h.x; W.py = h.y; W.pt = w.simMs; }
+    if (d0 !== 0 && w.simMs - W.pt > 1500 && w.simMs - W.t >= 450){
+      l.tap(1); tap(l, w, h, 1); W.pt = w.simMs; requestAnimationFrame(step); return; }
     if (d0 > 0){
       const back = (h.h + 2) % 4, gap = w.simMs - W.t;
       const busy = W.want === h.want && gap < 1000;
@@ -163,14 +184,33 @@ WALK = """(goalKind) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
     requestAnimationFrame(step); };
   requestAnimationFrame(step); return true; }"""
 STOP = "() => { window.__WALK_STOP = true; return true; }"
+# the cell k steps from ghost 1 on the shortest path from my hero to it
+# (this tab's world), or null
+STANDOFF = """(k) => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, C = w.COLS, R = w.ROWS;
+  const g = w.ghosts[1], h = w.heroes[a.seat()];
+  const gx = Math.round(g.x / S), gy = Math.round(g.y / S);
+  const D = [[0,-1],[1,0],[0,1],[-1,0]], dist = new Map([[gy * C + gx, 0]]), q = [[gx, gy]];
+  for (let i = 0; i < q.length; i++){ const [x, y] = q[i], d = dist.get(y * C + x);
+    for (const [dx, dy] of D){ const nx = x + dx, ny = y + dy, kk = ny * C + nx;
+      if (nx < 0 || ny < 0 || nx >= C || ny >= R || dist.has(kk) || !w.cell(nx, ny)) continue;
+      dist.set(kk, d + 1); q.push([nx, ny]); } }
+  let x = Math.round(h.x / S), y = Math.round(h.y / S), d = dist.get(y * C + x);
+  if (d === undefined) return null;
+  while (d > k){ let moved = false;
+    for (const [dx, dy] of D){ const v = dist.get((y + dy) * C + x + dx);
+      if (v === d - 1 && w.cell(x + dx, y + dy)){ x += dx; y += dy; d = v; moved = true; break; } }
+    if (!moved) return null; }
+  return [x, y]; }"""
 HERE_AT = """() => { const a = window.__PAC_APP, w = a.world(), h = w.heroes[a.seat()];
   return [Math.round(h.x / w.SCALE), Math.round(h.y / w.SCALE)]; }"""
-# a reachable cell about 14 steps (BFS) from the home, null if none
-AWAY = """([hx, hy]) => { const w = window.__PAC_APP.world(), C = w.COLS, R = w.ROWS;
+# a reachable cell about 14 steps (BFS) from (hx, hy) and, given (ax, ay),
+# at least 12 cells from it; null if none
+AWAY = """([hx, hy, ax, ay]) => { const w = window.__PAC_APP.world(), C = w.COLS, R = w.ROWS;
   const D = [[0,-1],[1,0],[0,1],[-1,0]], dist = new Map([[hy * C + hx, 0]]), q = [[hx, hy]];
   let best = null;
   for (let i = 0; i < q.length; i++){ const [x, y] = q[i], d = dist.get(y * C + x);
-    if (d >= 14 && w.reach.has(y * C + x)) { best = [x, y]; break; }
+    if (d >= 14 && w.reach.has(y * C + x) &&
+        (ax === undefined || Math.abs(x - ax) + Math.abs(y - ay) >= 12)) { best = [x, y]; break; }
     for (const [dx, dy] of D){ const nx = x + dx, ny = y + dy, k = ny * C + nx;
       if (nx < 0 || ny < 0 || nx >= C || ny >= R || dist.has(k) || !w.cell(nx, ny)) continue;
       dist.set(k, d + 1); q.push([nx, ny]); } }
@@ -236,10 +276,12 @@ def pick_ghost(P, i, tag):
     """walk P's hero until ghost i is on its canvas, then click it in the
     panel; returns its [cx, cy, wx, wy] or None"""
     P.evaluate(WALK, "ghost:%d" % i)
-    vis = wait(lambda: P.evaluate(GHOST_AT, i), 60, 0.05)
+    vis = wait(lambda: P.evaluate(GHOST_AT, i), 90, 0.05)
     P.evaluate(STOP)
     vis = wait(lambda: P.evaluate(GHOST_AT, i), 3, 0.05) or vis
-    check(bool(vis), "%s ghost %d comes onto A's canvas" % (tag, i), vis)
+    check(bool(vis), "%s ghost %d comes onto A's canvas" % (tag, i), vis or P.evaluate(
+        "(i) => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, h = w.heroes[a.seat()], g = w.ghosts[i];"
+        " return {hero: [h.x / S, h.y / S, h.alive, h.h, h.want], ghost: [g.x / S, g.y / S], tick: w.tick}; }", i))
     if not vis: return None
     P.mouse.click(vis[0], vis[1])
     sel = wait(lambda: (lambda d: d if d == str(i) else None)(P.evaluate(PANEL)["ghost"]), 3)
@@ -327,7 +369,11 @@ def run(b):
     if away:
         A.evaluate(WALK, "cell:%d,%d" % tuple(away))
         wait(lambda: (lambda x: abs(x[0] - away[0]) + abs(x[1] - away[1]) <= 1)(A.evaluate(HERE_AT)), 20, 0.2)
-        A.evaluate(STOP)
+        # then A roams there, between `away` and a cell ~14 steps further:
+        # the ghosts freeze while no hero moves (the core's rule), and B
+        # standing off must not freeze the lurker
+        away2 = A.evaluate(AWAY, list(away) + list(home))
+        A.evaluate(WALK, ["cell:%d,%d" % tuple(away)] + (["cell:%d,%d" % tuple(away2)] if away2 else []))
     lurkA = [r for r in ra if r["lurk"]]
     onA = [r for r in lurkA if r["on"]]
     faded = [r for r in onA if "1~" in r["drawn"]]
@@ -351,32 +397,48 @@ def run(b):
     # B walks to the home; a hero of B's caught by another ghost first ends
     # the try (the auto-exit to the lobby): B attacks again, at most 3 tries
     sprung = None
-    for tries in range(3):
+    for tries in range(4):
         # the first try heads for the home; a later one (B stuck or caught)
         # for ghost 1's own cell (B's world knows it; the canvas does not)
-        B.evaluate(WALK, "cell:%d,%d" % tuple(home) if tries == 0 else "ghost:1")
+        # B stands off 5 steps from ghost 1 (inside AMBUSH_SENSE, outside
+        # AMBUSH_RANGE): the lurker creeps to B unseen and springs at 3, so
+        # B neither walks into a still-hidden ghost nor misses the strike
+        so = B.evaluate(STANDOFF, 5)
+        note("B try %d: stand-off cell %s (home %s)" % (tries + 1, so, home))
+        B.evaluate(WALK, "cell:%d,%d" % tuple(so) if so else "cell:%d,%d" % tuple(home))
         def going():
             r = B.evaluate(GGET)
             if any((not x["lurk"]) and "1" in x["drawn"] for x in r): return "sprung"
             x = st(B)
             if not x or x["mode"] != "owned" or not x["alive"][x["seat"]]: return "gone"
             return None
-        res = wait(going, 60, 0.2)
+        res = wait(going, 25, 0.2)
         B.evaluate(STOP)
+        if res is None:     # it did not come out to B: B goes in to it
+            note("B try %d: no spring at the stand-off (%s), B goes in" % (tries + 1, B.evaluate(
+                "() => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, h = w.heroes[a.seat()], g = w.ghosts[1];"
+                " return [[h.x / S, h.y / S], [g.x / S, g.y / S], w.tpl[1]]; }")))
+            B.evaluate(WALK, "ghost:1")
+            res = wait(going, 40, 0.2)
+            B.evaluate(STOP)
         if res == "sprung" or any((not x["lurk"]) and "1" in x["drawn"] for x in B.evaluate(GGET)):
             sprung = True; break
         note("B try %d: %s" % (tries + 1, res))
+        if res is None: continue    # B still plays: stand off and go in again
         if not wait(lambda: B.is_visible(jb), 15) or not attack(): break
     rb = B.evaluate(GGET)
     for r in rb[::max(1, len(rb)//25)] + rb[-3:]:
         note("home=%s " % (home,) + "B t=%s lurk=%s alive=%s heroes=%s ghosts=%s drawn=%s" % (r["t"], r["lurk"], r["alive"], r["hc"], r["gc"], r["drawn"]))
     lurkB = [r for r in rb if r["lurk"]]
     leak = [r for r in lurkB if "1" in r["drawn"] or "1~" in r["drawn"]]
-    check(len(lurkB) >= 20 and not leak and all(r["hidden"] for r in lurkB),
-          "G3c while ghost 1 lurks B's View hides it and B's canvas never draws it (%d frames)"
-          % len(lurkB), (leak[:3], [r for r in lurkB if not r["hidden"]][:3]))
+    onB = [r for r in lurkB if r["on"]]     # off-canvas frames prove nothing
+    check(len(lurkB) >= 20 and len(onB) >= 10 and not leak and all(r["hidden"] for r in lurkB),
+          "G3c while ghost 1 lurks B's View hides it and B's canvas never draws it "
+          "(%d frames, %d with it on B's canvas)" % (len(lurkB), len(onB)), (leak[:3], [r for r in lurkB if not r["hidden"]][:3]))
     seen = [r for r in rb if not r["lurk"] and "1" in r["drawn"]]
-    check(bool(sprung) and len(seen) >= 1,
+    # the strike is proven by the canvas itself (a drawn, non-lurking ghost 1);
+    # the try loop's own flag can miss it when B is caught in the same beat
+    check(len(seen) >= 1,
           "G3d ghost 1 springs and B's canvas draws it (%d frames)" % len(seen),
           (st(B), rb[-5:]))
     first_lurk = next((i for i, r in enumerate(rb) if r["lurk"]), -1)
@@ -419,7 +481,7 @@ def run(b):
         tA = wait(lambda: (lambda x: x["tpls"][0] if x["tpls"][0] and x["tpls"][0]["kind"] == "ghost.route" else None)(st(A)), 5)
         tB = b_tpl(B, "ghost.route")
         check(bool(tA) and tA["route"] == want and tA["onDetect"] == "aggressive"
-              and (tB == "gone" or tB["route"] == want),
+              and tB is not None and (tB == "gone" or tB["route"] == want),
               "G5e PATROL: 3 clicks + APPLY -> ghost 0 walks that route on A and B", (tA, tB, want))
 
     check(not A.__errs and not B.__errs, "G6 no page errors", (A.__errs, B.__errs))
