@@ -195,9 +195,11 @@ test("owner power does not frighten ghosts", () => {
   assert.equal(w2.frt, false);
   // control: phase A (conquest) still frightens
   const cq = Core.createWorld({ seed: SEED, mode: "conquest" });
+  cq.start();                                   // a conquest world waits in "ready"
   cq.heroes[0].pow = 4000;
   cq.stepTick();
-  if (cq.state === "play") assert.equal(cq.frt, true, "conquest fright unchanged");
+  assert.equal(cq.state, "play", "the conquest control did not run in play");
+  assert.equal(cq.frt, true, "conquest fright unchanged");
 });
 
 test("owner and ghost block", () => {

@@ -136,6 +136,25 @@ test("dot back after exactly DOT_BACK", () => {
   assert.equal(a.dots.has(k), true);
   assert.equal(b.wireHash(), a.wireHash());
   assert.equal(b.serialize(), a.serialize());
+  // final review T13: a pending tower energizer (towerBack) rides the
+  // restore too, and comes back on the same tick in both
+  const c = ownedWorld();
+  const tk = towerKeys(c)[1];
+  const t1 = c.tick;
+  visit(c, FOE, tk);
+  idle(c, 50);
+  assert.equal(c.layerState.siege.towerBack[1], t1 + TOWER_BACK, "the tower energizer is not pending");
+  const d = ownedWorld();
+  d.restore(c.serialize());
+  assert.deepEqual(d.layerState.siege.towerBack, c.layerState.siege.towerBack);
+  assert.equal(d.wireHash(), c.wireHash());
+  idle(c, t1 + TOWER_BACK - c.tick); idle(d, t1 + TOWER_BACK - d.tick);
+  assert.notEqual(d.layerState.siege.towerBack[1], -1, "back too early after restore");
+  c.stepTick(); d.stepTick();
+  assert.equal(c.layerState.siege.towerBack[1], -1, "the tower energizer did not come back");
+  assert.equal(d.layerState.siege.towerBack[1], -1, "the restored tower energizer did not come back");
+  assert.equal(d.wireHash(), c.wireHash());
+  assert.equal(d.serialize(), c.serialize());
 });
 
 test("owner eats dots but eaten not counted", () => {
