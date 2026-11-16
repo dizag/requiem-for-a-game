@@ -11,8 +11,8 @@
 #       welcome carries N:8 and owned:true (no snap in home): the clean
 #       owned maze. A leaves: the close snap is owned, the room sleeps.
 #   S2  A WATCHes its sleeping maze from the lobby row: the maze is drawn,
-#       the command panel is open, the asleep line shows, the clock stands,
-#       nothing hangs.
+#       COMMAND opens the panel, the asleep line shows (net and the HUD's
+#       net line on screen), no death banner, the clock stands, nothing hangs.
 #   S3  B ATTACKs from the lobby (a real click): A, in the lobby, gets the
 #       alert bar (shown, blinking, the 880 Hz beep), the row reads UNDER
 #       ATTACK. B's own hero blinks while its entry shield is on (pixels
@@ -25,8 +25,8 @@
 #       DEFEND: A's hero enters. C walks to a tower and takes its flag: the
 #       tower is drawn in C's colour with a pennant and no energizer, the
 #       owner's towers in A's colour with their energizer. C's power runs
-#       out, C walks into a ghost and dies; its tower goes grey (no pennant,
-#       no energizer). C's page leaves 8 s later; ATTACK again is refused
+#       out, C walks into a ghost and dies; its tower goes grey (no pennant;
+#       its energizer drawn iff the tower is ready, as on every tower). C's page leaves 8 s later; ATTACK again is refused
 #       (refused.cool, ~30 s) and the lobby shows the refusal.
 #   S6  B sends siegeWin: every tab in the maze sees ownerSeat = B's seat.
 #       A hears lost and gets a new starter code, B hears owned. In the
@@ -151,50 +151,94 @@ def cmp_hashes(a, b):
     bad = [(t, a[t], b[t]) for t in common if a[t] != b[t]]
     return len(common), bad
 
-# walk my hero (this tab's seat) along a BFS to the nearest goal cell:
-# "ghost" (any live ghost) or "tower" (a tower whose flag is not mine). On
-# the relay through the turn buttons' path (loop.tap), at most one turn per
-# 6 ticks. __WALK_STOP ends it.
+# walk my hero (this tab's seat) along shortest routes to the nearest goal
+# cell: "ghost" (any live ghost), "tower" (a tower whose flag is not mine)
+# or "tower:i" (tower i). Through the turn buttons' path (loop.tap) on the
+# relay, by the core's rules: a hero turns only on a cell centre, to h.want
+# when that side is open, and keeps h.want until such a centre; BACK
+# reverses at once. And by the page's tap rule (loop.js turn): two taps of
+# one side within DBL_MS (350 sim ms) are a double tap = BACK. So, from a
+# distance field to the goals (other live heroes block, heroBlocks; with no
+# route around them, the plain field), the walk arms h.want for the next
+# turn as early as the core's rule keeps the hero on a shortest route: a
+# side t is armed when, going straight from the next centre, the first
+# centre with t open is one where t is a shortest step (and every straight
+# step before it is). A tap the relay applies some ticks later then still
+# lands before the turn. A goal behind is a deliberate double tap (BACK);
+# two single taps of one side are never closer than 450 sim ms; a tap in
+# flight is waited for until h.want moves (1 s at most). __WALK_STOP ends it.
 WALK = """(goalKind) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
-  window.__WALK_STOP = false; window.__WALK_T = 0;
+  window.__WALK_STOP = false;
+  const W = { t: -1e9, s: 0, want: -1 };      // the last tap: sim ms, side, h.want then
+  const tap = (l, w, h, sd) => { l.tap(sd); W.s = sd; W.t = w.simMs; W.want = h.want; };
   const step = () => { const a = window.__PAC_APP, l = a.loop(), w = l && l.world();
     if (window.__WALK_STOP) return;
     if (!w || !l.opened()){ requestAnimationFrame(step); return; }
     const me = a.seat(), h = w.heroes[me];
     if (!h || !h.alive){ requestAnimationFrame(step); return; }
-    const S = w.SCALE, C = w.COLS, R = w.ROWS;
-    const sx = Math.round(h.x / S), sy = Math.round(h.y / S);
+    const S = w.SCALE, C = w.COLS, R = w.ROWS, fx = h.x / S, fy = h.y / S;
+    const atC = h.x % S === 0 && h.y % S === 0, hd = D[h.h];
+    // the next centre: here, or the one ahead (where the core decides next)
+    const sx = atC ? fx : hd[0] > 0 ? Math.ceil(fx) : hd[0] < 0 ? Math.floor(fx) : Math.round(fx);
+    const sy = atC ? fy : hd[1] > 0 ? Math.ceil(fy) : hd[1] < 0 ? Math.floor(fy) : Math.round(fy);
     let goals;
     if (goalKind === "ghost") goals = w.ghosts.filter(g => !g.eaten).map(g => [Math.round(g.x / S), Math.round(g.y / S)]);
     else { const s = w.layerState.siege, only = goalKind.indexOf("tower:") === 0 ? +goalKind.slice(6) : -1;
       goals = w.layerState.towers.list.map((t, i) => [t.key, i])
         .filter(([k, i]) => only >= 0 ? i === only : s.flags[i] !== me)
         .map(([k]) => [(k / 1000) | 0, k % 1000]); }
-    const goal = new Set(goals.map(([x, y]) => y * C + x));
-    // another live hero blocks (heroBlocks): route around the cells it is
-    // on; with no such route, the plain one (the other hero may move on)
-    const bfs = (block) => { const from = new Int8Array(C * R).fill(-1); from[sy * C + sx] = 4;
+    const ok = (x, y) => x >= 0 && y >= 0 && x < C && y < R && w.cell(x, y);
+    const field = (block) => { const dist = new Int32Array(C * R).fill(-1), q = [];
       if (block) w.heroes.forEach((o, i) => { if (i === me || !o.alive) return;
         for (const ox of [Math.floor(o.x / S), Math.ceil(o.x / S)]) for (const oy of [Math.floor(o.y / S), Math.ceil(o.y / S)])
-          if (ox >= 0 && oy >= 0 && ox < C && oy < R && !(ox === sx && oy === sy)) from[oy * C + ox] = 5; });
-      const q = [sx, sy]; let hit = -1;
-      for (let i = 0; i < q.length && hit < 0; i += 2) for (let d = 0; d < 4; d++){
-        const nx = q[i] + D[d][0], ny = q[i + 1] + D[d][1], k = ny * C + nx;
-        if (nx < 0 || ny < 0 || nx >= C || ny >= R || from[k] !== -1 || !w.cell(nx, ny)) continue;
-        from[k] = d; if (goal.has(k)){ hit = k; break; } q.push(nx, ny); }
-      return [from, hit]; };
-    let [from, hit] = bfs(true);
-    if (hit < 0) [from, hit] = bfs(false);
-    if (hit >= 0){ let k = hit;
-      for (;;){ const d = from[k], px = k % C - D[d][0], py = ((k / C) | 0) - D[d][1];
-        if (px === sx && py === sy){
-          if ((d !== h.want || !h.moving) && w.tick >= window.__WALK_T){
-            window.__WALK_T = w.tick + 6;
-            l.tap((d - h.want + 4) % 4 === 3 ? -1 : 1); }
-          break; }
-        k = py * C + px; } }
+          if (ok(ox, oy) && !(ox === sx && oy === sy)) dist[oy * C + ox] = -2; });
+      for (const [x, y] of goals) if (ok(x, y)){ dist[y * C + x] = 0; q.push(x, y); }
+      for (let i = 0; i < q.length; i += 2) for (let d = 0; d < 4; d++){
+        const nx = q[i] + D[d][0], ny = q[i + 1] + D[d][1];
+        if (!ok(nx, ny) || dist[ny * C + nx] !== -1) continue;
+        dist[ny * C + nx] = dist[q[i + 1] * C + q[i]] + 1; q.push(nx, ny); }
+      return dist; };
+    let dist = field(true);
+    if (dist[sy * C + sx] < 0) dist = field(false);
+    const at = (x, y) => ok(x, y) ? dist[y * C + x] : -1;
+    const d0 = at(sx, sy);
+    if (d0 > 0){
+      const back = (h.h + 2) % 4, gap = w.simMs - W.t;
+      const busy = W.want === h.want && gap < 1000;
+      const best = (x, y, d) => { const v = at(x + D[d][0], y + D[d][1]); return v >= 0 && v === at(x, y) - 1; };
+      // armed with side t: straight on from the next centre until the first
+      // centre with t open; t must be a shortest step there, and so must
+      // every straight step before it
+      const armed = (t) => { let x = sx, y = sy;
+        for (let n = 0; n < 400; n++){
+          if (ok(x + D[t][0], y + D[t][1])) return best(x, y, t);
+          if (!best(x, y, h.h)) return false;
+          x += hd[0]; y += hd[1]; }
+        return false; };
+      let want = -1;
+      if (atC && !h.moving){ for (let d = 0; d < 4 && want < 0; d++) if (best(sx, sy, d)) want = d; }
+      else {
+        for (const t of [(h.h + 1) % 4, (h.h + 3) % 4]) if (want < 0 && armed(t)) want = t;
+        if (want < 0 && best(sx, sy, h.h)) want = h.h;
+        if (want < 0 && !atC) want = back;              // the goal is behind
+      }
+      const rel = want < 0 ? 0 : (want - h.want + 4) % 4;
+      if (rel && !busy){
+        if (want === back){ if (gap >= 450){ l.tap(1); tap(l, w, h, 1); } }   // a double tap = BACK
+        else { const sd = rel === 3 ? -1 : 1;
+          if (sd !== W.s || gap >= 450) tap(l, w, h, sd); } } }
     requestAnimationFrame(step); };
   requestAnimationFrame(step); return true; }"""
+# my hero's route to tower i: its length in cells (the maze only) and the
+# hero's cell time now (w.ct, ms per cell)
+ROUTE = """(ti) => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, C = w.COLS, R = w.ROWS;
+  const h = w.heroes[a.seat()], k = w.layerState.towers.list[ti].key, gx = (k / 1000) | 0, gy = k % 1000;
+  const D = [[0,-1],[1,0],[0,1],[-1,0]], dist = new Int32Array(C * R).fill(-1), q = [gx, gy];
+  dist[gy * C + gx] = 0;
+  for (let i = 0; i < q.length; i += 2) for (const [dx, dy] of D){ const nx = q[i] + dx, ny = q[i + 1] + dy;
+    if (nx < 0 || ny < 0 || nx >= C || ny >= R || !w.cell(nx, ny) || dist[ny * C + nx] !== -1) continue;
+    dist[ny * C + nx] = dist[q[i + 1] * C + q[i]] + 1; q.push(nx, ny); }
+  return { cells: dist[Math.round(h.y / S) * C + Math.round(h.x / S)], ct: w.ct }; }"""
 STOP = "() => { window.__WALK_STOP = true; return true; }"
 
 # the shield blink on my own hero, read off the canvas right after each
@@ -367,6 +411,9 @@ def run(b):
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["net"] and x["net"]["watch"]
                       and x["net"]["msg"] == ASLEEP else None)(st(A)), 10)
     check(bool(s), "S2a WATCH the sleeping owned maze: an owned world, the asleep line", st(A))
+    HUDNET = "() => { const e = document.querySelector('.hud-net'); return e && e.offsetParent ? e.textContent : ''; }"
+    ba = wait(lambda: (lambda b: b if ASLEEP in b else None)(A.evaluate(HUDNET)), 4)
+    check(bool(ba), "S2a' the asleep line is shown on screen (the HUD's net line)", A.evaluate(HUDNET))
     vb = wait(lambda: A.is_visible("#cmdBtn"), 4)
     if vb: A.click("#cmdBtn")                                      # the commander's COMMAND button
     check(bool(vb) and bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
@@ -565,18 +612,24 @@ def run(b):
     for P in (B, A):
         grey = grey_on(P)
         if grey: break
+    route = None
     if not grey:
         # none shows it: A (the defender) heads for it; its camera looks
-        # ahead, so the tower comes on A's canvas before A is near it
+        # ahead, so the tower comes on A's canvas before A is near it. The
+        # wait is the route's own time: its length in cells at the hero's
+        # cell time (w.ct), x1.5 for turns, stops and ghosts, +10 s
+        route = A.evaluate(ROUTE, ti)
         A.evaluate(WALK, "tower:%d" % ti)
-        grey = wait(lambda: grey_on(A), 30, 0.08)
+        tw = time.time()
+        grey = wait(lambda: grey_on(A), route["cells"] * route["ct"] * 1.5 / 1000 + 10, 0.08)
         A.evaluate(STOP)
+        note("A's walk to tower %d: %s, in view after %.1f s" % (ti, route, time.time() - tw))
     if grey:
         p = shot(grey[0], "s5-grey-tower-" + grey[0].__tag); note("shot " + p)
         tower_checks("S5l(" + grey[0].__tag + ")", grey[1])
     else:
         check(False, "S5l the neutral tower is on some tab's canvas",
-              {"A": A.evaluate(DIAG), "tower": A.evaluate("(i) => { const v = window.__PAC_APP.loop().view(); return v.siege.towers[i]; }", ti),
+              {"route": route, "A": A.evaluate(DIAG), "tower": A.evaluate("(i) => { const v = window.__PAC_APP.loop().view(); return v.siege.towers[i]; }", ti),
                "pix": A.evaluate(TPIX)})
 
     # ---------------- S6: B wins ----------------
