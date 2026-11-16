@@ -115,6 +115,10 @@ const XC_TTL = 2000;       // ms
    before the round started is dropped (fix round 4). Two different
    values = desync: the room closes (outcome.mismatch). */
 const O_WAIT = 2000;       // ms
+// Siege Task 18 fix round 1: how long the old lock's frames are dropped after
+// siegeNow, waiting for the new lock's preload I (ws.swapFrom)
+const SWAP_MS = 5000;
+const SWAP_T = new Set(["I", "F", "H", "N", "p", "X", "XC", "O", "snap"]);
 /* Fix round 2 (I2): a seat that committed codes past T + O_LAG ticks
    without an equal O(T) has run T and disagrees -> desync. An honest seat
    sends O(T) while it runs T, when its committed codes reach about T + D
@@ -855,6 +859,49 @@ function startServer(port) {
     const own = ownedRec(r);
     if (own && own.seed === r.seed && sw.mode === "owned")
       own.snap = { tick: s.wtick, hash: s.h, data: s.data };
+    r.snapMode = sw.mode;
+    /* Siege Task 18 fix round 1 (I1): the owner's win snap turns its live
+       1-seat room into the maze's owned room at once (siegeNow). */
+    if (r.kind === "conquest" && !r.sieged && own && own.code === r.code && own.rules &&
+        Number.isInteger(r.ownedAt) && s.tick >= r.ownedAt && sw.ws && sw.ws.cid === r.owner &&
+        r.players[sw.ws.idx] === sw.ws && sw.ws.idx === own.ownerSeat &&
+        r.players.every((p, i) => i === sw.ws.idx || !seatLive(r, i)))
+      siegeNow(r, own, s, sw.ws);
+  }
+  /* Siege Task 18 fix round 1 (I1, spec §7.2): a won maze is an owned maze
+     while its owner is still in it. The room of the record is built from
+     the win snap itself (buildOwnedRoom(rec, live): restored into
+     SIEGE_SEATS heroes and grown, the clock kept) and replaces the live
+     1-seat room under the same code; the owner wakes it at once (wakeRoom:
+     a fresh seat bundle at the snap's net tick, ownerSeat). The page takes
+     the bundle as any wake (relay-net onSeatBundle -> resume): the same
+     win world, 8 seats, the win screen and COMMAND unchanged. The room is
+     sieged: listed in /rooms, open to attackers, alerts on. Frames the old
+     lock already sent are dropped until the new lock's preload I at the
+     bundle's tick (ws.swapFrom). */
+  function siegeNow(r, rec, s, ws) {
+    const nr = buildOwnedRoom(rec, s);
+    if (!nr) return;
+    clearRoomTimers(r);
+    if (r.lobbyTimer) { clearTimeout(r.lobbyTimer); r.lobbyTimer = null; }
+    if (r.pending) {
+      for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
+      r.pending = new Map();
+    }
+    nr.watch = (r.watch || []).filter((wt) => wt.readyState === 1);
+    for (const wt of nr.watch) wt.room = nr;
+    r.watch = [];
+    r.players[ws.idx] = null;
+    ws.room = null; ws.idx = -1;
+    rooms.set(r.code, nr);
+    ended.delete(r.code);
+    pushLog(r, { q: ++r.seq, t: "SIEGE", at: nr.snap.at });
+    wakeRoom(nr, ws, ws.nick);
+    if (ws.room !== nr) return;
+    ws.swapFrom = nr.snap.at;
+    ws.swapUntil = Date.now() + SWAP_MS;
+    console.log("[stая " + r.code + "] спечелена → завладян лабиринт с " + SIEGE_SEATS +
+                " места (тик " + nr.snap.at + ")");
   }
   /* Task 9: {t:"snap", tick, h, data} from the steward. Not the steward of
      a started rules room -> "not steward"; malformed (tick not an integer
@@ -897,7 +944,7 @@ function startServer(port) {
      conquest maze) whose last seat left sleeps on its last accepted snap;
      without one it is forgotten as before. */
   const canSleep = (r) => !!(r.rules && r.hot && r.started && r.snap &&
-                             (r.kind !== "conquest" || (r.sieged && r.N === SIEGE_SEATS && ownedRec(r))));
+                             (r.kind !== "conquest" || (r.sieged && r.N === SIEGE_SEATS && ownedRec(r) && r.snapMode === "owned")));
   function sleepRoom(r) {
     if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
     if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
@@ -1206,7 +1253,10 @@ function startServer(port) {
      its first entrant wakes it like any empty maze (wakeRoom). Task 17:
      only the entrant's hero comes in — every other seat, the owner's too,
      is a hole from the wake. */
-  function buildOwnedRoom(rec) {
+  /* Fix round 1 (I1): with `live` (an accepted snap of the won 1-seat
+     room) the world is that snap grown to SIEGE_SEATS heroes with its
+     clock kept, a snap at the live net tick (siegeNow wakes it there). */
+  function buildOwnedRoom(rec, live) {
     const wo = { ...rec.baseOpts, ghosts: rec.ghosts };
     const mo = rec.map ? mapOnlyOf({ map: rec.map }) : {};
     if (mo === null) return null;
@@ -1214,13 +1264,13 @@ function startServer(port) {
                   ...(mo.cols ? { cols: mo.cols, rows: mo.rows } : {}) };
     let w;
     try {
-      const one = rec.snap ? rec.snap.data : JSON.parse(NewCore.createWorld({
+      const one = live ? live.data : rec.snap ? rec.snap.data : JSON.parse(NewCore.createWorld({
         ...wo, ...geo, owned: true, plugins: rec.pluginSet, seed: rec.seed >>> 0,
         nHeroes: 1 }).serialize());
       w = NewCore.createWorld({ ...wo, ...geo, plugins: rec.pluginSet,
                                 seed: rec.seed >>> 0, nHeroes: SIEGE_SEATS });
       w.restore(one);
-      w.rebase();
+      if (live) w.grow(); else w.rebase();
     } catch (e) {
       console.log("[stая " + rec.code + "] запис: светът не се построи — " + e.message);
       return null;
@@ -1236,12 +1286,13 @@ function startServer(port) {
       worldOpts: wo, kind: "conquest", mode: "conquest", creator: rec.cid,
       owner: rec.cid, ownerSeat: rec.ownerSeat, ownedAt: rec.ownedAt,
       ownedHash: rec.ownedHash, sieged: true, watch: [],
-      snap: { tick: 0, at: 1, wtick: w.tick, h: w.wireHash() >>> 0,
-              data: JSON.parse(w.serialize()) },
+      snap: { tick: live ? live.tick : 0, at: live ? live.at : 1, wtick: w.tick,
+              h: w.wireHash() >>> 0, data: JSON.parse(w.serialize()) },
+      snapMode: w.mode,
       sleeping: true, sleptAt: Date.now(),
     };
     r.afterStart = () => seatsChanged(r);
-    pushLog(r, { q: ++r.seq, t: "SLEEP", at: 1, от: "запис" });
+    pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at, от: live ? "победа" : "запис" });
     return r;
   }
   // the room of a record is gone (wiped, killed): it sleeps again
@@ -1653,6 +1704,14 @@ function startServer(port) {
                                  ...(own ? { owned: true } : {}),
                                  ...(own && own.snap ? { snap: own.snap } : {}) }));
         return;
+      }
+      /* Siege Task 18 fix round 1: after siegeNow the old lock's frames
+         still in flight belong to the 1-seat room — dropped until the new
+         lock's preload I at the wake tick (or SWAP_MS). */
+      if (ws.swapFrom !== undefined && SWAP_T.has(m.t)) {
+        if (Date.now() > ws.swapUntil || (m.t === "I" && m.tick === ws.swapFrom)) {
+          delete ws.swapFrom; delete ws.swapUntil;
+        } else return;
       }
       if (m.t === "snap") { onSnap(ws, m); return; }
       /* Task 8 (net §6.5, named contract change): {t:"conquered"} is gone;

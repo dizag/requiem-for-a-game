@@ -338,3 +338,59 @@ test("cool refuses re-entry for 30 s", async () => {
   assert.notEqual(again.b.seat, 0);
   for (const c of [keep.a, r1, again.a]) await closeC(c);
 });
+
+/* Fix round 1 (I1): a won maze is an owned maze at once, while its owner
+   still holds the tab. The steward's win snap (a conquest world, 1 hero)
+   turns the live 1-seat room into the maze's room: the owner gets a fresh
+   seat bundle of SIEGE_SEATS at the snap's net tick, seat 0, the same win
+   world grown (clock kept); /rooms lists it as owned; an attacker enters
+   and the owner is alerted. */
+test("won room becomes owned while the owner stays", async () => {
+  const W = "cid-sg-whiskey", X = "cid-sg-xray";
+  const { seed } = await homeOf(W);
+  const code = mazeCode(W);
+  const o = await client(W);
+  o.send({ t: "create", room: code, conquest: true, nick: "WHISKEY", ...JOIN, worldOpts: CQ });
+  assert.ok(await waitT(o, "welcome"), "no welcome for MY MAZE");
+  o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
+  await sleep(60);
+  o.send({ t: "O", tick: 5, r: { k: "conquered" }, h: 7 });
+  assert.ok(await waitT(o, "owned"), "the win was not accepted");
+  // still private before the win snap
+  assert.equal((await roomsList()).some((e) => e.code === code), false);
+  const w1 = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+  for (let t = 0; t < 5; t++) w1.stepTick([0]);
+  o.send({ t: "snap", tick: 5, h: w1.wireHash() >>> 0, data: JSON.parse(w1.serialize()) });
+  const b = await waitFor(o, (m) => m.t === "C" && !m.refused && m.N === SIEGE_SEATS);
+  assert.ok(b, "no owned bundle: " + JSON.stringify(o.msgs.slice(-3)));
+  assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false);
+  assert.equal(b.seat, 0, "the owner left its seat");
+  assert.equal(b.resumeAt, 6);
+  assert.equal(b.fresh, 1);
+  // the page's world from the bundle: the same win world, every seat, clock kept
+  const rw = Core.createWorld({ ...(b.worldOpts || {}), seed: b.seed, nHeroes: b.N,
+                                plugins: Core.pluginsFor(b.plugins, Core.REGISTRY) });
+  const rr = replayBundle(rw, splitBundle(b).bundle);
+  assert.ok(rr.ok, rr.why);
+  assert.equal(rw.mode, "conquest");
+  assert.equal(rw.tick, w1.tick, "the world's clock was reset");
+  assert.equal(rw.heroes.length, SIEGE_SEATS);
+  assert.deepEqual(rw.heroes.map((h) => h.alive),
+                   [w1.heroes[0].alive, ...new Array(SIEGE_SEATS - 1).fill(false)]);
+  // the old lock's late frame is dropped, the new lock's preload goes on
+  o.send({ t: "I", tick: 9, codes: [0, 0, 0] });
+  o.send({ t: "I", tick: b.C, codes: [0, 0, 0] });
+  await sleep(100);
+  const d = await debugRoom(code);
+  assert.equal(d.N, SIEGE_SEATS);
+  assert.equal(d.sleeping, false);
+  assert.deepEqual((await roomsList()).find((e) => e.code === code),
+                   { code, kind: "owned", owner: "WHISKEY", attackers: 0 });
+  const { a, b: ab } = await attack(X, code);
+  assert.ok(ab, "the attacker got no seat: " + JSON.stringify(a.msgs.slice(-3)));
+  assert.notEqual(ab.seat, 0);
+  assert.deepEqual(await waitT(o, "alert"), { t: "alert", code, n: 1 }, "no alert");
+  assert.deepEqual((await roomsList()).find((e) => e.code === code),
+                   { code, kind: "owned", owner: "WHISKEY", attackers: 1 });
+  for (const c of [a, o]) await closeC(c);
+});

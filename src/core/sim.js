@@ -1195,6 +1195,13 @@ function createWorld(opts){
     if (w.mode !== "owned") throw new Error("rebase: only in owned");
     w.tick = 0; w.simMs = 0;
     w.cq.t0 = 0; w.cq.coolUntil = -1;
+    grow();
+  }
+  // Siege Task 18 fix round 1: the growth half of rebase alone, in any
+  // mode and with the clock kept — the relay turns the live 1-seat room of
+  // a win into its SIEGE_SEATS room from the win snap (restore + grow);
+  // the page only restores the grown data (the wake bundle's base).
+  function grow(){
     if (w.heroes.length < nHeroes){
       const sp = freeSpots(nHeroes);
       for (let i = w.heroes.length; i < nHeroes; i++){
@@ -1387,6 +1394,7 @@ function createWorld(opts){
   w.enterOwned = enterOwned;                  // core-cmds' own
   w.templateOf = kind => TPL.get(kind);       // ghost-patrol's tpl (B0 T10 lookup)
   w.rebase = rebase;
+  w.grow = grow;
   w.snapshot = snapshot;
   w.tickHash = tickHash;
   w.layerChecksums = layerChecksums;
