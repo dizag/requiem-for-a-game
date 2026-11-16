@@ -1,0 +1,340 @@
+// relay-siege.test.mjs — siege Task 18: the relay's rooms of conquered
+// mazes (siege spec §7.2, net §6.3а, §6.5, §6.8).
+//  1. an owned room is never wiped when empty: it sleeps on its last snap
+//     with SIEGE_SEATS seats, an attacker wakes it, the owner's MY MAZE
+//     reopens it;
+//  2. /rooms lists it as {code, kind:"owned", owner, attackers};
+//  3. a non-owner seat entry sends {t:"alert", code, n} to every socket of
+//     the owner's CID (lobby and another room);
+//  4. an accepted owner outcome moves the maze: {t:"lost", code} to the
+//     old CID, {t:"owned", code} to the new one, the old owner with no maze
+//     left gets a new starter (new seed, new code, phase A);
+//  5. ATTACK_COOL: a dead (exited) attacker is refused with refused.cool
+//     for 30 s, keyed by CID; after it a normal entry.
+// Own relays on PORT 8861 (ATTACK_COOL as coded) and 8862 (PAC_ATTACK_COOL
+// 600 ms), killed by PID.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { splitBundle, replayBundle } from "../src/adapters/net-relay/catchup.js";
+
+const require = createRequire(import.meta.url);
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { WebSocket } = require("ws");
+const PacCore = require(path.join(ROOT, "pacman-core.js"));
+const Core = await import("../src/core/index.js");
+const { SIEGE_SEATS, ATTACK_COOL } = await import("../src/plugins/siege/index.js");
+
+const PORT = 8861, PORT_C = 8862;
+const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
+  .toString(16).padStart(8, "0");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CQ = { mode: "conquest" };
+const SHORT_COOL = 600;
+
+const relays = [];
+function startRelay(port, env) {
+  const p = spawn(process.execPath, ["net-server.js"], {
+    cwd: ROOT, env: { ...process.env, PAC_PORT: String(port), ...env },
+    stdio: ["ignore", "pipe", "pipe"] });
+  relays.push(p);
+  return new Promise((res, rej) => {
+    const to = setTimeout(() => rej(new Error("relay did not start")), 8000);
+    p.stdout.on("data", (b) => {
+      if (String(b).includes("HOST SERVER")) { clearTimeout(to); res(p); }
+    });
+    p.on("exit", (c) => { clearTimeout(to); rej(new Error("relay exited " + c)); });
+  });
+}
+const socks = [];
+before(async () => {
+  await startRelay(PORT, {});
+  await startRelay(PORT_C, { PAC_ATTACK_COOL: String(SHORT_COOL) });
+});
+after(() => {
+  for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
+  for (const p of relays) { p.removeAllListeners("exit"); p.kill("SIGKILL"); }
+});
+
+function client(id, port) {
+  return new Promise((res, rej) => {
+    const c = { msgs: [], ws: new WebSocket("ws://127.0.0.1:" + (port || PORT) + "/room") };
+    socks.push(c);
+    c.ws.on("error", rej);
+    c.ws.on("message", (b) => { try { c.msgs.push(JSON.parse(b.toString())); } catch (e) {} });
+    c.send = (m) => c.ws.send(JSON.stringify(id ? { id, ...m } : m));
+    c.ws.on("open", () => res(c));
+  });
+}
+async function waitFor(c, pred, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (ms || 3000)) {
+    const m = c.msgs.find(pred);
+    if (m) return m;
+    await sleep(15);
+  }
+  return null;
+}
+const waitT = (c, t, ms) => waitFor(c, (m) => m.t === t, ms);
+const bundleOf = (c, ms) => waitFor(c, (m) => m.t === "C" && !m.refused, ms);
+const refusalOf = (c, ms) => waitFor(c, (m) => m.t === "refused" || (m.t === "C" && m.refused), ms);
+const debugRoom = async (code, port) => {
+  const d = await (await fetch("http://127.0.0.1:" + (port || PORT) + "/debug?room=" + code + "&n=0")).json();
+  return d.стаи[0];
+};
+const roomsList = async (port) =>
+  (await fetch("http://127.0.0.1:" + (port || PORT) + "/rooms")).json();
+const closeC = (c) => new Promise((res) => {
+  if (c.ws.readyState !== 1) { res(); return; }
+  c.ws.once("close", res); c.ws.close();
+});
+const mazeCode = (cid) =>
+  "MAZE-" + PacCore.fnv1a(String(cid)).toString(16).padStart(8, "0").toUpperCase();
+const JOIN = { proto: 1, rules: RULES_HEX };
+
+async function homeOf(cid, port) {
+  const h = await client(cid, port);
+  h.send({ t: "home" });
+  const m = await waitT(h, "home");
+  await closeC(h);
+  return m;
+}
+// the owned world's snap (1 seat, as the conquest room is): what the
+// steward of a won MY MAZE sends
+function ownedSnap(seed) {
+  const w = Core.createWorld({ seed, nHeroes: 1, mode: "conquest", owned: true });
+  for (let t = 0; t < 5; t++) w.stepTick([0]);
+  return { data: JSON.parse(w.serialize()), hash: w.wireHash() >>> 0 };
+}
+/* A CID wins its MY MAZE (conquest create on its own code, the win as O),
+   its steward sends the owned snap, then it leaves: the maze is owned and
+   its room is empty. */
+async function ownMaze(cid, nick, port) {
+  const { seed } = await homeOf(cid, port);
+  const code = mazeCode(cid);
+  const o = await client(cid, port);
+  o.send({ t: "create", room: code, conquest: true, nick, ...JOIN, worldOpts: CQ });
+  assert.ok(await waitT(o, "welcome"), "no welcome for MY MAZE");
+  o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
+  await sleep(60);
+  o.send({ t: "O", tick: 5, r: { k: "conquered" }, h: 7 });
+  assert.ok(await waitT(o, "owned"), "the win was not accepted");
+  const s = ownedSnap(seed);
+  o.send({ t: "snap", tick: 5, h: s.hash, data: s.data });
+  await sleep(200);
+  assert.equal(o.msgs.some((m) => m.t === "snapRefused"), false, "the owned snap was refused");
+  o.send({ t: "leave" });
+  await sleep(250);
+  return { code, seed, snap: s };
+}
+// an attacker's join: its seat bundle
+async function attack(cid, code, port, nick) {
+  const a = await client(cid, port);
+  a.send({ t: "join", room: code, ...(nick ? { nick } : {}), ...JOIN });
+  const b = await bundleOf(a);
+  return { a, b };
+}
+
+test("owned room survives empty", async () => {
+  const A = "cid-sg-alpha", B = "cid-sg-bravo";
+  const { code } = await ownMaze(A, "ALPHA");
+  let d = await debugRoom(code);
+  assert.ok(d, "the owned room was wiped when empty");
+  assert.equal(d.sleeping, true, "the empty owned room does not sleep");
+  assert.equal(d.N, SIEGE_SEATS, "an owned room has SIEGE_SEATS seats");
+  assert.ok(d.owner, "the sleeping room lost its owner");
+  // an attacker wakes it on a seat that is not the owner's
+  const { a, b } = await attack(B, code);
+  assert.ok(b, "the attacker got no seat bundle: " + JSON.stringify(a.msgs.slice(-3)));
+  assert.equal(b.N, SIEGE_SEATS);
+  assert.notEqual(b.seat, 0, "the attacker got the owner's seat");
+  // the bundle is a world the page can build: the owned maze, every seat
+  const rw = Core.createWorld({ ...(b.worldOpts || {}), seed: b.seed, nHeroes: b.N,
+                                plugins: Core.pluginsFor(b.plugins, Core.REGISTRY) });
+  const rr = replayBundle(rw, splitBundle(b).bundle);
+  assert.ok(rr.ok, rr.why);
+  assert.equal(rw.mode, "owned");
+  assert.equal(rw.heroes.length, SIEGE_SEATS);
+  a.send({ t: "I", tick: 0, codes: new Array(6).fill(0) });
+  await sleep(60);
+  a.send({ t: "leave" });
+  await sleep(250);
+  d = await debugRoom(code);
+  assert.ok(d && d.sleeping, "the owned room was wiped after the attacker left");
+  // the owner's MY MAZE opens it again: a welcome of SIEGE_SEATS, no refusal
+  const o = await client(A);
+  o.send({ t: "create", room: code, conquest: true, ...JOIN, worldOpts: CQ });
+  const w = await waitT(o, "welcome");
+  assert.ok(w, "MY MAZE did not reopen: " + JSON.stringify(o.msgs.slice(-3)));
+  assert.equal(w.N, SIEGE_SEATS);
+  assert.equal(w.role, 0);
+  assert.equal(o.msgs.some((m) => m.t === "refused" || m.t === "roomGone"), false);
+  await closeC(o);
+});
+
+test("listed with attackers count", async () => {
+  const C = "cid-sg-charlie", E = "cid-sg-echo";
+  const { code } = await ownMaze(C, "CARA");
+  const entry = async () => (await roomsList()).find((e) => e.code === code);
+  assert.deepEqual(await entry(), { code, kind: "owned", owner: "CARA", attackers: 0 },
+                   "the sleeping owned room is not listed");
+  const { a, b } = await attack(E, code);
+  assert.ok(b);
+  assert.deepEqual(await entry(), { code, kind: "owned", owner: "CARA", attackers: 1 });
+  // the owner inside is not an attacker
+  const o = await client(C);
+  o.send({ t: "join", room: code, ...JOIN });
+  assert.ok(await bundleOf(o), "the owner did not get its seat");
+  await sleep(100);
+  assert.deepEqual(await entry(), { code, kind: "owned", owner: "CARA", attackers: 1 });
+  // an unowned (phase A) MY MAZE stays private: not listed
+  const P = "cid-sg-papa";
+  const p = await client(P);
+  p.send({ t: "create", room: mazeCode(P), conquest: true, ...JOIN, worldOpts: CQ });
+  assert.ok(await waitT(p, "welcome"));
+  assert.equal((await roomsList()).some((e) => e.code === mazeCode(P)), false);
+  for (const c of [a, o, p]) await closeC(c);
+});
+
+test("alert reaches owner in lobby and other room", async () => {
+  const D = "cid-sg-delta", F = "cid-sg-fox";
+  const { code } = await ownMaze(D, "DORA");
+  // the owner's tab in the lobby (home only) and another tab in a classic room
+  const lobby = await client(D);
+  lobby.send({ t: "home" });
+  assert.ok(await waitT(lobby, "home"));
+  const other = await client(D);
+  other.send({ t: "create", room: "SGALRT", N: 2, ...JOIN });
+  await sleep(150);
+  const { a, b } = await attack(F, code);
+  assert.ok(b);
+  for (const [name, c] of [["lobby", lobby], ["other room", other]]) {
+    const m = await waitT(c, "alert");
+    assert.deepEqual(m, { t: "alert", code, n: 1 }, "no alert in the " + name);
+  }
+  assert.equal(a.msgs.some((m) => m.t === "alert"), false, "the attacker got the alert");
+  // the owner's own entry is not an attack
+  lobby.msgs.length = 0;
+  const o = await client(D);
+  o.send({ t: "join", room: code, ...JOIN });
+  assert.ok(await bundleOf(o));
+  await sleep(200);
+  assert.equal(lobby.msgs.some((m) => m.t === "alert"), false, "the owner's entry alerted");
+  for (const c of [a, o, lobby, other]) await closeC(c);
+});
+
+test("handover moves ownership, loser gets starter", async () => {
+  const L = "cid-sg-lima", G = "cid-sg-golf";
+  const { code } = await ownMaze(L, "LIMA");
+  await ownMaze(G, "GOLF");                    // G owns its own maze already
+  const homeL = await homeOf(L);
+  assert.equal(homeL.owned, true);
+  const lobby = await client(L);
+  lobby.send({ t: "home" });
+  assert.ok(await waitT(lobby, "home"));
+  // G attacks L's maze and the core gives it the maze: owner -> G's seat
+  const { a, b } = await attack(G, code, PORT, "GOLF");
+  assert.ok(b);
+  a.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
+  await sleep(60);
+  a.send({ t: "O", tick: 5, r: { k: "owner", seat: b.seat }, h: 9 });
+  const own = await waitFor(a, (m) => m.t === "owned" && m.code === code);
+  assert.ok(own, "the new owner got no owned with the code");
+  assert.deepEqual(await waitT(lobby, "lost"), { t: "lost", code }, "the old owner got no lost");
+  const d = await debugRoom(code);
+  assert.equal(d.ownerSeat, b.seat, "the owner seat did not move");
+  assert.ok(d.owner);
+  const e = (await roomsList()).find((x) => x.code === code);
+  assert.equal(e && e.owner, "GOLF");
+  // the loser had no other maze: a new starter (new seed and code, phase A)
+  const after = await homeOf(L);
+  assert.equal(after.owned, undefined, "the loser still owns");
+  assert.equal("snap" in after, false);
+  assert.notEqual(after.seed, homeL.seed, "the starter seed is the old one");
+  assert.ok(/^MAZE-/.test(after.code) && after.code !== code, "no new starter code");
+  // its new starter is a phase A maze of one seat, private
+  const n = await client(L);
+  n.send({ t: "create", room: after.code, conquest: true, ...JOIN, worldOpts: CQ });
+  const wn = await waitT(n, "welcome");
+  assert.ok(wn, "the new starter did not open");
+  assert.equal(wn.N, 1);
+  assert.equal(wn.owned, undefined);
+  await closeC(n);
+  // G owns two mazes now: its own MY MAZE is still owned
+  assert.equal((await homeOf(G)).owned, true);
+  // the maze keeps G as owner when empty; L may attack it, not on G's seat
+  a.send({ t: "leave" });
+  await sleep(250);
+  const dd = await debugRoom(code);
+  assert.ok(dd && dd.sleeping);
+  assert.equal(dd.ownerSeat, b.seat);
+  const back = await attack(L, code);
+  assert.ok(back.b, "the old owner cannot attack its lost maze");
+  assert.notEqual(back.b.seat, b.seat, "the old owner got the new owner's seat");
+  for (const c of [lobby, back.a]) await closeC(c);
+});
+
+test("cool refuses re-entry for 30 s", async () => {
+  assert.equal(ATTACK_COOL, 30000);
+  const H = "cid-sg-hotel", K = "cid-sg-kilo", M = "cid-sg-mike";
+  const { code } = await ownMaze(H, "HOTEL");
+  const k1 = await attack(K, code);
+  assert.ok(k1.b);
+  k1.a.send({ t: "I", tick: 0, codes: new Array(6).fill(0) });
+  await sleep(60);
+  k1.a.send({ t: "leave" });                   // a voluntary exit counts as death
+  await sleep(200);
+  const k2 = await client(K);
+  k2.send({ t: "join", room: code, ...JOIN });
+  const ref = await refusalOf(k2);
+  assert.ok(ref, "the dead attacker was let in again");
+  assert.equal(ref.t, "refused");
+  assert.equal(ref.key, "refused.cool");
+  assert.ok(ref.args && ref.args.ms > ATTACK_COOL - 5000 && ref.args.ms <= ATTACK_COOL,
+            "the cool is not 30 s: " + JSON.stringify(ref.args));
+  assert.equal(k2.msgs.some((m) => m.t === "C" && !m.refused), false);
+  // keyed by CID: another attacker enters; the owner's peaceful exit was no death
+  const m1 = await attack(M, code);
+  assert.ok(m1.b, "another CID was refused");
+  m1.a.send({ t: "I", tick: 0, codes: new Array(6).fill(0) });
+  const o = await client(H);
+  o.send({ t: "join", room: code, ...JOIN });
+  const ob = await bundleOf(o);
+  assert.ok(ob, "the owner was cooled after a peaceful exit");
+  assert.equal(ob.seat, 0);
+  o.send({ t: "I", tick: ob.C | 0, codes: new Array(4).fill(0) });   // the owner plays
+  await sleep(150);
+  // the owner leaves while an attacker is in (eaten): the same 30 s (spec §2.2)
+  o.send({ t: "leave" });
+  await sleep(200);
+  const o2 = await client(H);
+  o2.send({ t: "join", room: code, ...JOIN });
+  const oref = await refusalOf(o2);
+  assert.equal(oref && oref.key, "refused.cool", "the owner who left under attack was let in");
+  for (const c of [m1.a, k2, o2]) await closeC(c);
+
+  // after the cool: a normal entry (relay with a short cool)
+  const H2 = "cid-sg-hotel2", K2 = "cid-sg-kilo2", M2 = "cid-sg-mike2";
+  const { code: code2 } = await ownMaze(H2, "HOTEL2", PORT_C);
+  const keep = await attack(M2, code2, PORT_C);          // keeps the room live
+  assert.ok(keep.b);
+  keep.a.send({ t: "I", tick: 0, codes: new Array(30).fill(0) });
+  const kk = await attack(K2, code2, PORT_C);
+  assert.ok(kk.b);
+  await sleep(100);
+  kk.a.send({ t: "I", tick: (kk.b.C | 0), codes: new Array(10).fill(0) });
+  await sleep(100);
+  kk.a.send({ t: "leave" });
+  await sleep(80);
+  const r1 = await client(K2, PORT_C);
+  r1.send({ t: "join", room: code2, ...JOIN });
+  assert.equal((await refusalOf(r1)).key, "refused.cool");
+  await sleep(SHORT_COOL + 100);
+  const again = await attack(K2, code2, PORT_C);
+  assert.ok(again.b, "no entry after the cool: " + JSON.stringify(again.a.msgs.slice(-3)));
+  assert.notEqual(again.b.seat, 0);
+  for (const c of [keep.a, r1, again.a]) await closeC(c);
+});
