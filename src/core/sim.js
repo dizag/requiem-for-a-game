@@ -27,20 +27,18 @@ import { fnv1a } from "./hash.js";
 import { createLayerSet } from "./layers/registry.js";
 import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
+import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
 
 const SCALE = 1000;                 // 1000 mc = 1 клетка
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
-const KILL_MC = 550, KILL2 = KILL_MC * KILL_MC;
-const GSPD = 920;            // ‰ скорост на духа = 8% по-бавен от играча
-const GSPD_FRT = 700;        // ‰ скорост на духа в паника (fright) — ловим
-const RESPAWN_MS = 3000;     // "очи" в гнездото след изядване, после revive
-const HPOW = 1100;           // ‰ скорост на героя в power-прозореца (+10%)
-// POW_MS / POW_SHORT_MS live with the eating rows (rules/base-rules.js)
-const RECHARGE_TICKS = 1200; // периодично появяване на бонус (до 5 в света)
-const COOLDOWN_TICKS = 600;  // conquest: изчакване след провал (30 s), после reset
+// Balance numbers (KILL_MC, GSPD, GSPD_FRT, GSPD_DOT, RESPAWN_MS, HPOW,
+// RECHARGE_TICKS, ENERG_MAX, COOLDOWN_TICKS, CHASE_MC, SCT_PERIOD, SCT_WINDOW;
+// POW_MS / POW_SHORT_MS live with the eating rows) come from the world:
+// w.numbers = mergeNumbers(opts.numbers), defaults in src/config/numbers.js.
+// The default KILL2, for importers that measure a default world (tests).
+const KILL2 = DEFAULTS.KILL_MC * DEFAULTS.KILL_MC;
 const COOL_MIN = 20, COOL_MAX = 6000;  // coolTicks bounds (1 s .. 5 min), net §6.8
-const CHASE_MC = 14 * SCALE;
 /* Scatter като оригинала: на всеки SCT_PERIOD тика има SCT_WINDOW тика,
    в които духовете НЕ преследват (разсейка). Без него 4 духовe при 92%
    задушават след третата верига — омнишънт бот умира към 50–70%, т.е.
@@ -48,8 +46,8 @@ const CHASE_MC = 14 * SCALE;
    класика от w.tick, в conquest от тика на ОПИТА (attemptTick, ред ~765).
    Матрица probe-balance3..6: walk-прозорците дават 0 WIN-a; flee-прозорец
    140/300 с dotSlow = 7/12 WIN (бот2, avg 94.3%). По-тесни прозорци
-   (70/100) и по-дълги (400) не стигат до WIN на 12-те seed-a. */
-const SCT_PERIOD = 300, SCT_WINDOW = 140;
+   (70/100) и по-дълги (400) не стигат до WIN на 12-те seed-a.
+   SCT_PERIOD / SCT_WINDOW are in src/config/numbers.js (300 / 140). */
 
   /* ---- цветове: ЕДИН цвят на участник, без припокриване ----------------
      Играчите са светли, духовете наситени. Множествата нямат общ елемент,
@@ -115,6 +113,12 @@ function createWorld(opts){
   opts = opts || {};
   // R7: one seeded RNG chain, always — no unseeded fallback
   if (opts.seed === undefined) throw new Error("createWorld: seed required");
+  // The balance numbers of this world: defaults + opts.numbers (a bad
+  // override throws "numbers: ..."). Read once here, before anything uses
+  // them; never serialized or hashed: restore/catch-up rebuild the world from
+  // the same opts, so they get the same numbers.
+  const NUM = mergeNumbers(opts.numbers);
+  const KILL2 = NUM.KILL_MC * NUM.KILL_MC;    // this world's (shadows the default)
   // v3: арена вместо дълъг коридор. 50×70 е по-малко от 15×286, а целта е
   // ВСИЧКИ точки — тестът се затваря за минути. ?maze=WxH &dots=X ги сменят.
   const L = (typeof opts.layout === "string") ? parseLayout(opts.layout) : null;
@@ -126,9 +130,10 @@ function createWorld(opts){
   const PSX = L ? L.pawns[0][0] : SCX, PSY = L ? L.pawns[0][1] : SCY;
   const DENSITY = (opts.density > 0 && opts.density <= 1) ? opts.density : 0.15;
   // баланс-Knob-ове за пробите (стъпка 3 от HANDOFF v3); default = досегашното
-  const RESPAWN = opts.respawnMs > 0 ? opts.respawnMs : RESPAWN_MS;
-  const SCTP = opts.sctPeriod > 0 ? opts.sctPeriod : SCT_PERIOD;
-  const SCTW = opts.sctWindow >= 0 ? opts.sctWindow : SCT_WINDOW;
+  // (the old opts knobs keep winning over the matching numbers)
+  const RESPAWN = opts.respawnMs > 0 ? opts.respawnMs : NUM.RESPAWN_MS;
+  const SCTP = opts.sctPeriod > 0 ? opts.sctPeriod : NUM.SCT_PERIOD;
+  const SCTW = opts.sctWindow >= 0 ? opts.sctWindow : NUM.SCT_WINDOW;
   const DSLOW = opts.dotSlow !== false;  // дух в клетка с точка = 50% скорост (ориг.); default ВКЛЮЧЕН
   // режим на разсейката: 'flee' (default) = духът в прозореца бяга НАДЯЛНО
   // от nearest героят (BFSC-макс разстояние); 'walk' = случайна разходка.
@@ -148,7 +153,7 @@ function createWorld(opts){
                     JSON.stringify(opts.coolTicks));
   // net §6.8: the bounds the relay used to apply (1 s .. 5 min) live here
   // now — coolTicks reaches the core inside the room's opaque worldOpts
-  const COOLT = (opts.coolTicks === undefined) ? COOLDOWN_TICKS
+  const COOLT = (opts.coolTicks === undefined) ? NUM.COOLDOWN_TICKS
     : Math.max(COOL_MIN, Math.min(COOL_MAX, opts.coolTicks));
   // B0 T9: owned:true = a conquest world built, then turned into its owned
   // shape at the end of creation (makeOwned below) — no extra w.rnd() draw
@@ -196,6 +201,7 @@ function createWorld(opts){
   // core naming it. Construction input like the seed: not in serialize/hashes.
   const w = {
     opts: Object.freeze({ ...opts }),
+    numbers: NUM,     // frozen; plugins and rules read their numbers here
     nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
     state: "ready", msg: "", msgArgs: null,
     tick: 0, simMs: 0, loopErr: "",
@@ -342,7 +348,7 @@ function createWorld(opts){
     // добавките казват колко от energ са техни (hook energReserved)
     let nE = w.energ.size;
     for (const f of HK.energReserved) nE -= f(w);
-    if (nE >= 5) return false;
+    if (nE >= NUM.ENERG_MAX) return false;
     for (let tries = 0; tries < 60; tries++){
       const y = 1 + ((rnd() * (ROWS - 2)) | 0);
       const x = 1 + ((rnd() * (COLS - 2)) | 0);
@@ -762,7 +768,7 @@ function createWorld(opts){
       walkTo(g, gx, gy, pf);
       return;
     }
-    if (tgt && pd <= CHASE_MC)
+    if (tgt && pd <= NUM.CHASE_MC)
       pick = nearestIn(bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24), cand);
     let delay = 0;
     if (pick){
@@ -980,7 +986,7 @@ function createWorld(opts){
     for (const h of w.heroes){
       if (!h.alive || !h.moving) continue;
       if (h.pow > 0){
-        h.bacc = (h.bacc || 0) + hb * HPOW;
+        h.bacc = (h.bacc || 0) + hb * NUM.HPOW;
         const hbud = (h.bacc / 1000) | 0;
         h.bacc -= hbud * 1000;
         if (hbud > 0) advance(h, decideHero, hbud);
@@ -1012,7 +1018,7 @@ function createWorld(opts){
       // dot-bавност (оригинала): дух през клетки с точки си остава на 50% —
       // героят откъсва преследвач, като минава през точки; капанът в право
       // ъгли се прекъсва. knob dotSlow, default изключен за пробите.
-      const gspd = w.frt ? GSPD_FRT : (DSLOW && onDot(g) ? 500 : GSPD);
+      const gspd = w.frt ? NUM.GSPD_FRT : (DSLOW && onDot(g) ? NUM.GSPD_DOT : NUM.GSPD);
       g.bacc = (g.bacc || 0) + hb * gspd;
       const gb = (g.bacc / 1000) | 0;
       g.bacc -= gb * 1000;
@@ -1056,7 +1062,7 @@ function createWorld(opts){
     // периодичен енерджър: на всеки RECHARGE_TICKS тика (ако има място)
     // conquest: графикът е спрямо началото на опита (cq.t0) — опит 2+ също
     // взима бонуса на първия си play-тик, както опит 1
-    if (attemptTick() % RECHARGE_TICKS === 0) spawnEnerg(6);
+    if (attemptTick() % NUM.RECHARGE_TICKS === 0) spawnEnerg(6);
     for (let i = 0; i < w.heroes.length; i++){
       const h = w.heroes[i];
       if (!h.alive) continue;

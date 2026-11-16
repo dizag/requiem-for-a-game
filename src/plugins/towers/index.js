@@ -13,7 +13,6 @@
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
-import { POW_MS } from "../../core/rules/base-rules.js";
 
 const st = w => (w.layerState && w.layerState.towers) || null;
 
@@ -97,7 +96,7 @@ const actions = {
     if (w.energ.delete(ctx.key)){
       const ti = towerAt(w, ctx.key);
       if (ti >= 0) st(w).list[ti].taken = true;
-      ctx.hero.pow = POW_MS; ctx.hero.score += 100;
+      ctx.hero.pow = w.numbers.POW_MS; ctx.hero.score += 100;
     }
   },
 };

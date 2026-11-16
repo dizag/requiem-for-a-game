@@ -95,10 +95,15 @@
 // Guards (rows' `guard` field, ruling R2) are pure: read w/ctx only, never
 // w.rnd(), never write.
 
+import { DEFAULTS } from "../../config/numbers.js";
+
 const BASE_DIMS = ["event", "a", "b", "aState", "bState", "mode", "rel"];
 
-const POW_MS = 8000;         // прозорче на енерджъра (от вдигането)
-const POW_SHORT_MS = 4000;   // conquest: случаен (не-кула) енерджър = късо прозорче
+// POW_MS (energizer power window) and POW_SHORT_MS (conquest: a random,
+// non-tower energizer) are read from the world (w.numbers, see
+// src/config/numbers.js); the exports are the defaults, for importers.
+const POW_MS = DEFAULTS.POW_MS;
+const POW_SHORT_MS = DEFAULTS.POW_SHORT_MS;
 
 const BASE_ROWS = Object.freeze([
   { id: "eatDot", when: { event: "enterCell", a: "hero", b: "dot" },
@@ -148,7 +153,7 @@ function registerBaseActions(actions){
     if (w.energ.delete(ctx.key)){
       // прозорче: яде духове + убива играчи. Conquest: случаен енерджър =
       // късо прозорче (кулата е добавка: редът takeTower дава пълното).
-      ctx.hero.pow = w.cq ? POW_SHORT_MS : POW_MS; ctx.hero.score += 100;
+      ctx.hero.pow = w.cq ? w.numbers.POW_SHORT_MS : w.numbers.POW_MS; ctx.hero.score += 100;
     }
   });
   // touch: the effects are queued; killCheck applies them after the pass

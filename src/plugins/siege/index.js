@@ -115,16 +115,15 @@
 // `own` and owned:true pass through.
 // Pure: no DOM, no Math.random, no time.
 import { sumOf } from "../../core/hash.js";
-import { POW_MS } from "../../core/rules/base-rules.js";
 import { towerAt } from "../towers/index.js";
+import { DEFAULTS } from "../../config/numbers.js";
 
-const NEED_PCT = 75;
-const DOT_BACK = 400;        // ticks
-const TOWER_BACK = 600;      // ticks
-const ATTACK_COOL = 30000;   // ms
-const SHIELD_TICKS = 60;
-const SIEGE_SEATS = 8;
-const AWAY_TICKS = 200;      // deadMs: AWAY_MS 10000 / 50 ms per tick
+// NEED_PCT, DOT_BACK, TOWER_BACK (ticks), ATTACK_COOL (ms), SHIELD_TICKS and
+// AWAY_TICKS (deadMs: AWAY_MS 10000 / 50 ms per tick) are balance numbers:
+// the plugin reads them from the world (w.numbers, src/config/numbers.js).
+// The exports below are the defaults, for importers (relay, tests).
+const { NEED_PCT, DOT_BACK, TOWER_BACK, ATTACK_COOL, SHIELD_TICKS, AWAY_TICKS } = DEFAULTS;
+const SIEGE_SEATS = 8;       // structural: shapes the layer, not balance
 const TOWERS = 4;
 
 const isInt = Number.isInteger;
@@ -138,7 +137,7 @@ function fresh(w){
     towerBack: new Array(TOWERS).fill(-1),
     dotBack: [],
     eaten: new Array(SIEGE_SEATS).fill(0),
-    need: Math.ceil(NEED_PCT * n / 100),
+    need: Math.ceil(w.numbers.NEED_PCT * n / 100),
     shield: new Array(SIEGE_SEATS).fill(0),
     away: new Array(SIEGE_SEATS).fill(-1),
     reenter: new Array(SIEGE_SEATS).fill(0),
@@ -258,7 +257,7 @@ const hooks = {
     for (let i = 0; i < s.towerBack.length; i++)
       if (s.towerBack[i] !== -1 && s.towerBack[i] <= w.tick) s.towerBack[i] = -1;
     for (let seat = 0; seat < s.away.length; seat++)
-      if (s.away[seat] !== -1 && w.tick - s.away[seat] >= AWAY_TICKS && w.heroes[seat]){
+      if (s.away[seat] !== -1 && w.tick - s.away[seat] >= w.numbers.AWAY_TICKS && w.heroes[seat]){
         fall(w, s, seat);
         s.reenter[seat] = 1;
       }
@@ -275,7 +274,7 @@ const hooks = {
     h.pow = 0; h.deadTo = ""; h.lastTurnDir = -1; h.camTarget = 0;
     s.reenter[seat] = 0;
     if (seat !== w.ownerSeat){ s.eaten[seat] = 0; s.on = 1; }
-    s.shield[seat] = w.tick + SHIELD_TICKS;
+    s.shield[seat] = w.tick + w.numbers.SHIELD_TICKS;
     s.away[seat] = -1;
     return true;
   },
@@ -312,15 +311,15 @@ const actions = {
     if (!s || i < 0) return;
     s.flags[i] = ctx.hero.id;
     if (s.towerBack[i] === -1){
-      ctx.hero.pow = POW_MS;
-      s.towerBack[i] = w.tick + TOWER_BACK;
+      ctx.hero.pow = w.numbers.POW_MS;
+      s.towerBack[i] = w.tick + w.numbers.TOWER_BACK;
     }
   },
   // after the base eatDot (fired only when the dot is there)
   siegeDotBack(w, ctx){
     const s = st(w);
     if (!s) return;
-    s.dotBack.push([ctx.key, w.tick + DOT_BACK]);
+    s.dotBack.push([ctx.key, w.tick + w.numbers.DOT_BACK]);
     if (ctx.hero.id !== w.ownerSeat) s.eaten[ctx.hero.id]++;
   },
 };
