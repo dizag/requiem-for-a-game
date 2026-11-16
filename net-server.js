@@ -40,11 +40,17 @@ for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boo
 const STD_IDS = NewCore.STD_PLUGINS.map((p) => p.id);
 /* Siege Task 12: an owned maze (MY MAZE with the owner's snap, new core)
    has SIEGE_SEATS seats; the unseated ones are holes from tick 0. */
-const { SIEGE_SEATS, ATTACK_COOL } = require("./src/plugins/siege/index.js");
+const { SIEGE_SEATS } = require("./src/plugins/siege/index.js");
+/* Numbers: the relay's own numbers (ATTACK_COOL, LAG_CUT, RESUME_MS) come
+   from the same file as the game's (src/config/numbers.js DEFAULTS); the
+   PAC_* env vars below still win (the tests use them). Per-room relay
+   numbers are not read from worldOpts.numbers (that comes with the admin
+   page); a bad worldOpts.numbers is refused at create by createWorld. */
+const { DEFAULTS } = require("./src/config/numbers.js");
 /* Siege Task 18 (spec §2.2, net §6.5): a seat that left an owned maze (an
    attacker, or its owner under attack) is refused there for ATTACK_COOL ms,
    keyed by CID. PAC_ATTACK_COOL overrides it for the tests. */
-const ATTACK_COOL_MS = Number(process.env.PAC_ATTACK_COOL == null ? ATTACK_COOL
+const ATTACK_COOL_MS = Number(process.env.PAC_ATTACK_COOL == null ? DEFAULTS.ATTACK_COOL
                               : process.env.PAC_ATTACK_COOL);
 const rulesHexOf = (set) => (NewCore.sessionHash(NewCore.loadPlugins(set)) >>> 0)
   .toString(16).padStart(8, "0");
@@ -166,7 +172,7 @@ const MAXN = Number(process.env.PAC_N || 16);  // макс. места на ка
    играч — седалката виси с поддържана обща пауза, после е дупка.
    PAC_RESUME_MS=0 връща старото поведение (мгновена дупка) — за
    регресията; 15 s стигат за F5 + replay (мерено 0.4–1.5 s). */
-const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? 15000
+const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? DEFAULTS.RESUME_MS
                               : process.env.PAC_RESUME_MS);
 const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS чака 60 s)
 /* Net §6.7 (siege Task 10): the clock deadline. In a rules room a seat
@@ -178,7 +184,7 @@ const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS
    (the page's peer pause, 4 s per keepalive) holds the clock up to
    HOLD_MS, as the lockstep does. PAC_LAG_CUT=0 turns the cut off (the old
    RESUME_MS pause on close). */
-const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? 1000 : process.env.PAC_LAG_CUT);
+const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? DEFAULTS.LAG_CUT : process.env.PAC_LAG_CUT);
 const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
 const HOLD_MS = 60000;        // lockstep.js HOLD_MS: the longest common pause
 const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
