@@ -15,7 +15,8 @@
 // Touch: dim gTpl "route-passive" | "route-aggressive" (ghost-patrol declares
 // the dim; no row of its own — the general siege rows decide).
 // No layer, no legacyHash: the only state, i, rides in the template entry.
-// Pure: no DOM, no Math.random, no time.
+// View (Task 5): viewData -> the route for the owner's panel (view.js).
+// Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { detect, key } from "../ghost-patrol/index.js";
 
 const KIND = "ghost.route";
@@ -69,6 +70,22 @@ function ghostTarget(w, g){
   return key(to[0], to[1]);
 }
 
+// ghost types Task 5: the plugin's entry in the View (src/core/view.js), as
+// ghost-patrol's: the ghosts with a route template, their route and colour
+// index; show = the owner's command panel is open (extras.panelOpen), and
+// view.js draws the routes only then. No route ghost -> no entry (null).
+function viewData(w, extras){
+  const ghosts = [];
+  const tpl = w.tpl || [];
+  for (let i = 0; i < tpl.length; i++){
+    const p = tpl[i];
+    if (!p || p.kind !== KIND) continue;
+    ghosts.push({ ghost: i, ci: i, route: p.route.map(q => q.slice()) });   // tpl key = g.ci
+  }
+  if (!ghosts.length) return null;
+  return { show: !!(extras && extras.panelOpen), ghosts };
+}
+
 const template = {
   kind: KIND, check, make, valid,
   gTpl: p => "route-" + p.onDetect,
@@ -83,6 +100,9 @@ export default {
   actions: {},
   templates: [template],
   hooks: { ghostTarget },
+  // adapter side only: `await import(plugin.view)`; the core never loads it
+  view: new URL("./view.js", import.meta.url).href,
+  viewData,
 };
 
 export { KIND };
