@@ -371,6 +371,25 @@ test("cool refuses a resume onto the seat that went out", async () => {
   for (const c of [keep.a, k2]) await closeC(c);
 });
 
+/* Final review m3: the cool is keyed by CID, so a socket with no identity
+   could attack and leave uncooled. A seat entry into an owned maze (join,
+   or a BACK resume) without an id is refused with refused.noId, as home
+   is; watching it needs no id. */
+test("an owned maze refuses a seat entry with no id", async () => {
+  const H = "cid-sg-oscar";
+  const { code } = await ownMaze(H, "OSCAR");
+  const n = await client(null);
+  n.send({ t: "join", room: code, ...JOIN });
+  const ref = await refusalOf(n);
+  assert.equal(ref && ref.key, "refused.noId", "an id-less socket got a seat: " +
+               JSON.stringify(n.msgs.slice(-2)));
+  assert.equal(n.msgs.some((m) => m.t === "C" && !m.refused), false);
+  const w = await client(null);
+  w.send({ t: "join", room: code, watch: true, ...JOIN });
+  assert.ok(await bundleOf(w, 2000), "an id-less watcher was refused");
+  for (const c of [n, w]) await closeC(c);
+});
+
 /* Fix round 1 (I1): a won maze is an owned maze at once, while its owner
    still holds the tab. The steward's win snap (a conquest world, 1 hero)
    turns the live 1-seat room into the maze's room: the owner gets a fresh

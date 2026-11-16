@@ -1789,6 +1789,8 @@ function startServer(port) {
            this identity's ATTACK_COOL runs is refused (watching is not) —
            before anything else touches the room */
         if (r && !m.watch && ownedRec(r)) {
+          // final review m3: the cool is keyed by CID — no id, no seat
+          if (!ws.cid) { refuse(ws, "refused.noId"); return; }
           const left = coolLeft(r, ws.cid);
           if (left > 0) {
             refuse(ws, "refused.cool", { ms: left });
@@ -2247,6 +2249,7 @@ function startServer(port) {
            an owned maze is a new entry — ATTACK_COOL holds here as on
            join/create (an away seat, pd.cut above, has not gone out) */
         if (back && ownedRec(r)) {
+          if (!ws.cid) { refuse(ws, "refused.noId"); return; }   // final review m3
           const left = coolLeft(r, ws.cid);
           if (left > 0) {
             refuse(ws, "refused.cool", { ms: left });
