@@ -220,3 +220,141 @@ test("core view.js stays pure: no DOM, no Date, no Math.random", () => {
     .replace(/\/\/.*$/gm, "");
   assert.ok(!/\bdocument\b|\bwindow\b|\bDate\b|Math\.random/.test(src));
 });
+
+// ---- siege Task 20 (spec §7.3 "Рисуване"): towers in the holder's colour,
+// the tower energizer only when it is there, heroes in distinct seat
+// colours, a shielded hero blinks, fright only for a powered attacker
+
+function ownedSeats(){
+  const G = Core.createWorld({ seed: 9, mode: "conquest" }).cq.start.n0;
+  const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true, nHeroes: 8, ghosts: G });
+  for (const g of w.ghosts) g.rest = 1e9;
+  return w;
+}
+
+test("view: siege towers expose holder (flags) and ready (towerBack -1); shield end ticks", () => {
+  const w = ownedSeats();
+  const s = w.layerState.siege, list = w.layerState.towers.list;
+  s.flags[1] = -1; s.flags[2] = 5;
+  s.towerBack[2] = w.tick + 600;
+  s.shield[3] = w.tick + 60;
+  const v = buildView(w, 0, {});
+  assert.ok(v.siege, "owned: a siege entry");
+  assert.deepEqual(v.siege.towers, list.map((q, i) => ({
+    x: (q.key / 1000) | 0, y: q.key % 1000, holder: s.flags[i], ready: s.towerBack[i] === -1 })));
+  assert.equal(v.siege.towers[1].holder, -1);
+  assert.equal(v.siege.towers[2].holder, 5);
+  assert.equal(v.siege.towers[2].ready, false);
+  assert.equal(v.siege.towers[0].ready, true);
+  assert.deepEqual(v.siege.shield, s.shield);
+  assert.ok(Object.isFrozen(v.siege.towers[0]));
+  assert.notEqual(v.siege.shield, s.shield, "a copy, not the layer's array");
+  assert.deepEqual(v.heroes.map(h => h.ci), [0, 1, 2, 3, 4, 5, 6, 7], "colour index = seat");
+  // outside owned: no siege entry (the conquest world carries the layer too)
+  assert.equal(buildView(Core.createWorld({ seed: 9, mode: "conquest" }), 0, {}).siege, null);
+  assert.equal(buildView(worldAt("cq-gen-9", 10), 0, {}).siege, null);
+});
+
+test("view: buildView is a pure read of an owned world (tickHash unchanged)", () => {
+  const w = ownedSeats();
+  const h0 = w.tickHash(), sums = JSON.stringify(w.layerSums());
+  buildView(w, 0, {}); buildView(w, 3, { panelOpen: true });
+  assert.equal(w.tickHash(), h0);
+  assert.equal(JSON.stringify(w.layerSums()), sums);
+});
+
+test("assets-pixelnight: 8 distinct seat colours (the first 6 = player), a neutral tower grey", () => {
+  const a = loadAssets(PIXEL_NIGHT);
+  const seat = [...a.get("palette").seat];
+  assert.equal(seat.length, 8);
+  assert.equal(new Set(seat).size, 8, "distinct");
+  assert.deepEqual(seat.slice(0, 6), [...a.get("palette").player]);
+  const neutral = a.get("tower").neutral;
+  assert.ok(neutral && !seat.includes(neutral));
+  // the gates' cyan window (theme.js): no new colour may fall in it
+  for (const c of [...seat.slice(6), neutral]){
+    const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    assert.ok(!(r >= 50 && r <= 100 && g > 190 && b > 235), c);
+  }
+});
+
+test("render-canvas2d: siege towers in the holder's colour, energizer only when ready", () => {
+  const w = ownedSeats();
+  const s = w.layerState.siege;
+  s.flags[0] = -1; s.flags[1] = 6; s.flags[2] = 0;
+  s.towerBack[1] = w.tick + 600;                      // tower 1: energizer gone
+  const tw = w.layerState.towers.list;
+  const log = [];
+  const r = createCanvas2D({ assets: loadAssets(PIXEL_NIGHT), views: { towers: towersView } });
+  // a canvas big enough that the anchor sees the whole maze
+  r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log) });
+  // the renderer draws the towers within R cells of my hero: stand on tower 0
+  const h = w.heroes[0];
+  h.x = ((tw[0].key / 1000) | 0) * w.SCALE; h.y = (tw[0].key % 1000) * w.SCALE;
+  const v = buildView(w, 0, {});
+  r.frame(v, 0);
+  const P = PIXEL_NIGHT;
+  const fills = log.filter(e => e[0] === "=strokeStyle" || e[0] === "=fillStyle").map(e => e[1]);
+  assert.ok(fills.includes(P.tower.neutral), "a neutral tower in grey");
+  // tower 0 (neutral, ready) is drawn with its energizer core
+  const cores = log.filter(e => e[0] === "=fillStyle" && e[1] === P.tower.core).length;
+  assert.ok(cores >= 1, "the ready tower's energizer");
+  // with every tower energizer gone, no tower core is drawn
+  for (let i = 0; i < 4; i++) s.towerBack[i] = w.tick + 600;
+  const log2 = [];
+  r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log2) });
+  r.frame(buildView(w, 0, {}), 0);
+  assert.equal(log2.filter(e => e[0] === "=fillStyle" && e[1] === P.tower.core).length, 0,
+               "no tower energizer while towerBack is set");
+  assert.ok(!log2.some(e => e[0] === "=strokeStyle" && e[1] === P.palette.seat[6]));
+  // tower 0 taken by seat 6: its ring and pennant in seat 6's colour, no grey
+  s.flags[0] = 6;
+  const log3 = [];
+  r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log3) });
+  r.frame(buildView(w, 0, {}), 0);
+  assert.ok(log3.some(e => e[0] === "=strokeStyle" && e[1] === P.palette.seat[6]), "ring");
+  assert.ok(log3.some(e => e[0] === "=fillStyle" && e[1] === P.palette.seat[6]), "pennant");
+  assert.ok(!log3.some(e => e[0] === "=strokeStyle" && e[1] === P.tower.neutral), "no grey");
+});
+
+test("render-canvas2d: owned heroes in seat colours; a shielded hero blinks", () => {
+  const w = ownedSeats();
+  const me = w.heroes[0];
+  // seat 7 stands next to me, alive, unpowered
+  const o = w.heroes[7];
+  o.x = me.x + w.SCALE; o.y = me.y; o.alive = true; o.pow = 0;
+  for (let i = 1; i < 7; i++) w.heroes[i].alive = false;
+  const run = (shieldEnd, simMs) => {
+    w.layerState.siege.shield[7] = shieldEnd;
+    const log = [];
+    const r = createCanvas2D({ assets: loadAssets(PIXEL_NIGHT) });
+    r.mount(stubCanvas(log));
+    r.frame({ ...buildView(w, 0, {}), simMs }, 0);
+    return log;
+  };
+  const seat7 = PIXEL_NIGHT.palette.seat[7];
+  const plain = run(0, 0);
+  assert.ok(plain.some(e => e[0] === "=fillStyle" && e[1] === seat7), "seat 7 in its own colour");
+  assert.ok(!plain.some(e => e[0] === "=globalAlpha" && e[1] < 1), "no blink without a shield");
+  // shielded: the blink is dim on one phase and full on the other
+  const t = w.tick + 60;
+  const phases = [0, 64, 128, 192].map(ms => run(t, ms).some(e => e[0] === "=globalAlpha" && e[1] < 1));
+  assert.ok(phases.includes(true) && phases.includes(false), JSON.stringify(phases));
+});
+
+test("render-canvas2d: owned — the owner's power never paints the ghosts frightened", () => {
+  const w = ownedSeats();
+  for (let i = 1; i < 8; i++) w.heroes[i].alive = false;
+  w.heroes[0].pow = 5000;                              // the owner at its own tower
+  const frightened = me => {
+    const log = [];
+    const r = createCanvas2D({ assets: loadAssets(PIXEL_NIGHT) });
+    r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log) });
+    r.frame(buildView(w, me, {}), 0);
+    return log.some(e => e[0] === "=fillStyle" &&
+      (e[1] === PIXEL_NIGHT.ghost.frightA || e[1] === PIXEL_NIGHT.ghost.frightB));
+  };
+  assert.equal(frightened(0), false, "the owner's view");
+  w.heroes[2].alive = true; w.heroes[2].pow = 5000;
+  assert.equal(frightened(2), true, "a powered attacker's view");
+});

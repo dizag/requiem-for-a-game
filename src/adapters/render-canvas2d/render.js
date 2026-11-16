@@ -10,7 +10,7 @@
 //   1. background + vignette (screen space)
 //   2. world space: walls, dots, energizers (the base layers), then each
 //      plugin's draw2d in plugin order (Object.keys(view.plugins)) with its
-//      own entry and the plugin theme
+//      own entry and the plugin theme, then the siege towers (owned only)
 //   3. screen space: ghosts, other heroes, my hero, the north marker
 //   4. overlays: queued turn, wall hint, minimap, near-ghost frame, banner
 // Camera: the map turns by view.camera.angle around my hero, who sits at the
@@ -30,6 +30,11 @@ function frightFor(v, seat){
   if (v.mode !== "owned") return v.heroes.some(h => h.alive && h.pow > 0);
   const h = v.heroes[seat];
   return !!(h && h.alive && h.pow > 0 && v.conquest && seat !== v.conquest.ownerSeat);
+}
+// siege (Task 20, spec §7.3): the seat's entry shield is on (the core's
+// rule: tick < shield[seat]); outside owned there is no shield
+function shieldedAt(v, seat){
+  return !!(v.siege && v.tick < v.siege.shield[seat]);
 }
 const font = (px, bold, fam) => (bold ? "700 " : "") + px + "px " + fam;
 
@@ -143,8 +148,46 @@ function createCanvas2D(opts){
     }
   }
 
+  // an owned maze's 8 seats need 8 colours; elsewhere the player palette
+  const seatPal = v => (v.siege && T.pal.seat) || T.pal.player;
+  const heroCol = (v, i) => {
+    const PP = seatPal(v), h = v.heroes[i];
+    return PP[(h && Number.isInteger(h.ci) ? h.ci : i) % PP.length];
+  };
+
+  // siege towers (Task 20, spec §7.3), world space: a dark plinth ringed in
+  // the holder's colour with its pennant (a neutral tower: a grey ring, no
+  // pennant), and the tower energizer on top only while it is there
+  function drawSiege(v, px, py){
+    const sg = v.siege;
+    if (!sg) return;
+    const epulse = 6.5 + 1.6 * Math.sin(v.simMs / 120);
+    for (const tw of sg.towers){
+      if (Math.abs(tw.x - px) > R + 1 || Math.abs(tw.y - py) > R + 1) continue;
+      const cx = tw.x * CELL, cy = tw.y * CELL;
+      const col = tw.holder >= 0 ? heroCol(v, tw.holder) : (T.tower.neutral || T.hero.dead);
+      ctx.fillStyle = T.tower.base || T.wall.shade;
+      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, 13.5, 0, Math.PI * 2); ctx.stroke();
+      if (tw.holder >= 0){
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx + 9, cy - 6); ctx.lineTo(cx + 9, cy - 26); ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(cx + 9, cy - 26); ctx.lineTo(cx + 22, cy - 21.5); ctx.lineTo(cx + 9, cy - 17);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.lineWidth = 1;
+      if (!tw.ready) continue;
+      ctx.fillStyle = T.tower.halo;
+      ctx.beginPath(); ctx.arc(cx, cy, epulse + 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = T.tower.core;
+      ctx.beginPath(); ctx.arc(cx, cy, epulse - 1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
   function drawMinimap(v, px, py){
-    const PP = T.pal.player;
     const FULL = v.cols <= 56 && v.rows <= 74;
     const MM = FULL ? 2 : 3, MX = 10, MY = 10;
     const FWD = FULL ? 0 : 25, BACK = FULL ? 0 : 13;
@@ -174,7 +217,7 @@ function createCanvas2D(opts){
       const h = v.heroes[i];
       if (i === v.me || !h.alive) continue;
       const gx = Math.round(h.x), gy = Math.round(h.y), ry = gy - ROFF;
-      ctx.fillStyle = PP[i % PP.length];
+      ctx.fillStyle = heroCol(v, i);
       if (ry >= 0 && ry <= MH && gx >= 0 && gx < v.cols){
         ctx.fillRect(MX + gx * MM - 1, MY + ry * MM - 1, MM + 2, MM + 2);
         ctx.fillText("P" + (i + 1), MX + gx * MM + 3, MY + ry * MM + 3);
@@ -244,6 +287,7 @@ function createCanvas2D(opts){
     ctx.translate(-px * CELL, -py * CELL);
     drawBase(v, px, py);
     drawPlugins(v);
+    drawSiege(v, px, py);
     ctx.restore();
 
     // 3. actors (screen space)
@@ -251,7 +295,9 @@ function createCanvas2D(opts){
                                   AY + (wx - px) * CELL * s + (wy - py) * CELL * c];
     const off = p => p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30;
     const anyPow = frightFor(v, v.me);
-    const GP = T.pal.ghost, PP = T.pal.player;
+    const GP = T.pal.ghost;
+    // a shielded hero blinks: dim on every other 64 ms of sim time
+    const blink = i => shieldedAt(v, i) && ((v.simMs >> 6) & 1) === 1;
     for (const g of v.ghosts){
       const p = toScreen(g.x, g.y);
       if (off(p)) continue;
@@ -290,16 +336,17 @@ function createCanvas2D(opts){
         const ang = Math.atan2(d[0] * s + d[1] * c, d[0] * c - d[1] * s);
         const mo = 0.2 + 0.5 * Math.abs(Math.sin((v.simMs + i * 41) / 110));
         ctx.save();
+        if (blink(i)) ctx.globalAlpha = 0.3;
         ctx.translate(p[0], p[1]);
         ctx.rotate(ang);
-        ctx.fillStyle = h.pow > 0 ? T.hero.power : PP[i % PP.length];
+        ctx.fillStyle = h.pow > 0 ? T.hero.power : heroCol(v, i);
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.arc(0, 0, 13, mo, Math.PI * 2 - mo);
         ctx.closePath(); ctx.fill();
         ctx.restore();
         if (h.done) continue;
-        ctx.fillStyle = PP[i % PP.length];
+        ctx.fillStyle = heroCol(v, i);
         ctx.font = font(11, true, F);
         ctx.fillText("P" + (i + 1), p[0] + 13, p[1] - 9);
       }
@@ -314,8 +361,9 @@ function createCanvas2D(opts){
       ctx.arc(0, 0, 14, 0.5, Math.PI * 2 - 0.5);
       ctx.closePath(); ctx.fill();
     } else {
+      if (blink(v.me)) ctx.globalAlpha = 0.3;
       ctx.shadowColor = T.hero.glow; ctx.shadowBlur = 14;
-      ctx.fillStyle = hero.pow > 0 ? T.hero.power : PP[v.me % PP.length];
+      ctx.fillStyle = hero.pow > 0 ? T.hero.power : heroCol(v, v.me);
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, 15, mouth, Math.PI * 2 - mouth);

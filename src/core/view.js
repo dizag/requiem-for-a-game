@@ -30,6 +30,7 @@ import { STD_PLUGINS } from "../plugins/index.js";
  * @property {number} pow        power ms left (> 0 = powered)
  * @property {number} score
  * @property {number} camTarget  the camera angle this hero's turns ask for
+ * @property {number} ci         colour index (= seat; the theme's seat palette)
  */
 
 /**
@@ -67,6 +68,11 @@ import { STD_PLUGINS } from "../plugins/index.js";
  * @property {{angle:number}} camera
  * @property {string} deathText  "" = the renderer's default
  * @property {Object<string, Object>} plugins  plugin id -> its view data
+ * @property {{towers:Array<{x:number, y:number, holder:number, ready:boolean}>,
+ *             shield:number[]}|null} siege  null outside owned. towers[i]:
+ *           holder = flags[i] (a seat, -1 = neutral), ready = the tower
+ *           energizer is there (towerBack[i] === -1); shield[seat] = the
+ *           tick the entry shield ends (shielded while tick < shield[seat])
  */
 
 /**
@@ -124,6 +130,16 @@ function buildView(w, me, extras){
     ownerSeat: w.ownerSeat,
   } : null;
 
+  // siege (Task 20, spec §7.3): read only in owned, as sim.js does (a
+  // conquest world carries the layer from creation, unused there)
+  const sg = w.mode === "owned" && w.layerState && w.layerState.siege;
+  const tl = w.layerState && w.layerState.towers;
+  const siege = sg && tl ? {
+    towers: tl.list.map((q, i) => ({ x: (q.key / 1000) | 0, y: q.key % 1000,
+                                     holder: sg.flags[i], ready: sg.towerBack[i] === -1 })),
+    shield: sg.shield.slice(),
+  } : null;
+
   return deepFreeze({
     tick: w.tick, simMs: w.simMs, state: w.state, msg: w.msg,
     msgArgs: w.msgArgs ? { ...w.msgArgs } : null, mode: w.mode,
@@ -135,6 +151,7 @@ function buildView(w, me, extras){
     heroes: w.heroes.map(h => ({
       id: h.id, x: h.x / S, y: h.y / S, h: h.h, want: h.want, moving: h.moving,
       alive: h.alive, done: h.done, pow: h.pow, score: h.score, camTarget: h.camTarget,
+      ci: h.id,
     })),
     ghosts: w.ghosts.map(g => ({ x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten })),
     me: seat,
@@ -144,6 +161,7 @@ function buildView(w, me, extras){
     camera: { angle: ex.camera ? ex.camera.angle : (hero ? hero.camTarget : 0) },
     deathText: ex.deathText || "",
     plugins,
+    siege,
   });
 }
 

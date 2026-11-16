@@ -13,7 +13,8 @@ const PIXEL_NIGHT = {
           mini: "rgba(74,140,186,.55)" },
   dot: { fill: "#ffd94a", glow: "rgba(255,214,110,.85)" },
   energizer: { halo: "rgba(120,240,255,.18)", core: "#fff2b0" },
-  tower: { halo: "rgba(120,240,255,.18)", core: "#fff2b0" },
+  tower: { halo: "rgba(120,240,255,.18)", core: "#fff2b0", neutral: "#8b93a3",
+           base: "rgba(2,6,18,.75)" },
   hero: { power: "#fff2b0", glow: "rgba(255,214,110,.9)", rim: "rgba(255,240,180,.35)",
           dead: "rgba(155,165,185,.8)", marker: "rgba(120,240,255,.55)",
           mini: "#ffd94a" },
@@ -21,6 +22,9 @@ const PIXEL_NIGHT = {
            eye: "#fff", pupil: "#081018", mini: "#ff4040" },
   palette: {
     player: ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8"],
+    // an owned maze's 8 seats (siege): player's 6, then two more
+    seat: ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8",
+           "#ff8a3d", "#b48cff"],
     ghost: ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8", "#ff9d2e", "#d0d8e8"],
   },
   hud: { text: "#cfe0ff", sub: "#9fb0e8", win: "#5dff8f", lose: "#ff5a5a",
