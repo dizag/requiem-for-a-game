@@ -1,0 +1,634 @@
+# test-b0/test-siege.py — siege Task 21: the 3-tab browser gate on a real
+# relay. Owner A, attackers B and C, each in its own browser context (its
+# own CID, nick set in the lobby). Every tab loads ?plugins=siegewin and the
+# relay gets PAC_TEST_PLUGINS for it: the test-only command {k:"siegeWin"}
+# (test-b0/fixtures/siege-win-plugin) fills an attacker's eaten and flags
+# through the lockstep command path, so B can win without eating 75% of the
+# dots by hand.
+#   S1  A takes its maze (MY MAZE, the injected conquest win), the relay
+#       turns it into the 8-seat owned room (siegeNow); A leaves before
+#       COMMAND, so the record has no owned snap. MY MAZE again: the relay's
+#       welcome carries N:8 and owned:true (no snap in home): the clean
+#       owned maze. A leaves: the close snap is owned, the room sleeps.
+#   S2  A WATCHes its sleeping maze from the lobby row: the maze is drawn,
+#       the command panel is open, the asleep line shows, the clock stands,
+#       nothing hangs.
+#   S3  B ATTACKs from the lobby (a real click): A, in the lobby, gets the
+#       alert bar (shown, blinking, the 880 Hz beep), the row reads UNDER
+#       ATTACK. B's own hero blinks while its entry shield is on (pixels
+#       against the renderer's rule) and B's siege bar shows.
+#   S4  A clicks WATCH on the alert bar: the commander. A sends tpl (the
+#       real panel when a ghost is on its canvas, else the panel's command
+#       shape); A and B apply it and their wireHash is equal at every
+#       common tick.
+#   S5  C ATTACKs; A (back in the lobby) gets the alert again and clicks
+#       DEFEND: A's hero enters. C walks to a tower and takes its flag: the
+#       tower is drawn in C's colour with a pennant and no energizer, the
+#       owner's towers in A's colour with their energizer. C's power runs
+#       out, C walks into a ghost and dies; its tower goes grey (no pennant,
+#       no energizer). C's page leaves 8 s later; ATTACK again is refused
+#       (refused.cool, ~30 s) and the lobby shows the refusal.
+#   S6  B sends siegeWin: every tab in the maze sees ownerSeat = B's seat.
+#       A hears lost and gets a new starter code, B hears owned. In the
+#       lobby the row is B's (A sees ATTACK, B sees ENTER and WATCH) and A's
+#       MY MAZE is a 1-seat conquest again.
+#   S7  after the cool C may ATTACK the maze again.
+# Screenshots go to PAC_SHOTS (default: a new temp dir), printed at the end.
+# Own relay on a free port (PAC_SIEGE_PORT pins it), killed by its PID.
+# Run (cwd = the repo):
+#   PAC_PAGE=index.html <venv>/python -I _v9-work/pw.py test-b0/test-siege.py
+import json, os, socket, subprocess, sys, tempfile, time
+from playwright.sync_api import sync_playwright
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = os.environ.get("PAC_PAGE", "index.html")
+WIN_MOD = "test-b0/fixtures/siege-win-plugin/index.js"
+SIEGE_SEATS = 8
+COOL_MS = 30000
+SEAT_COL = ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8", "#ff8a3d", "#b48cff"]
+NEUTRAL = "#8b93a3"
+CORE = "#fff2b0"
+ASLEEP = "THE MAZE IS EMPTY · it stands still until a player enters — commands wait for that entry"
+COOL_TEXT = "Entry refused: wait before attacking again"
+
+def free_port():
+    s = socket.socket(); s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]; s.close()
+    return p
+
+PORT = int(os.environ.get("PAC_SIEGE_PORT") or free_port())
+BASE = "http://127.0.0.1:%d/%s?plugins=siegewin" % (PORT, PAGE)
+SHOTS = os.environ.get("PAC_SHOTS") or tempfile.mkdtemp(prefix="pac-siege-")
+os.makedirs(SHOTS, exist_ok=True)
+
+fails = []
+def check(ok, what, info=None):
+    print(("ok   " if ok else "FAIL ") + what + ("" if ok else "  · " + str(info)[:700]))
+    if not ok: fails.append(what)
+    return ok
+
+def note(s): print("     " + s)
+
+def wait(fn, secs, step=0.1):
+    t0 = time.time()
+    while time.time() - t0 < secs:
+        try:
+            v = fn()
+            if v: return v
+        except Exception:
+            pass
+        time.sleep(step)
+    return None
+
+def hexrgb(h): return [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+def near(px, col, tol=90): return px is not None and sum(abs(a - b) for a, b in zip(px, hexrgb(col))) <= tol
+
+# the tab is always "visible"; the alert's beep is counted (every
+# oscillator start: its frequency and type)
+INIT = ("Object.defineProperty(document,'hidden',{get:()=>false,configurable:true});"
+        "Object.defineProperty(document,'visibilityState',{get:()=>'visible',configurable:true});"
+        "window.__BEEPS = [];"
+        "(() => { const AC = window.AudioContext; if (!AC) return;"
+        "  const mk = AC.prototype.createOscillator;"
+        "  AC.prototype.createOscillator = function(){ const o = mk.call(this), st = o.start.bind(o);"
+        "    o.start = (...a) => { window.__BEEPS.push([o.frequency.value, o.type]); return st(...a); };"
+        "    return o; }; })();"
+        # the relay's refusals as the page reads them (a socket the relay
+        # closes right after may lose the frame in the driver's own log)
+        "window.__REFUSED = [];"
+        "(() => { const d = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');"
+        "  Object.defineProperty(WebSocket.prototype, 'onmessage', { configurable: true, get: d.get,"
+        "    set(f){ d.set.call(this, f && ((e) => { if (typeof e.data === 'string' && e.data.indexOf('\"refused\"') >= 0)"
+        "      { try { window.__REFUSED.push(JSON.parse(e.data)); } catch (x) {} } return f(e); })); } }); })();")
+
+ST = """() => { const a = window.__PAC_APP, w = a && a.world(), n = a && a.net();
+  if (!w) return null;
+  const s = w.layerState && w.layerState.siege;
+  return { tick: w.tick, state: w.state, mode: w.mode, conquered: !!w.conquered,
+           heroes: w.heroes.length, alive: w.heroes.map(h => h.alive), owner: w.ownerSeat,
+           pow: w.heroes.map(h => h.pow), seat: a.seat(),
+           flags: s ? s.flags.slice() : null, eaten: s ? s.eaten.slice() : null,
+           need: s ? s.need : null, towerBack: s ? s.towerBack.slice() : null,
+           shield: s ? s.shield.slice() : null,
+           tpls: (w.tpl || []).map(t => t ? { kind: t.kind, region: t.region,
+                  onDetect: t.onDetect, range: t.range } : null),
+           opened: !!(a.loop() && a.loop().opened()),
+           net: n ? { owned: n.owned, dead: n.dead, seat: n.seat, watch: n.watch, msg: n.msg,
+                      steward: n.steward, live: n.stewardLive } : null }; }"""
+
+def leave(p):
+    """EXIT by a real click; a page whose lobby is already open (it died: the
+    menu covers #exit) is left as it is: the next check reads the lobby."""
+    if not p.evaluate("() => window.__PAC_APP.lobby.isOpen()"):
+        p.click("#exit", timeout=5000)
+
+
+SG = "() => window.__PAC_APP.siege()"
+BANNER = "() => document.getElementById('cv').dataset.msg || ''"   # the canvas banner (render.js)
+LOBBY = "() => window.__PAC_APP.lobby.isOpen()"
+
+WIN = """() => { const w = window.world; w.dots.clear();
+  for (const t of w.layerState.towers.list){ w.energ.delete(t.key); t.taken = true; }
+  return true; }"""
+
+# per tick of the room's world (watchers too): its wireHash. A new world
+# (a resume bundle, a new room) starts the record again.
+HREC = """() => { if (window.__HREC) return true;
+  window.__H = new Map(); let lw = null, lt = -1;
+  window.__HREC = setInterval(() => { const a = window.__PAC_APP, l = a && a.loop();
+    if (!l || !l.opened() || !a.net()) return;
+    const w = l.world();
+    if (w !== lw){ window.__H = new Map(); lw = w; lt = -1; }
+    if (w.tick === lt) return;
+    lt = w.tick; window.__H.set(w.tick, w.wireHash() >>> 0);
+    if (window.__H.size > 8000) window.__H.delete(window.__H.keys().next().value);
+  }, 5);
+  return true; }"""
+HGET = "() => Object.fromEntries(window.__H || [])"
+
+def cmp_hashes(a, b):
+    common = sorted(set(a) & set(b), key=int)
+    bad = [(t, a[t], b[t]) for t in common if a[t] != b[t]]
+    return len(common), bad
+
+# walk my hero (this tab's seat) along a BFS to the nearest goal cell:
+# "ghost" (any live ghost) or "tower" (a tower whose flag is not mine). On
+# the relay through the turn buttons' path (loop.tap), at most one turn per
+# 6 ticks. __WALK_STOP ends it.
+WALK = """(goalKind) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
+  window.__WALK_STOP = false; window.__WALK_T = 0;
+  const step = () => { const a = window.__PAC_APP, l = a.loop(), w = l && l.world();
+    if (window.__WALK_STOP) return;
+    if (!w || !l.opened()){ requestAnimationFrame(step); return; }
+    const me = a.seat(), h = w.heroes[me];
+    if (!h || !h.alive){ requestAnimationFrame(step); return; }
+    const S = w.SCALE, C = w.COLS, R = w.ROWS;
+    const sx = Math.round(h.x / S), sy = Math.round(h.y / S);
+    let goals;
+    if (goalKind === "ghost") goals = w.ghosts.filter(g => !g.eaten).map(g => [Math.round(g.x / S), Math.round(g.y / S)]);
+    else { const s = w.layerState.siege, only = goalKind.indexOf("tower:") === 0 ? +goalKind.slice(6) : -1;
+      goals = w.layerState.towers.list.map((t, i) => [t.key, i])
+        .filter(([k, i]) => only >= 0 ? i === only : s.flags[i] !== me)
+        .map(([k]) => [(k / 1000) | 0, k % 1000]); }
+    const goal = new Set(goals.map(([x, y]) => y * C + x));
+    // another live hero blocks (heroBlocks): route around the cells it is
+    // on; with no such route, the plain one (the other hero may move on)
+    const bfs = (block) => { const from = new Int8Array(C * R).fill(-1); from[sy * C + sx] = 4;
+      if (block) w.heroes.forEach((o, i) => { if (i === me || !o.alive) return;
+        for (const ox of [Math.floor(o.x / S), Math.ceil(o.x / S)]) for (const oy of [Math.floor(o.y / S), Math.ceil(o.y / S)])
+          if (ox >= 0 && oy >= 0 && ox < C && oy < R && !(ox === sx && oy === sy)) from[oy * C + ox] = 5; });
+      const q = [sx, sy]; let hit = -1;
+      for (let i = 0; i < q.length && hit < 0; i += 2) for (let d = 0; d < 4; d++){
+        const nx = q[i] + D[d][0], ny = q[i + 1] + D[d][1], k = ny * C + nx;
+        if (nx < 0 || ny < 0 || nx >= C || ny >= R || from[k] !== -1 || !w.cell(nx, ny)) continue;
+        from[k] = d; if (goal.has(k)){ hit = k; break; } q.push(nx, ny); }
+      return [from, hit]; };
+    let [from, hit] = bfs(true);
+    if (hit < 0) [from, hit] = bfs(false);
+    if (hit >= 0){ let k = hit;
+      for (;;){ const d = from[k], px = k % C - D[d][0], py = ((k / C) | 0) - D[d][1];
+        if (px === sx && py === sy){
+          if ((d !== h.want || !h.moving) && w.tick >= window.__WALK_T){
+            window.__WALK_T = w.tick + 6;
+            l.tap((d - h.want + 4) % 4 === 3 ? -1 : 1); }
+          break; }
+        k = py * C + px; } }
+    requestAnimationFrame(step); };
+  requestAnimationFrame(step); return true; }"""
+STOP = "() => { window.__WALK_STOP = true; return true; }"
+
+# the shield blink on my own hero, read off the canvas right after each
+# frame (this rAF runs after the loop's): the mean luminance of a 5x5 patch
+# of the hero's body (below its centre: the mouth opens up) and the
+# renderer's rule for that view (shielded and (simMs >> 6) & 1)
+BLINK = """() => { if (window.__BL) return true; const B = window.__BL = [];
+  const f = () => { const a = window.__PAC_APP, l = a.loop(), v = l && l.view();
+    const cv = document.getElementById('cv');
+    if (v && v.siege && v.heroes[v.me] && v.heroes[v.me].alive && v.net){
+      const AX = cv.width / 2, AY = cv.height - 140;
+      const d = cv.getContext('2d').getImageData(Math.round(AX) - 2, Math.round(AY) + 6, 5, 5).data;
+      let lum = 0; for (let i = 0; i < d.length; i += 4) lum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const sh = v.tick < v.siege.shield[v.me];
+      B.push({ t: v.tick, ms: v.simMs, sh, dim: sh && ((v.simMs >> 6) & 1) === 1, lum: lum / 25,
+               pow: v.heroes[v.me].pow > 0 });
+    }
+    if (B.length < 900) requestAnimationFrame(f); };
+  requestAnimationFrame(f); return true; }"""
+
+# every tower on this tab's canvas, read right after a frame: the centre
+# pixel (the energizer's core), 16 points of the ring (radius 13.5 world px)
+# and the pennant's centroid (+13.3, -21.5 world px), in canvas px through
+# the renderer's own mapping (screenOf); `near` = an actor within 1.6 cells
+TPIX = """() => new Promise(res => requestAnimationFrame(() => {
+  const a = window.__PAC_APP, l = a.loop(), v = l && l.view(), cv = document.getElementById('cv');
+  if (!v || !v.siege) return res(null);
+  const ctx = cv.getContext('2d'), r = cv.getBoundingClientRect(), S = 34;
+  const toC = (x, y) => { const p = a.screenOf(x, y);
+    return p && [(p[0] - r.left) * cv.width / r.width, (p[1] - r.top) * cv.height / r.height]; };
+  const px = p => { const d = ctx.getImageData(Math.round(p[0]), Math.round(p[1]), 1, 1).data; return [d[0], d[1], d[2]]; };
+  const out = [];
+  v.siege.towers.forEach((t, i) => {
+    const c = toC(t.x, t.y);
+    if (!c || c[0] < 40 || c[1] < 150 || c[0] > cv.width - 40 || c[1] > cv.height - 40) return;   // the top band: minimap + HUD lines
+    const nr = (o) => Math.hypot(o.x - t.x, o.y - t.y) < 1.6;
+    const ring = [];
+    for (let k = 0; k < 16; k++){ const an = k * Math.PI / 8;
+      ring.push(px(toC(t.x + 13.5 / S * Math.cos(an), t.y + 13.5 / S * Math.sin(an)))); }
+    out.push({ i, x: t.x, y: t.y, holder: t.holder, ready: t.ready,
+               near: v.heroes.some(h => h.alive && nr(h)) || v.ghosts.some(nr),
+               centre: px(c), ring, pen: px(toC(t.x + 13.33 / S, t.y - 21.5 / S)), cpx: c });
+  });
+  res({ me: v.me, tick: v.tick, towers: out });
+}))"""
+
+DIAG = """() => { const w = window.__PAC_APP.world(), S = w.SCALE, me = window.__PAC_APP.seat(), h = w.heroes[me];
+  return { me: [h.x / S, h.y / S, h.dir, h.want, h.moving, h.pow],
+           others: w.heroes.map(o => [o.x / S, o.y / S, o.alive]), ghosts: w.ghosts.map(g => [g.x / S, g.y / S, g.eaten, g.mode, g.fright]) }; }"""
+
+def ring_hits(t, col):
+    return sum(1 for p in t["ring"] if near(p, col))
+
+def tower_checks(tag, pix, expect_holder=None):
+    """Checks every uncovered tower on the canvas against view.siege:
+    the ring in the holder's colour (grey if none), the pennant only on a
+    held tower, the energizer core only on a ready one. Returns the towers
+    it judged."""
+    judged = [t for t in (pix or {}).get("towers", []) if not t["near"]]
+    for t in judged:
+        col = SEAT_COL[t["holder"] % 8] if t["holder"] >= 0 else NEUTRAL
+        rh = ring_hits(t, col)
+        check(rh >= 8, "%s tower %d (holder %d): ring in %s (%d/16 points)" % (tag, t["i"], t["holder"], col, rh), t)
+        pen = near(t["pen"], col, 110)
+        if t["holder"] >= 0:
+            check(pen, "%s tower %d: the pennant in the holder's colour %s" % (tag, t["i"], col), t["pen"])
+        else:
+            check(not any(near(t["pen"], c, 110) for c in SEAT_COL),
+                  "%s tower %d: no pennant on a neutral tower" % (tag, t["i"]), t["pen"])
+        core = near(t["centre"], CORE, 120)
+        check(core == t["ready"], "%s tower %d: the energizer drawn iff ready (ready=%s, centre %s)"
+              % (tag, t["i"], t["ready"], t["centre"]), t)
+    return judged
+
+def lobby_row(page, code):
+    return page.evaluate("""(code) => { const b = document.querySelector('#menu button[data-code="' + code + '"]');
+      const row = b && b.closest('.row');
+      return row ? { text: row.innerText, acts: [...row.querySelectorAll('button')].map(x => [x.dataset.x, x.innerText]) } : null; }""", code)
+
+def frames_of(store, kind):
+    out = []
+    for p in list(store):
+        try: m = json.loads(p)
+        except Exception: continue
+        if isinstance(m, dict) and m.get("t") == kind: out.append(m)
+    return out
+
+def tab(b, nick, tag):
+    ctx = b.new_context(viewport={"width": 900, "height": 820}); ctx.add_init_script(INIT)
+    p = ctx.new_page()
+    p.__errs = []; p.__rx = []
+    p.on("pageerror", lambda e: p.__errs.append(str(e)))
+    p.on("websocket", lambda ws: ws.on("framereceived", lambda d: p.__rx.append(d if isinstance(d, str) else "")))
+    p.goto(BASE)
+    p.wait_for_selector("#lobbyNick", timeout=8000)
+    p.fill("#lobbyNick", nick)
+    p.__tag = tag
+    return ctx, p
+
+def shot(page, name):
+    path = os.path.join(SHOTS, name + ".png")
+    page.screenshot(path=path)
+    return path
+
+def main():
+    env = dict(os.environ, PAC_PORT=str(PORT), PAC_TEST_PLUGINS=WIN_MOD)
+    relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    try:
+        time.sleep(1.2)
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            try:
+                run(b)
+            finally:
+                b.close()
+    finally:
+        try: os.kill(relay.pid, 9)
+        except Exception: pass
+    print("\nshots: " + SHOTS)
+    if fails:
+        print("\nRED: " + "; ".join(fails)); sys.exit(1)
+    print("\nGREEN: owner A, attackers B and C on one relay: alert, DEFEND/WATCH, "
+          "the commander's tpl, death and cool, the win hands the maze over")
+
+def run(b):
+    cA, A = tab(b, "alpha", "A")
+    cB, B = tab(b, "bravo", "B")
+    cC, C = tab(b, "charlie", "C")
+    st = lambda p: p.evaluate(ST)
+
+    # ---------------- S1: A takes its maze ----------------
+    A.click("button[data-x='maze']")
+    s = wait(lambda: (lambda x: x if x and x["state"] == "play" and x["mode"] == "conquest"
+                      and x["net"] and x["opened"] else None)(st(A)), 10)
+    check(bool(s), "S1a MY MAZE plays conquest on the relay", st(A))
+    if not s: return
+    time.sleep(0.5)
+    A.evaluate(WIN)
+    s = wait(lambda: (lambda x: x if x["heroes"] == SIEGE_SEATS and x["state"] == "win" else None)(st(A)), 15)
+    check(bool(s) and A.evaluate("() => window.__PAC_APP.net().owned"),
+          "S1b the conquest win: owned, the room becomes the 8-seat owned room (siegeNow)", st(A))
+    code = A.evaluate(SG)["home"]
+    check(bool(code) and code in A.evaluate(SG)["mine"], "S1c A owns its home code", A.evaluate(SG))
+    A.evaluate("() => window.__PAC_APP.exit()")      # before COMMAND: the record has no owned snap
+    check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S1d EXIT before COMMAND: the lobby")
+    time.sleep(0.6)
+    A.__rx.clear()
+    A.click("button[data-x='maze']")
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] else None)(st(A)), 10)
+    homes, wels = frames_of(A.__rx, "home"), frames_of(A.__rx, "welcome")
+    hm = homes[-1] if homes else None
+    wl = wels[-1] if wels else None
+    check(bool(hm) and hm.get("owned") is True and "snap" not in hm,
+          "S1e home says owned, with no snap", hm)
+    check(bool(wl) and wl.get("N") == SIEGE_SEATS and wl.get("owned") is True,
+          "S1f the relay's welcome for MY MAZE without a snap: N:8, owned:true", wl)
+    check(bool(s) and s["heroes"] == SIEGE_SEATS and s["owner"] == 0 and s["flags"] == [0, 0, 0, 0],
+          "S1g the clean owned maze: 8 seats, A owner, every flag A's", s)
+    wait(lambda: st(A)["tick"] > 20, 5)
+    leave(A)
+    check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S1h EXIT: the lobby (the close snap is owned: the maze sleeps)")
+    row = wait(lambda: lobby_row(A, code), 6, 0.3)
+    check(bool(row) and "CONQUERED" in row["text"] and ["maze", "ENTER"] in row["acts"]
+          and ["watch", "WATCH"] in row["acts"] and ("alpha" in row["text"]),
+          "S1i A's row: code · alpha, CONQUERED, ENTER and WATCH", row)
+
+    # ---------------- S2: WATCH the sleeping maze ----------------
+    A.click("#menu button[data-x='watch'][data-code='%s']" % code)
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["net"] and x["net"]["watch"]
+                      and x["net"]["msg"] == ASLEEP else None)(st(A)), 10)
+    check(bool(s), "S2a WATCH the sleeping owned maze: an owned world, the asleep line", st(A))
+    vb = wait(lambda: A.is_visible("#cmdBtn"), 4)
+    if vb: A.click("#cmdBtn")                                      # the commander's COMMAND button
+    check(bool(vb) and bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
+          "S2b COMMAND shows for the commander; a click opens the panel")
+    t0 = st(A)["tick"] if s else -1
+    time.sleep(1.5)
+    s2 = st(A)
+    check(bool(s) and s2["tick"] == t0 and A.evaluate("() => !!window.__PAC_APP.loop().view()"),
+          "S2c the maze is drawn and stands still (no hang)", (t0, s2 and s2["tick"]))
+    bm = A.evaluate(BANNER)
+    check("DIED" not in bm, "S2c' no death banner over the watcher's maze", bm)
+    A.evaluate("() => 1")                                             # the page answers
+    p = shot(A, "s2-watch-asleep"); note("shot " + p)
+    leave(A)
+    check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S2d EXIT from watching: the lobby")
+    check(not A.evaluate(SG)["alert"], "S2e no alert yet", A.evaluate(SG))
+
+    # ---------------- S3: B attacks ----------------
+    A.mouse.click(5, 300)                                         # a gesture: the beep may play
+    beeps0 = len(A.evaluate("() => window.__BEEPS"))
+    btn = "#menu button[data-x='join'][data-code='%s']" % code
+    check(bool(wait(lambda: B.is_visible(btn), 6)), "S3a B's lobby offers ATTACK on A's maze",
+          lobby_row(B, code))
+    rowB = lobby_row(B, code)
+    check(bool(rowB) and rowB["acts"] == [["join", "ATTACK"]], "S3b a foreign maze: only ATTACK", rowB)
+    B.evaluate(BLINK)
+    B.click(btn)
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
+                      and x["alive"][x["seat"]] else None)(st(B)), 10)
+    check(bool(s), "S3c B is in the owned maze with a live hero", st(B))
+    if not s: return
+    bseat = s["seat"]
+    al = wait(lambda: A.is_visible("#siegeAlert"), 6)
+    check(bool(al) and A.evaluate(SG)["alert"] == code, "S3d A (lobby) gets the alert bar for its maze",
+          A.evaluate(SG))
+    txt = A.inner_text("#siegeAlert")
+    check("YOUR MAZE IS UNDER ATTACK" in txt and "DEFEND" in txt and "WATCH" in txt,
+          "S3e the bar reads UNDER ATTACK with DEFEND and WATCH", txt)
+    anim = A.evaluate("() => getComputedStyle(document.getElementById('siegeAlert')).animationName")
+    bgs = set()
+    for _ in range(14):
+        bgs.add(A.evaluate("() => getComputedStyle(document.getElementById('siegeAlert')).backgroundColor"))
+        time.sleep(0.1)
+    check(anim == "siegeBlink" and len(bgs) >= 2, "S3f the bar blinks (siegeBlink, %d backgrounds)" % len(bgs),
+          (anim, bgs))
+    bp = wait(lambda: A.evaluate("() => window.__BEEPS").__len__() > beeps0 and A.evaluate("() => window.__BEEPS"), 3)
+    check(bool(bp) and bp[-1] == [880, "square"], "S3g the beep (880 Hz square)", bp)
+    row = wait(lambda: (lambda r: r if r and "UNDER ATTACK (1)" in r["text"] else None)(lobby_row(A, code)), 6, 0.3)
+    check(bool(row), "S3h A's row reads UNDER ATTACK (1)", lobby_row(A, code))
+    check(bool(wait(lambda: B.is_visible(".hud-siege") and "DOTS" in B.inner_text(".hud-siege"), 4)),
+          "S3i B's siege bar shows (DOTS · TOWERS)", B.evaluate("() => document.querySelector('.hud-siege') && document.querySelector('.hud-siege').outerHTML"))
+    time.sleep(3.5)
+    bl = B.evaluate("() => window.__BL")
+    shd = [x for x in bl if x["sh"] and not x["pow"]]
+    dim = [x["lum"] for x in shd if x["dim"]]
+    bright = [x["lum"] for x in shd if not x["dim"]]
+    after = [x["lum"] for x in bl if not x["sh"] and not x["pow"]]
+    md = sum(dim) / len(dim) if dim else 0
+    mb = sum(bright) / len(bright) if bright else 0
+    ok = len(dim) >= 3 and len(bright) >= 3 and md < 0.6 * mb
+    cut = (md + mb) / 2
+    agree = sum(1 for x in shd if (x["lum"] < cut) == x["dim"])
+    check(ok and agree >= 0.85 * len(shd), "S3j B's shielded hero blinks: dim %.0f vs bright %.0f lum over %d frames (%d agree with the rule)"
+          % (md, mb, len(shd), agree), (len(dim), len(bright), md, mb))
+    check(len(after) >= 3 and min(after) > cut, "S3k after the shield: no dim frame (%d frames, min %.0f)"
+          % (len(after), min(after) if after else -1), after[:10])
+
+    # ---------------- S4: A watches (the bar), tpl, one world ----------------
+    A.click("#siegeAlert button[data-x='watch']")
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["net"] and x["net"]["watch"]
+                      and x["opened"] and x["alive"][bseat] else None)(st(A)), 10)
+    check(bool(s), "S4a WATCH on the alert bar: A watches the live maze", st(A))
+    if not s: return
+    vb = wait(lambda: A.is_visible("#cmdBtn"), 4)
+    if vb and not A.is_visible("#cmdPanel"): A.click("#cmdBtn")
+    check(bool(vb) and bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
+          "S4b COMMAND opens the commander's panel")
+    check(bool(wait(lambda: A.is_visible(".hud-siege"), 4)), "S4c A's siege bar shows",
+          A.evaluate("() => document.querySelector('.hud-siege').outerHTML"))
+    bm = A.evaluate(BANNER)
+    check("DIED" not in bm, "S4c' no death banner over the commander's live maze", bm)
+    for P in (A, B): P.evaluate(HREC)
+    vis = A.evaluate("""() => { const a = window.__PAC_APP, v = a.loop().view(), cv = document.getElementById('cv');
+        const r = cv.getBoundingClientRect();
+        for (let i = 0; i < v.ghosts.length; i++){ const g = v.ghosts[i]; if (g.eaten) continue;
+          const p = a.screenOf(g.x, g.y);
+          if (p && p[0] > r.left + 30 && p[0] < r.right - 30 && p[1] > r.top + 30 && p[1] < r.bottom - 30)
+            return [i, p[0], p[1], g.x, g.y]; }
+        return null; }""")
+    if vis:
+        gi = vis[0]
+        A.mouse.click(vis[1], vis[2])
+        sel = wait(lambda: A.evaluate("() => document.getElementById('cmdPanel').dataset.ghost"), 3)
+        a1 = A.evaluate("([x, y]) => window.__PAC_APP.screenOf(x, y)", [vis[3] - 3, vis[4] - 3])
+        a2 = A.evaluate("([x, y]) => window.__PAC_APP.screenOf(x, y)", [vis[3] + 3, vis[4] + 3])
+        A.mouse.move(a1[0], a1[1]); A.mouse.down(); A.mouse.move(a2[0], a2[1], steps=4); A.mouse.up()
+        A.click("#cmdPanel button[data-x='passive']")
+        A.fill("#cmdPanel input[name='range']", "4")
+        A.dispatch_event("#cmdPanel input[name='range']", "input")
+        A.click("#cmdPanel button[data-x='apply']")
+        note("tpl through the real panel (ghost %d on A's canvas, selected %s)" % (gi, sel))
+    else:
+        gi = 0
+        A.evaluate("""() => { const w = window.__PAC_APP.world(), g = w.ghosts[0], S = w.SCALE;
+          const x = Math.round(g.x / S), y = Math.round(g.y / S);
+          window.__PAC_APP.loop().cmd({ k: "tpl", ghost: 0, kind: "ghost.patrol",
+            region: [Math.max(0, x - 3), Math.max(0, y - 3), Math.min(w.COLS - 1, x + 3), Math.min(w.ROWS - 1, y + 3)],
+            onDetect: "passive", range: 4 }); return true; }""")
+        note("no ghost on A's canvas: tpl through loop.cmd in the panel's shape")
+    tA = wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(A)), 6)
+    tB = wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(B)), 6)
+    check(bool(tA) and tA == tB and tA["kind"] == "ghost.patrol" and tA["onDetect"] == "passive"
+          and tA["range"] == 4, "S4d the commander's tpl lands on A and B alike", (tA, tB))
+    time.sleep(3.0)
+    hA, hB = A.evaluate(HGET), B.evaluate(HGET)
+    n, bad = cmp_hashes(hA, hB)
+    check(n >= 40 and not bad, "S4e wireHash A/B equal at %d common ticks" % n, bad[:3])
+    p = shot(A, "s4-commander"); note("shot " + p)
+    p = shot(B, "s4-attacker-B"); note("shot " + p)
+    leave(A)
+    check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S4f the commander leaves to the lobby")
+
+    # ---------------- S5: C attacks, A defends, C dies ----------------
+    A.mouse.click(5, 300)
+    beeps1 = len(A.evaluate("() => window.__BEEPS"))
+    check(bool(wait(lambda: C.is_visible(btn), 6)), "S5a C's lobby offers ATTACK")
+    C.click(btn)
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
+                      and x["seat"] != bseat and x["alive"][x["seat"]] else None)(st(C)), 10)
+    check(bool(s), "S5b C is in the owned maze with a live hero", st(C))
+    if not s: return
+    cseat = s["seat"]
+    al = wait(lambda: A.is_visible("#siegeAlert") and "ATTACKERS 2" in A.inner_text("#siegeAlert"), 6)
+    check(bool(al), "S5c A gets the alert again (ATTACKERS 2)", A.inner_text("#siegeAlert"))
+    bp = wait(lambda: len(A.evaluate("() => window.__BEEPS")) > beeps1, 3)
+    check(bool(bp), "S5d a new alert beeps again")
+    A.click("#siegeAlert button[data-x='defend']")
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] == 0
+                      and x["net"] and not x["net"]["watch"] and x["alive"][0] else None)(st(A)), 10)
+    check(bool(s), "S5e DEFEND: A's hero is in its maze (seat 0)", st(A))
+    for P in (A, B, C): P.evaluate(HREC)
+    # C to the nearest tower whose flag is not its own
+    C.evaluate(WALK, "tower")
+    took = wait(lambda: (lambda x: x if x["flags"] and cseat in x["flags"] else None)(st(C)), 60, 0.05)
+    C.evaluate(STOP)
+    check(bool(took), "S5f C takes a tower's flag", (st(C), C.evaluate(DIAG)))
+    if not took: return
+    ti = took["flags"].index(cseat)
+    check(took["towerBack"][ti] != -1, "S5g its energizer is gone (towerBack set)", took)
+    # away from the tower (C runs on), then the canvas
+    wait(lambda: (lambda x, v: x if x["tick"] > took["tick"] + 6 else None)(st(C), 0), 3)
+    # C walks on (it stands on the tower it took): judge once its hero is off
+    def off_tower():
+        px_ = C.evaluate(TPIX)
+        return px_ if any(t["holder"] == cseat and not t["near"] for t in (px_ or {}).get("towers", [])) else None
+    C.evaluate(WALK, "ghost")                                     # off the tower (powered: a ghost it meets goes to eyes)
+    pix = wait(off_tower, 6, 0.08) or C.evaluate(TPIX)
+    C.evaluate(STOP)
+    p = shot(C, "s5-c-holds-tower"); note("shot " + p)
+    judged = tower_checks("S5h", pix)
+    mine = [t for t in judged if t["holder"] == cseat]
+    check(len(mine) >= 1, "S5i C's tower judged on C's canvas (uncovered)",
+          [(t["i"], t["holder"], t["near"]) for t in (pix or {}).get("towers", [])])
+    # C's power runs out, then into a ghost
+    wait(lambda: st(C)["pow"][cseat] <= 0, 12, 0.2)
+    C.evaluate(WALK, "ghost")
+    dead = wait(lambda: (lambda x: x if not x["alive"][cseat] else None)(st(C)), 90, 0.05)
+    C.evaluate(STOP)
+    check(bool(dead), "S5j C walks into a ghost and dies", (st(C), C.evaluate(DIAG)))
+    if not dead: return
+    sB = wait(lambda: (lambda x: x if x["flags"][ti] == -1 and not x["alive"][cseat] else None)(st(B)), 5)
+    check(bool(sB), "S5k on B too: C's flag is gone (-1)", st(B))
+    back = wait(lambda: C.evaluate(LOBBY), 14)
+    check(bool(back), "S5m C's page leaves 8 s after the death: the lobby")
+    t_out = time.time()
+    C.__rx.clear()
+    C.evaluate("() => { window.__REFUSED.length = 0; }")
+    t_click = time.time()
+    C.click(btn)
+    rf = wait(lambda: frames_of(C.__rx, "refused") or C.evaluate("() => window.__REFUSED.slice()"), 5)
+    m = rf[-1] if rf else None
+    # the cool (30 s) runs from the seat's leave (the auto-exit): what is
+    # left matches the clock from the lobby
+    want = COOL_MS - (t_click - t_out) * 1000
+    check(bool(m) and m.get("key") == "refused.cool" and 0 < m["args"]["ms"] <= COOL_MS
+          and abs(m["args"]["ms"] - want) < 3000,
+          "S5n ATTACK again: refused.cool (%s ms left, ~%d by the clock from the leave)" % (m and m.get("args"), want), m)
+    err = wait(lambda: C.evaluate(LOBBY) and C.inner_text("#menu .err"), 5)
+    check(bool(err) and COOL_TEXT in err, "S5o the lobby shows the refusal", err)
+    # the grey tower (C's flag gone) on whichever canvas shows it
+    grey = None
+    def grey_on(P):
+        px_ = P.evaluate(TPIX)
+        hit = [t for t in (px_ or {}).get("towers", []) if t["i"] == ti and not t["near"] and t["holder"] == -1]
+        return (P, px_) if hit else None
+    for P in (B, A):
+        grey = grey_on(P)
+        if grey: break
+    if not grey:
+        # none shows it: A (the defender) heads for it; its camera looks
+        # ahead, so the tower comes on A's canvas before A is near it
+        A.evaluate(WALK, "tower:%d" % ti)
+        grey = wait(lambda: grey_on(A), 30, 0.08)
+        A.evaluate(STOP)
+    if grey:
+        p = shot(grey[0], "s5-grey-tower-" + grey[0].__tag); note("shot " + p)
+        tower_checks("S5l(" + grey[0].__tag + ")", grey[1])
+    else:
+        check(False, "S5l the neutral tower is on some tab's canvas",
+              {"A": A.evaluate(DIAG), "tower": A.evaluate("(i) => { const v = window.__PAC_APP.loop().view(); return v.siege.towers[i]; }", ti),
+               "pix": A.evaluate(TPIX)})
+
+    # ---------------- S6: B wins ----------------
+    hA, hB, hC = A.evaluate(HGET), B.evaluate(HGET), C.evaluate(HGET)
+    for x, y, hx, hy in (("A", "B", hA, hB), ("A", "C", hA, hC), ("B", "C", hB, hC)):
+        n, bad = cmp_hashes(hx, hy)
+        check(n >= 40 and not bad, "S6a wireHash %s/%s equal at %d common ticks" % (x, y, n), bad[:3])
+    sb = st(B)
+    check(sb["alive"][bseat], "S6b B's hero is still alive (the win needs it)", sb)
+    B.evaluate("() => window.__PAC_APP.loop().cmd({ k: 'siegeWin' })")
+    wB = wait(lambda: (lambda x: x if x["owner"] == bseat else None)(st(B)), 6)
+    wA = wait(lambda: (lambda x: x if x["owner"] == bseat else None)(st(A)), 6)
+    check(bool(wB) and bool(wA), "S6c siegeWin: B's seat owns the maze on B and A", (st(B)["owner"], st(A)["owner"]))
+    check(bool(wait(lambda: code in B.evaluate(SG)["mine"], 6)), "S6d B hears owned", B.evaluate(SG))
+    lost = wait(lambda: (lambda g: g if code not in g["mine"] and g["home"] and g["home"] != code else None)(A.evaluate(SG)), 8)
+    check(bool(lost), "S6e A hears lost and gets a new starter code", A.evaluate(SG))
+    p = shot(B, "s6-b-won"); note("shot " + p)
+    hA, hB = A.evaluate(HGET), B.evaluate(HGET)
+    n, bad = cmp_hashes(hA, hB)
+    check(n >= 40 and not bad, "S6f wireHash A/B equal at %d common ticks through the win" % n, bad[:3])
+    leave(A)
+    check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S6g A leaves to the lobby")
+    leave(B)
+    check(bool(wait(lambda: B.evaluate(LOBBY), 5)), "S6h B leaves to the lobby")
+    rA = wait(lambda: (lambda r: r if r and "bravo" in r["text"] else None)(lobby_row(A, code)), 8, 0.3)
+    check(bool(rA) and rA["acts"] == [["join", "ATTACK"]], "S6i A's lobby: the maze is B's, ATTACK", rA or lobby_row(A, code))
+    rB = wait(lambda: (lambda r: r if r and "bravo" in r["text"] else None)(lobby_row(B, code)), 8, 0.3)
+    check(bool(rB) and ["join", "ENTER"] in rB["acts"] and ["watch", "WATCH"] in rB["acts"],
+          "S6j B's lobby: its maze, ENTER and WATCH", rB or lobby_row(B, code))
+    newhome = A.evaluate(SG)["home"]
+    A.__rx.clear()
+    A.click("#menu button[data-x='maze']")
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "conquest" and x["opened"] else None)(st(A)), 10)
+    wels = frames_of(A.__rx, "welcome")
+    wl = wels[-1] if wels else None
+    check(bool(s) and s["heroes"] == 1 and bool(wl) and wl.get("N") == 1 and not wl.get("owned")
+          and A.evaluate(SG)["cur"] == newhome and newhome != code,
+          "S6k A's MY MAZE: a new 1-seat conquest (the starter)", (s, wl, newhome))
+    leave(A)
+    wait(lambda: A.evaluate(LOBBY), 5)
+
+    # ---------------- S7: the cool runs out ----------------
+    left = COOL_MS - (time.time() - t_out) * 1000 + 1500
+    if left > 0: time.sleep(left / 1000)
+    C.click(btn)
+    s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] >= 0
+                      and x["alive"][x["seat"]] else None)(st(C)), 10)
+    check(bool(s), "S7a after the cool C may ATTACK again (now B's maze)", st(C))
+    check(bool(wait(lambda: B.is_visible("#siegeAlert"), 6)), "S7b the new owner B gets the alert")
+
+    for P in (A, B, C):
+        check(not P.__errs, "S8 %s: no page errors" % P.__tag, P.__errs)
+    for c_ in (cA, cB, cC): c_.close()
+
+main()

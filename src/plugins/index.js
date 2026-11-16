@@ -19,7 +19,10 @@ const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p]
 // paths from the repo root (the form PAC_TEST_PLUGINS takes on the relay).
 // Never in STD_PLUGINS or REGISTRY: the page imports one only behind
 // ?plugins=<id> and joins it with registryWith; the lobby never offers it.
-const TEST_PLUGINS = Object.freeze({ probe: "test-b0/fixtures/probe-plugin/index.js" });
+const TEST_PLUGINS = Object.freeze({
+  probe: "test-b0/fixtures/probe-plugin/index.js",
+  siegewin: "test-b0/fixtures/siege-win-plugin/index.js",   // siege Task 21 gate
+});
 
 // REGISTRY plus the given plugin objects (a superset for pluginsFor); an
 // id REGISTRY already has throws.
