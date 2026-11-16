@@ -18,12 +18,12 @@ Four base types in the owner's command panel, one per ghost:
 | GUARD | Today's template, unchanged: wanders in its area, reacts to an intruder within `range` cells (aggressive = chase, passive = flee). Only the button label changes to GUARD. |
 | PATROL | Walks a route of 2–6 cells the owner taps, in order, then loops back to the first. An intruder within `range` cells: aggressive chases / passive flees; when it is gone the ghost goes back to the next route point. |
 | HUNT | Chases the nearest intruder anywhere in the maze (BFS path, "global visibility"). No intruder: goes home to its start cell. Moves at `HUNT_GSPD` ‰ of normal ghost speed (default 850): the price for seeing everything. |
-| AMBUSH | Sits still on one cell the owner taps and is not drawn for intruders. An intruder within `AMBUSH_RANGE` cells (default 3) wakes it: it becomes visible and chases for `AMBUSH_WAKE_TICKS` (default 200 = 10 s), then returns to its cell and hides again. |
+| AMBUSH (stalker) | Hidden (not drawn for intruders). Waits on a home cell the owner taps. An intruder within `AMBUSH_SENSE` BFS cells (default 7) makes it creep toward that intruder, still hidden, at `AMBUSH_CREEP` ‰ of normal ghost speed (default 450). Within `AMBUSH_RANGE` cells (default 3) it strikes: becomes visible and chases at normal speed for `AMBUSH_WAKE_TICKS` (default 200 = 10 s), then hides again where it is — creeping on if an intruder is still sensed, else going home. Owner's choice in chat (option 2 of 3: "the stalker"); the GDD's "stationary" AMBUSH was too static for the owner. |
 
 - Who kills whom at a touch stays the siege rows' call (no new touch rules).
 - "Intruder" = any alive hero who is not the owner (same as GUARD today).
-- New numbers go into `src/config/numbers.js`: HUNT_GSPD 850, AMBUSH_RANGE 3,
-  AMBUSH_WAKE_TICKS 200. The route length 2..6 is a limit of the command and stays
+- New numbers go into `src/config/numbers.js`: HUNT_GSPD 850, AMBUSH_SENSE 7, AMBUSH_CREEP 450,
+  AMBUSH_RANGE 3, AMBUSH_WAKE_TICKS 200. The route length 2..6 is a limit of the command and stays
   in code, like GUARD's range 1..8.
 - Player-visible text (GUARD, PATROL, HUNT, AMBUSH, hints) in English via the lang file.
 
@@ -51,8 +51,7 @@ Four base types in the owner's command panel, one per ghost:
    worlds and tests for no gain to the player — rejected; only the label changes.
 
 ## Decided by the builder (my calls, the owner can change them)
-- HUNT is slower (850 ‰) so a single hunter is beatable; AMBUSH wake 10 s, range 3.
-- AMBUSH speed while awake = normal ghost speed.
+- HUNT is slower (850 ‰) so a single hunter is beatable; AMBUSH senses 7, creeps at 450 ‰, strikes at 3, chases 10 s at normal speed.
 - PATROL route points must be open, reachable cells; consecutive points need not be
   adjacent (the ghost walks the BFS path between them).
 - The speed and hidden flag of HUNT/AMBUSH are not in the snapshot beyond the
