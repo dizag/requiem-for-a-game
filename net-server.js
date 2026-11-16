@@ -879,6 +879,9 @@ function startServer(port) {
      sieged: listed in /rooms, open to attackers, alerts on. Frames the old
      lock already sent are dropped until the new lock's preload I at the
      bundle's tick (ws.swapFrom). */
+  // final review m1 (M-new-2): the swap guard lives only until this
+  // socket's next seat bundle, its leave or its close
+  function endSwap(ws) { delete ws.swapFrom; delete ws.swapUntil; }
   function siegeNow(r, rec, s, ws) {
     const nr = buildOwnedRoom(rec, s);
     if (!nr) return;
@@ -1119,6 +1122,7 @@ function startServer(port) {
     return b;
   }
   function wakeRoom(r, ws, nick) {
+    endSwap(ws);                          // final review m1: a new lock
     const sn = r.snap, at = sn.at;
     let seat = -1;
     if (Number.isInteger(r.ownerSeat) && r.owner && ws.cid === r.owner) seat = r.ownerSeat;
@@ -1371,6 +1375,7 @@ function startServer(port) {
      сега, а вие ме чакайте": часовник на влизането няма. Отказът е истинска
      причина в {t:"C"} — никога кърпа с нули (фалшив свят е по-лош от менюто). */
   function giveSeat(r, ws, seat, pd, back) {
+    endSwap(ws);                          // final review m1: a new lock
     const mo = mapOptsOf(r);
     if (mo === null) {
       if (pd) pd.release();
@@ -1732,10 +1737,15 @@ function startServer(port) {
       }
       /* Siege Task 18 fix round 1: after siegeNow the old lock's frames
          still in flight belong to the 1-seat room — dropped until the new
-         lock's preload I at the wake tick (or SWAP_MS). */
+         lock's preload I at the wake tick (or SWAP_MS). Final review I1:
+         the preload is D codes at the wake tick; the old lock's batch
+         {tick: T-B+1, codes: B+D} can start at that tick too (400 ms on)
+         and does not end the swap. */
       if (ws.swapFrom !== undefined && SWAP_T.has(m.t)) {
-        if (Date.now() > ws.swapUntil || (m.t === "I" && m.tick === ws.swapFrom)) {
-          delete ws.swapFrom; delete ws.swapUntil;
+        if (Date.now() > ws.swapUntil ||
+            (m.t === "I" && m.tick === ws.swapFrom &&
+             Array.isArray(m.codes) && m.codes.length === DLY)) {
+          endSwap(ws);
         } else return;
       }
       if (m.t === "snap") { onSnap(ws, m); return; }
@@ -2233,10 +2243,23 @@ function startServer(port) {
           refuseC(ws, "refused.seatGone", { seat: seat });
           return;
         }
+        /* Final review I2 (spec §2.2): a BACK onto a seat that went out of
+           an owned maze is a new entry — ATTACK_COOL holds here as on
+           join/create (an away seat, pd.cut above, has not gone out) */
+        if (back && ownedRec(r)) {
+          const left = coolLeft(r, ws.cid);
+          if (left > 0) {
+            refuse(ws, "refused.cool", { ms: left });
+            console.log("[stая " + code + "] resume в ATTACK_COOL — отказ (" +
+                        Math.ceil(left / 1000) + " s)");
+            return;
+          }
+        }
         giveSeat(r, ws, seat, pd, back);
         return;
       }
       if (m.t === "leave" && ws.room && ws.idx >= 0) {
+        endSwap(ws);                    // final review m1
         const r = ws.room, seat = ws.idx;
         if (r.players[seat] === ws) {
           ws.left = true;
@@ -2425,6 +2448,7 @@ function startServer(port) {
       }
     });
     ws.on("close", () => {
+      endSwap(ws);                      // final review m1
       const r = ws.room; if (!r) return;
       if (ws.watch) {
         // наблюдател: няма седалка, няма V-правило — просто си отива

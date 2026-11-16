@@ -341,6 +341,36 @@ test("cool refuses re-entry for 30 s", async () => {
   for (const c of [keep.a, r1, again.a]) await closeC(c);
 });
 
+/* Final review I2 (spec §2.2): the cool holds on {t:"resume"} too. A seat
+   that went out (left) is a hole in r.free; a resume onto it is a BACK
+   that would make a fresh entry with a shield — while its identity's
+   ATTACK_COOL runs it is refused with refused.cool, as a join is. */
+test("cool refuses a resume onto the seat that went out", async () => {
+  const H = "cid-sg-india", K = "cid-sg-juliet", M = "cid-sg-lima";
+  const { code } = await ownMaze(H, "INDIA");
+  const keep = await attack(M, code);                    // keeps the room live
+  assert.ok(keep.b);
+  keep.a.send({ t: "I", tick: keep.b.C | 0, codes: new Array(30).fill(0) });
+  const k1 = await attack(K, code);
+  assert.ok(k1.b);
+  const seat = k1.b.seat;
+  k1.a.send({ t: "I", tick: k1.b.C | 0, codes: new Array(10).fill(0) });
+  await sleep(100);
+  k1.a.send({ t: "leave" });                             // out: the cool starts
+  await sleep(200);
+  const k2 = await client(K);
+  k2.send({ t: "resume", room: code, seat, rules: RULES_HEX });
+  const ref = await refusalOf(k2);
+  assert.ok(ref, "no refusal of the resume: " + JSON.stringify(k2.msgs.map((m) => [m.t, m.seat, m.key])));
+  assert.equal(ref.key, "refused.cool", "the cooled seat came back by resume: " +
+               JSON.stringify(k2.msgs.slice(-2)));
+  assert.ok(ref.args && ref.args.ms > ATTACK_COOL - 5000 && ref.args.ms <= ATTACK_COOL);
+  assert.equal(k2.msgs.some((m) => m.t === "C" && !m.refused), false, "a bundle was sent");
+  // the page shows the same line as for a refused join
+  assert.equal(tr("refused.cool", ref.args), tr("refused.cool"));
+  for (const c of [keep.a, k2]) await closeC(c);
+});
+
 /* Fix round 1 (I1): a won maze is an owned maze at once, while its owner
    still holds the tab. The steward's win snap (a conquest world, 1 hero)
    turns the live 1-seat room into the maze's room: the owner gets a fresh
@@ -386,6 +416,10 @@ test("won room becomes owned while the owner stays", async () => {
   const d = await debugRoom(code);
   assert.equal(d.N, SIEGE_SEATS);
   assert.equal(d.sleeping, false);
+  // the one value the relay checks: its snap's hash is the page world's wireHash
+  assert.ok(d.snap && Number.isInteger(d.snap.h), "no snap on the owned room");
+  assert.equal(rw.wireHash() >>> 0, d.snap.h >>> 0,
+               "the relay's snap hash is not the bundle world's wireHash");
   assert.deepEqual((await roomsList()).find((e) => e.code === code),
                    { code, kind: "owned", owner: "WHISKEY", attackers: 0 });
   const { a, b: ab } = await attack(X, code);
@@ -394,6 +428,81 @@ test("won room becomes owned while the owner stays", async () => {
   assert.deepEqual(await waitT(o, "alert"), { t: "alert", code, n: 1 }, "no alert");
   assert.deepEqual((await roomsList()).find((e) => e.code === code),
                    { code, kind: "owned", owner: "WHISKEY", attackers: 1 });
+  for (const c of [a, o]) await closeC(c);
+});
+
+// the owner of a live MY MAZE wins it and its win snap swaps the room
+// (siegeNow): the socket, the seat bundle of SIEGE_SEATS and the code
+async function winLive(cid, nick, port) {
+  const { seed } = await homeOf(cid, port);
+  const code = mazeCode(cid);
+  const o = await client(cid, port);
+  o.send({ t: "create", room: code, conquest: true, nick, ...JOIN, worldOpts: CQ });
+  assert.ok(await waitT(o, "welcome"), "no welcome for MY MAZE");
+  o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
+  await sleep(60);
+  o.send({ t: "O", tick: 5, r: { k: "conquered" }, h: 7 });
+  assert.ok(await waitT(o, "owned"), "the win was not accepted");
+  const w1 = Core.createWorld({ seed, nHeroes: 1, mode: "conquest" });
+  for (let t = 0; t < 5; t++) w1.stepTick([0]);
+  o.send({ t: "snap", tick: 5, h: w1.wireHash() >>> 0, data: JSON.parse(w1.serialize()) });
+  const b = await waitFor(o, (m) => m.t === "C" && !m.refused && m.N === SIEGE_SEATS);
+  assert.ok(b, "no owned bundle: " + JSON.stringify(o.msgs.slice(-3)));
+  return { o, b, code };
+}
+
+/* Final review I1 (M-new-1): the old 1-seat lock's batch {tick: T-B+1,
+   codes: B+D} starts at the swap tick once ~8 ticks (400 ms) passed from
+   the snap to the bundle. It is not the new lock's preload (D codes) and
+   must not end the swap: neither it nor the old lock's later batches may
+   reach the new room's archive or its peers. */
+test("old-lock batch at the swap tick after 400 ms stays dropped", async () => {
+  const Q = "cid-sg-quebec";
+  const { o, b, code } = await winLive(Q, "QUEBEC");
+  const w = await client(Q);
+  w.send({ t: "join", room: code, watch: true, ...JOIN });
+  assert.ok(await bundleOf(w, 2000), "the watcher got no bundle");
+  await sleep(450);                            // the old lock is 8+ ticks on
+  const OLD = 5;                               // a code the new lock never sends
+  o.send({ t: "I", tick: b.C, codes: new Array(11).fill(OLD) });       // T = C+7
+  o.send({ t: "I", tick: b.C + 1, codes: new Array(11).fill(OLD) });   // T = C+8
+  await sleep(100);
+  o.send({ t: "I", tick: b.C, codes: [0, 0, 0] });                     // the preload
+  o.send({ t: "I", tick: b.C, codes: new Array(4).fill(0) });          // after step C
+  await sleep(150);
+  const seen = w.msgs.filter((m) => m.t === "I");
+  assert.ok(seen.length >= 1, "the new lock's frames never reached the watcher");
+  assert.equal(seen.some((m) => m.codes.includes(OLD)), false,
+               "an old-lock batch reached the new room: " + JSON.stringify(seen));
+  const log = (await debugRoom(code)).последниКадри.filter((e) => e.t === "I");
+  assert.equal(log.some((e) => e.tk === b.C + 1), false, "the old lock's later batch was archived");
+  for (const c of [w, o]) await closeC(c);
+});
+
+/* Final review m1 (M-new-2): a socket that gets a new seat bundle on the
+   same socket (giveSeat: the BACK after its own cut) starts a new lock at
+   the bundle's C — the swap guard of siegeNow (which waited for a preload
+   that never came) must not drop that lock's frames for SWAP_MS. */
+test("a BACK on the swapped socket ends the swap guard", async () => {
+  const P = "cid-sg-papa", R2 = "cid-sg-romeo";
+  const { o, b, code } = await winLive(P, "PAPA");
+  // the page never sends the preload: the guard stays up; an attacker plays
+  const { a, b: ab } = await attack(R2, code);
+  assert.ok(ab, "the attacker got no seat: " + JSON.stringify(a.msgs.slice(-3)));
+  let t = ab.C | 0;
+  const iv = setInterval(() => { a.send({ t: "I", tick: t, codes: new Array(4).fill(0) }); t += 4; }, 100);
+  try {
+    assert.ok(await waitT(o, "cut", 4000), "the silent owner was not cut");
+    o.msgs.length = 0;
+    o.send({ t: "resume", room: code, seat: b.seat, rules: RULES_HEX });
+    const cb = await waitFor(o, (m) => m.t === "C" && m.seat === b.seat, 3000);
+    assert.ok(cb && !cb.refused, "no BACK bundle: " + JSON.stringify(o.msgs.slice(-3)));
+    assert.notEqual(cb.C, b.C);
+    a.msgs.length = 0;
+    o.send({ t: "I", tick: cb.C, codes: [0, 0, 0] });              // the new lock's preload
+    const got = await waitFor(a, (m) => m.t === "I" && m.tick === cb.C, 1000);
+    assert.ok(got, "the new lock's preload after BACK was dropped by the old swap guard");
+  } finally { clearInterval(iv); }
   for (const c of [a, o]) await closeC(c);
 });
 
