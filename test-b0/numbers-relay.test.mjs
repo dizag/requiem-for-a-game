@@ -53,6 +53,23 @@ after(async () => {
   if (relay) { relay.removeAllListeners("exit"); relay.kill("SIGKILL"); }
 });
 
+// the relay's own room view (GET /debug?room=CODE): null until the room exists
+async function roomView(code) {
+  const r = await fetch("http://127.0.0.1:" + PORT + "/debug?room=" + encodeURIComponent(code));
+  const j = await r.json();
+  return j["стаи"].length ? j["стаи"][0] : null;
+}
+// wait (polling the relay) until room `code` exists with `n` seated players
+async function seated(code, n, ms) {
+  const t0 = Date.now();
+  for (;;) {
+    const r = await roomView(code);
+    if (r && r["играчи"].filter((p) => p["готов"]).length >= n) return r;
+    if (Date.now() - t0 > ms) throw new Error("timeout: " + n + " seated in " + code);
+    await sleep(10);
+  }
+}
+
 async function until(pred, ms, what) {
   const t0 = Date.now();
   while (!pred()) {
@@ -117,31 +134,40 @@ test("a create with a bad worldOpts.numbers is refused.worldOpts", async () => {
     assert.equal(m.key, "refused.worldOpts", JSON.stringify(numbers));
   }
   // a good override is not refused
-  const ok = await raw();
-  ok.send({ t: "create", room: "GOODNUM@2", id: "dddddddd-0000-4000-8000-000000000001",
+  const good = await raw();
+  good.send({ t: "create", room: "GOODNUM@2", id: "dddddddd-0000-4000-8000-000000000001",
             proto: 1, rules: RULES_HEX, worldOpts: { numbers: { GSPD: 1000 } } });
-  await sleep(300);
-  assert.equal(ok.msgs.some((m) => m.t === "C" && m.refused), false, "GSPD 1000 is accepted");
+  // accepted = the relay opened the room and seated the creator
+  const room = await seated("GOODNUM@2", 1, 5000);
+  assert.equal(room.N, 2);
+  assert.equal(good.msgs.some((m) => m.t === "C" && m.refused), false, "GSPD 1000 is not refused");
 });
 
 // a client: the adapter plus its own world, stepped with what it delivers
 function player(id) {
   const net = createRelayNet({ url: URL, id, rulesHex: RULES_HEX, WebSocket, wireMax: 100000 });
   nets.push(net);
-  const p = { net, w: null, hs: new Map(), stream: [], paused: false };
+  // p.err: the first error inside the tick callback (it runs in a timer, so
+  // a throw there would not reach the test); every wait checks it (ok())
+  const p = { net, w: null, hs: new Map(), stream: [], paused: false, err: null };
   net.onTick((tick, codes, cmds, stage, needHash) => {
-    assert.ok(p.w, "a world before the first tick");
-    p.stream.push([tick, codes.slice(), cmds.slice(), stage.slice()]);
-    // as the app's loop does it (src/app/loop.js onTick)
-    for (const [s, k] of stage) p.w.applySys(s, { k });
-    for (const [seat, c] of cmds) p.w.applyCmd(seat, c);
-    p.w.stepTick(codes);
-    const h = p.w.wireHash() >>> 0;
-    p.hs.set(tick, h);
-    return needHash ? h : undefined;
+    if (p.err) return undefined;
+    try {
+      assert.ok(p.w, "a world before the first tick");
+      p.stream.push([tick, codes.slice(), cmds.slice(), stage.slice()]);
+      // as the app's loop does it (src/app/loop.js onTick)
+      for (const [s, k] of stage) p.w.applySys(s, { k });
+      for (const [seat, c] of cmds) p.w.applyCmd(seat, c);
+      p.w.stepTick(codes);
+      const h = p.w.wireHash() >>> 0;
+      p.hs.set(tick, h);
+      return needHash ? h : undefined;
+    } catch (e) { p.err = e; return undefined; }
   });
   return p;
 }
+// throws the first tick-callback error of any of ps
+function ok(...ps) { for (const p of ps) if (p.err) throw p.err; return true; }
 // as the app builds it (src/app/loop.js open/fromBundle): the welcome or
 // the bundle carries the room's worldOpts; a fresh seat starts the world,
 // a bundle's world is started by its replay
@@ -152,7 +178,7 @@ function worldOf(op) {
   return w;
 }
 function pumpAll(ps) {
-  const iv = setInterval(() => { for (const p of ps) if (!p.paused) p.net.pump(4); }, 4);
+  const iv = setInterval(() => { for (const p of ps) if (!p.paused && !p.err) p.net.pump(4); }, 4);
   return () => clearInterval(iv);
 }
 
@@ -161,10 +187,10 @@ test("a room with worldOpts {numbers:{GSPD:1000}}: two clients, 200 ticks, same 
   const a = player("a1a1a1a1-0000-4000-8000-000000000001");
   const b = player("b2b2b2b2-0000-4000-8000-000000000002");
   const pa = a.net.open("NUMS@3", { create: true, nick: "ann", worldOpts: WO });
-  await sleep(50);
+  await seated("NUMS", 1, 5000);          // the room exists before b joins
   const pb = b.net.open("NUMS@3", { nick: "bob" });
   // both seated, then the human start (the lobby would wait for a third)
-  await sleep(200);
+  await seated("NUMS", 2, 5000);
   a.net.startNow();
   const [ra, rb] = await Promise.all([pa, pb]);
   for (const r of [ra, rb]) {
@@ -176,7 +202,7 @@ test("a room with worldOpts {numbers:{GSPD:1000}}: two clients, 200 ticks, same 
   const stop = pumpAll([a, b]);
   let c = null, stop2 = null;
   try {
-    await until(() => a.hs.size >= 200 && b.hs.size >= 200, 30000, "200 ticks");
+    await until(() => ok(a, b) && a.hs.size >= 200 && b.hs.size >= 200, 30000, "200 ticks");
     for (let t = 0; t < 200; t++)
       assert.equal(a.hs.get(t), b.hs.get(t), "same wireHash at tick " + t);
     // the override changes the game: a default world fed a's 200 ticks
@@ -207,7 +233,8 @@ test("a room with worldOpts {numbers:{GSPD:1000}}: two clients, 200 ticks, same 
     const hC = c.w.wireHash() >>> 0;
     a.paused = false; b.paused = false;
     stop2 = pumpAll([c]);
-    await until(() => c.hs.size >= 60 && a.hs.size >= C + 60 && b.hs.size >= C + 60, 20000, "60 ticks together");
+    await until(() => ok(a, b, c) && c.hs.size >= 60 && a.hs.size >= C + 60 && b.hs.size >= C + 60,
+                20000, "60 ticks together");
     assert.equal(hC, a.hs.get(C - 1), "the caught-up world = the seats' world after tick C-1");
     for (let t = C; t < C + 60; t++) {
       assert.equal(c.hs.get(t), a.hs.get(t), "late joiner = a at tick " + t);

@@ -50,28 +50,36 @@ export const DEFAULTS = Object.freeze(
 
 const own = Object.prototype.hasOwnProperty;
 
+// Reads every value of `over` exactly once into a plain copy, so what is
+// checked is what gets merged (a getter cannot answer twice).
+// [why, vals]: why = null and vals = the copy ({} for undefined) when `over`
+// is a valid override, otherwise why = a short reason.
+function readOver(over) {
+  if (over === undefined) return [null, {}];
+  if (over === null || typeof over !== "object" || Array.isArray(over))
+    return ["must be a plain object", null];
+  const proto = Object.getPrototypeOf(over);
+  if (proto !== Object.prototype && proto !== null) return ["must be a plain object", null];
+  const vals = {};
+  for (const k of Object.keys(over)) {
+    if (!own.call(NUMBERS, k)) return ["unknown number " + JSON.stringify(k), null];
+    const v = over[k], e = NUMBERS[k];
+    if (!Number.isInteger(v)) return [k + " must be an integer", null];
+    if (v < e.min || v > e.max) return [k + " must be in [" + e.min + ", " + e.max + "]", null];
+    vals[k] = v;
+  }
+  return [null, vals];
+}
+
 // null when `over` is a valid override (undefined counts as "no override"),
 // otherwise a short reason.
 export function checkNumbers(over) {
-  if (over === undefined) return null;
-  if (over === null || typeof over !== "object" || Array.isArray(over))
-    return "must be a plain object";
-  const proto = Object.getPrototypeOf(over);
-  if (proto !== Object.prototype && proto !== null) return "must be a plain object";
-  for (const k of Object.keys(over)) {
-    if (!own.call(NUMBERS, k)) return "unknown number " + JSON.stringify(k);
-    const v = over[k], e = NUMBERS[k];
-    if (!Number.isInteger(v)) return k + " must be an integer";
-    if (v < e.min || v > e.max) return k + " must be in [" + e.min + ", " + e.max + "]";
-  }
-  return null;
+  return readOver(over)[0];
 }
 
 // Frozen {NAME: value}: the defaults with `over` on top. Throws on a bad override.
 export function mergeNumbers(over) {
-  const why = checkNumbers(over);
+  const [why, vals] = readOver(over);
   if (why !== null) throw new Error("numbers: " + why);
-  const out = { ...DEFAULTS };
-  if (over) for (const k of Object.keys(over)) out[k] = over[k];
-  return Object.freeze(out);
+  return Object.freeze({ ...DEFAULTS, ...vals });
 }

@@ -201,7 +201,9 @@ function createWorld(opts){
   // core naming it. Construction input like the seed: not in serialize/hashes.
   const w = {
     opts: Object.freeze({ ...opts }),
-    numbers: NUM,     // frozen; plugins and rules read their numbers here
+    // Read numbers from w.numbers (defaults + overrides, merged and frozen);
+    // w.opts.numbers holds only the overrides, never read a number there.
+    numbers: NUM,
     nHeroes, rnd, COLS, ROWS, SCALE, TICK_MS, SUB_MS, DIRS,
     state: "ready", msg: "", msgArgs: null,
     tick: 0, simMs: 0, loopErr: "",

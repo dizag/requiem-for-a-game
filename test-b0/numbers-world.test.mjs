@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const Core = await import("../src/core/index.js");
-const { DEFAULTS } = await import("../src/config/numbers.js");
+const { DEFAULTS, NUMBERS } = await import("../src/config/numbers.js");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
 
 // a fixed bot input: turns now and then, a double press once in a while
@@ -294,4 +294,84 @@ test("SHIELD_TICKS and AWAY_TICKS overrides in siege", () => {
   assert.equal(f.alive, true, "still in before AWAY_TICKS");
   w.stepTick();
   assert.equal(f.alive, false, "out after AWAY_TICKS");
+});
+
+// ---- the speed caps are safe (final review, Minor 5)
+// One substep moves a hero at most floor(5000/CT_MIN=330)=15 mc, powered
+// 15*HPOW/1000 (+1 from the accumulator) = 46 at HPOW 3000, a ghost
+// 15*2000/1000 (+1) = 31 at GSPD* 2000. advance() stops on every cell centre
+// (a step is never longer than the budget, < 1000), and killCheck runs every
+// substep: a catch needs |gap| < KILL_MC >= 100, a window 199 mc wide, and a
+// pair closes at most 46+31 = 77 mc per substep, so no pair can jump over it.
+const MAXSPD = { GSPD: NUMBERS.GSPD.max, GSPD_FRT: NUMBERS.GSPD_FRT.max,
+                 GSPD_DOT: NUMBERS.GSPD_DOT.max, HPOW: NUMBERS.HPOW.max,
+                 KILL_MC: NUMBERS.KILL_MC.min };
+// a world past 720 eaten dots runs at CT_MIN, the fastest budget
+const fastest = w => { w.dots0 = w.dots.size + 800; };
+
+test("a world at every speed max runs 600 ticks with a bot: on the grid, no phase error", () => {
+  for (const fast of [false, true]) {
+    const w = Core.createWorld({ seed: 1, numbers: MAXSPD });
+    w.start();
+    if (fast) fastest(w);
+    for (let t = 0; t < 600 && w.state === "play"; t++) {
+      walker(w, t);
+      if (t % 200 === 0) w.heroes[0].pow = 5000;   // powered windows
+      w.stepTick([0]);
+      assert.equal(w.loopErr, "", "no phase error at tick " + t);
+      for (const m of [...w.heroes, ...w.ghosts])
+        assert.ok(m.x % 1000 === 0 || m.y % 1000 === 0,
+                  "on a grid line at tick " + t + ": " + m.x + "," + m.y);
+    }
+    if (fast) assert.equal(w.ct, 330, "the fast run is at CT_MIN");
+  }
+});
+
+// a straight tube: hero at the west end, ghost at the east end; the dots
+// sit in a sealed row (never eaten, so no win), no random energizers
+const TUBE = ["##############################",
+              "#............................#",
+              "##############################",
+              "#P--------------------------G#",
+              "##############################"].join("\n");
+function tube(extra, nHeroes) {
+  const w = Core.createWorld({ seed: 1, layout: TUBE, nHeroes,
+                               numbers: { ...MAXSPD, ENERG_MAX: 0, SCT_WINDOW: 0, ...extra } });
+  w.start();
+  fastest(w);
+  return w;
+}
+
+test("speed max: a ghost head-on with a hero in a tube catches, never passes", () => {
+  // every start gap: a too-fast ghost (budget > 2*KILL_MC per substep,
+  // e.g. GSPD 20000) passes through from 6 of these 24 starts
+  for (let gx = 5; gx <= 28; gx++) {
+    const w = tube({}, 1);
+    w.setPos(0, 1, 3, 1);          // east
+    w.ghostSet(0, gx, 3, 3, 0);    // west
+    for (let t = 0; t < 200 && w.heroes[0].alive; t++) {
+      w.stepTick([0]);
+      if (w.heroes[0].alive)
+        assert.ok(w.heroes[0].x < w.ghosts[0].x,
+                  "ghost from cell " + gx + ": the hero is still west of it at tick " + t);
+    }
+    assert.equal(w.heroes[0].alive, false, "the ghost from cell " + gx + " caught the hero");
+    assert.equal(w.ct, 330);
+  }
+});
+
+test("speed max: two powered heroes head-on in a tube never pass each other", () => {
+  const w = tube({}, 2);
+  w.setPos(0, 1, 3, 1);
+  w.setPos(1, 28, 3, 3);
+  w.ghostSet(0, 1, 1, 1, 1e9);     // the ghost waits in the sealed row
+  const K = NUMBERS.KILL_MC.min;
+  for (let t = 0; t < 100; t++) {
+    w.heroes[0].pow = 5000; w.heroes[1].pow = 5000;
+    w.stepTick([0, 0]);
+    const [a, b] = w.heroes;
+    assert.ok(a.alive && b.alive, "both alive at tick " + t);
+    assert.ok(b.x - a.x >= K, "apart by at least KILL_MC at tick " + t + ": " + a.x + " " + b.x);
+  }
+  assert.equal(w.heroes[0].moving || w.heroes[1].moving, false, "they stopped face to face");
 });

@@ -83,3 +83,16 @@ test("a non-plain object (class instance) is refused", () => {
   assert.match(checkNumbers(new X()), /./);
   assert.throws(() => mergeNumbers(new X()), /^Error: numbers: /);
 });
+
+test("each override value is read once: the checked value is the merged value", () => {
+  // an enumerable getter that answers a legal value first, then a bad one
+  let reads = 0;
+  const over = {};
+  Object.defineProperty(over, "GSPD", {
+    enumerable: true,
+    get() { reads++; return reads === 1 ? 1000 : 999999; },
+  });
+  const m = mergeNumbers(over);
+  assert.equal(reads, 1, "GSPD read once");
+  assert.equal(m.GSPD, 1000, "the merged value is the one that was checked");
+});
