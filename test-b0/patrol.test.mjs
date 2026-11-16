@@ -82,12 +82,12 @@ function boxAround(w, cx, cy, r){
 // siege Task 15 (spec §7.1, named contract change): the plugin has no touch
 // row now; the general siege rows decide for passive and aggressive alike
 test("plugin is in STD_PLUGINS and adds dim gTpl and a hook", () => {
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol", "ghost-route", "ghost-hunt"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-ambush"]);
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(b.dims.includes("gTpl"));
   // ghost types Task 2: ghost-route adds the second ghostTarget hook;
-  // Task 3: ghost-hunt the third
-  assert.equal(b.hooks.ghostTarget.length, 3);
+  // Task 3: ghost-hunt the third; Task 4: ghost-ambush the fourth
+  assert.equal(b.hooks.ghostTarget.length, 4);
   assert.equal(b.hooks.legacyHash.length, 1, "ghost-patrol has no legacyHash (cqSnap stays)");
   const base = { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned",
                  bState: "normal", hero: { pow: 0 } };
