@@ -5,6 +5,7 @@
 // §6.2 put coreCmds first (the commands no other plugin owns).
 // Siege Task 12 added siege after towers (the owned maze under attack).
 // Ghost types Task 2 added ghostRoute after ghostPatrol (PATROL, a route).
+// Ghost types Task 3 added ghostHunt after ghostRoute (HUNT, chases intruders).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -12,8 +13,9 @@ import towers from "./towers/index.js";
 import siege from "./siege/index.js";
 import ghostPatrol from "./ghost-patrol/index.js";
 import ghostRoute from "./ghost-route/index.js";
+import ghostHunt from "./ghost-hunt/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostPatrol, ghostRoute]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostPatrol, ghostRoute, ghostHunt]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 
