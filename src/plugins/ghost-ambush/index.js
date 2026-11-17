@@ -17,7 +17,10 @@
 //   4. else: on home -> -1 (stay this tick); elsewhere -> the home cell.
 // When the wake ends the ghost lurks again where it is (and may spring at
 // once if an intruder is within range).
-// Speed  hook ghostSpeed: lurking -> N.AMBUSH_CREEP ‰; awake -> null (normal).
+// Speed  hook ghostSpeed: lurking with an intruder within N.AMBUSH_SENSE (it
+// creeps) -> N.AMBUSH_CREEP ‰; awake, or lurking with no intruder sensed (at
+// home or walking home) -> null (normal). Owner 2026-11-17: the walk home after
+// a wake goes at normal speed (at CREEP it took up to ~2.5 min).
 // Hidden hook ghostHidden: lurking (the View marks it lurk; hidden for all
 // but the owner).
 // Touch: dim gTpl "ambush" (ghost-patrol declares the dim; no row of its
@@ -84,7 +87,9 @@ function ghostTarget(w, g){
 function ghostSpeed(w, g){
   const p = entry(w, g);
   if (!p) return null;
-  return awake(w, p) ? null : w.numbers.AMBUSH_CREEP;
+  if (awake(w, p)) return null;
+  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000);
+  return nearestIntruder(w, gx, gy, w.numbers.AMBUSH_SENSE) ? w.numbers.AMBUSH_CREEP : null;
 }
 
 function ghostHidden(w, g){

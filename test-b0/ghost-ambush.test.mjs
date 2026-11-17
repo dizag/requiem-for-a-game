@@ -153,7 +153,8 @@ test("an intruder beyond AMBUSH_SENSE: the ghost stays home (-1), hidden", () =>
   }
   assert.equal(PLUGIN.hooks.ghostTarget(w, w.ghosts[0]), -1);
   assert.equal(w.tpl[0].awakeUntil, -1);
-  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), DEFAULTS.AMBUSH_CREEP);
+  // nothing sensed: normal speed (it stands, so the speed shows nowhere)
+  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), null);
   const v = lurkView(w, otherSeat(w));
   assert.equal(v.lurk, true);
   assert.equal(v.hidden, true);
@@ -230,12 +231,18 @@ test("after the wake, the intruder gone: lurking again, walks home, stands there
   const drive = driver(4242);
   const g = w.ghosts[0];
   let awakeEnd = null, wentAway = false;
-  // the core steers without reversing, so the way home may be a long loop
-  // at AMBUSH_CREEP speed (seed 1: ~3350 ticks)
+  // the core steers without reversing, so the way home may be a long loop;
+  // owner 2026-11-17: it walks home at normal speed, not AMBUSH_CREEP
+  let homeTicks = 0;
   for (let t = 0; t < 8000; t++){
     drive(w, w.ownerSeat);
     w.stepTick();
     if (awakeEnd === null && w.tpl[0].awakeUntil !== -1) awakeEnd = w.tpl[0].awakeUntil;
+    if (awakeEnd !== null && w.tick > awakeEnd){
+      homeTicks++;
+      assert.equal(PLUGIN.hooks.ghostSpeed(w, g), null, "walk home at normal speed, tick " + w.tick);
+      assert.equal(lurkView(w, otherSeat(w)).hidden, true, "hidden on the way home");
+    }
     const [x, y] = cellOf(g);
     if (x !== home[0] || y !== home[1]) wentAway = true;
     if (awakeEnd !== null && w.tick > awakeEnd && wentAway && x === home[0] && y === home[1]) break;
@@ -245,6 +252,7 @@ test("after the wake, the intruder gone: lurking again, walks home, stands there
   assert.ok(w.tick > awakeEnd, "the wake did not end");
   assert.ok(wentAway);
   assert.deepEqual(cellOf(g), home, "it did not come home");
+  console.log("# ambush walk home: " + homeTicks + " ticks");
   assert.equal(lurkView(w, otherSeat(w)).lurk, true);
   // and it stands there
   for (let t = 0; t < 60; t++){
