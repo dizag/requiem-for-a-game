@@ -1,0 +1,4 @@
+{ "hold":  [ {"if": "nearPoint", "do": "roam"}, {"if": "atRingEdge", "do": "stepBack"},
+             {"do": "goToPoint"} ],
+  "chase": [ {"if": "heroGone",  "do": "none"}, {"do": "heroCell"} ],
+  "flee":  [ {"if": "heroGone",  "do": "none"}, {"do": "fleeCell"} ] }

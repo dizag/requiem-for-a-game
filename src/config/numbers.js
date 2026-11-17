@@ -120,6 +120,7 @@ const TABLE = {
   SCT_PERIOD:     N("ghosts.default.huntScatterCycle", "secTicks",      20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),
   SCT_WINDOW:     N("ghosts.default.scatter",          "secTicks",      0,     72000,  "ticks", "Scatter part of each cycle, when ghosts do not chase; 0 = never scatter."),
   // ---- ghost types (the HUNT and AMBUSH ghost templates)
+  GHOST_ROAM:     N("ghosts.default.roam",             "cells",         1,     10,     "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."),
   HUNT_GSPD:      N("ghosts.hunt.speed",               "ghostSpeedPct", 100,   2000,   "‰",     "HUNT ghost speed, per mille of its normal speed."),
   AMBUSH_SENSE:   N("ghosts.ambush.senseRange",        "cells",         1,     30,     "cells", "How far (path steps) a lurking AMBUSH ghost senses an attacker."),
   AMBUSH_CREEP:   N("ghosts.ambush.creepSpeed",        "ghostSpeedPct", 100,   2000,   "‰",     "AMBUSH ghost speed while it creeps after a sensed attacker, per mille of its normal speed."),

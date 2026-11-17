@@ -19,6 +19,7 @@ const TODAY = {
   LAG_CUT: 1000, RESUME_MS: 15000,
   HUNT_GSPD: 850, AMBUSH_SENSE: 7, AMBUSH_CREEP: 450, AMBUSH_RANGE: 3,
   AMBUSH_WAKE_TICKS: 200,
+  GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

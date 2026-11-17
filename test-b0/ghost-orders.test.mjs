@@ -1,0 +1,276 @@
+// ghost-orders.test.mjs — ambush-pincer Task 2: the ghost-orders plugin,
+// the controller's inbox. One order slot per ghost plus a list of live
+// events, held in the lockstep layer "orders":
+//   newEvent / give / orderOf / members / endEvent / events (the API);
+//   ghostOrder answers hold (go to the point, then roam within GHOST_ROAM of
+//   it), chase (the hero's cell) and flee (w.fleeCell) from
+//   src/config/decisions/ghost-orders.json; a dead hero = no answer;
+//   onTplSet drops that ghost's slot; onTick grows the slots, drops an eaten
+//   ghost's slot and removes events with no members left.
+// Siege: a maze that changes owner drops every order (win -> w.tplSet).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const Core = await import("../src/core/index.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
+const Patrol = await import("../src/plugins/ghost-patrol/index.js");
+const Orders = await import("../src/plugins/ghost-orders/index.js");
+const Siege = await import("../src/plugins/siege/index.js");
+const plugin = Orders.default;
+const { ORDER_ACTS, newEvent, give, orderOf, members, endEvent, events } = Orders;
+
+const ROAM = DEFAULTS.GHOST_ROAM;
+const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
+const keyOf = m => Patrol.key(...cellOf(m));
+const xyOf = k => [(k / 1000) | 0, k % 1000];
+const layer = w => w.layerState.orders;
+
+function ownedWorld(seed = 5){
+  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2 });
+  assert.equal(w.mode, "owned");
+  assert.ok(w.ghosts.length >= 2);
+  return w;
+}
+
+// BFS steps from ghost/hero m's cell to cell key k (Infinity = unreachable)
+function steps(w, m, k){
+  const d = Patrol.bfs(w, ...cellOf(m), null, Infinity).get(k);
+  return d === undefined ? Infinity : d;
+}
+
+// a reachable cell `far` BFS steps from ghost g
+function cellAt(w, g, far){
+  const dist = Patrol.bfs(w, ...cellOf(g), null, far);
+  for (const [k, d] of dist) if (d === far && Patrol.reachableCell(w, ...xyOf(k))) return k;
+  throw new Error("no cell " + far + " steps away");
+}
+
+const hold = (ev, cell) => ({ ev, act: "hold", cell, hero: 0 });
+
+test("ghost-orders sits right before ghost-ambush in STD_PLUGINS", () => {
+  const ids = Core.STD_PLUGINS.map(p => p.id);
+  const i = ids.indexOf("ghost-orders");
+  assert.ok(i >= 0);
+  assert.equal(ids[i + 1], "ghost-ambush");
+  assert.deepEqual(ORDER_ACTS, ["hold", "chase", "flee"]);
+});
+
+test("GHOST_ROAM: ghosts.default.roam, 2 cells", () => {
+  assert.equal(DEFAULTS.GHOST_ROAM, 2);
+});
+
+test("an owned world starts with an empty orders layer", () => {
+  const w = ownedWorld();
+  const d = JSON.parse(w.serialize()).layers.orders;
+  assert.deepEqual(d, { n: 1, s: w.ghosts.map(() => null), e: [] });
+  assert.equal(orderOf(w, 0), null);
+  assert.deepEqual(events(w, "ambush"), []);
+});
+
+test("give + hold: the ghost walks to the cell, then keeps moving around it", () => {
+  const w = ownedWorld();
+  const g = w.ghosts[0];
+  w.applySys(1, { k: "out" });                        // the owner alone: no catch
+  const cell = cellAt(w, g, 12);
+  const ev = newEvent(w, { kind: "test", by: 0, hero: 0 });
+  give(w, 0, hold(ev, cell));
+  assert.equal(plugin.hooks.ghostOrder(w, g), cell);
+  let t = 0;
+  while (steps(w, g, cell) > ROAM && t < 400){ w.stepTick(); t++; }
+  assert.ok(steps(w, g, cell) <= ROAM, "never got within GHOST_ROAM of the point");
+  assert.equal(plugin.hooks.ghostOrder(w, g), -2);
+  let changes = 0, last = keyOf(g);
+  for (let i = 0; i < 200; i++){
+    w.stepTick();
+    const k = keyOf(g);
+    if (k !== last){ changes++; last = k; }
+    assert.ok(steps(w, g, cell) <= ROAM + 1, "strayed " + steps(w, g, cell) + " steps");
+  }
+  assert.ok(changes >= 10, "only " + changes + " cell changes");
+  assert.deepEqual(orderOf(w, 0), hold(ev, cell));
+  assert.equal(w.loopErr, "");
+});
+
+test("chase follows the hero; a dead hero ends the answer", () => {
+  const w = ownedWorld();
+  const g = w.ghosts[0], h = w.heroes[1];
+  h.moving = false;
+  const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
+  give(w, 0, { ev, act: "chase", cell: null, hero: 1 });
+  assert.equal(plugin.hooks.ghostOrder(w, g), keyOf(h));
+  const d0 = steps(w, g, keyOf(h));
+  for (let i = 0; i < 40 && h.alive; i++) w.stepTick();
+  assert.ok(!h.alive || steps(w, g, keyOf(h)) < d0, "the ghost did not close in");
+  h.alive = false;
+  assert.equal(plugin.hooks.ghostOrder(w, g), null);
+  assert.notEqual(orderOf(w, 0), null);
+  w.stepTick();
+  assert.deepEqual(orderOf(w, 0), { ev, act: "chase", cell: null, hero: 1 });
+  assert.deepEqual(members(w, ev), [0]);
+});
+
+test("flee answers w.fleeCell; a dead hero ends the answer", () => {
+  const w = ownedWorld();
+  const g = w.ghosts[0], h = w.heroes[1];
+  const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
+  give(w, 0, { ev, act: "flee", cell: null, hero: 1 });
+  assert.equal(plugin.hooks.ghostOrder(w, g), w.fleeCell(g, h));
+  h.alive = false;
+  assert.equal(plugin.hooks.ghostOrder(w, g), null);
+});
+
+test("newer order replaces the older", () => {
+  const w = ownedWorld();
+  const a = newEvent(w, { kind: "test", by: 0, hero: 1 });
+  const b = newEvent(w, { kind: "test", by: 1, hero: 1 });
+  assert.deepEqual([a, b], [1, 2]);
+  give(w, 0, { ev: a, act: "chase", cell: null, hero: 1 });
+  give(w, 0, { ev: b, act: "flee", cell: null, hero: 1 });
+  assert.equal(orderOf(w, 0).ev, b);
+  assert.deepEqual(members(w, a), []);
+  assert.deepEqual(members(w, b), [0]);
+  assert.deepEqual(events(w, "test").map(e => e.id), [a, b]);
+  w.stepTick();                                      // a has no members: gone
+  assert.deepEqual(events(w, "test").map(e => e.id), [b]);
+});
+
+test("endEvent clears its slots only", () => {
+  const w = ownedWorld();
+  const a = newEvent(w, { kind: "ambush", by: 0, hero: 1 });
+  const b = newEvent(w, { kind: "flee", by: 1, hero: 1 });
+  give(w, 0, { ev: a, act: "chase", cell: null, hero: 1 });
+  give(w, 1, { ev: b, act: "flee", cell: null, hero: 1 });
+  endEvent(w, a);
+  assert.equal(orderOf(w, 0), null);
+  assert.equal(orderOf(w, 1).ev, b);
+  assert.deepEqual(events(w, "ambush"), []);
+  assert.deepEqual(events(w, "flee").map(e => e.id), [b]);
+  // ids are never reused
+  assert.equal(newEvent(w, { kind: "ambush", by: 0, hero: 1 }), 3);
+});
+
+test("tplClear on a member drops only that member", () => {
+  const w = ownedWorld();
+  const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
+  give(w, 0, { ev, act: "chase", cell: null, hero: 1 });
+  give(w, 1, { ev, act: "chase", cell: null, hero: 1 });
+  const o1 = orderOf(w, 1);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tplClear", ghost: 0 }), true);
+  assert.equal(orderOf(w, 0), null);
+  assert.deepEqual(orderOf(w, 1), o1);
+  assert.deepEqual(members(w, ev), [1]);
+});
+
+test("an eaten member loses its order", () => {
+  const w = ownedWorld();
+  const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
+  give(w, 0, { ev, act: "chase", cell: null, hero: 1 });
+  give(w, 1, { ev, act: "chase", cell: null, hero: 1 });
+  w.ghosts[0].eaten = true;
+  assert.equal(plugin.hooks.ghostOrder(w, w.ghosts[0]), null);
+  w.stepTick();
+  assert.equal(orderOf(w, 0), null);
+  assert.notEqual(orderOf(w, 1), null);
+});
+
+test("a spawned ghost gets an empty slot", () => {
+  const w = ownedWorld();
+  const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
+  give(w, 0, { ev, act: "chase", cell: null, hero: 1 });
+  const n0 = w.ghosts.length;
+  w.spawnQueue = [[-1e9, 1]];                         // the next leader decision spawns
+  w.maxGhosts = n0 + 1;
+  w.heroes[0].moving = true;
+  for (let t = 0; t < 100 && w.ghosts.length === n0; t++) w.stepTick();
+  assert.equal(w.ghosts.length, n0 + 1, "precondition: a ghost spawned");
+  w.stepTick();
+  assert.equal(w.loopErr, "");
+  assert.equal(layer(w).s.length, w.ghosts.length);
+  assert.equal(orderOf(w, n0), null);
+  assert.equal(orderOf(w, 0).ev, ev);
+  assert.equal(JSON.parse(w.serialize()).layers.orders.s.length, w.ghosts.length);
+});
+
+test("serialize/restore round-trip keeps orders; a broken orders snapshot is refused", () => {
+  const w = ownedWorld();
+  const g = w.ghosts[1];
+  const a = newEvent(w, { kind: "ambush", by: 0, hero: 1 });
+  give(w, 0, { ev: a, act: "chase", cell: null, hero: 1 });
+  give(w, 1, hold(a, cellAt(w, g, 3)));
+  for (let t = 0; t < 5; t++) w.stepTick();
+  const snap = w.serialize();
+  const w2 = ownedWorld();
+  w2.restore(snap);
+  assert.equal(w2.serialize(), snap);
+  assert.equal(w2.wireHash(), w.wireHash());
+  assert.deepEqual(orderOf(w2, 1), orderOf(w, 1));
+  assert.deepEqual(events(w2, "ambush"), events(w, "ambush"));
+  // the copy is its own: no sharing with the snapshot
+  for (let t = 0; t < 30; t++){ w.stepTick(); w2.stepTick(); }
+  assert.equal(w2.wireHash(), w.wireHash());
+  // the id counter travels too
+  const w4 = ownedWorld();
+  w4.restore(snap);
+  assert.equal(newEvent(w4, { kind: "x", by: 0, hero: 1 }), a + 1);
+
+  const broken = [
+    d => { d.s[0].act = "dance"; },                   // bad act
+    d => { d.s.pop(); },                              // bad length
+    d => { d.s.push(null); },                         // bad length
+    d => { d.s[0].ev = 99; },                         // no such event
+    d => { d.s[1].cell = null; },                     // hold without a cell
+    d => { d.s[0].cell = d.s[1].cell; },              // chase with a cell
+    d => { d.s[0].hero = 7; },                        // no such hero
+    d => { d.e[0].kind = 3; },                        // bad event
+    d => { d.e[0].id = d.n; },                        // id not below n
+    d => { d.n = "1"; },
+    d => { d.s[0].extra = 1; },                       // unknown field
+  ];
+  for (const bad of broken){
+    const d = JSON.parse(snap);
+    bad(d.layers.orders);
+    const w3 = ownedWorld();
+    const before = w3.serialize();
+    assert.throws(() => w3.restore(JSON.stringify(d)), /orders/, bad.toString());
+    assert.equal(w3.serialize(), before, "a refused snapshot changed the world");
+  }
+});
+
+test("a maze that changes owner drops every order", () => {
+  const G = Core.createWorld({ seed: 9, mode: "conquest" }).cq.start.n0;
+  const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true,
+                               nHeroes: Siege.SIEGE_SEATS, ghosts: G });
+  for (const h of w.heroes) h.alive = false;
+  for (const g of w.ghosts) g.rest = 1e9;
+  const FOE = 3;
+  w.applySys(FOE, { k: "in" });
+  const a = newEvent(w, { kind: "ambush", by: 0, hero: FOE });
+  give(w, 0, { ev: a, act: "chase", cell: null, hero: FOE });
+  give(w, 1, { ev: a, act: "flee", cell: null, hero: FOE });
+  const s = w.layerState.siege;
+  s.eaten[FOE] = s.need;
+  s.flags = s.flags.map(() => FOE);
+  w.stepTick();
+  assert.equal(w.ownerSeat, FOE);
+  assert.ok(layer(w).s.every(o => o === null));
+  assert.deepEqual(layer(w).e, []);
+  assert.ok(w.tpl.every(t => t === null));
+});
+
+test("classic world has no orders layer; golden hashes unchanged", () => {
+  const w = Core.createWorld({ seed: 1 });
+  assert.equal(w.layerState.orders, undefined);
+  assert.equal(JSON.parse(w.serialize()).layers.orders, undefined);
+  for (let t = 0; t < 50; t++) w.stepTick();     // onTick is a no-op without the layer
+  assert.equal(w.loopErr, "");
+});
+
+test("give refuses an order that does not fit", () => {
+  const w = ownedWorld();
+  const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
+  assert.throws(() => give(w, 0, { ev, act: "dance", cell: null, hero: 1 }), /ghost-orders/);
+  assert.throws(() => give(w, 0, { ev: ev + 1, act: "chase", cell: null, hero: 1 }), /ghost-orders/);
+  assert.throws(() => give(w, 0, { ev, act: "hold", cell: 0, hero: 1 }), /ghost-orders/);
+  assert.throws(() => give(w, 99, { ev, act: "chase", cell: null, hero: 1 }), /ghost-orders/);
+  assert.equal(orderOf(w, 0), null);
+});

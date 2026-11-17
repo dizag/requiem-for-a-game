@@ -223,7 +223,9 @@ function win(w, s){
     if (!h.alive || seat === w.ownerSeat || s.eaten[seat] < s.need) continue;
     if (!s.flags.every(f => f === seat)) continue;
     w.ownerSeat = seat;
-    w.tpl = w.tpl.map(() => null);            // the new owner starts with no orders
+    // the new owner starts with no orders: each template cleared through
+    // w.tplSet, so onTplSet drops that ghost's order too (ghost-orders)
+    for (let i = 0; i < w.tpl.length; i++) w.tplSet(i, null);
     s.eaten.fill(0);
     w.msg = "siege.mazeTaken"; w.msgArgs = null;
     w.out.push({ k: "owner", seat });

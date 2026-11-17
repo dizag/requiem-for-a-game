@@ -105,9 +105,11 @@ function ghostDist(w, spot){
 const lurkView = (w, seat) => buildView(w, seat).ghosts[0];
 const otherSeat = w => w.heroes.find(h => h.id !== w.ownerSeat).id;
 
-test("ghost-ambush is in STD_PLUGINS right after ghost-hunt", () => {
+// ambush-pincer Task 2: ghost-orders sits between ghost-hunt and ghost-ambush
+test("ghost-ambush is in STD_PLUGINS right after ghost-orders (after ghost-hunt)", () => {
   const ids = Core.STD_PLUGINS.map(p => p.id);
-  assert.equal(ids.indexOf("ghost-ambush"), ids.indexOf("ghost-hunt") + 1);
+  assert.equal(ids.indexOf("ghost-ambush"), ids.indexOf("ghost-orders") + 1);
+  assert.equal(ids.indexOf("ghost-orders"), ids.indexOf("ghost-hunt") + 1);
   assert.ok(AMBUSH, "template ghost.ambush");
   assert.equal(AMBUSH.gTpl({ kind: "ghost.ambush" }), "ambush");
 });

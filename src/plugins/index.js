@@ -7,6 +7,8 @@
 // Ghost types Task 2 added ghostRoute after ghostPatrol (PATROL, a route).
 // Ghost types Task 3 added ghostHunt after ghostRoute (HUNT, chases intruders).
 // Ghost types Task 4 added ghostAmbush after ghostHunt (AMBUSH, lurks and stalks).
+// Ambush-pincer Task 2 added ghostOrders right before ghostAmbush (the
+// controller's order inbox; AMBUSH sends its orders through it).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -15,9 +17,10 @@ import siege from "./siege/index.js";
 import ghostPatrol from "./ghost-patrol/index.js";
 import ghostRoute from "./ghost-route/index.js";
 import ghostHunt from "./ghost-hunt/index.js";
+import ghostOrders from "./ghost-orders/index.js";
 import ghostAmbush from "./ghost-ambush/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostPatrol, ghostRoute, ghostHunt, ghostAmbush]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 
