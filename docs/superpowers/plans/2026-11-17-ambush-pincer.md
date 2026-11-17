@@ -15,7 +15,8 @@
 - Work only in `~/projects/pacman-conquest`, branch `conquest-a`. Local commits only, never push. Every commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Never edit `golden/`, `pacman-core.js`, `multiplayer-hotjoin/`, anything starting with `_`. Never stop/restart the servers on :8766 and :8776.
 - No HTML in JS; markup in `<template>` in `index.html`. MVC + hexagonal. No nested if-chains: function tables / `switch` / ordered `[test, act]` rows.
-- **Decision tables are required** for: the controller's answer per order kind, the ambush/flee event end checks, the commander's trigger checks, the pincer slot order.
+- **Decision tables live in JSON** (owner 2026-11-17), one file per table group in `src/config/decisions/`. A table is an ordered list of rows `{"if": "<testName>", "do": "<actName>"}`; a row without `"if"` always matches and must be last. The code holds only function tables of named tests and acts; `src/core/decide.js` (Task 0b) checks every name when the game loads (unknown name, missing catch-all → throw) and picks the first matching row. Required tables: the controller's source priority, the answer per order kind, the ambush/flee event end checks, the commander's trigger checks, the pincer slot order.
+- **Encapsulation, MVC-like** (owner 2026-11-17): each unit is split into **data** (JSON: `config.json`, `decisions/*.json`), **logic** (pure named tests/acts and geometry, own module, no hooks) and **wiring** (the plugin's `index.js`: hooks → logic, nothing else). A module exposes a small named API and hides its state; a plugin never reads or writes another plugin's layer fields, only calls its exported functions (ghost-ambush uses ghost-orders only through `newEvent/give/orderOf/members/endEvent/events`). One file, one responsibility.
 - Core and plugins are pure: no DOM, no `Math.random`, no time; `onTick` and `ghostOrder` never call `w.rnd()`.
 - A world with no order (no AMBUSH ghost) must decide, draw `w.rnd()` and `tickHash()` exactly as today; golden tests unchanged and green.
 - All tunable values in `src/config/config.json`, grouped by section (bounds/unit/note in `src/config/numbers.js`, Task 0); no ghost stands still on purpose: "hold a point" = keep moving within `GHOST_ROAM` of it; player text in English via `src/lang/en.js` (and `bg.js`).
@@ -90,10 +91,32 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
 
 ---
 
+### Task 0b: Decision-table helper `src/core/decide.js`
+
+**Files:**
+- Create: `src/core/decide.js`
+- Test: `test-b0/decide.test.mjs`
+
+**Interfaces:**
+- Produces:
+  - `compileTable(name: string, rows: Array<{if?: string, do: string}>, tests: {[n]: (ctx)=>boolean}, acts: {[n]: (ctx)=>any}) -> CompiledTable` — throws `Error("<name>: unknown test X" | "<name>: unknown act X" | "<name>: the last row must have no if" | "<name>: a row without if before the end" | "<name>: empty")`. Pure; called once at module load by each owner of a table.
+  - `decide(table: CompiledTable, ctx) -> any` — returns the act result of the first row whose test is true (or that has no `if`).
+  - `compileList(name, list: string[], allowed: string[]) -> string[]` — for order-only tables (priority, slot order): every name allowed, no duplicates, all allowed present; else throws `"<name>: ..."`.
+- The helper knows nothing about ghosts; it is the one place the JSON row format is defined.
+
+- [ ] **Step 1: Write the failing tests**: `"first matching row wins"`, `"row without if is the catch-all"`, `"unknown test / unknown act / catch-all not last / empty table are refused at compile"` (one case each, message names the table), `"compileList refuses unknown, duplicate and missing names"`.
+- [ ] **Step 2: Run** `node --test test-b0/decide.test.mjs` → FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `node --test test-b0/` → all green.
+- [ ] **Step 5: Commit** `Решения: общ помощник за таблиците в JSON (decide.js)`.
+
+---
+
 ### Task 1: Core hooks `ghostOrder` and `onTplSet`
 
 **Files:**
 - Modify: `src/core/plugins.js` (HOOKS list ~line 94; the hook comment block above it)
+- Create: `src/config/decisions/ghost-control.json` = `{"sources": ["order", "template", "walk"]}` — who commands an owned ghost, first to last; read with `compileList("ghost-control.sources", ..., ["order","template","walk"])`.
 - Modify: `src/core/sim.js` (`ghostSpeed` ~725, `decideGhost` owned branch ~757, add `w.tplSet` near `w.templateValid` ~701)
 - Modify: `src/plugins/ghost-patrol/index.js` (`cmds.tpl.apply`, `cmds.tplClear.apply` ~200-205)
 - Test: `test-b0/ghost-hooks.test.mjs` (add tests)
@@ -113,7 +136,7 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
   - `"no order: same rnd draws and tickHash as without the probe"`: probe answering null always; two worlds (with/without probe, same seed, same driver) stepped 600 ticks → equal `tickHash()` every tick and equal `JSON.parse(w.serialize()).rn`.
   - `"tplSet fires onTplSet once per command"`: probe records `onTplSet` calls; owner sends `{k:"tpl", ghost:1, kind:"ghost.hunt"}` then `{k:"tplClear", ghost:1}` → calls `[1, 1]`, and `w.tpl[1] === null` after.
 - [ ] **Step 2: Run** `node --test test-b0/ghost-hooks.test.mjs` → FAIL ("unknown hook ghostOrder").
-- [ ] **Step 3: Implement**: add `"ghostOrder", "onTplSet"` to HOOKS (document both in the comment block); in `decideGhost`'s owned branch ask the orders first for `!g.eaten` ghosts (`-1` → `g.rest = TICK_MS; return true`; `-2` → the random-walk line, return; a key → `steerTo`, return if it steered), then the existing template/walk code unchanged; `ghostSpeed` checks the order first; add `w.tplSet`; ghost-patrol's `tpl`/`tplClear` apply call `w.tplSet(...)`.
+- [ ] **Step 3: Implement**: add `"ghostOrder", "onTplSet"` to HOOKS (document both in the comment block); in `decideGhost`'s owned branch walk the `ghost-control.sources` list through a function table `{order, template, walk}`, each returning "decided" or "pass": `order` asks the orders for `!g.eaten` ghosts (`-1` → `g.rest = TICK_MS`, decided; `-2` → the random-walk step, decided; a key → `steerTo`, decided if it steered); `template` is today's template code; `walk` is today's random-walk line. With the default list and no order the calls and `w.rnd()` draws are exactly today's; `ghostSpeed` checks the order first; add `w.tplSet`; ghost-patrol's `tpl`/`tplClear` apply call `w.tplSet(...)`.
 - [ ] **Step 4: Run** `node --test test-b0/` → all green (426 + new).
 - [ ] **Step 5: Commit** `Ядро: куки ghostOrder и onTplSet (управител на духовете)`.
 
@@ -122,7 +145,15 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
 ### Task 2: Plugin `ghost-orders` (the controller and its layer)
 
 **Files:**
-- Create: `src/plugins/ghost-orders/index.js`
+- Create: `src/plugins/ghost-orders/index.js` (wiring: layer + hooks + the exported API)
+- Create: `src/plugins/ghost-orders/acts.js` (logic: named tests/acts for the answer, pure)
+- Create: `src/config/decisions/ghost-orders.json`:
+  ```json
+  { "hold":  [ {"if": "nearPoint", "do": "roam"}, {"do": "goToPoint"} ],
+    "chase": [ {"if": "heroGone",  "do": "none"}, {"do": "heroCell"} ],
+    "flee":  [ {"if": "heroGone",  "do": "none"}, {"do": "fleeCell"} ] }
+  ```
+  (`nearPoint` = within `GHOST_ROAM` BFS steps of `cell`; `roam` → -2; `goToPoint` → `cell`; `heroGone` = hero not alive; `none` → null; `heroCell` → the hero's cell; `fleeCell` → `w.fleeCell(g, hero)`). The JSON's keys must equal `ORDER_ACTS`.
 - Modify: `src/plugins/index.js` (import; place `ghostOrders` right before `ghostAmbush` in `STD_PLUGINS`; header comment)
 - Test: `test-b0/ghost-orders.test.mjs`
 
@@ -156,7 +187,7 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
   - `"serialize/restore round-trip keeps orders; a broken orders snapshot is refused"` (bad act, bad length).
   - `"classic world has no orders layer; golden hashes unchanged"` (classic `createWorld` → `w.layerState.orders === undefined`).
 - [ ] **Step 2: Run** `node --test test-b0/ghost-orders.test.mjs` → FAIL (module missing).
-- [ ] **Step 3: Implement** `src/plugins/ghost-orders/index.js` with the exports above; the `ghostOrder` answer is an `ACT` table `{hold, chase, flee}`; register in `src/plugins/index.js`.
+- [ ] **Step 3: Implement** `src/plugins/ghost-orders/index.js` with the exports above; the `ghostOrder` answer is `decide(TABLES[order.act], ctx)` over the compiled `ghost-orders.json`; register in `src/plugins/index.js`.
 - [ ] **Step 4: Run** `node --test test-b0/` → all green. If a test pins `STD_PLUGINS` ids/order or a conquest `wireHash`/`sessionHash` value, update that expectation only for the added plugin/layer and say so in the commit message.
 - [ ] **Step 5: Commit** `ghost-orders: управител на духовете (слот на дух + събития)`.
 
@@ -165,7 +196,8 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
 ### Task 3: Pure pincer geometry
 
 **Files:**
-- Create: `src/plugins/ghost-ambush/pincer.js`
+- Create: `src/plugins/ghost-ambush/pincer.js` (logic: geometry + assignment, pure)
+- Create: `src/config/decisions/pincer.json` = `{"slots": ["front", "back", "frontExits", "backExits"]}` — the order spots are filled in; read with `compileList("pincer.slots", ..., ["front","back","frontExits","backExits"])`; leftovers and the commander always chase (spec).
 - Test: `test-b0/ambush-pincer.test.mjs`
 
 **Interfaces:**
@@ -176,7 +208,7 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
     - Walk: start at the neighbour in that direction (the hero's own cell never counts, even on a junction); at each cell: 3+ open neighbours → junction, stop; only the way back open → dead end, stop; else continue through the single other exit. Bounded by `w.COLS * w.ROWS` steps (a corridor loop with no junction stops at the bound on the last cell).
     - `exits` of a junction spot = for each open neighbour except the one the walk came from, the result of the same walk from that neighbour away from the junction (dedupe; drop the hero's cell and the two jaw cells); dead-end spot → `[]`.
   - `assignPincer(w, spots, joiners: int[], commander: int) -> Array<{ghost: int, act: "hold"|"chase", cell: cellKey|null}>`
-    - Slot order (a fixed list = decision table): `front.cell`, `back.cell`, then `front.exits` in order, then `back.exits` in order.
+    - Slot order from `pincer.json` (default: `front.cell`, `back.cell`, then `front.exits` in order, then `back.exits` in order).
     - For each slot: among unassigned joiners except the commander, the one with the smallest BFS distance to the slot cell (unreachable = skipped), ties → lowest ghost index → `{act:"hold", cell}`. Slots left without a ghost are skipped.
     - Every joiner left over → `{act:"chase", cell:null}`; the commander → `{act:"chase"}` always, listed first.
 
@@ -198,7 +230,21 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
 ### Task 4: New AMBUSH: trigger, events, end, flee
 
 **Files:**
-- Modify: `src/plugins/ghost-ambush/index.js` (rewrite the behaviour and its header comment)
+- Modify: `src/plugins/ghost-ambush/index.js` (wiring only: template entry, hooks `ghostTarget`/`onTick`, calls into rules.js; rewrite its header comment)
+- Create: `src/plugins/ghost-ambush/rules.js` (logic: the named tests and acts below, pure apart from the orders API calls the acts make)
+- Create: `src/config/decisions/ambush.json`:
+  ```json
+  { "events": {
+      "ambush": [ {"if": "heroDead", "do": "end"}, {"if": "noMembers", "do": "end"},
+                  {"if": "heroPowered", "do": "endAndFlee"}, {"if": "heroEscaped", "do": "end"},
+                  {"do": "keep"} ],
+      "flee":   [ {"if": "heroDead", "do": "end"}, {"if": "noMembers", "do": "end"},
+                  {"if": "heroNotPowered", "do": "end"}, {"if": "heroEscaped", "do": "end"},
+                  {"do": "keep"} ] },
+    "trigger": [ {"if": "eaten", "do": "skip"}, {"if": "hasOrder", "do": "skip"},
+                 {"if": "resting", "do": "skip"}, {"if": "noIntruderInRange", "do": "skip"},
+                 {"if": "intruderPowered", "do": "startFlee"}, {"do": "startAmbush"} ] }
+  ```
 - Modify: `src/config/numbers.js` (lines 33-38)
 - Rewrite: `test-b0/ghost-ambush.test.mjs`
 - Delete: `test-b0/ghost-ambush-hide.test.mjs` — but first move into `test-b0/ghost-hooks.test.mjs` any assertion it makes about the core `ghostHidden` → View `hidden`/`lurk` → renderer path, re-expressed with an inline probe plugin answering `ghostHidden` (the hook and the View/render code stay: STEALTH will want them).
@@ -211,11 +257,11 @@ From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PA
   - Event kinds `"ambush"` and `"flee"`, `by` = commander ghost index.
   - Numbers: keep `AMBUSH_RANGE` 3 (description: "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."); add (Task 0 form; `ghosts.ambush.joinRange` = 12 `cells`, `.escapeRange` = 12 `cells`, `.rest` = 10 s `secTicks`) `AMBUSH_JOIN: N(12, 1, 60, "cells", "Ghosts this close (path steps) to the attacker join the ambush.")`, `AMBUSH_ESCAPE: N(12, 1, 60, "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it.")`, `AMBUSH_REST: N(200, 0, 72000, "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another.")`; remove `AMBUSH_SENSE`, `AMBUSH_CREEP`, `AMBUSH_WAKE_TICKS` and their `config.json` keys (`senseRange`, `creepSpeed`, `wake`).
 - `onTick(w)` (owned only), in this order:
-  1. **Event checks** — for each live event of kinds `ambush`/`flee` (ascending id), first matching row of `EVENT_ROWS[kind]`:
+  1. **Event checks** — for each live event of kinds `ambush`/`flee` (ascending id), first matching row of `ambush.json` `events[kind]` (compiled with `compileTable`):
      - ambush: hero not alive → end; no members → end; hero `pow > 0` → end it and start a `flee` event for the same members (same `by`, same hero); hero farther than `AMBUSH_ESCAPE` BFS from every member → end; else keep.
      - flee: hero not alive → end; no members → end; hero `pow <= 0` → end; farther than `AMBUSH_ESCAPE` from every member → end; else keep.
      - On every end: if `w.tpl[by]` is still an ambush entry, set its `restUntil = w.tick + AMBUSH_REST`.
-  2. **Trigger** — for each ghost with an ambush entry (ascending index), first matching row of `TRIGGER_ROWS`: eaten → skip; has any order → skip; `w.tick < restUntil` → skip; no intruder within `AMBUSH_RANGE` (`nearestIntruder` from its cell) → skip; intruder `pow > 0` → `flee` event: every non-eaten ghost within `AMBUSH_JOIN` BFS of the intruder (commander included) gets `{act:"flee", hero}`, and `restUntil = w.tick + AMBUSH_REST`; else → `ambush` event: joiners = non-eaten ghosts within `AMBUSH_JOIN` of the intruder plus the commander; `give` each result of `assignPincer(w, pincerSpots(w, hero), joiners, commander)`.
+  2. **Trigger** — for each ghost with an ambush entry (ascending index), first matching row of `ambush.json` `trigger`: eaten → skip; has any order → skip; `w.tick < restUntil` → skip; no intruder within `AMBUSH_RANGE` (`nearestIntruder` from its cell) → skip; intruder `pow > 0` → `flee` event: every non-eaten ghost within `AMBUSH_JOIN` BFS of the intruder (commander included) gets `{act:"flee", hero}`, and `restUntil = w.tick + AMBUSH_REST`; else → `ambush` event: joiners = non-eaten ghosts within `AMBUSH_JOIN` of the intruder plus the commander; `give` each result of `assignPincer(w, pincerSpots(w, hero), joiners, commander)`.
 
 - [ ] **Step 1: Write the failing tests** in `test-b0/ghost-ambush.test.mjs` (keep its helpers `setup`, `bfs`, `driver`, `rejects`; owner parked far away, energizers cleared, ghosts positioned with `w.ghostSet`):
   - `"the ambush command stores {kind, home, restUntil:-1}, no w.rnd() draw"`; `"bad home"` (as today); `"a snapshot with a bad restUntil is refused"`.

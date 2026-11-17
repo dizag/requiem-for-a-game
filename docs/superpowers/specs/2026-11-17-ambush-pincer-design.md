@@ -104,6 +104,13 @@ Keep `AMBUSH_RANGE` (3, now the trigger distance; reword its description). Add
 Player-visible texts stay English via the lang file. The AMBUSH hint in the
 owner's panel changes to describe the new behaviour (en.js and bg.js).
 
+### Data, logic, wiring (owner, 2026-11-17)
+Decision tables live in JSON files (`src/config/decisions/`), as ordered rows
+"if <named test> → do <named act>"; the code holds only the named tests and acts
+and refuses an unknown name at load. Every part is encapsulated, MVC-like: data
+(JSON), logic (pure functions), wiring (plugin hooks); a plugin touches another
+only through its exported functions.
+
 ## Non-goals
 - ALERT as a player-level system (world map of the mazes the player has seen, a
   flashing event, click to view that maze while the hero stays put, alerts for
