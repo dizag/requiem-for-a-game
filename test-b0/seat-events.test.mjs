@@ -1,9 +1,12 @@
 // seat-events.test.mjs — net protocol §6.1 (plan Task 5): a seat joining,
 // leaving, going away or coming back is a core event. w.applySys(seat,
-// {k: "in"|"out"|"away"|"back"}) runs the plugins' onSeatIn/onSeatOut/
-// onSeatAway/onSeatBack hooks in plugin order; the first that returns true
-// handles it. None = the default, exactly the old stage effect: in/back set
-// alive=true, moving=false; out/away set alive=false, moving=false.
+// {k: "in"|"out"|"away"|"back"}) is the machine's seats layer (state
+// machine Task 12, was the hooks onSeatIn/onSeatOut/onSeatAway/onSeatBack,
+// the first that returned true handling it): a plugin's state that takes
+// the event (its hero[kind] and claim[kind] rows) does what its row says;
+// none = the core's row seatFree, exactly the old stage effect: in/back set
+// alive=true, moving=false; out/away set alive=false, moving=false. Two
+// plugin states taking one event is an error, never first-match.
 // In memory every stage list is [seat, kind]; the relay's bundle line (tl)
 // stays [seat, tick, 1|0] on the wire until Task 10 (spec §6.7).
 // The {k:"exit"} command (core-cmds) takes a living seat out through the
@@ -17,8 +20,8 @@ const Core = await import("../src/core/index.js");
 const { buildBundle, replayBundle } = await import("../src/adapters/net-relay/catchup.js");
 const RelayCatchup = require("../net-catchup.js");     // the relay's buildBundle
 
-const plug = (id, hooks) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
-  actions: {}, templates: [], hooks, cmds: {} });
+const plug = (id, more) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
+  actions: {}, templates: [], hooks: {}, cmds: {}, ...more });
 
 function codesOf(seed, n, N){
   let s = seed >>> 0; const out = [];
@@ -59,34 +62,52 @@ test("default in/out equals legacy", () => {
   assert.throws(() => sys.applySys(0, { k: "gone" }), /applySys: unknown kind gone/);
 });
 
-test("hook handles in", () => {
+// state machine Task 12 (replaces "hook handles in": the hooks are gone,
+// a plugin takes a seat event with seats rows under a state of its own)
+test("a plugin's seats row handles in", () => {
   const seen = [];
   const mover = plug("mover", {
-    onSeatIn(w, seat, ev){
-      seen.push(["mover", seat, ev.k]);
-      const h = w.heroes[seat];
-      h.x = 1 * Core.SCALE; h.y = 1 * Core.SCALE; h.alive = true; h.moving = false;
-      return true;
+    tables: {
+      states: { moverIn: [], moverOut: ["moverWants"] },
+      seats: {
+        moverIn:  { hero: { in:  [["moverIn"]] },  claim: { in:  [["claim"]] } },
+        moverOut: { hero: { out: [["moverOut"]] }, claim: { out: [["claim"]] } },
+      },
     },
-    onSeatOut(w, seat){ seen.push(["mover-out", seat]); return false; },
+    checks: { moverWants: () => false },
+    methods: {
+      moverIn(acc, { subject }){
+        seen.push(["mover", subject.seat, subject.kind]);
+        const h = subject.hero;
+        h.x = 1 * Core.SCALE; h.y = 1 * Core.SCALE; h.alive = true; h.moving = false;
+        return acc;
+      },
+      moverOut(acc){ seen.push(["mover-out"]); return acc; },
+    },
   });
-  const late = plug("late", { onSeatIn(){ seen.push(["late"]); return true; } });
-  const w = Core.createWorld({ seed: 5, nHeroes: 2, plugins: [...Core.STD_PLUGINS, mover, late] });
+  const w = Core.createWorld({ seed: 5, nHeroes: 2, plugins: [...Core.STD_PLUGINS, mover] });
   w.start();
-  w.applySys(1, { k: "out" });                       // hook says no: the default
+  w.applySys(1, { k: "out" });                       // its state does not hold: the default
   assert.equal(w.heroes[1].alive, false);
   w.applySys(1, { k: "in" });
-  assert.deepEqual(seen, [["mover-out", 1], ["mover", 1, "in"]], "first true wins; late never runs");
+  assert.deepEqual(seen, [["mover", 1, "in"]], "the out state did not hold; in ran once");
   const h = w.heroes[1];
   assert.equal(h.x, Core.SCALE); assert.equal(h.y, Core.SCALE);
   assert.equal(h.alive, true);
-  // the same event with no plugin hook leaves the hero where it was
+  // the same event with no plugin row leaves the hero where it was
   const d = Core.createWorld({ seed: 5, nHeroes: 2 });
   d.start();
   const x0 = d.heroes[1].x, y0 = d.heroes[1].y;
   d.applySys(1, { k: "out" }); d.applySys(1, { k: "in" });
   assert.deepEqual([d.heroes[1].x, d.heroes[1].y, d.heroes[1].alive], [x0, y0, true]);
-  assert.notDeepEqual([x0, y0], [Core.SCALE, Core.SCALE], "the hook did move it");
+  assert.notDeepEqual([x0, y0], [Core.SCALE, Core.SCALE], "the row did move it");
+  // a second plugin taking the same event: an error, not first-match
+  const late = plug("late", {
+    tables: { states: { lateIn: [] }, seats: { lateIn: { hero: { in: [["setAlive", true]] }, claim: { in: [["claim"]] } } } },
+  });
+  const two = Core.createWorld({ seed: 5, nHeroes: 2, plugins: [...Core.STD_PLUGINS, mover, late] });
+  two.start();
+  assert.throws(() => two.applySys(1, { k: "in" }), /seats: a seat event taken twice/);
 });
 
 test("exit then out is idempotent", () => {

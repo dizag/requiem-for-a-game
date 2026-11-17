@@ -30,7 +30,9 @@ const T9 = new Set(["charged", "resting", "reviving", "panicOn", "panicOff", "co
 const T10 = new Set(["nestMap", "openMap", "nestOpen", "nestShut", "nestBirth", "openBirth", "energRoom", "energStart"]);
 // state machine Task 11 added the goals layer's states (layer-goals.test.mjs)
 const T11 = new Set(["classicCleared", "conquestCleared", "attemptLost", "exitWon", "allCaught"]);
-const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n) && !T11.has(n));
+// state machine Task 12 added the seats layer's state (layer-seats.test.mjs)
+const T12 = new Set(["seatFree"]);
+const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n) && !T11.has(n) && !T12.has(n));
 const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
 // the STD machine: the check hasOrder reads the plugins' layer ghostOrder
 // through w.machine (ghost-orders' rows: an order slot in the layer state)

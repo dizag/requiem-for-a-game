@@ -13,7 +13,9 @@
 // a field name of timers.js FIELDS ("pow", "rest", "frt": the field a timer
 // counts down or raises, kept as is, Task 9) or the name of a registered
 // method (kept as is: the method `every` runs, Task 9) or a text key of
-// goals.js MESSAGES (kept as is: the key win/over write, Task 11). An argument must be
+// goals.js MESSAGES (kept as is: the key win/over write, Task 11) or a seat
+// event kind of seats.js SEAT_KINDS (kept as is: siegeSeat's kind, Task 12);
+// a JSON boolean is a flag (kept as is: setAlive/setMoving, Task 12). An argument must be
 // exactly one of these kinds (none or two: an error), so no kind wins by
 // the order they are tried in.
 // A layer may carry the top-level key "//": a note (the timers layer's
@@ -37,6 +39,7 @@ import { DEFAULT, own, isNode } from "./util.js";
 import { condition } from "./states.js";
 import { FIELDS } from "./timers.js";
 import { MESSAGES } from "./goals.js";
+import { SEAT_KINDS } from "./seats.js";
 
 const STATES = "states";
 const NOTE = "//";
@@ -55,14 +58,16 @@ const sectionOf = (path, ctx) => Object.keys(ctx.numbers)
 // The subject names an interaction call may take as an argument.
 const SUBJECTS = Object.freeze(["a", "b"]);
 
-// An argument by kind: a subject, field, method name or text key as is, the number at
-// the path, or the section's leaves. IS_KIND says which kinds an argument
+// An argument by kind: a subject, field, method name, text key, seat kind or
+// flag as is, the number at the path, or the section's leaves. IS_KIND says which kinds an argument
 // is; it must be exactly one (CHECKS.number).
 const ARG = {
   subject: (a) => a,
   field:   (a) => a,
   method:  (a) => a,
   message: (a) => a,
+  seat:    (a) => a,
+  flag:    (a) => a,
   number:  (path, ctx) => ctx.numbers[path],
   section: (path, ctx) => Object.freeze(Object.fromEntries(sectionOf(path, ctx))),
 };
@@ -71,11 +76,16 @@ const IS_KIND = {
   field:   (a) => FIELDS.includes(a),
   method:  (a, ctx) => ctx.registry.methods.has(a),
   message: (a) => MESSAGES.includes(a),
+  seat:    (a) => SEAT_KINDS.includes(a),
   number:  (a, ctx) => own.call(ctx.numbers, a),
   section: (a, ctx) => sectionOf(a, ctx).length > 0,
 };
-const kindsOf = (a, ctx) => (typeof a === "string"
-  ? Object.keys(IS_KIND).filter((k) => IS_KIND[k](a, ctx)) : []);
+// the kinds an argument may be, by its JSON type (a boolean is only a flag)
+const KINDS_OF = {
+  string:  (a, ctx) => Object.keys(IS_KIND).filter((k) => IS_KIND[k](a, ctx)),
+  boolean: () => ["flag"],
+};
+const kindsOf = (a, ctx) => (KINDS_OF[typeof a] ?? (() => []))(a, ctx);
 const argValue = (a, ctx) => ARG[kindsOf(a, ctx)[0]](a, ctx);
 const ARG_WHY = {
   0: (a) => "unknown number " + a,

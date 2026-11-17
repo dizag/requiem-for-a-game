@@ -1,5 +1,17 @@
 {
-  "states": { "siegeClock": ["ownedMode", "hasSiege"] },
+  "states": {
+    "siegeClock": ["ownedMode", "hasSiege"],
+    "siegeIn":    ["seatEnters"],
+    "siegeOut":   ["siegeClock"],
+    "siegeAway":  ["siegeClock", "attackOn"],
+    "siegeBack":  ["siegeClock", "!ownerBackPlain"]
+  },
+  "seats": {
+    "siegeIn":   { "hero": { "in":   [["siegeSeat", "in"]] },   "claim": { "in":   [["claim"]] } },
+    "siegeOut":  { "hero": { "out":  [["siegeSeat", "out"]] },  "claim": { "out":  [["claim"]] } },
+    "siegeAway": { "hero": { "away": [["siegeSeat", "away"]] }, "claim": { "away": [["claim"]] } },
+    "siegeBack": { "hero": { "back": [["siegeSeat", "back"]] }, "claim": { "back": [["claim"]] } }
+  },
   "timers": { "siegeClock": { "world": { "tick": [["siegeDotsBack"], ["siegeTowersBack"], ["siegeAwayOut"], ["siegeWin"], ["siegeEnd"]] } } },
   "interaction": {
     "enterCell": { "hero": {

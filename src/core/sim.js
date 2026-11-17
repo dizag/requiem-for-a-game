@@ -35,6 +35,7 @@ import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
 import { createMachine } from "./machine/machine.js";
 import { TIMER } from "./machine/timers.js";
 import { GOAL } from "./machine/goals.js";
+import { SEAT_KINDS } from "./machine/seats.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
 
@@ -946,20 +947,18 @@ function createWorld(opts){
   }
   /* applySys(seat, ev): a seat event (net protocol §6.1): the seat came
      in, went out, went away or came back. The net only says what happened;
-     the plugins decide what it means (onSeatIn/Out/Away/Back, the first
-     that returns true handles it). None: in/back put the hero on the scene,
-     out/away take it off, moving=false either way: exactly the old stage
-     write. A seat without a hero is a no-op; an unknown kind throws (the
-     same on every machine). */
-  const SEAT_HOOK = { in: "onSeatIn", out: "onSeatOut", away: "onSeatAway", back: "onSeatBack" };
+     the machine's seats layer decides what it means (state machine Task 12,
+     was the hooks onSeatIn/Out/Away/Back): a plugin's state that takes the
+     event (siege), else the core's row seatFree: in/back put the hero on
+     the scene, out/away take it off, moving=false either way: exactly the
+     old stage write. A seat without a hero is a no-op; an unknown kind
+     throws (the same on every machine). */
   function applySys(seat, ev){
     const k = ev && ev.k;
-    if (!Object.hasOwn(SEAT_HOOK, k)) throw new Error("applySys: unknown kind " + k);
+    if (!SEAT_KINDS.includes(k)) throw new Error("applySys: unknown kind " + k);
     const h = w.heroes[seat];
     if (!h) return;
-    for (const f of HK[SEAT_HOOK[k]]) if (f(w, seat, ev) === true) return;
-    h.alive = k === "in" || k === "back";
-    h.moving = false;
+    MACH.value("seats", "hero", k, w, { hero: h, seat, kind: k });
   }
   // часовникът на owned-лабиринта отначало (за снапа на релето, T11/T16).
   // Siege Task 12: a snap with fewer heroes than this world's seats (the
@@ -1167,7 +1166,7 @@ function createWorld(opts){
   w.stepTick = tick;
   w.applyCmd = applyCmd;
   w.applySys = applySys;
-  w.entrySpot = entrySpot;                    // siege onSeatIn (Task 16)
+  w.entrySpot = entrySpot;                    // siege's seat "in" (Task 16)
   w.enterOwned = enterOwned;                  // core-cmds' own
   w.templateOf = kind => TPL.get(kind);       // ghost-patrol's tpl (B0 T10 lookup)
   w.rebase = rebase;

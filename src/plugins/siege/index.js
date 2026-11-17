@@ -62,36 +62,44 @@
 //                (eaten) or by deadMs and its next "in" is an entry; 0 =
 //                not (cleared on entry). Only the owner reads it: an
 //                attacker's "in" is always an entry.
-//   on           1 = a siege is on: an attacker came in (onSeatIn) and
+//   on           1 = a siege is on: an attacker came in (its "in") and
 //                some foreign hero has been alive since; 0 = peace. The
 //                end of the siege (below) fires once, when it goes 1 -> 0.
 // Task 16 (spec §7.1 "Смърт или излизане на нападател", "Къде влиза
-// нападателят"; net §6.7), the seat hooks of every seat in owned; every
+// нападателят"; net §6.7), the seat events of every seat in owned (state
+// machine Task 12: the seats layer's rows, ./tables.json, under the states
+// siegeIn / siegeOut / siegeAway / siegeBack; each takes its event with a
+// claim row, so the core's row seatFree does not apply; the method
+// siegeSeat(kind) does what the old hook did, in the same order); every
 // seat outside owned keeps the core's default (classic and phase A do not
 // change). "in" is the siege's for an attacker, and for the owner only when
 // its hero was eaten (an eaten owner comes back like an attacker); the
 // relay's tick-0 "out"+"in" for the owner stays the core's default and
 // leaves it where the snapshot has it. The owner's flags are never touched
 // by entry or death:
-//   onSeatIn     the hero comes in at w.entrySpot(seat) (its start spot or
+//   in (siegeIn: seatEnters)
+//                the hero comes in at w.entrySpot(seat) (its start spot or
 //                the nearest free cell, core BFS) as a new life (h, want,
 //                rest, inWall, lastTurnDir as the core's newHero), alive,
 //                standing, pow 0, an attacker's eaten 0, shield[seat] =
 //                tick + SHIELD_TICKS, away cleared.
-//   onSeatOut    death (fall): alive false, eaten 0, its flags -1. The
+//   out (siegeOut: siegeClock)
+//                death (fall): alive false, eaten 0, its flags -1. The
 //                {k:"exit"} command (core-cmds) reaches this through "out",
 //                so leaving counts as death.
 //   onHeroDie    a hero the interaction rows killed (ghost, powered hero): the same
 //                fall; the owner eaten is out (commander mode, the core's
 //                killHero already took it off) and its flags stay;
 //                reenter[seat] = 1.
-//   onSeatAway   while an attack is on (an alive hero other than the
+//   away (siegeAway: siegeClock, attackOn)
+//                while an attack is on (an alive hero other than the
 //                owner, read when away starts): the hero stays in the maze,
 //                alive, with code 0 (the net zeroes its input) and can be
 //                eaten; away[seat] = tick. No attack: the core's default.
-//   onSeatBack   away cleared; the hero goes on from where it is (a dead
+//   back (siegeBack: siegeClock, !ownerBackPlain)
+//                away cleared; the hero goes on from where it is (a dead
 //                one stays dead). The owner back from the core's away
-//                takes the core's default (on again).
+//                (ownerBackPlain) takes the core's default (on again).
 //   siegeAwayOut (timers, after siegeTowersBack) a seat still away
 //                AWAY_TICKS (deadMs, 15 s) after it went is out: the same
 //                fall (net §6.7), reenter[seat] = 1. The relay's RESUME_MS
@@ -216,6 +224,46 @@ const entering = (w, seat) => {
 // core's default (off the scene), and the decision holds until back.
 const attackOn = w => w.heroes.some((h, i) => i !== w.ownerSeat && h.alive);
 
+// the owner back from the core's away (no attack then, no marker): the
+// core's back puts it on again; any other back is the siege's
+const ownerBackPlain = (w, seat) => {
+  const s = owned(w);
+  return !!s && seat === w.ownerSeat && s.away[seat] === -1 && s.reenter[seat] === 0;
+};
+
+// What each seat event does once a siege state took it (state machine Task
+// 12, the old hooks' bodies after their guard, the writes in the same
+// order); s is the siege layer, the event's state made sure it is there.
+const SEAT = {
+  in(w, s, seat){
+    const h = w.heroes[seat], [x, y] = w.entrySpot(seat);
+    // a new life: every per-life field as the core's newHero has it
+    h.x = x * w.SCALE; h.y = y * w.SCALE; h.h = 0; h.want = 0;
+    h.alive = true; h.moving = false; h.rest = 0; h.inWall = 0;
+    h.pow = 0; h.deadTo = ""; h.lastTurnDir = -1; h.camTarget = 0;
+    s.reenter[seat] = 0;
+    if (seat !== w.ownerSeat){ s.eaten[seat] = 0; s.on = 1; }
+    s.shield[seat] = w.tick + w.numbers.SHIELD_TICKS;
+    s.away[seat] = -1;
+  },
+  out(w, s, seat){ fall(w, s, seat); },
+  away(w, s, seat){
+    if (w.heroes[seat].alive && s.away[seat] === -1) s.away[seat] = w.tick;
+  },
+  back(w, s, seat){ s.away[seat] = -1; },
+};
+
+// The checks the seat states name (pure: they only read). The subject is
+// the seats layer's {hero, seat, kind}:
+//   seatEnters      the siege's "in": entering(w, seat);
+//   attackOn        an attack is on (above);
+//   ownerBackPlain  the owner back from the core's away (above).
+const seatChecks = {
+  seatEnters:     (w, o) => entering(w, o.seat) !== null,
+  attackOn:       (w) => attackOn(w),
+  ownerBackPlain: (w, o) => ownerBackPlain(w, o.seat),
+};
+
 // a hero's death in the siege (out, exit, eaten, away past deadMs): off the
 // scene; an attacker loses its counter and its flags, the owner keeps its
 // flags (it goes on as commander)
@@ -262,41 +310,6 @@ const hooks = {
   // own and owned:true both end here: the siege starts from nothing
   // (towerBack -1: every tower energizer in place)
   onEnterOwned(w){ if (st(w)) w.layerState.siege = fresh(w); },
-  onSeatIn(w, seat){
-    const s = entering(w, seat);
-    if (!s) return false;
-    const h = w.heroes[seat], [x, y] = w.entrySpot(seat);
-    // a new life: every per-life field as the core's newHero has it
-    h.x = x * w.SCALE; h.y = y * w.SCALE; h.h = 0; h.want = 0;
-    h.alive = true; h.moving = false; h.rest = 0; h.inWall = 0;
-    h.pow = 0; h.deadTo = ""; h.lastTurnDir = -1; h.camTarget = 0;
-    s.reenter[seat] = 0;
-    if (seat !== w.ownerSeat){ s.eaten[seat] = 0; s.on = 1; }
-    s.shield[seat] = w.tick + w.numbers.SHIELD_TICKS;
-    s.away[seat] = -1;
-    return true;
-  },
-  onSeatOut(w, seat){
-    const s = owned(w);
-    if (!s) return false;
-    fall(w, s, seat);
-    return true;
-  },
-  onSeatAway(w, seat){
-    const s = owned(w);
-    if (!s || !attackOn(w)) return false;      // no attack: the core's away
-    if (w.heroes[seat].alive && s.away[seat] === -1) s.away[seat] = w.tick;
-    return true;
-  },
-  onSeatBack(w, seat){
-    const s = owned(w);
-    if (!s) return false;
-    // the owner back from the core's away (no attack then, no marker): the
-    // core's back puts it on again; any other back leaves the hero as it is
-    if (seat === w.ownerSeat && s.away[seat] === -1 && s.reenter[seat] === 0) return false;
-    s.away[seat] = -1;
-    return true;
-  },
   onHeroDie(w, h){
     const s = owned(w);
     if (s){ fall(w, s, h.id); s.reenter[h.id] = 1; }
@@ -332,6 +345,12 @@ const methods = {
     return acc;
   },
   siegeWin(acc, { world: w }){ win(w, st(w)); return acc; },
+  // the seats layer (states siegeIn/Out/Away/Back): the event `kind` of
+  // the subject's seat, the siege's way (SEAT above)
+  siegeSeat(acc, { world: w, subject }, kind){
+    SEAT[kind](w, st(w), subject.seat);
+    return acc;
+  },
   // read after siegeWin: the winner may have been the last attacker
   siegeEnd(acc, { world: w }){
     const s = st(w);
@@ -367,8 +386,9 @@ export default {
   kinds: [],
   tables,
   methods,
-  // the state siegeClock (./tables.json): the world has the siege layer
-  checks: { hasSiege: w => st(w) !== null },
+  // the state siegeClock (./tables.json): the world has the siege layer;
+  // the seat states' checks (seatChecks above)
+  checks: { hasSiege: w => st(w) !== null, ...seatChecks },
   templates: [],
   hooks,
 };

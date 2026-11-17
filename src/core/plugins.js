@@ -34,12 +34,6 @@
 //                     repeats; src/core/visibility.js reads the tags (e.g.
 //                     "stealth") to decide who sees the ghost where. Pure, no
 //                     w.rnd().
-//   onSeatIn / onSeatOut / onSeatAway / onSeatBack (w, seat, ev)
-//                     net protocol §6.1: w.applySys(seat, ev) runs the hook
-//                     of ev.k ("in"/"out"/"away"/"back") in list order; the
-//                     first that returns true handles the event. None = the
-//                     core's default (in/back: alive, out/away: off the
-//                     scene; moving=false either way).
 //
 // Templates (B0 T10): a plugin's `templates` are {kind, check(w, c) -> why |
 // null, make(c) -> params, valid(w, params) -> why | null, gTpl(params) ->
@@ -54,7 +48,12 @@
 // state of the plugin's own (towers: towerCell, towersStand). The old hook
 // winCheck (state machine Task 11) is the goals layer's world.pending: a
 // plugin's open goals, summed (towers: its untaken towers); conquest is won
-// when every dot is gone and none is pending.
+// when every dot is gone and none is pending. The old hooks onSeatIn /
+// onSeatOut / onSeatAway / onSeatBack (state machine Task 12) are rows of
+// the machine's seats layer: a plugin's state takes a seat event with a
+// hero[kind] row (what it does) and a claim[kind] row (the core's row
+// seatFree then does not apply), kind in|out|away|back (siege: siegeIn,
+// siegeOut, siegeAway, siegeBack).
 // Layers (net §6.3): a plugin layer needs `checksum(w)` (folded into
 // w.wireHash) or an explicit `checksum: null` (kept out of layerSums and the
 // wire hash; say why in a comment); anything else throws ("plugin <id>:
@@ -116,8 +115,7 @@ const BASE_ID = "base";
 const BASE_DIMS = ["event", "a", "b"];
 
 const HOOKS = ["onCreate", "onReset", "legacyHash",
-               "onOwned", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
-               "onEnterOwned", "noFright", "onHeroDie", "onTplSet"];
+               "onOwned", "ghostTags", "onEnterOwned", "noFright", "onHeroDie", "onTplSet"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

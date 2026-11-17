@@ -1,6 +1,6 @@
 // probe-plugin — a TEST-ONLY plugin (net §8.1, siege Task 11): the
 // encapsulation proof. A new plugin brings a layer, a command, a world
-// option and a seat hook, and rides the protocol with no change to
+// option and a seat rule, and rides the protocol with no change to
 // net-server.js, src/adapters/net-relay/* or src/app/loop.js. Never in
 // STD_PLUGINS or REGISTRY: the page loads it only behind ?plugins=probe
 // (src/plugins/index.js TEST_PLUGINS), the relay only via PAC_TEST_PLUGINS.
@@ -11,8 +11,11 @@
 //    default 0; anything else throws, so the relay refuses the worldOpts);
 //  * command {k:"probeSet", n}: sets n; seat 1 only (seats count from 0,
 //    seat 0 is the room's creator), every other seat is ignored;
-//  * onSeatIn: the hero enters on the first open cell, scanning rows from
-//    the top-left, that no other live hero stands on.
+//  * a seat "in" (state machine Task 12: the seats layer's row under the
+//    state probeSeat, which always holds while this plugin is loaded, with
+//    its claim row; was the hook onSeatIn): the hero enters on the first
+//    open cell, scanning rows from the top-left, that no other live hero
+//    stands on.
 // devSkew(w) is a dev hook for the gate: it changes this layer on one tab
 // only, a forced divergence the H check must catch and attribute to
 // `probe`. Pure otherwise: no DOM, no time, no Math.random.
@@ -59,13 +62,19 @@ function firstFree(w, seat){
   return null;
 }
 
-const hooks = {
-  onSeatIn(w, seat){
-    const h = w.heroes[seat], p = firstFree(w, seat);
+// the seats layer's method (contract fn(acc, env) -> acc; subject
+// {hero, seat, kind})
+const methods = {
+  probeSeatIn(acc, { world: w, subject }){
+    const h = subject.hero, p = firstFree(w, subject.seat);
     if (p){ h.x = p[0] * w.SCALE; h.y = p[1] * w.SCALE; }
     h.alive = true; h.moving = false;
-    return true;
+    return acc;
   },
+};
+const tables = {
+  states: { probeSeat: [] },
+  seats: { probeSeat: { hero: { in: [["probeSeatIn"]] }, claim: { in: [["claim"]] } } },
 };
 
 // dev only (the gate's forced divergence): this tab's probe layer moves on
@@ -75,5 +84,5 @@ export { devSkew, firstFree };
 export default {
   id: "probe", version: 1,
   dims: [], layers: [probeLayer], kinds: [], rules: [],
-  actions: {}, templates: [], hooks, cmds,
+  actions: {}, templates: [], hooks: {}, cmds, tables, methods,
 };

@@ -20,7 +20,11 @@
 // (Task 11: how a run ends, goals[state].world[dots|death|pending]: win,
 // over, cool, conquered by exclusive states; the methods and checks are in
 // src/core/machine/goals.js; towers adds world.pending, its untaken
-// towers, instead of the old hook winCheck). Plugins add rows of their own through their `tables` key
+// towers, instead of the old hook winCheck) and seats (Task 12: a seat
+// event, seats[state][hero|claim][in|out|away|back]: the core's row under
+// seatFree, a plugin's under its own state with a claim row, exclusive; the
+// methods and checks are in src/core/machine/seats.js; siege takes its
+// events instead of the old hooks onSeatIn/Out/Away/Back). Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
 // ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
 // (an ordered ghost's answer), the template plugins the layer ghostTemplate
@@ -35,5 +39,6 @@ import ghostBehavior from "./ghostBehavior.json" with { type: "json" };
 import timers from "./timers.json" with { type: "json" };
 import spawn from "./spawn.json" with { type: "json" };
 import goals from "./goals.json" with { type: "json" };
+import seats from "./seats.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals, seats });

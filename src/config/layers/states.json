@@ -39,5 +39,6 @@
   "conquestCleared": ["!ownedMode", "conquestRun", "dotsGone", "goalsMet"],
   "attemptLost":     ["!ownedMode", "noneAlive", "attemptFails"],
   "exitWon":         ["!ownedMode", "noneAlive", "!attemptFails", "anyDone"],
-  "allCaught":       ["!ownedMode", "noneAlive", "!attemptFails", "!anyDone"]
+  "allCaught":       ["!ownedMode", "noneAlive", "!attemptFails", "!anyDone"],
+  "seatFree":        ["!seatClaimed"]
 }
