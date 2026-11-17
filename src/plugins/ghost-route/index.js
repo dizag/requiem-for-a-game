@@ -17,10 +17,9 @@
 // No layer, no legacyHash: the only state, i, rides in the template entry.
 // View (Task 5): viewData -> the route for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
-import { detect, key } from "../ghost-patrol/index.js";
+import { detect, key, reachableCell, ON_DETECT, ON_DETECT_KEYS } from "../ghost-patrol/index.js";
 
 const KIND = "ghost.route";
-const ON_DETECT = ["passive", "aggressive"];
 const isInt = Number.isInteger;
 
 // validation of the fields, first failure = the why; shared by the command
@@ -31,12 +30,12 @@ function check(w, c){
       !r.every(p => Array.isArray(p) && p.length === 2 && isInt(p[0]) && isInt(p[1]) &&
                     p[0] >= 0 && p[0] < w.COLS && p[1] >= 0 && p[1] < w.ROWS))
     return "bad route";
-  if (!r.every(([x, y]) => w.cell(x, y) && w.reach.has(y * w.COLS + x))) return "bad point";
+  if (!r.every(([x, y]) => reachableCell(w, x, y))) return "bad point";
   for (let j = 0; j < r.length; j++){
     const q = r[(j + 1) % r.length];
     if (r[j][0] === q[0] && r[j][1] === q[1]) return "same point";
   }
-  if (ON_DETECT.indexOf(c.onDetect) < 0) return "bad onDetect";
+  if (ON_DETECT_KEYS.indexOf(c.onDetect) < 0) return "bad onDetect";
   if (!isInt(c.range) || c.range < 1 || c.range > 8) return "bad range";
   return null;
 }
@@ -60,10 +59,7 @@ function ghostTarget(w, g){
   if (!p || p.kind !== KIND) return null;
   const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000);
   const h = detect(w, gx, gy, p.range);
-  if (h){
-    if (p.onDetect === "aggressive") return key(Math.round(h.x / 1000), Math.round(h.y / 1000));
-    return w.fleeCell(g, h);
-  }
+  if (h) return ON_DETECT[p.onDetect](w, g, h);
   const at = p.route[p.i];
   if (at[0] === gx && at[1] === gy) p.i = (p.i + 1) % p.route.length;
   const to = p.route[p.i];

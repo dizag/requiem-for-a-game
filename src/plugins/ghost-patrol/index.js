@@ -34,13 +34,19 @@
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 
 const KIND = "ghost.patrol";
-const ON_DETECT = ["passive", "aggressive"];
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const key = (x, y) => x * 1000 + y;
 const isInt = Number.isInteger;
 
 const inRegion = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
 const reachableCell = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
+
+// what a GUARD / PATROL ghost answers when it detects hero h, by onDetect
+const ON_DETECT = {
+  aggressive: (w, g, h) => key(Math.round(h.x / 1000), Math.round(h.y / 1000)),
+  passive: (w, g, h) => w.fleeCell(g, h),
+};
+const ON_DETECT_KEYS = Object.keys(ON_DETECT);
 
 // the region's reachable cells, row-major
 function regionCells(w, r){
@@ -76,7 +82,7 @@ function check(w, c){
       r[0] < 0 || r[1] < 0 || r[0] > r[2] || r[1] > r[3] || r[2] >= w.COLS || r[3] >= w.ROWS)
     return "bad region";
   if (!regionCells(w, r).length) return "empty region";
-  if (ON_DETECT.indexOf(c.onDetect) < 0) return "bad onDetect";
+  if (ON_DETECT_KEYS.indexOf(c.onDetect) < 0) return "bad onDetect";
   if (!isInt(c.range) || c.range < 1 || c.range > 8) return "bad range";
   return null;
 }
@@ -98,8 +104,11 @@ function make(c){
            tgt: null };
 }
 
-// the nearest alive foreign hero within `range` BFS steps; ties -> lowest id
-function detect(w, gx, gy, range){
+// the nearest intruder (alive hero, id !== w.ownerSeat) within `range` BFS
+// steps (Infinity = the whole maze) from (gx, gy): {h, d} | null; ties ->
+// lowest hero id, unreachable ones are ignored. Shared by every ghost type
+// (GUARD / PATROL detect, HUNT, AMBUSH).
+function nearestIntruder(w, gx, gy, range){
   const dist = bfs(w, gx, gy, null, range);
   let best = null, bd = range + 1;
   for (const h of w.heroes){
@@ -107,7 +116,13 @@ function detect(w, gx, gy, range){
     const d = dist.get(key(Math.round(h.x / 1000), Math.round(h.y / 1000)));
     if (d !== undefined && (d < bd || (d === bd && h.id < best.id))){ bd = d; best = h; }
   }
-  return best;
+  return best ? { h: best, d: bd } : null;
+}
+
+// the nearest alive foreign hero within `range` BFS steps; ties -> lowest id
+function detect(w, gx, gy, range){
+  const n = nearestIntruder(w, gx, gy, range);
+  return n ? n.h : null;
 }
 
 // a new tgt from `cands` (never the ghost's own cell): one w.rnd() draw
@@ -122,10 +137,7 @@ function ghostTarget(w, g){
   if (!p || p.kind !== KIND) return null;
   const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000), here = key(gx, gy);
   const h = detect(w, gx, gy, p.range);
-  if (h){
-    if (p.onDetect === "aggressive") return key(Math.round(h.x / 1000), Math.round(h.y / 1000));
-    return w.fleeCell(g, h);
-  }
+  if (h) return ON_DETECT[p.onDetect](w, g, h);
   const r = p.region;
   if (!inRegion(r, gx, gy)){
     const cands = regionCells(w, r);
@@ -208,4 +220,5 @@ export default {
   viewData,
 };
 
-export { KIND, regionCells, bfs, detect, key };
+export { KIND, regionCells, bfs, detect, key, nearestIntruder, reachableCell, ON_DETECT,
+         ON_DETECT_KEYS };

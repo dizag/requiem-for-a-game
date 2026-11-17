@@ -6,7 +6,8 @@
 // Stored entry {kind, home, awakeUntil}: awakeUntil = -1 at make; the ghost
 // is awake while awakeUntil > w.tick, else it lurks.
 // Each decision of such a ghost (hook ghostTarget, at a cell center), with
-// one BFS over the whole maze from the ghost's cell (ghost-patrol's bfs);
+// one BFS over the whole maze from the ghost's cell (ghost-patrol's
+// nearestIntruder);
 // the intruder (alive hero, id !== w.ownerSeat) at the smallest distance
 // wins, ties -> lowest hero id, unreachable ones are ignored; N = w.numbers:
 //   1. awake: the nearest intruder, however far -> its cell; none -> 4.
@@ -24,7 +25,7 @@
 // No layer, no legacyHash: the only state, awakeUntil, rides in the entry.
 // View (Task 5): viewData -> the home for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
-import { bfs, key } from "../ghost-patrol/index.js";
+import { key, nearestIntruder, reachableCell } from "../ghost-patrol/index.js";
 
 const KIND = "ghost.ambush";
 const isInt = Number.isInteger;
@@ -36,8 +37,7 @@ const awake = (w, p) => p.awakeUntil > w.tick;
 function check(w, c){
   const h = c.home;
   if (!Array.isArray(h) || h.length !== 2 || !isInt(h[0]) || !isInt(h[1]) ||
-      h[0] < 0 || h[0] >= w.COLS || h[1] < 0 || h[1] >= w.ROWS ||
-      !w.cell(h[0], h[1]) || !w.reach.has(h[1] * w.COLS + h[0]))
+      h[0] < 0 || h[0] >= w.COLS || h[1] < 0 || h[1] >= w.ROWS || !reachableCell(w, h[0], h[1]))
     return "bad home";
   return null;
 }
@@ -55,35 +55,30 @@ function make(c){
   return { kind: KIND, home: c.home.slice(), awakeUntil: -1 };
 }
 
-// the nearest intruder by BFS from (gx, gy): {h, d} | null
-function nearest(w, gx, gy){
-  const dist = bfs(w, gx, gy, null, Infinity);
-  let best = null, bd = Infinity;
-  for (const h of w.heroes){
-    if (!h.alive || h.id === w.ownerSeat) continue;
-    const d = dist.get(key(Math.round(h.x / 1000), Math.round(h.y / 1000)));
-    if (d !== undefined && (d < bd || (d === bd && h.id < best.id))){ bd = d; best = h; }
-  }
-  return best ? { h: best, d: bd } : null;
-}
+// the decision steps 1..4 above as ordered [test, act] rows; the first row
+// whose test holds answers. c = {w, p, gx, gy, n: nearestIntruder | null,
+// at: n's cell key, awake: awake at the start of this decision}
+const STEPS = [
+  // 1. awake: the nearest intruder, however far (none -> the home rows)
+  [c => c.awake && c.n, c => c.at],
+  // 2. strike: lurking, the nearest within AMBUSH_RANGE -> it springs
+  [c => !c.awake && c.n && c.n.d <= c.w.numbers.AMBUSH_RANGE,
+   c => { c.p.awakeUntil = c.w.tick + c.w.numbers.AMBUSH_WAKE_TICKS; return c.at; }],
+  // 3. creep: lurking, the nearest within AMBUSH_SENSE
+  [c => !c.awake && c.n && c.n.d <= c.w.numbers.AMBUSH_SENSE, c => c.at],
+  // 4. home: on it -> -1 (stay this tick); elsewhere -> the home cell
+  [c => c.p.home[0] === c.gx && c.p.home[1] === c.gy, () => -1],
+  [() => true, c => key(c.p.home[0], c.p.home[1])],
+];
 
 function ghostTarget(w, g){
   const p = entry(w, g);
   if (!p) return null;
-  const N = w.numbers;
   const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000);
-  const n = nearest(w, gx, gy);
-  const at = n && key(Math.round(n.h.x / 1000), Math.round(n.h.y / 1000));
-  if (awake(w, p)){
-    if (n) return at;
-  } else if (n && n.d <= N.AMBUSH_RANGE){
-    p.awakeUntil = w.tick + N.AMBUSH_WAKE_TICKS;
-    return at;
-  } else if (n && n.d <= N.AMBUSH_SENSE){
-    return at;
-  }
-  if (p.home[0] === gx && p.home[1] === gy) return -1;
-  return key(p.home[0], p.home[1]);
+  const n = nearestIntruder(w, gx, gy, Infinity);
+  const c = { w, p, gx, gy, n, awake: awake(w, p),
+              at: n && key(Math.round(n.h.x / 1000), Math.round(n.h.y / 1000)) };
+  return STEPS.find(([test]) => test(c))[1](c);
 }
 
 function ghostSpeed(w, g){

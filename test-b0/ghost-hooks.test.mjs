@@ -143,3 +143,31 @@ test("a world with only ghost.patrol templates hashes as before", () => {
   assert.equal(w.loopErr, "");
   assert.equal(w.tickHash(), PATROL_HASH_600);
 });
+
+// final fix wave M5: the new hooks of route, hunt and ambush have no say on a
+// GUARD ghost (template ghost.patrol) nor on an untemplated one
+test("route / hunt / ambush hooks: null / false on a GUARD and an untemplated ghost", () => {
+  const w = ownedWorld(2, 7, Core.STD_PLUGINS);
+  const [gx, gy] = cellOf(w.ghosts[0]);
+  const region = [Math.max(0, gx - 3), Math.max(0, gy - 3),
+                  Math.min(w.COLS - 1, gx + 3), Math.min(w.ROWS - 1, gy + 3)];
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
+                                         onDetect: "aggressive", range: 4 }), true);
+  assert.equal(w.tpl[0].kind, "ghost.patrol");
+  assert.equal(w.tpl[1] || null, null, "ghost 1 has no template");
+  const byId = id => Core.STD_PLUGINS.find(p => p.id === id).hooks;
+  const NEW = [["ghost-route", ["ghostTarget"]],
+               ["ghost-hunt", ["ghostTarget", "ghostSpeed"]],
+               ["ghost-ambush", ["ghostTarget", "ghostSpeed", "ghostHidden"]]];
+  let n = 0;
+  for (const g of [w.ghosts[0], w.ghosts[1]])
+    for (const [id, hooks] of NEW)
+      for (const h of hooks){
+        const f = byId(id)[h];
+        assert.equal(typeof f, "function", id + "." + h);
+        assert.equal(f(w, g), h === "ghostHidden" ? false : null, id + "." + h + " ghost " + g.ci);
+        n++;
+      }
+  assert.equal(n, 12);
+  assert.equal(w.tpl[0].kind, "ghost.patrol", "no hook touched the GUARD entry");
+});
