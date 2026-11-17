@@ -68,8 +68,8 @@ function createView(root, cmd){
     const b = e.target && e.target.closest ? e.target.closest("[data-x]") : null;
     if (!b) return;
     e.preventDefault();
-    const f = cmd[b.getAttribute("data-x")];
-    if (f) f({ code: b.getAttribute("data-code"), mode: b.getAttribute("data-mode") });
+    const x = b.getAttribute("data-x");
+    if (Object.hasOwn(cmd, x)) cmd[x]({ code: b.getAttribute("data-code"), mode: b.getAttribute("data-mode") });
   }
   function input(e){
     if (e.target && e.target.id === "lobbyNick") cmd.nick({ value: e.target.value });

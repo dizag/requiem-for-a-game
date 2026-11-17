@@ -111,14 +111,18 @@ test("a far intruder (beyond any GUARD range) is hunted down", () => {
   assert.equal(w.applyCmd(w.ownerSeat, CMD), true);
   const d0 = ghostDist(w, spot);
   assert.ok(d0 >= 12, "precondition: far, d0 = " + d0);
-  let best = d0;
+  let best = d0, atDeath = null;
   const drive = driver(4242);                      // the owner roams: ghosts
   for (let t = 0; t < 200 && intr.alive; t++){     // freeze when no hero moves
     drive(w, w.ownerSeat);
     w.stepTick();
     best = Math.min(best, ghostDist(w, spot));
+    if (!intr.alive) atDeath = ghostDist(w, spot);
   }
-  assert.ok(best <= d0 / 2 || !intr.alive, "the hunter did not close in: " + d0 + " -> " + best);
+  // the hunter itself closes in; if the parked intruder dies, the hunter is
+  // the ghost that caught it (within one cell of the spot)
+  assert.ok(best <= d0 / 2, "the hunter did not close in: " + d0 + " -> " + best);
+  if (atDeath !== null) assert.ok(atDeath <= 1, "another ghost caught it: hunter at " + atDeath);
   assert.equal(w.loopErr, "");
 });
 

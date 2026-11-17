@@ -256,6 +256,48 @@ test("after the wake, the intruder gone: lurking again, walks home, stands there
   assert.equal(w.loopErr, "");
 });
 
+// final fix wave M3: the decision right after a wake ends (awakeUntil <=
+// tick), the ghost away from its home (home moved to a far reachable cell)
+function wakeEnded(d){
+  const r = setup(d);
+  const { w, cmd, spot } = r;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  const [gx, gy] = cellOf(w.ghosts[0]);
+  const dist = bfs(w, gx, gy);
+  let home = null;
+  for (const [k, v] of dist){
+    const x = (k / 1000) | 0, y = k % 1000;
+    if (v >= 4 && reachable(w, x, y) && !(x === spot[0] && y === spot[1])){ home = [x, y]; break; }
+  }
+  assert.ok(home, "a second home cell");
+  w.tpl[0].home = home;
+  w.tpl[0].awakeUntil = w.tick;                      // the wake ends this tick
+  assert.equal(ghostDist(w, spot), d);
+  return { ...r, home };
+}
+
+test("wake ends, the intruder still within AMBUSH_RANGE: it strikes again", () => {
+  const { w, spot } = wakeEnded(RANGE);
+  assert.equal(PLUGIN.hooks.ghostHidden(w, w.ghosts[0]), true, "lurking once the wake ended");
+  assert.equal(PLUGIN.hooks.ghostTarget(w, w.ghosts[0]), key(spot[0], spot[1]));
+  assert.equal(w.tpl[0].awakeUntil, w.tick + DEFAULTS.AMBUSH_WAKE_TICKS, "a new wake");
+  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), null, "normal speed");
+  assert.equal(PLUGIN.hooks.ghostHidden(w, w.ghosts[0]), false);
+});
+
+test("wake ends, the intruder only within AMBUSH_SENSE: it creeps, hidden, not home", () => {
+  const d = RANGE + 1;
+  assert.ok(d <= SENSE);
+  const { w, spot, home } = wakeEnded(d);
+  const until = w.tpl[0].awakeUntil;
+  const t = PLUGIN.hooks.ghostTarget(w, w.ghosts[0]);
+  assert.equal(t, key(spot[0], spot[1]), "toward the intruder");
+  assert.notEqual(t, key(home[0], home[1]));
+  assert.equal(w.tpl[0].awakeUntil, until, "no new wake");
+  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), DEFAULTS.AMBUSH_CREEP);
+  assert.equal(PLUGIN.hooks.ghostHidden(w, w.ghosts[0]), true);
+});
+
 test("serialize while awake, restore: the same awakeUntil and hashes", () => {
   const { w: a, cmd, seed } = setup(RANGE);
   assert.equal(a.applyCmd(a.ownerSeat, cmd), true);
