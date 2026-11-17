@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLobby } from "../src/app/lobby.js";
+import { initial, rowsOf } from "../src/app/lobby/model.js";
 
 function fakeLobby(rooms){
   const picks = [];
@@ -31,22 +32,16 @@ function fakeLobby(rooms){
 const OWNED = { code: "MAZE-ABCD", kind: "owned", owner: "alpha", attackers: 1 };
 const PLAIN = { code: "ROOM1", name: "r", players: 1, N: 4, join: true, live: true };
 
-test("owned rows carry data-mode=conquest on their entry buttons; plain rows do not", async () => {
-  const L = fakeLobby([OWNED, PLAIN]);
-  L.lobby.open();
-  await new Promise((r) => setTimeout(r, 0));
-  const html = L.root.innerHTML;
-  L.lobby.close();
-  // the list is in the first draw only after refresh: draw the list again
-  const L2 = fakeLobby([OWNED, PLAIN]);
-  let list = "";
-  L2.root.querySelector = () => ({ set innerHTML(v){ list = v; } });
-  L2.lobby.open();
-  await new Promise((r) => setTimeout(r, 10));
-  L2.lobby.close();
-  assert.match(list, /data-x="join" data-code="MAZE-ABCD" data-mode="conquest"/);
-  assert.doesNotMatch(list, /data-code="ROOM1" data-mode/);
-  assert.ok(html.length > 0);
+test("owned rows carry data-mode=conquest on their entry buttons; plain rows do not", () => {
+  // task 6: the buttons are drawn from rowsOf's plain data (the view copies
+  // x / code / mode onto data-x / data-code / data-mode as they are)
+  const rows = rowsOf({ ...initial(), open: true, rooms: [OWNED, PLAIN] });
+  const owned = rows.find((r) => r.kind === "owned");
+  assert.deepEqual(owned.actions.map(({ x, code, mode }) => ({ x, code, mode })),
+                   [{ x: "join", code: "MAZE-ABCD", mode: "conquest" }]);
+  const plain = rows.find((r) => r.actions.some((a) => a.code === "ROOM1"));
+  assert.ok(plain, "the plain room has an entry");
+  for (const a of plain.actions) assert.equal(a.mode, undefined, "a plain room's button has no mode");
 });
 
 test("ATTACK / WATCH on an owned row pick mode conquest", () => {
