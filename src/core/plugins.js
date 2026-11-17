@@ -47,9 +47,12 @@
 //                     factor in ‰ on its normal speed (fright/dot-slow
 //                     included): substep speed = (gspd * f / 1000) | 0.
 //                     First non-null answer wins; none = normal speed. Pure.
-//   ghostHidden(w, g) ghost types T1: in owned, for a templated ghost; any
-//                     true = the ghost lurks (w.ghostLurks(g)): the View hides
-//                     it from every viewer but the owner. Pure, no w.rnd().
+//   ghostTags(w, g)   ghost modifiers T3: in owned, for a templated ghost, a
+//                     list of tag strings (or null = none). w.ghostTags(g) is
+//                     the union of every plugin's list, in plugin order, no
+//                     repeats; src/core/visibility.js reads the tags (e.g.
+//                     "stealth") to decide who sees the ghost where. Pure, no
+//                     w.rnd().
 //   onSeatIn / onSeatOut / onSeatAway / onSeatBack (w, seat, ev)
 //                     net protocol §6.1: w.applySys(seat, ev) runs the hook
 //                     of ev.k ("in"/"out"/"away"/"back") in list order; the
@@ -106,7 +109,7 @@ import { createActions, bindActions, createGuards } from "./rules/actions.js";
 import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
-               "onOwned", "ghostTarget", "ghostSpeed", "ghostHidden", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
+               "onOwned", "ghostTarget", "ghostSpeed", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
                "onEnterOwned", "onTick", "noFright", "onHeroDie", "ghostOrder", "onTplSet"];
 
 function loadPlugins(list){

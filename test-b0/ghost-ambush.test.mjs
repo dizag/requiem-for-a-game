@@ -281,8 +281,7 @@ test("never hidden", () => {
   for (let t = 0; t < 300 && (live(w, "ambush").length || t < 5); t++){
     for (const seat of [intr.id, w.ownerSeat]){
       const v = buildView(w, seat).ghosts[0];
-      assert.equal(v.hidden, false, "tick " + t);
-      assert.equal(v.lurk, false, "tick " + t);
+      assert.deepEqual(v.see, { maze: true, minimap: true }, "tick " + t);
     }
     if (live(w, "ambush").length) on++;
     step(w, drive);

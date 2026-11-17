@@ -17,13 +17,16 @@
 // Loaded right after siege, before the type plugins, so its hooks answer
 // first (Task 2: RUSH beats a type's ghostSpeed).
 // Hook ghostSpeed (Task 2): MODS[mod].speed(w, g) when the ghost's modifier
-// has one (rush.js), else null (the type plugins answer). Stealth is filled
-// by Task 3.
+// has one (rush.js), else null (the type plugins answer).
+// Hook ghostTags (Task 3): MODS[mod].tags(w, g) when the ghost's modifier has
+// one (stealth.js: ["stealth"]), else null (no tags); the View's visibility
+// table reads the tags.
 // Pure: no DOM, no Math.random, no time.
 import rush from "./rush.js";
+import stealth from "./stealth.js";
 
 const MODS = Object.freeze({
-  stealth: Object.freeze({}),
+  stealth,
   rush,
 });
 
@@ -72,7 +75,7 @@ export default {
   rules: [],
   actions: {},
   mods: Object.keys(MODS),
-  hooks: { ghostSpeed: ask("speed") },
+  hooks: { ghostSpeed: ask("speed"), ghostTags: ask("tags") },
   cmds,
 };
 

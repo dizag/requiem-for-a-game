@@ -5,10 +5,10 @@
 //   "test.slow"  ghostSpeed 500 (half the normal speed)
 //   "test.none"  no answer to any hook (the core's defaults)
 //   "test.stay"  ghostTarget -1 (stay on this cell)
-//   "test.hide"  ghostHidden true (lurking)
+//   "test.tag"   ghostTags ["stealth"] (a tag the View's visibility table reads)
 // The owner sets one with the {k:"tpl"} command (ghost-patrol's cmds).
 // Pure: no DOM, no time, no Math.random.
-const KINDS = ["test.slow", "test.none", "test.stay", "test.hide"];
+const KINDS = ["test.slow", "test.none", "test.stay", "test.tag"];
 const kindOf = (w, g) => { const p = w.tpl[g.ci]; return p ? p.kind : null; };
 
 const templates = KINDS.map(kind => ({
@@ -25,7 +25,7 @@ export default {
   hooks: {
     ghostSpeed: (w, g) => (kindOf(w, g) === "test.slow" ? 500 : null),
     ghostTarget: (w, g) => (kindOf(w, g) === "test.stay" ? -1 : null),
-    ghostHidden: (w, g) => kindOf(w, g) === "test.hide",
+    ghostTags: (w, g) => (kindOf(w, g) === "test.tag" ? ["stealth"] : null),
   },
   cmds: {},
 };

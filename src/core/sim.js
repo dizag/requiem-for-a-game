@@ -757,10 +757,12 @@ function createWorld(opts){
     }
     return null;
   }
-  // ghost types T1: дебне ли духът (hook ghostHidden, някой true)? Само
-  // owned + шаблон; чете го View-то (скрит за всички освен собственика)
-  w.ghostLurks = function(g){
-    return w.mode === "owned" && !!w.tpl[g.ci] && HK.ghostHidden.some(f => f(w, g) === true);
+  // ghost modifiers T3: the ghost's tags (hook ghostTags, the union of every
+  // plugin's list, in plugin order, no repeats); owned + template only, else
+  // []. The View reads them (src/core/visibility.js); the sim never does.
+  w.ghostTags = function(g){
+    if (w.mode !== "owned" || !w.tpl[g.ci]) return [];
+    return [...new Set(HK.ghostTags.flatMap(f => f(w, g) || []))];
   };
   // към клетката key: съседна = направо (и назад); иначе по BFS (без обратния
   // път, ако може); недостижима = false

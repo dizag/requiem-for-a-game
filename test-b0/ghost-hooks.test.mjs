@@ -4,9 +4,10 @@
 //  2. ghostSpeed (‰ of the normal speed): a ghost answered 500 covers about
 //     half the ground of the same run with no answer;
 //  3. ghostTarget -1 = "stay on this cell": the ghost does not move;
-//  4. ghostHidden true: the View marks the ghost lurk, and hidden for every
-//     viewer but the owner (or the owner's commander tab); the canvas
-//     renderer draws nothing of a hidden ghost and the owner's faded;
+//  4. ghostTags: w.ghostTags(g) is the union of every plugin's lists (owned +
+//     templated only); a "stealth" tag keeps the ghost off every minimap but
+//     the owner's (or the owner's commander tab), and the canvas renderer
+//     still draws it in the maze for every viewer;
 //  5. a world with only ghost.patrol templates hashes as before the hooks.
 // The hooks are driven by the test-only fixture plugin
 // test-b0/fixtures/ghost-hook-plugin (one template kind per answer).
@@ -58,9 +59,9 @@ test("the ghost-type numbers have their defaults", () => {
   assert.equal(DEFAULTS.AMBUSH_REST, 200);
 });
 
-test("the loader knows ghostSpeed and ghostHidden; ghost-patrol exports its helpers", () => {
+test("the loader knows ghostSpeed and ghostTags; ghost-patrol exports its helpers", () => {
   assert.ok(HOOKS.includes("ghostSpeed"));
-  assert.ok(HOOKS.includes("ghostHidden"));
+  assert.ok(HOOKS.includes("ghostTags"));
   assert.equal(typeof Patrol.bfs, "function");
   assert.equal(typeof Patrol.detect, "function");
   assert.equal(Patrol.key(3, 7), 3007);
@@ -103,39 +104,53 @@ test("ghostTarget -1: the ghost stays on its cell", () => {
   assert.equal(w.loopErr, "");
 });
 
-test("ghostHidden true: lurk for everyone, hidden for all but the owner", () => {
+test("ghostTags: a tagged ghost is off the foreign minimap only; the owner sees it all", () => {
   const w = ownedWorld(2, 5);
   assert.ok(w.ghosts.length >= 2);
-  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "test.hide" }), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "test.tag" }), true);
+  assert.deepEqual(w.ghostTags(w.ghosts[0]), ["stealth"]);
   const other = w.ownerSeat === 0 ? 1 : 0;
   const ex = { plugins: PLUGINS };
+  const ALL = { maze: true, minimap: true };
   const foreign = buildView(w, other, ex);
-  assert.equal(foreign.ghosts[0].lurk, true);
-  assert.equal(foreign.ghosts[0].hidden, true);
+  assert.deepEqual(foreign.ghosts[0].see, { maze: true, minimap: false });
   const owner = buildView(w, w.ownerSeat, ex);
-  assert.equal(owner.ghosts[0].lurk, true);
-  assert.equal(owner.ghosts[0].hidden, false);
+  assert.deepEqual(owner.ghosts[0].see, ALL);
   // the owner's commander tab (a watcher of its own maze, Siege Task 19)
   const cmdr = buildView(w, -1, { ...ex, commander: true });
-  assert.equal(cmdr.ghosts[0].hidden, false);
+  assert.deepEqual(cmdr.ghosts[0].see, ALL);
   for (const v of [foreign, owner, cmdr])
-    for (let i = 1; i < v.ghosts.length; i++){
-      assert.equal(v.ghosts[i].lurk, false);
-      assert.equal(v.ghosts[i].hidden, false);
-    }
+    for (let i = 1; i < v.ghosts.length; i++) assert.deepEqual(v.ghosts[i].see, ALL);
 });
 
-// ambush-pincer Task 4 (moved from ghost-ambush-hide.test.mjs, whose AMBUSH
-// no longer hides): the ghostHidden -> View hidden / lurk -> renderer path,
-// with an inline probe answering ghostHidden for ghost 1. The real canvas
-// renderer on a stub 2D context: a hidden ghost leaves no trace on the
-// foreign viewer's canvas (the draw log equals the log without it); the
-// owner's draws it faded ("1~" under 0 < globalAlpha < 1); with no answer it
-// is drawn plainly ("1").
+// ghost modifiers Task 3: w.ghostTags(g) is the union of every plugin's
+// ghostTags list (plugin order, no repeats; null = none), asked only in owned
+// for a templated ghost
+test("ghostTags: the union of every plugin's lists, owned + templated only", () => {
+  const probe = { id: "tag-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
+                  actions: {}, templates: [],
+                  hooks: { ghostTags: (w, g) => (g.ci === 0 ? ["stealth", "probe"] : null) } };
+  const w = ownedWorld(2, 5, [...PLUGINS, probe]);
+  assert.ok(w.ghosts.length >= 2);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "test.tag" }), true);
+  assert.deepEqual(w.ghostTags(w.ghosts[0]), ["stealth", "probe"], "union, no repeats");
+  assert.deepEqual(w.ghostTags(w.ghosts[1]), [], "no template: no tags");
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "test.none" }), true);
+  assert.deepEqual(w.ghostTags(w.ghosts[1]), [], "every answer null: no tags");
+  const cq = Core.createWorld({ seed: 5, mode: "conquest", nHeroes: 2, plugins: [...PLUGINS, probe] });
+  assert.equal(cq.mode, "conquest");
+  for (const g of cq.ghosts) assert.deepEqual(cq.ghostTags(g), [], "not owned: no tags");
+});
+
+// ambush-pincer Task 4 (moved from ghost-ambush-hide.test.mjs): the
+// ghostTags -> View see -> renderer path, with an inline probe tagging ghost 1
+// "stealth". The real canvas renderer on a stub 2D context draws the tagged
+// ghost in the maze, plainly, for the foreign viewer and for the owner (ghost
+// modifiers Task 3: no ghost is hidden or faded in the maze any more).
 const { createCanvas2D } = await import("../src/adapters/render-canvas2d/render.js");
 const { loadAssets, PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js");
 const RW = 460, RH = 640;
-const GRAD = { addColorStop(){} };          // one object: the logs compare deeply
+const GRAD = { addColorStop(){} };
 function stubCtx(log){
   const props = {};
   return new Proxy({}, {
@@ -160,13 +175,11 @@ function draw(v){
   const on = !!p && p[0] >= 0 && p[0] <= RW && p[1] >= 0 && p[1] <= RH;
   return { log, drawn: (cv.dataset.ghosts || "").split(",").filter(Boolean), on1: on };
 }
-const copy = v => JSON.parse(JSON.stringify(v));
 
-test("ghostHidden true: the renderer draws nothing for the foreign viewer, faded for the owner", () => {
-  let hide = true;
-  const probe = { id: "hide-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
+test("ghostTags stealth: the renderer draws the ghost in the maze for every viewer", () => {
+  const probe = { id: "tag-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
                   actions: {}, templates: [],
-                  hooks: { ghostHidden: (w, g) => hide && g.ci === 1 } };
+                  hooks: { ghostTags: (w, g) => (g.ci === 1 ? ["stealth"] : null) } };
   const w = ownedWorld(2, 5, [...Core.STD_PLUGINS, probe]);
   assert.ok(w.ghosts.length >= 2);
   w.energ.clear();                           // no fright: the colours stay plain
@@ -180,42 +193,19 @@ test("ghostHidden true: the renderer draws nothing for the foreign viewer, faded
     assert.ok(near, "an open cell near hero " + seat);
     w.ghostSet(1, near[0], near[1], w.ghosts[1].h, 0);
   };
-  // the core asks ghostHidden only for a templated ghost (w.ghostLurks)
+  // the core asks ghostTags only for a templated ghost
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.hunt" }), true);
   const col1 = PIXEL_NIGHT.palette.ghost[1];
-
-  putNear(other);
-  const fv = buildView(w, other, {});
-  assert.equal(fv.ghosts[1].hidden, true);
-  assert.equal(fv.ghosts[1].lurk, true);
-  const f = draw(fv);
-  assert.ok(f.on1, "ghost 1 is inside the foreign canvas");
-  assert.ok(!f.drawn.includes("1") && !f.drawn.includes("1~"), f.drawn.join());
-  const without = copy(fv);
-  without.ghosts.splice(1, 1);
-  assert.deepEqual(f.log, draw(without).log, "the hidden ghost left a trace");
-
-  putNear(w.ownerSeat);
-  const ov = buildView(w, w.ownerSeat, {});
-  assert.equal(ov.ghosts[1].hidden, false);
-  assert.equal(ov.ghosts[1].lurk, true);
-  const o = draw(ov);
-  assert.ok(o.on1, "ghost 1 is inside the owner's canvas");
-  assert.ok(o.drawn.includes("1~") && !o.drawn.includes("1"), o.drawn.join());
-  const body = o.log.findIndex(e => e[0] === "=fillStyle" && e[1] === col1);
-  assert.ok(body >= 0, "ghost 1's body for the owner");
-  const alpha = o.log.slice(0, body).filter(e => e[0] === "=globalAlpha").pop();
-  assert.ok(alpha && alpha[1] > 0 && alpha[1] < 1, "faded: " + JSON.stringify(alpha));
-
-  putNear(other);
-  // no answer: drawn plainly for the foreign viewer
-  hide = false;
-  const pv = buildView(w, other, {});
-  assert.equal(pv.ghosts[1].hidden, false);
-  assert.equal(pv.ghosts[1].lurk, false);
-  const pd = draw(pv);
-  assert.ok(pd.drawn.includes("1") && !pd.drawn.includes("1~"), pd.drawn.join());
-  assert.ok(pd.log.some(e => e[0] === "=fillStyle" && e[1] === col1), "its body is drawn");
+  for (const [seat, see] of [[other, { maze: true, minimap: false }],
+                             [w.ownerSeat, { maze: true, minimap: true }]]){
+    putNear(seat);
+    const v = buildView(w, seat, {});
+    assert.deepEqual(v.ghosts[1].see, see, "seat " + seat);
+    const d = draw(v);
+    assert.ok(d.on1, "ghost 1 is inside seat " + seat + "'s canvas");
+    assert.ok(d.drawn.includes("1"), d.drawn.join());
+    assert.ok(d.log.some(e => e[0] === "=fillStyle" && e[1] === col1), "its body is drawn");
+  }
 });
 
 // recorded from the unchanged code (BASE, before the hooks were added)
@@ -242,7 +232,7 @@ test("a world with only ghost.patrol templates hashes as before", () => {
 
 // final fix wave M5: the new hooks of route, hunt and ambush have no say on a
 // GUARD ghost (template ghost.patrol) nor on an untemplated one
-test("route / hunt / ambush hooks: null / false on a GUARD and an untemplated ghost", () => {
+test("route / hunt / ambush hooks: null on a GUARD and an untemplated ghost", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);
   const [gx, gy] = cellOf(w.ghosts[0]);
   const region = [Math.max(0, gx - 3), Math.max(0, gy - 3),
@@ -261,7 +251,7 @@ test("route / hunt / ambush hooks: null / false on a GUARD and an untemplated gh
       for (const h of hooks){
         const f = byId(id)[h];
         assert.equal(typeof f, "function", id + "." + h);
-        assert.equal(f(w, g), h === "ghostHidden" ? false : null, id + "." + h + " ghost " + g.ci);
+        assert.equal(f(w, g), null, id + "." + h + " ghost " + g.ci);
         n++;
       }
   assert.equal(n, 8);

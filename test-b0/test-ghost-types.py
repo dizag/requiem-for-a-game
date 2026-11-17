@@ -68,7 +68,7 @@ ST = """() => { const a = window.__PAC_APP, w = a && a.world(), n = a && a.net()
            heroes: w.heroes.length, alive: w.heroes.map(h => h.alive), owner: w.ownerSeat,
            seat: a.seat(), opened: !!(a.loop() && a.loop().opened()),
            tpls: (w.tpl || []).map(t => t ? JSON.parse(JSON.stringify(t)) : null),
-           lurk: w.ghosts.map(g => w.ghostLurks(g)),
+           tags: w.ghosts.map(g => w.ghostTags(g)),
            net: n ? { owned: n.owned, dead: n.dead, seat: n.seat, watch: n.watch } : null }; }"""
 
 WIN = """() => { const w = window.__PAC_APP.world(); w.dots.clear();

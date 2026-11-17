@@ -1,0 +1,1 @@
+{"ghost": [ {"if":"owner","do":"show"}, {"if":"stealthOnMinimap","do":"hide"}, {"do":"show"} ]}

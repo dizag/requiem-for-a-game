@@ -16,6 +16,7 @@
 // left out of view.energ (the towers). The plugin list is extras.plugins,
 // default STD_PLUGINS (the world does not expose the list it was built with).
 import { STD_PLUGINS } from "../plugins/index.js";
+import { seeGhost, PLACES } from "./visibility.js";
 
 /**
  * @typedef {Object} ViewHero
@@ -40,10 +41,11 @@ import { STD_PLUGINS } from "../plugins/index.js";
  * @property {number} h   direction
  * @property {number} ci  colour index (= ghost index; w.tpl key)
  * @property {boolean} eaten
- * @property {boolean} lurk    its template says it lurks (hook ghostHidden)
- * @property {boolean} hidden  lurk, and this viewer is not the maze's owner
- *           (my seat is not w.ownerSeat and extras.commander is not set):
- *           a renderer does not draw it
+ * @property {{maze:boolean, minimap:boolean}} see  this viewer is shown
+ *           the ghost there (src/core/visibility.js, from its tags
+ *           w.ghostTags(g) and whether the viewer is the maze's owner: my
+ *           seat is w.ownerSeat or extras.commander is set); a renderer does
+ *           not draw it where false
  */
 
 /**
@@ -89,7 +91,8 @@ import { STD_PLUGINS } from "../plugins/index.js";
  * @property {boolean} [panelOpen]      the owner's command panel is open
  * @property {boolean} [commander]      this tab is the owned maze's
  *           commander (its owner, watching after its hero fell): it sees
- *           lurking ghosts like the owner's seat does
+ *           the ghosts like the owner's seat does (a STEALTH one on the
+ *           minimap too)
  * @property {string} [deathText]       the banner for a dead hero
  * @property {Array<Object>} [plugins]  default STD_PLUGINS
  */
@@ -117,8 +120,8 @@ function buildView(w, me, extras){
   const seat = w.heroes[me] ? me : 0;
   const hero = w.heroes[seat];
   const net = ex.net;
-  // the owner sees its lurking ghosts: its own seat (the asked one, not the
-  // seat-0 fallback) or its commander tab
+  // the owner sees all its ghosts everywhere: its own seat (the asked one,
+  // not the seat-0 fallback) or its commander tab
   const owner = me === w.ownerSeat || !!ex.commander;
 
   const plugins = {}, own = new Set();
@@ -164,9 +167,9 @@ function buildView(w, me, extras){
       ci: h.id,
     })),
     ghosts: w.ghosts.map(g => {
-      const lurk = w.ghostLurks(g);
-      return { x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten,
-               lurk, hidden: lurk && !owner };
+      const tags = w.ghostTags(g);
+      const see = Object.fromEntries(PLACES.map(place => [place, seeGhost({ owner, place, tags })]));
+      return { x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten, see };
     }),
     me: seat,
     heading: hero ? hero.h : 0,

@@ -11,7 +11,8 @@
 //   2. world space: walls, dots, energizers (the base layers), then each
 //      plugin's draw2d in plugin order (Object.keys(view.plugins)) with its
 //      own entry and the plugin theme, then the siege towers (owned only)
-//   3. screen space: ghosts (not the hidden ones; a lurking one faded),
+//   3. screen space: ghosts (only those the View says this viewer sees in
+//      the maze, see.maze),
 //      other heroes, my hero, the north marker
 //   4. overlays: queued turn, wall hint, minimap, near-ghost frame, banner
 // Camera: the map turns by view.camera.angle around my hero, who sits at the
@@ -22,7 +23,6 @@
 const CELL = 34;                     // pixels per cell
 const R = 14;                        // cells drawn around my hero
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N E S W
-const LURK_ALPHA = 0.4;              // the owner's lurking ghost, faded
 
 // the "frightened ghost" look for the viewer at `seat` (siege Task 15, spec
 // §7.1): outside owned, any alive hero on power (the core's w.frt); in owned
@@ -210,7 +210,7 @@ function createCanvas2D(opts){
     }
     ctx.fillStyle = T.ghost.mini;
     for (const g of v.ghosts){
-      if (g.hidden) continue;                       // ghost types: never shown
+      if (!g.see.minimap) continue;                 // not for this viewer here
       const gx = Math.round(g.x), ry = Math.round(g.y) - ROFF;
       if (ry < 0 || ry > MH || gx < 0 || gx >= v.cols) continue;
       ctx.fillRect(MX + gx * MM - 1, MY + ry * MM - 1, MM + 2, MM + 2);
@@ -301,18 +301,16 @@ function createCanvas2D(opts){
     const GP = T.pal.ghost;
     // a shielded hero blinks: dim on every other 64 ms of sim time
     const blink = i => shieldedAt(v, i) && ((v.simMs >> 6) & 1) === 1;
-    // ghost types Task 5: a ghost the View marks hidden (it lurks and this
-    // viewer is not its owner) is not drawn at all; a lurking ghost the
-    // viewer may see (the owner) is drawn faded. dataset.ghosts notes what
-    // was drawn ("ci", "ci~" faded) for the gates.
+    // ghost modifiers Task 3: a ghost the View does not let this viewer see
+    // in the maze (see.maze false) is not drawn. dataset.ghosts notes the
+    // ghosts drawn ("ci") for the gates.
     const drawn = [];
     for (const g of v.ghosts){
-      if (g.hidden) continue;
+      if (!g.see.maze) continue;
       const p = toScreen(g.x, g.y);
       if (off(p)) continue;
-      drawn.push(g.ci + (g.lurk ? "~" : ""));
+      drawn.push(String(g.ci));
       ctx.save();
-      if (g.lurk) ctx.globalAlpha = LURK_ALPHA;
       if (!g.eaten){
         const gcol = anyPow ? (((v.simMs >> 7) & 1) ? T.ghost.frightA : T.ghost.frightB)
                             : GP[(g.ci || 0) % GP.length];
@@ -416,7 +414,7 @@ function createCanvas2D(opts){
 
     let near = 99;
     for (const g of v.ghosts){
-      if (g.hidden) continue;
+      if (!g.see.maze) continue;
       const dd = Math.abs(g.x - hero.x) + Math.abs(g.y - hero.y);
       if (dd < near) near = dd;
     }

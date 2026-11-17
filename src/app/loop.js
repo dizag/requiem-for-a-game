@@ -398,7 +398,8 @@ export function createLoop(o){
       if (me) camA = easeCam(camA, me.camTarget, dt);
       // Task 19: the commander = a watcher of a maze this tab owns (the app
       // knows which: hooks.commander); its commands go out as XC. The View
-      // shows it the lurking ghosts, as it does the owner's seat.
+      // shows it the ghosts as it does the owner's seat (a STEALTH one on
+      // the minimap too).
       const commander = !!net && opened && !!st.watch && !netDead() &&
         !!(hooks.commander && hooks.commander());
       const v = buildView(world, seat, {
