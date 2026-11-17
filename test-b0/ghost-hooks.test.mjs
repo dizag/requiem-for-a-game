@@ -171,3 +171,198 @@ test("route / hunt / ambush hooks: null / false on a GUARD and an untemplated gh
   assert.equal(n, 12);
   assert.equal(w.tpl[0].kind, "ghost.patrol", "no hook touched the GUARD entry");
 });
+
+// ---------------------------------------------------------------------------
+// ambush-pincer Task 1: the controller's core hooks. ghostOrder(w, g) is asked
+// first for an owned ghost (before the template); onTplSet(w, ghost) fires
+// after the owner's template for a ghost changed (w.tplSet). Each test builds
+// an owned world with an inline probe plugin after the STD plugins.
+
+// a probe plugin: its hooks are the given functions
+const probeOf = (hooks) => ({ id: "order-probe", version: 1, dims: [], layers: [], kinds: [],
+                              rules: [], actions: {}, templates: [], hooks });
+// a spy plugin (after the STD plugins): records ghostSpeed / ghostTarget
+// calls by ghost index, answers null
+function spyPlugin(){
+  const calls = { ghostSpeed: [], ghostTarget: [] };
+  const plugin = { id: "order-spy", version: 1, dims: [], layers: [], kinds: [], rules: [],
+                   actions: {}, templates: [],
+                   hooks: {
+                     ghostSpeed: (w, g) => { calls.ghostSpeed.push(g.ci); return null; },
+                     ghostTarget: (w, g) => { calls.ghostTarget.push(g.ci); return null; },
+                   } };
+  return { plugin, calls };
+}
+// the STD plugins with ghost-hunt's ghostSpeed / ghostTarget wrapped to record
+// calls (ghost-hunt answers first for a hunt ghost, so a spy after it alone
+// would never be reached for that ghost)
+function wrappedStd(){
+  const calls = { ghostSpeed: [], ghostTarget: [] };
+  const list = Core.STD_PLUGINS.map(p => {
+    if (p.id !== "ghost-hunt") return p;
+    const hooks = { ...p.hooks };
+    for (const h of ["ghostSpeed", "ghostTarget"]){
+      const f = p.hooks[h];
+      hooks[h] = (w, g) => { calls[h].push(g.ci); return f(w, g); };
+    }
+    return { ...p, hooks };
+  });
+  return { list, calls };
+}
+const ownedWith = (seed, plugins) => ownedWorld(2, seed, plugins);
+// a cell key (x*1000+y) exactly `far` steps (BFS over open cells) from
+// (gx,gy); the first such cell in BFS order
+function farCell(w, gx, gy, far){
+  const seen = new Set([gx * 1000 + gy]);
+  let ring = [[gx, gy]];
+  for (let d = 0; d < far; d++){
+    const next = [];
+    for (const [x, y] of ring)
+      for (const [dx, dy] of DIRS){
+        const nx = x + dx, ny = y + dy, k = nx * 1000 + ny;
+        if (!w.cell(nx, ny) || seen.has(k)) continue;
+        seen.add(k); next.push([nx, ny]);
+      }
+    ring = next;
+  }
+  if (!ring.length) throw new Error("no cell " + far + " steps away");
+  return ring[0][0] * 1000 + ring[0][1];
+}
+const keyCell = k => [(k / 1000) | 0, k % 1000];
+// step until ghost gi stands on cell key K (bound ticks); each(t) per tick
+function stepUntilOn(w, gi, K, bound, each){
+  for (let t = 0; t < bound; t++){
+    w.stepTick();
+    if (each) each(t);
+    const [x, y] = cellOf(w.ghosts[gi]);
+    if (x * 1000 + y === K) return t;
+  }
+  return -1;
+}
+
+test("the loader knows ghostOrder and onTplSet", () => {
+  assert.ok(HOOKS.includes("ghostOrder"));
+  assert.ok(HOOKS.includes("onTplSet"));
+});
+
+test("ghostOrder steers an untemplated ghost", () => {
+  let K = null;
+  const probe = probeOf({ ghostOrder: (w, g) => (g.ci === 0 && K !== null ? K : null) });
+  const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
+  const [gx, gy] = cellOf(w.ghosts[0]);
+  K = farCell(w, gx, gy, 8);
+  assert.equal(w.tpl[0], null);
+  const t = stepUntilOn(w, 0, K, 400, () => assert.equal(w.tpl[0], null));
+  assert.ok(t >= 0, "ghost 0 never reached the ordered cell");
+  assert.deepEqual(cellOf(w.ghosts[0]), keyCell(K));
+  assert.equal(w.tpl[0], null);
+  assert.equal(w.loopErr, "");
+});
+
+test("ghostOrder beats the template and gives normal speed", () => {
+  let K = null;
+  const probe = probeOf({ ghostOrder: (w, g) => (g.ci === 0 && K !== null ? K : null) });
+  const std = wrappedStd();
+  const spy = spyPlugin();
+  const w = ownedWith(5, [...std.list, spy.plugin, probe]);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+  const [gx, gy] = cellOf(w.ghosts[0]);
+  K = farCell(w, gx, gy, 12);
+  assert.ok(stepUntilOn(w, 0, K, 400) >= 0, "ghost 0 never reached the ordered cell");
+  assert.deepEqual(cellOf(w.ghosts[0]), keyCell(K));
+  assert.ok(!spy.calls.ghostSpeed.includes(0), "spy ghostSpeed was asked for ghost 0");
+  assert.ok(!std.calls.ghostSpeed.includes(0), "hunt ghostSpeed was asked for ghost 0");
+  assert.ok(!std.calls.ghostTarget.includes(0), "hunt ghostTarget was asked for ghost 0");
+  assert.equal(w.tpl[0].kind, "ghost.hunt", "the template stays");
+  assert.equal(w.loopErr, "");
+});
+
+test("ghostOrder speed: an ordered hunt ghost moves at the normal speed", () => {
+  function ground(withOrder){
+    const probe = probeOf({ ghostOrder: (w, g) => (withOrder && g.ci === 0 ? -2 : null) });
+    const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
+    assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+    const g = w.ghosts[0];
+    let sum = 0;
+    for (let t = 0; t < 200; t++){
+      const x0 = g.x, y0 = g.y;
+      w.stepTick();
+      sum += Math.abs(g.x - x0) + Math.abs(g.y - y0);
+    }
+    assert.equal(w.loopErr, "");
+    return sum;
+  }
+  const ordered = ground(true), hunt = ground(false);
+  const r = hunt / ordered;
+  const want = DEFAULTS.HUNT_GSPD / 1000;
+  assert.ok(Math.abs(r - want) < 0.05, "hunt/ordered = " + r + " (" + hunt + "/" + ordered + ")");
+});
+
+test("-1 from ghostOrder holds the ghost", () => {
+  let K = null;
+  const probe = probeOf({ ghostOrder: (w, g) => {
+    if (g.ci !== 0 || K === null) return null;
+    const [x, y] = cellOf(g);
+    return x * 1000 + y === K ? -1 : K;
+  } });
+  const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
+  const [gx, gy] = cellOf(w.ghosts[0]);
+  K = farCell(w, gx, gy, 8);
+  assert.ok(stepUntilOn(w, 0, K, 400) >= 0, "ghost 0 never reached the ordered cell");
+  for (let t = 0; t < 60; t++){
+    w.stepTick();
+    assert.deepEqual(cellOf(w.ghosts[0]), keyCell(K), "ghost 0 left K at tick " + t);
+  }
+  assert.equal(w.loopErr, "");
+});
+
+test("-2 from ghostOrder roams and ignores the template", () => {
+  const probe = probeOf({ ghostOrder: (w, g) => (g.ci === 0 ? -2 : null) });
+  const std = wrappedStd();
+  const spy = spyPlugin();
+  const w = ownedWith(5, [...std.list, spy.plugin, probe]);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+  // an intruder in sight: ghost-hunt alone would have a target for ghost 0
+  const hunt = Core.STD_PLUGINS.find(p => p.id === "ghost-hunt").hooks;
+  assert.notEqual(hunt.ghostTarget(w, w.ghosts[0]), null, "no intruder in sight");
+  let changes = 0, last = cellOf(w.ghosts[0]).join();
+  for (let t = 0; t < 100; t++){
+    w.stepTick();
+    const c = cellOf(w.ghosts[0]).join();
+    if (c !== last){ changes++; last = c; }
+  }
+  assert.ok(changes >= 5, "ghost 0 changed cell only " + changes + " times");
+  assert.ok(!spy.calls.ghostTarget.includes(0), "spy ghostTarget was asked for ghost 0");
+  assert.ok(!std.calls.ghostTarget.includes(0), "hunt ghostTarget was asked for ghost 0");
+  assert.equal(w.loopErr, "");
+});
+
+test("no order: same rnd draws and tickHash as without the probe", () => {
+  const probe = probeOf({ ghostOrder: () => null, onTplSet: () => {} });
+  const a = ownedWith(7, Core.STD_PLUGINS);
+  const b = ownedWith(7, [...Core.STD_PLUGINS, probe]);
+  for (const w of [a, b])
+    assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+  const da = driver(4242), db = driver(4242);
+  for (let t = 0; t < 600; t++){
+    da(a, 0); da(a, 1); db(b, 0); db(b, 1);
+    a.stepTick(); b.stepTick();
+    assert.equal(b.tickHash(), a.tickHash(), "tickHash differs at tick " + t);
+  }
+  assert.equal(JSON.parse(b.serialize()).rn, JSON.parse(a.serialize()).rn);
+  assert.equal(a.loopErr, "");
+  assert.equal(b.loopErr, "");
+});
+
+test("tplSet fires onTplSet once per command", () => {
+  const seen = [];
+  const probe = probeOf({ onTplSet: (w, ghost) => { seen.push(ghost); } });
+  const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
+  assert.ok(w.ghosts.length >= 2);
+  assert.equal(typeof w.tplSet, "function");
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.hunt" }), true);
+  assert.equal(w.tpl[1].kind, "ghost.hunt");
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tplClear", ghost: 1 }), true);
+  assert.deepEqual(seen, [1, 1]);
+  assert.equal(w.tpl[1], null);
+});

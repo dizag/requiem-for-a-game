@@ -28,6 +28,12 @@ import { createLayerSet } from "./layers/registry.js";
 import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
+import { compileList } from "./decide.js";
+import GHOST_CONTROL from "../config/decisions/ghost-control.json" with { type: "json" };
+// ambush-pincer Task 1: who commands an owned ghost, first to last (an order,
+// the owner's template, the random walk). Checked once, at module load.
+const CONTROL = compileList("ghost-control.sources", GHOST_CONTROL.sources,
+                            ["order", "template", "walk"]);
 
 const SCALE = 1000;                 // 1000 mc = 1 клетка
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
@@ -704,6 +710,12 @@ function createWorld(opts){
     if (!t) return "bad kind";
     return t.valid ? t.valid(w, p) : "not restorable";
   };
+  // ambush-pincer Task 1: the owner's template for ghost `ghost` changes
+  // (entry = the template's params, or null = cleared); then every onTplSet
+  w.tplSet = function(ghost, entry){
+    w.tpl[ghost] = entry;
+    for (const f of HK.onTplSet) f(w, ghost);
+  };
   // B0 T10: съседната клетка, към която духът g би бягал от героя h
   // (ключ x*1000+y), null = няма накъде
   w.fleeCell = function(g, h){
@@ -720,10 +732,22 @@ function createWorld(opts){
     }
     return null;
   }
+  // ambush-pincer Task 1: the controller's order for g (hook ghostOrder, the
+  // first non-null answer): a cell key, -1 = stay, -2 = roam; null = none.
+  // Owned only, never for an eaten ghost. Pure: asked again by ghostSpeed.
+  function ghostOrder(g){
+    if (w.mode !== "owned" || g.eaten) return null;
+    for (const f of HK.ghostOrder){
+      const k = f(w, g);
+      if (k !== null && k !== undefined) return k;
+    }
+    return null;
+  }
   // ghost types T1: множител ‰ от шаблона (hook ghostSpeed, първият
   // не-null отговор); null = нормалната скорост. Само owned + шаблон.
+  // ambush-pincer Task 1: an ordered ghost goes at the normal speed.
   function ghostSpeed(g){
-    if (w.mode !== "owned" || !w.tpl[g.ci]) return null;
+    if (w.mode !== "owned" || !w.tpl[g.ci] || ghostOrder(g) !== null) return null;
     for (const f of HK.ghostSpeed){
       const v = f(w, g);
       if (v !== null && v !== undefined) return v;
@@ -747,6 +771,34 @@ function createWorld(opts){
     walkTo(g, gx, gy, pf);
     return true;
   }
+  // ambush-pincer Task 1: the sources of an owned ghost's decision, walked in
+  // the CONTROL order (ghost-control.json). Each answers "pass" (no say, the
+  // next source decides), "decided" (g.h set) or "stay" (decided: rest one
+  // tick, no step now; decideGhost returns true for it).
+  const SOURCES = {
+    order(g, gx, gy, opts, cand){
+      const k = ghostOrder(g);
+      switch (k){
+        case null: return "pass";
+        case -1: g.rest = TICK_MS; return "stay";
+        case -2: return SOURCES.walk(g, gx, gy, opts, cand);   // roam, no template
+        default: return steerTo(g, gx, gy, opts, cand, k) ? "decided" : "pass";
+      }
+    },
+    // B0 T10: дух с шаблон отива, накъдето шаблонът каже (hook ghostTarget);
+    // ghost types T1: -1 = стой — почивка един тик, после ново решение
+    template(g, gx, gy, opts, cand){
+      if (w.tpl[g.ci] === null) return "pass";
+      const k = ghostTarget(g);
+      if (k === -1){ g.rest = TICK_MS; return "stay"; }
+      return k !== null && steerTo(g, gx, gy, opts, cand, k) ? "decided" : "pass";
+    },
+    // scatterMode "walk": без преследване, без почивка
+    walk(g, gx, gy, opts, cand){
+      walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
+      return "decided";
+    },
+  };
   function decideGhost(g){
     const { gx, gy, opts, cand } = ghostCand(g);
     if (!opts.length){ g.rest = 1e9; return; }     // капан: стои
@@ -756,15 +808,14 @@ function createWorld(opts){
     // B0 T10: дух с шаблон отива, накъдето шаблонът каже (hook ghostTarget);
     // без отговор = същата разходка. Паниката (fright) НЕ спира шаблона:
     // в owned тя е само скорост (никой не яде духове), шаблонът продължава.
+    // ambush-pincer Task 1: преди шаблона пита заповедта (hook ghostOrder);
+    // редът на източниците е CONTROL. true казва на advance да не прави
+    // стъпка сега („стой“).
     if (w.mode === "owned"){
-      if (w.tpl[g.ci] !== null){
-        const k = ghostTarget(g);
-        // ghost types T1: -1 = стой — почивка един тик, после ново решение;
-        // true казва на advance да не прави стъпка сега
-        if (k === -1){ g.rest = TICK_MS; return true; }
-        if (k !== null && steerTo(g, gx, gy, opts, cand, k)) return;
+      for (const name of CONTROL){
+        const r = SOURCES[name](g, gx, gy, opts, cand);
+        if (r !== "pass") return r === "stay";
       }
-      walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
       return;
     }
     let pick = null;

@@ -85,6 +85,16 @@
 // (a ghost or a powered hero; h.alive already false), in victim order,
 // before the end check. Pure, no w.rnd() draw. Siege: a dead attacker's
 // counter goes to 0 and its flags to -1.
+// ghostOrder(w, g) -> cellKey | -1 | -2 | null: ambush-pincer Task 1, the
+// controller's order inbox. Asked in owned mode for every ghost that is not
+// eaten, before the template (src/config/decisions/ghost-control.json gives
+// the order of the sources). The first non-null answer wins: a cell key =
+// steer there; -1 = stay this tick (as ghostTarget's -1); -2 = roam (the
+// random-walk step, the template is skipped); null = no order. An ordered
+// ghost has the normal speed (the template's ghostSpeed is not asked). Pure,
+// no state change, no w.rnd() draw: the core may ask it twice per decision.
+// onTplSet(w, ghost): fired by w.tplSet after the owner's template for that
+// ghost changed (set or cleared). Not on a snapshot restore.
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
@@ -93,7 +103,7 @@ import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from ".
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
                "onOwned", "ghostTarget", "ghostSpeed", "ghostHidden", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
-               "onEnterOwned", "onTick", "noFright", "onHeroDie"];
+               "onEnterOwned", "onTick", "noFright", "onHeroDie", "ghostOrder", "onTplSet"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

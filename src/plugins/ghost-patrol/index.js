@@ -197,11 +197,11 @@ const cmds = {
       const t = tplOf(w, c);
       return !!t && !t.check(w, c);
     },
-    apply(w, seat, c){ w.tpl[c.ghost] = tplOf(w, c).make(c); },   // replaces the old one
+    apply(w, seat, c){ w.tplSet(c.ghost, tplOf(w, c).make(c)); },   // replaces the old one
   },
   tplClear: {
     check: ghostCmd,
-    apply(w, seat, c){ w.tpl[c.ghost] = null; },
+    apply(w, seat, c){ w.tplSet(c.ghost, null); },
   },
 };
 
