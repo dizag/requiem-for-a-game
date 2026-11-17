@@ -165,9 +165,12 @@ test("ghostBehavior: wander chance 60 on dot / 85 elsewhere from numbers", () =>
   assert.equal(run({ WANDER_OPEN: 100, WANDER_DOT: 0 }, true).draws, 3);
 });
 
-// the world's rnd position after every tick of cl-gen-1, recorded from
-// 5fcb113 (the last decideGhost): the layer draws the same, in the same order
-test("rnd order: classic ghost wander draws same sequence as pre-migration trace", async () => {
+// the world's rnd position after every tick of cl-gen-1. The layer's first
+// step drew exactly as 5fcb113 (the last decideGhost; that fixture is in
+// commit abaeea9); re-recorded for the second step, where the wander rest is
+// per mille of the ghost's own pace instead of w.ct: the same draws per
+// decision, the decisions come at other ticks (first change at tick 43)
+test("rnd order: classic ghost wander draws the recorded sequence", async () => {
   const fix = JSON.parse(fs.readFileSync(
     path.join(ROOT, "test-b0", "fixtures", "rnd-trace-cl-gen-1.json"), "utf8"));
   const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));

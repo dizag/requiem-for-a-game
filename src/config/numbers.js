@@ -137,8 +137,8 @@ const TABLE = {
   // in sim.js decideGhost)
   WANDER_DOT:     N("ghosts.default.wanderChance.dot",  "plain",         0,     100,    "%",     "A classic ghost that sees no hero, on a cell with a dot: the chance it walks on at once (else it walks on after a rest)."),
   WANDER_OPEN:    N("ghosts.default.wanderChance.open", "plain",         0,     100,    "%",     "The same chance on a cell without a dot."),
-  WANDER_REST_MIN:  N("ghosts.default.wanderRest.min",  "pctMil",        0,     10000,  "‰",     "The shortest such rest, per mille of a cell's pace."),
-  WANDER_REST_SPAN: N("ghosts.default.wanderRest.span", "pctMil",        0,     10000,  "‰",     "How much longer the rest may be at random (0 .. span-1 more), per mille of a cell's pace."),
+  WANDER_REST_MIN:  N("ghosts.default.wanderRest.min",  "pctMil",        0,     10000,  "‰",     "The shortest such rest, per mille of the ghost's own pace (its ms per cell)."),
+  WANDER_REST_SPAN: N("ghosts.default.wanderRest.span", "pctMil",        0,     10000,  "‰",     "How much longer the rest may be at random (0 .. span-1 more), per mille of the ghost's own pace."),
   // ---- ghost types (the HUNT and AMBUSH ghost templates)
   GHOST_ROAM:     N("ghosts.default.roam",             "cells",         1,     10,     "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."),
   HUNT_GSPD:      N("ghosts.hunt.speed",               "pctMil",        100,   2000,   "‰",     "HUNT ghost speed, per mille of its normal speed."),

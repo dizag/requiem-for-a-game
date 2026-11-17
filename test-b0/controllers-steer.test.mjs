@@ -3,7 +3,8 @@
 // into a heading; which target (chase, flee, wander) stays the caller's.
 // Plus: classic cl-gen-1 draws rnd exactly as before the move (fixture
 // test-b0/fixtures/rnd-trace-cl-gen-1.json, recorded from a2e94cb; state
-// machine Task 8 re-recorded it and checks it in layer-ghost-behavior), and the
+// machine Task 8 re-recorded it, after the own-pace wander rest, and checks
+// it in layer-ghost-behavior), and the
 // search depth is a config number.
 import { test } from "node:test";
 import assert from "node:assert/strict";

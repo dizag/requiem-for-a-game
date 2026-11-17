@@ -19,7 +19,8 @@
 //                      and a BFS step toward it within SEARCH_DEPTH
 //            wanderDot / wanderOpen   otherwise, on a dot cell or not: the
 //                      chance (ghosts.default.wanderChance) to walk on at
-//                      once, else a random exit and a rest
+//                      once, else a random exit and a rest (per mille of
+//                      the ghost's own pace, ghosts.default.wanderRest)
 // The checks are pure: they read the world and never draw w.rnd() (the
 // steering they try gets a draw that throws). Every draw is in a method, in
 // the order the old decideGhost drew: the chance, the exit, the rest.
@@ -80,10 +81,13 @@ const follow = (table, dflt) => (w, g, k) => (table[k] ?? dflt)(w, g, k);
 const obey = follow(ORDER_DO, steerTo), aimAt = follow(AIM_DO, steerTo);
 const orderOk = follow(ORDER_OK, canSteer), aimOk = follow(AIM_OK, canSteer);
 
-// the rest after a random exit, by "it rests" (randomPick's answer)
+// the rest after a random exit, by "it rests" (randomPick's answer): per
+// mille of the ghost's own pace (the speed layer; was w.ct, the leading
+// hero's pace, until state machine Task 8's second step)
+const ownPace = (w, g) => w.machine.value("speed", "ghost", "pace", w, g).pace;
 const REST = {
   false: () => 0,
-  true: (w, g, min, span) => (w.ct * (min + ((w.rnd() * span) | 0))) / PERMILLE | 0,
+  true: (w, g, min, span) => (ownPace(w, g) * (min + ((w.rnd() * span) | 0))) / PERMILLE | 0,
 };
 
 const METHODS = {
