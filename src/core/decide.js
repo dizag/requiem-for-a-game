@@ -14,8 +14,21 @@ const has = (fns, n) => typeof n === "string" && own.call(fns, n) && typeof fns[
 const always = () => true;
 
 // Each check: (rows, tests, acts) -> why|null; the first why wins.
+// Rows are counted from 1 in messages.
+const isRow = (row) => row !== null && typeof row === "object" && !Array.isArray(row);
+const ROW_KEYS = ["if", "do"];
+
 const TABLE_CHECKS = [
-  (r) => Array.isArray(r) && r.length > 0 ? null : "empty",
+  (r) => Array.isArray(r) ? null : "rows must be a list",
+  (r) => r.length > 0 ? null : "empty",
+  (r) => {
+    const i = r.findIndex((row) => !isRow(row));
+    return i < 0 ? null : "row " + (i + 1) + " is not an object";
+  },
+  (r) => {
+    const bad = r.flatMap((row) => Object.keys(row)).find((k) => !ROW_KEYS.includes(k));
+    return bad === undefined ? null : "unknown key " + bad;
+  },
   (r, t) => {
     const bad = r.find((row) => own.call(row, "if") && !has(t, row.if));
     return bad === undefined ? null : "unknown test " + bad.if;

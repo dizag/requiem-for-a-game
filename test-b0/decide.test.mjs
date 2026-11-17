@@ -57,3 +57,19 @@ test("compileList refuses unknown, duplicate and missing names", () => {
   assert.throws(() => compileList("order", ["a", "b", "b", "c"], allowed), /^Error: order: duplicate b$/);
   assert.throws(() => compileList("order", ["a", "c"], allowed), /^Error: order: missing b$/);
 });
+
+test("a misspelled row key is refused, not taken as a catch-all", () => {
+  assert.throws(() => compileTable("tab", [{ if: "big", do: "shout" }, { iff: "even", do: "half" }], TESTS, ACTS),
+    { message: "tab: unknown key iff" });
+});
+
+test("malformed rows are refused with the table name", () => {
+  assert.throws(() => compileTable("tab", [null, { do: "keep" }], TESTS, ACTS),
+    { message: "tab: row 1 is not an object" });
+  assert.throws(() => compileTable("tab", [["if", "do"]], TESTS, ACTS),
+    { message: "tab: row 1 is not an object" });
+  assert.throws(() => compileTable("tab", [{ if: "big", do: "shout" }, "keep"], TESTS, ACTS),
+    { message: "tab: row 2 is not an object" });
+  assert.throws(() => compileTable("tab", { do: "keep" }, TESTS, ACTS),
+    { message: "tab: rows must be a list" });
+});
