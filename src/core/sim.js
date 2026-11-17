@@ -29,9 +29,10 @@ import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
 import { compileList } from "./decide.js";
-import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE } from "./units.js";
+import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY } from "./units.js";
 import { moveHero, heroBudget } from "./controllers/hero-move.js";
 import { moveGhost } from "./controllers/ghost-move.js";
+import { steerToward, stepToward, steerAway, wander } from "./controllers/ghost-steer.js";
 import GHOST_CONTROL from "../config/decisions/ghost-control.json" with { type: "json" };
 // ambush-pincer Task 1: who commands an owned ghost, first to last (an order,
 // the owner's template, the random walk). Checked once, at module load.
@@ -582,22 +583,9 @@ function createWorld(opts){
   }
 
   /* -------- духове ------------------------------------------------------*/
-  function bfsField(sx, sy, maxDepth){
-    const dist = new Map();
-    dist.set(sx * 1000 + sy, 0);
-    let frontier = [[sx, sy]];
-    for (let d = 0; d < maxDepth && frontier.length; d++){
-      const next = [];
-      for (const [x, y] of frontier){
-        for (const [dx, dy] of DIRS){
-          const nx = x + dx, ny = y + dy, k = nx * 1000 + ny;
-          if (!dist.has(k) && cellOpen(nx, ny)){ dist.set(k, d + 1); next.push([nx, ny]); }
-        }
-      }
-      frontier = next;
-    }
-    return dist;
-  }
+  // The heading comes from the steering controller (controllers/ghost-steer.js,
+  // state machine Task 4); which target (order, template, chase, flee,
+  // wander) is chosen here, in decideGhost, until the ghostBehavior layer.
   function onDot(g){
     const gx = Math.round(g.x / SCALE), gy = Math.round(g.y / SCALE);
     return w.dots.has(gx * 1000 + gy);
@@ -621,42 +609,13 @@ function createWorld(opts){
     return lead;
   }
 
-  // разходка: духът поема към съседната клетка pf, без почивка
-  function walkTo(g, gx, gy, pf){
-    const dif = DIRS.findIndex(v => v[0] === pf[0] - gx && v[1] === pf[1] - gy);
-    if (dif >= 0){ g.h = dif; g.rest = 0; }
+  // the heading d (from the steering controller) with rest; d < 0 = no change
+  function turn(g, d, rest){
+    if (d >= 0){ g.h = d; g.rest = rest; }
   }
-  // клетката на духа, отворените съседи и кандидатите (без обратния път,
-  // освен ако е единственият)
-  function ghostCand(g){
-    const gx = Math.round(g.x / SCALE), gy = Math.round(g.y / SCALE);
-    const opts = openNeighbors(gx, gy);
-    const bk = DIRS[g.h];
-    let cand = opts.filter(o => o[0] !== gx - bk[0] || o[1] !== gy - bk[1]);
-    if (!cand.length) cand = opts;
-    return { gx, gy, opts, cand };
-  }
-  // най-близкият до целта кандидат по полето field (първият при равенство)
-  function nearestIn(field, cand){
-    let pick = null, best = 1e9;
-    for (const o of cand){
-      const dd = field.get(o[0] * 1000 + o[1]);
-      if (dd !== undefined && dd < best){ best = dd; pick = o; }
-    }
-    return pick;
-  }
-  // бягство (scatterMode "flee"): кандидатът с най-голямо BFS разстояние от
-  // героя tgt; недостижимо в 24 = далеч. Ползва го и шаблонът (w.fleeCell).
-  function fleePick(cand, tgt){
-    const field = bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24);
-    let best = -1, pf = null;
-    for (const o of cand){
-      const dd = field.get(o[0] * 1000 + o[1]);
-      const v = dd === undefined ? 99 : dd;
-      if (v > best){ best = v; pf = o; }
-    }
-    return pf;
-  }
+  // a body's cell {x, y} (mc -> cell); a cell key -> {x, y}
+  const cellOf = (m) => ({ x: Math.round(m.x / SCALE), y: Math.round(m.y / SCALE) });
+  const cellAt = (k) => ({ x: (k / CELL_KEY) | 0, y: k % CELL_KEY });
   // B0 T10: съхранен шаблон (от снап) — валиден ли е за този свят? why|null.
   // Проверката е на шаблона (template.valid); без valid() = отказ.
   // Ghost modifiers T1: an entry with its own `mod` key needs a loaded mod
@@ -674,11 +633,13 @@ function createWorld(opts){
     for (const f of HK.onTplSet) f(w, ghost);
   };
   // B0 T10: съседната клетка, към която духът g би бягал от героя h
-  // (ключ x*1000+y), null = няма накъде
+  // (ключ x*1000+y), null = няма накъде. Бягството (scatterMode "flee"):
+  // кандидатът с най-голямо BFS разстояние от героя, до SEARCH_DEPTH.
   w.fleeCell = function(g, h){
-    const c = ghostCand(g);
-    const pf = c.opts.length ? fleePick(c.cand, h) : null;
-    return pf ? pf[0] * 1000 + pf[1] : null;
+    const d = steerAway(g, cellOf(h), MAZE, NUM.SEARCH_DEPTH);
+    if (d < 0) return null;
+    const c = cellOf(g);
+    return (c.x + DIRS[d][0]) * CELL_KEY + c.y + DIRS[d][1];
   };
   // B0 T10: шаблонът казва целта (hook ghostTarget, първият отговор);
   // null = без мнение; -1 = „стой на тази клетка“ (ghost types T1)
@@ -722,49 +683,44 @@ function createWorld(opts){
     if (w.mode !== "owned" || !w.tpl[g.ci]) return [];
     return [...new Set(HK.ghostTags.flatMap(f => f(w, g) || []))];
   };
-  // към клетката key: съседна = направо (и назад); иначе по BFS (без обратния
-  // път, ако може); недостижима = false
-  function steerTo(g, gx, gy, opts, cand, key){
-    const tx = (key / 1000) | 0, ty = key % 1000;
-    const adj = opts.find(o => o[0] === tx && o[1] === ty);
-    if (adj){ walkTo(g, gx, gy, adj); return true; }
-    const field = bfsField(tx, ty, COLS * ROWS);
-    const pf = nearestIn(field, cand) || nearestIn(field, opts);
-    if (!pf) return false;
-    walkTo(g, gx, gy, pf);
-    return true;
+  // към клетката key: съседна = направо (и назад); иначе по BFS през целия
+  // лабиринт (без обратния път, ако може); недостижима = false
+  function steerTo(g, key){
+    const d = steerToward(g, cellAt(key), MAZE, rnd, COLS * ROWS);
+    turn(g, d, 0);
+    return d >= 0;
   }
   // ambush-pincer Task 1: the sources of an owned ghost's decision, walked in
   // the CONTROL order (ghost-control.json). Each answers "pass" (no say, the
   // next source decides), "decided" (g.h set) or "stay" (decided: rest one
   // tick, no step now; decideGhost returns true for it).
   const SOURCES = {
-    order(g, gx, gy, opts, cand){
+    order(g){
       const k = ghostOrder(g);
       switch (k){
         case null: return "pass";
         case -1: g.rest = TICK_MS; return "stay";
-        case -2: return SOURCES.walk(g, gx, gy, opts, cand);   // roam, no template
-        default: return steerTo(g, gx, gy, opts, cand, k) ? "decided" : "pass";
+        case -2: return SOURCES.walk(g);                        // roam, no template
+        default: return steerTo(g, k) ? "decided" : "pass";
       }
     },
     // B0 T10: дух с шаблон отива, накъдето шаблонът каже (hook ghostTarget);
     // ghost types T1: -1 = стой — почивка един тик, после ново решение
-    template(g, gx, gy, opts, cand){
+    template(g){
       if (w.tpl[g.ci] === null) return "pass";
       const k = ghostTarget(g);
       if (k === -1){ g.rest = TICK_MS; return "stay"; }
-      return k !== null && steerTo(g, gx, gy, opts, cand, k) ? "decided" : "pass";
+      return k !== null && steerTo(g, k) ? "decided" : "pass";
     },
     // scatterMode "walk": без преследване, без почивка
-    walk(g, gx, gy, opts, cand){
-      walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
+    walk(g){
+      turn(g, wander(g, MAZE, rnd), 0);
       return "decided";
     },
   };
   function decideGhost(g){
-    const { gx, gy, opts, cand } = ghostCand(g);
-    if (!opts.length){ g.rest = 1e9; return; }     // капан: стои
+    const { x: gx, y: gy } = cellOf(g);
+    if (!openNeighbors(gx, gy).length){ g.rest = 1e9; return; }   // капан: стои
     // owned (B0 T9): дух без шаблон (tpl[g.ci] === null) = разходката на
     // scatterMode "walk" — без преследване, без почивка. g.ci = индексът му
     // в w.ghosts (духовете не се махат от масива).
@@ -776,12 +732,11 @@ function createWorld(opts){
     // стъпка сега („стой“).
     if (w.mode === "owned"){
       for (const name of CONTROL){
-        const r = SOURCES[name](g, gx, gy, opts, cand);
+        const r = SOURCES[name](g);
         if (r !== "pass") return r === "stay";
       }
       return;
     }
-    let pick = null;
     const tgt = nearestHero(gx, gy);
     let pd = 0x7fffffff;
     if (tgt) pd = Math.abs(gx * SCALE - tgt.x) + Math.abs(gy * SCALE - tgt.y);
@@ -789,35 +744,30 @@ function createWorld(opts){
       // ПАНИКА (fright, оригинала): духът НЕ преследва. Случайна разходка
       // без пауза, на 70% скорост (виж substep) — героят е +10%, т.е. духът
       // е ловим и може да се вкара в капан. rnd е детерминистичен навсякъде.
-      walkTo(g, gx, gy, cand[(rnd() * cand.length) | 0]);
+      turn(g, wander(g, MAZE, rnd), 0);
       return;
     }
     if (w.sct){
       // РАЗСЕЙКА: духът НЕ преследва и НЕ почива. 'walk' = случайна разходка;
       // 'flee' = бяга надялно от nearest героят (max BFS разстояние). Целта е
       // да счупи смъртната спирала от двама преследвачи на 92%.
-      let pf = null;
-      if (SCTM === "flee" && tgt) pf = fleePick(cand, tgt);
-      if (!pf) pf = cand[(rnd() * cand.length) | 0];
-      walkTo(g, gx, gy, pf);
+      const away = SCTM === "flee" && tgt ? steerAway(g, cellOf(tgt), MAZE, NUM.SEARCH_DEPTH) : -1;
+      turn(g, away >= 0 ? away : wander(g, MAZE, rnd), 0);
       return;
     }
-    if (tgt && pd <= NUM.CHASE_MC)
-      pick = nearestIn(bfsField(Math.round(tgt.x / SCALE), Math.round(tgt.y / SCALE), 24), cand);
+    let pick = -1;
+    if (tgt && pd <= NUM.CHASE_MC) pick = stepToward(g, cellOf(tgt), MAZE, NUM.SEARCH_DEPTH);
     let delay = 0;
-    if (pick){
+    if (pick >= 0){
       // лов: веднага
     } else if (((rnd() * 100) | 0) < (onDot(g) ? 60 : 85)){
-      pick = cand[(rnd() * cand.length) | 0];
+      pick = wander(g, MAZE, rnd);
     } else {
       // почивка: НОВА валидна посока + закъснение (integer tick-ова на ms)
-      pick = cand[(rnd() * cand.length) | 0];
+      pick = wander(g, MAZE, rnd);
       delay = (w.ct * (500 + ((rnd() * 700) | 0))) / 1000 | 0;
     }
-    if (pick){
-      const di = DIRS.findIndex(v => v[0] === pick[0] - gx && v[1] === pick[1] - gy);
-      if (di >= 0){ g.h = di; g.rest = delay; }
-    }
+    turn(g, pick, delay);
   }
 
   // B0 T10: дух, роден в owned, получава изричен празен шаблон (null) —

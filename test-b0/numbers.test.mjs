@@ -22,6 +22,7 @@ const TODAY = {
   AMBUSH_REST: 200,
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
   RUSH_RANGE: 3, RUSH_GSPD: 1300,      // ghost modifiers Task 2 (new numbers)
+  SEARCH_DEPTH: 24,                    // state machine Task 4 (was the literal 24 in sim.js)
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

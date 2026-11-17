@@ -4,7 +4,7 @@
   "ghosts": {
     "default":  { "speed": 92, "frightSpeed": 70, "dotSpeed": 50, "catchDistance": 55,
                   "seeDistance": 14, "respawn": 3, "huntScatterCycle": 15, "scatter": 7,
-                  "roam": 2 },
+                  "roam": 2, "searchDepth": 24 },
     "hunt":     { "speed": 78.2 },
     "rush":     { "range": 3, "speed": 119.6 },
     "ambush":   { "triggerRange": 3, "joinRange": 12, "escapeRange": 12, "rest": 10 }
