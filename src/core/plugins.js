@@ -36,14 +36,6 @@
 //   onOwned(w)        B0 T9: createWorld({owned:true}) puts the plugin's
 //                     state into its after-win shape (towers: all taken),
 //                     at the end of creation; no w.rnd() draw allowed
-//   ghostTarget(w, g) B0 T10: in owned, for a ghost with a template
-//                     (w.tpl[g.ci] != null): the cell key (x*1000+y) the
-//                     ghost heads for, or null/undefined = no opinion (first
-//                     answer wins; none = the owned random walk). An adjacent
-//                     cell is taken as the next step (reverse allowed); any
-//                     other cell is steered to by BFS. May draw w.rnd().
-//                     Ghost types T1: -1 = "stay on this cell" (the ghost
-//                     rests TICK_MS and decides again after it).
 //   ghostTags(w, g)   ghost modifiers T3: in owned, for a templated ghost, a
 //                     list of tag strings (or null = none). w.ghostTags(g) is
 //                     the union of every plugin's list, in plugin order, no
@@ -85,14 +77,10 @@
 // (a ghost or a powered hero; h.alive already false), in victim order,
 // before the end check. Pure, no w.rnd() draw. Siege: a dead attacker's
 // counter goes to 0 and its flags to -1.
-// ghostOrder(w, g) -> cellKey | -1 | -2 | null: ambush-pincer Task 1, the
-// controller's order inbox. Asked in owned mode for every ghost that is not
-// eaten, before the template (src/config/decisions/ghost-control.json gives
-// the order of the sources). The first non-null answer wins: a cell key =
-// steer there; -1 = stay this tick (as ghostTarget's -1); -2 = roam (the
-// random-walk step, the template is skipped); null = no order. An ordered
-// ghost has the normal speed (the hunt and rush states need "!ordered"). Pure,
-// no state change, no w.rnd() draw: the core may ask it twice per decision.
+// A ghost's order and template (state machine Task 8) are no hooks: a
+// plugin adds rows to the layers ghostOrder (the order: a cell key, -1 = stay,
+// -2 = roam) and ghostTemplate (the template's aim and target), keyed by its
+// own states; the core's ghostBehavior layer reads them (machine/ghost-aim.js).
 // onTplSet(w, ghost): fired by w.tplSet after the owner's template for that
 // ghost changed (set or cleared). Not on a snapshot restore.
 // Mods (ghost modifiers Task 1): a plugin's `mods` is a list of modifier names
@@ -128,8 +116,8 @@ const BASE_ID = "base";
 const BASE_DIMS = ["event", "a", "b"];
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
-               "onOwned", "ghostTarget", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
-               "onEnterOwned", "onTick", "noFright", "onHeroDie", "ghostOrder", "onTplSet"];
+               "onOwned", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
+               "onEnterOwned", "onTick", "noFright", "onHeroDie", "onTplSet"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

@@ -2,9 +2,10 @@
 // the controller's inbox. One order slot per ghost plus a list of live
 // events, held in the lockstep layer "orders":
 //   newEvent / give / orderOf / members / endEvent / events (the API);
-//   ghostOrder answers hold (go to the point, then roam within GHOST_ROAM of
-//   it), chase (the hero's cell) and flee (w.fleeCell) from
-//   src/config/decisions/ghost-orders.json; a dead hero = no answer;
+//   the layer ghostOrder (state machine Task 8: the plugin's states and rows
+//   in src/plugins/ghost-orders/tables.json) answers hold (go to the point,
+//   then roam within GHOST_ROAM of it), chase (the hero's cell) and flee
+//   (w.fleeCell); a dead hero = no answer;
 //   onTplSet drops that ghost's slot; onTick grows the slots and drops an
 //   eaten ghost's slot; an event with no members stays live (the sender ends
 //   its own events: Task 4 fix round 1).
@@ -17,7 +18,6 @@ const { DEFAULTS } = await import("../src/config/numbers.js");
 const Patrol = await import("../src/plugins/ghost-patrol/index.js");
 const Orders = await import("../src/plugins/ghost-orders/index.js");
 const Siege = await import("../src/plugins/siege/index.js");
-const plugin = Orders.default;
 const { ORDER_ACTS, newEvent, give, orderOf, members, endEvent, events } = Orders;
 
 const ROAM = DEFAULTS.GHOST_ROAM;
@@ -25,6 +25,8 @@ const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
 const keyOf = m => Patrol.key(...cellOf(m));
 const xyOf = k => [(k / 1000) | 0, k % 1000];
 const layer = w => w.layerState.orders;
+// the ghost's answer: the layer ghostOrder through the world's machine
+const answer = (w, g) => w.machine.value("ghostOrder", "ghost", "order", w, g) ?? null;
 
 function ownedWorld(seed = 5){
   const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2 });
@@ -75,11 +77,11 @@ test("give + hold: the ghost walks to the cell, then keeps moving around it", ()
   const cell = cellAt(w, g, 12);
   const ev = newEvent(w, { kind: "test", by: 0, hero: 0 });
   give(w, 0, hold(ev, cell));
-  assert.equal(plugin.hooks.ghostOrder(w, g), cell);
+  assert.equal(answer(w, g), cell);
   let t = 0;
   while (steps(w, g, cell) > ROAM && t < 400){ w.stepTick(); t++; }
   assert.ok(steps(w, g, cell) <= ROAM, "never got within GHOST_ROAM of the point");
-  assert.equal(plugin.hooks.ghostOrder(w, g), -2);
+  assert.equal(answer(w, g), -2);
   let changes = 0, last = keyOf(g);
   for (let i = 0; i < 200; i++){
     w.stepTick();
@@ -98,12 +100,12 @@ test("chase follows the hero; a dead hero ends the answer", () => {
   h.moving = false;
   const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
   give(w, 0, { ev, act: "chase", cell: null, hero: 1 });
-  assert.equal(plugin.hooks.ghostOrder(w, g), keyOf(h));
+  assert.equal(answer(w, g), keyOf(h));
   const d0 = steps(w, g, keyOf(h));
   for (let i = 0; i < 40 && h.alive; i++) w.stepTick();
   assert.ok(!h.alive || steps(w, g, keyOf(h)) < d0, "the ghost did not close in");
   h.alive = false;
-  assert.equal(plugin.hooks.ghostOrder(w, g), null);
+  assert.equal(answer(w, g), null);
   assert.notEqual(orderOf(w, 0), null);
   w.stepTick();
   assert.deepEqual(orderOf(w, 0), { ev, act: "chase", cell: null, hero: 1 });
@@ -115,9 +117,9 @@ test("flee answers w.fleeCell; a dead hero ends the answer", () => {
   const g = w.ghosts[0], h = w.heroes[1];
   const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
   give(w, 0, { ev, act: "flee", cell: null, hero: 1 });
-  assert.equal(plugin.hooks.ghostOrder(w, g), w.fleeCell(g, h));
+  assert.equal(answer(w, g), w.fleeCell(g, h));
   h.alive = false;
-  assert.equal(plugin.hooks.ghostOrder(w, g), null);
+  assert.equal(answer(w, g), null);
 });
 
 test("newer order replaces the older", () => {
@@ -170,7 +172,7 @@ test("an eaten member loses its order", () => {
   give(w, 0, { ev, act: "chase", cell: null, hero: 1 });
   give(w, 1, { ev, act: "chase", cell: null, hero: 1 });
   w.ghosts[0].eaten = true;
-  assert.equal(plugin.hooks.ghostOrder(w, w.ghosts[0]), null);
+  assert.equal(answer(w, w.ghosts[0]), null);
   w.stepTick();
   assert.equal(orderOf(w, 0), null);
   assert.notEqual(orderOf(w, 1), null);

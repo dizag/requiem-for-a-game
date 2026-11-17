@@ -27,6 +27,8 @@ const TODAY = {
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
   RUSH_RANGE: 3, RUSH_GSPD: 1300,      // ghost modifiers Task 2 (new numbers)
   SEARCH_DEPTH: 24,                    // state machine Task 4 (was the literal 24 in sim.js)
+  WANDER_DOT: 60, WANDER_OPEN: 85,     // state machine Task 8 (were literals in sim.js)
+  WANDER_REST_MIN: 500, WANDER_REST_SPAN: 700,
   SCORE_DOT: 10, SCORE_ENERG: 100, SCORE_GHOST: 150,   // state machine Task 6 (literals in base-rules.js)
 };
 

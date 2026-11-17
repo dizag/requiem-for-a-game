@@ -6,5 +6,19 @@
   "powered":    ["alive", "heroPow"],
   "plain":      ["alive", "!heroPow"],
   "ordered":    ["hasOrder"],
-  "conqueredOwn": ["conquered"]
+  "conqueredOwn": ["conquered"],
+  "owned":      ["isGhost", "ownedMode"],
+  "classic":    ["isGhost", "!ownedMode"],
+  "orderable":  ["owned", "!eaten"],
+  "obeying":    ["owned", "ordered", "orderSteers"],
+  "templated":  ["owned", "!obeying", "tplAims"],
+  "roaming":    ["owned", "!obeying", "!templated"],
+  "panicking":  ["classic", "worldFright"],
+  "scatter":    ["classic", "!worldFright", "worldScatter"],
+  "fleeing":    ["scatter", "canFlee"],
+  "straying":   ["scatter", "!canFlee"],
+  "chasing":    ["classic", "!worldFright", "!worldScatter", "heroNear"],
+  "wandering":  ["classic", "!worldFright", "!worldScatter", "!heroNear"],
+  "wanderDot":  ["wandering", "cellHasDot"],
+  "wanderOpen": ["wandering", "!cellHasDot"]
 }

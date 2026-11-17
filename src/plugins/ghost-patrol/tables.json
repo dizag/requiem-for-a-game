@@ -1,0 +1,6 @@
+{
+  "states": { "patroller": ["owned", "tplPatrol"] },
+  "ghostTemplate": {
+    "patroller": { "ghost": { "aim": [["patrolAim"]], "target": [["patrolTarget"]] } }
+  }
+}

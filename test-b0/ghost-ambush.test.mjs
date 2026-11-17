@@ -7,7 +7,8 @@
 // intruder makes them flee instead (a "flee" event). The event ends when the
 // intruder escapes (farther than AMBUSH_ESCAPE from every member), dies, or
 // (ambush) gets powered; then the commander rests AMBUSH_REST ticks.
-// Rows: src/config/decisions/ambush.json.
+// Rows (state machine Task 8): the layers ambushEvent, ambushTrigger, pincer
+// and ghostTemplate in src/plugins/ghost-ambush/tables.json.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -188,7 +189,9 @@ test("ghost-ambush is in STD_PLUGINS right after ghost-orders (after ghost-hunt)
   assert.equal(ids.indexOf("ghost-orders"), ids.indexOf("ghost-hunt") + 1);
   assert.ok(AMBUSH, "template ghost.ambush");
   assert.equal(AMBUSH.gTpl({ kind: "ghost.ambush" }), "ambush");
-  assert.deepEqual(Object.keys(PLUGIN.hooks).sort(), ["ghostTarget", "onTick"]);
+  assert.deepEqual(Object.keys(PLUGIN.hooks).sort(), ["onTick"]);
+  // state machine Task 8: the home answer is a ghostTemplate row, not a hook
+  assert.deepEqual(Object.keys(PLUGIN.tables.ghostTemplate).sort(), ["homeEdge", "homeFar"]);
 });
 
 test("the numbers: RANGE 3, JOIN 12, ESCAPE 12, REST 200; the stalker's are gone", () => {
@@ -264,7 +267,7 @@ test("roams around home; an intruder at RANGE+1 sets nothing off", () => {
   // away from home (no order): the answer is the home cell
   const far = cellAt(w, bfs(w, home), ROAM + 3);
   w.ghostSet(0, ...xyOf(far), g.h, 0);
-  assert.equal(PLUGIN.hooks.ghostTarget(w, g), key(...home));
+  assert.equal(w.machine.value("ghostTemplate", "ghost", "target", w, g), key(...home));
 
   // the intruder at RANGE + 1 from the ghost at home: no event, no order
   const b = setup(RANGE + 1);

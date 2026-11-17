@@ -15,20 +15,26 @@ const { DEFAULTS } = await import("../src/config/numbers.js");
 const GHOST_HUNT = (await import("../src/plugins/ghost-hunt/index.js")).default;
 const GHOST_MODS = (await import("../src/plugins/ghost-mods/index.js")).default;
 const { bfs: pBfs } = await import("../src/plugins/ghost-patrol/index.js");
+const Orders = await import("../src/plugins/ghost-orders/index.js");
 
 const STD = loadPlugins(Core.STD_PLUGINS).machine;
 const machine = (spec = STD) => createMachine(spec, DEFAULTS);
+const MACH = machine();
 
 // a plain world: `progress` dots eaten, no mode, no templates, no orders
+// (the base check hasOrder reads the layer ghostOrder through w.machine)
 const fakeWorld = (over = {}, progress = 0) => ({
   SCALE: 1000, mode: "conquest", frt: false, dots: new Set([1, 2, 3]), dots0: 3 + progress,
-  tpl: [null], ghostOrder: () => null, heroes: [], opts: {}, ...over,
+  tpl: [null], machine: MACH, heroes: [], opts: {}, ...over,
 });
 const ghost = (over = {}) => ({ ci: 0, x: 9000, y: 9000, eaten: false, ...over });
 const hero = (over = {}) => ({ id: 0, x: 9000, y: 9000, alive: true, pow: 0, ...over });
 const ghostPace = (w, g = ghost(), m = machine()) => m.value("speed", "ghost", "pace", w, g);
 const heroPace = (w, h = hero(), m = machine()) => m.value("speed", "hero", "pace", w, h);
 const HUNTER = { mode: "owned", tpl: [{ kind: "ghost.hunt" }] };
+// ghost 0 ordered to chase hero 0 (alive): ghost-orders' slot in the layer state
+const ORDERED = { layerState: { orders: { s: [{ ev: 1, act: "chase", cell: null, hero: 0 }] } },
+                  heroes: [hero({ x: 3000 })] };
 
 test("speed: ghost base pace 604 at progress 0", () => {
   assert.deepEqual(ghostPace(fakeWorld()), { pace: 604, k: 1000 });
@@ -71,14 +77,15 @@ test("speed: onDot inactive during fright", () => {
 
 test("speed: hunt/rush inactive when ordered", () => {
   assert.equal(ghostPace(fakeWorld(HUNTER)).k, 850);
-  assert.equal(ghostPace(fakeWorld({ ...HUNTER, ghostOrder: () => 5005 })).k, 1000);
+  assert.equal(ghostPace(fakeWorld({ ...HUNTER, ...ORDERED })).k, 1000);
   const { w, g, spots, intr } = rushSetup([3]);
   park(w, intr, spots[3]);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
   w.dots.clear();
   assert.equal(ghostPace(w, g, w.machine).k, 1300);
-  const ordered = Object.create(w, { ghostOrder: { value: () => -2 } });
-  assert.equal(ghostPace(ordered, g, w.machine).k, 1000);
+  const ev = Orders.newEvent(w, { kind: "test", by: 0, hero: intr.id });
+  Orders.give(w, 0, { ev, act: "chase", cell: null, hero: intr.id });
+  assert.equal(ghostPace(w, g, w.machine).k, 1000);
 });
 
 test("speed: ghost speed independent of hero power", () => {
@@ -126,7 +133,7 @@ test("speed: still frozen when no hero alive / not in play", () => {
 });
 
 test("speed: plugin rows live with their plugin; ghost-hunt needs ghost-mods (rush)", () => {
-  assert.deepEqual(Object.keys(GHOST_HUNT.tables.states), ["hunt"]);
+  assert.deepEqual(Object.keys(GHOST_HUNT.tables.states), ["hunt", "hunter"]);
   assert.deepEqual(Object.keys(GHOST_MODS.tables.states), ["rush"]);
   assert.ok(GHOST_HUNT.tables.speed.hunt && GHOST_MODS.tables.speed.rush);
   assert.equal(GHOST_HUNT.hooks.ghostSpeed, undefined);

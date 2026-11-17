@@ -5,7 +5,11 @@
 // ghost index, then this template's check() (the field order and the exact
 // `why` strings below) and stores make(c) in w.tpl[ghost] (the ownership
 // layer, serialized). {k:"tplClear", ghost} sets it back to null.
-// Each decision of such a ghost (hook ghostTarget, at a cell center):
+// Each decision of such a ghost (state machine Task 8: the layer
+// ghostTemplate, state "patroller" = owned + a patrol entry; its `target`
+// method patrolTarget, its pure `aim` patrolAim — the same answer with the
+// first candidate instead of the draw and nothing kept; any candidate is a
+// reachable cell, so the core can steer to the drawn one iff to the first):
 //   Detect  BFS path distance (open cells, w.cell) from the ghost's cell to
 //           each alive foreign hero (hero.id !== w.ownerSeat) <= range; the
 //           nearest wins, ties -> lowest hero id.
@@ -29,9 +33,11 @@
 // ownBlocksGhost, for passive and aggressive alike); the former
 // patrolKillsForeign is gone, as it would tie with ghostKillsForeign and
 // kill a powered attacker. gTpl stays for later, more specific rows.
-// No legacyHash: cqSnap (and so every golden hash) is untouched. No layer:
-// the only state, tgt, rides in the template entry.
+// No legacyHash: cqSnap (and so every golden hash) is untouched. No world
+// layer: the only state, tgt, rides in the template entry.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
+
+import tables from "./tables.json" with { type: "json" };
 
 const KIND = "ghost.patrol";
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -125,32 +131,20 @@ function detect(w, gx, gy, range){
   return n ? n.h : null;
 }
 
-// a new tgt from `cands` (never the ghost's own cell): one w.rnd() draw
-function pick(w, cands, here){
+// a new tgt from `cands` (never the ghost's own cell), by `how`: "draw" =
+// one w.rnd() draw (the target), "first" = the first, no draw (the aim)
+const PICK = {
+  draw: (w, list) => list[(w.rnd() * list.length) | 0],
+  first: (w, list) => list[0],
+};
+function pick(w, cands, here, how){
   const list = cands.filter(k => k !== here);
-  if (!list.length) return null;
-  return list[(w.rnd() * list.length) | 0];
+  return list.length ? PICK[how](w, list) : null;
 }
 
-function ghostTarget(w, g){
-  const p = w.tpl[g.ci];
-  if (!p || p.kind !== KIND) return null;
-  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000), here = key(gx, gy);
-  const h = detect(w, gx, gy, p.range);
-  if (h) return ON_DETECT[p.onDetect](w, g, h);
-  const r = p.region;
-  if (!inRegion(r, gx, gy)){
-    const cands = regionCells(w, r);
-    if (p.tgt === null || cands.indexOf(p.tgt) < 0) p.tgt = pick(w, cands, here);
-    return p.tgt;
-  }
-  // inside: only cells reachable without leaving the region
-  const comp = bfs(w, gx, gy, r, Infinity);
-  if (p.tgt === null || p.tgt === here || !comp.has(p.tgt))
-    p.tgt = pick(w, regionCells(w, r).filter(k => comp.has(k)), here);
-  if (p.tgt === null) return null;
-  const tx = (p.tgt / 1000) | 0, ty = p.tgt % 1000;
-  const back = bfs(w, tx, ty, r, Infinity);
+// the next step (a neighbour key) on a region-only BFS path to tgt
+function stepTo(w, r, gx, gy, tgt){
+  const back = bfs(w, (tgt / 1000) | 0, tgt % 1000, r, Infinity);
   let step = null, bd = Infinity;
   for (const [dx, dy] of DIRS){
     const d = back.get(key(gx + dx, gy + dy));
@@ -158,6 +152,39 @@ function ghostTarget(w, g){
   }
   return step;
 }
+
+// the ghost's answer {tgt: the patrol target to keep, k: the cell it heads
+// for | null}, the pick by `how` (PICK)
+function answer(w, g, how){
+  const p = w.tpl[g.ci];
+  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000), here = key(gx, gy);
+  const h = detect(w, gx, gy, p.range);
+  if (h) return { tgt: p.tgt, k: ON_DETECT[p.onDetect](w, g, h) };
+  const r = p.region;
+  if (!inRegion(r, gx, gy)){
+    const cands = regionCells(w, r);
+    const tgt = p.tgt === null || cands.indexOf(p.tgt) < 0 ? pick(w, cands, here, how) : p.tgt;
+    return { tgt, k: tgt };
+  }
+  // inside: only cells reachable without leaving the region
+  const comp = bfs(w, gx, gy, r, Infinity);
+  const tgt = p.tgt === null || p.tgt === here || !comp.has(p.tgt)
+    ? pick(w, regionCells(w, r).filter(k => comp.has(k)), here, how) : p.tgt;
+  return { tgt, k: tgt === null ? null : stepTo(w, r, gx, gy, tgt) };
+}
+
+const mine = (w, g) => { const p = w.tpl[g.ci]; return !!p && p.kind === KIND; };
+
+// the layer ghostTemplate's methods and check (./tables.json)
+const methods = {
+  patrolAim: (acc, { world, subject }) => answer(world, subject, "first").k,
+  patrolTarget: (acc, { world, subject }) => {
+    const a = answer(world, subject, "draw");
+    world.tpl[subject.ci].tgt = a.tgt;
+    return a.k;
+  },
+};
+const checks = { tplPatrol: mine };
 
 // B0 T13: the plugin's entry in the View (src/core/view.js): the ghosts with
 // a patrol template, their region and colour index (the theme maps ci to a
@@ -213,7 +240,10 @@ export default {
   rules: [],
   actions: {},
   templates: [template],
-  hooks: { ghostTarget },
+  hooks: {},
+  tables,
+  methods,
+  checks,
   cmds,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,

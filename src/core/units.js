@@ -9,6 +9,7 @@ export const TICK_MS = 50, SUB_MS = 5;         // 20 Hz, 10 substeps of 5 ms
 export const DIRS = [[0,-1],[1,0],[0,1],[-1,0]]; // N E S W
 export const HALF_TURN = DIRS.length / 2;      // heading + HALF_TURN = the reverse
 export const PERMILLE = 1000;                  // a ‰ coefficient's whole
+export const PERCENT = 100;                    // a % chance's whole (a draw: (rnd() * PERCENT) | 0)
 export const MOVE_GUARD = 64;                  // segments one move may take, at most
 export const CELL_KEY = 1000;                  // a cell's key: x * CELL_KEY + y
 export const UNREACHED = 99;                   // a flee search's distance for a cell out of reach

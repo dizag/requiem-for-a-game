@@ -8,7 +8,9 @@
 //           ghosts.hunt.speed ‰ of the ghost's own pace. "!rush" names
 //           ghost-mods' state: ghost-hunt needs ghost-mods loaded (a clear
 //           load error otherwise — the dependency is explicit, on purpose).
-//   Target  hook ghostTarget, at a cell center: one BFS over the whole maze
+//   Target  the layer ghostTemplate (state machine Task 8: the state
+//           "hunter" = owned + a HUNT entry, its aim and target the method
+//           huntIntruder, pure), at a cell center: one BFS over the whole maze
 //           from the ghost's cell (ghost-patrol's nearestIntruder, no
 //           range limit); the intruder (alive hero, id !== w.ownerSeat) at
 //           the smallest distance wins, ties -> lowest hero id, unreachable
@@ -18,7 +20,7 @@
 // the general siege rows decide).
 // Check (state machine Task 2): tplHunt(w, g) for the states layer: owned
 // mode and a HUNT template (the hunt row adds "!ordered" and "!rush").
-// No layer, no legacyHash, no state: the entry is only {kind}.
+// No world layer, no legacyHash, no state: the entry is only {kind}.
 // Pure: no DOM, no Math.random, no time.
 import { key, nearestIntruder } from "../ghost-patrol/index.js";
 import tables from "./tables.json" with { type: "json" };
@@ -27,8 +29,7 @@ const KIND = "ghost.hunt";
 
 const mine = (w, g) => { const p = w.tpl[g.ci]; return !!p && p.kind === KIND; };
 
-function ghostTarget(w, g){
-  if (!mine(w, g)) return null;
+function huntIntruder(acc, { world: w, subject: g }){
   const n = nearestIntruder(w, Math.round(g.x / 1000), Math.round(g.y / 1000), Infinity);
   return n ? key(Math.round(n.h.x / 1000), Math.round(n.h.y / 1000)) : null;
 }
@@ -49,8 +50,9 @@ export default {
   rules: [],
   actions: {},
   templates: [template],
-  hooks: { ghostTarget },
+  hooks: {},
   tables,
+  methods: { huntIntruder },
   checks: { tplHunt: (w, g) => w.mode === "owned" && mine(w, g) },
 };
 

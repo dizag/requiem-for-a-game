@@ -4,13 +4,22 @@
 // does, keyed interaction[event][a][b][mode][rel][shield][aState][bState][tpl];
 // the siege and towers plugins add their rows) and movement (Task 7: what a
 // blocked step does, movement[state][hero|ghost][onBlock]: stop, reverse or
-// pass; the block itself is the interaction layer's verdict, machine/probe.js). Plugins add rows of their own through their `tables` key
+// pass; the block itself is the interaction layer's verdict, machine/probe.js) and
+// ghostBehavior (Task 8: which target method turns a ghost at a cell center,
+// ghostBehavior[state].ghost.target, by the ghost's one behavior state of
+// states.json: obeying / templated / roaming in owned, panicking / fleeing /
+// straying / chasing / wanderDot / wanderOpen in classic; the methods and
+// checks are in src/core/machine/ghost-aim.js). Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
-// ghost-mods the "rush" state and its row. Base rows name only base checks.
+// ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
+// (an ordered ghost's answer), the template plugins the layer ghostTemplate
+// (a templated ghost's aim and target), ghost-ambush the layers ambushEvent,
+// ambushTrigger and pincer. Base rows name only base checks.
 // Pure data: no DOM, no Math.random, no time.
 import states from "./states.json" with { type: "json" };
 import speed from "./speed.json" with { type: "json" };
 import interaction from "./interaction.json" with { type: "json" };
 import movement from "./movement.json" with { type: "json" };
+import ghostBehavior from "./ghostBehavior.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior });

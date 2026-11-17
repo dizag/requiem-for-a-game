@@ -1,0 +1,6 @@
+{
+  "states": { "router": ["owned", "tplRoute"] },
+  "ghostTemplate": {
+    "router": { "ghost": { "aim": [["routeAim"]], "target": [["routeTarget"]] } }
+  }
+}

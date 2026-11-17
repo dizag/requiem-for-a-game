@@ -1,4 +1,7 @@
 {
-  "states": { "hunt": ["tplHunt", "!ordered", "!rush"] },
-  "speed":  { "hunt": { "ghost": { "pace": [["mul", "ghosts.hunt.speed"]] } } }
+  "states": { "hunt": ["tplHunt", "!ordered", "!rush"], "hunter": ["owned", "tplHunt"] },
+  "speed":  { "hunt": { "ghost": { "pace": [["mul", "ghosts.hunt.speed"]] } } },
+  "ghostTemplate": {
+    "hunter": { "ghost": { "aim": [["huntIntruder"]], "target": [["huntIntruder"]] } }
+  }
 }

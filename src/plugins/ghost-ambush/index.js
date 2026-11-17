@@ -5,14 +5,14 @@
 // inside the maze, not open, or not in w.reach). Stored entry
 // {kind, home, restUntil}: restUntil = -1 at make; the ghost cannot set off
 // an ambush while w.tick < restUntil.
-// Home (hook ghostTarget, asked only when the ghost has no order; rows
-// "home" in src/config/decisions/ambush.json): within
+// Home (the layer ghostTemplate, asked only when the ghost has no order;
+// states homeEdge / homeFar in ./tables.json, logic in ./rules.js): within
 // GHOST_ROAM BFS steps of home -> null (the core's random walk); one step
 // past that ring -> straight back in; farther -> the home cell. It never
 // stands still and is never hidden.
 // Each tick (hook onTick, owned only; ghost-orders' onTick runs first, as
-// STD_PLUGINS orders them), rows in src/config/decisions/ambush.json, logic
-// in ./rules.js:
+// STD_PLUGINS orders them), the layers ambushEvent and ambushTrigger in
+// ./tables.json (state machine Task 8), logic in ./rules.js:
 //   1. every live "ambush" / "flee" event (ascending id): the hero dead or no
 //      members left -> end (ghost-orders never ends an event: the sender
 //      does, so every end is seen here); ambush + hero powered -> end and the same members
@@ -25,7 +25,7 @@
 //      the rest starts; else an "ambush" event: the joiners (non-eaten ghosts
 //      within AMBUSH_JOIN of the intruder, plus the commander) get the
 //      pincer's orders (./pincer.js: the commander chases, the others hold
-//      FRONT, BACK, the other exits, any left over chase). Two commanders on
+//      FRONT, BACK, the other exits — the layer pincer —, any left over chase). Two commanders on
 //      one tick: the higher index gives last, so it wins shared ghosts.
 // Events and orders live in ghost-orders' layer (used only through its API);
 // the commander's only state, restUntil, rides in its entry. No layer, no
@@ -34,7 +34,8 @@
 // View: viewData -> the home for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { reachableCell } from "../ghost-patrol/index.js";
-import { KIND, entryOf, homeTarget, tickAmbush } from "./rules.js";
+import { KIND, tickAmbush, CHECKS, METHODS } from "./rules.js";
+import tables from "./tables.json" with { type: "json" };
 
 const isInt = Number.isInteger;
 
@@ -58,11 +59,6 @@ function valid(w, p){
 
 function make(c){
   return { kind: KIND, home: c.home.slice(), restUntil: -1 };
-}
-
-function ghostTarget(w, g){
-  const p = entryOf(w, g.ci);
-  return p ? homeTarget(w, g, p) : null;
 }
 
 function onTick(w){
@@ -98,7 +94,10 @@ export default {
   rules: [],
   actions: {},
   templates: [template],
-  hooks: { ghostTarget, onTick },
+  hooks: { onTick },
+  tables,
+  methods: METHODS,
+  checks: CHECKS,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,

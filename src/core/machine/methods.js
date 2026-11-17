@@ -8,6 +8,7 @@
 "use strict";
 
 import { PERMILLE } from "../units.js";
+import { GHOST_AIM_METHODS } from "./ghost-aim.js";
 
 export function createMethods() {
   const fns = new Map();
@@ -85,6 +86,9 @@ const INTERACTION = {
   enterMaze: () => { throw new Error("enterMaze: not built in B0"); },
 };
 
+// The ghostBehavior layer's methods (state machine Task 8) are in
+// ghost-aim.js: orderTarget, templateTarget, walkTarget, fleeFrom,
+// chaseNearest, randomPick, pickWithDelay.
 // The movement layer's methods (state machine Task 7): the answer to a
 // blocked step (move.js ON_BLOCK). Each sets the answer, so a later row of
 // the walk (an active state after "default") replaces an earlier one:
@@ -99,5 +103,5 @@ const MOVEMENT = {
 };
 
 export function registerBaseMethods(methods) {
-  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT }).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS }).forEach(([name, fn]) => methods.register(name, fn));
 }

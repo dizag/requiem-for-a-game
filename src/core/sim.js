@@ -29,18 +29,12 @@ import { createLayerSet } from "./layers/registry.js";
 import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
-import { compileList } from "./decide.js";
 import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY } from "./units.js";
 import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
 import { createMachine } from "./machine/machine.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
-import { steerToward, stepToward, steerAway, wander } from "./controllers/ghost-steer.js";
-import GHOST_CONTROL from "../config/decisions/ghost-control.json" with { type: "json" };
-// ambush-pincer Task 1: who commands an owned ghost, first to last (an order,
-// the owner's template, the random walk). Checked once, at module load.
-const CONTROL = compileList("ghost-control.sources", GHOST_CONTROL.sources,
-                            ["order", "template", "walk"]);
+import { steerAway } from "./controllers/ghost-steer.js";
 
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
@@ -149,9 +143,9 @@ function createWorld(opts){
   const SCTW = opts.sctWindow >= 0 ? opts.sctWindow : NUM.SCT_WINDOW;
   // opts.dotSlow (default on): the base check dotSlow reads it from w.opts
   // for the onDot row (дух в клетка с точка = по-бавен, като оригинала)
-  // режим на разсейката: 'flee' (default) = духът в прозореца бяга НАДЯЛНО
-  // от nearest героят (BFSC-макс разстояние); 'walk' = случайна разходка.
-  const SCTM = opts.scatterMode === "walk" ? "walk" : "flee";
+  // режим на разсейката (opts.scatterMode): 'flee' (default) = духът в
+  // прозореца бяга НАДЯЛНО от nearest героят; 'walk' = случайна разходка.
+  // The ghostBehavior layer's check canFlee reads it from w.opts.
   const nHeroes = Math.max(1, (opts.nHeroes | 0) || 1);
   // Фаза A: режим. "classic" (default) = бит-идентичен с ядрото преди фаза A
   // (test-conquest.js G1 го заковава); "conquest" = „завладей своя лабиринт".
@@ -447,7 +441,8 @@ function createWorld(opts){
   // and plain: alive, with or without pow), so exactly one is active and
   // no order decides.
   const HERO_STATES = new Set(["dead", "powered", "plain"]);
-  const heroState = (h) => MACH.states(w, h).find(s => HERO_STATES.has(s));
+  const HERO_NAMES = [...HERO_STATES];
+  const heroState = (h) => MACH.states(w, h, HERO_NAMES).find(s => HERO_STATES.has(s));
   function ghostKeys(h, g){
     const rel = w.mode === "classic" ? "none"
               : (h.id === w.ownerSeat ? "own" : "foreign");
@@ -534,7 +529,7 @@ function createWorld(opts){
     hitWall:   hitWall("hero"),
   };
   const GHOST_ON = {
-    atCenter:  (p) => decideGhost(p.m),
+    atCenter:  (p) => aimGhost(p.m),
     enterCell: () => undefined,
     hitWall:   hitWall("ghost"),
   };
@@ -629,21 +624,8 @@ function createWorld(opts){
   /* -------- духове ------------------------------------------------------*/
   // The heading comes from the steering controller (controllers/ghost-steer.js,
   // state machine Task 4); which target (order, template, chase, flee,
-  // wander) is chosen here, in decideGhost, until the ghostBehavior layer.
-  function onDot(g){
-    const gx = Math.round(g.x / SCALE), gy = Math.round(g.y / SCALE);
-    return w.dots.has(gx * 1000 + gy);
-  }
-  function nearestHero(cx, cy){                    // Манхатън, tie = по-малък индекс
-    let best = null, bd = 0x7fffffff;
-    for (let i = 0; i < w.heroes.length; i++){
-      const h = w.heroes[i];
-      if (!h.alive) continue;
-      const d = Math.abs(cx * SCALE - h.x) + Math.abs(cy * SCALE - h.y);
-      if (d < bd){ bd = d; best = h; }
-    }
-    return best;
-  }
+  // wander) the ghostBehavior layer says (Task 8: its states and methods in
+  // src/core/machine/ghost-aim.js, its rows in config/layers/ghostBehavior.json).
   function leader(){
     let lead = null;
     for (const h of w.heroes){
@@ -653,13 +635,8 @@ function createWorld(opts){
     return lead;
   }
 
-  // the heading d (from the steering controller) with rest; d < 0 = no change
-  function turn(g, d, rest){
-    if (d >= 0){ g.h = d; g.rest = rest; }
-  }
-  // a body's cell {x, y} (mc -> cell); a cell key -> {x, y}
+  // a body's cell {x, y} (mc -> cell)
   const cellOf = (m) => ({ x: Math.round(m.x / SCALE), y: Math.round(m.y / SCALE) });
-  const cellAt = (k) => ({ x: (k / CELL_KEY) | 0, y: k % CELL_KEY });
   // B0 T10: съхранен шаблон (от снап) — валиден ли е за този свят? why|null.
   // Проверката е на шаблона (template.valid); без valid() = отказ.
   // Ghost modifiers T1: an entry with its own `mod` key needs a loaded mod
@@ -685,33 +662,9 @@ function createWorld(opts){
     const c = cellOf(g);
     return (c.x + DIRS[d][0]) * CELL_KEY + c.y + DIRS[d][1];
   };
-  // B0 T10: шаблонът казва целта (hook ghostTarget, първият отговор);
-  // null = без мнение; -1 = „стой на тази клетка“ (ghost types T1)
-  function ghostTarget(g){
-    for (const f of HK.ghostTarget){
-      const k = f(w, g);
-      if (k !== null && k !== undefined) return k;
-    }
-    return null;
-  }
-  // ambush-pincer Task 1: the controller's order for g (hook ghostOrder, the
-  // first non-null answer): a cell key, -1 = stay, -2 = roam; null = none.
-  // Owned only, never for an eaten ghost. Pure: asked again by the states
-  // layer's hasOrder (an ordered ghost goes at the normal speed).
-  function ghostOrder(g){
-    if (w.mode !== "owned" || g.eaten) return null;
-    for (const f of HK.ghostOrder){
-      const k = f(w, g);
-      if (k !== null && k !== undefined) return k;
-    }
-    return null;
-  }
-  // state machine Task 2: the same answer for the states layer's check
-  // hasOrder (src/core/machine/states.js). A function, not state: not in
-  // serialize, snapshot or the hashes.
-  w.ghostOrder = ghostOrder;
-  // state machine Task 5: the world's machine (speed and states layers), a
-  // function object like ghostOrder: not in serialize, snapshot or hashes.
+  // state machine Task 5: the world's machine (the layers: speed, states,
+  // interaction, movement, ghostBehavior and the plugins'), a function
+  // object: not in serialize, snapshot or hashes.
   w.machine = MACH;
   // ghost modifiers T3: the ghost's tags (hook ghostTags, the union of every
   // plugin's list, in plugin order, no repeats); owned + template only, else
@@ -720,91 +673,17 @@ function createWorld(opts){
     if (w.mode !== "owned" || !w.tpl[g.ci]) return [];
     return [...new Set(HK.ghostTags.flatMap(f => f(w, g) || []))];
   };
-  // към клетката key: съседна = направо (и назад); иначе по BFS през целия
-  // лабиринт (без обратния път, ако може); недостижима = false
-  function steerTo(g, key){
-    const d = steerToward(g, cellAt(key), MAZE, rnd, COLS * ROWS);
-    turn(g, d, 0);
-    return d >= 0;
-  }
-  // ambush-pincer Task 1: the sources of an owned ghost's decision, walked in
-  // the CONTROL order (ghost-control.json). Each answers "pass" (no say, the
-  // next source decides), "decided" (g.h set) or "stay" (decided: rest one
-  // tick, no step now; decideGhost returns true for it).
-  const SOURCES = {
-    order(g){
-      const k = ghostOrder(g);
-      switch (k){
-        case null: return "pass";
-        case -1: g.rest = TICK_MS; return "stay";
-        case -2: return SOURCES.walk(g);                        // roam, no template
-        default: return steerTo(g, k) ? "decided" : "pass";
-      }
-    },
-    // B0 T10: дух с шаблон отива, накъдето шаблонът каже (hook ghostTarget);
-    // ghost types T1: -1 = стой — почивка един тик, после ново решение
-    template(g){
-      if (w.tpl[g.ci] === null) return "pass";
-      const k = ghostTarget(g);
-      if (k === -1){ g.rest = TICK_MS; return "stay"; }
-      return k !== null && steerTo(g, k) ? "decided" : "pass";
-    },
-    // scatterMode "walk": без преследване, без почивка
-    walk(g){
-      turn(g, wander(g, MAZE, rnd), 0);
-      return "decided";
-    },
-  };
-  function decideGhost(g){
+  // a ghost at a cell center: trapped (no open neighbour) = it stays for
+  // good; else the ghostBehavior layer turns it (g.h, g.rest) and answers
+  // true = stay this tick (no step now). Owned: obeying (the order, layer
+  // ghostOrder) → templated (the template, layer ghostTemplate) → roaming;
+  // the fright does not stop a template (in owned it is only speed, nobody
+  // eats ghosts). Classic: panicking → fleeing / straying → chasing →
+  // wanderDot / wanderOpen. g.ci = its index in w.ghosts (never removed).
+  function aimGhost(g){
     const { x: gx, y: gy } = cellOf(g);
-    if (!openNeighbors(gx, gy).length){ g.rest = 1e9; return; }   // капан: стои
-    // owned (B0 T9): дух без шаблон (tpl[g.ci] === null) = разходката на
-    // scatterMode "walk" — без преследване, без почивка. g.ci = индексът му
-    // в w.ghosts (духовете не се махат от масива).
-    // B0 T10: дух с шаблон отива, накъдето шаблонът каже (hook ghostTarget);
-    // без отговор = същата разходка. Паниката (fright) НЕ спира шаблона:
-    // в owned тя е само скорост (никой не яде духове), шаблонът продължава.
-    // ambush-pincer Task 1: преди шаблона пита заповедта (hook ghostOrder);
-    // редът на източниците е CONTROL. true казва на контролера да не прави
-    // стъпка сега („стой“).
-    if (w.mode === "owned"){
-      for (const name of CONTROL){
-        const r = SOURCES[name](g);
-        if (r !== "pass") return r === "stay";
-      }
-      return;
-    }
-    const tgt = nearestHero(gx, gy);
-    let pd = 0x7fffffff;
-    if (tgt) pd = Math.abs(gx * SCALE - tgt.x) + Math.abs(gy * SCALE - tgt.y);
-    if (w.frt){
-      // ПАНИКА (fright, оригинала): духът НЕ преследва. Случайна разходка
-      // без пауза, на 70% скорост (виж substep) — героят е +10%, т.е. духът
-      // е ловим и може да се вкара в капан. rnd е детерминистичен навсякъде.
-      turn(g, wander(g, MAZE, rnd), 0);
-      return;
-    }
-    if (w.sct){
-      // РАЗСЕЙКА: духът НЕ преследва и НЕ почива. 'walk' = случайна разходка;
-      // 'flee' = бяга надялно от nearest героят (max BFS разстояние). Целта е
-      // да счупи смъртната спирала от двама преследвачи на 92%.
-      const away = SCTM === "flee" && tgt ? steerAway(g, cellOf(tgt), MAZE, NUM.SEARCH_DEPTH) : -1;
-      turn(g, away >= 0 ? away : wander(g, MAZE, rnd), 0);
-      return;
-    }
-    let pick = -1;
-    if (tgt && pd <= NUM.CHASE_MC) pick = stepToward(g, cellOf(tgt), MAZE, NUM.SEARCH_DEPTH);
-    let delay = 0;
-    if (pick >= 0){
-      // лов: веднага
-    } else if (((rnd() * 100) | 0) < (onDot(g) ? 60 : 85)){
-      pick = wander(g, MAZE, rnd);
-    } else {
-      // почивка: НОВА валидна посока + закъснение (integer tick-ова на ms)
-      pick = wander(g, MAZE, rnd);
-      delay = (w.ct * (500 + ((rnd() * 700) | 0))) / 1000 | 0;
-    }
-    turn(g, pick, delay);
+    if (!openNeighbors(gx, gy).length){ g.rest = 1e9; return false; }   // капан: стои
+    return MACH.value("ghostBehavior", "ghost", "target", w, g) === true;
   }
 
   // B0 T10: дух, роден в owned, получава изричен празен шаблон (null) —
@@ -879,7 +758,7 @@ function createWorld(opts){
 
   // B0 T10: dim gTpl на допира — стойността на шаблона на духа (template
   // gTpl(), напр. "patrol-aggressive"); "none" без шаблон, извън owned и за
-  // „очи" (изяден дух не убива). Fright не я сменя (виж decideGhost).
+  // „очи" (изяден дух не убива). Fright не я сменя (виж слоя ghostBehavior).
   function gTplOf(g){
     if (w.mode !== "owned" || g.eaten) return "none";
     const p = w.tpl[g.ci];

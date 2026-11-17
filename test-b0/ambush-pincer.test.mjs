@@ -2,13 +2,18 @@
 // (src/plugins/ghost-ambush/pincer.js). pincerSpots(w, hero) finds the first
 // junction ahead of the intruder (front) and behind (back) and the other
 // exits of each; assignPincer(w, spots, joiners, commander) gives each slot
-// (order from src/config/decisions/pincer.json) the nearest free joiner.
+// (order from the layer pincer, src/plugins/ghost-ambush/tables.json, read
+// through w.machine: state machine Task 8) the nearest free joiner.
 // The expected values come from a test-local walk, written from the spec.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const Core = await import("../src/core/index.js");
 const { pincerSpots, assignPincer } = await import("../src/plugins/ghost-ambush/pincer.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
+// the stub worlds' machine: the STD plugins' tables (the pincer slot order)
+const MACH = createMachine(Core.loadPlugins(Core.STD_PLUGINS).machine, DEFAULTS);
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const key = (x, y) => x * 1000 + y;
@@ -195,7 +200,7 @@ test("assign: an unreachable slot cell is skipped, its ghost goes on to the next
   // stub: a 7x1 corridor and a walled-off cell (3,2)
   const open = new Set([key(0, 0), key(1, 0), key(2, 0), key(3, 0), key(4, 0), key(5, 0),
                         key(6, 0), key(3, 2)]);
-  const w = { COLS: 7, ROWS: 3, cell: (x, y) => open.has(key(x, y)),
+  const w = { COLS: 7, ROWS: 3, machine: MACH, cell: (x, y) => open.has(key(x, y)),
     ghosts: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 6000, y: 0 }] };
   const spots = { front: { cell: key(3, 2), exits: [] }, back: { cell: key(5, 0), exits: [key(0, 0)] } };
   assert.deepEqual(assignPincer(w, spots, [0, 1, 2], 2), [
@@ -209,7 +214,7 @@ test("assign: an unreachable slot cell is skipped, its ghost goes on to the next
 
 // Fix round 1: one ghost per distinct cell. Hand-built stub mazes; front,
 // back and exits written as literal coordinates (not re-walked).
-const stub = (rows, ghosts) => ({ COLS: rows[0].length, ROWS: rows.length,
+const stub = (rows, ghosts) => ({ COLS: rows[0].length, ROWS: rows.length, machine: MACH,
   cell: (x, y) => y >= 0 && y < rows.length && x >= 0 && x < rows[0].length && rows[y][x] === ".",
   ghosts: ghosts.map(([x, y]) => ({ x: x * 1000, y: y * 1000 })) });
 

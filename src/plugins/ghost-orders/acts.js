@@ -1,43 +1,58 @@
-// ghost-orders/acts.js — the logic of an ordered ghost's answer: the named
-// tests and acts that src/config/decisions/ghost-orders.json's rows name
-// (one table per order act). Each gets ctx c = {w, g, o, h}: the world, the
-// ghost, its order {ev, act, cell, hero} and the order's hero (w.heroes[o.hero]).
-// An act gives what the hook ghostOrder answers: a cell key, -2 = roam (the
-// core's random-walk step), null = no answer (the template / walk decide).
-// hold: within GHOST_ROAM BFS steps of the point the ghost roams; one step
-// past that ring it steps straight back in (an adjacent cell, which the core
-// takes even as a reverse); farther out it steers to the point. Without the
-// step back the core's steering, which avoids reversing, would carry a ghost
-// that roamed out along a corridor far away before it loops back.
+// ghost-orders/acts.js — the logic of an ordered ghost's answer (state
+// machine Task 8): the checks and methods that ./tables.json names. The
+// states (one per answer, exclusive, all under the base state "orderable":
+// owned and not eaten) pick the method of the layer ghostOrder:
+//   holdNear  hold, within GHOST_ROAM BFS steps of the point  -> -2 (roam)
+//   holdEdge  hold, exactly one step past that ring          -> the first
+//             neighbour (DIRS order) back inside (adjacent: the core takes it
+//             even as a reverse, so a ghost never drifts off down a corridor)
+//   holdFar   hold, farther                                  -> the point
+//   chaseOn   chase, the hero alive                          -> its cell
+//   fleeOn    flee, the hero alive  -> w.fleeCell(g, hero) (null = none)
+// No state (no order, or a dead hero): no answer (null); ending the event is
+// the sender's job. Each check and method gets (world, ghost); the order is
+// the ghost's slot {ev, act, cell, hero} and its hero w.heroes[o.hero].
 // Pure: no state change, no w.rnd(), no DOM, no time. Cheap: the core asks
-// it at every decision and from the "!ordered" state check at every substep (speed layer); each BFS here is
-// bounded by GHOST_ROAM + 1 steps.
+// it at every decision and from the "ordered" state at every substep (speed
+// layer); each BFS here is bounded by GHOST_ROAM + 1 steps.
 import { bfs, key } from "../ghost-patrol/index.js";
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const xy = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
-const roam = c => c.w.numbers.GHOST_ROAM;
-// BFS steps from the order's point, up to `depth`
-const fromPoint = (c, depth) => bfs(c.w, (c.o.cell / 1000) | 0, c.o.cell % 1000, null, depth);
+const roam = w => w.numbers.GHOST_ROAM;
 
-export const TESTS = Object.freeze({
+// ghost index i's order slot, or null
+export function orderAt(w, i){
+  const L = w.layerState && w.layerState.orders;
+  return (L && L.s[i]) || null;
+}
+const slot = (w, g) => orderAt(w, g.ci);
+const heroOf = (w, g) => w.heroes[slot(w, g).hero];
+// BFS steps from the order's point, up to `depth`
+const fromPoint = (w, o, depth) => bfs(w, (o.cell / 1000) | 0, o.cell % 1000, null, depth);
+const actIs = act => (w, g) => { const o = slot(w, g); return o !== null && o.act === act; };
+
+export const CHECKS = Object.freeze({
+  actHold: actIs("hold"),
+  actChase: actIs("chase"),
+  actFlee: actIs("flee"),
   // the ghost is within GHOST_ROAM BFS steps of its point
-  nearPoint: (c) => bfs(c.w, ...xy(c.g), null, roam(c)).has(c.o.cell),
+  nearPoint: (w, g) => bfs(w, ...xy(g), null, roam(w)).has(slot(w, g).cell),
   // the ghost is exactly one step outside that ring
-  atRingEdge: (c) => fromPoint(c, roam(c) + 1).get(key(...xy(c.g))) === roam(c) + 1,
-  heroGone: (c) => !c.h || !c.h.alive,
+  atRingEdge: (w, g) => fromPoint(w, slot(w, g), roam(w) + 1).get(key(...xy(g))) === roam(w) + 1,
+  heroGone: (w, g) => { const h = heroOf(w, g); return !h || !h.alive; },
 });
 
-export const ACTS = Object.freeze({
-  roam: () => -2,
-  // the first neighbour (DIRS order) back inside the ring
-  stepBack: (c) => {
-    const [gx, gy] = xy(c.g), ring = fromPoint(c, roam(c));
+const of = fn => (acc, { world, subject }) => fn(world, subject);
+
+export const METHODS = Object.freeze({
+  orderRoam: of(() => -2),
+  orderStepBack: of((w, g) => {
+    const [gx, gy] = xy(g), ring = fromPoint(w, slot(w, g), roam(w));
     const d = DIRS.find(([dx, dy]) => ring.has(key(gx + dx, gy + dy)));
     return key(gx + d[0], gy + d[1]);
-  },
-  goToPoint: (c) => c.o.cell,
-  none: () => null,
-  heroCell: (c) => key(...xy(c.h)),
-  fleeCell: (c) => c.w.fleeCell(c.g, c.h),
+  }),
+  orderGoToPoint: of((w, g) => slot(w, g).cell),
+  orderHeroCell: of((w, g) => key(...xy(heroOf(w, g)))),
+  orderFleeCell: of((w, g) => w.fleeCell(g, heroOf(w, g))),
 });

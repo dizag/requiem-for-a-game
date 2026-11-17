@@ -9,7 +9,8 @@
 //   env = {world, event, a, b, ctx}; returns the calls. ctx carries the keys
 //   and what the methods act on (the subjects ctx.subj {a, b}, the cell key,
 //   the collision pass collector out: see interaction.json's notes).
-// states(world, subject): the subject's active states (read only).
+// states(world, subject): the subject's active states (read only). value
+//   derives only the states the layer has rows for (and what they need).
 // hash: the tables' hash, key order included (numbers are hashed by the caller).
 // The tables come as `layers` (one source) or `sources` ([{id, layers}], base
 // first, then each plugin's contribution; see plugins.js bundle.machine).
@@ -28,7 +29,7 @@ const BUNDLE = "bundle";
 
 export function createMachine({ layers, sources, methods, checks }, numbers = DEFAULTS) {
   const loaded = loadLayers(sources ?? [{ id: BUNDLE, layers }], numbersAt(numbers), { methods, checks });
-  const states = (world, subject) => deriveStates(loaded.layers.states, checks, world, subject);
+  const states = (world, subject, names) => deriveStates(loaded.layers.states, checks, world, subject, names);
   const run = (calls, env) =>
     calls.reduce((acc, [m, ...args]) => methods.get(m)(acc, env, ...args), undefined);
   const calls = (event, a, b, ctx = {}) =>
@@ -37,8 +38,9 @@ export function createMachine({ layers, sources, methods, checks }, numbers = DE
     hash: loaded.hash,
     states,
     value(layer, obj, prop, world, subject, seed) {
-      const active = states(world, subject);
-      const calls = walk(loaded.layers[layer], active, obj, prop);
+      const rows = loaded.layers[layer];
+      const active = states(world, subject, Object.keys(rows ?? {}));
+      const calls = walk(rows, active, obj, prop);
       return run(calls, { world, subject, seed });
     },
     calls,

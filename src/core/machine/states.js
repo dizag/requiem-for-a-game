@@ -8,12 +8,14 @@
 // the net and the checksums stay exactly as they are. The loader vets the
 // layer once (loader.js: unknown name, a name that is both, a cycle).
 //
-// Base checks: the core's own fields, read with today's truthiness. Plugins
-// register the ones that need their code: tplHunt (ghost-hunt), rushNear
-// (ghost-mods).
+// Base checks: the core's own fields, read with today's truthiness; the
+// ghost's aim checks (hasOrder, tplAims, heroNear ...) are in ghost-aim.js.
+// Plugins register the ones that need their code: tplHunt (ghost-hunt),
+// rushNear (ghost-mods).
 "use strict";
 
 import { own } from "./util.js";
+import { GHOST_AIM_CHECKS } from "./ghost-aim.js";
 
 const NOT = "!";
 
@@ -34,8 +36,12 @@ export function createChecks() {
 }
 
 // The active states of `obj`, in the layer's key order (that order is the
-// order their rows run in, see lookup.walk).
-export function deriveStates(layer, checks, world, obj) {
+// order their rows run in, see lookup.walk). `names` limits the answer to
+// those keys (a layer's keys: machine.value asks only for the states its
+// layer has rows for); a state they need is derived on the way, once, and a
+// state nobody asks for is never derived, so its checks never run. A name
+// that is not a state (e.g. "default") is skipped.
+export function deriveStates(layer, checks, world, obj, names) {
   const rows = layer ?? {};
   const memo = new Map();
   const holds = (cond) => {
@@ -47,7 +53,8 @@ export function deriveStates(layer, checks, world, obj) {
     if (!memo.has(name)) memo.set(name, rows[name].every(holds));
     return memo.get(name);
   };
-  return Object.keys(rows).filter(state);
+  const asked = names === undefined ? Object.keys(rows) : names.filter((n) => own.call(rows, n));
+  return asked.filter(state);
 }
 
 // The cell under an object: the core's cell key x * 1000 + y (sim.js), and
@@ -68,7 +75,6 @@ const BASE = {
   // a hero out of play (alive false); a ghost has no `alive`, so never dead
   heroDead:     (w, o) => o.alive === false,
   heroPow:      (w, o) => o.pow > 0,
-  hasOrder:     (w, o) => w.ghostOrder(o) !== null,
   ownedMode:    (w) => w.mode === "owned",
   // this maze is conquered (the state conqueredOwn: the old guard
   // heroConqueredOwn, read with rel "own" on the portal row)
@@ -81,5 +87,5 @@ const BASE = {
 };
 
 export function registerBaseChecks(checks) {
-  Object.entries(BASE).forEach(([name, fn]) => checks.register(name, fn));
+  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
 }

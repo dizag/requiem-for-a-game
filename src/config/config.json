@@ -8,7 +8,9 @@
     "onDot":      { "speed": 54.3 },
     "default":  { "catchDistance": 55,
                   "seeDistance": 14, "respawn": 3, "huntScatterCycle": 15, "scatter": 7,
-                  "roam": 2, "searchDepth": 24 },
+                  "roam": 2, "searchDepth": 24,
+                  "wanderChance": { "dot": 60, "open": 85 },
+                  "wanderRest": { "min": 50, "span": 70 } },
     "hunt":     { "speed": 85 },
     "rush":     { "range": 3, "speed": 130 },
     "ambush":   { "triggerRange": 3, "joinRange": 12, "escapeRange": 12, "rest": 10 }

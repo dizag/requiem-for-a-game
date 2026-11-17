@@ -10,12 +10,25 @@ const { createMachine } = await import("../src/core/machine/machine.js");
 const { createMethods } = await import("../src/core/machine/methods.js");
 const BASE_STATES = (await import("../src/config/layers/states.json", { with: { type: "json" } })).default;
 const Core = await import("../src/core/index.js");
+const { loadPlugins } = await import("../src/core/plugins.js");
 const GHOST_HUNT = (await import("../src/plugins/ghost-hunt/index.js")).default;
 const GHOST_MODS = (await import("../src/plugins/ghost-mods/index.js")).default;
 // state machine Task 5: the hunt and rush rows moved to their plugins'
 // `tables` (ghost-hunt, ghost-mods); the full state table is the base rows
 // plus theirs, in the STD plugin order
 const STATES = { ...BASE_STATES, ...GHOST_HUNT.tables.states, ...GHOST_MODS.tables.states };
+// state machine Task 8 added the ghost's behavior states (the ghostBehavior
+// layer's keys and what they need, layer-ghost-behavior.test.mjs) and
+// ghost-hunt's "hunter" (the ghostTemplate layer); these tests read the
+// others, the speed and hero states, in the same key order
+const T8 = new Set(["owned", "classic", "orderable", "obeying", "templated", "roaming",
+  "panicking", "scatter", "fleeing", "straying", "chasing", "wandering", "wanderDot",
+  "wanderOpen", "hunter"]);
+const NAMES = Object.keys(STATES).filter((n) => !T8.has(n));
+const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
+// the STD machine: the check hasOrder reads the plugins' layer ghostOrder
+// through w.machine (ghost-orders' rows: an order slot in the layer state)
+const MACH = createMachine(loadPlugins(Core.STD_PLUGINS).machine);
 
 // the base checks plus the plugins' (tplHunt, rushNear); `stubs` replace any
 const registry = (stubs = {}) => {
@@ -31,16 +44,19 @@ const registry = (stubs = {}) => {
 // a plain world: no mode, no templates, no orders, no dots unless given
 const fakeWorld = (over = {}) => ({
   SCALE: 1000, mode: "conquest", frt: false, dots: new Set(), tpl: [null],
-  ghostOrder: () => null, heroes: [], ...over,
+  machine: MACH, heroes: [], ...over,
 });
+// ghost 0 ordered to chase hero 0 (alive)
+const ORDERED = { layerState: { orders: { s: [{ ev: 1, act: "chase", cell: null, hero: 0 }] } },
+                  heroes: [{ id: 0, x: 3000, y: 1000, alive: true, pow: 0 }] };
 const ghostAt = (x, y, over = {}) => ({ ci: 0, x: x * 1000, y: y * 1000, eaten: false, ...over });
 
 test("states: onDot inactive while frightened", () => {
   const checks = registry();
   const g = ghostAt(3, 4);
   const dots = new Set([3 * 1000 + 4]);
-  assert.ok(deriveStates(STATES, checks, fakeWorld({ dots }), g).includes("onDot"));
-  const scared = deriveStates(STATES, checks, fakeWorld({ dots, frt: true }), g);
+  assert.ok(derive(checks, fakeWorld({ dots }), g).includes("onDot"));
+  const scared = derive(checks, fakeWorld({ dots, frt: true }), g);
   assert.ok(scared.includes("frightened"));
   assert.ok(!scared.includes("onDot"));
 
@@ -61,11 +77,11 @@ test("states: hunt inactive when ordered", () => {
   const checks = registry();
   const g = ghostAt(1, 1);
   const hunter = { mode: "owned", tpl: [{ kind: "ghost.hunt" }] };
-  assert.deepEqual(deriveStates(STATES, checks, fakeWorld(hunter), g), ["hunt"]);
-  const ordered = deriveStates(STATES, checks, fakeWorld({ ...hunter, ghostOrder: () => 5005 }), g);
+  assert.deepEqual(derive(checks, fakeWorld(hunter), g), ["hunt"]);
+  const ordered = derive(checks, fakeWorld({ ...hunter, ...ORDERED }), g);
   assert.deepEqual(ordered, ["ordered"]);
   // a HUNT template counts in owned mode only (today's ghostSpeed gate)
-  assert.deepEqual(deriveStates(STATES, checks, fakeWorld({ tpl: hunter.tpl }), g), []);
+  assert.deepEqual(derive(checks, fakeWorld({ tpl: hunter.tpl }), g), []);
 });
 
 test("states: rush inactive when ordered", () => {
@@ -73,8 +89,8 @@ test("states: rush inactive when ordered", () => {
   const g = ghostAt(1, 1);
   const hunter = { mode: "owned", tpl: [{ kind: "ghost.hunt", mod: "rush" }] };
   // rush beats hunt (today RUSH answers ghostSpeed before the type)
-  assert.deepEqual(deriveStates(STATES, checks, fakeWorld(hunter), g), ["rush"]);
-  const ordered = deriveStates(STATES, checks, fakeWorld({ ...hunter, ghostOrder: () => -2 }), g);
+  assert.deepEqual(derive(checks, fakeWorld(hunter), g), ["rush"]);
+  const ordered = derive(checks, fakeWorld({ ...hunter, ...ORDERED }), g);
   assert.deepEqual(ordered, ["ordered"]);
 });
 

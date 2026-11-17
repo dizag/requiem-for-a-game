@@ -1,0 +1,16 @@
+{
+  "states": {
+    "holdNear": ["orderable", "actHold", "nearPoint"],
+    "holdEdge": ["orderable", "actHold", "!nearPoint", "atRingEdge"],
+    "holdFar":  ["orderable", "actHold", "!nearPoint", "!atRingEdge"],
+    "chaseOn":  ["orderable", "actChase", "!heroGone"],
+    "fleeOn":   ["orderable", "actFlee", "!heroGone"]
+  },
+  "ghostOrder": {
+    "holdNear": { "ghost": { "order": [["orderRoam"]] } },
+    "holdEdge": { "ghost": { "order": [["orderStepBack"]] } },
+    "holdFar":  { "ghost": { "order": [["orderGoToPoint"]] } },
+    "chaseOn":  { "ghost": { "order": [["orderHeroCell"]] } },
+    "fleeOn":   { "ghost": { "order": [["orderFleeCell"]] } }
+  }
+}

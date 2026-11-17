@@ -4,7 +4,9 @@
 //   {route:[[x,y], ...2..6 points], onDetect:"passive"|"aggressive", range:1..8}
 // Stored entry {kind, route, onDetect, range, i}: i = the index of the route
 // point the ghost heads to, 0 at first (it walks to route[0] first).
-// Each decision of such a ghost (hook ghostTarget, at a cell center):
+// Each decision of such a ghost (state machine Task 8: the layer
+// ghostTemplate, state "router" = owned + a route entry; `target` =
+// routeTarget, `aim` = routeAim, the same answer without moving i):
 //   Detect  as GUARD (ghost-patrol's detect): the nearest alive foreign hero
 //           within `range` BFS steps; aggressive -> its cell, passive ->
 //           w.fleeCell(g, hero). The route index stays where it was.
@@ -14,10 +16,11 @@
 // numbers: they stay here, not in config/numbers.js.
 // Touch: dim gTpl "route-passive" | "route-aggressive" (ghost-patrol declares
 // the dim; no row of its own — the general siege rows decide).
-// No layer, no legacyHash: the only state, i, rides in the template entry.
+// No world layer, no legacyHash: the only state, i, rides in the template entry.
 // View (Task 5): viewData -> the route for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { detect, key, reachableCell, ON_DETECT, ON_DETECT_KEYS } from "../ghost-patrol/index.js";
+import tables from "./tables.json" with { type: "json" };
 
 const KIND = "ghost.route";
 const isInt = Number.isInteger;
@@ -54,17 +57,30 @@ function make(c){
            range: c.range, i: 0 };
 }
 
-function ghostTarget(w, g){
+// the ghost's answer {i: the route index to keep, k: the cell it heads for}
+function answer(w, g){
   const p = w.tpl[g.ci];
-  if (!p || p.kind !== KIND) return null;
   const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000);
   const h = detect(w, gx, gy, p.range);
-  if (h) return ON_DETECT[p.onDetect](w, g, h);
+  if (h) return { i: p.i, k: ON_DETECT[p.onDetect](w, g, h) };
   const at = p.route[p.i];
-  if (at[0] === gx && at[1] === gy) p.i = (p.i + 1) % p.route.length;
-  const to = p.route[p.i];
-  return key(to[0], to[1]);
+  const i = at[0] === gx && at[1] === gy ? (p.i + 1) % p.route.length : p.i;
+  const to = p.route[i];
+  return { i, k: key(to[0], to[1]) };
 }
+
+const mine = (w, g) => { const p = w.tpl[g.ci]; return !!p && p.kind === KIND; };
+
+// the layer ghostTemplate's methods and check (./tables.json)
+const methods = {
+  routeAim: (acc, { world, subject }) => answer(world, subject).k,
+  routeTarget: (acc, { world, subject }) => {
+    const a = answer(world, subject);
+    world.tpl[subject.ci].i = a.i;
+    return a.k;
+  },
+};
+const checks = { tplRoute: mine };
 
 // ghost types Task 5: the plugin's entry in the View (src/core/view.js), as
 // ghost-patrol's: the ghosts with a route template, their route and colour
@@ -95,7 +111,10 @@ export default {
   rules: [],
   actions: {},
   templates: [template],
-  hooks: { ghostTarget },
+  hooks: {},
+  tables,
+  methods,
+  checks,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,

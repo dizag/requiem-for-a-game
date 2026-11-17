@@ -1,0 +1,33 @@
+{
+  "states": {
+    "homeEdge":   ["owned", "tplAmbush", "!nearHome", "atHomeEdge"],
+    "homeFar":    ["owned", "tplAmbush", "!nearHome", "!atHomeEdge"],
+    "evDead":     ["evCtx", "evHeroDead"],
+    "evEmpty":    ["evCtx", "!evHeroDead", "evNoMembers"],
+    "evLive":     ["evCtx", "!evHeroDead", "!evNoMembers"],
+    "evTurned":   ["evLive", "evAmbush", "evHeroPowered"],
+    "evCalm":     ["evLive", "evFlee", "!evHeroPowered"],
+    "evEscaped":  ["evLive", "!evTurned", "!evCalm", "evHeroEscaped"],
+    "trigReady":  ["trigCtx", "!trigEaten", "!trigOrdered", "!trigLeads", "!trigResting", "trigIntruder"],
+    "trigFlee":   ["trigReady", "trigPowered"],
+    "trigAmbush": ["trigReady", "!trigPowered"]
+  },
+  "ghostTemplate": {
+    "homeEdge": { "ghost": { "aim": [["ambushStepBack"]], "target": [["ambushStepBack"]] } },
+    "homeFar":  { "ghost": { "aim": [["ambushHome"]], "target": [["ambushHome"]] } }
+  },
+  "ambushEvent": {
+    "evDead":    { "event": { "act": [["ambushEnd"]] } },
+    "evEmpty":   { "event": { "act": [["ambushEnd"]] } },
+    "evTurned":  { "event": { "act": [["ambushEndAndFlee"]] } },
+    "evCalm":    { "event": { "act": [["ambushEnd"]] } },
+    "evEscaped": { "event": { "act": [["ambushEnd"]] } }
+  },
+  "ambushTrigger": {
+    "trigFlee":   { "ambush": { "act": [["ambushStartFlee"]] } },
+    "trigAmbush": { "ambush": { "act": [["ambushStart"]] } }
+  },
+  "pincer": {
+    "default": { "ambush": { "slots": [["pincerFront"], ["pincerBack"], ["pincerFrontExits"], ["pincerBackExits"]] } }
+  }
+}

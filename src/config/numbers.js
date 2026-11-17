@@ -132,6 +132,13 @@ const TABLE = {
   SCT_PERIOD:     N("ghosts.default.huntScatterCycle", "secTicks",      20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),
   SCT_WINDOW:     N("ghosts.default.scatter",          "secTicks",      0,     72000,  "ticks", "Scatter part of each cycle, when ghosts do not chase; 0 = never scatter."),
   SEARCH_DEPTH:   N("ghosts.default.searchDepth",      "cells",         1,     98,     "cells", "How far (path steps) a ghost searches when it chases a hero it sees or flees one in scatter; farther cells count as out of reach."),
+  // ---- the classic ghost's wander (state machine Task 8, the ghostBehavior
+  // layer's wanderDot / wanderOpen rows; were the literals 60/85 and 500 + 0..699
+  // in sim.js decideGhost)
+  WANDER_DOT:     N("ghosts.default.wanderChance.dot",  "plain",         0,     100,    "%",     "A classic ghost that sees no hero, on a cell with a dot: the chance it walks on at once (else it walks on after a rest)."),
+  WANDER_OPEN:    N("ghosts.default.wanderChance.open", "plain",         0,     100,    "%",     "The same chance on a cell without a dot."),
+  WANDER_REST_MIN:  N("ghosts.default.wanderRest.min",  "pctMil",        0,     10000,  "‰",     "The shortest such rest, per mille of a cell's pace."),
+  WANDER_REST_SPAN: N("ghosts.default.wanderRest.span", "pctMil",        0,     10000,  "‰",     "How much longer the rest may be at random (0 .. span-1 more), per mille of a cell's pace."),
   // ---- ghost types (the HUNT and AMBUSH ghost templates)
   GHOST_ROAM:     N("ghosts.default.roam",             "cells",         1,     10,     "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."),
   HUNT_GSPD:      N("ghosts.hunt.speed",               "pctMil",        100,   2000,   "‰",     "HUNT ghost speed, per mille of its normal speed."),

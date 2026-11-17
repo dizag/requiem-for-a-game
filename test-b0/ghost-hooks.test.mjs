@@ -4,13 +4,14 @@
 //  2. a plugin speed row (state machine Task 5: the ghostSpeed hook is gone,
 //     a plugin adds a state and a "speed" layer row): a ghost at 543 ‰ covers
 //     about half the ground of the same run without the row;
-//  3. ghostTarget -1 = "stay on this cell": the ghost does not move;
+//  3. a template aim of -1 = "stay on this cell" (state machine Task 8: the
+//     layer ghostTemplate, was the ghostTarget hook): the ghost does not move;
 //  4. ghostTags: w.ghostTags(g) is the union of every plugin's lists (owned +
 //     templated only); a "stealth" tag keeps the ghost off every minimap but
 //     the owner's (or the owner's commander tab), and the canvas renderer
 //     still draws it in the maze for every viewer;
 //  5. a world with only ghost.patrol templates hashes as before the hooks.
-// The hooks are driven by the test-only fixture plugin
+// The hooks and rows are driven by the test-only fixture plugin
 // test-b0/fixtures/ghost-hook-plugin (one template kind per answer).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -93,7 +94,7 @@ test("a plugin speed row at 543 ‰: about half the ground of the same run witho
   assert.ok(r > 0.4 && r < 0.6, "slow/full = " + r + " (" + slow + "/" + full + ")");
 });
 
-test("ghostTarget -1: the ghost stays on its cell", () => {
+test("ghostTemplate -1: the ghost stays on its cell", () => {
   const w = ownedWorld(1, 5);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "test.stay" }), true);
   const g = w.ghosts[0];
@@ -235,9 +236,11 @@ test("a world with only ghost.patrol templates hashes as before", () => {
   assert.equal(w.tickHash(), PATROL_HASH_600);
 });
 
-// final fix wave M5: the new hooks of route, hunt and ambush have no say on a
-// GUARD ghost (template ghost.patrol) nor on an untemplated one
-test("route / hunt / ambush hooks: null on a GUARD and an untemplated ghost", () => {
+// final fix wave M5: route, hunt and ambush have no say on a GUARD ghost
+// (template ghost.patrol) nor on an untemplated one. State machine Task 8:
+// their answers are ghostTemplate rows (states router, hunter, homeEdge /
+// homeFar), not ghostTarget hooks; none of those states is on for either ghost
+test("route / hunt / ambush rows: off on a GUARD and an untemplated ghost", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);
   const [gx, gy] = cellOf(w.ghosts[0]);
   const region = [Math.max(0, gx - 3), Math.max(0, gy - 3),
@@ -246,59 +249,71 @@ test("route / hunt / ambush hooks: null on a GUARD and an untemplated ghost", ()
                                          onDetect: "aggressive", range: 4 }), true);
   assert.equal(w.tpl[0].kind, "ghost.patrol");
   assert.equal(w.tpl[1] || null, null, "ghost 1 has no template");
-  const byId = id => Core.STD_PLUGINS.find(p => p.id === id).hooks;
-  const NEW = [["ghost-route", ["ghostTarget"]],
-               ["ghost-hunt", ["ghostTarget"]],
-               ["ghost-ambush", ["ghostTarget"]]];
+  const byId = id => Core.STD_PLUGINS.find(p => p.id === id);
+  const NEW = [["ghost-route", ["router"], []],
+               ["ghost-hunt", ["hunter"], []],
+               ["ghost-ambush", ["homeEdge", "homeFar"], ["onTick"]]];
   let n = 0;
-  for (const g of [w.ghosts[0], w.ghosts[1]])
-    for (const [id, hooks] of NEW)
-      for (const h of hooks){
-        const f = byId(id)[h];
-        assert.equal(typeof f, "function", id + "." + h);
-        assert.equal(f(w, g), null, id + "." + h + " ghost " + g.ci);
+  for (const [id, states, hooks] of NEW){
+    const p = byId(id);
+    assert.deepEqual(Object.keys(p.hooks).sort(), hooks, id + " hooks");
+    for (const st of states){
+      assert.ok(p.tables.ghostTemplate[st], id + " has a ghostTemplate row for " + st);
+      for (const g of [w.ghosts[0], w.ghosts[1]]){
+        assert.ok(!w.machine.states(w, g).includes(st), id + " state " + st + " on ghost " + g.ci);
         n++;
       }
-  assert.equal(n, 6);
+    }
+  }
+  assert.equal(n, 8);
+  assert.equal(w.machine.value("ghostTemplate", "ghost", "aim", w, w.ghosts[1]) ?? null, null,
+               "no aim for the untemplated ghost");
   // state machine Task 5: hunt speed is the machine's "hunt" state now
   for (const g of [w.ghosts[0], w.ghosts[1]])
     assert.ok(!w.machine.states(w, g).includes("hunt"), "hunt state on ghost " + g.ci);
-  assert.equal(w.tpl[0].kind, "ghost.patrol", "no hook touched the GUARD entry");
+  assert.equal(w.tpl[0].kind, "ghost.patrol", "no row touched the GUARD entry");
 });
 
 // ---------------------------------------------------------------------------
-// ambush-pincer Task 1: the controller's core hooks. ghostOrder(w, g) is asked
+// ambush-pincer Task 1: the controller's core points. An order is asked
 // first for an owned ghost (before the template); onTplSet(w, ghost) fires
-// after the owner's template for a ghost changed (w.tplSet). Each test builds
-// an owned world with an inline probe plugin after the STD plugins.
+// after the owner's template for a ghost changed (w.tplSet). State machine
+// Task 8: the order is the layer ghostOrder (was the ghostOrder hook), so a
+// probe brings a state "probeOrdered" (orderable and its answer not null) and
+// its ghostOrder row; the template's answer is the layer ghostTemplate. Each
+// test builds an owned world with an inline probe plugin after the STD plugins.
 
-// a probe plugin: its hooks are the given functions
-const probeOf = (hooks) => ({ id: "order-probe", version: 1, dims: [], layers: [], kinds: [],
-                              rules: [], actions: {}, templates: [], hooks });
-// a spy plugin (after the STD plugins): records ghostTarget calls by ghost
-// index, answers null (state machine Task 5: ghostSpeed is no longer a hook)
+// a probe plugin: `answer(w, g)` -> cell key / -1 / -2 / null is its order;
+// `hooks` its other hooks (onTplSet)
+const probeOf = (answer, hooks = {}) => ({
+  id: "order-probe", version: 1, dims: [], layers: [], kinds: [], rules: [], actions: {},
+  templates: [], hooks,
+  tables: { states: { probeOrdered: ["orderable", "probeHasOrder"] },
+            ghostOrder: { probeOrdered: { ghost: { order: [["probeOrder"]] } } } },
+  methods: { probeOrder: (acc, { world, subject }) => answer(world, subject) },
+  checks: { probeHasOrder: (w, g) => answer(w, g) !== null },
+});
+// a spy plugin (after the STD plugins): records, by ghost index, every time a
+// ghost's template target is asked (its state "spySeen" = every owned ghost;
+// its row passes the answer before it on unchanged)
 function spyPlugin(){
   const calls = { ghostTarget: [] };
   const plugin = { id: "order-spy", version: 1, dims: [], layers: [], kinds: [], rules: [],
-                   actions: {}, templates: [],
-                   hooks: {
-                     ghostTarget: (w, g) => { calls.ghostTarget.push(g.ci); return null; },
-                   } };
+                   actions: {}, templates: [], hooks: {},
+                   tables: { states: { spySeen: ["owned"] },
+                             ghostTemplate: { spySeen: { ghost: { target: [["spyTarget"]] } } } },
+                   methods: { spyTarget: (acc, { subject }) => { calls.ghostTarget.push(subject.ci); return acc; } } };
   return { plugin, calls };
 }
-// the STD plugins with ghost-hunt's ghostTarget wrapped to record
-// calls (ghost-hunt answers first for a hunt ghost, so a spy after it alone
-// would never be reached for that ghost)
+// the STD plugins with ghost-hunt's huntIntruder (its aim and target method)
+// wrapped to record calls (ghost-hunt answers for a hunt ghost)
 function wrappedStd(){
   const calls = { ghostTarget: [] };
   const list = Core.STD_PLUGINS.map(p => {
     if (p.id !== "ghost-hunt") return p;
-    const hooks = { ...p.hooks };
-    for (const h of ["ghostTarget"]){
-      const f = p.hooks[h];
-      hooks[h] = (w, g) => { calls[h].push(g.ci); return f(w, g); };
-    }
-    return { ...p, hooks };
+    const f = p.methods.huntIntruder;
+    const huntIntruder = (acc, env, ...a) => { calls.ghostTarget.push(env.subject.ci); return f(acc, env, ...a); };
+    return { ...p, methods: { ...p.methods, huntIntruder } };
   });
   return { list, calls };
 }
@@ -333,14 +348,21 @@ function stepUntilOn(w, gi, K, bound, each){
   return -1;
 }
 
-test("the loader knows ghostOrder and onTplSet", () => {
-  assert.ok(HOOKS.includes("ghostOrder"));
+// state machine Task 8: ghostOrder and ghostTarget are layers, not hooks
+test("the loader knows onTplSet; ghostOrder / ghostTarget are layers now", () => {
+  assert.ok(!HOOKS.includes("ghostOrder"));
+  assert.ok(!HOOKS.includes("ghostTarget"));
   assert.ok(HOOKS.includes("onTplSet"));
+  const orders = Core.STD_PLUGINS.find(p => p.id === "ghost-orders");
+  assert.ok(Object.keys(orders.tables.ghostOrder).length > 0, "ghost-orders brings ghostOrder rows");
+  assert.throws(() => Core.createWorld({ seed: 5, mode: "conquest", owned: true, nHeroes: 2,
+    plugins: [...Core.STD_PLUGINS, { ...probeOf(() => null), tables: {},
+                                     hooks: { ghostOrder: () => null } }] }));
 });
 
 test("ghostOrder steers an untemplated ghost", () => {
   let K = null;
-  const probe = probeOf({ ghostOrder: (w, g) => (g.ci === 0 && K !== null ? K : null) });
+  const probe = probeOf((w, g) => (g.ci === 0 && K !== null ? K : null));
   const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
   const [gx, gy] = cellOf(w.ghosts[0]);
   K = farCell(w, gx, gy, 8);
@@ -354,7 +376,7 @@ test("ghostOrder steers an untemplated ghost", () => {
 
 test("ghostOrder beats the template and gives normal speed", () => {
   let K = null;
-  const probe = probeOf({ ghostOrder: (w, g) => (g.ci === 0 && K !== null ? K : null) });
+  const probe = probeOf((w, g) => (g.ci === 0 && K !== null ? K : null));
   const std = wrappedStd();
   const spy = spyPlugin();
   const w = ownedWith(5, [...std.list, spy.plugin, probe]);
@@ -377,7 +399,7 @@ test("ghostOrder beats the template and gives normal speed", () => {
 
 test("ghostOrder speed: an ordered hunt ghost moves at the normal speed", () => {
   function ground(withOrder){
-    const probe = probeOf({ ghostOrder: (w, g) => (withOrder && g.ci === 0 ? -2 : null) });
+    const probe = probeOf((w, g) => (withOrder && g.ci === 0 ? -2 : null));
     const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
     assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
     const g = w.ghosts[0];
@@ -398,11 +420,11 @@ test("ghostOrder speed: an ordered hunt ghost moves at the normal speed", () => 
 
 test("-1 from ghostOrder holds the ghost", () => {
   let K = null;
-  const probe = probeOf({ ghostOrder: (w, g) => {
+  const probe = probeOf((w, g) => {
     if (g.ci !== 0 || K === null) return null;
     const [x, y] = cellOf(g);
     return x * 1000 + y === K ? -1 : K;
-  } });
+  });
   const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
   const [gx, gy] = cellOf(w.ghosts[0]);
   K = farCell(w, gx, gy, 8);
@@ -415,14 +437,15 @@ test("-1 from ghostOrder holds the ghost", () => {
 });
 
 test("-2 from ghostOrder roams and ignores the template", () => {
-  const probe = probeOf({ ghostOrder: (w, g) => (g.ci === 0 ? -2 : null) });
+  const probe = probeOf((w, g) => (g.ci === 0 ? -2 : null));
   const std = wrappedStd();
   const spy = spyPlugin();
   const w = ownedWith(5, [...std.list, spy.plugin, probe]);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
   // an intruder in sight: ghost-hunt alone would have a target for ghost 0
-  const hunt = Core.STD_PLUGINS.find(p => p.id === "ghost-hunt").hooks;
-  assert.notEqual(hunt.ghostTarget(w, w.ghosts[0]), null, "no intruder in sight");
+  assert.notEqual(w.machine.value("ghostTemplate", "ghost", "aim", w, w.ghosts[0]) ?? null, null,
+                  "no intruder in sight");
+  std.calls.ghostTarget.length = 0;
   let changes = 0, last = cellOf(w.ghosts[0]).join();
   for (let t = 0; t < 100; t++){
     w.stepTick();
@@ -436,7 +459,7 @@ test("-2 from ghostOrder roams and ignores the template", () => {
 });
 
 test("no order: same rnd draws and tickHash as without the probe", () => {
-  const probe = probeOf({ ghostOrder: () => null, onTplSet: () => {} });
+  const probe = probeOf(() => null, { onTplSet: () => {} });
   const a = ownedWith(7, Core.STD_PLUGINS);
   const b = ownedWith(7, [...Core.STD_PLUGINS, probe]);
   for (const w of [a, b])
@@ -454,7 +477,7 @@ test("no order: same rnd draws and tickHash as without the probe", () => {
 
 test("tplSet fires onTplSet once per command", () => {
   const seen = [];
-  const probe = probeOf({ onTplSet: (w, ghost) => { seen.push(ghost); } });
+  const probe = probeOf(() => null, { onTplSet: (w, ghost) => { seen.push(ghost); } });
   const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
   assert.ok(w.ghosts.length >= 2);
   assert.equal(typeof w.tplSet, "function");

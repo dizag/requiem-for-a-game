@@ -1,0 +1,13 @@
+{
+  "obeying":    { "ghost": { "target": [["orderTarget"]] } },
+  "templated":  { "ghost": { "target": [["templateTarget"]] } },
+  "roaming":    { "ghost": { "target": [["walkTarget"]] } },
+  "panicking":  { "ghost": { "target": [["walkTarget"]] } },
+  "fleeing":    { "ghost": { "target": [["fleeFrom"]] } },
+  "straying":   { "ghost": { "target": [["walkTarget"]] } },
+  "chasing":    { "ghost": { "target": [["chaseNearest"]] } },
+  "wanderDot":  { "ghost": { "target": [["randomPick", "ghosts.default.wanderChance.dot"],
+                                        ["pickWithDelay", "ghosts.default.wanderRest.min", "ghosts.default.wanderRest.span"]] } },
+  "wanderOpen": { "ghost": { "target": [["randomPick", "ghosts.default.wanderChance.open"],
+                                        ["pickWithDelay", "ghosts.default.wanderRest.min", "ghosts.default.wanderRest.span"]] } }
+}

@@ -1,0 +1,134 @@
+// ghost-aim.js — the ghostBehavior layer's methods and checks (state machine
+// Task 8): what a ghost heads for at a cell center. The layer
+// (src/config/layers/ghostBehavior.json) is read by sim.js as
+//   w.machine.value("ghostBehavior", "ghost", "target", w, g) -> true | false
+// true = stay (no step now, the ghost rests one tick), false = g.h / g.rest
+// are set. The states that key it are exclusive (states.json): the ghost's
+// state names the one target method, there is no first match.
+//   owned    obeying   the order (layer ghostOrder, ghost-orders' rows) is
+//                      -1 (stay), -2 (roam) or a cell the ghost can steer to
+//            templated not obeying; the template (layer ghostTemplate, the
+//                      template plugins' rows) aims at -1 or a cell it can
+//                      steer to
+//            roaming   neither: the random walk
+//   classic  panicking fright (w.frt): the random walk
+//            fleeing   scatter (w.sct), scatterMode "flee", a hero to flee
+//                      and a way away from it
+//            straying  scatter otherwise: the random walk
+//            chasing   the nearest alive hero within CHASE_MC (Manhattan, mc)
+//                      and a BFS step toward it within SEARCH_DEPTH
+//            wanderDot / wanderOpen   otherwise, on a dot cell or not: the
+//                      chance (ghosts.default.wanderChance) to walk on at
+//                      once, else a random exit and a rest
+// The checks are pure: they read the world and never draw w.rnd() (the
+// steering they try gets a draw that throws). Every draw is in a method, in
+// the order the old decideGhost drew: the chance, the exit, the rest.
+// The ghostOrder and ghostTemplate layers: each state's leaf is one method
+// that answers a cell key, -1 (stay) or -2 (roam, orders only); no row = no
+// order / no aim. ghostTemplate has two props: `aim` (pure, the checks'
+// question: where would it head, and can it get there) and `target` (the
+// answer the method acts on: it may draw w.rnd() and keep its pick in the
+// template entry). A plugin keeps the two in step: target heads where aim
+// says, or to a cell as reachable (the patrol's pick).
+"use strict";
+
+import { SCALE, TICK_MS, CELL_KEY, PERMILLE, PERCENT } from "../units.js";
+import { steerToward, stepToward, steerAway, wander } from "../controllers/ghost-steer.js";
+
+const STAY = -1, ROAM = -2;
+
+const cellOf = (m) => ({ x: Math.round(m.x / SCALE), y: Math.round(m.y / SCALE) });
+const cellAt = (k) => ({ x: (k / CELL_KEY) | 0, y: k % CELL_KEY });
+const mazeOf = (w) => ({ open: w.cell });
+// a check's steering never draws: steerToward draws only for a null target
+const noDraw = () => { throw new Error("ghost-aim: a check drew w.rnd()"); };
+
+// the nearest alive hero to the ghost's cell (Manhattan, mc; tie = the lower
+// index) and its distance; {h: null} = nobody alive
+function nearestHero(w, g) {
+  const c = cellOf(g);
+  let h = null, d = 0x7fffffff;
+  for (const o of w.heroes) {
+    if (!o.alive) continue;
+    const dd = Math.abs(c.x * SCALE - o.x) + Math.abs(c.y * SCALE - o.y);
+    if (dd < d) { d = dd; h = o; }
+  }
+  return { h, d };
+}
+
+// the heading d with rest; d < 0 = no change
+const turn = (g, d, rest) => { if (d >= 0) { g.h = d; g.rest = rest; } };
+const STAYED = (g) => { g.rest = TICK_MS; return true; };
+const walk = (w, g) => { turn(g, wander(g, mazeOf(w), w.rnd), 0); return false; };
+const depthOf = (w) => w.COLS * w.ROWS;
+const canSteer = (w, g, k) => steerToward(g, cellAt(k), mazeOf(w), noDraw, depthOf(w)) >= 0;
+const steerTo = (w, g, k) => {
+  turn(g, steerToward(g, k === null ? null : cellAt(k), mazeOf(w), w.rnd, depthOf(w)), 0);
+  return false;
+};
+
+// the answers of the two plugin layers (none = null)
+const orderOf = (w, g) => w.machine.value("ghostOrder", "ghost", "order", w, g) ?? null;
+const aimOf = (w, g, prop) => w.machine.value("ghostTemplate", "ghost", prop, w, g) ?? null;
+
+// can the ghost follow answer k: by k ("-1", "-2", "null"), else a cell
+const ORDER_OK = { [STAY]: () => true, [ROAM]: () => true };
+const AIM_OK = { [STAY]: () => true, null: () => false };
+const ORDER_DO = { [STAY]: (w, g) => STAYED(g), [ROAM]: walk };
+const AIM_DO = { [STAY]: (w, g) => STAYED(g) };
+const follow = (table, dflt) => (w, g, k) => (table[k] ?? dflt)(w, g, k);
+const obey = follow(ORDER_DO, steerTo), aimAt = follow(AIM_DO, steerTo);
+const orderOk = follow(ORDER_OK, canSteer), aimOk = follow(AIM_OK, canSteer);
+
+// the rest after a random exit, by "it rests" (randomPick's answer)
+const REST = {
+  false: () => 0,
+  true: (w, g, min, span) => (w.ct * (min + ((w.rnd() * span) | 0))) / PERMILLE | 0,
+};
+
+const METHODS = {
+  orderTarget:    (acc, { world, subject }) => obey(world, subject, orderOf(world, subject)),
+  templateTarget: (acc, { world, subject }) => aimAt(world, subject, aimOf(world, subject, "target")),
+  walkTarget:     (acc, { world, subject }) => walk(world, subject),
+  fleeFrom: (acc, { world, subject }) => {
+    const { h } = nearestHero(world, subject);
+    turn(subject, steerAway(subject, cellOf(h), mazeOf(world), world.numbers.SEARCH_DEPTH), 0);
+    return false;
+  },
+  chaseNearest: (acc, { world, subject }) => {
+    const { h } = nearestHero(world, subject);
+    turn(subject, stepToward(subject, cellOf(h), mazeOf(world), world.numbers.SEARCH_DEPTH), 0);
+    return false;
+  },
+  // one draw: true = it rests after its exit (the chance missed)
+  randomPick: (acc, { world }, chance) => !(((world.rnd() * PERCENT) | 0) < chance),
+  // a random exit (one draw), then the rest if randomPick said so (one more)
+  pickWithDelay: (acc, { world, subject }, min, span) => {
+    const d = wander(subject, mazeOf(world), world.rnd);
+    turn(subject, d, REST[acc === true](world, subject, min, span));
+    return false;
+  },
+};
+
+const CHECKS = {
+  // a ghost (w.ghosts entry: its index ci); heroes and other subjects are not
+  isGhost:      (w, o) => Number.isInteger(o.ci),
+  worldScatter: (w) => !!w.sct,
+  hasOrder:     (w, o) => orderOf(w, o) !== null,
+  orderSteers:  (w, g) => orderOk(w, g, orderOf(w, g)),
+  tplAims:      (w, g) => aimOk(w, g, aimOf(w, g, "aim")),
+  canFlee: (w, g) => {
+    const { h } = nearestHero(w, g);
+    return (w.opts && w.opts.scatterMode) !== "walk" && h !== null
+      && steerAway(g, cellOf(h), mazeOf(w), w.numbers.SEARCH_DEPTH) >= 0;
+  },
+  heroNear: (w, g) => {
+    const { h, d } = nearestHero(w, g);
+    return h !== null && d <= w.numbers.CHASE_MC
+      && stepToward(g, cellOf(h), mazeOf(w), w.numbers.SEARCH_DEPTH) >= 0;
+  },
+};
+
+// registered with the base ones (methods.js registerBaseMethods,
+// states.js registerBaseChecks)
+export { METHODS as GHOST_AIM_METHODS, CHECKS as GHOST_AIM_CHECKS, STAY, ROAM };

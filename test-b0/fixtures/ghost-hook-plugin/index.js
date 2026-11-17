@@ -6,7 +6,9 @@
 //                machine Task 5) add the state "testSlow" (check
 //                tplTestSlow) and its speed row × ghosts.onDot.speed (543 ‰)
 //   "test.none"  no answer to any hook (the core's defaults)
-//   "test.stay"  ghostTarget -1 (stay on this cell)
+//   "test.stay"  -1 (stay on this cell): the layer ghostTemplate (state
+//                machine Task 8), state "testStay" (check tplTestStay),
+//                aim and target the method testStayHere
 //   "test.tag"   ghostTags ["stealth"] (a tag the View's visibility table reads)
 // The owner sets one with the {k:"tpl"} command (ghost-patrol's cmds).
 // Pure: no DOM, no time, no Math.random.
@@ -20,10 +22,12 @@ const templates = KINDS.map(kind => ({
   valid: (w, p) => (p.kind === kind ? null : "bad kind"),
 }));
 
-// the machine tables: a plugin adds a state and a speed row for it
+// the machine tables: a plugin adds a state and a speed row for it, and a
+// state with a template answer
 const tables = {
-  states: { testSlow: ["tplTestSlow"] },
+  states: { testSlow: ["tplTestSlow"], testStay: ["owned", "tplTestStay"] },
   speed: { testSlow: { ghost: { pace: [["mul", "ghosts.onDot.speed"]] } } },
+  ghostTemplate: { testStay: { ghost: { aim: [["testStayHere"]], target: [["testStayHere"]] } } },
 };
 
 export default {
@@ -31,10 +35,11 @@ export default {
   dims: [], layers: [], kinds: [], rules: [], actions: {},
   templates,
   hooks: {
-    ghostTarget: (w, g) => (kindOf(w, g) === "test.stay" ? -1 : null),
     ghostTags: (w, g) => (kindOf(w, g) === "test.tag" ? ["stealth"] : null),
   },
   cmds: {},
   tables,
-  checks: { tplTestSlow: (w, g) => w.mode === "owned" && kindOf(w, g) === "test.slow" },
+  methods: { testStayHere: () => -1 },
+  checks: { tplTestSlow: (w, g) => w.mode === "owned" && kindOf(w, g) === "test.slow",
+            tplTestStay: (w, g) => kindOf(w, g) === "test.stay" },
 };

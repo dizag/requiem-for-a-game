@@ -14,19 +14,17 @@
 //   dead end (or a bound stop) has none.
 // assignPincer(w, spots, joiners, commander) -> [{ghost, act, cell}]
 //   the commander first ({act:"chase"}); then each slot, in the order of
-//   decisions/pincer.json, held by the nearest free joiner (BFS steps,
+//   the layer pincer (state machine Task 8, ./tables.json: default.ambush.slots,
+//   one method per slot, each adds its cells; read with spots as the
+//   subject), held by the nearest free joiner (BFS steps,
 //   unreachable = skipped, ties -> lowest index); slots nobody reaches are
 //   skipped, and so is a cell already listed (one ghost per distinct cell);
 //   leftover joiners chase.
 // The maze does not wrap: w.cell is false off the grid, so a neighbour is
 // just (x + dx, y + dy).
 import { bfs, key } from "../ghost-patrol/index.js";
-import { compileList } from "../../core/decide.js";
-import PINCER from "../../config/decisions/pincer.json" with { type: "json" };
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const SLOT_NAMES = ["front", "back", "frontExits", "backExits"];
-const SLOTS = compileList("pincer.slots", PINCER.slots, SLOT_NAMES);
 
 const opp = d => (d + 2) % 4;
 const cellX = k => (k / 1000) | 0;
@@ -80,13 +78,14 @@ function pincerSpots(w, hero){
   return { front: spot(f), back: spot(b) };
 }
 
-// slot name -> the cells it adds, in order
-const SLOT_CELLS = {
-  front: s => [s.front.cell],
-  back: s => [s.back.cell],
-  frontExits: s => s.front.exits,
-  backExits: s => s.back.exits,
-};
+// the slot methods of the layer pincer: each adds its cells, in order
+const slot = cells => (acc, { subject: s }) => [...(acc ?? []), ...cells(s)];
+const PINCER_METHODS = Object.freeze({
+  pincerFront: slot(s => [s.front.cell]),
+  pincerBack: slot(s => [s.back.cell]),
+  pincerFrontExits: slot(s => s.front.exits),
+  pincerBackExits: slot(s => s.back.exits),
+});
 
 const ghostCell = g => key(Math.round(g.x / 1000), Math.round(g.y / 1000));
 
@@ -104,7 +103,8 @@ function assignPincer(w, spots, joiners, commander){
   const free = [...new Set(joiners)].filter(g => g !== commander).sort((a, b) => a - b);
   const holds = [];
   // one ghost per distinct cell: a repeated cell (shared exit, front == back) is skipped
-  for (const k of new Set(SLOTS.flatMap(n => SLOT_CELLS[n](spots)))){
+  const cells = w.machine.value("pincer", "ambush", "slots", w, spots) ?? [];
+  for (const k of new Set(cells)){
     const g = nearest(w, k, free);
     if (g < 0) continue;
     free.splice(free.indexOf(g), 1);
@@ -113,4 +113,4 @@ function assignPincer(w, spots, joiners, commander){
   return [chase(commander), ...holds, ...free.map(chase)];
 }
 
-export { pincerSpots, assignPincer };
+export { pincerSpots, assignPincer, PINCER_METHODS };

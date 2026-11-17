@@ -8,13 +8,14 @@
 // event (no deadline: no sender needs one yet). Senders (e.g. AMBUSH) use
 // only the exported API: newEvent / give / orderOf / members / endEvent /
 // events. A newer order replaces the older (give overwrites the slot).
+// The ghost's answer (state machine Task 8): the layer ghostOrder, keyed by
+// this plugin's states (./tables.json; checks and methods in ./acts.js),
+// read by the core's ghostBehavior layer as
+//   w.machine.value("ghostOrder", "ghost", "order", w, g) -> cell | -1 | -2
+// no slot, an eaten ghost or a dead hero -> no answer: hold -> -2 (roam)
+// within GHOST_ROAM BFS steps of its cell, one step past the ring -> back
+// in, else the cell; chase -> the hero's cell; flee -> w.fleeCell(g, hero).
 // Hooks:
-//   ghostOrder(w, g)  no slot or g.eaten -> null; else the row table of the
-//                     order's act (src/config/decisions/ghost-orders.json,
-//                     tests/acts in ./acts.js): hold -> -2 (roam) within
-//                     GHOST_ROAM BFS steps of its cell, else the cell; chase
-//                     -> the hero's cell; flee -> w.fleeCell(g, hero); a
-//                     dead hero -> null (ending the event is the sender's job).
 //   onTplSet(w, i)    the owner changed ghost i's template: its slot goes
 //                     (the event goes on for the other members).
 //   onTick(w)         owned only: the slot list grows with nulls to the
@@ -25,21 +26,15 @@
 // last onTick has an empty slot), so a snapshot always has one per ghost.
 // Built in the conquest family only (modes ["conquest"]): a classic world
 // has no layer and hashes as before. Pure: no DOM, no Math.random, no time;
-// onTick and ghostOrder never draw w.rnd().
+// onTick and the ghostOrder layer never draw w.rnd().
 import { sumOf } from "../../core/hash.js";
-import { compileTable, compileList, decide } from "../../core/decide.js";
 import { reachableCell } from "../ghost-patrol/index.js";
-import { TESTS, ACTS } from "./acts.js";
-import ORDERS_JSON from "../../config/decisions/ghost-orders.json" with { type: "json" };
+import { CHECKS, METHODS, orderAt } from "./acts.js";
+import tables from "./tables.json" with { type: "json" };
 
 const ORDER_ACTS = Object.freeze(["hold", "chase", "flee"]);
 const ORDER_KEYS = ["act", "cell", "ev", "hero"];
 const EVENT_KEYS = ["by", "hero", "id", "kind", "t0"];
-
-// the JSON's tables are exactly ORDER_ACTS; each compiled once, at load
-compileList("ghost-orders.acts", Object.keys(ORDERS_JSON), ORDER_ACTS);
-const TABLES = Object.freeze(Object.fromEntries(ORDER_ACTS.map(a =>
-  [a, compileTable("ghost-orders." + a, ORDERS_JSON[a], TESTS, ACTS)])));
 
 const isInt = Number.isInteger;
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -143,10 +138,7 @@ function give(w, ghost, order){
   L.s[ghost] = copyOrder(order);
 }
 
-function orderOf(w, ghost){
-  const L = st(w);
-  return (L && L.s[ghost]) || null;
-}
+const orderOf = orderAt;
 
 // ghost indices whose slot belongs to event evId, ascending
 function members(w, evId){
@@ -170,12 +162,6 @@ function events(w, kind){
 
 // ---- hooks --------------------------------------------------------------
 
-function ghostOrder(w, g){
-  const o = orderOf(w, g.ci);
-  if (o === null || g.eaten) return null;
-  return decide(TABLES[o.act], { w, g, o, h: w.heroes[o.hero] });
-}
-
 function onTplSet(w, ghost){
   const L = st(w);
   if (L && ghost < L.s.length) L.s[ghost] = null;
@@ -195,7 +181,10 @@ export default {
   rules: [],
   actions: {},
   templates: [],
-  hooks: { ghostOrder, onTplSet, onTick },
+  hooks: { onTplSet, onTick },
+  tables,
+  methods: METHODS,
+  checks: CHECKS,
 };
 
 export { ORDER_ACTS, newEvent, give, orderOf, members, endEvent, events };
