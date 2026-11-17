@@ -6,7 +6,7 @@
                   "seeDistance": 14, "respawn": 3, "huntScatterCycle": 15, "scatter": 7,
                   "roam": 2 },
     "hunt":     { "speed": 78.2 },
-    "ambush":   { "senseRange": 7, "creepSpeed": 41.4, "triggerRange": 3, "wake": 10 }
+    "ambush":   { "triggerRange": 3, "joinRange": 12, "escapeRange": 12, "rest": 10 }
   },
   "energizers": { "recharge": 60, "max": 5, "power": 8, "shortPower": 4 },
   "conquest":   { "cooldown": 30 },

@@ -99,9 +99,14 @@ test("ambush view: a mark on the home cell in the ghost's colour, only while sho
 });
 
 // a View with ghost 1 lurking right next to my hero (on screen), read as
-// the owner's seat and as an attacker's seat
+// the owner's seat and as an attacker's seat. ambush-pincer Task 4: the
+// AMBUSH no longer hides, so an inline probe plugin answers ghostHidden for
+// the templated ghost 1 (the core hook and the render path stay).
+const HIDE_PROBE = { id: "hide-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
+                     actions: {}, templates: [], hooks: { ghostHidden: (w, g) => g.ci === 1 } };
 function lurkViews(){
-  const w = owned(9, 2);
+  const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true, nHeroes: 2,
+                               plugins: [...Core.STD_PLUGINS, HIDE_PROBE] });
   w.heroes[1].alive = true;
   const home = openCells(w, 1)[0];
   assert.equal(w.applyCmd(0, { k: "tpl", ghost: 1, kind: "ghost.ambush", home }), true);

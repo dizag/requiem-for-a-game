@@ -3,10 +3,9 @@
 # real relay with two tabs (owner A, attacker B), each in its own browser
 # context, every command the panel sends lands as the same template on A's
 # and on B's world. Modelled on test-b0-owned.py and test-siege.py.
-# (The AMBUSH hiding itself — hidden from the attacker until the strike,
-# faded for the owner — is proven without a browser by
-# test-b0/ghost-ambush-hide.test.mjs; nothing here needs a ghost to chase,
-# catch or reach a hero.)
+# (The AMBUSH behaviour itself — a visible commander that sets off a
+# pincer — is proven without a browser by test-b0/ghost-ambush.test.mjs;
+# nothing here needs a ghost to chase, catch or reach a hero.)
 #   G1  A takes its maze (MY MAZE, the injected conquest win, COMMAND):
 #       owned, the panel opens with the four type buttons (GUARD is on).
 #   G3  B ATTACKs from the lobby (G3a the lobby offers it, G3b B is in the

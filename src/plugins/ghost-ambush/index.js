@@ -1,40 +1,40 @@
-// ghost-ambush — AMBUSH (ghost types Task 4): a ghost template that lurks
-// at a home cell and stalks intruders. In an owned maze the owner gives a
-// ghost the template kind "ghost.ambush" through ghost-patrol's {k:"tpl"}
-// command: {k:"tpl", ghost, kind:"ghost.ambush", home:[x,y]} (why "bad
-// home": not an integer pair inside the maze, not open, or not in w.reach).
-// Stored entry {kind, home, awakeUntil}: awakeUntil = -1 at make; the ghost
-// is awake while awakeUntil > w.tick, else it lurks.
-// Each decision of such a ghost (hook ghostTarget, at a cell center), with
-// one BFS over the whole maze from the ghost's cell (ghost-patrol's
-// nearestIntruder);
-// the intruder (alive hero, id !== w.ownerSeat) at the smallest distance
-// wins, ties -> lowest hero id, unreachable ones are ignored; N = w.numbers:
-//   1. awake: the nearest intruder, however far -> its cell; none -> 4.
-//   2. lurking, the nearest within N.AMBUSH_RANGE -> it springs:
-//      awakeUntil = w.tick + N.AMBUSH_WAKE_TICKS, the answer is its cell.
-//   3. lurking, the nearest within N.AMBUSH_SENSE -> its cell (it creeps).
-//   4. else: on home -> -1 (stay this tick); elsewhere -> the home cell.
-// When the wake ends the ghost lurks again where it is (and may spring at
-// once if an intruder is within range).
-// Speed  hook ghostSpeed: lurking with an intruder within N.AMBUSH_SENSE (it
-// creeps) -> N.AMBUSH_CREEP ‰; awake, or lurking with no intruder sensed (at
-// home or walking home) -> null (normal). Owner 2026-11-17: the walk home after
-// a wake goes at normal speed (at CREEP it took up to ~2.5 min).
-// Hidden hook ghostHidden: lurking (the View marks it lurk; hidden for all
-// but the owner).
-// Touch: dim gTpl "ambush" (ghost-patrol declares the dim; no row of its
-// own — the general siege rows decide).
-// No layer, no legacyHash: the only state, awakeUntil, rides in the entry.
-// View (Task 5): viewData -> the home for the owner's panel (view.js).
+// ghost-ambush — AMBUSH (ambush-pincer Task 4): a visible commander. In an
+// owned maze the owner gives a ghost the template kind "ghost.ambush"
+// through ghost-patrol's {k:"tpl"} command: {k:"tpl", ghost,
+// kind:"ghost.ambush", home:[x,y]} (why "bad home": not an integer pair
+// inside the maze, not open, or not in w.reach). Stored entry
+// {kind, home, restUntil}: restUntil = -1 at make; the ghost cannot set off
+// an ambush while w.tick < restUntil.
+// Home (hook ghostTarget, asked only when the ghost has no order): within
+// GHOST_ROAM BFS steps of home -> null (the core's random walk); one step
+// past that ring -> straight back in; farther -> the home cell. It never
+// stands still and is never hidden.
+// Each tick (hook onTick, owned only; ghost-orders' onTick runs first, as
+// STD_PLUGINS orders them), rows in src/config/decisions/ambush.json, logic
+// in ./rules.js:
+//   1. every live "ambush" / "flee" event (ascending id): the hero dead or no
+//      members left -> end; ambush + hero powered -> end and the same members
+//      flee from it (a "flee" event); flee + hero no longer powered -> end;
+//      the hero farther than AMBUSH_ESCAPE from every member -> end. Every end
+//      starts the commander's rest (restUntil = w.tick + AMBUSH_REST).
+//   2. every AMBUSH ghost (ascending index) that is not eaten, has no order
+//      and is not resting, with an intruder (nearestIntruder) within
+//      AMBUSH_RANGE: powered intruder -> a "flee" event for the joiners and
+//      the rest starts; else an "ambush" event: the joiners (non-eaten ghosts
+//      within AMBUSH_JOIN of the intruder, plus the commander) get the
+//      pincer's orders (./pincer.js: the commander chases, the others hold
+//      FRONT, BACK, the other exits, any left over chase). Two commanders on
+//      one tick: the higher index gives last, so it wins shared ghosts.
+// Events and orders live in ghost-orders' layer (used only through its API);
+// the commander's only state, restUntil, rides in its entry. No layer, no
+// legacyHash, no w.rnd() draw: a world with no AMBUSH ghost hashes as before.
+// Touch: dim gTpl "ambush" (the general siege rows decide).
+// View: viewData -> the home for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
-import { key, nearestIntruder, reachableCell } from "../ghost-patrol/index.js";
+import { reachableCell } from "../ghost-patrol/index.js";
+import { KIND, entryOf, homeTarget, tickAmbush } from "./rules.js";
 
-const KIND = "ghost.ambush";
 const isInt = Number.isInteger;
-
-const entry = (w, g) => { const p = w.tpl[g.ci]; return p && p.kind === KIND ? p : null; };
-const awake = (w, p) => p.awakeUntil > w.tick;
 
 // the command's own check (shared with valid): the home cell
 function check(w, c){
@@ -45,56 +45,26 @@ function check(w, c){
   return null;
 }
 
-// stored params from a snapshot: the home check plus awakeUntil >= -1
+// stored params from a snapshot: the home check plus restUntil >= -1
 function valid(w, p){
   if (p.kind !== KIND) return "bad kind";
   const why = check(w, p);
   if (why) return why;
-  if (!isInt(p.awakeUntil) || p.awakeUntil < -1) return "bad awakeUntil";
+  if (!isInt(p.restUntil) || p.restUntil < -1) return "bad restUntil";
   return null;
 }
 
 function make(c){
-  return { kind: KIND, home: c.home.slice(), awakeUntil: -1 };
+  return { kind: KIND, home: c.home.slice(), restUntil: -1 };
 }
-
-// the decision steps 1..4 above as ordered [test, act] rows; the first row
-// whose test holds answers. c = {w, p, gx, gy, n: nearestIntruder | null,
-// at: n's cell key, awake: awake at the start of this decision}
-const STEPS = [
-  // 1. awake: the nearest intruder, however far (none -> the home rows)
-  [c => c.awake && c.n, c => c.at],
-  // 2. strike: lurking, the nearest within AMBUSH_RANGE -> it springs
-  [c => !c.awake && c.n && c.n.d <= c.w.numbers.AMBUSH_RANGE,
-   c => { c.p.awakeUntil = c.w.tick + c.w.numbers.AMBUSH_WAKE_TICKS; return c.at; }],
-  // 3. creep: lurking, the nearest within AMBUSH_SENSE
-  [c => !c.awake && c.n && c.n.d <= c.w.numbers.AMBUSH_SENSE, c => c.at],
-  // 4. home: on it -> -1 (stay this tick); elsewhere -> the home cell
-  [c => c.p.home[0] === c.gx && c.p.home[1] === c.gy, () => -1],
-  [() => true, c => key(c.p.home[0], c.p.home[1])],
-];
 
 function ghostTarget(w, g){
-  const p = entry(w, g);
-  if (!p) return null;
-  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000);
-  const n = nearestIntruder(w, gx, gy, Infinity);
-  const c = { w, p, gx, gy, n, awake: awake(w, p),
-              at: n && key(Math.round(n.h.x / 1000), Math.round(n.h.y / 1000)) };
-  return STEPS.find(([test]) => test(c))[1](c);
+  const p = entryOf(w, g.ci);
+  return p ? homeTarget(w, g, p) : null;
 }
 
-function ghostSpeed(w, g){
-  const p = entry(w, g);
-  if (!p) return null;
-  if (awake(w, p)) return null;
-  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000);
-  return nearestIntruder(w, gx, gy, w.numbers.AMBUSH_SENSE) ? w.numbers.AMBUSH_CREEP : null;
-}
-
-function ghostHidden(w, g){
-  const p = entry(w, g);
-  return !!p && !awake(w, p);
+function onTick(w){
+  if (w.mode === "owned") tickAmbush(w);
 }
 
 // ghost types Task 5: the plugin's entry in the View (src/core/view.js), as
@@ -126,7 +96,7 @@ export default {
   rules: [],
   actions: {},
   templates: [template],
-  hooks: { ghostTarget, ghostSpeed, ghostHidden },
+  hooks: { ghostTarget, onTick },
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,

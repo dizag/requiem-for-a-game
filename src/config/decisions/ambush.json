@@ -1,0 +1,10 @@
+{ "events": {
+    "ambush": [ {"if": "heroDead", "do": "end"}, {"if": "noMembers", "do": "end"},
+                {"if": "heroPowered", "do": "endAndFlee"}, {"if": "heroEscaped", "do": "end"},
+                {"do": "keep"} ],
+    "flee":   [ {"if": "heroDead", "do": "end"}, {"if": "noMembers", "do": "end"},
+                {"if": "heroNotPowered", "do": "end"}, {"if": "heroEscaped", "do": "end"},
+                {"do": "keep"} ] },
+  "trigger": [ {"if": "eaten", "do": "skip"}, {"if": "hasOrder", "do": "skip"},
+               {"if": "resting", "do": "skip"}, {"if": "noIntruderInRange", "do": "skip"},
+               {"if": "intruderPowered", "do": "startFlee"}, {"do": "startAmbush"} ] }

@@ -194,7 +194,8 @@ test("a spawned ghost gets an empty slot", () => {
 test("serialize/restore round-trip keeps orders; a broken orders snapshot is refused", () => {
   const w = ownedWorld();
   const g = w.ghosts[1];
-  const a = newEvent(w, { kind: "ambush", by: 0, hero: 1 });
+  // a kind no sender owns (ghost-ambush ends its own "ambush" events)
+  const a = newEvent(w, { kind: "test", by: 0, hero: 1 });
   give(w, 0, { ev: a, act: "chase", cell: null, hero: 1 });
   give(w, 1, hold(a, cellAt(w, g, 3)));
   for (let t = 0; t < 5; t++) w.stepTick();
@@ -204,7 +205,7 @@ test("serialize/restore round-trip keeps orders; a broken orders snapshot is ref
   assert.equal(w2.serialize(), snap);
   assert.equal(w2.wireHash(), w.wireHash());
   assert.deepEqual(orderOf(w2, 1), orderOf(w, 1));
-  assert.deepEqual(events(w2, "ambush"), events(w, "ambush"));
+  assert.deepEqual(events(w2, "test"), events(w, "test"));
   // the copy is its own: no sharing with the snapshot
   for (let t = 0; t < 30; t++){ w.stepTick(); w2.stepTick(); }
   assert.equal(w2.wireHash(), w.wireHash());

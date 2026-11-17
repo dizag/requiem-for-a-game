@@ -122,10 +122,10 @@ const TABLE = {
   // ---- ghost types (the HUNT and AMBUSH ghost templates)
   GHOST_ROAM:     N("ghosts.default.roam",             "cells",         1,     10,     "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."),
   HUNT_GSPD:      N("ghosts.hunt.speed",               "ghostSpeedPct", 100,   2000,   "‰",     "HUNT ghost speed, per mille of its normal speed."),
-  AMBUSH_SENSE:   N("ghosts.ambush.senseRange",        "cells",         1,     30,     "cells", "How far (path steps) a lurking AMBUSH ghost senses an attacker."),
-  AMBUSH_CREEP:   N("ghosts.ambush.creepSpeed",        "ghostSpeedPct", 100,   2000,   "‰",     "AMBUSH ghost speed while it creeps after a sensed attacker, per mille of its normal speed."),
-  AMBUSH_RANGE:   N("ghosts.ambush.triggerRange",      "cells",         1,     30,     "cells", "How close (path steps) an attacker must come before the AMBUSH ghost springs."),
-  AMBUSH_WAKE_TICKS: N("ghosts.ambush.wake",           "secTicks",      20,    72000,  "ticks", "How long a sprung AMBUSH ghost chases at normal speed before it hides again."),
+  AMBUSH_RANGE:   N("ghosts.ambush.triggerRange",      "cells",         1,     30,     "cells", "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."),
+  AMBUSH_JOIN:    N("ghosts.ambush.joinRange",         "cells",         1,     60,     "cells", "Ghosts this close (path steps) to the attacker join the ambush."),
+  AMBUSH_ESCAPE:  N("ghosts.ambush.escapeRange",       "cells",         1,     60,     "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it."),
+  AMBUSH_REST:    N("ghosts.ambush.rest",              "secTicks",      0,     72000,  "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another."),
   // ---- eating rules (src/core/rules/base-rules.js)
   POW_MS:         N("energizers.power",                "secMs",         500,   60000,  "ms",    "Power time after eating an energizer (tower energizer in conquest)."),
   POW_SHORT_MS:   N("energizers.shortPower",           "secMs",         500,   60000,  "ms",    "Conquest: power time after a random (non-tower) energizer."),

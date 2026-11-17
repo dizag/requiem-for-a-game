@@ -1,9 +1,13 @@
-// ghost-ambush.test.mjs — ghost types Task 4: AMBUSH (template kind
+// ghost-ambush.test.mjs — ambush-pincer Task 4: the new AMBUSH (template kind
 // "ghost.ambush", plugin src/plugins/ghost-ambush). The owner gives a ghost
-// {k:"tpl", ghost, kind:"ghost.ambush", home:[x,y]}; the ghost lurks (hidden,
-// AMBUSH_CREEP ‰) at home, creeps toward an intruder within AMBUSH_SENSE BFS
-// steps, springs (awake for AMBUSH_WAKE_TICKS, normal speed, chases however
-// far) when one comes within AMBUSH_RANGE, and walks home to stand there.
+// {k:"tpl", ghost, kind:"ghost.ambush", home:[x,y]}; the ghost is visible,
+// roams within GHOST_ROAM of its home, and when an intruder comes within
+// AMBUSH_RANGE it commands the owner's ghosts within AMBUSH_JOIN of the
+// intruder into a pincer (an "ambush" event in ghost-orders); a powered
+// intruder makes them flee instead (a "flee" event). The event ends when the
+// intruder escapes (farther than AMBUSH_ESCAPE from every member), dies, or
+// (ambush) gets powered; then the commander rests AMBUSH_REST ticks.
+// Rows: src/config/decisions/ambush.json.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -11,23 +15,30 @@ const Core = await import("../src/core/index.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { buildView } = await import("../src/core/view.js");
 const { DEFAULTS } = await import("../src/config/numbers.js");
+const { events, members, orderOf } = await import("../src/plugins/ghost-orders/index.js");
+const { pincerSpots, assignPincer } = await import("../src/plugins/ghost-ambush/pincer.js");
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const key = (x, y) => x * 1000 + y;
+const xyOf = k => [(k / 1000) | 0, k % 1000];
 const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
+const keyOf = m => key(...cellOf(m));
 const reachable = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
-const SENSE = DEFAULTS.AMBUSH_SENSE, RANGE = DEFAULTS.AMBUSH_RANGE;
+const wallDir = (w, x, y) => DIRS.findIndex(([dx, dy]) => !w.cell(x + dx, y + dy));
+const { AMBUSH_RANGE: RANGE, AMBUSH_JOIN: JOIN, AMBUSH_ESCAPE: ESCAPE,
+        AMBUSH_REST: REST, GHOST_ROAM: ROAM } = DEFAULTS;
 
-function ownedWorld(nHeroes, seed, numbers){
-  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes, numbers });
+function ownedWorld(seed, numbers, ghosts = 4, plugins){
+  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, ghosts, numbers,
+                               plugins });
   assert.equal(w.mode, "owned");
   return w;
 }
 
-// test-local BFS over open cells; Map key -> steps
-function bfs(w, sx, sy){
-  const d = new Map([[key(sx, sy), 0]]);
-  let fr = [[sx, sy]];
+// test-local BFS over open cells from one or more cells; Map key -> steps
+function bfs(w, ...starts){
+  const d = new Map(starts.map(([x, y]) => [key(x, y), 0]));
+  let fr = starts.slice();
   for (let s = 1; fr.length; s++){
     const nx = [];
     for (const [x, y] of fr)
@@ -39,6 +50,7 @@ function bfs(w, sx, sy){
   }
   return d;
 }
+const stepsOf = (dist, k) => dist.get(k) ?? 1e9;
 
 // hero i takes a random open non-reverse exit (own LCG, never w.rnd)
 function driver(seed){
@@ -67,43 +79,107 @@ function rejects(w, c, why){
   assert.equal(w.tickHash(), h0);
 }
 
-// owned, 2 heroes: ghost 0 at a reachable cell (its home), the intruder
-// parked (facing a wall, no input) at BFS distance exactly `d` from it,
-// every energizer gone. The owner must roam (ghosts freeze when no hero moves).
-function setup(d, numbers, seed0){
-  for (let seed = seed0 || 1; seed < 120; seed++){
-    const w = ownedWorld(2, seed, numbers);
+// a reachable cell at BFS distance `d` (Map) passing ok, facing a wall
+function cellAt(w, dist, d, ok = () => true){
+  for (const [k, v] of dist){
+    if (v !== d) continue;
+    const [x, y] = xyOf(k);
+    if (reachable(w, x, y) && wallDir(w, x, y) >= 0 && ok(k)) return k;
+  }
+  return null;
+}
+
+// owned, 2 heroes, `ghosts` ghosts: ghost 0 at a reachable cell (its home),
+// the intruder parked (facing a wall, no input) at BFS distance exactly `d`
+// from it, the owner far away (the driver moves it: ghosts freeze when no
+// hero moves), every energizer gone. place[i] = the BFS distance from the
+// intruder for ghost i >= 1 (default: farther than JOIN + 8, apart).
+function setup(d, { numbers, ghosts = 4, place = [], seed0 = 1 } = {}){
+  for (let seed = seed0; seed < 200; seed++){
+    const w = ownedWorld(seed, numbers, ghosts);
     const intr = w.heroes.find(h => h.id !== w.ownerSeat);
     const own = w.heroes.find(h => h.id === w.ownerSeat);
     const [gx, gy] = cellOf(w.ghosts[0]);
     if (!reachable(w, gx, gy)) continue;
-    const dist = bfs(w, gx, gy);
-    // the owner far from both, so it never stands in the way
-    const [ox, oy] = cellOf(own);
-    if ((dist.get(key(ox, oy)) ?? 1e9) < 2 * SENSE + 6) continue;
-    let spot = null;
-    for (const [k, v] of dist){
-      if (v !== d) continue;
-      const x = (k / 1000) | 0, y = k % 1000;
-      if (!reachable(w, x, y)) continue;
-      const h = DIRS.findIndex(([dx, dy]) => !w.cell(x + dx, y + dy));
-      if (h >= 0){ spot = [x, y, h]; break; }
+    const dg = bfs(w, [gx, gy]);
+    if (stepsOf(dg, keyOf(own)) < 40) continue;
+    const spot = cellAt(w, dg, d);
+    if (spot === null) continue;
+    const di = bfs(w, xyOf(spot));
+    const used = [key(gx, gy)];               // the ghosts' cells: 2+ steps apart
+    const apart = k => k !== spot && used.every(u => stepsOf(bfs(w, xyOf(u)), k) >= 2);
+    const cells = [];
+    for (let i = 1; i < w.ghosts.length; i++){
+      const want = place[i];
+      let k = null;
+      if (want !== undefined) k = cellAt(w, di, want, apart);
+      else for (const [c, v] of di){
+        if (v > JOIN + 8 && v < JOIN + 30 && reachable(w, ...xyOf(c)) && apart(c)){ k = c; break; }
+      }
+      if (k === null) break;
+      used.push(k); cells.push(k);
     }
-    if (!spot) continue;
+    if (cells.length !== w.ghosts.length - 1) continue;
     w.energ.clear();
-    w.setPos(intr.id, spot[0], spot[1], spot[2]);
+    const [sx, sy] = xyOf(spot);
+    w.setPos(intr.id, sx, sy, wallDir(w, sx, sy));
     w.ghostSet(0, gx, gy, w.ghosts[0].h, 0);
+    cells.forEach((k, j) => w.ghostSet(j + 1, ...xyOf(k), w.ghosts[j + 1].h, 0));
     const cmd = { k: "tpl", ghost: 0, kind: "ghost.ambush", home: [gx, gy] };
-    return { w, spot, intr, seed, home: [gx, gy], cmd };
+    return { w, intr, own, seed, home: [gx, gy], spot, cmd, opts: { numbers, ghosts } };
   }
   throw new Error("no setup found for d = " + d);
 }
-function ghostDist(w, spot){
-  const v = bfs(w, spot[0], spot[1]).get(key(...cellOf(w.ghosts[0])));
-  return v === undefined ? 1e9 : v;
+
+// one tick, the owner driven
+function step(w, drive){ drive(w, w.ownerSeat); w.stepTick(); assert.equal(w.loopErr, ""); }
+
+// re-park the intruder when a ghost is within 3 steps of it (so nothing
+// catches it): the first cell, in BFS order from it, with every non-eaten
+// ghost >= 4 steps away and `ok(cell)`; energizers cleared every tick.
+function keepAlive(w, intr, ok = () => true){
+  w.energ.clear();
+  const live = w.ghosts.filter(g => !g.eaten).map(cellOf);
+  const dg = bfs(w, ...live);
+  if (stepsOf(dg, keyOf(intr)) >= 4 && ok(keyOf(intr))) return;
+  for (const [k] of bfs(w, cellOf(intr))){
+    const [x, y] = xyOf(k);
+    if (stepsOf(dg, k) >= 4 && reachable(w, x, y) && wallDir(w, x, y) >= 0 && ok(k)){
+      w.setPos(intr.id, x, y, wallDir(w, x, y));
+      return;
+    }
+  }
+  throw new Error("nowhere to park the intruder");
 }
-const lurkView = (w, seat) => buildView(w, seat).ghosts[0];
-const otherSeat = w => w.heroes.find(h => h.id !== w.ownerSeat).id;
+// ok: some live member of event ev within `far` steps of the cell
+const nearMembers = (w, ev, far) => k => {
+  const ms = members(w, ev).filter(i => !w.ghosts[i].eaten).map(i => cellOf(w.ghosts[i]));
+  return ms.length > 0 && stepsOf(bfs(w, ...ms), k) <= far;
+};
+
+// the slots the trigger must give, from the same inputs, before the tick
+function expectedPincer(w, intr, commander){
+  const di = bfs(w, cellOf(intr));
+  const joiners = [...new Set([commander, ...w.ghosts.flatMap((g, i) =>
+    !g.eaten && stepsOf(di, keyOf(g)) <= w.numbers.AMBUSH_JOIN ? [i] : [])])];
+  return assignPincer(w, pincerSpots(w, intr), joiners, commander);
+}
+const slots = w => w.ghosts.map((g, i) => orderOf(w, i));
+const live = (w, kind) => events(w, kind).map(e => e.id);
+
+// a started ambush: setup(RANGE) with ghosts 1, 2 within JOIN, ghost 3 far
+function ambushOn(extra = {}){
+  const s = setup(RANGE, { place: [, 6, 9], ...extra });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  const want = expectedPincer(w, intr, 0);
+  const t0 = w.tick;
+  const drive = driver(4242);
+  step(w, drive);
+  const [e] = events(w, "ambush");
+  assert.ok(e, "no ambush event");
+  return { ...s, drive, want, t0, ev: e.id, e };
+}
 
 // ambush-pincer Task 2: ghost-orders sits between ghost-hunt and ghost-ambush
 test("ghost-ambush is in STD_PLUGINS right after ghost-orders (after ghost-hunt)", () => {
@@ -112,20 +188,27 @@ test("ghost-ambush is in STD_PLUGINS right after ghost-orders (after ghost-hunt)
   assert.equal(ids.indexOf("ghost-orders"), ids.indexOf("ghost-hunt") + 1);
   assert.ok(AMBUSH, "template ghost.ambush");
   assert.equal(AMBUSH.gTpl({ kind: "ghost.ambush" }), "ambush");
+  assert.deepEqual(Object.keys(PLUGIN.hooks).sort(), ["ghostTarget", "onTick"]);
 });
 
-test("the ambush command: stored as {kind, home, awakeUntil:-1}, no w.rnd() draw", () => {
-  const { w, cmd, home } = setup(SENSE + 3);
+test("the numbers: RANGE 3, JOIN 12, ESCAPE 12, REST 200; the stalker's are gone", () => {
+  assert.deepEqual([RANGE, JOIN, ESCAPE, REST], [3, 12, 12, 200]);
+  for (const k of ["AMBUSH_SENSE", "AMBUSH_CREEP", "AMBUSH_WAKE_TICKS"])
+    assert.equal(k in DEFAULTS, false, k);
+});
+
+test("the ambush command stores {kind, home, restUntil:-1}, no w.rnd() draw", () => {
+  const { w, cmd, home } = setup(RANGE + 10);
   const rn0 = JSON.parse(w.serialize()).rn;
   assert.equal(w.applyCmd(w.ownerSeat, { ...cmd, range: 9 }), true);
   assert.equal(JSON.parse(w.serialize()).rn, rn0);
-  assert.deepEqual(w.tpl[0], { kind: "ghost.ambush", home, awakeUntil: -1 });
+  assert.deepEqual(w.tpl[0], { kind: "ghost.ambush", home, restUntil: -1 });
   cmd.home[0] = -5;                                  // the entry holds a copy
   assert.equal(w.tpl[0].home[0], home[0]);
 });
 
 test("bad home: refused, the world unchanged", () => {
-  const w = ownedWorld(2, 5);
+  const w = ownedWorld(5);
   const base = { k: "tpl", ghost: 0, kind: "ghost.ambush" };
   let wall = null, unreach = null;
   for (let y = 0; y < w.ROWS && !(wall && unreach); y++)
@@ -139,227 +222,340 @@ test("bad home: refused, the world unchanged", () => {
   if (unreach) rejects(w, { ...base, home: unreach }, "bad home");
   // not the owner: the tpl command's own check
   const before = w.serialize();
-  assert.equal(w.applyCmd(otherSeat(w), { ...base, home: cellOf(w.ghosts[0]) }), false);
+  assert.equal(w.applyCmd(w.heroes.find(h => h.id !== w.ownerSeat).id,
+                          { ...base, home: cellOf(w.ghosts[0]) }), false);
   assert.equal(w.serialize(), before);
 });
 
-test("an intruder beyond AMBUSH_SENSE: the ghost stays home (-1), hidden", () => {
-  const { w, cmd, home, spot } = setup(SENSE + 3);
-  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
-  const drive = driver(4242);
-  for (let t = 0; t < 120; t++){
-    drive(w, w.ownerSeat);
-    w.stepTick();
-    assert.deepEqual(cellOf(w.ghosts[0]), home, "tick " + t);
-    assert.equal(ghostDist(w, spot), SENSE + 3);
-  }
-  assert.equal(PLUGIN.hooks.ghostTarget(w, w.ghosts[0]), -1);
-  assert.equal(w.tpl[0].awakeUntil, -1);
-  // nothing sensed: normal speed (it stands, so the speed shows nowhere)
-  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), null);
-  const v = lurkView(w, otherSeat(w));
-  assert.equal(v.lurk, true);
-  assert.equal(v.hidden, true);
-  assert.equal(lurkView(w, w.ownerSeat).hidden, false);
-  assert.equal(w.loopErr, "");
-});
-
-// ground (milli-cells) ghost 0 covers per tick while `cond` holds
-function creepRun(d, withTpl, ticks, numbers){
-  const { w, cmd, spot } = setup(d, numbers);
-  if (withTpl) assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
-  const g = w.ghosts[0];
-  const drive = driver(4242);
-  let sum = 0;
-  const seen = [];
-  for (let t = 0; t < ticks; t++){
-    const x0 = g.x, y0 = g.y;
-    drive(w, w.ownerSeat);
-    w.stepTick();
-    sum += Math.abs(g.x - x0) + Math.abs(g.y - y0);
-    seen.push({ dist: ghostDist(w, spot), hidden: lurkView(w, otherSeat(w)).hidden });
-  }
-  assert.equal(w.loopErr, "");
-  return { w, sum, seen };
-}
-
-test("an intruder within AMBUSH_SENSE: the ghost creeps toward it, hidden, slowly", () => {
-  const d = SENSE - 1;
-  assert.ok(d > RANGE + 1);
-  // creep until the ghost is one cell closer than RANGE + 1 (still lurking)
-  const { w, seen } = creepRun(d, true, 400);
-  const firstClose = seen.findIndex(s => s.dist <= RANGE + 1);
-  assert.ok(firstClose > 0, "the ghost never got close: " + seen.map(s => s.dist).slice(0, 50));
-  for (let t = 0; t <= firstClose; t++){
-    assert.equal(seen[t].hidden, true, "seen at tick " + t);
-    assert.ok(seen[t].dist <= d);
-  }
-  assert.ok(w.tpl[0].awakeUntil !== -1, "it never sprang");
-  // slower than the same ghost untemplated over the creep ticks
-  const T = firstClose;
-  assert.ok(T >= 10);
-  const creep = creepRun(d, true, T).sum;
-  const free = creepRun(d, false, T).sum;
-  assert.ok(free > 0, "the untemplated ghost did not move");
-  const r = creep / free;
-  assert.ok(r > 0.3 && r < 0.6, "creep/normal = " + r + " (" + creep + "/" + free + ")");
-});
-
-test("within AMBUSH_RANGE: it springs — awakeUntil = tick + WAKE, not lurk in the View", () => {
-  const { w, cmd } = setup(RANGE);
-  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
-  const drive = driver(4242);
-  let sprang = -1;
-  for (let t = 0; t < 60 && sprang < 0; t++){
-    const t0 = w.tick;
-    drive(w, w.ownerSeat);
-    w.stepTick();
-    if (w.tpl[0].awakeUntil !== -1){
-      sprang = t0;
-      assert.equal(w.tpl[0].awakeUntil, t0 + DEFAULTS.AMBUSH_WAKE_TICKS);
-    }
-  }
-  assert.ok(sprang >= 0, "it never sprang");
-  const v = lurkView(w, otherSeat(w));
-  assert.equal(v.lurk, false);
-  assert.equal(v.hidden, false);
-  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), null);
-  assert.equal(w.loopErr, "");
-});
-
-test("after the wake, the intruder gone: lurking again, walks home, stands there", () => {
-  const { w, cmd, intr, home } = setup(2);
-  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
-  const drive = driver(4242);
-  const g = w.ghosts[0];
-  let awakeEnd = null, wentAway = false;
-  // the core steers without reversing, so the way home may be a long loop;
-  // owner 2026-11-17: it walks home at normal speed, not AMBUSH_CREEP
-  let homeTicks = 0;
-  for (let t = 0; t < 8000; t++){
-    drive(w, w.ownerSeat);
-    w.stepTick();
-    if (awakeEnd === null && w.tpl[0].awakeUntil !== -1) awakeEnd = w.tpl[0].awakeUntil;
-    if (awakeEnd !== null && w.tick > awakeEnd){
-      homeTicks++;
-      assert.equal(PLUGIN.hooks.ghostSpeed(w, g), null, "walk home at normal speed, tick " + w.tick);
-      assert.equal(lurkView(w, otherSeat(w)).hidden, true, "hidden on the way home");
-    }
-    const [x, y] = cellOf(g);
-    if (x !== home[0] || y !== home[1]) wentAway = true;
-    if (awakeEnd !== null && w.tick > awakeEnd && wentAway && x === home[0] && y === home[1]) break;
-  }
-  assert.ok(awakeEnd !== null, "it never sprang");
-  assert.equal(intr.alive, false, "the intruder was not caught");
-  assert.ok(w.tick > awakeEnd, "the wake did not end");
-  assert.ok(wentAway);
-  assert.deepEqual(cellOf(g), home, "it did not come home");
-  console.log("# ambush walk home: " + homeTicks + " ticks");
-  assert.equal(lurkView(w, otherSeat(w)).lurk, true);
-  // and it stands there
-  for (let t = 0; t < 60; t++){
-    drive(w, w.ownerSeat);
-    w.stepTick();
-    assert.deepEqual(cellOf(g), home, "it left home at tick " + t);
-  }
-  assert.equal(PLUGIN.hooks.ghostTarget(w, g), -1);
-  assert.equal(w.loopErr, "");
-});
-
-// final fix wave M3: the decision right after a wake ends (awakeUntil <=
-// tick), the ghost away from its home (home moved to a far reachable cell)
-function wakeEnded(d){
-  const r = setup(d);
-  const { w, cmd, spot } = r;
-  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
-  const [gx, gy] = cellOf(w.ghosts[0]);
-  const dist = bfs(w, gx, gy);
-  let home = null;
-  for (const [k, v] of dist){
-    const x = (k / 1000) | 0, y = k % 1000;
-    if (v >= 4 && reachable(w, x, y) && !(x === spot[0] && y === spot[1])){ home = [x, y]; break; }
-  }
-  assert.ok(home, "a second home cell");
-  w.tpl[0].home = home;
-  w.tpl[0].awakeUntil = w.tick;                      // the wake ends this tick
-  assert.equal(ghostDist(w, spot), d);
-  return { ...r, home };
-}
-
-test("wake ends, the intruder still within AMBUSH_RANGE: it strikes again", () => {
-  const { w, spot } = wakeEnded(RANGE);
-  assert.equal(PLUGIN.hooks.ghostHidden(w, w.ghosts[0]), true, "lurking once the wake ended");
-  assert.equal(PLUGIN.hooks.ghostTarget(w, w.ghosts[0]), key(spot[0], spot[1]));
-  assert.equal(w.tpl[0].awakeUntil, w.tick + DEFAULTS.AMBUSH_WAKE_TICKS, "a new wake");
-  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), null, "normal speed");
-  assert.equal(PLUGIN.hooks.ghostHidden(w, w.ghosts[0]), false);
-});
-
-test("wake ends, the intruder only within AMBUSH_SENSE: it creeps, hidden, not home", () => {
-  const d = RANGE + 1;
-  assert.ok(d <= SENSE);
-  const { w, spot, home } = wakeEnded(d);
-  const until = w.tpl[0].awakeUntil;
-  const t = PLUGIN.hooks.ghostTarget(w, w.ghosts[0]);
-  assert.equal(t, key(spot[0], spot[1]), "toward the intruder");
-  assert.notEqual(t, key(home[0], home[1]));
-  assert.equal(w.tpl[0].awakeUntil, until, "no new wake");
-  assert.equal(PLUGIN.hooks.ghostSpeed(w, w.ghosts[0]), DEFAULTS.AMBUSH_CREEP);
-  assert.equal(PLUGIN.hooks.ghostHidden(w, w.ghosts[0]), true);
-});
-
-test("serialize while awake, restore: the same awakeUntil and hashes", () => {
-  const { w: a, cmd, seed } = setup(RANGE);
-  assert.equal(a.applyCmd(a.ownerSeat, cmd), true);
-  const d0 = driver(3);
-  for (let t = 0; t < 60 && a.tpl[0].awakeUntil === -1; t++){ d0(a, a.ownerSeat); a.stepTick(); }
-  assert.ok(a.tpl[0].awakeUntil > a.tick, "not awake");
-  const b = ownedWorld(2, seed);
-  b.restore(a.serialize());
-  assert.equal(b.serialize(), a.serialize());
-  assert.equal(b.tpl[0].awakeUntil, a.tpl[0].awakeUntil);
-  const da = driver(9), db = driver(9);
-  for (let s = 0; s < 300; s++){
-    for (let i = 0; i < 2; i++){ da(a, i); db(b, i); }
-    a.stepTick(); b.stepTick();
-    assert.equal(b.tickHash(), a.tickHash(), "tick " + s);
-  }
-});
-
-test("restore refuses a bad stored ambush entry", () => {
-  const { w: src, cmd, seed, home } = setup(SENSE + 3);
+test("a snapshot with a bad restUntil is refused", () => {
+  const { w: src, cmd, home, opts, seed } = setup(RANGE + 10);
   assert.equal(src.applyCmd(src.ownerSeat, cmd), true);
-  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home, awakeUntil: -1 }), null);
-  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home, awakeUntil: 500 }), null);
-  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambus", home, awakeUntil: -1 }), "bad kind");
-  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home: [-1, 0], awakeUntil: -1 }), "bad home");
-  for (const a of [-2, 1.5, "3", null, undefined])
-    assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home, awakeUntil: a }), "bad awakeUntil");
-  for (const bad of [e => { e.awakeUntil = -2; }, e => { e.home = [0.5, 1]; }]){
+  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home, restUntil: -1 }), null);
+  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home, restUntil: 500 }), null);
+  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambus", home, restUntil: -1 }), "bad kind");
+  assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home: [-1, 0], restUntil: -1 }), "bad home");
+  for (const r of [-2, 1.5, "3", null, undefined])
+    assert.equal(AMBUSH.valid(src, { kind: "ghost.ambush", home, restUntil: r }), "bad restUntil");
+  for (const bad of [e => { e.restUntil = -2; }, e => { delete e.restUntil; },
+                     e => { e.home = [0.5, 1]; }]){
     const d = JSON.parse(src.serialize());
     bad(d.layers.ownership.tpl[0]);
-    const w = ownedWorld(2, seed);
+    const w = ownedWorld(seed, opts.numbers, opts.ghosts);
     const before = w.serialize();
     assert.throws(() => w.restore(JSON.stringify(d)));
     assert.equal(w.serialize(), before);
   }
 });
 
-test("AMBUSH_SENSE 12: creeps from farther than the default senses", () => {
-  const d = SENSE + 3;
-  assert.ok(d <= 12);
-  // default: stays home (shown above); SENSE 12: it heads for the intruder
-  const { w, spot, home } = setup(d, { AMBUSH_SENSE: 12 });
-  assert.equal(w.numbers.AMBUSH_SENSE, 12);
-  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.ambush", home }), true);
-  assert.equal(PLUGIN.hooks.ghostTarget(w, w.ghosts[0]), key(spot[0], spot[1]));
+test("roams around home; an intruder at RANGE+1 sets nothing off", () => {
+  // no intruder near: 200 ticks of roaming close to home
+  const { w, cmd, home } = setup(40);
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
   const drive = driver(4242);
-  let best = d;
+  const g = w.ghosts[0];
+  let changes = 0, last = keyOf(g);
   for (let t = 0; t < 200; t++){
-    drive(w, w.ownerSeat);
-    w.stepTick();
-    best = Math.min(best, ghostDist(w, spot));
+    step(w, drive);
+    if (keyOf(g) !== last){ changes++; last = keyOf(g); }
+    assert.ok(stepsOf(bfs(w, home), keyOf(g)) <= ROAM + 1, "tick " + t + ": too far from home");
+    assert.deepEqual(live(w, "ambush"), []);
   }
-  assert.ok(best < d, "it did not creep: " + best);
-  assert.equal(w.loopErr, "");
+  assert.ok(changes >= 10, "only " + changes + " cell changes");
+  // away from home (no order): the answer is the home cell
+  const far = cellAt(w, bfs(w, home), ROAM + 3);
+  w.ghostSet(0, ...xyOf(far), g.h, 0);
+  assert.equal(PLUGIN.hooks.ghostTarget(w, g), key(...home));
+
+  // the intruder at RANGE + 1 from the ghost at home: no event, no order
+  const b = setup(RANGE + 1);
+  assert.equal(b.w.applyCmd(b.w.ownerSeat, b.cmd), true);
+  step(b.w, driver(1));
+  assert.deepEqual(live(b.w, "ambush"), []);
+  assert.deepEqual(live(b.w, "flee"), []);
+  assert.deepEqual(slots(b.w), b.w.ghosts.map(() => null));
+});
+
+test("never hidden", () => {
+  const { w, intr, drive } = ambushOn();
+  let on = 0;
+  for (let t = 0; t < 300 && (live(w, "ambush").length || t < 5); t++){
+    for (const seat of [intr.id, w.ownerSeat]){
+      const v = buildView(w, seat).ghosts[0];
+      assert.equal(v.hidden, false, "tick " + t);
+      assert.equal(v.lurk, false, "tick " + t);
+    }
+    if (live(w, "ambush").length) on++;
+    step(w, drive);
+  }
+  assert.ok(on >= 1);
+});
+
+test("intruder at RANGE: an ambush event; nearest joiner holds FRONT, next holds BACK, commander chases", () => {
+  const { w, intr, want, e, ev, t0 } = ambushOn();
+  assert.deepEqual(e, { id: ev, kind: "ambush", by: 0, hero: intr.id, t0 });
+  // the plan's shape: commander chases; ghosts 1, 2 hold front then back
+  const spots = pincerSpots(w, intr);
+  assert.deepEqual(want[0], { ghost: 0, act: "chase", cell: null });
+  assert.equal(want[1].act, "hold");
+  assert.equal(want[2].act, "hold");
+  assert.deepEqual(want.slice(1).map(r => r.ghost).sort(), [1, 2]);
+  void spots;
+  for (const r of want)
+    assert.deepEqual(orderOf(w, r.ghost), { ev, act: r.act, cell: r.cell, hero: intr.id },
+                     "ghost " + r.ghost);
+  assert.equal(orderOf(w, 3), null, "ghost 3 is farther than JOIN");
+  assert.deepEqual(members(w, ev), [0, 1, 2]);
+  assert.equal(w.tpl[0].restUntil, -1, "no rest while it runs");
+});
+
+test("orders win over the members' own templates", () => {
+  // ghost 1 (the only joiner) is a GUARD; it holds FRONT, so it walks there
+  const s = setup(RANGE, { place: [, 7], ghosts: 3 });
+  const { w, cmd, intr } = s;
+  const [x1, y1] = cellOf(w.ghosts[1]);
+  const region = [Math.max(0, x1 - 2), Math.max(0, y1 - 2),
+                  Math.min(w.COLS - 1, x1 + 2), Math.min(w.ROWS - 1, y1 + 2)];
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.patrol", region,
+                                         onDetect: "passive", range: 8 }), true);
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  const want = expectedPincer(w, intr, 0);
+  const drive = driver(77);
+  step(w, drive);
+  const [e] = events(w, "ambush");
+  assert.ok(e);
+  const o = orderOf(w, 1);
+  assert.equal(o.act, "hold");
+  assert.equal(o.cell, want.find(r => r.ghost === 1).cell);
+  let at = -1;
+  for (let t = 0; t < 4000; t++){
+    keepAlive(w, intr, nearMembers(w, e.id, ESCAPE - 3));
+    step(w, drive);
+    assert.deepEqual(orderOf(w, 1), o, "tick " + t + ": the order went");
+    assert.equal(w.tpl[1].kind, "ghost.patrol");
+    if (stepsOf(bfs(w, xyOf(o.cell)), keyOf(w.ghosts[1])) <= ROAM){ at = t; break; }
+  }
+  assert.ok(at >= 0, "ghost 1 never reached its hold cell");
+  console.log("# GUARD member reached its hold cell after " + at + " ticks");
+});
+
+test("escape ends it; the members go back to their own logic; the commander rests", () => {
+  const { w, intr, ev, drive } = ambushOn();
+  // teleport the intruder farther than ESCAPE from every ghost
+  const dg = bfs(w, ...w.ghosts.map(cellOf));
+  const far = cellAt(w, dg, ESCAPE + 3, k => reachable(w, ...xyOf(k)));
+  w.setPos(intr.id, ...xyOf(far), wallDir(w, ...xyOf(far)));
+  const T = w.tick;
+  step(w, drive);
+  assert.deepEqual(members(w, ev), []);
+  assert.deepEqual(live(w, "ambush"), []);
+  assert.deepEqual(slots(w), w.ghosts.map(() => null));
+  assert.equal(w.tpl[0].restUntil, T + REST);
+  // back within RANGE of the commander while it rests: nothing
+  const near = k => {
+    const d0 = stepsOf(bfs(w, cellOf(w.ghosts[0])), k);
+    return d0 >= 2 && d0 <= RANGE;
+  };
+  const park = () => {
+    w.energ.clear();
+    const others = w.ghosts.filter((g, i) => i > 0 && !g.eaten).map(cellOf);
+    const dothers = others.length ? bfs(w, ...others) : new Map();
+    if (near(keyOf(intr)) && stepsOf(dothers, keyOf(intr)) >= 3) return;
+    const k = cellAt(w, bfs(w, cellOf(w.ghosts[0])), RANGE, c => stepsOf(dothers, c) >= 3)
+           ?? cellAt(w, bfs(w, cellOf(w.ghosts[0])), 2, c => stepsOf(dothers, c) >= 3);
+    assert.ok(k !== null, "no cell near the commander");
+    w.setPos(intr.id, ...xyOf(k), wallDir(w, ...xyOf(k)));
+  };
+  while (w.tick < T + REST){
+    park();
+    step(w, drive);
+    assert.deepEqual(live(w, "ambush"), [], "tick " + w.tick);
+    assert.deepEqual(live(w, "flee"), []);
+  }
+  // the rest is over: it sets off again
+  park();
+  step(w, drive);
+  assert.equal(live(w, "ambush").length, 1, "no new ambush after the rest");
+});
+
+test("no time limit", () => {
+  const { w, intr, ev, drive } = ambushOn();
+  for (let t = 0; t < 2000; t++){
+    keepAlive(w, intr, nearMembers(w, ev, ESCAPE - 3));
+    intr.pow = 0;                 // a tower energizer (not in w.energ) is not this test's case
+    step(w, drive);
+    assert.deepEqual(live(w, "ambush"), [ev], "tick " + t);
+  }
+  assert.equal(intr.alive, true);
+  assert.ok(members(w, ev).length > 0);
+});
+
+test("the commander eaten: the others keep their orders", () => {
+  const { w, ev, drive } = ambushOn();
+  const before = slots(w);
+  w.ghosts[0].eaten = true;
+  step(w, drive);
+  assert.equal(orderOf(w, 0), null);
+  assert.deepEqual(slots(w).slice(1), before.slice(1));
+  assert.deepEqual(live(w, "ambush"), [ev]);
+});
+
+test("a new owner command to the commander: only the commander leaves", () => {
+  const { w, ev, drive } = ambushOn();
+  const before = slots(w);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+  assert.equal(orderOf(w, 0), null);
+  assert.deepEqual(slots(w).slice(1), before.slice(1));
+  step(w, drive);
+  assert.deepEqual(live(w, "ambush"), [ev]);
+  assert.deepEqual(members(w, ev), [1, 2]);
+});
+
+test("a new owner command to a member: only that member leaves", () => {
+  const { w, ev, drive } = ambushOn();
+  const before = slots(w);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tplClear", ghost: 2 }), true);
+  assert.equal(orderOf(w, 2), null);
+  assert.deepEqual([0, 1, 3].map(i => orderOf(w, i)), [0, 1, 3].map(i => before[i]));
+  step(w, drive);
+  assert.deepEqual(live(w, "ambush"), [ev]);
+  assert.deepEqual(members(w, ev), [0, 1]);
+});
+
+// steps with the intruder kept alive until fleeing ends; returns that tick
+function untilFleeEnds(w, intr, drive, fev){
+  for (let t = 0; t < 400; t++){
+    if (!live(w, "flee").includes(fev)) return w.tick;
+    keepAlive(w, intr);
+    const T = w.tick;
+    step(w, drive);
+    assert.deepEqual(live(w, "ambush"), [], "an ambush while fleeing");
+    if (!live(w, "flee").includes(fev)) return T;
+  }
+  throw new Error("the flee never ended");
+}
+// rest: no ambush while the commander rests (intruder kept near it)
+function noAmbushWhileResting(w, intr, drive){
+  assert.ok(w.tpl[0].restUntil > w.tick);
+  while (w.tick < w.tpl[0].restUntil){
+    keepAlive(w, intr);
+    step(w, drive);
+    assert.deepEqual(live(w, "ambush"), [], "tick " + w.tick);
+  }
+}
+
+test("powered intruder: no ambush, the joiners flee", () => {
+  const s = setup(RANGE, { place: [, 6, 9] });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  intr.pow = 500;                                     // 10 ticks of power
+  const T = w.tick, drive = driver(4242);
+  step(w, drive);
+  assert.deepEqual(live(w, "ambush"), []);
+  const [f] = events(w, "flee");
+  assert.ok(f, "no flee event");
+  assert.deepEqual(f, { id: f.id, kind: "flee", by: 0, hero: intr.id, t0: T });
+  for (const i of [0, 1, 2])
+    assert.deepEqual(orderOf(w, i), { ev: f.id, act: "flee", cell: null, hero: intr.id }, "ghost " + i);
+  assert.equal(orderOf(w, 3), null);
+  assert.equal(w.tpl[0].restUntil, T + REST);
+  const end = untilFleeEnds(w, intr, drive, f.id);
+  assert.ok(!(intr.pow > 0), "the flee ended while powered");
+  assert.equal(w.tpl[0].restUntil, end + REST);
+  assert.deepEqual(slots(w), w.ghosts.map(() => null));
+  noAmbushWhileResting(w, intr, drive);
+});
+
+test("powered mid-ambush: the ambush stops, its members flee, no resume", () => {
+  const { w, intr, ev, drive } = ambushOn();
+  const ms = members(w, ev);
+  intr.pow = 500;
+  const T = w.tick;
+  step(w, drive);
+  assert.deepEqual(live(w, "ambush"), []);
+  const [f] = events(w, "flee");
+  assert.ok(f, "no flee event");
+  assert.deepEqual(f, { id: f.id, kind: "flee", by: 0, hero: intr.id, t0: T });
+  assert.deepEqual(members(w, f.id), ms);
+  for (const i of ms)
+    assert.deepEqual(orderOf(w, i), { ev: f.id, act: "flee", cell: null, hero: intr.id });
+  assert.equal(w.tpl[0].restUntil, T + REST);
+  const end = untilFleeEnds(w, intr, drive, f.id);
+  assert.equal(w.tpl[0].restUntil, end + REST);
+  noAmbushWhileResting(w, intr, drive);
+});
+
+test("intruder dies mid-ambush: ends at once", () => {
+  // set directly
+  {
+    const { w, intr, drive } = ambushOn();
+    intr.alive = false;
+    const T = w.tick;
+    step(w, drive);
+    assert.deepEqual(live(w, "ambush"), []);
+    assert.deepEqual(slots(w), w.ghosts.map(() => null));
+    assert.equal(w.tpl[0].restUntil, T + REST);
+  }
+  // caught by the chasing commander: the next tick has no event
+  {
+    const { w, intr, drive } = ambushOn();
+    let t = 0;
+    for (; t < 600 && intr.alive; t++) step(w, drive);
+    assert.equal(intr.alive, false, "never caught");
+    const T = w.tick;
+    step(w, drive);
+    assert.deepEqual(live(w, "ambush"), []);
+    assert.deepEqual(live(w, "flee"), []);
+    if (!intr.alive) assert.equal(w.tpl[0].restUntil, T + REST);
+  }
+});
+
+test("two commanders, same tick: the higher index wins shared ghosts", () => {
+  // JOIN 1: each commander (3 steps away) takes only ghost 2 (next to the
+  // intruder) besides itself, so neither joins the other's ambush
+  const s = setup(RANGE, { numbers: { AMBUSH_JOIN: 1 }, ghosts: 3, place: [, RANGE, 1] });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.ambush",
+                                         home: cellOf(w.ghosts[1]) }), true);
+  const wantB = expectedPincer(w, intr, 1);
+  step(w, driver(5));
+  const evs = events(w, "ambush");
+  assert.deepEqual(evs.map(e => e.by), [0, 1]);
+  const [a, b] = evs.map(e => e.id);
+  assert.ok(a < b);
+  assert.equal(orderOf(w, 0).ev, a);
+  assert.equal(orderOf(w, 1).ev, b);
+  assert.equal(orderOf(w, 2).ev, b, "the shared ghost follows the higher index");
+  for (const r of wantB)
+    assert.deepEqual(orderOf(w, r.ghost), { ev: b, act: r.act, cell: r.cell, hero: intr.id });
+});
+
+test("hot-join mid-ambush", () => {
+  const { w: a, ev, seed, opts } = ambushOn();
+  assert.deepEqual(live(a, "ambush"), [ev]);
+  const b = ownedWorld(seed, opts.numbers, opts.ghosts);
+  b.restore(a.serialize());
+  assert.equal(b.serialize(), a.serialize());
+  assert.deepEqual(live(b, "ambush"), [ev]);
+  const da = driver(9), db = driver(9);
+  for (let t = 0; t < 300; t++){
+    for (let i = 0; i < 2; i++){ da(a, i); db(b, i); }
+    a.stepTick(); b.stepTick();
+    assert.equal(b.tickHash(), a.tickHash(), "tick " + t);
+  }
+  assert.equal(b.serialize(), a.serialize());
+  assert.equal(a.loopErr, "");
+});
+
+test("a world with no AMBUSH ghost hashes as before", () => {
+  const bare = Core.STD_PLUGINS.filter(p => p.id !== "ghost-orders" && p.id !== "ghost-ambush");
+  const a = ownedWorld(7, undefined, 4);
+  const b = ownedWorld(7, undefined, 4, bare);
+  const da = driver(4242), db = driver(4242);
+  for (let t = 0; t < 600; t++){
+    da(a, 0); da(a, 1); db(b, 0); db(b, 1);
+    a.stepTick(); b.stepTick();
+    assert.equal(b.tickHash(), a.tickHash(), "tick " + t);
+  }
+  assert.equal(JSON.parse(b.serialize()).rn, JSON.parse(a.serialize()).rn);
 });

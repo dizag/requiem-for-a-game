@@ -1,11 +1,12 @@
 // ghost-hooks.test.mjs — ghost types Task 1: the core hook points the ghost
 // type plugins (patrol route, HUNT, AMBUSH) build on, and their numbers.
-//  1. the five new numbers have their defaults;
+//  1. the ghost-type numbers have their defaults;
 //  2. ghostSpeed (‰ of the normal speed): a ghost answered 500 covers about
 //     half the ground of the same run with no answer;
 //  3. ghostTarget -1 = "stay on this cell": the ghost does not move;
 //  4. ghostHidden true: the View marks the ghost lurk, and hidden for every
-//     viewer but the owner (or the owner's commander tab);
+//     viewer but the owner (or the owner's commander tab); the canvas
+//     renderer draws nothing of a hidden ghost and the owner's faded;
 //  5. a world with only ghost.patrol templates hashes as before the hooks.
 // The hooks are driven by the test-only fixture plugin
 // test-b0/fixtures/ghost-hook-plugin (one template kind per answer).
@@ -47,12 +48,14 @@ function driver(seed){
   };
 }
 
-test("the five ghost-type numbers have their defaults", () => {
+// ambush-pincer Task 4: the stalker's SENSE / CREEP / WAKE_TICKS went; the
+// commander's JOIN / ESCAPE / REST came
+test("the ghost-type numbers have their defaults", () => {
   assert.equal(DEFAULTS.HUNT_GSPD, 850);
-  assert.equal(DEFAULTS.AMBUSH_SENSE, 7);
-  assert.equal(DEFAULTS.AMBUSH_CREEP, 450);
   assert.equal(DEFAULTS.AMBUSH_RANGE, 3);
-  assert.equal(DEFAULTS.AMBUSH_WAKE_TICKS, 200);
+  assert.equal(DEFAULTS.AMBUSH_JOIN, 12);
+  assert.equal(DEFAULTS.AMBUSH_ESCAPE, 12);
+  assert.equal(DEFAULTS.AMBUSH_REST, 200);
 });
 
 test("the loader knows ghostSpeed and ghostHidden; ghost-patrol exports its helpers", () => {
@@ -122,6 +125,99 @@ test("ghostHidden true: lurk for everyone, hidden for all but the owner", () => 
     }
 });
 
+// ambush-pincer Task 4 (moved from ghost-ambush-hide.test.mjs, whose AMBUSH
+// no longer hides): the ghostHidden -> View hidden / lurk -> renderer path,
+// with an inline probe answering ghostHidden for ghost 1. The real canvas
+// renderer on a stub 2D context: a hidden ghost leaves no trace on the
+// foreign viewer's canvas (the draw log equals the log without it); the
+// owner's draws it faded ("1~" under 0 < globalAlpha < 1); with no answer it
+// is drawn plainly ("1").
+const { createCanvas2D } = await import("../src/adapters/render-canvas2d/render.js");
+const { loadAssets, PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js");
+const RW = 460, RH = 640;
+const GRAD = { addColorStop(){} };          // one object: the logs compare deeply
+function stubCtx(log){
+  const props = {};
+  return new Proxy({}, {
+    get(_, k){
+      if (k in props) return props[k];
+      if (k === "createRadialGradient") return () => GRAD;
+      if (k === "measureText") return t => ({ width: String(t).length * 7 });
+      return (...a) => { log.push([k, ...a]); };
+    },
+    set(_, k, v){ props[k] = v; log.push(["=" + String(k), v]); return true; },
+  });
+}
+const ASSETS = loadAssets(PIXEL_NIGHT);
+function draw(v){
+  const log = [];
+  const cv = { width: RW, height: RH, dataset: {}, getContext: () => stubCtx(log) };
+  const r = createCanvas2D({ assets: ASSETS });
+  r.mount(cv);
+  r.frame(v, 0);
+  const g = v.ghosts.find(q => q.ci === 1);
+  const p = g && r.toScreen(v, g.x, g.y);
+  const on = !!p && p[0] >= 0 && p[0] <= RW && p[1] >= 0 && p[1] <= RH;
+  return { log, drawn: (cv.dataset.ghosts || "").split(",").filter(Boolean), on1: on };
+}
+const copy = v => JSON.parse(JSON.stringify(v));
+
+test("ghostHidden true: the renderer draws nothing for the foreign viewer, faded for the owner", () => {
+  let hide = true;
+  const probe = { id: "hide-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
+                  actions: {}, templates: [],
+                  hooks: { ghostHidden: (w, g) => hide && g.ci === 1 } };
+  const w = ownedWorld(2, 5, [...Core.STD_PLUGINS, probe]);
+  assert.ok(w.ghosts.length >= 2);
+  w.energ.clear();                           // no fright: the colours stay plain
+  const other = w.ownerSeat === 0 ? 1 : 0;
+  // ghost 1 one or two cells from a viewer's hero: on that viewer's canvas
+  const putNear = (seat) => {
+    const [hx, hy] = cellOf(w.heroes[seat]);
+    const near = [[hx, hy - 2], [hx + 2, hy], [hx, hy + 2], [hx - 2, hy],
+                  [hx, hy - 1], [hx + 1, hy], [hx, hy + 1], [hx - 1, hy]]
+      .find(([x, y]) => w.cell(x, y));
+    assert.ok(near, "an open cell near hero " + seat);
+    w.ghostSet(1, near[0], near[1], w.ghosts[1].h, 0);
+  };
+  // the core asks ghostHidden only for a templated ghost (w.ghostLurks)
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.hunt" }), true);
+  const col1 = PIXEL_NIGHT.palette.ghost[1];
+
+  putNear(other);
+  const fv = buildView(w, other, {});
+  assert.equal(fv.ghosts[1].hidden, true);
+  assert.equal(fv.ghosts[1].lurk, true);
+  const f = draw(fv);
+  assert.ok(f.on1, "ghost 1 is inside the foreign canvas");
+  assert.ok(!f.drawn.includes("1") && !f.drawn.includes("1~"), f.drawn.join());
+  const without = copy(fv);
+  without.ghosts.splice(1, 1);
+  assert.deepEqual(f.log, draw(without).log, "the hidden ghost left a trace");
+
+  putNear(w.ownerSeat);
+  const ov = buildView(w, w.ownerSeat, {});
+  assert.equal(ov.ghosts[1].hidden, false);
+  assert.equal(ov.ghosts[1].lurk, true);
+  const o = draw(ov);
+  assert.ok(o.on1, "ghost 1 is inside the owner's canvas");
+  assert.ok(o.drawn.includes("1~") && !o.drawn.includes("1"), o.drawn.join());
+  const body = o.log.findIndex(e => e[0] === "=fillStyle" && e[1] === col1);
+  assert.ok(body >= 0, "ghost 1's body for the owner");
+  const alpha = o.log.slice(0, body).filter(e => e[0] === "=globalAlpha").pop();
+  assert.ok(alpha && alpha[1] > 0 && alpha[1] < 1, "faded: " + JSON.stringify(alpha));
+
+  putNear(other);
+  // no answer: drawn plainly for the foreign viewer
+  hide = false;
+  const pv = buildView(w, other, {});
+  assert.equal(pv.ghosts[1].hidden, false);
+  assert.equal(pv.ghosts[1].lurk, false);
+  const pd = draw(pv);
+  assert.ok(pd.drawn.includes("1") && !pd.drawn.includes("1~"), pd.drawn.join());
+  assert.ok(pd.log.some(e => e[0] === "=fillStyle" && e[1] === col1), "its body is drawn");
+});
+
 // recorded from the unchanged code (BASE, before the hooks were added)
 const PATROL_HASH_600 = 144323282;
 
@@ -158,7 +254,7 @@ test("route / hunt / ambush hooks: null / false on a GUARD and an untemplated gh
   const byId = id => Core.STD_PLUGINS.find(p => p.id === id).hooks;
   const NEW = [["ghost-route", ["ghostTarget"]],
                ["ghost-hunt", ["ghostTarget", "ghostSpeed"]],
-               ["ghost-ambush", ["ghostTarget", "ghostSpeed", "ghostHidden"]]];
+               ["ghost-ambush", ["ghostTarget"]]];
   let n = 0;
   for (const g of [w.ghosts[0], w.ghosts[1]])
     for (const [id, hooks] of NEW)
@@ -168,7 +264,7 @@ test("route / hunt / ambush hooks: null / false on a GUARD and an untemplated gh
         assert.equal(f(w, g), h === "ghostHidden" ? false : null, id + "." + h + " ghost " + g.ci);
         n++;
       }
-  assert.equal(n, 12);
+  assert.equal(n, 8);
   assert.equal(w.tpl[0].kind, "ghost.patrol", "no hook touched the GUARD entry");
 });
 
