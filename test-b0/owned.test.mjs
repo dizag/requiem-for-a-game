@@ -125,8 +125,10 @@ test("after own, 2000 ticks pass with the owner alive while ghosts touch him", (
   assert.equal(w.mode, "owned");
   assert.equal(w.loopErr, "");
   // siege Task 15 (spec §7.1, named contract change): the owner meets a
-  // normal ghost through ownBlocksGhost (block: a wall, the wall probe counts
-  // too); eyes still go to ownedTouchOwn (pass)
+  // normal ghost through ownBlocksGhost (block: a wall); eyes still go to
+  // ownedTouchOwn (pass). State machine Task 7: the wall probe runs on the
+  // machine (machine/probe.js), not through w.fire, so only killCheck's
+  // touches are counted here
   assert.ok((rows.get("block") || 0) > 100,
             "too few touches: " + JSON.stringify([...rows]));
   const calm = ["block", "pass"];

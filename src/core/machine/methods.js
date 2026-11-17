@@ -51,7 +51,8 @@ const BASE = {
 //                            marker deadTo (not simulation state, see sim.js);
 //   eatGhost(score)          queue ghost b to be sent home once, + score to a;
 //   block                    the pair is a wall (heroWall/ghostWall read it);
-//   pass                     nothing happens (the pair just passes);
+//   pass                     nothing happens (the pair just passes); it is
+//                            the movement layer's "pass" answer too (below);
 //   startCool                conquest: the death fails the attempt;
 //   enterMaze                not built yet (a seam: no layout has a portal).
 const BY = {
@@ -79,11 +80,24 @@ const INTERACTION = {
     return acc;
   },
   block: (acc, { ctx }) => { ctx.out.block = true; return acc; },
-  pass: (acc) => acc,
+  pass: () => MOVE.pass,
   startCool: (acc, { ctx }) => { ctx.out.cool = true; return acc; },
   enterMaze: () => { throw new Error("enterMaze: not built in B0"); },
 };
 
+// The movement layer's methods (state machine Task 7): the answer to a
+// blocked step (move.js ON_BLOCK). Each sets the answer, so a later row of
+// the walk (an active state after "default") replaces an earlier one:
+//   stop     the body stops (a hero);
+//   reverse  the body turns back (a ghost);
+//   pass     the step goes on (also interaction's no-op, whose value fire
+//            ignores).
+const MOVE = Object.freeze({ stop: "stop", reverse: "reverse", pass: "pass" });
+const MOVEMENT = {
+  stop:    () => MOVE.stop,
+  reverse: () => MOVE.reverse,
+};
+
 export function registerBaseMethods(methods) {
-  Object.entries({ ...BASE, ...INTERACTION }).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT }).forEach(([name, fn]) => methods.register(name, fn));
 }

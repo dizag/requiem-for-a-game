@@ -1,0 +1,4 @@
+{
+  "default": { "hero":  { "onBlock": [["stop"]] },
+               "ghost": { "onBlock": [["reverse"]] } }
+}

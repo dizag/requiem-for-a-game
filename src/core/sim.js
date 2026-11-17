@@ -34,6 +34,7 @@ import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY } from "./units.js";
 import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
 import { createMachine } from "./machine/machine.js";
+import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerToward, stepToward, steerAway, wander } from "./controllers/ghost-steer.js";
 import GHOST_CONTROL from "../config/decisions/ghost-control.json" with { type: "json" };
 // ambush-pincer Task 1: who commands an owned ghost, first to last (an order,
@@ -394,7 +395,8 @@ function createWorld(opts){
      движението СПИРА като пред стена (без убийство, без визуален ефект).
      Siege Task 14 (spec §2.2/§7.1): дали се блъскат решава слоят interaction
      (collide hero hero): block = стена, освен ако единият изяжда другия
-     (killHero "b"; тогава killCheck решава).
+     (killHero "b"; тогава killCheck решава); какво прави блокираният —
+     слоят movement (state machine Task 7, по-долу).
      Днешните редове дават старото: еднакво power-състояние = стена,
      смесено = без блокаж. Проверката е спрямо ТЕКУЩИТЕ позиции на двамата
      и се прави при всяко собствено движение — няма приоритет по индекс,
@@ -431,29 +433,12 @@ function createWorld(opts){
   }
   // collide hero hero (state machine Task 6): aState/bState the power state
   // of each (heroPowState: owned's same-tick rule), rel b relative to a
+  function heroKeys(a, b){
+    return { mode: w.mode, rel: heroRel(a, b), shield: shieldPair(a, b),
+             aState: heroPowState(a), bState: heroPowState(b), subj: { a, b } };
+  }
   function heroTouch(a, b, out){
-    w.fire("collide", "hero", "hero", {
-      mode: w.mode, rel: heroRel(a, b), shield: shieldPair(a, b),
-      aState: heroPowState(a), bState: heroPowState(b), subj: { a, b }, out });
-  }
-  // a pair blocks unless one of the two eats the other (the queued victims
-  // are thrown away here: killCheck alone kills)
-  function heroesBlock(m, o){
-    const out = { victims: [], repelled: [], cool: false, block: false };
-    heroTouch(m, o, out);
-    heroTouch(o, m, out);
-    return out.block && !out.victims.length;
-  }
-  function heroWall(m, x1, y1){
-    for (const o of w.heroes){
-      if (o === m || !o.alive) continue;
-      const dx = x1 - o.x, dy = y1 - o.y;
-      if (dx * dx + dy * dy < KILL2 && heroesBlock(m, o)) return true;
-    }
-    // Siege Task 15: a ghost the interaction layer makes a wall (block)
-    for (const g of w.ghosts)
-      if (stepsInto(m, x1, y1, g) && ghostBlocks(m, g)) return true;
-    return false;
+    w.fire("collide", "hero", "hero", { ...heroKeys(a, b), out });
   }
   // hero x ghost (event "collide", b "ghost"): the keys, shared by
   // killCheck and the wall probe below. aState: the hero's one state of the
@@ -463,22 +448,41 @@ function createWorld(opts){
   // no order decides.
   const HERO_STATES = new Set(["dead", "powered", "plain"]);
   const heroState = (h) => MACH.states(w, h).find(s => HERO_STATES.has(s));
-  function ghostTouch(h, g, out){
+  function ghostKeys(h, g){
     const rel = w.mode === "classic" ? "none"
               : (h.id === w.ownerSeat ? "own" : "foreign");
     const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
-    return w.fire("collide", "hero", "ghost", {
-      mode: w.mode, rel, shield: shieldOf(h), aState: heroState(h), bState,
-      tpl: gTplOf(g), subj: { a: h, b: g }, out });
+    return { mode: w.mode, rel, shield: shieldOf(h), aState: heroState(h), bState,
+             tpl: gTplOf(g), subj: { a: h, b: g } };
   }
-  // Siege Task 15 (spec §7.1): does the table make this hero x ghost pair a
-  // wall (a row with block: the owner and a normal ghost)? A probe: the row's calls
-  // run on copies of the two and on a scratch out, so nothing in the world
-  // changes (eatGhost's score lands on the copy); no w.rnd() draw.
+  function ghostTouch(h, g, out){
+    return w.fire("collide", "hero", "ghost", { ...ghostKeys(h, g), out });
+  }
+
+  /* ---------- the movement layer (state machine Task 7) ---------------
+     A step is blocked when the interaction layer makes a near pair a wall:
+     the copy probe (machine/probe.js) runs the pair's collide rows on
+     copies and a scratch collector, so nothing in the world changes and
+     there is no w.rnd() draw; walls(out) = a row blocked and nobody died
+     (killHero "b": one eats the other, killCheck decides). Hero x hero is
+     probed both ways (no priority by index, symmetric when both move).
+     What a blocked body does is the movement layer's answer
+     (src/config/layers/movement.json, movement[state][kind][onBlock]):
+     today a hero stops, a ghost turns back (the reverse heading, no draw).
+     Near = KILL2 of the other's current position: to a hero, an alive
+     other hero; a ghost the step brings closer (stepsInto: a pair already
+     that close can still part). */
+  const probe = (b, keys, out) => probeInteraction(MACH, "hero", b, w, { ...keys, out });
+  function heroesBlock(m, o){
+    const out = scratchOut();
+    probe("hero", heroKeys(m, o), out);
+    probe("hero", heroKeys(o, m), out);
+    return walls(out);
+  }
   function ghostBlocks(h, g){
-    const out = { victims: [], repelled: [], cool: false, block: false };
-    ghostTouch({ ...h }, { ...g }, out);
-    return out.block;
+    const out = scratchOut();
+    probe("ghost", ghostKeys(h, g), out);
+    return walls(out);
   }
   // a step of m to (x1, y1) that ends within KILL2 of o and closer than m
   // is now (so a pair already that close can still part)
@@ -488,13 +492,35 @@ function createWorld(opts){
     const px = m.x - o.x, py = m.y - o.y;
     return n2 < px * px + py * py;
   }
-  // a ghost's step toward an alive hero the table walls it from: the ghost
-  // turns back (deterministic: the reverse heading, no draw)
+  function heroWall(m, x1, y1){
+    for (const o of w.heroes){
+      if (o === m || !o.alive) continue;
+      const dx = x1 - o.x, dy = y1 - o.y;
+      if (dx * dx + dy * dy < KILL2 && heroesBlock(m, o)) return true;
+    }
+    for (const g of w.ghosts)
+      if (stepsInto(m, x1, y1, g) && ghostBlocks(m, g)) return true;
+    return false;
+  }
   function ghostWall(g, x1, y1){
     for (const h of w.heroes)
       if (h.alive && stepsInto(g, x1, y1, h) && ghostBlocks(h, g)) return true;
     return false;
   }
+  // blocked by kind, and the answer by verdict: the movement row, or none
+  const WALL = { hero: heroWall, ghost: ghostWall };
+  const ON_WALL = {
+    true:  (kind, m) => MACH.value("movement", kind, "onBlock", w, m),
+    false: () => undefined,
+  };
+  // hitWall (controllers/move.js) comes two ways: maze true, the maze wall
+  // already stopped the body (no answer); maze false, the pre-step probe of
+  // a step to (x, y), answered here
+  const HIT_WALL = {
+    true:  () => undefined,
+    false: (kind, p) => ON_WALL[WALL[kind](p.m, p.x, p.y)](kind, p.m),
+  };
+  const hitWall = (kind) => (p) => HIT_WALL[p.maze === true](kind, p);
 
   /* ---------- MOVE-ЪТ: the controllers (controllers/*-move.js) --------
      They move a body by a budget (integer mc per substep, at least 1) and
@@ -502,16 +528,15 @@ function createWorld(opts){
      (state machine Task 3, until the layers take them). A body with rest
      spends it and does not move. */
   const MAZE = { open: cellOpen, get trace(){ return w.trace; } };
-  // a hero blocked by the table (heroWall) stops; a ghost (ghostWall) turns back
   const HERO_ON = {
     atCenter:  (p) => decideHero(p.m),
     enterCell: () => undefined,
-    hitWall:   (p) => (!p.maze && heroWall(p.m, p.x, p.y)) ? "stop" : undefined,
+    hitWall:   hitWall("hero"),
   };
   const GHOST_ON = {
     atCenter:  (p) => decideGhost(p.m),
     enterCell: () => undefined,
-    hitWall:   (p) => (!p.maze && ghostWall(p.m, p.x, p.y)) ? "reverse" : undefined,
+    hitWall:   hitWall("ghost"),
   };
   const heroEmit = (ev, p) => HERO_ON[ev](p);
   const ghostEmit = (ev, p) => GHOST_ON[ev](p);
