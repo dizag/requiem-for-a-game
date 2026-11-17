@@ -11,8 +11,9 @@
 //     left gets a new starter (new seed, new code, phase A);
 //  5. ATTACK_COOL: a dead (exited) attacker is refused with refused.cool
 //     for 30 s, keyed by CID; after it a normal entry.
-// Own relays on PORT 8861 (ATTACK_COOL as coded) and 8862 (PAC_ATTACK_COOL
-// 600 ms), killed by PID.
+// Own relays on PORT 8861 (ATTACK_COOL as coded), 8862 (PAC_ATTACK_COOL
+// 600 ms) and 8863 (a dropped seat is cut after PAC_LAG_CUT 400 ms and
+// expires PAC_AWAY_MS 1500 ms later), killed by PID.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -30,12 +31,13 @@ const PacCore = require(path.join(ROOT, "pacman-core.js"));
 const Core = await import("../src/core/index.js");
 const { SIEGE_SEATS, ATTACK_COOL } = await import("../src/plugins/siege/index.js");
 
-const PORT = 8861, PORT_C = 8862;
+const PORT = 8861, PORT_C = 8862, PORT_X = 8863;
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
   .toString(16).padStart(8, "0");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CQ = { mode: "conquest" };
 const SHORT_COOL = 600;
+const X_CUT = 400, X_AWAY = 1500;
 
 const relays = [];
 function startRelay(port, env) {
@@ -55,6 +57,7 @@ const socks = [];
 before(async () => {
   await startRelay(PORT, {});
   await startRelay(PORT_C, { PAC_ATTACK_COOL: String(SHORT_COOL) });
+  await startRelay(PORT_X, { PAC_LAG_CUT: String(X_CUT), PAC_AWAY_MS: String(X_AWAY) });
 });
 after(() => {
   for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
@@ -443,6 +446,50 @@ test("an eaten owner waits even after the attackers left", async () => {
   const { got: calm } = await run("cid-sg-coral", "cid-sg-delta", "CORAL", {});
   assert.ok(calm && calm.t === "C" && !calm.refused,
             "the owner was cooled after a peaceful exit: " + JSON.stringify(calm && [calm.t, calm.key]));
+});
+
+/* Siege answers В4, fix round 1: a seat whose connection drops is cut
+   after LAG_CUT and goes out AWAY_MS later (expireAway). An attacker's
+   cool counts from that expiry (the hero dies then), not from the cut; an
+   owner whose seat expires with no attackers in is not cooled (no death
+   by an attacker). */
+test("an expired attacker is cooled from the expiry; a peaceful owner is not", async () => {
+  const H = "cid-sg-echo", K = "cid-sg-fox", M = "cid-sg-golf";
+  const { code } = await ownMaze(H, "ECHO", PORT_X);
+  const keep = await attack(M, code, PORT_X);              // keeps the room live
+  assert.ok(keep.b);
+  keep.a.send({ t: "I", tick: keep.b.C | 0, codes: new Array(200).fill(0) });
+  const k = await attack(K, code, PORT_X);
+  assert.ok(k.b);
+  k.a.send({ t: "I", tick: k.b.C | 0, codes: new Array(10).fill(0) });
+  await sleep(100);
+  const tDrop = Date.now();
+  k.a.ws.terminate();                                      // a drop, not a leave
+  await sleep(X_CUT + X_AWAY + 400);
+  const tExp = tDrop + X_CUT + X_AWAY;                     // the expiry moment
+  const k2 = await client(K, PORT_X);
+  k2.send({ t: "join", room: code, ...JOIN });
+  const ref = await refusalOf(k2);
+  coolNear(ref, ATTACK_COOL - (Date.now() - tExp), "expired attacker");
+  for (const c of [keep.a, k2]) await closeC(c);
+
+  // the owner alone in its maze drops and its seat expires: no cool
+  const H2 = "cid-sg-hazel";
+  const { code: code2 } = await ownMaze(H2, "HAZEL", PORT_X);
+  const o = await client(H2, PORT_X);
+  o.send({ t: "join", room: code2, ...JOIN });
+  const ob = await bundleOf(o);
+  assert.ok(ob, "the owner did not get in");
+  o.send({ t: "I", tick: ob.C | 0, codes: new Array(10).fill(0) });
+  await sleep(100);
+  o.ws.terminate();
+  await sleep(X_CUT + X_AWAY + 400);
+  const o2 = await client(H2, PORT_X);
+  o2.send({ t: "join", room: code2, ...JOIN });
+  const got = await waitFor(o2, (m) => m.t === "refused" || m.t === "C");
+  assert.ok(got && got.t === "C" && !got.refused,
+            "the owner was cooled after its seat expired in peace: " + JSON.stringify(got && [got.t, got.key]));
+  await closeC(o2);
 });
 
 /* Final review I2 (spec §2.2): the cool holds on {t:"resume"} too. A seat

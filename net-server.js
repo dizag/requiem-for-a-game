@@ -1061,8 +1061,9 @@ function startServer(port) {
     if (z) { try { z.terminate(); } catch (e) {} }
     seatsChanged(r);
     // Siege Task 18: out = dead; В4: the hero dies now (the seat
-    // expired), so the cool counts from now and holds the owner too
-    coolSeat(r, pd.cid, Date.now(), true);
+    // expired), so the cool counts from now; the owner is cooled only
+    // with attackers in (a peaceful drop never cooled it)
+    coolSeat(r, pd.cid, Date.now(), !!attackersIn(r));
     pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
     if (allGone(r) && r.pending.size === 0) restRoom(r);
@@ -1280,7 +1281,10 @@ function startServer(port) {
      that) may not enter it again for ATTACK_COOL_MS from then: an attacker
      always, the owner only when attackers were in or it died (it was
      eaten, not a peaceful exit). Keyed by CID and maze. В4: `at` is the
-     death moment (ms; default now), `died` true when the seat died. */
+     death moment (ms; default now), `died` true when the seat died. For
+     the owner "died" means eaten by an attacker only because ghosts cannot
+     kill the owner (siege ownBlocksGhost); a rule change there would widen
+     the owner's cool to ghost deaths too. */
   const cools = new Map();    // CID|code -> until (ms)
   function coolSeat(r, cid, at, died) {
     if (!cid || !ownedRec(r)) return;
