@@ -1,0 +1,95 @@
+// loader.js — merges layer tables from their sources and checks them once.
+//
+// sources: [{id, layers}], base first, then plugins; layers merge by key and
+// a leaf given twice is an error. Every leaf is a list of calls
+// `[method, ...args]`: the method must be registered and every argument must
+// be a config path with a number in `numbers` (path -> internal integer, the
+// ‰/ms/ticks value numbers.js converted at load; see numbersAt). The result
+// holds the same tables with the paths replaced by those integers, plus a
+// hash of the merged tables (canonical, so independent of key order).
+//
+// Layer kinds (how the top-level keys of a layer are read):
+//   states  — the state definitions themselves (checked by their own task);
+//   event   — keyed by event name (interaction);
+//   state   — keyed by state name: "default" or a key of the states layer.
+"use strict";
+
+import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
+import { fnv1a, canon } from "../hash.js";
+
+const own = Object.prototype.hasOwnProperty;
+const isNode = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const STATES = "states";
+const DEFAULT = "default";
+
+// {config path: internal value} from flat world numbers (DEFAULTS or a merge).
+export function numbersAt(flat = DEFAULTS) {
+  return Object.fromEntries(Object.entries(NUMBERS).map(([k, e]) => [e.at, flat[k]]));
+}
+
+// Each check: (what, ctx) -> why|null.
+const CHECKS = {
+  method: (name, ctx) => (ctx.registry.methods.has(name) ? null : "unknown method " + name),
+  state:  (name, ctx) => (ctx.states.has(name) ? null : "unknown state " + name),
+  number: (path, ctx) => (typeof path === "string" && own.call(ctx.numbers, path) ? null : "unknown number " + path),
+};
+
+function check(kind, what, ctx) {
+  const why = CHECKS[kind](what, ctx);
+  if (why !== null) throw new Error("layer " + ctx.layer + ": " + why);
+}
+
+// Merge `src` into `dst`; a leaf (or a leaf against a node) twice is an error.
+const MERGE = {
+  add:    (dst, src, k) => { dst[k] = structuredClone(src[k]); },
+  deeper: (dst, src, k, where) => mergeInto(dst[k], src[k], where + "." + k),
+  dup:    (dst, src, k, where) => { throw new Error("layer " + where + ": duplicate " + k); },
+};
+const mergeKind = (dst, src, k) =>
+  !own.call(dst, k) ? "add" : isNode(dst[k]) && isNode(src[k]) ? "deeper" : "dup";
+
+function mergeInto(dst, src, where) {
+  for (const k of Object.keys(src)) MERGE[mergeKind(dst, src, k)](dst, src, k, where);
+  return dst;
+}
+
+function merge(sources) {
+  const all = {};
+  for (const { id, layers } of sources) {
+    for (const l of Object.keys(layers)) {
+      all[l] = all[l] ?? {};
+      mergeInto(all[l], layers[l], id + ":" + l);
+    }
+  }
+  return all;
+}
+
+// Every leaf (a list of calls) checked and resolved; nodes copied by key.
+function resolve(node, ctx) {
+  if (!isNode(node)) return node.map((call) => resolveCall(call, ctx));
+  return Object.fromEntries(Object.keys(node).map((k) => [k, resolve(node[k], ctx)]));
+}
+
+function resolveCall([method, ...args], ctx) {
+  check("method", method, ctx);
+  args.forEach((a) => check("number", a, ctx));
+  return [method, ...args.map((a) => ctx.numbers[a])];
+}
+
+const KIND = { [STATES]: "states", interaction: "event" };
+const BY_KIND = {
+  states: (table) => table,
+  event:  (table, ctx) => resolve(table, ctx),
+  state:  (table, ctx) => {
+    Object.keys(table).forEach((s) => check("state", s, ctx));
+    return resolve(table, ctx);
+  },
+};
+
+export function loadLayers(sources, numbers, registry) {
+  const merged = merge(sources);
+  const states = new Set([DEFAULT, ...Object.keys(merged[STATES] ?? {})]);
+  const layers = Object.fromEntries(Object.keys(merged).map((layer) =>
+    [layer, BY_KIND[KIND[layer] ?? "state"](merged[layer], { layer, numbers, registry, states })]));
+  return { layers, hash: fnv1a(canon(merged)) };
+}
