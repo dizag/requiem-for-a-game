@@ -19,7 +19,8 @@
 #       and on B (modifier None: no mod). G4c (ghost modifiers Task 4):
 #       Stealth + APPLY -> ghost 0 carries mod "stealth" on A and B; B's View
 #       hides it on the minimap (see.minimap false) but not in the maze, A's
-#       View shows it on both.
+#       View shows it on both. G4d/G4e: picking ghost 1 (no modifier)
+#       shows None, picking ghost 0 again shows its Stealth.
 #   G5  A's panel PATROL (modifier None again: the tpl drops the mod): clicks on 7 free cells keep 6 route points, CLEAR
 #       ROUTE empties them, 3 clicks + APPLY -> ghost 0 carries ghost.route
 #       with those 3 points on A and B.
@@ -381,6 +382,17 @@ def run(b):
         sA = A.evaluate(SEE, 0)
         check(sB == {"maze": True, "minimap": False} and sA == {"maze": True, "minimap": True},
               "G4c B's View hides the stealth ghost on the minimap only; A's shows it", (sA, sB))
+        # ---------------- G4d: a re-pick starts from the ghost's modifier ----------------
+        # (final review fix 1) ghost 1 (AMBUSH, no modifier) -> None; ghost 0
+        # again -> Stealth, its button marked, so APPLY would keep it
+        if pick_ghost(A, 1, "G4d"):
+            pn = A.evaluate(PANEL)
+            check(pn["mod"] == "none" and [m[2] for m in pn["mods"]] == ["on", "", ""],
+                  "G4d ghost 1 (no modifier) is picked with None", pn)
+        if pick_ghost(A, 0, "G4e"):
+            pn = A.evaluate(PANEL)
+            check(pn["mod"] == "stealth" and [m[2] for m in pn["mods"]] == ["", "on", ""],
+                  "G4e ghost 0 again is picked with its Stealth", pn)
 
     # ---------------- G5: PATROL through the panel ----------------
     A.click("#cmdPanel button[data-type='patrol']")

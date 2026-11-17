@@ -21,6 +21,10 @@
 // Hook ghostTags (Task 3): MODS[mod].tags(w, g) when the ghost's modifier has
 // one (stealth.js: ["stealth"]), else null (no tags); the View's visibility
 // table reads the tags.
+// View (final review fix 1): viewData -> the templated ghosts' modifiers for
+// the owner's command panel (it starts its modifier row from the picked
+// ghost's), only while the panel is open (extras.panelOpen) and some ghost
+// has one; else null (no entry), so a View with no modifier is as before.
 // Pure: no DOM, no Math.random, no time.
 import rush from "./rush.js";
 import stealth from "./stealth.js";
@@ -67,6 +71,18 @@ const ask = (name) => (w, g) => {
   return f ? f(w, g) : null;
 };
 
+// the View entry: {ghosts: [{ghost, ci, mod}]} (tpl key = g.ci), or null
+function viewData(w, extras){
+  if (!(extras && extras.panelOpen)) return null;
+  const tpl = w.tpl || [];
+  const ghosts = [];
+  for (let i = 0; i < tpl.length; i++){
+    const p = tpl[i];
+    if (p && Object.hasOwn(p, "mod")) ghosts.push({ ghost: i, ci: i, mod: p.mod });
+  }
+  return ghosts.length ? { ghosts } : null;
+}
+
 export default {
   id: "ghost-mods", version: 1,
   dims: [],
@@ -77,6 +93,7 @@ export default {
   mods: Object.keys(MODS),
   hooks: { ghostSpeed: ask("speed"), ghostTags: ask("tags") },
   cmds,
+  viewData,
 };
 
 export { MODS, modOf };

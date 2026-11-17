@@ -32,8 +32,9 @@
 //    nothing (the core's own checks; the panel only counts route points).
 //    While it is open the areas, routes and homes are drawn
 //    (extras.panelOpen, see isOpen()).
-// Picking another ghost empties the area, route and home and resets the
-// modifier to None (selectGhost); a
+// Picking another ghost empties the area, route and home and starts the
+// modifier row from that ghost's modifier (the ghost-mods View entry, None
+// without one; selectGhost), so APPLY keeps a STEALTH / RUSH ghost's; a
 // click on a wall cell adds no route point and sets no home.
 // The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl, cmdBoxTpl);
 // this clones it, fills the texts and shows the parts SHOW gives the type.
@@ -48,6 +49,7 @@ const KINDS = { guard: "ghost.patrol", patrol: "ghost.route", hunt: "ghost.hunt"
                 ambush: "ghost.ambush" };
 // the panel's modifiers (data-mod) -> the {k:"mod"} command's mod, null = none
 const MODS = { none: null, stealth: "stealth", rush: "rush" };
+const MODS_VIEW = "ghost-mods";   // the plugin whose View entry holds the ghosts' modifiers
 const ROUTE_MIN = 2, ROUTE_MAX = 6;   // ghost-route's command limits (not game numbers)
 const PICK_R = 1.0;          // a click within one cell of a ghost picks it
 const DRAG_PX = 6;           // a press that moves less is a click
@@ -148,11 +150,23 @@ const DRAG = {
   guard: (S, view, a, b) => { S.region = regionOf(view, a, b); },
 };
 
-/** pick ghost g; another ghost than the one picked starts from an empty
- *  area / route / home and no modifier, so APPLY never sends one ghost's
- *  choice for another */
-function selectGhost(S, g){
-  if (g !== S.ghost){ S.region = null; S.route = []; S.home = null; S.mod = "none"; }
+/** ghost g's modifier as the row's value, from the ghost-mods plugin's
+ *  View entry (there while the panel is open); "none" without one */
+function modInView(view, g){
+  const d = view && view.plugins && view.plugins[MODS_VIEW];
+  const e = d && Array.isArray(d.ghosts) ? d.ghosts.find(x => x.ghost === g) : null;
+  return e && Object.hasOwn(MODS, e.mod) ? e.mod : "none";
+}
+
+/** pick ghost g, whose modifier now is mod ("none" when left out); another
+ *  ghost than the one picked starts from an empty area / route / home and
+ *  its own modifier, so APPLY never sends one ghost's choice for another
+ *  and a re-applied type keeps the ghost's modifier */
+function selectGhost(S, g, mod){
+  if (g !== S.ghost){
+    S.region = null; S.route = []; S.home = null;
+    S.mod = Object.hasOwn(MODS, mod) ? mod : "none";
+  }
   S.ghost = g;
 }
 
@@ -160,7 +174,7 @@ function selectGhost(S, g){
  *  type's TAP on that cell — a wall cell adds nothing */
 function tap(S, view, w){
   const g = pickGhost(view, w[0], w[1]);
-  if (g >= 0){ selectGhost(S, g); return; }
+  if (g >= 0){ selectGhost(S, g, modInView(view, g)); return; }
   const cell = cellAt(view, w);
   if (isWall(view, cell) || !Object.hasOwn(TAP, S.type)) return;
   TAP[S.type](S, cell);
@@ -345,4 +359,4 @@ function createCommandPanel(o){
 }
 
 export { createCommandPanel, pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES,
-         selectGhost, tap, drag, isWall, applyIntents };
+         selectGhost, tap, drag, isWall, applyIntents, modInView };

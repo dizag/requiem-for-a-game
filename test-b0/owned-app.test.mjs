@@ -360,6 +360,54 @@ test("panel: APPLY sends tpl then mod; None sends only tpl; another ghost resets
   assert.deepEqual({ ...w.tpl[0] }, { kind: "ghost.hunt", mod: "rush" });
 });
 
+// final review fix 1: picking a ghost starts the modifier row from that
+// ghost's own modifier (the ghost-mods plugin's View entry, there while the
+// panel is open), so re-picking a STEALTH ghost to change its type and
+// pressing APPLY does not strip STEALTH (a tpl drops the modifier; the mod
+// that follows puts it back).
+test("panel: picking a ghost starts from its modifier; APPLY keeps it", () => {
+  const { w } = panelWorld();
+  const own = w.ownerSeat;
+  assert.equal(w.applyCmd(own, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+  assert.equal(w.applyCmd(own, { k: "mod", ghost: 0, mod: "stealth" }), true);
+  assert.equal(w.applyCmd(own, { k: "tpl", ghost: 1, kind: "ghost.hunt" }), true);
+  assert.equal(w.applyCmd(own, { k: "mod", ghost: 1, mod: "rush" }), true);
+  const v = buildView(w, own, { panelOpen: true });
+  assert.deepEqual(v.plugins["ghost-mods"],
+                   { ghosts: [{ ghost: 0, ci: 0, mod: "stealth" }, { ghost: 1, ci: 1, mod: "rush" }] });
+  const g0 = v.ghosts.find(g => g.ci === 0), g1 = v.ghosts.find(g => g.ci === 1);
+  const S = freshS("guard");
+  tap(S, v, [g0.x, g0.y]);
+  assert.equal(S.ghost, 0);
+  assert.equal(S.mod, "stealth");
+  // change only the type (the modifier row is not touched) and APPLY
+  S.type = "hunt";
+  assert.deepEqual(applyIntents(S), [
+    { k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } },
+    { k: "cmd", c: { k: "mod", ghost: 0, mod: "stealth" } },
+  ]);
+  for (const i of applyIntents(S)) assert.equal(w.applyCmd(own, i.c), true, JSON.stringify(i.c));
+  assert.equal(w.tpl[0].mod, "stealth");
+  // another ghost: its own modifier; a ghost with none: None
+  tap(S, v, [g1.x, g1.y]);
+  assert.equal(S.mod, "rush");
+  assert.equal(w.applyCmd(own, { k: "mod", ghost: 1, mod: null }), true);
+  const v2 = buildView(w, own, { panelOpen: true });
+  tap(S, v2, [g0.x, g0.y]);
+  assert.equal(S.mod, "stealth");
+  tap(S, v2, [g1.x, g1.y]);
+  assert.equal(S.mod, "none");
+  // the same ghost again keeps the row as the owner left it
+  tap(S, v, [g0.x, g0.y]);
+  S.mod = "none";
+  tap(S, v, [g0.x, g0.y]);
+  assert.equal(S.mod, "none");
+  // the entry is there only while the panel is open, and only with a modifier
+  assert.equal(buildView(w, own, {}).plugins["ghost-mods"], undefined);
+  const bare = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  assert.equal(buildView(bare, bare.ownerSeat, { panelOpen: true }).plugins["ghost-mods"], undefined);
+});
+
 // final fix 1: a tab close / reload / navigation (pagehide) sends the owned
 // maze's last snapshot once, on the open socket; a session that is not an
 // owned maze sends nothing

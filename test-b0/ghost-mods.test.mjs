@@ -184,6 +184,42 @@ function rushSetup(ds, numbers, seed0 = 1){
 }
 const park = (w, h, s) => w.setPos(h.id, s[0], s[1], s[2]);
 
+// final review fix 2: a world with a RUSH and a STEALTH ghost, snapshotted
+// mid-game and restored, runs in lockstep with the original (the modifiers
+// travel in the snapshot and act the same after it). The control world, the
+// same snapshot with the modifiers stripped, must drift: the 300 ticks do
+// exercise them.
+// (rushSetup: ghost 0 HUNT, the intruder parked 3 steps from it.)
+test("a restored world with RUSH and STEALTH ghosts steps in lockstep", () => {
+  const { w, g: g0, spots, intr, seed } = rushSetup([3]);
+  const fresh = () => Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2 });
+  park(w, intr, spots[3]);
+  assert.equal(w.applyCmd(w.ownerSeat, { ...HUNT, ghost: 1 }), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 1, mod: "stealth" }), true);
+  for (let t = 0; t < 5; t++) w.stepTick();
+  const snap = w.serialize();
+  const r = fresh();
+  r.restore(snap);
+  assert.equal(r.serialize(), snap);
+  assert.equal(r.wireHash(), w.wireHash());
+  assert.deepEqual({ ...r.tpl[0] }, { kind: "ghost.hunt", mod: "rush" });
+  assert.deepEqual({ ...r.tpl[1] }, { kind: "ghost.hunt", mod: "stealth" });
+  const plain = JSON.parse(snap);
+  for (const e of plain.layers.ownership.tpl) if (e) delete e.mod;
+  const c = fresh();
+  c.restore(JSON.stringify(plain));
+  let rushed = 0;
+  for (let t = 0; t < 300; t++){
+    if (GM.hooks.ghostSpeed(w, g0) !== null) rushed++;
+    w.stepTick(); r.stepTick(); c.stepTick();
+  }
+  assert.ok(rushed > 0, "RUSH never acted in the 300 ticks");
+  assert.equal(r.wireHash(), w.wireHash());
+  assert.equal(r.serialize(), w.serialize());
+  assert.notEqual(c.serialize(), w.serialize(), "the modifiers changed nothing");
+});
+
 test("rush ghost is faster with an intruder within RUSH_RANGE", () => {
   const { w, g, spots, intr } = rushSetup([3, 4]);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
