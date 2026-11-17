@@ -12,13 +12,16 @@
 //     the loop keeps pumping until its tick runs;
 //  5. the panel: pickGhost / regionOf / tplCmd;
 //  6. ghost types Task 5: the type picker's commands (GUARD / PATROL / HUNT /
-//     AMBUSH), the route points (cellAt, addPoint: at most 6).
+//     AMBUSH), the route points (cellAt, addPoint: at most 6);
+//  7. ghost modifiers Task 4: the modifier row (None / Stealth / Rush): APPLY
+//     sends the tpl command, then {k:"mod"} unless the modifier is None;
+//     picking another ghost resets it to None.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
-import { pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES, selectGhost, tap, drag, isWall }
-  from "../src/adapters/hud-dom/command-panel.js";
+import { pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES, selectGhost, tap, drag, isWall,
+         applyIntents } from "../src/adapters/hud-dom/command-panel.js";
 import { buildView } from "../src/core/view.js";
 
 const Core = await import("../src/core/index.js");
@@ -249,7 +252,7 @@ function panelWorld(){
   return { w, v, open, walls };
 }
 const freshS = (type) => ({ type, ghost: -1, region: null, route: [], home: null,
-                            onDetect: "passive", range: 3 });
+                            onDetect: "passive", range: 3, mod: "none" });
 
 test("panel: picking another ghost empties route / home / area; APPLY sends no old choice", () => {
   const { v, open } = panelWorld();
@@ -317,6 +320,44 @@ test("panel: a tap on a wall adds no route point and sets no home", () => {
   const P = { ...freshS("patrol"), ghost: 0 };
   drag(P, v, [1, 1], [4, 5]);
   assert.equal(P.region, null);
+});
+
+// ghost modifiers Task 4: the modifier row. APPLY sends the tpl command
+// first (the core refuses {k:"mod"} on a ghost with no template, and a tpl
+// drops any modifier), then the modifier; None sends no modifier command.
+test("panel: APPLY sends tpl then mod; None sends only tpl; another ghost resets to None", () => {
+  const { v } = panelWorld();
+  const g0 = v.ghosts[0], g1 = v.ghosts[1];
+  assert.equal(g0.ci, 0);
+  const S = freshS("hunt");
+  tap(S, v, [g0.x, g0.y]);
+  S.mod = "rush";
+  assert.deepEqual(applyIntents(S), [
+    { k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } },
+    { k: "cmd", c: { k: "mod", ghost: 0, mod: "rush" } },
+  ]);
+  S.mod = "stealth";
+  assert.deepEqual(applyIntents(S)[1], { k: "cmd", c: { k: "mod", ghost: 0, mod: "stealth" } });
+  S.mod = "none";
+  assert.deepEqual(applyIntents(S), [{ k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } }]);
+  // the same ghost again keeps the modifier, another ghost resets it
+  S.mod = "rush";
+  tap(S, v, [g0.x, g0.y]);
+  assert.equal(S.mod, "rush");
+  tap(S, v, [g1.x, g1.y]);
+  assert.equal(S.ghost, g1.ci);
+  assert.equal(S.mod, "none");
+  assert.equal(applyIntents(S).length, 1);
+  // an incomplete choice sends nothing, the modifier neither
+  const P = { ...freshS("patrol"), ghost: 0, mod: "stealth" };
+  assert.deepEqual(applyIntents(P), []);
+  // an unknown modifier is no modifier
+  assert.equal(applyIntents({ ...S, mod: "fly" }).length, 1);
+  // both commands are accepted by the core in that order
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  for (const i of applyIntents({ ...freshS("hunt"), ghost: 0, mod: "rush" }))
+    assert.equal(w.applyCmd(0, i.c), true, JSON.stringify(i.c));
+  assert.deepEqual({ ...w.tpl[0] }, { kind: "ghost.hunt", mod: "rush" });
 });
 
 // final fix 1: a tab close / reload / navigation (pagehide) sends the owned

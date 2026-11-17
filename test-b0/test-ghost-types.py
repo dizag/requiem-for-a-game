@@ -16,8 +16,11 @@
 #       home), APPLY -> ghost 1 carries {kind:"ghost.ambush", home} on A's
 #       world and the same entry on B's.
 #   G4  A's panel: ghost 0, HUNT, APPLY -> ghost 0 carries ghost.hunt on A
-#       and on B.
-#   G5  A's panel PATROL: clicks on 7 free cells keep 6 route points, CLEAR
+#       and on B (modifier None: no mod). G4c (ghost modifiers Task 4):
+#       Stealth + APPLY -> ghost 0 carries mod "stealth" on A and B; B's View
+#       hides it on the minimap (see.minimap false) but not in the maze, A's
+#       View shows it on both.
+#   G5  A's panel PATROL (modifier None again: the tpl drops the mod): clicks on 7 free cells keep 6 route points, CLEAR
 #       ROUTE empties them, 3 clicks + APPLY -> ghost 0 carries ghost.route
 #       with those 3 points on A and B.
 #   G6  no page errors.
@@ -79,7 +82,13 @@ LOBBY = "() => window.__PAC_APP.lobby.isOpen()"
 SG = "() => window.__PAC_APP.siege()"
 PANEL = """() => { const p = document.getElementById('cmdPanel'); return p ? Object.assign({}, p.dataset,
   { types: [...p.querySelectorAll('button[data-type]')].map(b => [b.dataset.type, b.textContent, b.className]),
+    mods: [...p.querySelectorAll('button[data-mod]')].map(b => [b.dataset.mod, b.textContent, b.className]),
+    modLabel: p.querySelector('[data-t="cmd.mod"]') ? p.querySelector('[data-t="cmd.mod"]').textContent : null,
     hint: p.querySelector('.cmdp-h').textContent }) : null; }"""
+
+# ghost i's `see` in this tab's View ({maze, minimap}), or null
+SEE = """(i) => { const a = window.__PAC_APP, v = a.loop() && a.loop().view();
+  const g = v && v.ghosts.find(x => x.ci === i); return g ? g.see : null; }"""
 
 # ghost i's client point when it is on the canvas (a margin in), else null
 GHOST_AT = """(i) => { const a = window.__PAC_APP, v = a.loop() && a.loop().view();
@@ -215,7 +224,8 @@ def main():
         except Exception: pass
     if fails:
         print("\nRED: " + "; ".join(fails)); sys.exit(1)
-    print("\nGREEN: the type picker; AMBUSH (hint, home), HUNT and PATROL "
+    print("\nGREEN: the type picker; AMBUSH (hint, home), HUNT, HUNT + Stealth "
+          "(hidden on the attacker's minimap) and PATROL "
           "(route, CLEAR ROUTE) through the panel, each landing as the same "
           "template on the owner's and the attacker's world over the relay")
 
@@ -284,6 +294,9 @@ def run(b):
     check(pn["types"] == [["guard", "GUARD", "on"], ["patrol", "PATROL", ""],
                           ["hunt", "HUNT", ""], ["ambush", "AMBUSH", ""]] and pn["type"] == "guard",
           "G1d four type buttons, GUARD picked", pn)
+    check(pn["modLabel"] == "Modifier" and pn["mods"] == [["none", "None", "on"], ["stealth", "Stealth", ""],
+                                                         ["rush", "Rush", ""]] and pn["mod"] == "none",
+          "G1e the modifier row: None / Stealth / Rush, None picked", pn)
     code = A.evaluate(SG)["home"]
 
     # ---------------- G3: B attacks and stands in the owned maze ----------------
@@ -352,9 +365,26 @@ def run(b):
         tB = tpl_on(B, 0, "ghost.hunt")
         check(tA == {"kind": "ghost.hunt"} and tB == tA,
               "G4b HUNT lands on ghost 0 on A and on B", (tA, tB, st(B)))
+        # ---------------- G4c: HUNT + Stealth on ghost 0 ----------------
+        A.click("#cmdPanel button[data-mod='stealth']")
+        pn = A.evaluate(PANEL)
+        check(pn["mod"] == "stealth" and [m[2] for m in pn["mods"]] == ["", "on", ""],
+              "G4c Stealth is picked", pn)
+        b_ready("G4c")
+        A.click("#cmdPanel button[data-x='apply']")
+        stealthy = lambda P: (lambda t: t if t and t.get("mod") == "stealth" else None)(tpl_on(P, 0, "ghost.hunt"))
+        tA = wait(lambda: stealthy(A), 5)
+        tB = wait(lambda: stealthy(B), 5)
+        check(tA == {"kind": "ghost.hunt", "mod": "stealth"} and tB == tA,
+              "G4c HUNT + Stealth: ghost 0 carries mod stealth on A and on B", (tA, tB, st(B)))
+        sB = wait(lambda: (lambda x: x if x and x["minimap"] is False else None)(B.evaluate(SEE, 0)), 5)
+        sA = A.evaluate(SEE, 0)
+        check(sB == {"maze": True, "minimap": False} and sA == {"maze": True, "minimap": True},
+              "G4c B's View hides the stealth ghost on the minimap only; A's shows it", (sA, sB))
 
     # ---------------- G5: PATROL through the panel ----------------
     A.click("#cmdPanel button[data-type='patrol']")
+    A.click("#cmdPanel button[data-mod='none']")
     pn = A.evaluate(PANEL)
     check(pn["type"] == "patrol" and pn["hint"] == "tap cells for the route"
           and A.is_visible("#cmdPanel button[data-x='clearRoute']")
@@ -378,8 +408,8 @@ def run(b):
         want = [c[:2] for c in cells]
         tA = tpl_on(A, 0, "ghost.route")
         tB = tpl_on(B, 0, "ghost.route")
-        check(bool(tA) and tA["route"] == want and tA["onDetect"] == "aggressive"
-              and bool(tB) and tB["route"] == want and tB["onDetect"] == "aggressive",
+        check(bool(tA) and tA["route"] == want and tA["onDetect"] == "aggressive" and "mod" not in tA
+              and bool(tB) and tB["route"] == want and tB["onDetect"] == "aggressive" and "mod" not in tB,
               "G5e PATROL: 3 clicks + APPLY -> ghost 0 walks that route on A and B", (tA, tB, want))
 
     check(not A.__errs and not B.__errs, "G6 no page errors", (A.__errs, B.__errs))

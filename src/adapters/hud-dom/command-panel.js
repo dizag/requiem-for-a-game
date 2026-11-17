@@ -24,11 +24,16 @@
 //      HUNT    no field: {k:"tpl", ghost, kind:"ghost.hunt"}
 //      AMBUSH  a click on a cell (not on a ghost) sets / replaces the home:
 //              {k:"tpl", ghost, kind:"ghost.ambush", home}
+//    A modifier row (ghost modifiers Task 4): None / Stealth / Rush. APPLY
+//    sends the tpl command, then {k:"mod", ghost, mod} unless it is None
+//    (the core refuses a mod on a ghost with no template, and a tpl drops
+//    the ghost's modifier, so the order is tpl, then mod).
 //    CLEAR sends {k:"tplClear", ghost}. A command the core refuses changes
 //    nothing (the core's own checks; the panel only counts route points).
 //    While it is open the areas, routes and homes are drawn
 //    (extras.panelOpen, see isOpen()).
-// Picking another ghost empties the area, route and home (selectGhost); a
+// Picking another ghost empties the area, route and home and resets the
+// modifier to None (selectGhost); a
 // click on a wall cell adds no route point and sets no home.
 // The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl, cmdBoxTpl);
 // this clones it, fills the texts and shows the parts SHOW gives the type.
@@ -41,6 +46,8 @@ import { t } from "../../lang/index.js";
 const TYPES = ["guard", "patrol", "hunt", "ambush"];
 const KINDS = { guard: "ghost.patrol", patrol: "ghost.route", hunt: "ghost.hunt",
                 ambush: "ghost.ambush" };
+// the panel's modifiers (data-mod) -> the {k:"mod"} command's mod, null = none
+const MODS = { none: null, stealth: "stealth", rush: "rush" };
 const ROUTE_MIN = 2, ROUTE_MAX = 6;   // ghost-route's command limits (not game numbers)
 const PICK_R = 1.0;          // a click within one cell of a ghost picks it
 const DRAG_PX = 6;           // a press that moves less is a click
@@ -104,6 +111,17 @@ function tplCmd(s){
   return TPL[type](s, { onDetect, range });
 }
 
+/** what APPLY sends for the panel's choice s: the tpl command, then the
+ *  modifier's {k:"mod"} unless it is none, each as a {k:"cmd", c} intent;
+ *  [] when the choice is not complete */
+function applyIntents(s){
+  const c = tplCmd(s);
+  if (!c) return [];
+  const mod = Object.hasOwn(MODS, s.mod) ? MODS[s.mod] : null;
+  const cmds = mod ? [c, { k: "mod", ghost: c.ghost, mod }] : [c];
+  return cmds.map(x => ({ k: "cmd", c: x }));
+}
+
 // what each type shows besides the common parts ([data-part] in the template)
 const SHOW = {
   guard: ["area", "detect"],
@@ -131,9 +149,10 @@ const DRAG = {
 };
 
 /** pick ghost g; another ghost than the one picked starts from an empty
- *  area / route / home, so APPLY never sends one ghost's choice for another */
+ *  area / route / home and no modifier, so APPLY never sends one ghost's
+ *  choice for another */
 function selectGhost(S, g){
-  if (g !== S.ghost){ S.region = null; S.route = []; S.home = null; }
+  if (g !== S.ghost){ S.region = null; S.route = []; S.home = null; S.mod = "none"; }
   S.ghost = g;
 }
 
@@ -163,7 +182,7 @@ function createCommandPanel(o){
   const root = o.root, surface = o.surface, doc = root.ownerDocument;
   let cb = null, view = null, open = false, openOnOwn = false;
   const S = { type: "guard", ghost: -1, region: null, route: [], home: null,
-              onDetect: "passive", range: 3 };
+              onDetect: "passive", range: 3, mod: "none" };
 
   // the markup is index.html's cmdBtnTpl / cmdPanelTpl / cmdBoxTpl; this
   // clones it and fills the texts ([data-t] = the text key)
@@ -180,6 +199,7 @@ function createCommandPanel(o){
   const lArea = q("span[data-part=area]"), lRoute = q("span[data-part=route]");
   const lHome = q("span[data-part=home]");
   const bTypes = [...panel.querySelectorAll("button[data-type]")];
+  const bMods = [...panel.querySelectorAll("button[data-mod]")];
   const bPas = q("button[data-x=passive]"), bAgg = q("button[data-x=aggressive]");
   const iRange = q("input[name=range]");
   const parts = [...panel.querySelectorAll("[data-part]")];
@@ -189,6 +209,7 @@ function createCommandPanel(o){
   stage.appendChild(box);
 
   function emit(c){ if (cb) cb({ k: "cmd", c }); }
+  function emitIntent(i){ if (cb) cb(i); }
   function paint(){
     const ty = S.type, show = SHOW[ty];
     lGhost.textContent = S.ghost >= 0 ? t("cmd.ghost", { n: S.ghost }) : t("cmd.ghostNone");
@@ -198,8 +219,10 @@ function createCommandPanel(o){
     lHome.textContent = S.home ? t("cmd.home", { a: S.home.join(",") }) : t("cmd.homeNone");
     hint.textContent = t(HINT[ty]);
     for (const b of bTypes) b.className = b.dataset.type === ty ? "on" : "";
+    for (const b of bMods) b.className = b.dataset.mod === S.mod ? "on" : "";
     for (const e of parts) e.hidden = !show.includes(e.dataset.part);
     panel.dataset.type = ty;
+    panel.dataset.mod = S.mod;
     panel.dataset.ghost = S.ghost >= 0 ? String(S.ghost) : "";
     panel.dataset.region = S.region ? S.region.join(",") : "";
     panel.dataset.route = S.route.map(p => p.join(",")).join(";");
@@ -227,26 +250,29 @@ function createCommandPanel(o){
     const n = Math.round(+iRange.value);
     if (n >= 1 && n <= 8) S.range = n;
   };
-  // the panel's buttons by data-x (a type button: data-type)
+  // the panel's buttons by data-x (a type button: data-type, a modifier
+  // button: data-mod)
   const ACT = {
     clearRoute(){ S.route = []; },
     passive(){ S.onDetect = "passive"; },
     aggressive(){ S.onDetect = "aggressive"; },
     apply(){
       setRange();
-      const c = tplCmd(S);
-      if (c) emit(c);
+      for (const i of applyIntents(S)) emitIntent(i);
     },
     clear(){ if (S.ghost >= 0) emit({ k: "tplClear", ghost: S.ghost }); },
+  };
+  // a button's data attribute -> what its value does; true = the panel changed
+  const CLICK = {
+    type: (v) => Object.hasOwn(SHOW, v) && ((S.type = v), true),
+    mod: (v) => Object.hasOwn(MODS, v) && ((S.mod = v), true),
+    x: (v) => Object.hasOwn(ACT, v) && (ACT[v](), true),
   };
   function onClick(e){
     const b = e.target && e.target.closest ? e.target.closest("button") : null;
     if (!b || !panel.contains(b)) return;
-    const x = b.dataset.x, ty = b.dataset.type;
-    if (ty && Object.hasOwn(SHOW, ty)) S.type = ty;
-    else if (x && Object.hasOwn(ACT, x)) ACT[x]();
-    else return;
-    paint();
+    const key = Object.keys(CLICK).find(k => b.dataset[k]);
+    if (key && CLICK[key](b.dataset[key])) paint();
   }
   panel.addEventListener("click", onClick);
   iRange.addEventListener("input", setRange);
@@ -319,4 +345,4 @@ function createCommandPanel(o){
 }
 
 export { createCommandPanel, pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES,
-         selectGhost, tap, drag, isWall };
+         selectGhost, tap, drag, isWall, applyIntents };

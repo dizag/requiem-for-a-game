@@ -51,6 +51,10 @@ export default {
   "cmd.routeNone": "ROUTE —",
   "cmd.home": "HOME {a}",
   "cmd.homeNone": "HOME —",
+  "cmd.mod": "Modifier",
+  "cmd.mod.none": "None",
+  "cmd.mod.stealth": "Stealth",
+  "cmd.mod.rush": "Rush",
   // lobby
   "lobby.title": "ROOMS · YOU: {id}",
   "lobby.nickHint": "display name — maps to ID {id} (optional)",
