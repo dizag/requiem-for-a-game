@@ -13,6 +13,8 @@
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
+// the one row: takeTower (enterCell hero tower)
+import RULES from "../../config/decisions/towers.json" with { type: "json" };
 
 const st = w => (w.layerState && w.layerState.towers) || null;
 
@@ -117,10 +119,7 @@ export default {
   dims: [],
   layers: [towersLayer],
   kinds: ["tower"],
-  rules: [
-    { id: "takeTower", when: { event: "enterCell", a: "hero", b: "tower" },
-      then: [["takeTower", {}]] },
-  ],
+  rules: RULES,
   actions,
   templates: [],
   hooks,

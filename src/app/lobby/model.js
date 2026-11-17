@@ -18,6 +18,8 @@
 // entry into an owned maze carries mode "conquest" (relay-net otherwise dies
 // on DIFFERENT RULES). The words come from the text port (t).
 import { t } from "../../lang/index.js";
+import { compileTable, decide } from "../../core/decide.js";
+import LOBBY_JSON from "../../config/decisions/lobby.json" with { type: "json" };
 
 /**
  * What a /rooms row offers (pac-rooms.js roomRows): a room the relay marks
@@ -116,12 +118,14 @@ function ownedRowOf(r, S){
            actions: m.acts.map((a) => ({ x: a.x, code: r.code, mode: "conquest", text: a.text, alt: a.alt })) };
 }
 
-// MY ROOM: a decision table (first match wins) and what each state draws
-const MY_ROOM_TABLE = [
-  [(S) => !S.mine, "none"],
-  [(S, r) => !r || r.join === false, "done"],
-  [() => true, "live"],
-];
+// MY ROOM: a decision table (src/config/decisions/lobby.json, first match
+// wins) picks the state; MY_ROOM draws it. ctx = {S, r}: r is my room's row.
+const MY_ROOM_TESTS = {
+  noRoom: ({ S }) => !S.mine,
+  roomClosed: ({ r }) => !r || r.join === false,
+};
+const MY_ROOM_STATE = { none: () => "none", done: () => "done", live: () => "live" };
+const MY_ROOM_TABLE = compileTable("lobby.myRoom", LOBBY_JSON.myRoom, MY_ROOM_TESTS, MY_ROOM_STATE);
 const MY_ROOM = {
   none: () => pickRow("myRoom", "create", t("lobby.myRoomNew"), t("lobby.myRoomNewSub")),
   done: () => pickRow("myRoom", "create", t("lobby.myRoomDone"), t("lobby.myRoomDoneSub")),
@@ -145,7 +149,7 @@ function rowsOf(S){
   // a lang key (or a status line the net already translated: t() returns it)
   const errors = [S.refused && t(S.refused, S.refusedArgs), S.err && t(S.err)].filter(Boolean).map(errorRow);
   const mine = S.mine ? S.rooms.find((r) => r.code === S.mine) : undefined;
-  const myKey = MY_ROOM_TABLE.find(([test]) => test(S, mine))[1];
+  const myKey = decide(MY_ROOM_TABLE, { S, r: mine });
   const others = S.rooms.filter((r) => r.code !== S.mine)
     .map((r) => LISTED[r.kind === "owned" ? "owned" : "room"](r, S));
   return [

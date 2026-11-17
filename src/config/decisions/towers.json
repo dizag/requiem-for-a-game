@@ -1,0 +1,3 @@
+[
+  {"id":"takeTower","when":{"event":"enterCell","a":"hero","b":"tower"},"then":[["takeTower",{}]]}
+]

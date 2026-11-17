@@ -92,10 +92,23 @@
 //         is "own") is conquered. Unconquered: no row, the portal is a no-op.
 //   enterMaze (moving the hero into another maze) is not built in B0: throws.
 //
+// The rows live in src/config/decisions/base-rules.json, in the order the
+// table breaks ties by (earliest row). JSON has no comments, so the notes that
+// sat on single rows are here:
+//   frightPass        no power of its own: the hero passes the ghost;
+//   eyesPass          eyes neither kill nor get eaten;
+//   ownedTouchOwn     owned: calm, the owner is safe;
+//   ownedTouchForeign siege adds the rows that decide a normal ghost;
+//   heroBlocks        brick wall: nobody steps into the other.
+// Keep the rows exactly as they are unless the rules change: compileTable
+// hashes them into the session's rules identity (sessionHash), so even an
+// extra note field would split old and new pages.
+//
 // Guards (rows' `guard` field, ruling R2) are pure: read w/ctx only, never
 // w.rnd(), never write.
 
 import { DEFAULTS } from "../../config/numbers.js";
+import BASE_JSON from "../../config/decisions/base-rules.json" with { type: "json" };
 
 const BASE_DIMS = ["event", "a", "b", "aState", "bState", "mode", "rel"];
 
@@ -105,45 +118,8 @@ const BASE_DIMS = ["event", "a", "b", "aState", "bState", "mode", "rel"];
 const POW_MS = DEFAULTS.POW_MS;
 const POW_SHORT_MS = DEFAULTS.POW_SHORT_MS;
 
-const BASE_ROWS = Object.freeze([
-  { id: "eatDot", when: { event: "enterCell", a: "hero", b: "dot" },
-    then: [["eatDot", {}]] },
-  { id: "eatEnergizer", when: { event: "enterCell", a: "hero", b: "energizer" },
-    then: [["eatEnergizer", {}]] },
-  { id: "ghostKillsHero",
-    when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal" },
-    then: [["killHero", {}]] },
-  { id: "ghostKillsHeroConquest",
-    when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
-            mode: "conquest" },
-    then: [["killHero", {}], ["startCool", {}]] },
-  { id: "heroEatsGhost", guard: "heroPowered", prio: 1,
-    when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "fright" },
-    then: [["eatGhost", {}]] },
-  { id: "frightPass",                    // без собствен pow: минава покрай духа
-    when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "fright" },
-    then: [] },
-  { id: "eyesPass",                      // „очите" не убиват и не се ядат
-    when: { event: "touch", a: "hero", b: "ghost", bState: "eyes" },
-    then: [] },
-  { id: "ownedTouchOwn",                 // owned: calm, the owner is safe
-    when: { event: "touch", a: "hero", b: "ghost", aState: "alive",
-            mode: "owned", rel: "own" },
-    then: [] },
-  { id: "ownedTouchForeign",             // ghost-patrol adds the aggressive row
-    when: { event: "touch", a: "hero", b: "ghost", aState: "alive",
-            mode: "owned", rel: "foreign" },
-    then: [] },
-  { id: "poweredEatsHero",
-    when: { event: "touch", a: "hero", b: "hero", aState: "powered", bState: "plain" },
-    then: [["killHero", { on: "b" }]] },
-  { id: "heroBlocks",                    // brick wall: nobody steps into the other
-    when: { event: "touch", a: "hero", b: "hero" },
-    then: [["heroBlock", {}]] },
-  { id: "enterPortal", guard: "heroConqueredOwn",
-    when: { event: "enterCell", a: "hero", b: "portal", rel: "own" },
-    then: [["enterMaze", {}]] },
-]);
+// the rows themselves: src/config/decisions/base-rules.json (owner, 2026-11-17)
+const BASE_ROWS = Object.freeze(BASE_JSON);
 
 function registerBaseActions(actions){
   actions.register("eatDot", (w, ctx) => {

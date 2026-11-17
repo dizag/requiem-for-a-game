@@ -117,6 +117,9 @@
 import { sumOf } from "../../core/hash.js";
 import { towerAt } from "../towers/index.js";
 import { DEFAULTS } from "../../config/numbers.js";
+// the siege rows (siegeTakeTower … shieldedPassShielded), in tie-break order;
+// their specificities are described above (Task 15, Task 16 shield rows)
+import RULES from "../../config/decisions/siege.json" with { type: "json" };
 
 // NEED_PCT, DOT_BACK, TOWER_BACK (ticks), ATTACK_COOL (ms), SHIELD_TICKS and
 // AWAY_TICKS (deadMs: AWAY_MS 10000 / 50 ms per tick) are balance numbers:
@@ -331,40 +334,7 @@ export default {
   dims: ["aShield", "bShield"],
   layers: [siegeLayer],
   kinds: [],
-  rules: [
-    { id: "siegeTakeTower", when: { event: "enterCell", a: "hero", b: "tower", mode: "owned" },
-      then: [["siegeFlag", {}]] },
-    { id: "siegeEatDot", when: { event: "enterCell", a: "hero", b: "dot", mode: "owned" },
-      then: [["eatDot", {}], ["siegeDotBack", {}]] },
-    { id: "ghostKillsForeign",
-      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
-              mode: "owned", rel: "foreign" },
-      then: [["killHero", {}]] },
-    { id: "foreignPoweredEatsGhost", guard: "heroPowered", prio: 1,
-      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
-              mode: "owned", rel: "foreign" },
-      then: [["eatGhost", {}]] },
-    { id: "ownBlocksGhost",
-      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
-              mode: "owned", rel: "own" },
-      then: [["heroBlock", {}]] },
-    // Task 16: the entry shield (specificity 8 over ghostKillsForeign and
-    // foreignPoweredEatsGhost; only an attacker ever has a shield)
-    { id: "shieldedForeignPassesGhost",
-      when: { event: "touch", a: "hero", b: "ghost", aState: "alive", bState: "normal",
-              mode: "owned", rel: "foreign", aShield: "on" },
-      then: [] },
-    // specificity 6 over poweredEatsHero (5) and heroBlocks (3)
-    { id: "shieldedPassesHero",
-      when: { event: "touch", a: "hero", b: "hero", mode: "owned", aShield: "on", bShield: "off" },
-      then: [] },
-    { id: "passesShieldedHero",
-      when: { event: "touch", a: "hero", b: "hero", mode: "owned", aShield: "off", bShield: "on" },
-      then: [] },
-    { id: "shieldedPassShielded",
-      when: { event: "touch", a: "hero", b: "hero", mode: "owned", aShield: "on", bShield: "on" },
-      then: [] },
-  ],
+  rules: RULES,
   actions,
   templates: [],
   hooks,
