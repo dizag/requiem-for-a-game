@@ -17,12 +17,12 @@
 //                                 for the cell); no open neighbour = no spot;
 //   teleportFar(minDist)          a nest cell no closer than minDist to every
 //                                 alive hero, else any open nest cell (one
-//                                 draw among them); none = no spot;
-//   spawnFar(minDist, tries)      a spot found already stays (the nest's
-//                                 fallback); else up to `tries` random arena
-//                                 cells (two draws each: y, then x), the first
-//                                 reachable one no closer than minDist to an
-//                                 alive hero with an open neighbour;
+//                                 draw among them); its state nestOpen
+//                                 (gsawnOpen) makes sure there is one;
+//   spawnFar(minDist, tries)      up to `tries` random arena cells (two draws
+//                                 each: y, then x), the first reachable one no
+//                                 closer than minDist to an alive hero with an
+//                                 open neighbour; none = no spot;
 //   spawnRest(min, span)          the new ghost at the spot (w.addGhost),
 //                                 resting min + 0..span-1 ms (one draw);
 //   asEyes(rest)                  the subject at the spot as eyes (eaten,
@@ -79,11 +79,7 @@ function farSpot(w, minDist, tries) {
   return undefined;
 }
 
-// by "a spot is there": keep it, or look; act on it, or nothing
-const KEEP = {
-  true:  (acc) => acc,
-  false: (acc, find) => find(),
-};
+// by "a spot was found" (a random search may find none): act on it, or nothing
 const ON_SPOT = {
   true:  (act) => act(),
   false: () => undefined,
@@ -103,8 +99,7 @@ const METHODS = {
     const pool = far.length > 0 ? far : open;
     return POOL[pool.length > 0](w, pool);
   },
-  spawnFar: (acc, { world }, minDist, tries) =>
-    KEEP[found(acc)](acc, () => farSpot(world, minDist, tries)),
+  spawnFar: (acc, { world }, minDist, tries) => farSpot(world, minDist, tries),
   spawnRest: (acc, { world }, min, span) =>
     ON_SPOT[found(acc)](() => world.addGhost(acc, min + ((world.rnd() * span) | 0))),
   asEyes: (acc, { subject: g }, rest) => ON_SPOT[found(acc)](() => {
@@ -131,11 +126,13 @@ const reserved = (w) => w.machine.value("spawn", "world", "reserved", w, w) ?? N
 
 // The checks the spawn states (states.json) name:
 //   hasGsawns    a fixed map: the ghosts' nest cells (w.gsawns);
+//   gsawnOpen    a nest cell has an open neighbour (pure, no draw);
 //   ghostRoom    fewer ghosts than w.maxGhosts;
 //   energCapped  the energizers nobody reserves reach energizers.max;
 //   conquestRun  a conquest world (w.cq: its towers are the energizers).
 const CHECKS = {
   hasGsawns:   (w) => !!w.gsawns,
+  gsawnOpen:   (w) => (w.gsawns ?? []).some(([x, y]) => openNeighbors(w, x, y).length > 0),
   ghostRoom:   (w) => w.ghosts.length < w.maxGhosts,
   energCapped: (w) => w.energ.size - reserved(w) >= w.numbers.ENERG_MAX,
   conquestRun: (w) => !!w.cq,

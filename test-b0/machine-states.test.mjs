@@ -27,7 +27,7 @@ const T8 = new Set(["owned", "classic", "orderable", "obeying", "templated", "ro
 // state machine Task 9 added the timers layer's states (layer-timers.test.mjs)
 const T9 = new Set(["charged", "resting", "reviving", "panicOn", "panicOff", "coolOver"]);
 // state machine Task 10 added the spawn layer's states (layer-spawn.test.mjs)
-const T10 = new Set(["nestMap", "openMap", "nestBirth", "openBirth", "energRoom", "energStart"]);
+const T10 = new Set(["nestMap", "openMap", "nestOpen", "nestShut", "nestBirth", "openBirth", "energRoom", "energStart"]);
 const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n));
 const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
 // the STD machine: the check hasOrder reads the plugins' layer ghostOrder

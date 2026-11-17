@@ -29,6 +29,8 @@
   "coolOver":   ["coolDue"],
   "nestMap":    ["hasGsawns"],
   "openMap":    ["!hasGsawns"],
+  "nestOpen":   ["nestMap", "gsawnOpen"],
+  "nestShut":   ["nestMap", "!gsawnOpen"],
   "nestBirth":  ["nestMap", "ghostRoom"],
   "openBirth":  ["openMap", "ghostRoom"],
   "energRoom":  ["!energCapped"],

@@ -16,6 +16,7 @@ const Core = await import("../src/core/index.js");
 const { NUMBERS, DEFAULTS } = await import("../src/config/numbers.js");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
+const { SPAWN_CHECKS } = await import("../src/core/machine/spawn.js");
 
 const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
 const spawn = (w, obj, prop, subject) => w.machine.value("spawn", obj, prop, w, subject);
@@ -35,7 +36,8 @@ test("spawn: the layer's rows", () => {
   assert.deepEqual(rows, {
     nestBirth:  { world: { ghost: [["spawnAtGsawns"], R] } },
     openBirth:  { world: { ghost: [FAR, R] } },
-    nestMap:    { ghost: { repel: [["teleportFar", "spawn.gsawnDist"], FAR, EYES] } },
+    nestOpen:   { ghost: { repel: [["teleportFar", "spawn.gsawnDist"], EYES] } },
+    nestShut:   { ghost: { repel: [FAR, EYES] } },
     openMap:    { ghost: { repel: [FAR, EYES] } },
     energRoom:  { world: { energizer: [["placeEnergizer", "spawn.energizerDist", "spawn.energizerTries"]] } },
     energStart: { world: { startEnergizer: [["placeEnergizer", "spawn.energizerStart.dist", "spawn.energizerTries"]] } },
@@ -102,6 +104,21 @@ test("spawn: far spot ≥ farDist from every hero or fallback after tries", () =
   q.gsawns = [];
   spawn(q, "ghost", "repel", q.ghosts[0]);
   assert.ok(heroDist(q, cellOf(q, q.ghosts[0])) >= DEFAULTS.FAR_DIST, "no nest: far at random");
+  // the two nest states by gsawnOpen (pure: no draw), each one leaf
+  const ck = SPAWN_CHECKS.gsawnOpen;
+  const s = Core.createWorld({ seed: 5, layout: PAC });
+  assert.ok(ck(s), "the real nest is open: nestOpen");
+  const r2 = rn(s);
+  spawn(s, "ghost", "repel", s.ghosts[0]);
+  assert.ok(isGsawn(s, cellOf(s, s.ghosts[0])), "nestOpen: to a nest cell");
+  assert.equal(rn(s) - r2, 2, "nestOpen: the cell, then the heading; no random search");
+  // a shut nest: the corner wall (0, 0), no open neighbour
+  s.gsawns = [[0, 0]];
+  assert.ok(!ck(s), "nestShut");
+  spawn(s, "ghost", "repel", s.ghosts[0]);
+  const at = cellOf(s, s.ghosts[0]);
+  assert.ok(!isGsawn(s, at) && heroDist(s, at) >= DEFAULTS.FAR_DIST, "nestShut: far at random");
+  assert.ok(s.ghosts[0].eaten && s.ghosts[0].rest === DEFAULTS.RESPAWN_MS);
   // full: no birth, no draw
   const f = Core.createWorld({ seed: 3 });
   while (f.ghosts.length < f.maxGhosts) spawn(f, "world", "ghost", f);
