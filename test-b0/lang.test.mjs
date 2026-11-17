@@ -78,6 +78,11 @@ test("every used key exists in en", () => {
     for (const m of s.matchAll(/\bw\.msg\s*=\s*"([^"]*)"/g)) if (m[1] !== "") used.push([f, m[1]]);
   }
   assert.ok(used.length > 20, "the scan found the keys in use (" + used.length + ")");
+  // the keys the page's <template>s name for their JS to fill ([data-t])
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const tplKeys = [...page.matchAll(/\bdata-t="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(tplKeys.length >= 10, "the scan found the page's data-t keys (" + tplKeys.length + ")");
+  for (const k of tplKeys) used.push([SRC + "../index.html", k]);
   const relay = readFileSync(new URL("../net-server.js", import.meta.url), "utf8");
   const refusals = [...relay.matchAll(/\brefuseC?\(\s*ws\s*,\s*"([^"]*)"/g)].map((m) => m[1]);
   assert.ok(refusals.length >= 15, "the scan found the relay's refusals (" + refusals.length + ")");

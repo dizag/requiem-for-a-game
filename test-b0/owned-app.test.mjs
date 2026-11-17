@@ -17,7 +17,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
-import { pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES } from "../src/adapters/hud-dom/command-panel.js";
+import { pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES, selectGhost, tap, drag, isWall }
+  from "../src/adapters/hud-dom/command-panel.js";
 import { buildView } from "../src/core/view.js";
 
 const Core = await import("../src/core/index.js");
@@ -228,6 +229,94 @@ test("panel helpers: the four types build their tpl commands", () => {
     assert.equal(o.applyCmd(0, c), true, JSON.stringify(c));
     assert.equal(o.tpl[1].kind, c.kind);
   }
+});
+
+// final fix wave: the panel's clicks (tap / drag, what onUp calls). Picking
+// another ghost empties the area, route and home, so APPLY never sends ghost
+// 0's route for ghost 1; a click on a wall adds no route point / no home.
+function panelWorld(){
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const v = buildView(w, 0);
+  assert.ok(v.ghosts.length >= 2);
+  const far = (x, y) => v.ghosts.every(g => (g.x - x) ** 2 + (g.y - y) ** 2 > 4);
+  const open = [], walls = [];
+  for (let y = 0; y < w.ROWS; y++)
+    for (let x = 0; x < w.COLS; x++){
+      if (!far(x, y)) continue;
+      if (w.cell(x, y) && w.reach.has(y * w.COLS + x)) open.push([x, y]);
+      else if (!w.cell(x, y)) walls.push([x, y]);
+    }
+  return { w, v, open, walls };
+}
+const freshS = (type) => ({ type, ghost: -1, region: null, route: [], home: null,
+                            onDetect: "passive", range: 3 });
+
+test("panel: picking another ghost empties route / home / area; APPLY sends no old choice", () => {
+  const { v, open } = panelWorld();
+  const g0 = v.ghosts[0], g1 = v.ghosts[1];
+  // PATROL: a route for ghost 0, then a tap on ghost 1
+  const S = freshS("patrol");
+  tap(S, v, [g0.x, g0.y]);
+  assert.equal(S.ghost, g0.ci);
+  for (const p of open.slice(0, 3)) tap(S, v, p);
+  assert.deepEqual(S.route, open.slice(0, 3));
+  assert.equal(tplCmd(S).ghost, g0.ci, "ghost 0's route is complete");
+  tap(S, v, [g1.x + 0.2, g1.y]);
+  assert.equal(S.ghost, g1.ci);
+  assert.deepEqual(S.route, [], "ghost 1 starts with no route");
+  assert.equal(tplCmd(S), null, "APPLY does not send ghost 0's route for ghost 1");
+  // the same ghost again keeps the choice
+  for (const p of open.slice(0, 2)) tap(S, v, p);
+  tap(S, v, [g1.x, g1.y]);
+  assert.deepEqual(S.route, open.slice(0, 2));
+  // AMBUSH: the home goes too
+  const A = freshS("ambush");
+  tap(A, v, [g0.x, g0.y]); tap(A, v, open[4]);
+  assert.deepEqual(A.home, open[4]);
+  tap(A, v, [g1.x, g1.y]);
+  assert.equal(A.home, null);
+  assert.equal(tplCmd(A), null);
+  // GUARD: the area goes too
+  const G = freshS("guard");
+  tap(G, v, [g0.x, g0.y]); drag(G, v, [1, 1], [4, 5]);
+  assert.deepEqual(G.region, [1, 1, 4, 5]);
+  tap(G, v, [g1.x, g1.y]);
+  assert.equal(G.region, null);
+  assert.equal(tplCmd(G), null);
+  // selectGhost on its own
+  const X = { ...freshS("patrol"), ghost: 2, route: [[1, 1], [2, 1]] };
+  selectGhost(X, 2);
+  assert.equal(X.route.length, 2);
+  selectGhost(X, 3);
+  assert.deepEqual(X.route, []);
+});
+
+test("panel: a tap on a wall adds no route point and sets no home", () => {
+  const { v, open, walls } = panelWorld();
+  assert.ok(walls.length && open.length);
+  const wall = walls[0];
+  assert.equal(isWall(v, wall), true);
+  assert.equal(isWall(v, open[0]), false);
+  const S = { ...freshS("patrol"), ghost: 0 };
+  tap(S, v, wall);
+  assert.deepEqual(S.route, [], "a wall is not a route point");
+  tap(S, v, open[0]); tap(S, v, [wall[0] + 0.3, wall[1] - 0.2]);
+  assert.deepEqual(S.route, [open[0]]);
+  const A = { ...freshS("ambush"), ghost: 0 };
+  tap(A, v, wall);
+  assert.equal(A.home, null, "a wall is not a home");
+  tap(A, v, open[1]); tap(A, v, wall);
+  assert.deepEqual(A.home, open[1], "a wall tap keeps the home");
+  // HUNT / GUARD: a tap off a ghost changes nothing
+  for (const type of ["hunt", "guard"]){
+    const H = { ...freshS(type), ghost: 0 };
+    tap(H, v, open[0]);
+    assert.deepEqual(H, { ...freshS(type), ghost: 0 });
+  }
+  // a drag only means something to GUARD
+  const P = { ...freshS("patrol"), ghost: 0 };
+  drag(P, v, [1, 1], [4, 5]);
+  assert.equal(P.region, null);
 });
 
 // final fix 1: a tab close / reload / navigation (pagehide) sends the owned

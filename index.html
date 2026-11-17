@@ -86,6 +86,11 @@
 <template id="lobbyRoomTpl"><div class="row"><span class="label"></span><span class="info"></span><span class="acts"></span></div></template>
 <template id="lobbyDeadTpl"><div class="row dead"><span class="label"></span><span class="info"></span></div></template>
 <template id="lobbyActTpl"><button></button></template>
+<!-- the owner's command panel (src/adapters/hud-dom/command-panel.js clones
+     these; [data-t] = the text key it fills, [data-part] = shown per type) -->
+<template id="cmdBtnTpl"><button id="cmdBtn" type="button" data-t="cmd.button"></button></template>
+<template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-r"><button type="button" data-type="guard" data-t="cmd.type.guard"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="hunt" data-t="cmd.type.hunt"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-h"></div><div class="cmdp-r"><span class="cmdp-g"></span><span class="cmdp-a" data-part="area"></span><span class="cmdp-a" data-part="route"></span><span class="cmdp-a" data-part="home"></span></div><div class="cmdp-r"><button type="button" data-x="passive" data-part="detect" data-t="cmd.passive"></button><button type="button" data-x="aggressive" data-part="detect" data-t="cmd.aggressive"></button><label data-part="detect"><span data-t="cmd.range"></span><input type="number" name="range" min="1" max="8" step="1"></label><button type="button" data-x="clearRoute" data-part="route" class="alt" data-t="cmd.clearRoute"></button><button type="button" data-x="apply" data-t="cmd.apply"></button><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button></div></div></template>
+<template id="cmdBoxTpl"><div class="cmdp-box"></div></template>
 <div class="wrap">
   <div id="stage"><canvas id="cv" width="460" height="640"></canvas></div>
   <div id="cmd"></div>

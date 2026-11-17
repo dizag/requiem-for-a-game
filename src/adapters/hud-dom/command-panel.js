@@ -28,6 +28,10 @@
 //    nothing (the core's own checks; the panel only counts route points).
 //    While it is open the areas, routes and homes are drawn
 //    (extras.panelOpen, see isOpen()).
+// Picking another ghost empties the area, route and home (selectGhost); a
+// click on a wall cell adds no route point and sets no home.
+// The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl, cmdBoxTpl);
+// this clones it, fills the texts and shows the parts SHOW gives the type.
 // Screen <-> maze goes through opts.toWorld(clientX, clientY) -> [wx, wy]
 // cells (the app asks the renderer). Text comes from the text port (t, built
 // when the panel is made), textContent only.
@@ -72,28 +76,80 @@ function addPoint(route, cell){
   return r.length >= ROUTE_MAX ? r : r.concat([[cell[0], cell[1]]]);
 }
 
+// the tpl command of each type from the panel's state s, null when it is
+// not complete; d = {onDetect, range}, already clamped (field order = wire)
+const TPL = {
+  guard: (s, d) => (Array.isArray(s.region)
+    ? { k: "tpl", ghost: s.ghost, kind: KINDS.guard, region: s.region.slice(),
+        onDetect: d.onDetect, range: d.range } : null),
+  patrol: (s, d) => {
+    const r = s.route;
+    if (!Array.isArray(r) || r.length < ROUTE_MIN || r.length > ROUTE_MAX) return null;
+    return { k: "tpl", ghost: s.ghost, kind: KINDS.patrol, route: r.map(p => [p[0], p[1]]),
+             onDetect: d.onDetect, range: d.range };
+  },
+  hunt: (s) => ({ k: "tpl", ghost: s.ghost, kind: KINDS.hunt }),
+  ambush: (s) => (Array.isArray(s.home)
+    ? { k: "tpl", ghost: s.ghost, kind: KINDS.ambush, home: [s.home[0], s.home[1]] } : null),
+};
+
 /** the panel's choice -> the tpl command, or null when it is not complete.
  *  s.type: one of TYPES, none = "guard" */
 function tplCmd(s){
   if (!s || !(s.ghost >= 0)) return null;
-  const type = s.type || "guard", kind = KINDS[type];
+  const type = s.type || "guard";
+  if (!Object.hasOwn(TPL, type)) return null;
   const range = Math.max(1, Math.min(8, Math.round(+s.range) || 1));
   const onDetect = s.onDetect === "aggressive" ? "aggressive" : "passive";
-  if (type === "guard"){
-    if (!Array.isArray(s.region)) return null;
-    return { k: "tpl", ghost: s.ghost, kind, region: s.region.slice(), onDetect, range };
-  }
-  if (type === "patrol"){
-    const r = s.route;
-    if (!Array.isArray(r) || r.length < ROUTE_MIN || r.length > ROUTE_MAX) return null;
-    return { k: "tpl", ghost: s.ghost, kind, route: r.map(p => [p[0], p[1]]), onDetect, range };
-  }
-  if (type === "hunt") return { k: "tpl", ghost: s.ghost, kind };
-  if (type === "ambush"){
-    if (!Array.isArray(s.home)) return null;
-    return { k: "tpl", ghost: s.ghost, kind, home: [s.home[0], s.home[1]] };
-  }
-  return null;
+  return TPL[type](s, { onDetect, range });
+}
+
+// what each type shows besides the common parts ([data-part] in the template)
+const SHOW = {
+  guard: ["area", "detect"],
+  patrol: ["route", "detect"],
+  hunt: [],
+  ambush: ["home"],
+};
+// the hint under the type buttons, per type (text keys)
+const HINT = { guard: "cmd.hint", patrol: "cmd.hintRoute", hunt: "cmd.hintHunt",
+               ambush: "cmd.hintHome" };
+
+/** true when the whole cell [x, y] is a wall of the View's maze */
+function isWall(view, cell){
+  return view.maze[cell[1] * view.cols + cell[0]] === 1;
+}
+
+// a click on an open cell (not on a ghost), per type; other types ignore it
+const TAP = {
+  patrol: (S, cell) => { S.route = addPoint(S.route, cell); },
+  ambush: (S, cell) => { S.home = cell; },
+};
+// a drag from maze point a to b, per type; other types ignore it
+const DRAG = {
+  guard: (S, view, a, b) => { S.region = regionOf(view, a, b); },
+};
+
+/** pick ghost g; another ghost than the one picked starts from an empty
+ *  area / route / home, so APPLY never sends one ghost's choice for another */
+function selectGhost(S, g){
+  if (g !== S.ghost){ S.region = null; S.route = []; S.home = null; }
+  S.ghost = g;
+}
+
+/** a click at maze point w (cells): picks a ghost within PICK_R, else the
+ *  type's TAP on that cell — a wall cell adds nothing */
+function tap(S, view, w){
+  const g = pickGhost(view, w[0], w[1]);
+  if (g >= 0){ selectGhost(S, g); return; }
+  const cell = cellAt(view, w);
+  if (isWall(view, cell) || !Object.hasOwn(TAP, S.type)) return;
+  TAP[S.type](S, cell);
+}
+
+/** a drag from maze point a to b: the type's DRAG, if it has one */
+function drag(S, view, a, b){
+  if (Object.hasOwn(DRAG, S.type)) DRAG[S.type](S, view, a, b);
 }
 
 /**
@@ -109,45 +165,32 @@ function createCommandPanel(o){
   const S = { type: "guard", ghost: -1, region: null, route: [], home: null,
               onDetect: "passive", range: 3 };
 
-  const el = (tag, attrs, text) => {
-    const e = doc.createElement(tag);
-    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
-    if (text != null) e.textContent = text;
-    return e;
+  // the markup is index.html's cmdBtnTpl / cmdPanelTpl / cmdBoxTpl; this
+  // clones it and fills the texts ([data-t] = the text key)
+  const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
+  const fill = (el) => {
+    const all = [el, ...el.querySelectorAll("[data-t]")].filter(e => e.dataset.t);
+    for (const e of all) e.textContent = t(e.dataset.t);
   };
-  const btn = el("button", { id: "cmdBtn", type: "button" }, t("cmd.button"));
-  const panel = el("div", { id: "cmdPanel", class: "cmdp" });
-  const lGhost = el("span", { class: "cmdp-g" }), lArea = el("span", { class: "cmdp-a" });
-  const lRoute = el("span", { class: "cmdp-a" }), lHome = el("span", { class: "cmdp-a" });
-  const TYPE_TEXT = { guard: t("cmd.type.guard"), patrol: t("cmd.type.patrol"),
-                     hunt: t("cmd.type.hunt"), ambush: t("cmd.type.ambush") };
-  const bTypes = TYPES.map(k => el("button", { type: "button", "data-type": k }, TYPE_TEXT[k]));
-  const bRoute = el("button", { type: "button", "data-x": "clearRoute", class: "alt" }, t("cmd.clearRoute"));
-  const bPas = el("button", { type: "button", "data-x": "passive" }, t("cmd.passive"));
-  const bAgg = el("button", { type: "button", "data-x": "aggressive" }, t("cmd.aggressive"));
-  const lRange = el("label", {}, t("cmd.range"));
-  const iRange = el("input", { type: "number", name: "range", min: "1", max: "8", step: "1" });
-  lRange.appendChild(iRange);
-  const bApply = el("button", { type: "button", "data-x": "apply" }, t("cmd.apply"));
-  const bClear = el("button", { type: "button", "data-x": "clear", class: "alt" }, t("cmd.clear"));
-  const hint = el("div", { class: "cmdp-h" }, t("cmd.hint"));
-  const row0 = el("div", { class: "cmdp-r" });
-  const row1 = el("div", { class: "cmdp-r" }), row2 = el("div", { class: "cmdp-r" });
-  row0.append(...bTypes);
-  row1.append(lGhost, lArea, lRoute, lHome);
-  row2.append(bPas, bAgg, lRange, bRoute, bApply, bClear);
-  panel.append(row0, hint, row1, row2);
-  const box = el("div", { class: "cmdp-box" });     // the area being dragged
+  const btn = clone("cmdBtnTpl"), panel = clone("cmdPanelTpl");
+  const box = clone("cmdBoxTpl");                    // the area being dragged
+  fill(btn); fill(panel);
+  const q = (sel) => panel.querySelector(sel);
+  const lGhost = q(".cmdp-g"), hint = q(".cmdp-h");
+  const lArea = q("span[data-part=area]"), lRoute = q("span[data-part=route]");
+  const lHome = q("span[data-part=home]");
+  const bTypes = [...panel.querySelectorAll("button[data-type]")];
+  const bPas = q("button[data-x=passive]"), bAgg = q("button[data-x=aggressive]");
+  const iRange = q("input[name=range]");
+  const parts = [...panel.querySelectorAll("[data-part]")];
   btn.hidden = true; panel.hidden = true; box.hidden = true;
   root.append(btn, panel);
   const stage = surface.parentNode || root;
   stage.appendChild(box);
 
   function emit(c){ if (cb) cb({ k: "cmd", c }); }
-  const HINT = { guard: "cmd.hint", patrol: "cmd.hintRoute", hunt: "cmd.hintHunt",
-                 ambush: "cmd.hintHome" };
   function paint(){
-    const ty = S.type, detect = ty === "guard" || ty === "patrol";
+    const ty = S.type, show = SHOW[ty];
     lGhost.textContent = S.ghost >= 0 ? t("cmd.ghost", { n: S.ghost }) : t("cmd.ghostNone");
     lArea.textContent = S.region ? t("cmd.area", { a: S.region.join(",") }) : t("cmd.areaNone");
     lRoute.textContent = S.route.length
@@ -155,10 +198,7 @@ function createCommandPanel(o){
     lHome.textContent = S.home ? t("cmd.home", { a: S.home.join(",") }) : t("cmd.homeNone");
     hint.textContent = t(HINT[ty]);
     for (const b of bTypes) b.className = b.dataset.type === ty ? "on" : "";
-    lArea.hidden = ty !== "guard";
-    lRoute.hidden = bRoute.hidden = ty !== "patrol";
-    lHome.hidden = ty !== "ambush";
-    bPas.hidden = bAgg.hidden = lRange.hidden = !detect;
+    for (const e of parts) e.hidden = !show.includes(e.dataset.part);
     panel.dataset.type = ty;
     panel.dataset.ghost = S.ghost >= 0 ? String(S.ghost) : "";
     panel.dataset.region = S.region ? S.region.join(",") : "";
@@ -183,22 +223,34 @@ function createCommandPanel(o){
     if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "own" }); return; }
     if (owns(view, lastInfo)){ open = !open; sync(); }
   });
-  for (const b of bTypes) b.addEventListener("click", () => { S.type = b.dataset.type; paint(); });
-  bRoute.addEventListener("click", () => { S.route = []; paint(); });
-  bPas.addEventListener("click", () => { S.onDetect = "passive"; paint(); });
-  bAgg.addEventListener("click", () => { S.onDetect = "aggressive"; paint(); });
   const setRange = () => {
     const n = Math.round(+iRange.value);
     if (n >= 1 && n <= 8) S.range = n;
   };
+  // the panel's buttons by data-x (a type button: data-type)
+  const ACT = {
+    clearRoute(){ S.route = []; },
+    passive(){ S.onDetect = "passive"; },
+    aggressive(){ S.onDetect = "aggressive"; },
+    apply(){
+      setRange();
+      const c = tplCmd(S);
+      if (c) emit(c);
+    },
+    clear(){ if (S.ghost >= 0) emit({ k: "tplClear", ghost: S.ghost }); },
+  };
+  function onClick(e){
+    const b = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!b || !panel.contains(b)) return;
+    const x = b.dataset.x, ty = b.dataset.type;
+    if (ty && Object.hasOwn(SHOW, ty)) S.type = ty;
+    else if (x && Object.hasOwn(ACT, x)) ACT[x]();
+    else return;
+    paint();
+  }
+  panel.addEventListener("click", onClick);
   iRange.addEventListener("input", setRange);
   iRange.addEventListener("change", () => { setRange(); paint(); });
-  bApply.addEventListener("click", () => {
-    setRange();
-    const c = tplCmd(S);
-    if (c) emit(c);
-  });
-  bClear.addEventListener("click", () => { if (S.ghost >= 0) emit({ k: "tplClear", ghost: S.ghost }); });
 
   // the maze surface: a click picks a ghost (or, off a ghost, adds a route
   // point / sets the home); a drag picks an area (GUARD only)
@@ -215,7 +267,7 @@ function createCommandPanel(o){
     try { surface.setPointerCapture(e.pointerId); } catch (x) {}
   }
   function onMove(e){
-    if (!down || S.type !== "guard") return;
+    if (!down || !Object.hasOwn(DRAG, S.type)) return;
     if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) < DRAG_PX) return;
     const l = local(e);
     box.hidden = false;
@@ -228,14 +280,10 @@ function createCommandPanel(o){
     const d = down; down = null; box.hidden = true;
     if (!d || !view) return;
     const moved = Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) >= DRAG_PX;
-    if (!moved){
-      const g = pickGhost(view, d.w[0], d.w[1]);
-      if (g >= 0) S.ghost = g;
-      else if (S.type === "patrol") S.route = addPoint(S.route, cellAt(view, d.w));
-      else if (S.type === "ambush") S.home = cellAt(view, d.w);
-    } else if (S.type === "guard"){
+    if (!moved) tap(S, view, d.w);
+    else {
       const w = o.toWorld(e.clientX, e.clientY);
-      if (w) S.region = regionOf(view, d.w, w);
+      if (w) drag(S, view, d.w, w);
     }
     paint();
   }
@@ -261,6 +309,7 @@ function createCommandPanel(o){
     isOpen: () => open,
     dispose(){
       cb = null;
+      panel.removeEventListener("click", onClick);
       surface.removeEventListener("pointerdown", onDown);
       surface.removeEventListener("pointermove", onMove);
       surface.removeEventListener("pointerup", onUp);
@@ -269,4 +318,5 @@ function createCommandPanel(o){
   };
 }
 
-export { createCommandPanel, pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES };
+export { createCommandPanel, pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES,
+         selectGhost, tap, drag, isWall };
