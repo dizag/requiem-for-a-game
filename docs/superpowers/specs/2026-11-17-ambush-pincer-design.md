@@ -92,7 +92,9 @@ heads back. Same for the AMBUSH ghost at home.
 ### Numbers (values in `src/config/config.json`, owner 2026-11-17)
 Every tunable value moves into one `src/config/config.json`, grouped by part of the
 game (hero, ghosts → default / per type, energizers, conquest, siege, relay), so the
-owner can change it there; `numbers.js` keeps the bounds, units and descriptions and checks the
+owner can change it there. A `base` section holds the base values (hero speed,
+one cell, one second); speeds and the catch distance are percentages of a base,
+distances are in cells, times in seconds; `numbers.js` keeps the bounds, units and descriptions and checks the
 JSON when the game loads. Add `GHOST_ROAM` 2.
 Keep `AMBUSH_RANGE` (3, now the trigger distance; reword its description). Add
 `AMBUSH_JOIN` 12, `AMBUSH_ESCAPE` 12, `AMBUSH_REST` 200. Remove

@@ -33,45 +33,60 @@
 
 ---
 
-### Task 0: One `config.json` with sections (owner 2026-11-17)
+### Task 0: One `config.json` with sections, base values and owner units (owner 2026-11-17)
 
-The owner wants one JSON file, grouped by part of the game, where every tunable value is changed. The code keeps reading the flat names it uses today (`w.numbers.AMBUSH_RANGE`); only where the value comes from changes.
+The owner wants one JSON file, grouped by part of the game, with a `base` section; speeds (and the catch distance) are percentages of a base value, distances are in cells, times in seconds. The code keeps reading today's flat internal integers (`w.numbers.GSPD` in ‰, `KILL_MC` in mc, `*_TICKS` in ticks, `*_MS` in ms): `numbers.js` converts once at load. Per-world overrides (`worldOpts.numbers`) keep the flat internal names and units (they ride the wire).
 
 **Files:**
-- Create: `src/config/config.json` — exactly this shape (today's values; Task 4 adds the ambush keys, Task 2 adds `ghosts.default.roam`):
+- Create: `src/config/config.json` — exactly this (today's behaviour; Task 2 adds `ghosts.default.roam`, Task 4 replaces the ambush keys):
   ```json
   {
-    "hero":       { "powerSpeed": 1100 },
+    "base":       { "speed": 100, "cell": 1, "second": 1 },
+    "hero":       { "powerSpeed": 110 },
     "ghosts": {
-      "default":  { "speed": 920, "frightSpeed": 700, "dotSpeed": 500, "respawnMs": 3000,
-                    "catchDistance": 550, "seeDistance": 14000,
-                    "huntScatterCycle": 300, "scatterTicks": 140 },
-      "hunt":     { "speed": 850 },
-      "ambush":   { "senseRange": 7, "creepSpeed": 450, "triggerRange": 3, "wakeTicks": 200 }
+      "default":  { "speed": 92, "frightSpeed": 70, "dotSpeed": 50, "catchDistance": 55,
+                    "seeDistance": 14, "respawn": 3, "huntScatterCycle": 15, "scatter": 7 },
+      "hunt":     { "speed": 78.2 },
+      "ambush":   { "senseRange": 7, "creepSpeed": 41.4, "triggerRange": 3, "wake": 10 }
     },
-    "energizers": { "rechargeTicks": 1200, "max": 5, "powerMs": 8000, "shortPowerMs": 4000 },
-    "conquest":   { "cooldownTicks": 600 },
-    "siege":      { "needPct": 75, "dotBack": 400, "towerBack": 600, "attackCoolMs": 30000,
-                    "shieldTicks": 60, "awayTicks": 200 },
-    "relay":      { "lagCutMs": 1000, "resumeMs": 15000 }
+    "energizers": { "recharge": 60, "max": 5, "power": 8, "shortPower": 4 },
+    "conquest":   { "cooldown": 30 },
+    "siege":      { "needPct": 75, "dotBack": 20, "towerBack": 30, "attackCool": 30,
+                    "shield": 3, "away": 10 },
+    "relay":      { "lagCut": 1, "resume": 15 }
   }
   ```
-  Map (config path → today's name): hero.powerSpeed→HPOW; ghosts.default.speed→GSPD, frightSpeed→GSPD_FRT, dotSpeed→GSPD_DOT, respawnMs→RESPAWN_MS, catchDistance→KILL_MC, seeDistance→CHASE_MC, huntScatterCycle→SCT_PERIOD, scatterTicks→SCT_WINDOW; ghosts.hunt.speed→HUNT_GSPD; ghosts.ambush.senseRange→AMBUSH_SENSE, creepSpeed→AMBUSH_CREEP, triggerRange→AMBUSH_RANGE, wakeTicks→AMBUSH_WAKE_TICKS; energizers.rechargeTicks→RECHARGE_TICKS, max→ENERG_MAX, powerMs→POW_MS, shortPowerMs→POW_SHORT_MS; conquest.cooldownTicks→COOLDOWN_TICKS; siege.needPct→NEED_PCT, dotBack→DOT_BACK, towerBack→TOWER_BACK, attackCoolMs→ATTACK_COOL, shieldTicks→SHIELD_TICKS, awayTicks→AWAY_TICKS; relay.lagCutMs→LAG_CUT, resumeMs→RESUME_MS.
-  Ghost types are keyed by type (guard, patrol, hunt, ambush), not by colour: colour is the theme's choice. A type section may later repeat a `default` key (e.g. `ghosts.hunt.speed`) — that is the type's own value; the fallback to `default` is a later step, not this plan.
-- Modify: `src/config/numbers.js` — `import CONFIG from "./config.json" with { type: "json" };`; each entry becomes `N(at, min, max, unit, note)` where `at` is the config path (e.g. `"ghosts.ambush.triggerRange"`); `def` = the value at that path; header comment: "change values in config.json; this file holds bounds, units and notes". Units stay as today (‰ of hero speed, mc, ticks, ms).
-- Test: `test-b0/numbers.test.mjs` (add tests)
+  `base.speed` = the hero's normal speed (100 = itself); `base.cell` = one cell; `base.second` = one second. Changing a base rescales every value of its kind.
+- Modify: `src/config/numbers.js` — `import CONFIG from "./config.json" with { type: "json" };`; each entry becomes `N(at, conv, min, max, unit, note)`: `at` = config path, `conv` = a key of the converter table below, `min`/`max`/`unit` stay in internal units as today; `def = CONV[conv](valueAt(at), CONFIG.base)`. Header comment: "change values in config.json; this file holds paths, converters, bounds and notes".
+- Test: `test-b0/numbers.test.mjs`
+
+**Converter table** (`CONV`, a function table; `b` = `CONFIG.base`; every result `Math.round`ed):
+
+| conv | to internal | used by |
+|---|---|---|
+| `speedPct` | ‰ = v / b.speed × 1000 | GSPD, GSPD_FRT, GSPD_DOT, HPOW |
+| `ghostSpeedPct` | ‰ of the default ghost = v / `ghosts.default.speed` × 1000 | HUNT_GSPD, AMBUSH_CREEP |
+| `cellPct` | mc = v / 100 × b.cell × 1000 | KILL_MC |
+| `cellsMc` | mc = v × b.cell × 1000 | CHASE_MC |
+| `cells` | cells = v × b.cell | AMBUSH_* ranges, GHOST_ROAM |
+| `secTicks` | ticks = v × b.second × 1000 / 50 | SCT_PERIOD, SCT_WINDOW, RECHARGE_TICKS, COOLDOWN_TICKS, DOT_BACK, TOWER_BACK, SHIELD_TICKS, AWAY_TICKS, AMBUSH_WAKE_TICKS, AMBUSH_REST |
+| `secMs` | ms = v × b.second × 1000 | RESPAWN_MS, POW_MS, POW_SHORT_MS, ATTACK_COOL, LAG_CUT, RESUME_MS |
+| `plain` | v | ENERG_MAX, NEED_PCT |
+
+  Path map: hero.powerSpeed→HPOW; ghosts.default.speed→GSPD, frightSpeed→GSPD_FRT, dotSpeed→GSPD_DOT, catchDistance→KILL_MC, seeDistance→CHASE_MC, respawn→RESPAWN_MS, huntScatterCycle→SCT_PERIOD, scatter→SCT_WINDOW; ghosts.hunt.speed→HUNT_GSPD; ghosts.ambush.senseRange→AMBUSH_SENSE, creepSpeed→AMBUSH_CREEP, triggerRange→AMBUSH_RANGE, wake→AMBUSH_WAKE_TICKS; energizers.recharge→RECHARGE_TICKS, max→ENERG_MAX, power→POW_MS, shortPower→POW_SHORT_MS; conquest.cooldown→COOLDOWN_TICKS; siege.needPct→NEED_PCT, dotBack→DOT_BACK, towerBack→TOWER_BACK, attackCool→ATTACK_COOL, shield→SHIELD_TICKS, away→AWAY_TICKS; relay.lagCut→LAG_CUT, resume→RESUME_MS.
+  Ghost types are keyed by type (guard, patrol, hunt, ambush), not by colour. A type's speed is a percentage of `base.speed` like every speed; the converter turns it into the factor the code applies to the default ghost speed.
 
 **Interfaces:**
-- Produces: `src/config/config.json`; the exports of `numbers.js` (`NUMBERS`, `DEFAULTS`, `checkNumbers`, `mergeNumbers`) keep their names and shapes; per-world overrides (`worldOpts.numbers`) keep the flat names (they ride the wire). New export `checkConfig(config, table) -> string|null`.
-- Load-time check (throws `Error("config.json: <why>")`): a leaf path in the JSON no entry points at ("unknown ghosts.x.y"), an entry whose path is missing ("missing ghosts.ambush.triggerRange"), a value that is not an integer or is outside `[min, max]` ("ghosts.ambush.triggerRange out of range").
+- Produces: `src/config/config.json`; `numbers.js` exports `NUMBERS`, `DEFAULTS`, `checkNumbers`, `mergeNumbers` (same names and shapes), plus `CONV` and `checkConfig(config, table) -> string|null`.
+- Load-time check (throws `Error("config.json: <why>")`): a leaf path no entry points at ("unknown ghosts.x.y"; `base.*` are known), an entry whose path is missing ("missing ghosts.ambush.triggerRange"), a value that is not a finite number ≥ 0 ("ghosts.default.speed must be a number"), a base value ≤ 0, or a converted value outside `[min, max]` ("ghosts.default.speed out of range"). Percentages and seconds may have decimals; the converted internal value is an integer.
 
-- [ ] **Step 1: Write the failing tests**: `"config.json leaves and NUMBERS paths match one to one"`; `"DEFAULTS equal the config.json values"`; `"checkConfig refuses unknown, missing, non-integer and out-of-range values"` (one case each, the message names the path).
+- [ ] **Step 1: Write the failing tests**: `"config.json leaves and NUMBERS paths match one to one"`; `"DEFAULTS are exactly today's internal values"` (the existing `"defaults equal today's constants"` test must stay green unchanged — that is the proof the conversion is exact); `"each converter turns a sample into the internal unit"` (one row per `CONV` key, e.g. `speedPct(92) === 920`, `ghostSpeedPct(78.2) === 850`, `secTicks(10) === 200`, `secMs(8) === 8000`, `cellPct(55) === 550`); `"doubling base.second doubles every time value"`; `"checkConfig refuses unknown, missing, non-number, bad base and out-of-range values"` (one case each, message names the path).
 - [ ] **Step 2: Run** `node --test test-b0/numbers.test.mjs` → FAIL.
-- [ ] **Step 3: Implement**, values copied unchanged.
-- [ ] **Step 4: Run** `node --test test-b0/` → all green (values unchanged, so golden is unchanged); `node --check net-server.js`; `numbers-relay.test.mjs` covers the relay's import. The Task 5 browser gate proves the page loads the JSON module.
-- [ ] **Step 5: Commit** `Настройки: един config.json по раздели (собственикът ги сменя там)`.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `node --test test-b0/` → all green (internal values unchanged, so golden is unchanged); `node --check net-server.js`; `numbers-relay.test.mjs` covers the relay's import. The Task 5 browser gate proves the page loads the JSON module.
+- [ ] **Step 5: Commit** `Настройки: config.json по раздели, базови стойности, проценти/клетки/секунди`.
 
-From here on, "add a number NAME at PATH = V" in this plan means: the value V at PATH in `config.json` **and** the entry `NAME: N(PATH, min, max, unit, note)` in `numbers.js`.
+From here on, "add a number NAME at PATH = V (conv)" in this plan means: V at PATH in `config.json` **and** `NAME: N(PATH, conv, min, max, unit, note)` in `numbers.js`.
 
 ---
 
@@ -131,7 +146,7 @@ From here on, "add a number NAME at PATH = V" in this plan means: the value V at
 - [ ] **Step 1: Write the failing tests** in `test-b0/ghost-orders.test.mjs` (owned world, 2 heroes):
   - `"ghost-orders sits right before ghost-ambush in STD_PLUGINS"`.
   - `"give + hold: the ghost walks to the cell, then keeps moving around it"`: reaches within `GHOST_ROAM` of the cell (bound 400 ticks); over the next 200 ticks it changes cell at least 10 times and is never farther than `GHOST_ROAM + 1` BFS steps from the cell.
-  - Number (Task 0 form): `GHOST_ROAM` at `ghosts.default.roam` = 2, bounds 1..10, "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."
+  - Number (Task 0 form): `GHOST_ROAM` at `ghosts.default.roam` = 2 (`cells`), bounds 1..10, "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."
   - `"chase follows the hero; a dead hero ends the answer"`: order chase on the intruder; after `h.alive = false`, `orderOf` still set but the ghost random-walks (ghostOrder null) — and next `onTick` keeps the slot (ending is the sender's job).
   - `"newer order replaces the older"`: two events, both `give` ghost 0; `orderOf(w,0).ev` is the second id; `members(w, firstId)` is `[]`.
   - `"endEvent clears its slots only"`.
@@ -194,7 +209,7 @@ From here on, "add a number NAME at PATH = V" in this plan means: the value V at
   - Template entry `{kind:"ghost.ambush", home:[x,y], restUntil:-1}` (replaces `awakeUntil`); `valid` checks `restUntil` integer ≥ -1.
   - Hooks: `ghostTarget` (home rows only: within `GHOST_ROAM` BFS steps of home → `null`, which is today's random-walk step; else the home cell — it never stands still), `onTick`. No `ghostSpeed`, no `ghostHidden`.
   - Event kinds `"ambush"` and `"flee"`, `by` = commander ghost index.
-  - Numbers: keep `AMBUSH_RANGE` 3 (description: "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."); add (Task 0 form; paths `ghosts.ambush.joinRange`, `.escapeRange`, `.restTicks`) `AMBUSH_JOIN: N(12, 1, 60, "cells", "Ghosts this close (path steps) to the attacker join the ambush.")`, `AMBUSH_ESCAPE: N(12, 1, 60, "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it.")`, `AMBUSH_REST: N(200, 0, 72000, "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another.")`; remove `AMBUSH_SENSE`, `AMBUSH_CREEP`, `AMBUSH_WAKE_TICKS` and their `config.json` keys (`senseRange`, `creepSpeed`, `wakeTicks`).
+  - Numbers: keep `AMBUSH_RANGE` 3 (description: "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."); add (Task 0 form; `ghosts.ambush.joinRange` = 12 `cells`, `.escapeRange` = 12 `cells`, `.rest` = 10 s `secTicks`) `AMBUSH_JOIN: N(12, 1, 60, "cells", "Ghosts this close (path steps) to the attacker join the ambush.")`, `AMBUSH_ESCAPE: N(12, 1, 60, "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it.")`, `AMBUSH_REST: N(200, 0, 72000, "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another.")`; remove `AMBUSH_SENSE`, `AMBUSH_CREEP`, `AMBUSH_WAKE_TICKS` and their `config.json` keys (`senseRange`, `creepSpeed`, `wake`).
 - `onTick(w)` (owned only), in this order:
   1. **Event checks** — for each live event of kinds `ambush`/`flee` (ascending id), first matching row of `EVENT_ROWS[kind]`:
      - ambush: hero not alive → end; no members → end; hero `pow > 0` → end it and start a `flee` event for the same members (same `by`, same hero); hero farther than `AMBUSH_ESCAPE` BFS from every member → end; else keep.
