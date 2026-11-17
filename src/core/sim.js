@@ -29,13 +29,15 @@ import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
 import { compileList } from "./decide.js";
+import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE } from "./units.js";
+import { moveHero, heroBudget } from "./controllers/hero-move.js";
+import { moveGhost } from "./controllers/ghost-move.js";
 import GHOST_CONTROL from "../config/decisions/ghost-control.json" with { type: "json" };
 // ambush-pincer Task 1: who commands an owned ghost, first to last (an order,
 // the owner's template, the random walk). Checked once, at module load.
 const CONTROL = compileList("ghost-control.sources", GHOST_CONTROL.sources,
                             ["order", "template", "walk"]);
 
-const SCALE = 1000;                 // 1000 mc = 1 клетка
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
 // Balance numbers (KILL_MC, GSPD, GSPD_FRT, GSPD_DOT, RESPAWN_MS, HPOW,
@@ -72,8 +74,7 @@ const COOL_MIN = 20, COOL_MAX = 6000;  // coolTicks bounds (1 s .. 5 min), net �
   const GHOST_PAL  = ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8",
                       "#ff9d2e", "#d0d8e8"];
 const CT0 = 520, CT_MIN = 330;      // ms за клетка (начало -> край)
-const TICK_MS = 50, SUB_MS = 5;     // 20 Hz, 10 substep-а по 5 ms
-const DIRS = [[0,-1],[1,0],[0,1],[-1,0]]; // N E S W
+// SCALE, TICK_MS, SUB_MS, DIRS live in units.js (the controllers read them too)
 
 function mulberry32(a){
   return function(){
@@ -476,72 +477,25 @@ function createWorld(opts){
     return false;
   }
 
-  /* ---------- MOVE-ЪТ: advance в мили-клетки, само integer -----------
-     Бюджет = integer mc за substep-а (floor(5*1000/ct), 9..15).
-     Спрен (rest>0) = изразходва рест-а и НЕ мести нищо.
-     budgetIn е зададен = готов бюджет (hero на pow / дух през bacc);
-     без него = old default от темпото. */
-  function advance(m, onCenter, budgetIn){
-    if (m.rest > 0){ m.rest -= SUB_MS; return; }
-    let budget = budgetIn === undefined ? (5000 / w.ct) | 0 : budgetIn;
-    if (budget < 1) budget = 1;
-    let guard = 64;
-    while (budget > 0 && m.moving && guard-- > 0){
-      const cx = Math.round(m.x / SCALE), cy = Math.round(m.y / SCALE);
-      if (m.x === cx * SCALE && m.y === cy * SCALE){
-        // ТОЧЕН ЦЕНТЪР: решение, чак после сегмент. true = „стой“ (ghost
-        // types T1: decideGhost на дух, чийто шаблон каза -1) — без стъпка.
-        if (onCenter(m) === true || !m.moving) break;
-        const d = DIRS[m.h];
-        if (!cellOpen(cx, cy) || !cellOpen(cx + d[0], cy + d[1])){
-          m.moving = false; break;
-        }
-        const step = budget < SCALE ? budget : SCALE;
-        if (m.side === 0 &&
-            heroWall(m, m.x + d[0] * step, m.y + d[1] * step)){
-          m.moving = false; break;         // съотборник = стена (ЦЕНТЪР)
-        }
-        if (m.side !== 0 && ghostWall(m, m.x + d[0] * step, m.y + d[1] * step)){
-          m.h = (m.h + 2) % 4; break;      // герой-стена: духът се обръща
-        }
-        const x0 = m.x, y0 = m.y;
-        m.x += d[0] * step; m.y += d[1] * step;
-        budget -= step;
-        if (w.trace) w.trace.push([x0, y0, m.x, m.y, m.side]);
-        continue;
-      }
-      // ПО СРЕДАТА на клетка: към центъра, към който се движим.
-      const d = DIRS[m.h];
-      let tx = cx, ty = cy;
-      if (d[0] === 1) tx = Math.floor(m.x / SCALE) + 1;
-      else if (d[0] === -1) tx = Math.ceil(m.x / SCALE) - 1;
-      else if (d[1] === 1) ty = Math.floor(m.y / SCALE) + 1;
-      else ty = Math.ceil(m.y / SCALE) - 1;
-      const ex = tx * SCALE, ey = ty * SCALE;
-      const len = Math.abs(ex - m.x) + Math.abs(ey - m.y);
-      if (!cellOpen(cx, cy) || !cellOpen(tx, ty)){
-        m.moving = false; break;                  // стена по пъта = СПИРАНЕ
-      }
-      if (m.side === 0 && heroWall(m, budget >= len ? ex : m.x + d[0] * budget,
-                                       budget >= len ? ey : m.y + d[1] * budget)){
-        m.moving = false; break;          // съотборник = стена (СРЕДАТА)
-      }
-      if (m.side !== 0 && ghostWall(m, budget >= len ? ex : m.x + d[0] * budget,
-                                       budget >= len ? ey : m.y + d[1] * budget)){
-        m.h = (m.h + 2) % 4; break;       // герой-стена: духът се обръща
-      }
-      const x0 = m.x, y0 = m.y;
-      if (budget >= len){
-        m.x = ex; m.y = ey;                        // каца ТОЧНО в центъра
-        budget -= len;
-        if (w.trace) w.trace.push([x0, y0, m.x, m.y, m.side]);
-        continue;                                  // там го чака решение
-      }
-      m.x += d[0] * budget; m.y += d[1] * budget;
-      if (w.trace) w.trace.push([x0, y0, m.x, m.y, m.side]);
-      break;
-    }
-  }
+  /* ---------- MOVE-ЪТ: the controllers (controllers/*-move.js) --------
+     They move a body by a budget (integer mc per substep, at least 1) and
+     emit atCenter / enterCell / hitWall; the decisions are these listeners
+     (state machine Task 3, until the layers take them). A body with rest
+     spends it and does not move. */
+  const MAZE = { open: cellOpen, get trace(){ return w.trace; } };
+  // a hero blocked by the table (heroWall) stops; a ghost (ghostWall) turns back
+  const HERO_ON = {
+    atCenter:  (p) => decideHero(p.m),
+    enterCell: () => undefined,
+    hitWall:   (p) => (!p.maze && heroWall(p.m, p.x, p.y)) ? "stop" : undefined,
+  };
+  const GHOST_ON = {
+    atCenter:  (p) => decideGhost(p.m),
+    enterCell: () => undefined,
+    hitWall:   (p) => (!p.maze && ghostWall(p.m, p.x, p.y)) ? "reverse" : undefined,
+  };
+  const heroEmit = (ev, p) => HERO_ON[ev](p);
+  const ghostEmit = (ev, p) => GHOST_ON[ev](p);
 
   function rotateCamTo(m, newH){
     const delta = (newH - m.h + 4) % 4;
@@ -605,7 +559,7 @@ function createWorld(opts){
     const cx = Math.round(h.x / SCALE), cy = Math.round(h.y / SCALE);
     if (h.x === cx * SCALE && h.y === cy * SCALE){
       // ТОЧЕН ЦЕНТЪР: тук завоят е легален и двата края на сегмента са по
-      //центрите, та проверките в advance гледат правилната двойка клетки.
+      //центрите, та проверките на контролера гледат правилната двойка клетки.
       if (cellOpen(cx + DIRS[wa][0], cy + DIRS[wa][1])){
         rotateCamTo(h, wa); h.moving = true;
       } else if (cellOpen(cx + DIRS[h.h][0], cy + DIRS[h.h][1])) h.moving = true;
@@ -818,7 +772,7 @@ function createWorld(opts){
     // без отговор = същата разходка. Паниката (fright) НЕ спира шаблона:
     // в owned тя е само скорост (никой не яде духове), шаблонът продължава.
     // ambush-pincer Task 1: преди шаблона пита заповедта (hook ghostOrder);
-    // редът на източниците е CONTROL. true казва на advance да не прави
+    // редът на източниците е CONTROL. true казва на контролера да не прави
     // стъпка сега („стой“).
     if (w.mode === "owned"){
       for (const name of CONTROL){
@@ -1062,16 +1016,16 @@ function createWorld(opts){
     if (!anyMoving) return;
     // герой = 110% в power-прозореца (HPOW, ‰-акумулатор per-hero като при
     // духовете — без catch-up burst); извън прозореца = обичайният бюджет.
-    const hb = Math.max(1, (5000 / w.ct) | 0);
+    const hb = Math.max(1, heroBudget({ pace: w.ct, k: PERMILLE }));
     for (const h of w.heroes){
       if (!h.alive || !h.moving) continue;
       if (h.pow > 0){
         h.bacc = (h.bacc || 0) + hb * NUM.HPOW;
         const hbud = (h.bacc / 1000) | 0;
         h.bacc -= hbud * 1000;
-        if (hbud > 0) advance(h, decideHero, hbud);
+        if (hbud > 0) moveHero(h, hbud, MAZE, heroEmit);
       } else {
-        advance(h, decideHero);
+        moveHero(h, hb, MAZE, heroEmit);
       }
     }
     if (w.state !== "play") return;
@@ -1104,7 +1058,7 @@ function createWorld(opts){
       g.bacc = (g.bacc || 0) + hb * gspd;
       const gb = (g.bacc / 1000) | 0;
       g.bacc -= gb * 1000;
-      if (gb > 0) advance(g, decideGhost, gb);
+      if (gb > 0) moveGhost(g, gb, MAZE, ghostEmit);
     }
     killCheck();
     // ФАЗА-детектор:>= 3 последователни стъпки в стена = летене
