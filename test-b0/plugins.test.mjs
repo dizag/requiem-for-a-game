@@ -32,8 +32,10 @@ test("plugin shape is spec §11", () => {
   // plugin's tables, its action a method
   assert.ok(towers.tables.interaction.enterCell.hero.tower);
   assert.equal(typeof towers.methods.takeTower, "function");
-  for (const k of ["onCreate", "onReset", "winCheck", "legacyHash"])
+  for (const k of ["onCreate", "onReset", "legacyHash"])
     assert.equal(typeof towers.hooks[k], "function", k);
+  // state machine Task 11: the old hook winCheck is the goals row world.pending
+  assert.ok(towers.tables.goals.towersStand.world.pending);
   assert.deepEqual(towers.kinds, ["tower"]);
   assert.ok(towers.view, "view entry (adapter side)");
 });
@@ -52,7 +54,7 @@ test("loadPlugins: merged bundle in list order", () => {
   assert.ok(b.machine.sources[0].layers.interaction.enterCell.hero.dot, "base rows included");
   assert.ok(b.machine.sources[1].layers.interaction.enterCell.hero.tower);
   assert.deepEqual(b.layers.map(l => l.id), ["towers"]);
-  assert.equal(b.hooks.winCheck.length, 1);
+  assert.equal(b.hooks.legacyHash.length, 1);
   assert.ok(b.machine.methods.has("takeTower") && b.machine.methods.has("eatDot"));
   assert.deepEqual(loadPlugins([]).ids, []);
 });
@@ -150,12 +152,15 @@ test("plugins: [] on conquest: no towers, win = all dots gone", () => {
 });
 
 test("STD conquest: all dots gone but a tower standing is not a win", () => {
+  // state machine Task 11: the goals layer's state conquestCleared (was the
+  // hook winCheck): every dot gone and no tower pending
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
-  assert.equal(towers.hooks.winCheck(w), false);
+  const won = () => w.machine.states(w, w, ["conquestCleared"]).length === 1;
+  assert.equal(won(), false);
   w.dots = new Set();
-  assert.equal(towers.hooks.winCheck(w), false);
+  assert.equal(won(), false);
   for (const t of towerList(w)) t.taken = true;
-  assert.equal(towers.hooks.winCheck(w), true);
+  assert.equal(won(), true);
   towers.hooks.onReset(w);
   assert.ok(towerList(w).every(t => !t.taken));
 });

@@ -16,7 +16,11 @@
 // add their old onTick as world.tick rows of their own states) and spawn
 // (Task 10: a new ghost, a repelled ghost's eyes, the random energizers,
 // spawn[state][world|ghost|cell][prop]; the methods and checks are in
-// src/core/machine/spawn.js; towers adds cell.kind and world.reserved). Plugins add rows of their own through their `tables` key
+// src/core/machine/spawn.js; towers adds cell.kind and world.reserved) and goals
+// (Task 11: how a run ends, goals[state].world[dots|death|pending]: win,
+// over, cool, conquered by exclusive states; the methods and checks are in
+// src/core/machine/goals.js; towers adds world.pending, its untaken
+// towers, instead of the old hook winCheck). Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
 // ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
 // (an ordered ghost's answer), the template plugins the layer ghostTemplate
@@ -30,5 +34,6 @@ import movement from "./movement.json" with { type: "json" };
 import ghostBehavior from "./ghostBehavior.json" with { type: "json" };
 import timers from "./timers.json" with { type: "json" };
 import spawn from "./spawn.json" with { type: "json" };
+import goals from "./goals.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals });

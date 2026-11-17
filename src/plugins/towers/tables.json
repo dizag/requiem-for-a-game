@@ -11,5 +11,8 @@
   "spawn": {
     "towerCell":   { "cell":  { "kind":     [["towerKind"]] } },
     "towersStand": { "world": { "reserved": [["untakenTowers"]] } }
+  },
+  "goals": {
+    "towersStand": { "world": { "pending": [["untakenTowers"]] } }
   }
 }

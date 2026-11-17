@@ -12,7 +12,8 @@
 // interaction layer ("a" or "b", kept as is: killHero's victim, Task 6),
 // a field name of timers.js FIELDS ("pow", "rest", "frt": the field a timer
 // counts down or raises, kept as is, Task 9) or the name of a registered
-// method (kept as is: the method `every` runs, Task 9). An argument must be
+// method (kept as is: the method `every` runs, Task 9) or a text key of
+// goals.js MESSAGES (kept as is: the key win/over write, Task 11). An argument must be
 // exactly one of these kinds (none or two: an error), so no kind wins by
 // the order they are tried in.
 // A layer may carry the top-level key "//": a note (the timers layer's
@@ -35,6 +36,7 @@ import { fnv1a } from "../hash.js";
 import { DEFAULT, own, isNode } from "./util.js";
 import { condition } from "./states.js";
 import { FIELDS } from "./timers.js";
+import { MESSAGES } from "./goals.js";
 
 const STATES = "states";
 const NOTE = "//";
@@ -53,13 +55,14 @@ const sectionOf = (path, ctx) => Object.keys(ctx.numbers)
 // The subject names an interaction call may take as an argument.
 const SUBJECTS = Object.freeze(["a", "b"]);
 
-// An argument by kind: a subject, field or method name as is, the number at
+// An argument by kind: a subject, field, method name or text key as is, the number at
 // the path, or the section's leaves. IS_KIND says which kinds an argument
 // is; it must be exactly one (CHECKS.number).
 const ARG = {
   subject: (a) => a,
   field:   (a) => a,
   method:  (a) => a,
+  message: (a) => a,
   number:  (path, ctx) => ctx.numbers[path],
   section: (path, ctx) => Object.freeze(Object.fromEntries(sectionOf(path, ctx))),
 };
@@ -67,6 +70,7 @@ const IS_KIND = {
   subject: (a) => SUBJECTS.includes(a),
   field:   (a) => FIELDS.includes(a),
   method:  (a, ctx) => ctx.registry.methods.has(a),
+  message: (a) => MESSAGES.includes(a),
   number:  (a, ctx) => own.call(ctx.numbers, a),
   section: (a, ctx) => sectionOf(a, ctx).length > 0,
 };

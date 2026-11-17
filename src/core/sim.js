@@ -34,6 +34,7 @@ import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
 import { createMachine } from "./machine/machine.js";
 import { TIMER } from "./machine/timers.js";
+import { GOAL } from "./machine/goals.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
 
@@ -543,23 +544,12 @@ function createWorld(opts){
       for (let i = 0; i < n; i++) spawnGhost();
     }
     // Победа = ВСИЧКИ точки обрани. Играта не спира по разстояние.
-    // Conquest: + всеки winCheck на добавките (кулите: и четирите взети).
-    // Решава се тук, ПРЕДИ killCheck на
-    // същия substep (substep спира при state !== "play") => ако героят би
-    // умрял в substep-а, в който взима последното, победата стои.
-    // owned (B0 T9): лабиринтът вече е спечелен — без проверка за победа
-    if (w.mode === "owned"){
-      // нищо: празният лабиринт не печели наново
-    } else if (w.cq){
-      if (w.dots.size === 0 && HK.winCheck.every(f => f(w))){
-        w.state = "win"; w.msg = "conquest.won"; w.msgArgs = null; w.conquered = true;
-        w.out.push({ k: "conquered" });      // net §6.5: today's phase A win
-        return;
-      }
-    } else if (w.dots.size === 0){
-      w.state = "win"; w.msg = "classic.allDots"; w.msgArgs = null;
-      return;
-    }
+    // state machine Task 11: the goals layer's world.dots (classicCleared;
+    // conquestCleared also wants every plugin goal met: the towers taken;
+    // owned has no row: the empty maze wins nothing again). Решава се тук,
+    // ПРЕДИ killCheck на същия substep (substep спира при state !== "play")
+    // => ако героят би умрял в substep-а, в който взима последното, победата стои.
+    if (MACH.value("goals", "world", "dots", w, w) === GOAL.end) return;
     const wa = h.want, hh = h.h;
     const openW = wa !== hh && cellOpen(kx + DIRS[wa][0], ky + DIRS[wa][1]);
     const openH = cellOpen(kx + DIRS[hh][0], ky + DIRS[hh][1]);
@@ -688,27 +678,11 @@ function createWorld(opts){
 
   // cool: a ghost death asked for it (row startCool). Hero-vs-hero deaths
   // (killHero "b") ask for no cool: in conquest they fail the attempt via w.cq.
+  // state machine Task 11: the goals layer's world.death, subject {cool}:
+  // attemptLost (conquest: the world waits coolTicks and resets), exitWon /
+  // allCaught (classic); owned has no row: the dead stay dead, no end.
   function resolveEnd(cool){
-    // owned (B0): мъртвият си остава мъртъв (PvP жертва или убит от агресивен
-    // патрул) — без cool, без нулиране на опита, без край; лабиринтът е в play
-    if (w.mode === "owned") return;
-    let anyAlive = false, anyDone = false;
-    for (const h of w.heroes){
-      if (h.alive) anyAlive = true;
-      if (h.done) anyDone = true;
-    }
-    if (!anyAlive && (cool || w.cq)){
-      // conquest: смъртта е провал на опита — стаята остава, светът чака
-      // coolTicks тика и се нулира (tick → resetAttempt)
-      w.state = "cool"; w.msg = "attempt.failed"; w.msgArgs = null;
-      w.cq.coolUntil = w.tick + w.cq.coolTicks;
-      return;
-    }
-    if (!anyAlive){
-      w.state = anyDone ? "win" : "over";
-      if (anyDone) w.msg = "classic.exitWon"; else w.msg = "classic.allCaught";
-      w.msgArgs = null;
-    }
+    MACH.value("goals", "world", "death", w, { cool });
   }
 
   // B0 T10: dim gTpl на допира — стойността на шаблона на духа (template
@@ -885,7 +859,7 @@ function createWorld(opts){
      cooldown, копие на старта). В classic w.cq е null и нищо от тук не
      влиза в hash-а. */
   // Кулите са добавка (виж src/plugins, „кули“): onCreate ги слага, onReset ги
-  // вдига, winCheck/legacyHash ги четат.
+  // вдига, редът на слоя goals (world.pending) и legacyHash ги четат.
   // attempt — номер на опита (1..); coolUntil — тик на reset-а, -1 извън cool;
   // t0 — w.tick в началото на опита (енерджър-графикът и разсейката текат
   // от него; влиза в cqSnap, защото симулацията го чете);

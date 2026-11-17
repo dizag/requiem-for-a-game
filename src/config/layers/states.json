@@ -34,5 +34,10 @@
   "nestBirth":  ["nestMap", "ghostRoom"],
   "openBirth":  ["openMap", "ghostRoom"],
   "energRoom":  ["!energCapped"],
-  "energStart": ["energRoom", "openMap", "!conquestRun"]
+  "energStart": ["energRoom", "openMap", "!conquestRun"],
+  "classicCleared":  ["!ownedMode", "!conquestRun", "dotsGone"],
+  "conquestCleared": ["!ownedMode", "conquestRun", "dotsGone", "goalsMet"],
+  "attemptLost":     ["!ownedMode", "noneAlive", "attemptFails"],
+  "exitWon":         ["!ownedMode", "noneAlive", "!attemptFails", "anyDone"],
+  "allCaught":       ["!ownedMode", "noneAlive", "!attemptFails", "!anyDone"]
 }

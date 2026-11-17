@@ -23,7 +23,6 @@
 // Hooks (each name -> fns in list order; how the core combines them):
 //   onCreate(w)       conquest/classic world built, before dots0 is taken
 //   onReset(w)        conquest attempt reset (where the old tower reset was)
-//   winCheck(w)       conquest win = every dot gone AND every winCheck true
 //   legacyHash(w)     the value cqSnap prints after "|Q" (none = 0; several
 //                     are joined by ":" — only towers has one today)
 //   onOwned(w)        B0 T9: createWorld({owned:true}) puts the plugin's
@@ -52,7 +51,10 @@
 // the machine's spawn layer: cell.kind (a claimed cell's kind: it fires its
 // enterCell on every pass and gets no random energizer) and world.reserved
 // (energizers kept in w.energ outside the random cap, summed), each under a
-// state of the plugin's own (towers: towerCell, towersStand).
+// state of the plugin's own (towers: towerCell, towersStand). The old hook
+// winCheck (state machine Task 11) is the goals layer's world.pending: a
+// plugin's open goals, summed (towers: its untaken towers); conquest is won
+// when every dot is gone and none is pending.
 // Layers (net §6.3): a plugin layer needs `checksum(w)` (folded into
 // w.wireHash) or an explicit `checksum: null` (kept out of layerSums and the
 // wire hash; say why in a comment); anything else throws ("plugin <id>:
@@ -113,7 +115,7 @@ const BASE_ID = "base";
 // empty rules; Task 16 removes the table.
 const BASE_DIMS = ["event", "a", "b"];
 
-const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash",
+const HOOKS = ["onCreate", "onReset", "legacyHash",
                "onOwned", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
                "onEnterOwned", "noFright", "onHeroDie", "onTplSet"];
 

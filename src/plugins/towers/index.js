@@ -9,14 +9,17 @@
 //   whose interaction row (./tables.json, state machine Task 6) calls
 //   takeTower: it takes the tower and gives the full power window.
 //   A taken tower stays down until the attempt resets (onReset).
-//   Conquest is won when every dot is gone and every tower is taken.
+//   Conquest is won when every dot is gone and every tower is taken: the
+//   goals layer's row world.pending counts the untaken towers (state machine
+//   Task 11, was the hook winCheck), the base check goalsMet wants none.
 //   cqSnap prints the taken bitmask after "|Q" (legacyHash), as before.
 // The layer `towers` {list:[{key, taken}]} exists only in conquest worlds;
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
 // the interaction row enterCell hero tower -> takeTower; the spawn rows
-// cell.kind (towerCell) and world.reserved (towersStand) and their states
+// cell.kind (towerCell) and world.reserved (towersStand), the goals row
+// world.pending (towersStand) and their states
 import tables from "./tables.json" with { type: "json" };
 
 const st = w => (w.layerState && w.layerState.towers) || null;
@@ -75,10 +78,6 @@ const hooks = {
     const s = st(w);
     if (s) for (const t of s.list) t.taken = false;
   },
-  winCheck(w){
-    const s = st(w);
-    return w.dots.size === 0 && (!s || s.list.every(t => t.taken));
-  },
   legacyHash(w){
     const s = st(w);
     let m = 0;                                     // 4-битова маска на взетите
@@ -107,7 +106,8 @@ const methods = {
   },
   // spawn cell.kind: the cell's kind (the state towerCell picked it)
   towerKind: () => "tower",
-  // spawn world.reserved: the untaken towers, added to the rows before
+  // spawn world.reserved and goals world.pending: the untaken towers, added
+  // to the rows before
   untakenTowers: (acc = 0, { world: w }) => acc + st(w).list.filter(t => !t.taken).length,
 };
 function take(w, ctx, pow, score){
