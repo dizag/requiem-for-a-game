@@ -310,7 +310,6 @@ function createCanvas2D(opts){
       const p = toScreen(g.x, g.y);
       if (off(p)) continue;
       drawn.push(String(g.ci));
-      ctx.save();
       if (!g.eaten){
         const gcol = anyPow ? (((v.simMs >> 7) & 1) ? T.ghost.frightA : T.ghost.frightB)
                             : GP[(g.ci || 0) % GP.length];
@@ -335,7 +334,6 @@ function createCanvas2D(opts){
       ctx.arc(p[0] + ex * 6 - ey * 3.6, p[1] + ey * 6 + ex * 3.6, 1.5, 0, 7);
       ctx.arc(p[0] + ex * 6 + ey * 3.6, p[1] + ey * 6 - ex * 3.6, 1.5, 0, 7);
       ctx.fill();
-      ctx.restore();
     }
     if (el.dataset) el.dataset.ghosts = drawn.join(",");
     if (v.nHeroes > 1){

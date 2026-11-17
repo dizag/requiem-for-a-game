@@ -260,14 +260,6 @@ export function createLock(opts) {
     ls.sentThrough = T + D;
   };
 
-  // моят код за tick, само от СОТВЕТНИЯ източник (без нагаждане)
-  function myCode(tick) {
-    if (ls.own.has(tick)) return { ok: true, code: ls.own.get(tick) };
-    const f = ls.hist.get(tick);
-    if (f) return { ok: true, code: f[ls.me] };
-    return { ok: false };
-  }
-
   ls.onMsg = function (m) {
     if (m.src === ls.me) return;
     if (m.t === "I") {

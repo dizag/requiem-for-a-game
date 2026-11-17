@@ -37,7 +37,6 @@ export function makeCatchup(PacCore) {
   function buildBundle(room, Core, opts) {
     opts = opts || {};
     const WINDOW = opts.window == null ? 2000 : opts.window;
-    const MIN_TAIL = opts.minTail == null ? 200 : opts.minTail;
     if (room.seed === undefined || room.seed === null)
       return { ok: false, why: "стаята е без seed (Math.random) — светът не е възстановим" };
     const N = room.N;
