@@ -37,9 +37,14 @@
 // stamps it with sendCmdAs(seat, c, id) — {t:"X", tick, ref:id} out, (seat,
 // c) delivered here at that tick, the others get {t:"X", tick, seat, c}
 // from the relay. A request the app cannot stamp yet waits (retried every
-// pump); the relay accepts its stamp whenever it comes while this socket
-// holds the seat (fix round 1, I1). A socket loss or a seat bundle clears
-// the queue — the relay re-hands the id, I come back through catch-up.
+// pump); the relay accepts its stamp while this socket holds the seat (fix
+// round 1, I1) and until its hold runs out (siege answers В7: the XR / the
+// bundle's carry says hold ms; the relay drops an id held that long). So I
+// stamp a carry only within hold/2 of receiving it (half leaves a round
+// trip of margin) and drop it unstamped after that — never a cmd here the
+// relay throws away. A carry with no hold waits as before. A socket loss
+// or a seat bundle clears the queue — the relay re-hands the id, I come
+// back through catch-up.
 // Results (net §6.5): sendOutcome(tick, r, h) -> {t:"O", tick, r, h}; the
 // relay's {t:"desync", key} (the seats disagreed) kills the net.
 import { createLock, D } from "./lockstep.js";
@@ -86,7 +91,7 @@ export function createRelayNet(o) {
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     snapRefused: "", refused: "",
     steward: -1, stewardLive: 0,  // Task 9: {t:"steward"} — the seat that snaps
-    carry: [],                  // {id, seat, c, at}: XR waiting for the app
+    carry: [],                  // {id, seat, c, at, hold}: XR waiting for the app
     xcDropped: 0,               // my XC the relay reported dropped
     // X state
     relTop: -1,                 // mirror of the relay's r.top for my seat
@@ -285,7 +290,7 @@ export function createRelayNet(o) {
     // its step, on every machine
     if (m.fresh && Array.isArray(m.carry)) {
       for (const q of m.carry)
-        if (q && q.c !== undefined) S.carry.push({ id: q.id, seat: q.seat, c: q.c });
+        if (q && q.c !== undefined) S.carry.push(carryOf(q));
       tryCarry();
     }
     ls.resumeAt(m.C);
@@ -358,7 +363,7 @@ export function createRelayNet(o) {
     // net §6.2: a carry request (I am the lowest live seat) / my XC dropped
     if (m.t === "XR") {
       if (S.watch || S.seat < 0) return;
-      S.carry.push({ id: m.id, seat: m.seat, c: m.c });
+      S.carry.push(carryOf(m));
       tryCarry();
       return;
     }
@@ -579,16 +584,27 @@ export function createRelayNet(o) {
     addPending(tick, seat, c);
     return tick;
   }
+  // a carry request as received: when it came and the relay's hold (ms; 0 =
+  // none given, it waits as before)
+  function carryOf(m) {
+    const hold = Number.isFinite(m.hold) && m.hold > 0 ? m.hold : 0;
+    return { id: m.id, seat: m.seat, c: m.c, at: now(), hold: hold };
+  }
+  // siege answers В7: past half its hold the relay may already have dropped
+  // the id — stamping it would run the cmd here only
+  const carryStale = (q) => q.hold > 0 && now() - q.at > q.hold / 2;
   // hand the waiting carry requests to the app. Fix round 1 (I1): the
-  // carrier never expires a carry itself — the relay judges XC_TTL on its
-  // own clock and accepts my stamp of a held id whenever it comes; the queue
-  // is cleared on a socket loss and on a seat bundle (the relay re-hands
-  // the id to the next live seat; I come back through catch-up)
+  // carrier does not expire a carry on XC_TTL — the relay judges that on
+  // its own clock and accepts my stamp of a held id. Siege answers В7: a
+  // carry past half its hold is dropped here unstamped (see carryStale).
+  // The queue is cleared on a socket loss and on a seat bundle (the relay
+  // re-hands the id to the next live seat; I come back through catch-up)
   function tryCarry() {
     if (!S.carry.length) return;
     const keep = [];
     for (const q of S.carry) {
       if (S.dead) continue;
+      if (carryStale(q)) { log({ d: "carry-", ref: q.id }); continue; }
       let tk = false;
       if (carryCb) { try { tk = carryCb({ id: q.id, seat: q.seat, c: q.c }); } catch (e) { tk = false; } }
       if (typeof tk !== "number") keep.push(q);

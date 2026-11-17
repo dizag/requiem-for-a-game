@@ -686,7 +686,7 @@ function startServer(port) {
       e.cws = cw;
       armXC(r, e, !!cw);
       holdXC(r, e, !!cw);
-      if (cw) cw.send(JSON.stringify({ t: "XR", id: e.id, seat: e.seat, c: e.c }));
+      if (cw) cw.send(JSON.stringify({ t: "XR", id: e.id, seat: e.seat, c: e.c, hold: XC_HOLD_MS }));
     }
   }
   /* Task 9 (dispatch ruling): XC_TTL runs only while a seat is live. No
@@ -1205,7 +1205,7 @@ function startServer(port) {
       e.cws = ws;
       armXC(r, e, true);
       holdXC(r, e, true);
-      carry.push({ id: e.id, seat: e.seat, c: e.c });
+      carry.push({ id: e.id, seat: e.seat, c: e.c, hold: XC_HOLD_MS });
     }
     if (carry.length) b.msg.carry = carry;
     ws.send(JSON.stringify(b.msg));
@@ -2342,9 +2342,12 @@ function startServer(port) {
          Task 8 (net §6.2, named contract change): from ANY seat (the old
          owner-only rule is gone). {t:"X", tick, ref} is a carried XC: the
          relay archives and forwards the stored (seat, c) of the request;
-         only its current carrier may stamp it, once. Every drop rule here
-         is one the sender checks before it applies the cmd (relay-net.js
-         sendCmd / sendCmdAs). The archive's bound: pruning below each
+         only its current carrier may stamp it, once, while the id still
+         waits (siege answers В7: an id held XC_HOLD_MS is dropped). Every
+         drop rule here is one the sender checks before it applies the cmd
+         (relay-net.js sendCmd / sendCmdAs; for the hold: the XR / carry
+         says hold, the carrier stamps only within hold/2 of receiving it
+         and drops it unstamped after). The archive's bound: pruning below each
          accepted steward snap (moveBase) times the per-tick limits —
          X_PER_TICK (4) per sending seat per tick, CMD_MAX (1024 B) each. */
       if (m.t === "X") {
