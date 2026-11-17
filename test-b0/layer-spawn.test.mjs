@@ -41,6 +41,9 @@ test("spawn: the layer's rows", () => {
     openMap:    { ghost: { repel: [FAR, EYES] } },
     energRoom:  { world: { energizer: [["placeEnergizer", "spawn.energizerDist", "spawn.energizerTries"]] } },
     energStart: { world: { startEnergizer: [["placeEnergizer", "spawn.energizerStart.dist", "spawn.energizerTries"]] } },
+    // state machine Task 13: the spawn queue's release at the leader's centre
+    // (was sim.js decideHero; queueDue = leads, queueReady, ghostRoom)
+    queueDue:   { hero: { release: [["releaseQueue"]] } },
   });
   // the energizer schedule names no distance of its own any more
   assert.deepEqual(BASE_TABLES.timers.default.world.schedule,

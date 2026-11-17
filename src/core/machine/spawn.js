@@ -8,7 +8,10 @@
 //   world.reserved        the energizers a plugin keeps in w.energ outside
 //                         the cap (the plugins' rows, summed; none = no row);
 //   cell.kind             what a plugin claims a cell as (subject {key}; a
-//                         plugin row, none = undefined; sim.js kindAt).
+//                         plugin row, none = undefined; sim.js kindAt);
+//   hero.release          the hero at a cell centre, after eating (sim.js
+//                         heroAtCenter, subject the hero): the spawn queue's
+//                         next release, when it is due (Task 13).
 // A spot is {x, y, h}: a cell and the heading to a random open neighbour
 // (one draw; the neighbours are DIRS steps, so h is never -1). Each method
 // follows the machine's contract fn(acc, env, ...args) -> acc; acc is the
@@ -31,7 +34,9 @@
 //                                 the first reachable, free one (no energizer,
 //                                 no dot, no kind a plugin claims) no closer
 //                                 than minDist to an alive hero, with an open
-//                                 neighbour, gets an energizer.
+//                                 neighbour, gets an energizer;
+//   releaseQueue()                the next entry [eaten, n] of w.spawnQueue
+//                                 leaves it: n new ghosts (world.ghost each).
 // No spot: spawnRest and asEyes do nothing. A distance is Manhattan, in cells,
 // to the hero's rounded cell. The draws are the old core's, in its order.
 "use strict";
@@ -118,6 +123,21 @@ const METHODS = {
     }
     return false;
   },
+  releaseQueue: (acc, { world: w }) => {
+    const [, n] = w.spawnQueue.shift();
+    for (let i = 0; i < n; i++) w.machine.value("spawn", "world", "ghost", w, w);
+    return acc;
+  },
+};
+
+// the leading hero: the alive one with the smallest y, the first of equals
+// (в арената няма „нагоре“: по-малка y = по-напред)
+const leader = (w) => w.heroes.reduce((lead, h) => (h.alive && (!lead || h.y < lead.y) ? h : lead), null);
+// the queue's next entry is due: its eaten-dots mark is reached
+const queueReady = (w) => {
+  const [entry] = w.spawnQueue;
+  const [at] = entry ?? [];
+  return at !== undefined && w.dots0 - w.dots.size >= at;
 };
 
 // the energizers the plugins keep outside the cap (no row: none)
@@ -129,13 +149,17 @@ const reserved = (w) => w.machine.value("spawn", "world", "reserved", w, w) ?? N
 //   gsawnOpen    a nest cell has an open neighbour (pure, no draw);
 //   ghostRoom    fewer ghosts than w.maxGhosts;
 //   energCapped  the energizers nobody reserves reach energizers.max;
-//   conquestRun  a conquest world (w.cq: its towers are the energizers).
+//   conquestRun  a conquest world (w.cq: its towers are the energizers);
+//   leads        the subject is the leading hero (Task 13);
+//   queueReady   the spawn queue's next release is due (by eaten dots).
 const CHECKS = {
   hasGsawns:   (w) => !!w.gsawns,
   gsawnOpen:   (w) => (w.gsawns ?? []).some(([x, y]) => openNeighbors(w, x, y).length > 0),
   ghostRoom:   (w) => w.ghosts.length < w.maxGhosts,
   energCapped: (w) => w.energ.size - reserved(w) >= w.numbers.ENERG_MAX,
   conquestRun: (w) => !!w.cq,
+  leads:       (w, h) => leader(w) === h,
+  queueReady,
 };
 
 // registered with the base ones (methods.js registerBaseMethods,

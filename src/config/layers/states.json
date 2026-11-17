@@ -40,5 +40,15 @@
   "attemptLost":     ["!ownedMode", "noneAlive", "attemptFails"],
   "exitWon":         ["!ownedMode", "noneAlive", "!attemptFails", "anyDone"],
   "allCaught":       ["!ownedMode", "noneAlive", "!attemptFails", "!anyDone"],
-  "seatFree":        ["!seatClaimed"]
+  "seatFree":        ["!seatClaimed"],
+  "queueDue":        ["leads", "queueReady", "ghostRoom"],
+  "turning":         ["wantTurn", "wantFree"],
+  "walled":          ["!turning", "!headFree"],
+  "idle":            ["alive", "!moving"],
+  "resumeTurn":      ["idle", "centred", "wantFree"],
+  "resumeHead":      ["idle", "centred", "!wantFree", "headFree"],
+  "resumeAhead":     ["idle", "!centred", "aheadFree"],
+  "attemptStart":    ["conquestRun"],
+  "ownedStart":      ["ownedOpt"],
+  "cmdAllowed":      ["cmdKnown", "cmdRights"]
 }

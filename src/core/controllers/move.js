@@ -26,8 +26,9 @@ const ON_BLOCK = Object.freeze({
   reverse: (m) => { m.h = (m.h + HALF_TURN) % DIRS.length; },
 });
 
-// the center a body off-center is heading to, by heading (N E S W)
-const AHEAD = [
+// the center a body off-center is heading to, by heading (N E S W); exported
+// so that what the core measures about a stopped hero is this very cell
+export const AHEAD = [
   (m, cx) => [cx, Math.ceil(m.y / SCALE) - 1],
   (m, cx, cy) => [Math.floor(m.x / SCALE) + 1, cy],
   (m, cx) => [cx, Math.floor(m.y / SCALE) + 1],

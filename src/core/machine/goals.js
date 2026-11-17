@@ -2,7 +2,7 @@
 //
 // goals[state].world[check] (src/config/layers/goals.json):
 //   world.dots     the hero at a cell center, after eating (sim.js
-//                  decideHero): the run is won when every dot is gone;
+//                  heroAtCenter): the run is won when every dot is gone;
 //   world.death    after the collision pass's deaths (sim.js resolveEnd),
 //                  subject {cool}: the pass's startCool flag;
 //   world.pending  the plugins' goals still open (their rows, summed; none =
@@ -16,7 +16,7 @@
 //               resets (timers' coolOver);
 //   conquered() the conquest win: w.conquered and the net outcome
 //               {k: "conquered"} (net §6.5).
-// win, over and cool answer GOAL.end: decideHero stops there.
+// win, over and cool answer GOAL.end: heroAtCenter stops there (no turn).
 // A key argument is one of MESSAGES (the loader vets it, loader.js).
 "use strict";
 

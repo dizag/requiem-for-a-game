@@ -12,6 +12,7 @@ import { GHOST_AIM_METHODS } from "./ghost-aim.js";
 import { SPAWN_METHODS } from "./spawn.js";
 import { GOAL_METHODS } from "./goals.js";
 import { SEAT_METHODS } from "./seats.js";
+import { LIFECYCLE_METHODS } from "./lifecycle.js";
 import { timerMethods } from "./timers.js";
 
 export function createMethods() {
@@ -108,9 +109,12 @@ const MOVEMENT = {
 
 // The timers layer's methods (state machine Task 9) are in timers.js:
 // countdown, wait, reviveAfter, raise, lower, scatter, every, spawnEnergizer,
-// resetAttempt (every runs another method of this registry by name).
+// startOver (every runs another method of this registry by name).
 // The goals layer's (Task 11) are in goals.js: win, over, cool, conquered.
 // The seats layer's (Task 12) are in seats.js: setAlive, setMoving.
+// The lifecycle layer's (Task 13) are in lifecycle.js: turnByWant,
+// stopAtWall, resume, deadTo, takeStart, resetAttempt, asWon, enterOwned,
+// applyCmd.
 export function registerBaseMethods(methods) {
-  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...SPAWN_METHODS, ...GOAL_METHODS, ...SEAT_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...SPAWN_METHODS, ...GOAL_METHODS, ...SEAT_METHODS, ...LIFECYCLE_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
 }

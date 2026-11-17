@@ -4,7 +4,7 @@
                            "substep":  [["scatter", "ghosts.default.huntScatterCycle", "ghosts.default.scatter"]] } },
   "panicOn":  { "world": { "substep": [["raise", "frt"]] } },
   "panicOff": { "world": { "substep": [["lower", "frt"]] } },
-  "coolOver": { "world": { "cool": [["resetAttempt"]] } },
+  "coolOver": { "world": { "cool": [["startOver"]] } },
   "charged":  { "hero":  { "substep": [["countdown", "pow"]] } },
   "resting":  { "ghost": { "substep": [["countdown", "rest"], ["wait"]] } },
   "reviving": { "ghost": { "substep": [["reviveAfter"]] } }

@@ -17,7 +17,8 @@
 //                             time (else acc unchanged);
 //   spawnEnergizer            one random energizer (the core's spawnEnerg:
 //                             the spawn layer's world.energizer, Task 10);
-//   resetAttempt              conquest: the attempt starts over (the core's).
+//   startOver                 conquest: the attempt starts over (the
+//                             lifecycle layer's world.reset, Task 13).
 // A `field` argument is one of FIELDS, a `method` argument a registered
 // method name (the loader vets both, loader.js).
 "use strict";
@@ -44,7 +45,7 @@ const TIMER_BASE = {
     return acc;
   },
   spawnEnergizer: (acc, { world }) => { world.spawnEnerg(); return acc; },
-  resetAttempt:   (acc, { world }) => { world.resetAttempt(); return acc; },
+  startOver:      (acc, { world }) => { world.machine.value("lifecycle", "world", "reset", world, world); return acc; },
 };
 
 // every needs the registry: it runs another method by name.

@@ -12,7 +12,9 @@
 // ghost's aim checks (hasOrder, tplAims, heroNear ...) are in ghost-aim.js,
 // the timers' (restLeft, frightHeld, anyPowered, coolDue) in timers.js,
 // the goals' (dotsGone, goalsMet, noneAlive, anyDone, attemptFails) in goals.js,
-// the seats' (seatClaimed) in seats.js.
+// the seats' (seatClaimed) in seats.js, the lifecycle's (moving, centred,
+// wantTurn, wantFree, headFree, aheadFree, ownedOpt, cmdKnown, cmdRights)
+// in lifecycle.js.
 // Plugins register the ones that need their code: tplHunt (ghost-hunt),
 // rushNear (ghost-mods).
 "use strict";
@@ -23,6 +25,7 @@ import { TIMER_CHECKS } from "./timers.js";
 import { SPAWN_CHECKS } from "./spawn.js";
 import { GOAL_CHECKS } from "./goals.js";
 import { SEAT_CHECKS } from "./seats.js";
+import { LIFECYCLE_CHECKS } from "./lifecycle.js";
 
 const NOT = "!";
 
@@ -94,5 +97,5 @@ const BASE = {
 };
 
 export function registerBaseChecks(checks) {
-  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS, ...SPAWN_CHECKS, ...GOAL_CHECKS, ...SEAT_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
+  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS, ...SPAWN_CHECKS, ...GOAL_CHECKS, ...SEAT_CHECKS, ...LIFECYCLE_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
 }

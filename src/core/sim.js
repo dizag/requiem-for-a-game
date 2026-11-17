@@ -17,7 +17,8 @@
    - Движение само по оси, сегментите завършват в център на клетка;
      всяка стъпка проверява cellOpen и на двете клетките -> фазенето
      през стени е невъзможно по конструкция.
-   - Завои само на център; spреният resumeCheck потегля по want или h.
+   - Завои само на център; спреният герой потегля по want или h (слоят
+     lifecycle, hero.resume, state machine Task 13).
    - Решението на духа (BFS преследване / 85% шанс ход) минава само
      през seed-ранд. Render не консумира ранд.
    - Редът в substep е фиксиран: героите, после духовете, после допирите
@@ -38,6 +39,7 @@ import { GOAL } from "./machine/goals.js";
 import { SEAT_KINDS } from "./machine/seats.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
+import { rotateCamTo } from "./machine/lifecycle.js";
 
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
@@ -167,7 +169,7 @@ function createWorld(opts){
   const COOLT = (opts.coolTicks === undefined) ? NUM.COOLDOWN_TICKS
     : Math.max(COOL_MIN, Math.min(COOL_MAX, opts.coolTicks));
   // B0 T9: owned:true = a conquest world built, then turned into its owned
-  // shape at the end of creation (makeOwned below) — no extra w.rnd() draw
+  // shape at the end of creation (lifecycle world.owned below) — no extra w.rnd() draw
   if (opts.owned !== undefined && typeof opts.owned !== "boolean")
     throw new Error("owned: трябва да е true/false, дадено " + JSON.stringify(opts.owned));
   if (opts.owned === true && MODE !== "conquest")
@@ -499,7 +501,7 @@ function createWorld(opts){
      spends it and does not move. */
   const MAZE = { open: cellOpen, get trace(){ return w.trace; } };
   const HERO_ON = {
-    atCenter:  (p) => decideHero(p.m),
+    atCenter:  (p) => { heroAtCenter(p.m); },
     enterCell: () => undefined,
     hitWall:   hitWall("hero"),
   };
@@ -511,19 +513,24 @@ function createWorld(opts){
   const heroEmit = (ev, p) => HERO_ON[ev](p);
   const ghostEmit = (ev, p) => GHOST_ON[ev](p);
 
-  function rotateCamTo(m, newH){
-    const delta = (newH - m.h + 4) % 4;
-    if (delta === 1) m.camTarget -= Math.PI / 2;
-    else if (delta === 3) m.camTarget += Math.PI / 2;
-    else if (delta === 2) m.camTarget += (m.lastTurnDir < 0 ? Math.PI : -Math.PI);
-    m.h = newH;
-  }
-
-  /* -------- герой: решение на център ----------------------------------*/
-  function decideHero(h){
-    const kx = Math.round(h.x / SCALE), ky = Math.round(h.y / SCALE);
-    // ядене = редове от слоя interaction (enterCell): точка, после енерджър
-    const key = kx * 1000 + ky;
+  /* -------- герой на център: събитията, решават слоевете -------------
+     state machine Task 13: the listener only measures the cell and fires,
+     in the old order: what is in the cell (interaction enterCell: the dot,
+     then the energizer or the kind a plugin claims), the spawn queue's
+     release (spawn hero.release), the goals' world.dots, and, unless that
+     ended the run, the turn (lifecycle hero.atCenter: turn by want, stop at
+     a wall, or the heading goes on). The camera turn is lifecycle.js
+     rotateCamTo. */
+  // after the goals' world.dots: a row that ended the run stops here
+  // (решава се ПРЕДИ killCheck на същия substep, substep спира при state !==
+  // "play" => ако героят би умрял в substep-а, в който взима последното,
+  // победата стои)
+  const AFTER_GOALS = {
+    [GOAL.end]: () => undefined,
+  };
+  const turnAtCenter = (h) => MACH.value("lifecycle", "hero", "atCenter", w, h);
+  function heroAtCenter(h){
+    const key = Math.round(h.x / SCALE) * CELL_KEY + Math.round(h.y / SCALE);
     // mode (Siege Task 13): an owned row (the siege's dot and tower rows) is
     // more specific than the base/towers row; the energizer's power window
     // is by mode too (classic the full one, conquest/owned the short one)
@@ -537,52 +544,11 @@ function createWorld(opts){
     const k = kindAt(key);
     if (k !== undefined || w.energ.has(key))
       w.fire("enterCell", "hero", k === undefined ? "energizer" : k, at);
-    const eaten = w.dots0 - w.dots.size;
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
-    if (h === leader() && w.spawnQueue.length &&
-        eaten >= w.spawnQueue[0][0] && w.ghosts.length < w.maxGhosts){
-      const n = w.spawnQueue.shift()[1];
-      for (let i = 0; i < n; i++) spawnGhost();
-    }
-    // Победа = ВСИЧКИ точки обрани. Играта не спира по разстояние.
-    // state machine Task 11: the goals layer's world.dots (classicCleared;
-    // conquestCleared also wants every plugin goal met: the towers taken;
-    // owned has no row: the empty maze wins nothing again). Решава се тук,
-    // ПРЕДИ killCheck на същия substep (substep спира при state !== "play")
-    // => ако героят би умрял в substep-а, в който взима последното, победата стои.
-    if (MACH.value("goals", "world", "dots", w, w) === GOAL.end) return;
-    const wa = h.want, hh = h.h;
-    const openW = wa !== hh && cellOpen(kx + DIRS[wa][0], ky + DIRS[wa][1]);
-    const openH = cellOpen(kx + DIRS[hh][0], ky + DIRS[hh][1]);
-    if (openW){ rotateCamTo(h, wa); h.want = wa; }
-    else if (!openH){ h.moving = false; }          // стена = СПИРАНЕ
-  }
-
-  function resumeCheck(h){
-    const wa = h.want;
-    const cx = Math.round(h.x / SCALE), cy = Math.round(h.y / SCALE);
-    if (h.x === cx * SCALE && h.y === cy * SCALE){
-      // ТОЧЕН ЦЕНТЪР: тук завоят е легален и двата края на сегмента са по
-      //центрите, та проверките на контролера гледат правилната двойка клетки.
-      if (cellOpen(cx + DIRS[wa][0], cy + DIRS[wa][1])){
-        rotateCamTo(h, wa); h.moving = true;
-      } else if (cellOpen(cx + DIRS[h.h][0], cy + DIRS[h.h][1])) h.moving = true;
-      return;
-    }
-    /* ИЗВЪН центъра (героят е спрян в средата на клетка от герой-стена или
-       от стена по пътя): посока НЕ се сменя. На такава позиция Math.round
-       дава съседна клетка по ДВЕТЕ оси, т.е. потегляне по want прави път
-       диагонал и фазата се чупи (стените/точките се гледат в грешната двойка
-       клетки). Потегля се САМО по текущата ос; want изчака следващия център,
-       където decideHero го прилага. Така „завой само на център" си остава
-       вярно и пътищата остават едноосни по конструкция. */
-    const d = DIRS[h.h];
-    let tx = cx, ty = cy;
-    if (d[0] === 1) tx = Math.floor(h.x / SCALE) + 1;
-    else if (d[0] === -1) tx = Math.ceil(h.x / SCALE) - 1;
-    else if (d[1] === 1) ty = Math.floor(h.y / SCALE) + 1;
-    else ty = Math.ceil(h.y / SCALE) - 1;
-    if (cellOpen(cx, cy) && cellOpen(tx, ty)) h.moving = true;
+    MACH.value("spawn", "hero", "release", w, h);
+    // Победа = ВСИЧКИ точки обрани (goals world.dots: classicCleared;
+    // conquestCleared also wants every plugin goal met; owned has no row).
+    (AFTER_GOALS[MACH.value("goals", "world", "dots", w, w)] ?? turnAtCenter)(h);
   }
 
   /* -------- духове ------------------------------------------------------*/
@@ -590,15 +556,7 @@ function createWorld(opts){
   // state machine Task 4); which target (order, template, chase, flee,
   // wander) the ghostBehavior layer says (Task 8: its states and methods in
   // src/core/machine/ghost-aim.js, its rows in config/layers/ghostBehavior.json).
-  function leader(){
-    let lead = null;
-    for (const h of w.heroes){
-      if (!h.alive) continue;
-      if (!lead || h.y < lead.y) lead = h;         // по-малка y = по-напред
-    }
-    return lead;
-  }
-
+  // The leading hero (spawn queue) is the spawn layer's check leads (Task 13).
   // a body's cell {x, y} (mc -> cell)
   const cellOf = (m) => ({ x: Math.round(m.x / SCALE), y: Math.round(m.y / SCALE) });
   // B0 T10: съхранен шаблон (от снап) — валиден ли е за този свят? why|null.
@@ -631,12 +589,17 @@ function createWorld(opts){
   // object: not in serialize, snapshot or hashes.
   w.machine = MACH;
   // state machine Task 9: what the timers layer's rows call (machine/timers.js):
-  // spawnEnergizer, resetAttempt, and the check frightHeld (hook noFright:
+  // spawnEnergizer, and the check frightHeld (hook noFright:
   // a plugin holds the world-wide fright off). Functions: not serialized.
   // w.spawnEnerg draws from rnd: the core and the machine only, never a View.
   w.spawnEnerg = () => MACH.value("spawn", "world", "energizer", w, w);
-  w.resetAttempt = resetAttempt;
   w.noFright = () => HK.noFright.some(f => f(w));
+  // state machine Task 13: the plugins' data hooks the lifecycle layer's
+  // methods run (onReset, onOwned, onEnterOwned: machine/lifecycle.js), and
+  // the plugins' commands (PB.cmds: data, {k: {check, apply}}) its states
+  // check and its method applies. Functions and frozen data: not serialized.
+  w.runHooks = (name) => { for (const f of HK[name]) f(w); };
+  w.cmds = PB.cmds;
   // ghost modifiers T3: the ghost's tags (hook ghostTags, the union of every
   // plugin's list, in plugin order, no repeats); owned + template only, else
   // []. The View reads them (src/core/visibility.js); the sim never does.
@@ -741,8 +704,9 @@ function createWorld(opts){
     // си остава неговият, а maxGhosts не се преизпълва.
     // state machine Task 10: the spawn layer's ghost.repel (machine/spawn.js)
     for (const g of repelled) MACH.value("spawn", "ghost", "repel", w, g);
-    for (const q of victims){ q.h.alive = false; q.h.moving = false;
-      q.h.deadTo = q.by; }
+    // state machine Task 13: the lifecycle layer's hero.die (alive and
+    // moving false, the death marker), subject {hero, by}
+    for (const q of victims) MACH.value("lifecycle", "hero", "die", w, { hero: q.h, by: q.by });
     // Siege Task 16: the plugins' follow-up per death (siege: counter, flags)
     for (const q of victims) for (const f of HK.onHeroDie) f(w, q.h);
     if (victims.length) resolveEnd(out.cool);
@@ -770,10 +734,10 @@ function createWorld(opts){
     w.ct = speedOf("hero", lead).pace;
     // state machine Task 9: the hero's power countdown is timers.hero.substep
     for (const h of w.heroes) MACH.value("timers", "hero", "substep", w, h);
-    for (const h of w.heroes){
-      if (!h.alive) continue;
-      if (!h.moving) resumeCheck(h);
-    }
+    // state machine Task 13: the lifecycle layer's hero.resume (an idle
+    // hero: alive and stopped; at a centre by want or heading, off it along
+    // its axis only, the want waits for the next centre)
+    for (const h of w.heroes) MACH.value("lifecycle", "hero", "resume", w, h);
     for (const h of w.heroes){
       if (!h.alive || !h.moving) continue;
       const hbud = carry(h, heroBudgetMil(speedOf("hero", h)));
@@ -871,32 +835,10 @@ function createWorld(opts){
     return { attempt: 1, coolUntil: -1, t0: 0,
              coolTicks: COOLT, start: null };
   }
-  function takeStart(){
-    return {
-      dots: [...w.dots], en: [...w.energ],
-      he: w.heroes.map(h => ({...h})),
-      dq: w.spawnQueue.map(q => q.slice()),
-      n0: w.ghosts.length,
-    };
-  }
-  // светът се връща в изходно положение (спецификация §3.4); духовете се
-  // раждат наново през rnd() — детерминистично, веригата е обща за всички
-  function resetAttempt(){
-    const st = w.cq.start;
-    w.dots = new Set(st.dots);
-    w.energ = new Set(st.en);
-    for (const f of HK.onReset) f(w);         // кулите: невзети
-    w.heroes = st.he.map(h => ({...h}));     // старт, жив, pow 0, score 0
-    w.spawnQueue = st.dq.map(q => q.slice());
-    w.ghosts = [];
-    w.gsI = 0;
-    for (let i = 0; i < st.n0; i++) spawnGhost();
-    w.ct = NUM.HERO_PACE; w.frt = false;
-    w.cq.coolUntil = -1;
-    w.cq.t0 = w.tick;                        // графиците тръгват от нулата
-    w.cq.attempt++;
-    w.state = "ready"; w.msg = ""; w.msgArgs = null;
-  }
+  // takeStart / resetAttempt are the lifecycle layer's world.created and
+  // world.reset (state machine Task 13, machine/lifecycle.js): светът се
+  // връща в изходно положение (спецификация §3.4); духовете се раждат
+  // наново през rnd() — детерминистично, веригата е обща за всички.
   // видът на клетка според добавките (spawn layer cell.kind: a plugin's row,
   // e.g. towers' "tower"), иначе undefined. Pure: no rnd.
   function kindAt(key){
@@ -904,47 +846,23 @@ function createWorld(opts){
   }
   w.kindAt = kindAt;
   /* ---------- owned (B0 T9) -------------------------------------------
-     Спечелен conquest-лабиринт става спокойно място. enterOwned е общото
-     между командата own (добавката core-cmds, през w.enterOwned) и
-     owned:true: режим, play, паника изключена (pow 0 у всички — w.frt се
-     смята наново от pow всеки substep), всеки дух без шаблон (tpl[i] =
-     null). cq остава: t0/coolUntil/attempt текат в хаша.
-     Siege Task 12: the dots are full again (cq.start.dots, in their start
-     order) and onEnterOwned lets the plugins start their owned state.
-     Fix round 1 (I1, spec §7.1): the ghosts stay as many as at conquest —
-     the spawn queue is emptied, so eating the refilled dots never spawns
-     (and the seat-derived maxGhosts never matters in owned). */
-  function enterOwned(){
-    w.mode = "owned"; w.state = "play"; w.msg = ""; w.msgArgs = null;
-    for (const h of w.heroes) h.pow = 0;
-    w.frt = false;
-    w.tpl = w.ghosts.map(() => null);
-    w.dots = new Set(w.cq.start.dots);
-    w.spawnQueue = [];
-    for (const f of HK.onEnterOwned) f(w);
-  }
-  // owned:true: conquest светът е готов (вкл. cq.start); тук само се
-  // изчиства до формата след победа — без w.rnd()
-  function makeOwned(){
-    w.dots.clear();
-    for (const f of HK.onOwned) f(w);        // кулите: всички взети
-    w.conquered = true;
-    enterOwned();
-  }
+     Спечелен conquest-лабиринт става спокойно място. The lifecycle layer
+     (state machine Task 13, machine/lifecycle.js): world.enterOwned is the
+     shared part of the command own (core-cmds, w.enterOwned) and
+     owned:true (world.owned: the won shape without a w.rnd() draw, then
+     enterOwned): mode, play, no power, no fright, no templates, the dots
+     full again (cq.start.dots), no spawn queue (Fix round 1, I1: the
+     ghosts stay as many as at conquest), then onEnterOwned. cq stays:
+     t0/coolUntil/attempt are in the hash. */
+  w.enterOwned = () => { MACH.value("lifecycle", "world", "enterOwned", w, w); };
   /* applyCmd(seat, c) -> boolean: командите, вторият детерминистичен вход
      до движението. Приложението/релето ги подава в началото на тика, преди
      stepTick, по ред на мястото, после по ред на пристигане. Командите са
      на добавките (PB.cmds, мрежов протокол §6.2): c.k избира записа, check
-     решава правата, apply пипа света. Непознато k или check != true =
-     false и нищо не се пипа — еднакво на всеки компютър. */
-  function applyCmd(seat, c){
-    if (!c || typeof c !== "object" || typeof c.k !== "string") return false;
-    if (!Object.hasOwn(PB.cmds, c.k)) return false;
-    const d = PB.cmds[c.k];
-    if (d.check(w, seat, c) !== true) return false;
-    d.apply(w, seat, c);
-    return true;
-  }
+     решава правата, apply пипа света — the lifecycle layer's seat.cmd
+     (state machine Task 13): cmdAllowed applies it (true); no row =
+     false and nothing changes, the same on every machine. */
+  const applyCmd = (seat, c) => MACH.value("lifecycle", "seat", "cmd", w, { seat, cmd: c }) === true;
   /* applySys(seat, ev): a seat event (net protocol §6.1): the seat came
      in, went out, went away or came back. The net only says what happened;
      the machine's seats layer decides what it means (state machine Task 12,
@@ -1083,7 +1001,7 @@ function createWorld(opts){
   if (!L) scatterDots();
   // conquest: добавките (кулите) стъпват тук — onCreate вади клетките си
   // от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо); кулата е
-  // енерджър в w.energ (вземането = редът takeTower от decideHero).
+  // енерджър в w.energ (вземането = редът takeTower от heroAtCenter).
   w.conquered = false;                        // conquest: true = победа (cqSnap)
   if (w.mode === "conquest") w.cq = initConquest();
   for (const f of HK.onCreate) f(w);
@@ -1154,8 +1072,10 @@ function createWorld(opts){
   // (the spawn layer's world.startEnergizer: its state energStart is the
   // classic generated map; spawn.energizerStart.count times)
   for (let i = 0; i < NUM.ENERG_START; i++) MACH.value("spawn", "world", "startEnergizer", w, w);
-  if (w.cq) w.cq.start = takeStart();         // начало на опита (за resetAttempt)
-  if (opts.owned === true) makeOwned();       // B0 T9: след старта, без rnd()
+  // начало на опита (conquest, за reset), после owned:true (B0 T9: след
+  // старта, без rnd()): the lifecycle layer's world.created and world.owned
+  MACH.value("lifecycle", "world", "created", w, w);
+  MACH.value("lifecycle", "world", "owned", w, w);
 
   w.pal = { player: PLAYER_PAL, ghost: GHOST_PAL };
   w.start = function(){
@@ -1167,7 +1087,6 @@ function createWorld(opts){
   w.applyCmd = applyCmd;
   w.applySys = applySys;
   w.entrySpot = entrySpot;                    // siege's seat "in" (Task 16)
-  w.enterOwned = enterOwned;                  // core-cmds' own
   w.templateOf = kind => TPL.get(kind);       // ghost-patrol's tpl (B0 T10 lookup)
   w.rebase = rebase;
   w.grow = grow;
