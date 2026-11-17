@@ -232,6 +232,19 @@ test("rush ghost is faster with an intruder within RUSH_RANGE", () => {
   intr.alive = false;
   assert.equal(GM.hooks.ghostSpeed(w, g), null);
   intr.alive = true;
+  // owner's ruling (17 Nov): RUSH is for live ghosts only. An eaten ghost,
+  // a world-wide fright, or an intruder on power (the ghost is frightened of
+  // it, render's frightFor) -> no rush
+  g.eaten = true;
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  g.eaten = false;
+  w.frt = true;
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  w.frt = false;
+  intr.pow = 5000;
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  intr.pow = 0;
+  assert.equal(GM.hooks.ghostSpeed(w, g), w.numbers.RUSH_GSPD);
   // no modifier (or another one) -> no opinion
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: null }), true);
   assert.equal(GM.hooks.ghostSpeed(w, g), null);
