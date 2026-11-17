@@ -1,0 +1,68 @@
+// ghost-mods — ghost modifiers (Task 1): the modifier slot and its command.
+// A modifier rides in the ghost's template entry as w.tpl[ghost].mod
+// ("stealth" | "rush"). The key exists ONLY while a modifier is set, so an
+// entry without one is byte-identical to before and a world with no modifier
+// hashes exactly as it did. One modifier per ghost at most.
+// Command (net §6.2): {k:"mod", ghost, mod: "stealth"|"rush"|null}.
+//   Check (CHECKS, in order, all must hold): owned mode, the owner's seat, an
+//   integer ghost index in range, a template on that ghost (w.tpl[ghost] not
+//   null), mod null or a key of MODS.
+//   Apply (APPLY, by set/clear): set entry.mod, or delete the key for null.
+//   The entry is changed in place, not through w.tplSet: the template stays
+//   the same, so onTplSet (which drops the ghost's orders) does not fire.
+//   No w.rnd() draw.
+// {k:"tpl"} (ghost-patrol) stores a fresh entry, so a type change drops the
+// modifier. The loader collects `mods` into bundle.mods; w.templateValid
+// refuses a restored entry whose own `mod` key is not in it ("bad mod").
+// Loaded right after siege, before the type plugins, so its hooks answer
+// first (Task 2: RUSH beats a type's ghostSpeed).
+// MODS entries are empty for now; Tasks 2 (rush) and 3 (stealth) fill them.
+// Pure: no DOM, no Math.random, no time.
+
+const MODS = Object.freeze({
+  stealth: Object.freeze({}),
+  rush: Object.freeze({}),
+});
+
+const isInt = Number.isInteger;
+
+// the modifier of ghost g (its template entry's `mod`), or null
+function modOf(w, g){
+  const p = w.tpl && w.tpl[g.ci];
+  return p && Object.hasOwn(p, "mod") ? p.mod : null;
+}
+
+// the {k:"mod"} checks, in order; the first false refuses
+const CHECKS = [
+  (w, seat, c) => w.mode === "owned",
+  (w, seat, c) => seat === w.ownerSeat,
+  (w, seat, c) => isInt(c.ghost) && c.ghost >= 0 && c.ghost < w.ghosts.length,
+  (w, seat, c) => !!w.tpl[c.ghost],
+  (w, seat, c) => c.mod === null || (typeof c.mod === "string" && Object.hasOwn(MODS, c.mod)),
+];
+
+const APPLY = {
+  set: (entry, mod) => { entry.mod = mod; },
+  clear: (entry) => { delete entry.mod; },
+};
+
+const cmds = {
+  mod: {
+    check: (w, seat, c) => CHECKS.every(f => f(w, seat, c)),
+    apply(w, seat, c){ APPLY[c.mod === null ? "clear" : "set"](w.tpl[c.ghost], c.mod); },
+  },
+};
+
+export default {
+  id: "ghost-mods", version: 1,
+  dims: [],
+  layers: [],
+  kinds: [],
+  rules: [],
+  actions: {},
+  mods: Object.keys(MODS),
+  hooks: {},
+  cmds,
+};
+
+export { MODS, modOf };

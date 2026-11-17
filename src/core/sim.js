@@ -705,7 +705,10 @@ function createWorld(opts){
   }
   // B0 T10: съхранен шаблон (от снап) — валиден ли е за този свят? why|null.
   // Проверката е на шаблона (template.valid); без valid() = отказ.
+  // Ghost modifiers T1: an entry with its own `mod` key needs a loaded mod
+  // (PB.mods), checked before the template's valid(); no key = no modifier.
   w.templateValid = function(p){
+    if (Object.hasOwn(p, "mod") && PB.mods.indexOf(p.mod) < 0) return "bad mod";
     const t = typeof p.kind === "string" ? TPL.get(p.kind) : undefined;
     if (!t) return "bad kind";
     return t.valid ? t.valid(w, p) : "not restorable";

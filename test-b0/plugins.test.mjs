@@ -32,8 +32,8 @@ test("plugin shape is spec §11", () => {
   assert.ok(towers.view, "view entry (adapter side)");
 });
 
-test("STD_PLUGINS = [core-cmds, towers, siege, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush]; index exports sessionHash", () => {
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
+test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush]; index exports sessionHash", () => {
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 

@@ -82,7 +82,7 @@ function boxAround(w, cx, cy, r){
 // siege Task 15 (spec §7.1, named contract change): the plugin has no touch
 // row now; the general siege rows decide for passive and aggressive alike
 test("plugin is in STD_PLUGINS and adds dim gTpl and a hook", () => {
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(b.dims.includes("gTpl"));
   // ghost types Task 2: ghost-route adds the second ghostTarget hook;

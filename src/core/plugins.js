@@ -4,7 +4,7 @@
 // boolean}, pure predicates a row names in its `guard` field (ruling R2). loadPlugins(list) merges a list, in its fixed order, with the
 // base game into one bundle:
 //   {dims, layers, kinds, rows, actions, guards, templates, hooks:{name:[fn...]},
-//    cmds:{k:{check, apply}}, ids:["towers@1",...], table}
+//    cmds:{k:{check, apply}}, mods:["stealth",...], ids:["towers@1",...], table}
 // rows = base rows then each plugin's rows; table = compileTable(rows, dims)
 // bound to `actions` (base actions + every plugin's). A bundle is built per
 // call, so every world owns its own table and action registry: nothing a
@@ -95,6 +95,10 @@
 // no state change, no w.rnd() draw: the core may ask it twice per decision.
 // onTplSet(w, ghost): fired by w.tplSet after the owner's template for that
 // ghost changed (set or cleared). Not on a snapshot restore.
+// Mods (ghost modifiers Task 1): a plugin's `mods` is a list of modifier names
+// (ghost-mods: ["stealth","rush"]); all of them, in list order, form the frozen
+// bundle.mods. w.templateValid refuses a restored template entry whose own
+// `mod` key is not one of them ("bad mod"). A name twice throws ("mod twice").
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
@@ -109,6 +113,7 @@ function loadPlugins(list){
   const ids = [], seen = new Set();
   const dims = [...BASE_DIMS], layers = [], kinds = [], rows = [...BASE_ROWS];
   const templates = [];
+  const mods = [];
   const cmds = Object.create(null);
   const hooks = Object.fromEntries(HOOKS.map(h => [h, []]));
   const actions = createActions();
@@ -140,6 +145,10 @@ function loadPlugins(list){
         throw new Error("plugin " + p.id + ": template twice: " + t.kind);
       templates.push(t);
     }
+    for (const m of (p.mods || [])){
+      if (mods.indexOf(m) >= 0) throw new Error("plugin " + p.id + ": mod twice: " + m);
+      mods.push(m);
+    }
     for (const [name, fn] of Object.entries(p.actions || {})) actions.register(name, fn);
     for (const [name, fn] of Object.entries(p.guards || {})) guards.register(name, fn);
     for (const [k, d] of Object.entries(p.cmds || {})){
@@ -158,6 +167,7 @@ function loadPlugins(list){
   return Object.freeze({
     dims: Object.freeze(dims), layers: Object.freeze(layers), kinds: Object.freeze(kinds),
     rows: Object.freeze(rows), actions, guards, templates: Object.freeze(templates),
+    mods: Object.freeze(mods),
     hooks: Object.freeze(hooks), cmds: Object.freeze(cmds), ids: Object.freeze(ids), table,
   });
 }

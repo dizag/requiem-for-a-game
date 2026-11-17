@@ -50,11 +50,12 @@ test("duplicate cmd key throws", () => {
                 /plugin d: cmd y needs check and apply/);
 });
 
-test("bundle.cmds: frozen, STD owns exit/own/tpl/tplClear; sessionHash covers the keys", () => {
+// ghost modifiers Task 1: ghost-mods adds the cmd "mod"
+test("bundle.cmds: frozen, STD owns exit/mod/own/tpl/tplClear; sessionHash covers the keys", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
-  assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "own", "tpl", "tplClear"]);
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "mod", "own", "tpl", "tplClear"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   assert.equal(a.table.hash, c.table.hash);
   assert.deepEqual(a.ids, c.ids);
