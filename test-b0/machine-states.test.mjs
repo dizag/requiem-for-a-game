@@ -1,0 +1,111 @@
+// machine-states.test.mjs — state machine Task 2: the states layer. A state
+// is a row of condition names (all must hold, "!x" negates); a name is a
+// derived state of the same layer or a registered check. States are derived
+// on every read from today's fields, never stored: no new fields anywhere.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const { createChecks, deriveStates, registerBaseChecks } = await import("../src/core/machine/states.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { createMethods } = await import("../src/core/machine/methods.js");
+const STATES = (await import("../src/config/layers/states.json", { with: { type: "json" } })).default;
+const Core = await import("../src/core/index.js");
+const GHOST_HUNT = (await import("../src/plugins/ghost-hunt/index.js")).default;
+const GHOST_MODS = (await import("../src/plugins/ghost-mods/index.js")).default;
+
+// the base checks plus the plugins' (tplHunt, rushNear); `stubs` replace any
+const registry = (stubs = {}) => {
+  const all = {};
+  const into = { register: (name, fn) => { all[name] = fn; } };
+  registerBaseChecks(into);
+  Object.assign(all, GHOST_HUNT.checks, GHOST_MODS.checks, stubs);
+  const checks = createChecks();
+  Object.entries(all).forEach(([name, fn]) => checks.register(name, fn));
+  return checks;
+};
+
+// a plain world: no mode, no templates, no orders, no dots unless given
+const fakeWorld = (over = {}) => ({
+  SCALE: 1000, mode: "conquest", frt: false, dots: new Set(), tpl: [null],
+  ghostOrder: () => null, heroes: [], ...over,
+});
+const ghostAt = (x, y, over = {}) => ({ ci: 0, x: x * 1000, y: y * 1000, eaten: false, ...over });
+
+test("states: onDot inactive while frightened", () => {
+  const checks = registry();
+  const g = ghostAt(3, 4);
+  const dots = new Set([3 * 1000 + 4]);
+  assert.ok(deriveStates(STATES, checks, fakeWorld({ dots }), g).includes("onDot"));
+  const scared = deriveStates(STATES, checks, fakeWorld({ dots, frt: true }), g);
+  assert.ok(scared.includes("frightened"));
+  assert.ok(!scared.includes("onDot"));
+
+  // the machine walks the derived states: default, then the active ones
+  const methods = createMethods();
+  methods.register("log", (acc, env, n) => [...(acc ?? []), n]);
+  const n = "hero.powerSpeed";
+  const speed = { default: { ghost: { pace: [["log", n]] } },
+    frightened: { ghost: { pace: [["log", n], ["log", n]] } },
+    onDot: { ghost: { pace: [["log", n], ["log", n], ["log", n]] } } };
+  const m = createMachine({ layers: { states: STATES, speed }, methods, checks });
+  assert.equal(m.value("speed", "ghost", "pace", fakeWorld({ dots }), g).length, 4);
+  assert.equal(m.value("speed", "ghost", "pace", fakeWorld({ dots, frt: true }), g).length, 3);
+  assert.equal(m.value("speed", "ghost", "pace", fakeWorld(), g).length, 1);
+});
+
+test("states: hunt inactive when ordered", () => {
+  const checks = registry();
+  const g = ghostAt(1, 1);
+  const hunter = { mode: "owned", tpl: [{ kind: "ghost.hunt" }] };
+  assert.deepEqual(deriveStates(STATES, checks, fakeWorld(hunter), g), ["hunt"]);
+  const ordered = deriveStates(STATES, checks, fakeWorld({ ...hunter, ghostOrder: () => 5005 }), g);
+  assert.deepEqual(ordered, ["ordered"]);
+  // a HUNT template counts in owned mode only (today's ghostSpeed gate)
+  assert.deepEqual(deriveStates(STATES, checks, fakeWorld({ tpl: hunter.tpl }), g), []);
+});
+
+test("states: rush inactive when ordered", () => {
+  const checks = registry({ rushNear: () => true });
+  const g = ghostAt(1, 1);
+  const hunter = { mode: "owned", tpl: [{ kind: "ghost.hunt", mod: "rush" }] };
+  // rush beats hunt (today RUSH answers ghostSpeed before the type)
+  assert.deepEqual(deriveStates(STATES, checks, fakeWorld(hunter), g), ["rush"]);
+  const ordered = deriveStates(STATES, checks, fakeWorld({ ...hunter, ghostOrder: () => -2 }), g);
+  assert.deepEqual(ordered, ["ordered"]);
+});
+
+test("states: negation !x", () => {
+  const checks = createChecks();
+  let on = true;
+  checks.register("c", () => on);
+  const layer = { a: ["c"], b: ["!c"], both: ["a", "!b"], none: ["!a", "!both"] };
+  assert.deepEqual(deriveStates(layer, checks, {}, {}), ["a", "both"]);
+  on = false;
+  assert.deepEqual(deriveStates(layer, checks, {}, {}), ["b", "none"]);
+});
+
+test("states: no new fields: Object.keys(world snapshot) unchanged after derive", () => {
+  const w = Core.createWorld({ seed: 5, mode: "conquest", owned: true, nHeroes: 2 });
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
+  for (let i = 0; i < 40; i++) w.stepTick();
+  const checks = registry();
+  const shape = () => ({
+    world: Object.keys(w), heroes: w.heroes.map((h) => Object.keys(h)),
+    ghosts: w.ghosts.map((g) => Object.keys(g)), snapshot: w.snapshot(), serialize: w.serialize(),
+  });
+  const before = shape();
+  [...w.heroes, ...w.ghosts].forEach((o) => deriveStates(STATES, checks, w, o));
+  assert.deepEqual(shape(), before);
+});
+
+test("states: unknown check in states.json throws at load", () => {
+  const methods = createMethods(), checks = registry();
+  const load = (states) => () => createMachine({ layers: { states }, methods, checks });
+  load(STATES)();
+  assert.throws(load({ ...STATES, odd: ["nope"] }), /layer states: unknown check nope/);
+  assert.throws(load({ ...STATES, odd: ["!nope"] }), /layer states: unknown check nope/);
+  assert.throws(load({ ...STATES, eaten: ["alive"] }), /layer states: eaten is both a state and a check/);
+  assert.throws(load({ x: ["!y"], y: ["x"] }), /layer states: cycle x -> y -> x/);
+  assert.throws(load({ x: "alive" }), /layer states: x must be a list of condition names/);
+});

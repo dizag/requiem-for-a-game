@@ -1,0 +1,78 @@
+// states.js — the states layer: which states an object is in right now.
+//
+// A row of the layer is a state: a list of condition names, all must hold.
+// "!x" holds when x does not. A name is either another state of the same
+// layer (derived the same way, once per derive call) or a check: a pure
+// function (world, obj) -> bool that only reads today's fields. States are
+// never stored: they are derived on every read, so the world, its snapshot,
+// the net and the checksums stay exactly as they are. The loader vets the
+// layer once (loader.js: unknown name, a name that is both, a cycle).
+//
+// Base checks: the core's own fields, read with today's truthiness. Plugins
+// register the ones that need their code: tplHunt (ghost-hunt), rushNear
+// (ghost-mods).
+"use strict";
+
+import { own } from "./util.js";
+
+const NOT = "!";
+
+// "!x" -> {name: "x", want: false}; "x" -> {name: "x", want: true}
+export const condition = (cond) =>
+  (cond.startsWith(NOT) ? { name: cond.slice(NOT.length), want: false } : { name: cond, want: true });
+
+export function createChecks() {
+  const fns = new Map();
+  return Object.freeze({
+    register(name, fn) {
+      if (fns.has(name)) throw new Error("check " + name + " registered twice");
+      fns.set(name, fn);
+    },
+    has: (name) => fns.has(name),
+    get: (name) => fns.get(name),
+  });
+}
+
+// The active states of `obj`, in the layer's key order (that order is the
+// order their rows run in, see lookup.walk).
+export function deriveStates(layer, checks, world, obj) {
+  const rows = layer ?? {};
+  const memo = new Map();
+  const holds = (cond) => {
+    const { name, want } = condition(cond);
+    const value = own.call(rows, name) ? state(name) : checks.get(name)(world, obj) === true;
+    return value === want;
+  };
+  const state = (name) => {
+    if (!memo.has(name)) memo.set(name, rows[name].every(holds));
+    return memo.get(name);
+  };
+  return Object.keys(rows).filter(state);
+}
+
+// The cell under an object: the core's cell key x * 1000 + y (sim.js), and
+// SCALE (also 1000) micro-cells per cell.
+const cellKey = (w, o) => Math.round(o.x / w.SCALE) * w.SCALE + Math.round(o.y / w.SCALE);
+
+// The siege entry shield of a hero, as sim.js shieldOf reads it ("on").
+const shieldOn = (w, h) => {
+  const s = w.mode === "owned" && w.layerState && w.layerState.siege;
+  return !!s && w.tick < s.shield[h.id];
+};
+
+const BASE = {
+  worldFright:  (w) => !!w.frt,
+  cellHasDot:   (w, o) => w.dots.has(cellKey(w, o)),
+  eaten:        (w, o) => !!o.eaten,
+  alive:        (w, o) => !!o.alive,
+  heroPow:      (w, o) => o.pow > 0,
+  hasOrder:     (w, o) => w.ghostOrder(o) !== null,
+  ownedMode:    (w) => w.mode === "owned",
+  conqueredOwn: (w) => w.conquered === true,
+  shieldOn,
+  modeConquest: (w) => w.mode === "conquest",
+};
+
+export function registerBaseChecks(checks) {
+  Object.entries(BASE).forEach(([name, fn]) => checks.register(name, fn));
+}

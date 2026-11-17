@@ -9,6 +9,8 @@
 // Owner's ruling (17 Nov): live ghosts only. No rush for an eaten ghost, in a
 // world-wide fright (w.frt), or for an intruder on power: the ghost is
 // frightened of it (the render's frightFor), not chasing it.
+// near(w, g): the same trigger as a bool (the RUSH conditions above, without
+// the speed): the states layer's check rushNear (index.js) reads it.
 // No state, no w.rnd() draw. Pure: no DOM, no Math.random, no time.
 import { bfs, key } from "../ghost-patrol/index.js";
 
@@ -25,11 +27,15 @@ const TRIGGER = [
   (w, h) => !(h.pow > 0),
 ];
 
-function speed(w, g){
-  if (!LIVE.every(f => f(w, g))) return null;
+function near(w, g){
+  if (!LIVE.every(f => f(w, g))) return false;
   const dist = bfs(w, Math.round(g.x / 1000), Math.round(g.y / 1000), null, w.numbers.RUSH_RANGE);
-  const near = h => dist.has(key(Math.round(h.x / 1000), Math.round(h.y / 1000)));
-  return w.heroes.some(h => TRIGGER.every(f => f(w, h)) && near(h)) ? w.numbers.RUSH_GSPD : null;
+  const inRange = h => dist.has(key(Math.round(h.x / 1000), Math.round(h.y / 1000)));
+  return w.heroes.some(h => TRIGGER.every(f => f(w, h)) && inRange(h));
 }
 
-export default Object.freeze({ speed });
+function speed(w, g){
+  return near(w, g) ? w.numbers.RUSH_GSPD : null;
+}
+
+export default Object.freeze({ speed, near });

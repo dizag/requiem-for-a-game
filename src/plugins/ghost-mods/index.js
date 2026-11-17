@@ -25,6 +25,11 @@
 // the owner's command panel (it starts its modifier row from the picked
 // ghost's), only while the panel is open (extras.panelOpen) and some ghost
 // has one; else null (no entry), so a View with no modifier is as before.
+// Checks (state machine Task 2): rushNear(w, g) for the states layer
+// (src/config/layers/states.json) — true exactly when today's RUSH answers:
+// owned mode, the ghost's modifier is "rush" (so it has a template) and
+// rush.near (live ghost, no w.frt, an intruder within RUSH_RANGE). The
+// "not ordered" gate is the layer's own "!ordered".
 // Pure: no DOM, no Math.random, no time.
 import rush from "./rush.js";
 import stealth from "./stealth.js";
@@ -83,6 +88,10 @@ function viewData(w, extras){
   return ghosts.length ? { ghosts } : null;
 }
 
+const checks = {
+  rushNear: (w, g) => w.mode === "owned" && modOf(w, g) === "rush" && rush.near(w, g),
+};
+
 export default {
   id: "ghost-mods", version: 1,
   dims: [],
@@ -93,6 +102,7 @@ export default {
   mods: Object.keys(MODS),
   hooks: { ghostSpeed: ask("speed"), ghostTags: ask("tags") },
   cmds,
+  checks,
   viewData,
 };
 

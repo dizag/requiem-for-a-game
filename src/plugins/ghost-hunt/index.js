@@ -12,6 +12,9 @@
 //           intruder -> null: the core's owned wander.
 // Touch: dim gTpl "hunt" (ghost-patrol declares the dim; no row of its own —
 // the general siege rows decide).
+// Check (state machine Task 2): tplHunt(w, g) for the states layer
+// (src/config/layers/states.json): owned mode and a HUNT template, as
+// today's ghostSpeed gate (the layer adds "!ordered" and "!rush").
 // No layer, no legacyHash, no state: the entry is only {kind}.
 // Pure: no DOM, no Math.random, no time.
 import { key, nearestIntruder } from "../ghost-patrol/index.js";
@@ -47,6 +50,7 @@ export default {
   actions: {},
   templates: [template],
   hooks: { ghostSpeed, ghostTarget },
+  checks: { tplHunt: (w, g) => w.mode === "owned" && mine(w, g) },
 };
 
 export { KIND };

@@ -11,7 +11,9 @@
 // states in a layer is the order their methods run in.
 //
 // Layer kinds (how the top-level keys of a layer are read):
-//   states  — the state definitions themselves (checked by their own task);
+//   states  — the state definitions: {state: [condition, ...]} (states.js);
+//             a condition "x" or "!x" names a state of this layer or a check
+//             in registry.checks, never both; states may not form a cycle;
 //   event   — keyed by event name (interaction);
 //   state   — keyed by state name: "default" or a key of the states layer.
 "use strict";
@@ -19,6 +21,7 @@
 import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
 import { fnv1a } from "../hash.js";
 import { DEFAULT, own, isNode } from "./util.js";
+import { condition } from "./states.js";
 
 const STATES = "states";
 const CALL_SHAPE = "call must be [method, ...args]";
@@ -34,7 +37,43 @@ const CHECKS = {
   method: (name, ctx) => (ctx.registry.methods.has(name) ? null : "unknown method " + name),
   state:  (name, ctx) => (ctx.states.has(name) ? null : "unknown state " + name),
   number: (path, ctx) => (typeof path === "string" && own.call(ctx.numbers, path) ? null : "unknown number " + path),
+  row:    ([state, row]) => (Array.isArray(row) && row.every((c) => typeof c === "string")
+    ? null : state + " must be a list of condition names"),
+  cond:   (name, ctx) => NAME_WHY[own.call(ctx.rows, name) + "/" + ctx.registry.checks.has(name)](name),
+  cycle:  (rows) => {
+    const done = new Set();
+    const found = Object.keys(rows).reduce((f, s) => f ?? cycleFrom(rows, s, [], done), null);
+    return found === null ? null : "cycle " + found.join(" -> ");
+  },
 };
+
+// A condition name by "is a state/is a check".
+const NAME_WHY = {
+  "false/false": (name) => "unknown check " + name,
+  "false/true":  () => null,
+  "true/false":  () => null,
+  "true/true":   (name) => name + " is both a state and a check",
+};
+
+// The states a state's row names (its edges), and the first cycle from `s`.
+const stateDeps = (rows, s) => rows[s].map((c) => condition(c).name).filter((n) => own.call(rows, n));
+
+function cycleFrom(rows, s, path, done) {
+  const at = path.indexOf(s);
+  if (at >= 0) return [...path.slice(at), s];
+  if (done.has(s)) return null;
+  const found = stateDeps(rows, s).reduce((f, d) => f ?? cycleFrom(rows, d, [...path, s], done), null);
+  done.add(s);
+  return found;
+}
+
+function checkStates(rows, ctx) {
+  const vet = { ...ctx, rows };
+  Object.entries(rows).forEach((entry) => check("row", entry, vet));
+  Object.values(rows).flat().forEach((c) => check("cond", condition(c).name, vet));
+  check("cycle", rows, vet);
+  return rows;
+}
 
 function check(kind, what, ctx) {
   const why = CHECKS[kind](what, ctx);
@@ -90,7 +129,7 @@ function resolveCall(call, ctx) {
 
 const KIND = { [STATES]: "states", interaction: "event" };
 const BY_KIND = {
-  states: (table) => table,
+  states: (table, ctx) => checkStates(table, ctx),
   event:  (table, ctx) => resolve(table, ctx),
   state:  (table, ctx) => {
     Object.keys(table).forEach((s) => check("state", s, ctx));

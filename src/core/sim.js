@@ -746,6 +746,10 @@ function createWorld(opts){
     }
     return null;
   }
+  // state machine Task 2: the same answer for the states layer's check
+  // hasOrder (src/core/machine/states.js). A function, not state: not in
+  // serialize, snapshot or the hashes.
+  w.ghostOrder = ghostOrder;
   // ghost types T1: множител ‰ от шаблона (hook ghostSpeed, първият
   // не-null отговор); null = нормалната скорост. Само owned + шаблон.
   // ambush-pincer Task 1: an ordered ghost goes at the normal speed.

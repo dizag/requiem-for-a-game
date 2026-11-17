@@ -1,0 +1,9 @@
+{
+  "frightened": ["worldFright", "!eaten"],
+  "eyes":       ["eaten"],
+  "onDot":      ["cellHasDot", "!frightened"],
+  "powered":    ["heroPow"],
+  "ordered":    ["hasOrder"],
+  "hunt":       ["tplHunt", "!ordered", "!rush"],
+  "rush":       ["rushNear", "!ordered"]
+}

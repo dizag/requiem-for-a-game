@@ -9,13 +9,20 @@ const { loadLayers, numbersAt } = await import("../src/core/machine/loader.js");
 const { createMethods } = await import("../src/core/machine/methods.js");
 const { walk, match, INTERACTION_DIMS } = await import("../src/core/machine/lookup.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
+const { createChecks, registerBaseChecks } = await import("../src/core/machine/states.js");
 
 const methodsWith = (...names) => {
   const m = createMethods();
   names.forEach((n) => m.register(n, (acc) => acc));
   return m;
 };
-const REG = { methods: methodsWith("set", "mul"), checks: createMethods() };
+// Task 2: the loader vets the states layer's names against the checks
+const baseChecks = () => {
+  const c = createChecks();
+  registerBaseChecks(c);
+  return c;
+};
+const REG = { methods: methodsWith("set", "mul"), checks: baseChecks() };
 const NUMS = { "ghosts.speed.base": 565, "ghosts.frightened.speed": 761 };
 
 test("loader: unknown method is a clear error", () => {
@@ -113,7 +120,7 @@ test("lookup: a dimension missing from keys tries only *", () => {
 });
 
 test("machine.hash: key order changes hash", () => {
-  const methods = methodsWith("set", "mul"), checks = createMethods();
+  const methods = methodsWith("set", "mul"), checks = baseChecks();
   const states = { powered: ["heroPow"], frightened: ["worldFright"] };
   const set = { hero: { pace: [["set", "hero.powerSpeed"]] } };
   const mulA = { hero: { pace: [["mul", "hero.powerSpeed"]] } };
@@ -126,7 +133,7 @@ test("machine.hash: key order changes hash", () => {
 });
 
 test("machine.hash: changing a method changes the hash", () => {
-  const methods = methodsWith("set", "mul"), checks = createMethods();
+  const methods = methodsWith("set", "mul"), checks = baseChecks();
   const a = { speed: { default: { hero: { pace: [["set", "hero.powerSpeed"]] } } } };
   const c = structuredClone(a);
   c.speed.default.hero.pace[0][0] = "mul";
