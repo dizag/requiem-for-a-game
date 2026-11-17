@@ -1,12 +1,12 @@
 // layer-seats.test.mjs — state machine Task 12: a seat event (w.applySys,
 // net protocol §6.1) is the machine's `seats` layer,
-// seats[state][hero|claim][in|out|away|back] (src/config/layers/seats.json,
+// seats[state][hero][in|out|away|back] (src/config/layers/seats.json,
 // methods and checks in src/core/machine/seats.js; subject {hero, seat,
 // kind}). The core's row is under seatFree (no plugin takes the event):
 // in/back alive, out/away not, moving false either way. The siege's old
 // hooks onSeatIn/Out/Away/Back are its rows under the exclusive states
-// siegeIn / siegeOut / siegeAway / siegeBack (their claim rows switch the
-// core's row off), the method siegeSeat(kind) doing what the hook did.
+// siegeIn / siegeOut / siegeAway / siegeBack (while one holds the core's
+// row is off), the method siegeSeat(kind) doing what the hook did.
 // The fixture seat-wirehash.json was recorded from c440fd0 (before the
 // layer) with the sequence of fixtures/seat-sequence.mjs.
 import { test } from "node:test";
@@ -90,11 +90,11 @@ test("seats: onSeat* hooks gone", () => {
   }
   const plug = { id: "old", version: 1, hooks: { onSeatIn: () => true } };
   assert.throws(() => loadPlugins([plug]), /unknown hook onSeatIn/);
-  // the siege's rows: one state per event, each with its claim row
+  // the siege's rows: one state per event, a hero row alone
   const SIEGE_STATE = { in: "siegeIn", out: "siegeOut", away: "siegeAway", back: "siegeBack" };
   for (const k of SEAT_KINDS){
     const row = siege.tables.seats[SIEGE_STATE[k]];
-    assert.deepEqual(row, { hero: { [k]: [["siegeSeat", k]] }, claim: { [k]: [["claim"]] } }, k);
+    assert.deepEqual(row, { hero: { [k]: [["siegeSeat", k]] } }, k);
   }
   // exclusive: per event either the siege's state or seatFree, never both
   const w = ownedWorld(), o = w.ownerSeat;
@@ -112,4 +112,50 @@ test("seats: wireHash unchanged for a seat sequence vs pre-migration fixture", (
   const now = seatSequence(Core, Siege.SIEGE_SEATS);
   for (const world of ["classic", "conquest", "owned"])
     assert.deepEqual(now[world], FIXTURE[world], world);
+});
+
+// Task 12 fix round 1 (review: "exactly one leaf" only by convention). A
+// plugin takes a seat event with its hero[kind] row alone: the core's
+// seatFree does not hold while a state with a hero[kind] row holds, so the
+// two never both run (shape a), and deriving seatFree runs no row: the
+// check only asks which states hold (shape b). The seats layer has only
+// hero rows by a seat kind; anything else is a load error.
+const bare = (id, tables, methods = {}) => ({ id, version: 1, dims: [], layers: [], kinds: [],
+  rules: [], actions: {}, templates: [], hooks: {}, cmds: {}, tables, methods });
+
+test("seats: a plugin's hero row alone takes the event, the core's row off", () => {
+  const seen = [];
+  const solo = bare("solo", { states: { soloIn: [] }, seats: { soloIn: { hero: { in: [["soloIn"]] } } } },
+    { soloIn(acc, { subject }){ seen.push(subject.seat); return acc; } });
+  const w = play({ seed: 7, nHeroes: 2, plugins: [...Core.STD_PLUGINS, solo] });
+  w.heroes[1].alive = false; w.heroes[1].moving = true;
+  w.applySys(1, { k: "in" });
+  assert.deepEqual(seen, [1], "the plugin's row ran once");
+  assert.equal(w.heroes[1].alive, false, "the core's in did not run");
+  assert.equal(w.heroes[1].moving, true, "the core's in did not run");
+  // an event the plugin has no row for: the core's
+  w.applySys(1, { k: "out" });
+  assert.equal(w.heroes[1].moving, false);
+  assert.deepEqual(seen, [1]);
+});
+
+test("seats: deriving seatFree runs no row", () => {
+  const seen = [];
+  const solo = bare("solo", { states: { soloIn: [] }, seats: { soloIn: { hero: { in: [["soloIn"]] } } } },
+    { soloIn(acc){ seen.push("ran"); return acc; } });
+  const w = play({ seed: 7, nHeroes: 2, plugins: [...Core.STD_PLUGINS, solo] });
+  const subj = (kind) => ({ hero: w.heroes[1], seat: 1, kind });
+  assert.deepEqual(w.machine.states(w, subj("in"), ["seatFree", "soloIn"]), ["soloIn"]);
+  assert.deepEqual(w.machine.states(w, subj("out"), ["seatFree"]), ["seatFree"]);
+  assert.deepEqual(seen, [], "a check ran a row");
+});
+
+test("seats: only hero rows by a seat kind load", () => {
+  const load = (seats) => () => play({ seed: 7, nHeroes: 2,
+    plugins: [...Core.STD_PLUGINS, bare("odd", { states: { oddIn: [] }, seats })] });
+  assert.throws(load({ oddIn: { hero: { in: [["setAlive", true]] }, claim: { in: [["setAlive", false]] } } }),
+    /layer seats: oddIn has claim, not hero/);
+  assert.throws(load({ oddIn: { hero: { In: [["setAlive", true]] } } }),
+    /layer seats: oddIn has In, not a seat kind/);
+  assert.doesNotThrow(load({ oddIn: { hero: { in: [["setAlive", true]] } } }));
 });

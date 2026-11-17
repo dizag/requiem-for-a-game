@@ -30,7 +30,9 @@
 //             a condition "x" or "!x" names a state of this layer or a check
 //             in registry.checks, never both; states may not form a cycle;
 //   event   — keyed by event name (interaction);
-//   state   — keyed by state name: "default" or a key of the states layer.
+//   state   — keyed by state name: "default" or a key of the states layer;
+//   seats   — a state layer whose rows are only hero[kind], kind a seat
+//             kind (Task 12; anything else is an error, SEAT_ROW_ODD).
 "use strict";
 
 import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
@@ -39,7 +41,7 @@ import { DEFAULT, own, isNode } from "./util.js";
 import { condition } from "./states.js";
 import { FIELDS } from "./timers.js";
 import { MESSAGES } from "./goals.js";
-import { SEAT_KINDS } from "./seats.js";
+import { SEAT_KINDS, SEAT_OBJ } from "./seats.js";
 
 const STATES = "states";
 const NOTE = "//";
@@ -104,12 +106,24 @@ const CHECKS = {
   row:    ([state, row]) => (Array.isArray(row) && row.every((c) => typeof c === "string")
     ? null : state + " must be a list of condition names"),
   cond:   (name, ctx) => NAME_WHY[own.call(ctx.rows, name) + "/" + ctx.registry.checks.has(name)](name),
+  // a seats row (Task 12): only hero, only by a seat kind (SEAT_ROW_ODD)
+  seatRow: (entry) => SEAT_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   cycle:  (rows) => {
     const done = new Set();
     const found = Object.keys(rows).reduce((f, s) => f ?? cycleFrom(rows, s, [], done), null);
     return found === null ? null : "cycle " + found.join(" -> ");
   },
 };
+
+// What is odd in a seats row [state, row]: an object other than hero, a
+// kind other than a seat kind (Task 12: so a seats row is only ever a rule
+// for one seat event, never data a check would run).
+const SEAT_ROW_ODD = [
+  ([state, row]) => Object.keys(row).filter((o) => o !== SEAT_OBJ)
+    .map((o) => state + " has " + o + ", not " + SEAT_OBJ),
+  ([state, row]) => Object.keys(row[SEAT_OBJ] ?? {}).filter((k) => !SEAT_KINDS.includes(k))
+    .map((k) => state + " has " + k + ", not a seat kind"),
+];
 
 // A condition name by "is a state/is a check".
 const NAME_WHY = {
@@ -191,13 +205,17 @@ function resolveCall(call, ctx) {
   return [method, ...args.map((a) => argValue(a, ctx))];
 }
 
-const KIND = { [STATES]: "states", interaction: "event" };
+const KIND = { [STATES]: "states", interaction: "event", seats: "seats" };
 const BY_KIND = {
   states: (table, ctx) => checkStates(table, ctx),
   event:  (table, ctx) => resolve(table, ctx),
   state:  (table, ctx) => {
     Object.keys(table).forEach((s) => check("state", s, ctx));
     return resolve(table, ctx);
+  },
+  seats:  (table, ctx) => {
+    Object.entries(table).forEach((entry) => check("seatRow", entry, ctx));
+    return BY_KIND.state(table, ctx);
   },
 };
 

@@ -110,7 +110,7 @@ const MOVEMENT = {
 // countdown, wait, reviveAfter, raise, lower, scatter, every, spawnEnergizer,
 // resetAttempt (every runs another method of this registry by name).
 // The goals layer's (Task 11) are in goals.js: win, over, cool, conquered.
-// The seats layer's (Task 12) are in seats.js: setAlive, setMoving, claim.
+// The seats layer's (Task 12) are in seats.js: setAlive, setMoving.
 export function registerBaseMethods(methods) {
   Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...SPAWN_METHODS, ...GOAL_METHODS, ...SEAT_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
 }

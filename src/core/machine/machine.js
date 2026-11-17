@@ -9,6 +9,9 @@
 //   env = {world, event, a, b, ctx}; returns the calls. ctx carries the keys
 //   and what the methods act on (the subjects ctx.subj {a, b}, the cell key,
 //   the collision pass collector out: see interaction.json's notes).
+// rowStates(layer, obj, prop): the states that have a row in the layer at
+//   [obj][prop], in layer key order (read only; the seats layer's
+//   seatClaimed asks which states could take a seat event, Task 12).
 // states(world, subject): the subject's active states (read only). value
 //   derives only the states the layer has a row for at [obj][prop] (and what
 //   they need): a world timer never derives a ghost's states.
@@ -35,12 +38,17 @@ export function createMachine({ layers, sources, methods, checks }, numbers = DE
     calls.reduce((acc, [m, ...args]) => methods.get(m)(acc, env, ...args), undefined);
   const calls = (event, a, b, ctx = {}) =>
     match(at(at(at(at(loaded.layers, "interaction"), event), a), b), ctx, INTERACTION_DIMS) ?? [];
+  const rowStates = (layer, obj, prop) => {
+    const rows = loaded.layers[layer] ?? {};
+    return Object.keys(rows).filter((s) => at(at(rows[s], obj), prop) !== undefined);
+  };
   return Object.freeze({
     hash: loaded.hash,
     states,
+    rowStates,
     value(layer, obj, prop, world, subject, seed) {
       const rows = loaded.layers[layer] ?? {};
-      const active = states(world, subject, Object.keys(rows).filter((s) => at(at(rows[s], obj), prop) !== undefined));
+      const active = states(world, subject, rowStates(layer, obj, prop));
       const calls = walk(rows, active, obj, prop);
       return run(calls, { world, subject, seed });
     },

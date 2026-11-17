@@ -12,8 +12,8 @@
 //  * command {k:"probeSet", n}: sets n; seat 1 only (seats count from 0,
 //    seat 0 is the room's creator), every other seat is ignored;
 //  * a seat "in" (state machine Task 12: the seats layer's row under the
-//    state probeSeat, which always holds while this plugin is loaded, with
-//    its claim row; was the hook onSeatIn): the hero enters on the first
+//    state probeSeat, which always holds while this plugin is loaded, so
+//    the core's seatFree does not; was the hook onSeatIn): the hero enters on the first
 //    open cell, scanning rows from the top-left, that no other live hero
 //    stands on.
 // devSkew(w) is a dev hook for the gate: it changes this layer on one tab
@@ -74,7 +74,7 @@ const methods = {
 };
 const tables = {
   states: { probeSeat: [] },
-  seats: { probeSeat: { hero: { in: [["probeSeatIn"]] }, claim: { in: [["claim"]] } } },
+  seats: { probeSeat: { hero: { in: [["probeSeatIn"]] } } },
 };
 
 // dev only (the gate's forced divergence): this tab's probe layer moves on

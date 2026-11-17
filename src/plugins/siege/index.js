@@ -68,8 +68,8 @@
 // Task 16 (spec §7.1 "Смърт или излизане на нападател", "Къде влиза
 // нападателят"; net §6.7), the seat events of every seat in owned (state
 // machine Task 12: the seats layer's rows, ./tables.json, under the states
-// siegeIn / siegeOut / siegeAway / siegeBack; each takes its event with a
-// claim row, so the core's row seatFree does not apply; the method
+// siegeIn / siegeOut / siegeAway / siegeBack; each takes its event with its
+// hero[kind] row, so the core's row seatFree does not apply; the method
 // siegeSeat(kind) does what the old hook did, in the same order); every
 // seat outside owned keeps the core's default (classic and phase A do not
 // change). "in" is the siege's for an attacker, and for the owner only when

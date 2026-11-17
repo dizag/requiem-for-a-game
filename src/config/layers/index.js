@@ -21,8 +21,8 @@
 // over, cool, conquered by exclusive states; the methods and checks are in
 // src/core/machine/goals.js; towers adds world.pending, its untaken
 // towers, instead of the old hook winCheck) and seats (Task 12: a seat
-// event, seats[state][hero|claim][in|out|away|back]: the core's row under
-// seatFree, a plugin's under its own state with a claim row, exclusive; the
+// event, seats[state][hero][in|out|away|back]: the core's row under
+// seatFree, a plugin's under its own state, exclusive by seatClaimed; the
 // methods and checks are in src/core/machine/seats.js; siege takes its
 // events instead of the old hooks onSeatIn/Out/Away/Back). Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,

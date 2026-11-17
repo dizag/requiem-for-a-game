@@ -3,7 +3,7 @@
 // {k: "in"|"out"|"away"|"back"}) is the machine's seats layer (state
 // machine Task 12, was the hooks onSeatIn/onSeatOut/onSeatAway/onSeatBack,
 // the first that returned true handling it): a plugin's state that takes
-// the event (its hero[kind] and claim[kind] rows) does what its row says;
+// the event (its hero[kind] row) does what its row says;
 // none = the core's row seatFree, exactly the old stage effect: in/back set
 // alive=true, moving=false; out/away set alive=false, moving=false. Two
 // plugin states taking one event is an error, never first-match.
@@ -70,8 +70,8 @@ test("a plugin's seats row handles in", () => {
     tables: {
       states: { moverIn: [], moverOut: ["moverWants"] },
       seats: {
-        moverIn:  { hero: { in:  [["moverIn"]] },  claim: { in:  [["claim"]] } },
-        moverOut: { hero: { out: [["moverOut"]] }, claim: { out: [["claim"]] } },
+        moverIn:  { hero: { in:  [["moverIn"]] } },
+        moverOut: { hero: { out: [["moverOut"]] } },
       },
     },
     checks: { moverWants: () => false },
@@ -103,7 +103,7 @@ test("a plugin's seats row handles in", () => {
   assert.notDeepEqual([x0, y0], [Core.SCALE, Core.SCALE], "the row did move it");
   // a second plugin taking the same event: an error, not first-match
   const late = plug("late", {
-    tables: { states: { lateIn: [] }, seats: { lateIn: { hero: { in: [["setAlive", true]] }, claim: { in: [["claim"]] } } } },
+    tables: { states: { lateIn: [] }, seats: { lateIn: { hero: { in: [["setAlive", true]] } } } },
   });
   const two = Core.createWorld({ seed: 5, nHeroes: 2, plugins: [...Core.STD_PLUGINS, mover, late] });
   two.start();

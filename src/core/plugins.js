@@ -51,8 +51,8 @@
 // when every dot is gone and none is pending. The old hooks onSeatIn /
 // onSeatOut / onSeatAway / onSeatBack (state machine Task 12) are rows of
 // the machine's seats layer: a plugin's state takes a seat event with a
-// hero[kind] row (what it does) and a claim[kind] row (the core's row
-// seatFree then does not apply), kind in|out|away|back (siege: siegeIn,
+// hero[kind] row (what it does; while its state holds the core's row
+// seatFree does not apply), kind in|out|away|back (siege: siegeIn,
 // siegeOut, siegeAway, siegeBack).
 // Layers (net §6.3): a plugin layer needs `checksum(w)` (folded into
 // w.wireHash) or an explicit `checksum: null` (kept out of layerSums and the
