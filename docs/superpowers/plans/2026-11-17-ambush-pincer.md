@@ -18,7 +18,7 @@
 - **Decision tables are required** for: the controller's answer per order kind, the ambush/flee event end checks, the commander's trigger checks, the pincer slot order.
 - Core and plugins are pure: no DOM, no `Math.random`, no time; `onTick` and `ghostOrder` never call `w.rnd()`.
 - A world with no order (no AMBUSH ghost) must decide, draw `w.rnd()` and `tickHash()` exactly as today; golden tests unchanged and green.
-- All tunable values in `src/config/numbers.json` (bounds/unit/note in `src/config/numbers.js`, Task 0); no ghost stands still on purpose: "hold a point" = keep moving within `GHOST_ROAM` of it; player text in English via `src/lang/en.js` (and `bg.js`).
+- All tunable values in `src/config/config.json`, grouped by section (bounds/unit/note in `src/config/numbers.js`, Task 0); no ghost stands still on purpose: "hold a point" = keep moving within `GHOST_ROAM` of it; player text in English via `src/lang/en.js` (and `bg.js`).
 - Search code with `codegraph explore "<symbols>"` (run `codegraph sync .` first) before grep.
 - Do not change code or a test only to turn red green.
 
@@ -29,30 +29,49 @@
 3. An owned maze spawns a new ghost while orders exist → the slot list grows, no throw, the new ghost has no order. Test in Task 2.
 4. Intruder dies or its seat empties (hero `alive === false`) mid-ambush → the event ends the same tick and every member returns to its own logic. Test in Task 4.
 5. Hero facing a wall, standing on a junction, or in a dead end at trigger → `pincerSpots` still returns cells, walks are bounded (no endless loop on a cycle). Test in Task 3.
-6. `numbers.json` served to the browser: the page must load it as a JSON module (`with {type:"json"}`) from the static server; a missing or wrong MIME type would blank the game. Covered by the Task 5 browser gate.
+6. `config.json` served to the browser: the page must load it as a JSON module (`with {type:"json"}`) from the static server; a missing or wrong MIME type would blank the game. Covered by the Task 5 browser gate.
 
 ---
 
-### Task 0: Number values in `numbers.json` (owner 2026-11-17)
+### Task 0: One `config.json` with sections (owner 2026-11-17)
 
-The owner wants every tunable value editable in a JSON file. The values move out of JS; the bounds, units and notes stay in `numbers.js`.
+The owner wants one JSON file, grouped by part of the game, where every tunable value is changed. The code keeps reading the flat names it uses today (`w.numbers.AMBUSH_RANGE`); only where the value comes from changes.
 
 **Files:**
-- Create: `src/config/numbers.json` — a flat object `{"KILL_MC": 550, ...}`, one key per entry of today's `NUMBERS`, same order, same values.
-- Modify: `src/config/numbers.js` — `import VALUES from "./numbers.json" with { type: "json" };`; `N(min, max, unit, note)` no longer takes `def`; `NUMBERS[k].def = VALUES[k]`; header comment says "change values in numbers.json".
+- Create: `src/config/config.json` — exactly this shape (today's values; Task 4 adds the ambush keys, Task 2 adds `ghosts.default.roam`):
+  ```json
+  {
+    "hero":       { "powerSpeed": 1100 },
+    "ghosts": {
+      "default":  { "speed": 920, "frightSpeed": 700, "dotSpeed": 500, "respawnMs": 3000,
+                    "catchDistance": 550, "seeDistance": 14000,
+                    "huntScatterCycle": 300, "scatterTicks": 140 },
+      "hunt":     { "speed": 850 },
+      "ambush":   { "senseRange": 7, "creepSpeed": 450, "triggerRange": 3, "wakeTicks": 200 }
+    },
+    "energizers": { "rechargeTicks": 1200, "max": 5, "powerMs": 8000, "shortPowerMs": 4000 },
+    "conquest":   { "cooldownTicks": 600 },
+    "siege":      { "needPct": 75, "dotBack": 400, "towerBack": 600, "attackCoolMs": 30000,
+                    "shieldTicks": 60, "awayTicks": 200 },
+    "relay":      { "lagCutMs": 1000, "resumeMs": 15000 }
+  }
+  ```
+  Map (config path → today's name): hero.powerSpeed→HPOW; ghosts.default.speed→GSPD, frightSpeed→GSPD_FRT, dotSpeed→GSPD_DOT, respawnMs→RESPAWN_MS, catchDistance→KILL_MC, seeDistance→CHASE_MC, huntScatterCycle→SCT_PERIOD, scatterTicks→SCT_WINDOW; ghosts.hunt.speed→HUNT_GSPD; ghosts.ambush.senseRange→AMBUSH_SENSE, creepSpeed→AMBUSH_CREEP, triggerRange→AMBUSH_RANGE, wakeTicks→AMBUSH_WAKE_TICKS; energizers.rechargeTicks→RECHARGE_TICKS, max→ENERG_MAX, powerMs→POW_MS, shortPowerMs→POW_SHORT_MS; conquest.cooldownTicks→COOLDOWN_TICKS; siege.needPct→NEED_PCT, dotBack→DOT_BACK, towerBack→TOWER_BACK, attackCoolMs→ATTACK_COOL, shieldTicks→SHIELD_TICKS, awayTicks→AWAY_TICKS; relay.lagCutMs→LAG_CUT, resumeMs→RESUME_MS.
+  Ghost types are keyed by type (guard, patrol, hunt, ambush), not by colour: colour is the theme's choice. A type section may later repeat a `default` key (e.g. `ghosts.hunt.speed`) — that is the type's own value; the fallback to `default` is a later step, not this plan.
+- Modify: `src/config/numbers.js` — `import CONFIG from "./config.json" with { type: "json" };`; each entry becomes `N(at, min, max, unit, note)` where `at` is the config path (e.g. `"ghosts.ambush.triggerRange"`); `def` = the value at that path; header comment: "change values in config.json; this file holds bounds, units and notes". Units stay as today (‰ of hero speed, mc, ticks, ms).
 - Test: `test-b0/numbers.test.mjs` (add tests)
 
 **Interfaces:**
-- Produces: `src/config/numbers.json`; the exports of `numbers.js` (`NUMBERS`, `DEFAULTS`, `checkNumbers`, `mergeNumbers`) keep their names and shapes.
-- Load-time check (throws `Error("numbers.json: <why>")`): a key in the JSON with no entry in `numbers.js` ("unknown KEY"), an entry with no JSON value ("missing KEY"), a value that is not an integer or is outside `[min, max]` ("KEY out of range"). The check is a pure function `checkValues(values, table) -> string|null` exported for tests.
+- Produces: `src/config/config.json`; the exports of `numbers.js` (`NUMBERS`, `DEFAULTS`, `checkNumbers`, `mergeNumbers`) keep their names and shapes; per-world overrides (`worldOpts.numbers`) keep the flat names (they ride the wire). New export `checkConfig(config, table) -> string|null`.
+- Load-time check (throws `Error("config.json: <why>")`): a leaf path in the JSON no entry points at ("unknown ghosts.x.y"), an entry whose path is missing ("missing ghosts.ambush.triggerRange"), a value that is not an integer or is outside `[min, max]` ("ghosts.ambush.triggerRange out of range").
 
-- [ ] **Step 1: Write the failing tests**: `"numbers.json has exactly the keys of NUMBERS"`; `"DEFAULTS equal the JSON values"`; `"checkValues refuses unknown, missing, non-integer and out-of-range values"` (one case each, the message names the key).
+- [ ] **Step 1: Write the failing tests**: `"config.json leaves and NUMBERS paths match one to one"`; `"DEFAULTS equal the config.json values"`; `"checkConfig refuses unknown, missing, non-integer and out-of-range values"` (one case each, the message names the path).
 - [ ] **Step 2: Run** `node --test test-b0/numbers.test.mjs` → FAIL.
 - [ ] **Step 3: Implement**, values copied unchanged.
-- [ ] **Step 4: Run** `node --test test-b0/` → all green (the values did not change, so golden is unchanged); `node -e 'import("./net-server.js")'` is NOT run (it starts a server) — instead `node --check net-server.js` and the relay tests `numbers-relay.test.mjs` cover the server's import. Browser: the gate in Task 5 loads the page, which proves the JSON import works over the static server.
-- [ ] **Step 5: Commit** `Числа: стойностите в numbers.json (собственикът ги сменя там)`.
+- [ ] **Step 4: Run** `node --test test-b0/` → all green (values unchanged, so golden is unchanged); `node --check net-server.js`; `numbers-relay.test.mjs` covers the relay's import. The Task 5 browser gate proves the page loads the JSON module.
+- [ ] **Step 5: Commit** `Настройки: един config.json по раздели (собственикът ги сменя там)`.
 
-From here on, "add a number" in this plan means: a value in `numbers.json` **and** its bounds/unit/note entry in `numbers.js`.
+From here on, "add a number NAME at PATH = V" in this plan means: the value V at PATH in `config.json` **and** the entry `NAME: N(PATH, min, max, unit, note)` in `numbers.js`.
 
 ---
 
@@ -112,7 +131,7 @@ From here on, "add a number" in this plan means: a value in `numbers.json` **and
 - [ ] **Step 1: Write the failing tests** in `test-b0/ghost-orders.test.mjs` (owned world, 2 heroes):
   - `"ghost-orders sits right before ghost-ambush in STD_PLUGINS"`.
   - `"give + hold: the ghost walks to the cell, then keeps moving around it"`: reaches within `GHOST_ROAM` of the cell (bound 400 ticks); over the next 200 ticks it changes cell at least 10 times and is never farther than `GHOST_ROAM + 1` BFS steps from the cell.
-  - Number (Task 0 form): `GHOST_ROAM` = 2, bounds 1..10, "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."
+  - Number (Task 0 form): `GHOST_ROAM` at `ghosts.default.roam` = 2, bounds 1..10, "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."
   - `"chase follows the hero; a dead hero ends the answer"`: order chase on the intruder; after `h.alive = false`, `orderOf` still set but the ghost random-walks (ghostOrder null) — and next `onTick` keeps the slot (ending is the sender's job).
   - `"newer order replaces the older"`: two events, both `give` ghost 0; `orderOf(w,0).ev` is the second id; `members(w, firstId)` is `[]`.
   - `"endEvent clears its slots only"`.
@@ -175,7 +194,7 @@ From here on, "add a number" in this plan means: a value in `numbers.json` **and
   - Template entry `{kind:"ghost.ambush", home:[x,y], restUntil:-1}` (replaces `awakeUntil`); `valid` checks `restUntil` integer ≥ -1.
   - Hooks: `ghostTarget` (home rows only: within `GHOST_ROAM` BFS steps of home → `null`, which is today's random-walk step; else the home cell — it never stands still), `onTick`. No `ghostSpeed`, no `ghostHidden`.
   - Event kinds `"ambush"` and `"flee"`, `by` = commander ghost index.
-  - Numbers: keep `AMBUSH_RANGE` 3 (description: "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."); add `AMBUSH_JOIN: N(12, 1, 60, "cells", "Ghosts this close (path steps) to the attacker join the ambush.")`, `AMBUSH_ESCAPE: N(12, 1, 60, "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it.")`, `AMBUSH_REST: N(200, 0, 72000, "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another.")`; remove `AMBUSH_SENSE`, `AMBUSH_CREEP`, `AMBUSH_WAKE_TICKS`.
+  - Numbers: keep `AMBUSH_RANGE` 3 (description: "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."); add (Task 0 form; paths `ghosts.ambush.joinRange`, `.escapeRange`, `.restTicks`) `AMBUSH_JOIN: N(12, 1, 60, "cells", "Ghosts this close (path steps) to the attacker join the ambush.")`, `AMBUSH_ESCAPE: N(12, 1, 60, "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it.")`, `AMBUSH_REST: N(200, 0, 72000, "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another.")`; remove `AMBUSH_SENSE`, `AMBUSH_CREEP`, `AMBUSH_WAKE_TICKS` and their `config.json` keys (`senseRange`, `creepSpeed`, `wakeTicks`).
 - `onTick(w)` (owned only), in this order:
   1. **Event checks** — for each live event of kinds `ambush`/`flee` (ascending id), first matching row of `EVENT_ROWS[kind]`:
      - ambush: hero not alive → end; no members → end; hero `pow > 0` → end it and start a `flee` event for the same members (same `by`, same hero); hero farther than `AMBUSH_ESCAPE` BFS from every member → end; else keep.

@@ -1,6 +1,6 @@
 # Ambush pincer + ghost controller — design
 
-Date: 2026-11-17. Size: medium project. Status: approved by the owner 2026-11-17; amended the same day (numbers in JSON, ghosts never stand still).
+Date: 2026-11-17. Size: medium project. Status: approved by the owner 2026-11-17; amended the same day (one config.json by sections, ghosts never stand still).
 Source: game_design_document.md, "ДУХОВЕ — Поведение и Програмиране"; owner's chat of 2026-11-17.
 
 ## Why
@@ -89,9 +89,10 @@ A ghost sent to a point (FRONT, BACK, an exit) walks there, then keeps moving
 around it within `GHOST_ROAM` path steps (default 2); if it drifts farther it
 heads back. Same for the AMBUSH ghost at home.
 
-### Numbers (values in `src/config/numbers.json`, owner 2026-11-17)
-Every tunable value moves into `src/config/numbers.json` so the owner can change
-it there; `numbers.js` keeps the bounds, units and descriptions and checks the
+### Numbers (values in `src/config/config.json`, owner 2026-11-17)
+Every tunable value moves into one `src/config/config.json`, grouped by part of the
+game (hero, ghosts → default / per type, energizers, conquest, siege, relay), so the
+owner can change it there; `numbers.js` keeps the bounds, units and descriptions and checks the
 JSON when the game loads. Add `GHOST_ROAM` 2.
 Keep `AMBUSH_RANGE` (3, now the trigger distance; reword its description). Add
 `AMBUSH_JOIN` 12, `AMBUSH_ESCAPE` 12, `AMBUSH_REST` 200. Remove
