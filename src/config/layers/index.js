@@ -9,7 +9,11 @@
 // ghostBehavior[state].ghost.target, by the ghost's one behavior state of
 // states.json: obeying / templated / roaming in owned, panicking / fleeing /
 // straying / chasing / wanderDot / wanderOpen in classic; the methods and
-// checks are in src/core/machine/ghost-aim.js). Plugins add rows of their own through their `tables` key
+// checks are in src/core/machine/ghost-aim.js) and timers (Task 9: the
+// per-tick timers, timers[state][world|hero|ghost][tick|schedule|substep|
+// cool]; the phase order is the note in timers.json, the methods and checks
+// are in src/core/machine/timers.js; siege, ghost-orders and ghost-ambush
+// add their old onTick as world.tick rows of their own states). Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
 // ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
 // (an ordered ghost's answer), the template plugins the layer ghostTemplate
@@ -21,5 +25,6 @@ import speed from "./speed.json" with { type: "json" };
 import interaction from "./interaction.json" with { type: "json" };
 import movement from "./movement.json" with { type: "json" };
 import ghostBehavior from "./ghostBehavior.json" with { type: "json" };
+import timers from "./timers.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers });

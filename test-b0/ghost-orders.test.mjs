@@ -6,7 +6,8 @@
 //   in src/plugins/ghost-orders/tables.json) answers hold (go to the point,
 //   then roam within GHOST_ROAM of it), chase (the hero's cell) and flee
 //   (w.fleeCell); a dead hero = no answer;
-//   onTplSet drops that ghost's slot; onTick grows the slots and drops an
+//   onTplSet drops that ghost's slot; the timers row ordersPrune (state
+//   machine Task 9, was onTick) grows the slots and drops an
 //   eaten ghost's slot; an event with no members stays live (the sender ends
 //   its own events: Task 4 fix round 1).
 // Siege: a maze that changes owner drops every order (win -> w.tplSet).

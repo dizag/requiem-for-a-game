@@ -189,7 +189,10 @@ test("ghost-ambush is in STD_PLUGINS right after ghost-orders (after ghost-hunt)
   assert.equal(ids.indexOf("ghost-orders"), ids.indexOf("ghost-hunt") + 1);
   assert.ok(AMBUSH, "template ghost.ambush");
   assert.equal(AMBUSH.gTpl({ kind: "ghost.ambush" }), "ambush");
-  assert.deepEqual(Object.keys(PLUGIN.hooks).sort(), ["onTick"]);
+  // state machine Task 9: no hooks; the per-tick work is the timers row
+  // world.tick under the state ambushClock (owned)
+  assert.deepEqual(Object.keys(PLUGIN.hooks).sort(), []);
+  assert.deepEqual(PLUGIN.tables.timers, { ambushClock: { world: { tick: [["ambushTick"]] } } });
   // state machine Task 8: the home answer is a ghostTemplate row, not a hook
   assert.deepEqual(Object.keys(PLUGIN.tables.ghostTemplate).sort(), ["homeEdge", "homeFar"]);
 });

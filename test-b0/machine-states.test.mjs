@@ -24,7 +24,9 @@ const STATES = { ...BASE_STATES, ...GHOST_HUNT.tables.states, ...GHOST_MODS.tabl
 const T8 = new Set(["owned", "classic", "orderable", "obeying", "templated", "roaming",
   "panicking", "scatter", "fleeing", "straying", "chasing", "wandering", "wanderDot",
   "wanderOpen", "hunter"]);
-const NAMES = Object.keys(STATES).filter((n) => !T8.has(n));
+// state machine Task 9 added the timers layer's states (layer-timers.test.mjs)
+const T9 = new Set(["charged", "resting", "reviving", "panicOn", "panicOff", "coolOver"]);
+const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n));
 const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
 // the STD machine: the check hasOrder reads the plugins' layer ghostOrder
 // through w.machine (ghost-orders' rows: an order slot in the layer state)

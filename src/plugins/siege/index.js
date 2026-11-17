@@ -16,9 +16,12 @@
 //   siegeDotBack    enterCell hero dot, mode owned: the base eatDot, then
 //                   the dot is queued [key, tick + DOT_BACK] in eating order;
 //                   eaten[seat]++ for attackers only (the owner eats too).
-//   onTick          at the start of each owned play tick: due dots back in
-//                   dotBack order, then due tower energizers (towerBack -1)
-//                   by tower index.
+//   timers          (the timers layer's row world.tick under the state
+//                   siegeClock: owned with a siege layer; state machine
+//                   Task 9, was the hook onTick) at the start of each owned
+//                   play tick: due dots back in dotBack order
+//                   (siegeDotsBack), then due tower energizers (towerBack
+//                   -1) by tower index (siegeTowersBack).
 // Task 14 (spec §2.2): hero meets hero is the base interaction rows
 //                   (collide hero hero: powered x plain -> killHero "b",
 //                   any other pair -> block; src/config/layers/
@@ -89,9 +92,11 @@
 //   onSeatBack   away cleared; the hero goes on from where it is (a dead
 //                one stays dead). The owner back from the core's away
 //                takes the core's default (on again).
-//   onTick       a seat still away AWAY_TICKS (deadMs, 15 s) after it went
-//                is out: the same fall (net §6.7), reenter[seat] = 1. The
-//                relay's RESUME_MS (15 s) is the same number (relay.resume).
+//   siegeAwayOut (timers, after siegeTowersBack) a seat still away
+//                AWAY_TICKS (deadMs, 15 s) after it went is out: the same
+//                fall (net §6.7), reenter[seat] = 1. The relay's RESUME_MS
+//                (15 s) is the same number (relay.resume); the path names
+//                both, so the method reads AWAY_TICKS from w.numbers.
 //   Shield rows: key shield, filled by the core in owned from shield[seat]:
 //   hero x ghost "on" | "off" (the hero's), hero x hero "<a>/<b>" (e.g.
 //   "on/off"). collide hero ghost with shield on (rel foreign; the key
@@ -99,8 +104,8 @@
 //   collide hero hero with any side shielded ("on/off", "off/on", "on/on")
 //   pass: the shielded hero is not eaten, eats nobody and blocks nobody.
 // Task 17 (spec §2.4, §2.6.3, §7.1 "Победа", "Край на нападението"), both
-// at the start of each owned play tick (onTick, after the timers and
-// deadMs), in this order:
+// at the start of each owned play tick (the timers row, after the timers
+// and deadMs), in this order (siegeWin, then siegeEnd):
 //   win          the first seat (by number) with an alive foreign hero,
 //                eaten[seat] >= need and all four flags its own takes the
 //                maze: ownerSeat = seat, every ghost template null, every
@@ -257,23 +262,6 @@ const hooks = {
   // own and owned:true both end here: the siege starts from nothing
   // (towerBack -1: every tower energizer in place)
   onEnterOwned(w){ if (st(w)) w.layerState.siege = fresh(w); },
-  onTick(w){
-    const s = owned(w);
-    if (!s) return;
-    const q = s.dotBack;
-    let n = 0;
-    while (n < q.length && q[n][1] <= w.tick){ w.dots.add(q[n][0]); n++; }
-    if (n) q.splice(0, n);
-    for (let i = 0; i < s.towerBack.length; i++)
-      if (s.towerBack[i] !== -1 && s.towerBack[i] <= w.tick) s.towerBack[i] = -1;
-    for (let seat = 0; seat < s.away.length; seat++)
-      if (s.away[seat] !== -1 && w.tick - s.away[seat] >= w.numbers.AWAY_TICKS && w.heroes[seat]){
-        fall(w, s, seat);
-        s.reenter[seat] = 1;
-      }
-    win(w, s);
-    if (s.on === 1 && !siegeOn(w)) endSiege(w, s);
-  },
   onSeatIn(w, seat){
     const s = entering(w, seat);
     if (!s) return false;
@@ -316,8 +304,40 @@ const hooks = {
 };
 
 // the machine's methods (contract fn(acc, env, ...args) -> acc, see
-// core/machine/methods.js); the numbers come from the rows by config path
+// core/machine/methods.js); the numbers come from the rows by config path.
+// The timers row (state siegeClock: owned and the layer is there, so st(w)
+// is the layer) runs siegeDotsBack, siegeTowersBack, siegeAwayOut, siegeWin,
+// siegeEnd in that order, each tick (was the hook onTick).
 const methods = {
+  siegeDotsBack(acc, { world: w }){
+    const q = st(w).dotBack;
+    let n = 0;
+    while (n < q.length && q[n][1] <= w.tick){ w.dots.add(q[n][0]); n++; }
+    if (n) q.splice(0, n);
+    return acc;
+  },
+  siegeTowersBack(acc, { world: w }){
+    const s = st(w);
+    for (let i = 0; i < s.towerBack.length; i++)
+      if (s.towerBack[i] !== -1 && s.towerBack[i] <= w.tick) s.towerBack[i] = -1;
+    return acc;
+  },
+  siegeAwayOut(acc, { world: w }){
+    const s = st(w);
+    for (let seat = 0; seat < s.away.length; seat++)
+      if (s.away[seat] !== -1 && w.tick - s.away[seat] >= w.numbers.AWAY_TICKS && w.heroes[seat]){
+        fall(w, s, seat);
+        s.reenter[seat] = 1;
+      }
+    return acc;
+  },
+  siegeWin(acc, { world: w }){ win(w, st(w)); return acc; },
+  // read after siegeWin: the winner may have been the last attacker
+  siegeEnd(acc, { world: w }){
+    const s = st(w);
+    if (s.on === 1 && !siegeOn(w)) endSiege(w, s);
+    return acc;
+  },
   // siegeFlag(pow, towerBack): energizers.power, siege.towerBack
   siegeFlag(acc, { world: w, ctx }, pow, towerBack){
     const s = st(w), i = towerAt(w, ctx.key);
@@ -347,6 +367,8 @@ export default {
   kinds: [],
   tables,
   methods,
+  // the state siegeClock (./tables.json): the world has the siege layer
+  checks: { hasSiege: w => st(w) !== null },
   templates: [],
   hooks,
 };

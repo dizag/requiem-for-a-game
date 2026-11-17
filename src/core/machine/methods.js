@@ -9,6 +9,7 @@
 
 import { PERMILLE } from "../units.js";
 import { GHOST_AIM_METHODS } from "./ghost-aim.js";
+import { timerMethods } from "./timers.js";
 
 export function createMethods() {
   const fns = new Map();
@@ -102,6 +103,9 @@ const MOVEMENT = {
   reverse: () => MOVE.reverse,
 };
 
+// The timers layer's methods (state machine Task 9) are in timers.js:
+// countdown, wait, reviveAfter, raise, lower, scatter, every, spawnEnergizer,
+// resetAttempt (every runs another method of this registry by name).
 export function registerBaseMethods(methods) {
-  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS }).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
 }

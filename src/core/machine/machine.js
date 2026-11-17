@@ -10,7 +10,8 @@
 //   and what the methods act on (the subjects ctx.subj {a, b}, the cell key,
 //   the collision pass collector out: see interaction.json's notes).
 // states(world, subject): the subject's active states (read only). value
-//   derives only the states the layer has rows for (and what they need).
+//   derives only the states the layer has a row for at [obj][prop] (and what
+//   they need): a world timer never derives a ghost's states.
 // hash: the tables' hash, key order included (numbers are hashed by the caller).
 // The tables come as `layers` (one source) or `sources` ([{id, layers}], base
 // first, then each plugin's contribution; see plugins.js bundle.machine).
@@ -38,8 +39,8 @@ export function createMachine({ layers, sources, methods, checks }, numbers = DE
     hash: loaded.hash,
     states,
     value(layer, obj, prop, world, subject, seed) {
-      const rows = loaded.layers[layer];
-      const active = states(world, subject, Object.keys(rows ?? {}));
+      const rows = loaded.layers[layer] ?? {};
+      const active = states(world, subject, Object.keys(rows).filter((s) => at(at(rows[s], obj), prop) !== undefined));
       const calls = walk(rows, active, obj, prop);
       return run(calls, { world, subject, seed });
     },

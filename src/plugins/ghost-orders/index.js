@@ -18,15 +18,17 @@
 // Hooks:
 //   onTplSet(w, i)    the owner changed ghost i's template: its slot goes
 //                     (the event goes on for the other members).
-//   onTick(w)         owned only: the slot list grows with nulls to the
-//                     ghost count, an eaten ghost's slot goes. An event with
-//                     no members left stays live: the sender ends its events
-//                     (endEvent), so it sees every end (e.g. AMBUSH's rest).
+// Each tick (the timers layer's row world.tick under the state ordersClock:
+// owned with an orders layer; state machine Task 9, was the hook onTick):
+//   ordersPrune       the slot list grows with nulls to the ghost count, an
+//                     eaten ghost's slot goes. An event with no members left
+//                     stays live: the sender ends its events (endEvent), so
+//                     it sees every end (e.g. AMBUSH's rest).
 // serialize pads the slot list to the ghost count (a ghost spawned since the
-// last onTick has an empty slot), so a snapshot always has one per ghost.
+// last prune has an empty slot), so a snapshot always has one per ghost.
 // Built in the conquest family only (modes ["conquest"]): a classic world
 // has no layer and hashes as before. Pure: no DOM, no Math.random, no time;
-// onTick and the ghostOrder layer never draw w.rnd().
+// ordersPrune and the ghostOrder layer never draw w.rnd().
 import { sumOf } from "../../core/hash.js";
 import { reachableCell } from "../ghost-patrol/index.js";
 import { CHECKS, METHODS, orderAt } from "./acts.js";
@@ -167,10 +169,12 @@ function onTplSet(w, ghost){
   if (L && ghost < L.s.length) L.s[ghost] = null;
 }
 
-function onTick(w){
+// ---- the timers row (./tables.json, state ordersClock) ------------------
+
+function ordersPrune(acc, { world: w }){
   const L = st(w);
-  if (!L || w.mode !== "owned") return;
   L.s = w.ghosts.map((g, i) => (g.eaten ? null : (L.s[i] ?? null)));
+  return acc;
 }
 
 export default {
@@ -181,10 +185,11 @@ export default {
   rules: [],
   actions: {},
   templates: [],
-  hooks: { onTplSet, onTick },
+  hooks: { onTplSet },
   tables,
-  methods: METHODS,
-  checks: CHECKS,
+  methods: { ...METHODS, ordersPrune },
+  // hasOrders: the world has the orders layer (the state ordersClock)
+  checks: { ...CHECKS, hasOrders: w => st(w) !== null },
 };
 
 export { ORDER_ACTS, newEvent, give, orderOf, members, endEvent, events };

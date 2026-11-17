@@ -252,7 +252,8 @@ test("route / hunt / ambush rows: off on a GUARD and an untemplated ghost", () =
   const byId = id => Core.STD_PLUGINS.find(p => p.id === id);
   const NEW = [["ghost-route", ["router"], []],
                ["ghost-hunt", ["hunter"], []],
-               ["ghost-ambush", ["homeEdge", "homeFar"], ["onTick"]]];
+               // state machine Task 9: its old onTick is a timers row (ambushClock)
+               ["ghost-ambush", ["homeEdge", "homeFar"], []]];
   let n = 0;
   for (const [id, states, hooks] of NEW){
     const p = byId(id);

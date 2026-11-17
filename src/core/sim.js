@@ -33,6 +33,7 @@ import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY } from "./units.js";
 import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
 import { createMachine } from "./machine/machine.js";
+import { TIMER } from "./machine/timers.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
 
@@ -52,7 +53,7 @@ const COOL_MIN = 20, COOL_MAX = 6000;  // coolTicks bounds (1 s .. 5 min), net �
    в които духовете НЕ преследват (разсейка). Без него 4 духовe при 92%
    задушават след третата верига — омнишънт бот умира към 50–70%, т.е.
    играта е неизиграема. Състоянието е ИЗВЕДЕНО от тика — без нов слой: в
-   класика от w.tick, в conquest от тика на ОПИТА (attemptTick, ред ~765).
+   класика от w.tick, в conquest от тика на ОПИТА (machine/timers.js attemptTick).
    Матрица probe-balance3..6: walk-прозорците дават 0 WIN-a; flee-прозорец
    140/300 с dotSlow = 7/12 WIN (бот2, avg 94.3%). По-тесни прозорци
    (70/100) и по-дълги (400) не стигат до WIN на 12-те seed-a.
@@ -190,8 +191,10 @@ function createWorld(opts){
   const PB = loadPlugins(PL);
   const HK = PB.hooks;
   // state machine Task 5: one machine per world, base tables + the plugins'
-  // rows, with this world's numbers (a function, not state: not serialized)
-  const MACH = createMachine(PB.machine, NUM);
+  // rows, with this world's numbers (a function, not state: not serialized).
+  // Task 9: the timers layer's scatter row reads the cycle from its config
+  // paths, so the old opts knobs (sctPeriod/sctWindow) reach it here
+  const MACH = createMachine(PB.machine, { ...NUM, SCT_PERIOD: SCTP, SCT_WINDOW: SCTW });
   const TPL = new Map(PB.templates.map(t => [t.kind, t]));   // B0 T10: kind -> template
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
   // тегленията — последователността е бит-идентична с преди (няма отместване
@@ -666,6 +669,12 @@ function createWorld(opts){
   // interaction, movement, ghostBehavior and the plugins'), a function
   // object: not in serialize, snapshot or hashes.
   w.machine = MACH;
+  // state machine Task 9: what the timers layer's rows call (machine/timers.js):
+  // spawnEnergizer, resetAttempt, and the check frightHeld (hook noFright:
+  // a plugin holds the world-wide fright off). Functions: not serialized.
+  w.spawnEnerg = spawnEnerg;
+  w.resetAttempt = resetAttempt;
+  w.noFright = () => HK.noFright.some(f => f(w));
   // ghost modifiers T3: the ghost's tags (hook ghostTags, the union of every
   // plugin's list, in plugin order, no repeats); owned + template only, else
   // []. The View reads them (src/core/visibility.js); the sim never does.
@@ -882,7 +891,8 @@ function createWorld(opts){
     if (lead === null) return;
     // w.ct (effects layer) = the first alive hero's pace, as before
     w.ct = speedOf("hero", lead).pace;
-    for (const h of w.heroes) if (h.pow > 0) h.pow -= SUB_MS;
+    // state machine Task 9: the hero's power countdown is timers.hero.substep
+    for (const h of w.heroes) MACH.value("timers", "hero", "substep", w, h);
     for (const h of w.heroes){
       if (!h.alive) continue;
       if (!h.moving) resumeCheck(h);
@@ -893,23 +903,17 @@ function createWorld(opts){
       if (hbud > 0) moveHero(h, hbud, MAZE, heroEmit);
     }
     if (w.state !== "play") return;
-    // Паника: докато ЕДИН жив герой е на pow, духовете са fright (като в
-    // оригинала). Състоянието е ИЗВЕДЕНО от h.pow — без нов mutable слой,
-    // затова и без дупка в snapshot; единственото ново е флагът g.eaten.
-    // Siege Task 15: a plugin may opt the world out (owned: no fright at
-    // all; the collide rows decide per hero, spec §7.1)
-    w.frt = false;
-    if (!HK.noFright.some(f => f(w)))
-      for (const h of w.heroes){ if (h.alive && h.pow > 0){ w.frt = true; break; } }
-    // Разсейка (scatter): ИЗВЕДЕНО от w.tick — константа в рамките на тика,
-    // без нов mutable слой и без дума; двата края го пресмятат еднакво.
-    // conquest: фазата тече от началото на ОПИТА (cq.t0), не от тик 0 —
-    // всеки опит започва със същия ритъм (classic: t0 няма, = w.tick)
-    w.sct = (attemptTick() % SCTP) >= SCTP - SCTW;
+    // state machine Task 9, timers.world.substep: the panic w.frt (while one
+    // alive hero has power, as in the original; a plugin may hold it off,
+    // hook noFright: owned, spec §7.1) and the scatter window w.sct (from
+    // the start of the ATTEMPT in conquest, cq.t0; classic: w.tick). Both
+    // derived: no new mutable layer, no hole in the snapshot.
+    MACH.value("timers", "world", "substep", w, w);
+    // timers.ghost.substep: a resting ghost counts down and waits; an eaten
+    // one whose rest ran out revives (from the nest) and moves
     for (const g of w.ghosts){
       if (!g.moving) continue;
-      if (g.eaten && g.rest <= 0) g.eaten = false;   // revive от гнездото
-      if (g.rest > 0){ g.rest -= SUB_MS; continue; }
+      if (MACH.value("timers", "ghost", "substep", w, g) === TIMER.wait) continue;
       const gb = carry(g, ghostBudgetMil(speedOf("ghost", g)));
       if (gb > 0) moveGhost(g, gb, MAZE, ghostEmit);
     }
@@ -934,24 +938,26 @@ function createWorld(opts){
 
   /* ---------- tick: входът влиза ПЪРВИ, после 10 substep-а -------------
      frame = масив кодове по герой (0..3); отсъстващ/undefined = 0. */
-  // тик спрямо началото на опита; classic = абсолютният (бит-идентично)
-  function attemptTick(){ return w.cq ? w.tick - w.cq.t0 : w.tick; }
+  // state machine Task 9: the timers layer's phases, in this fixed order
+  // (the note in src/config/layers/timers.json): cool -> world.cool; play ->
+  // world.tick (the plugins' timers), world.schedule (the energizer), the
+  // input, the substeps (hero.substep, world.substep, ghost.substep).
   function tick(frame){
     w.out = [];
     if (w.state === "cool"){
-      // conquest-изчакване: тиковете вървят, нищо не се движи и не се чете вход
+      // conquest-изчакване: тиковете вървят, нищо не се движи и не се чете
+      // вход; timers.world.cool: reset-ът на опита, щом дойде coolUntil
       w.tick++;
-      if (w.tick >= w.cq.coolUntil) resetAttempt();
+      MACH.value("timers", "world", "cool", w, w);
       return;
     }
     if (w.state !== "play") return;
-    // Siege Task 13: plugins' per-tick timers (returning dots/energizers),
-    // before the energizer schedule and any input
-    for (const f of HK.onTick) f(w);
-    // периодичен енерджър: на всеки RECHARGE_TICKS тика (ако има място)
+    // the plugins' per-tick timers (returning dots/energizers; were onTick)
+    MACH.value("timers", "world", "tick", w, w);
+    // периодичен енерджър: на всеки energizers.recharge тика (ако има място)
     // conquest: графикът е спрямо началото на опита (cq.t0) — опит 2+ също
     // взима бонуса на първия си play-тик, както опит 1
-    if (attemptTick() % NUM.RECHARGE_TICKS === 0) spawnEnerg(6);
+    MACH.value("timers", "world", "schedule", w, w);
     for (let i = 0; i < w.heroes.length; i++){
       const h = w.heroes[i];
       if (!h.alive) continue;

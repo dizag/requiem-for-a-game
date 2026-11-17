@@ -1,4 +1,6 @@
 {
+  "states": { "siegeClock": ["ownedMode", "hasSiege"] },
+  "timers": { "siegeClock": { "world": { "tick": [["siegeDotsBack"], ["siegeTowersBack"], ["siegeAwayOut"], ["siegeWin"], ["siegeEnd"]] } } },
   "interaction": {
     "enterCell": { "hero": {
       "tower": { "owned": { "*": { "*": { "*": { "*": { "*": [["siegeFlag", "energizers.power", "siege.towerBack"]] } } } } } },

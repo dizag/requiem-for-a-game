@@ -10,8 +10,10 @@
     "evEscaped":  ["evLive", "!evTurned", "!evCalm", "evHeroEscaped"],
     "trigReady":  ["trigCtx", "!trigEaten", "!trigOrdered", "!trigLeads", "!trigResting", "trigIntruder"],
     "trigFlee":   ["trigReady", "trigPowered"],
-    "trigAmbush": ["trigReady", "!trigPowered"]
+    "trigAmbush": ["trigReady", "!trigPowered"],
+    "ambushClock": ["ownedMode"]
   },
+  "timers": { "ambushClock": { "world": { "tick": [["ambushTick"]] } } },
   "ghostTemplate": {
     "homeEdge": { "ghost": { "aim": [["ambushStepBack"]], "target": [["ambushStepBack"]] } },
     "homeFar":  { "ghost": { "aim": [["ambushHome"]], "target": [["ambushHome"]] } }

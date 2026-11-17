@@ -10,8 +10,10 @@
 // GHOST_ROAM BFS steps of home -> null (the core's random walk); one step
 // past that ring -> straight back in; farther -> the home cell. It never
 // stands still and is never hidden.
-// Each tick (hook onTick, owned only; ghost-orders' onTick runs first, as
-// STD_PLUGINS orders them), the layers ambushEvent and ambushTrigger in
+// Each tick (the timers layer's row world.tick under the state ambushClock,
+// owned only; state machine Task 9, was the hook onTick; ghost-orders'
+// ordersPrune runs first, as STD_PLUGINS orders them: plugin rows merge in
+// that order), the layers ambushEvent and ambushTrigger in
 // ./tables.json (state machine Task 8), logic in ./rules.js:
 //   1. every live "ambush" / "flee" event (ascending id): the hero dead or no
 //      members left -> end (ghost-orders never ends an event: the sender
@@ -61,8 +63,10 @@ function make(c){
   return { kind: KIND, home: c.home.slice(), restUntil: -1 };
 }
 
-function onTick(w){
-  if (w.mode === "owned") tickAmbush(w);
+// the timers row (./tables.json, state ambushClock: owned)
+function ambushTick(acc, { world: w }){
+  tickAmbush(w);
+  return acc;
 }
 
 // ghost types Task 5: the plugin's entry in the View (src/core/view.js), as
@@ -94,9 +98,9 @@ export default {
   rules: [],
   actions: {},
   templates: [template],
-  hooks: { onTick },
+  hooks: {},
   tables,
-  methods: METHODS,
+  methods: { ...METHODS, ambushTick },
   checks: CHECKS,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,

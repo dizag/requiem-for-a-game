@@ -4,8 +4,10 @@
     "holdEdge": ["orderable", "actHold", "!nearPoint", "atRingEdge"],
     "holdFar":  ["orderable", "actHold", "!nearPoint", "!atRingEdge"],
     "chaseOn":  ["orderable", "actChase", "!heroGone"],
-    "fleeOn":   ["orderable", "actFlee", "!heroGone"]
+    "fleeOn":   ["orderable", "actFlee", "!heroGone"],
+    "ordersClock": ["ownedMode", "hasOrders"]
   },
+  "timers": { "ordersClock": { "world": { "tick": [["ordersPrune"]] } } },
   "ghostOrder": {
     "holdNear": { "ghost": { "order": [["orderRoam"]] } },
     "holdEdge": { "ghost": { "order": [["orderStepBack"]] } },

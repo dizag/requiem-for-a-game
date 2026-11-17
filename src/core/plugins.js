@@ -66,9 +66,12 @@
 // (towers: conquest only, so classic stays bit-identical). A conquest world
 // also builds the layers of "owned" (it turns owned at runtime via own).
 // onEnterOwned(w): fired at the end of w.enterOwned (own and owned:true).
-// onTick(w): Siege Task 13, at the start of every play tick (w.tick is the
-// tick being stepped), before the energizer schedule and the input; pure,
-// no w.rnd() draw. A plugin keeps its timers in its layer.
+// A plugin's per-tick timers (Siege Task 13; were the hook onTick until
+// state machine Task 9) are rows of the machine's timers layer under
+// world.tick, keyed by the plugin's own states: they run at the start of
+// every play tick (w.tick is the tick being stepped), before the energizer
+// schedule and the input, in plugin order; pure, no w.rnd() draw. A plugin
+// keeps its timers in its layer.
 // noFright(w): Siege Task 15 (spec §7.1), every substep where the core sets
 // the world-wide fright w.frt (any alive hero on pow): any true = no fright
 // this substep (w.frt stays false). Siege: true in owned, where the table
@@ -117,7 +120,7 @@ const BASE_DIMS = ["event", "a", "b"];
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
                "onOwned", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
-               "onEnterOwned", "onTick", "noFright", "onHeroDie", "onTplSet"];
+               "onEnterOwned", "noFright", "onHeroDie", "onTplSet"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();

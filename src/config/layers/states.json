@@ -20,5 +20,11 @@
   "chasing":    ["classic", "!worldFright", "!worldScatter", "heroNear"],
   "wandering":  ["classic", "!worldFright", "!worldScatter", "!heroNear"],
   "wanderDot":  ["wandering", "cellHasDot"],
-  "wanderOpen": ["wandering", "!cellHasDot"]
+  "wanderOpen": ["wandering", "!cellHasDot"],
+  "charged":    ["heroPow"],
+  "resting":    ["restLeft"],
+  "reviving":   ["eaten", "!restLeft"],
+  "panicOn":    ["!frightHeld", "anyPowered"],
+  "panicOff":   ["!panicOn"],
+  "coolOver":   ["coolDue"]
 }

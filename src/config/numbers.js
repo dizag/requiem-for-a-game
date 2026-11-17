@@ -127,6 +127,7 @@ const TABLE = {
   HPOW:           N("hero.powerSpeed",                 "speedPct",      100,   3000,   "‰",     "Hero speed during power time."),
   RECHARGE_TICKS: N("energizers.recharge",             "secTicks",      20,    72000,  "ticks", "How often a new energizer appears (if there is room)."),
   ENERG_MAX:      N("energizers.max",                  "plain",         0,     50,     "count", "Most random energizers on the map at once; 0 = none appear."),
+  ENERG_HERO_DIST: N("energizers.heroDistance",       "cells",         0,     50,     "cells", "A random energizer appears no closer than this to a living player (steps along the grid, not the path)."),
   COOLDOWN_TICKS: N("conquest.cooldown",               "secTicks",      20,    6000,   "ticks", "Conquest: wait after a failed attempt before the reset."),
   CHASE_MC:       N("ghosts.default.seeDistance",      "cellsMc",       1000,  100000, "mc",    "How far a ghost can see a hero and start the chase."),
   SCT_PERIOD:     N("ghosts.default.huntScatterCycle", "secTicks",      20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),

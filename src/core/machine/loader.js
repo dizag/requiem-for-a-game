@@ -9,7 +9,14 @@
 // of a config section whose leaves are such numbers: it becomes the frozen
 // object {rest of path: integer} (e.g. "hero.speed.progress" ->
 // {every, by, min}; Task 5's step method), or a subject name of the
-// interaction layer ("a" or "b", kept as is: killHero's victim, Task 6).
+// interaction layer ("a" or "b", kept as is: killHero's victim, Task 6),
+// a field name of timers.js FIELDS ("pow", "rest", "frt": the field a timer
+// counts down or raises, kept as is, Task 9) or the name of a registered
+// method (kept as is: the method `every` runs, Task 9). An argument must be
+// exactly one of these kinds (none or two: an error), so no kind wins by
+// the order they are tried in.
+// A layer may carry the top-level key "//": a note (the timers layer's
+// phase order). It is hashed with the tables but never resolved or read.
 // The result
 // holds the same tables with the paths replaced by those integers, plus a
 // hash of the merged tables that keeps key order, because the order of the
@@ -27,8 +34,10 @@ import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
 import { fnv1a } from "../hash.js";
 import { DEFAULT, own, isNode } from "./util.js";
 import { condition } from "./states.js";
+import { FIELDS } from "./timers.js";
 
 const STATES = "states";
+const NOTE = "//";
 const CALL_SHAPE = "call must be [method, ...args]";
 
 // {config path: internal value} from flat world numbers (DEFAULTS or a merge).
@@ -44,24 +53,40 @@ const sectionOf = (path, ctx) => Object.keys(ctx.numbers)
 // The subject names an interaction call may take as an argument.
 const SUBJECTS = Object.freeze(["a", "b"]);
 
-// An argument by kind: a subject name as is, the number at the path, or the
-// section's leaves.
+// An argument by kind: a subject, field or method name as is, the number at
+// the path, or the section's leaves. IS_KIND says which kinds an argument
+// is; it must be exactly one (CHECKS.number).
 const ARG = {
   subject: (a) => a,
+  field:   (a) => a,
+  method:  (a) => a,
   number:  (path, ctx) => ctx.numbers[path],
   section: (path, ctx) => Object.freeze(Object.fromEntries(sectionOf(path, ctx))),
 };
-const argKind = (a, ctx) => (SUBJECTS.includes(a) ? "subject" : own.call(ctx.numbers, a) ? "number" : "section");
-const argValue = (a, ctx) => ARG[argKind(a, ctx)](a, ctx);
+const IS_KIND = {
+  subject: (a) => SUBJECTS.includes(a),
+  field:   (a) => FIELDS.includes(a),
+  method:  (a, ctx) => ctx.registry.methods.has(a),
+  number:  (a, ctx) => own.call(ctx.numbers, a),
+  section: (a, ctx) => sectionOf(a, ctx).length > 0,
+};
+const kindsOf = (a, ctx) => (typeof a === "string"
+  ? Object.keys(IS_KIND).filter((k) => IS_KIND[k](a, ctx)) : []);
+const argValue = (a, ctx) => ARG[kindsOf(a, ctx)[0]](a, ctx);
+const ARG_WHY = {
+  0: (a) => "unknown number " + a,
+  1: () => null,
+};
 
 // Each check: (what, ctx) -> why|null.
 const CHECKS = {
   call:   (call) => (Array.isArray(call) ? null : CALL_SHAPE),
   method: (name, ctx) => (ctx.registry.methods.has(name) ? null : "unknown method " + name),
   state:  (name, ctx) => (ctx.states.has(name) ? null : "unknown state " + name),
-  number: (path, ctx) => (typeof path === "string" && (SUBJECTS.includes(path)
-    || own.call(ctx.numbers, path) || sectionOf(path, ctx).length)
-    ? null : "unknown number " + path),
+  number: (a, ctx) => {
+    const kinds = kindsOf(a, ctx);
+    return (ARG_WHY[kinds.length] ?? (() => "argument " + a + " is " + kinds.join(" and ")))(a);
+  },
   row:    ([state, row]) => (Array.isArray(row) && row.every((c) => typeof c === "string")
     ? null : state + " must be a list of condition names"),
   cond:   (name, ctx) => NAME_WHY[own.call(ctx.rows, name) + "/" + ctx.registry.checks.has(name)](name),
@@ -162,10 +187,13 @@ const BY_KIND = {
   },
 };
 
+// The layer without its note (the "//" key).
+const body = (table) => Object.fromEntries(Object.entries(table).filter(([k]) => k !== NOTE));
+
 export function loadLayers(sources, numbers, registry) {
   const merged = merge(sources);
   const states = new Set([DEFAULT, ...Object.keys(merged[STATES] ?? {})]);
   const layers = Object.fromEntries(Object.keys(merged).map((layer) =>
-    [layer, BY_KIND[KIND[layer] ?? "state"](merged[layer], { layer, numbers, registry, states })]));
+    [layer, BY_KIND[KIND[layer] ?? "state"](body(merged[layer]), { layer, numbers, registry, states })]));
   return { layers, hash: fnv1a(JSON.stringify(merged)) };
 }

@@ -9,13 +9,15 @@
 // layer once (loader.js: unknown name, a name that is both, a cycle).
 //
 // Base checks: the core's own fields, read with today's truthiness; the
-// ghost's aim checks (hasOrder, tplAims, heroNear ...) are in ghost-aim.js.
+// ghost's aim checks (hasOrder, tplAims, heroNear ...) are in ghost-aim.js,
+// the timers' (restLeft, frightHeld, anyPowered, coolDue) in timers.js.
 // Plugins register the ones that need their code: tplHunt (ghost-hunt),
 // rushNear (ghost-mods).
 "use strict";
 
 import { own } from "./util.js";
 import { GHOST_AIM_CHECKS } from "./ghost-aim.js";
+import { TIMER_CHECKS } from "./timers.js";
 
 const NOT = "!";
 
@@ -87,5 +89,5 @@ const BASE = {
 };
 
 export function registerBaseChecks(checks) {
-  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
+  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
 }
