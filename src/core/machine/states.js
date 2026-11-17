@@ -65,6 +65,8 @@ const BASE = {
   cellHasDot:   (w, o) => w.dots.has(cellKey(w, o)),
   eaten:        (w, o) => !!o.eaten,
   alive:        (w, o) => !!o.alive,
+  // a hero out of play (alive false); a ghost has no `alive`, so never dead
+  heroDead:     (w, o) => o.alive === false,
   heroPow:      (w, o) => o.pow > 0,
   hasOrder:     (w, o) => w.ghostOrder(o) !== null,
   ownedMode:    (w) => w.mode === "owned",

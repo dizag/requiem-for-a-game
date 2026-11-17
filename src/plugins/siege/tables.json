@@ -7,11 +7,13 @@
     "collide": { "hero": {
       "ghost": { "owned": {
         "foreign": {
-          "*":  { "alive":   { "normal": { "*": [["killHero", "a"]] } },
+          "*":  { "plain":   { "normal": { "*": [["killHero", "a"]] } },
                   "powered": { "normal": { "*": [["eatGhost", "score.ghost"]] } } },
-          "on": { "alive":   { "normal": { "*": [["pass"]] } } }
+          "on": { "plain":   { "normal": { "*": [["pass"]] } },
+                  "powered": { "normal": { "*": [["pass"]] } } }
         },
-        "own": { "*": { "alive": { "normal": { "*": [["block"]] } } } }
+        "own": { "*": { "plain":   { "normal": { "*": [["block"]] } },
+                        "powered": { "normal": { "*": [["block"]] } } } }
       } },
       "hero": { "owned": { "*": {
         "on/off": { "*": { "*": { "*": [["pass"]] } } },

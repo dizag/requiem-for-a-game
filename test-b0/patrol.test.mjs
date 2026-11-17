@@ -94,7 +94,7 @@ test("plugin is in STD_PLUGINS and adds dim gTpl and a hook", () => {
   // state machine Task 6: the touch is the interaction layer's; the template
   // is its key tpl (from the gTpl hook)
   const M = createMachine(b.machine, DEFAULTS);
-  const base = { aState: ["alive"], mode: "owned", shield: "off", bState: "normal" };
+  const base = { aState: "plain", mode: "owned", shield: "off", bState: "normal" };
   for (const tpl of ["patrol-aggressive", "patrol-passive"]){
     assert.deepEqual(M.calls("collide", "hero", "ghost", { ...base, rel: "foreign", tpl }),
       [["killHero", "a"]], "ghostKillsForeign");

@@ -121,7 +121,9 @@ test("portal row: state conqueredOwn is off unconquered, on conquered (lookup on
   const M = createMachine(b.machine, DEFAULTS);
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   const h = w.heroes[0];
-  const calls = (rel) => M.calls("enterCell", "hero", "portal", { mode: w.mode, rel, aState: M.states(w, h) });
+  // aState: conqueredOwn while the state holds (the portal row's one key)
+  const aState = () => (M.states(w, h).includes("conqueredOwn") ? "conqueredOwn" : "plain");
+  const calls = (rel) => M.calls("enterCell", "hero", "portal", { mode: w.mode, rel, aState: aState() });
   assert.equal(w.conquered, false);
   assert.equal(M.states(w, h).includes("conqueredOwn"), false);
   assert.deepEqual(calls("own"), []);
@@ -136,5 +138,5 @@ test("enterMaze is not built in B0", () => {
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   w.conquered = true;
   assert.throws(() => w.fire("enterCell", "hero", "portal", { mode: w.mode, rel: "own",
-    aState: ["conqueredOwn"], subj: { a: w.heroes[0] }, key: 0 }), { message: "enterMaze: not built in B0" });
+    aState: "conqueredOwn", subj: { a: w.heroes[0] }, key: 0 }), { message: "enterMaze: not built in B0" });
 });

@@ -456,19 +456,19 @@ function createWorld(opts){
     return false;
   }
   // hero x ghost (event "collide", b "ghost"): the keys, shared by
-  // killCheck and the wall probe below. aState: a dead hero is "dead"; an
-  // alive one is its touch states (the machine's states layer: "powered",
-  // the old guard heroPowered) and then "alive", most specific first, so a
-  // row for the state wins and the plain "alive" row is the fallback.
-  const TOUCH_STATES = ["powered"];
-  const touchStates = (h) => (h.alive
-    ? [...MACH.states(w, h).filter(s => TOUCH_STATES.includes(s)), "alive"] : "dead");
+  // killCheck and the wall probe below. aState: the hero's one state of the
+  // states layer's dead | powered | plain (powered: the old guard
+  // heroPowered). The three exclude each other (dead: alive false; powered
+  // and plain: alive, with or without pow), so exactly one is active and
+  // no order decides.
+  const HERO_STATES = new Set(["dead", "powered", "plain"]);
+  const heroState = (h) => MACH.states(w, h).find(s => HERO_STATES.has(s));
   function ghostTouch(h, g, out){
     const rel = w.mode === "classic" ? "none"
               : (h.id === w.ownerSeat ? "own" : "foreign");
     const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
     return w.fire("collide", "hero", "ghost", {
-      mode: w.mode, rel, shield: shieldOf(h), aState: touchStates(h), bState,
+      mode: w.mode, rel, shield: shieldOf(h), aState: heroState(h), bState,
       tpl: gTplOf(g), subj: { a: h, b: g }, out });
   }
   // Siege Task 15 (spec §7.1): does the table make this hero x ghost pair a

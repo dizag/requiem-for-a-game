@@ -109,8 +109,8 @@ test("w.fire stays out of serialize / tickHash / layerSums", () => {
 // killCheck fires `collide hero ghost` per touching pair; rows queue their
 // effects into ctx.out ({victims, repelled, cool}) and killCheck applies them
 // after the pass, in the old order (ghost teleports, deaths, end check).
-// aState: an alive hero's candidates, most specific first; a dead one "dead".
-const ALIVE = ["alive"], POWERED = ["powered", "alive"];
+// aState: the hero's one state of dead | powered | plain (states layer).
+const ALIVE = "plain", POWERED = "powered";
 const touch = (aState, bState, mode) => ({ mode, rel: mode === "classic" ? "none" : "own", aState, bState, tpl: "none" });
 const freshOut = () => ({ victims: [], repelled: [], cool: false });
 const fireTouch = (w, keys, h, g, out) => w.fire("collide", "hero", "ghost", { ...keys, subj: { a: h, b: g }, out });
@@ -264,16 +264,24 @@ test("F5: death in the win substep -> win, not cool", () => {
 });
 
 // R12 (T8, state machine Task 6): the old guard heroPowered is the state
-// powered (the states layer, check heroPow); the more specific aState key
-// "powered" wins over "alive" where prio used to decide, and eatGhost itself
-// does not check pow.
-test("R12: powered is a derived state; powered x fright eats, alive x fright passes", () => {
+// powered (the states layer: alive and heroPow); with plain (alive, no pow)
+// and dead (alive false) it is one of three states that exclude each other,
+// so aState is one value and no prio or order decides; eatGhost itself does
+// not check pow.
+test("R12: dead | powered | plain: exactly one holds; powered x fright eats, plain x fright passes", () => {
   const w = tinyWorld();
   const h = w.heroes[0];
+  const one = () => M.states(w, h).filter(s => ["dead", "powered", "plain"].includes(s));
   h.pow = 1;
-  assert.ok(M.states(w, h).includes("powered"));
+  assert.deepEqual(one(), ["powered"]);
   h.pow = 0;
-  assert.equal(M.states(w, h).includes("powered"), false);
+  assert.deepEqual(one(), ["plain"]);
+  h.alive = false;
+  assert.deepEqual(one(), ["dead"]);
+  h.pow = 1;
+  assert.deepEqual(one(), ["dead"]);
+  assert.deepEqual(M.states(w, w.ghosts[0]).filter(s => ["dead", "powered", "plain"].includes(s)), [],
+    "a ghost has none of the three");
   assert.deepEqual(names("collide", "ghost", touch(POWERED, "fright", "classic")), ["eatGhost"]);
   assert.deepEqual(names("collide", "ghost", touch(ALIVE, "fright", "classic")), ["pass"]);
 });
@@ -290,15 +298,36 @@ test("R12: eatGhost queues the ghost without a pow check (the state decides)", (
   assert.equal(h.score, 150);
 });
 
+// the real path: killCheck -> ghostTouch fills the keys from the world; a
+// spy around w.fire records what it fired and what the row returned
+function spyTouches(w){
+  const seen = [], fire = w.fire;
+  w.fire = (event, a, b, ctx) => {
+    const calls = fire(event, a, b, ctx);
+    if (event === "collide" && b === "ghost")
+      seen.push([ctx.subj.a.id, ctx.aState, ctx.bState, calls]);
+    return calls;
+  };
+  return seen;
+}
+
 test("R12 in the world: unpowered hero + fright ghost passes, powered eats", () => {
-  const w = tinyWorld();
-  const h = w.heroes[0], g = w.ghosts[0];
-  const before = w.serialize(), out = freshOut();
-  const aState = () => [...M.states(w, h).filter(s => s === "powered"), "alive"];
-  assert.deepEqual(fireTouch(w, touch(aState(), "fright", "classic"), h, g, out), [["pass"]]);
-  assert.deepEqual(out, freshOut());
-  assert.equal(w.serialize(), before);
-  h.pow = 100;
-  assert.deepEqual(fireTouch(w, touch(aState(), "fright", "classic"), h, g, out), [["eatGhost", 150]]);
-  assert.deepEqual(out.repelled, [g]);
+  // hero 1's power frightens the ghosts; hero 0, unpowered, meets one
+  const w = Core.createWorld({ seed: 4, nHeroes: 2 });
+  w.start(); freezeGhosts(w);
+  w.heroes[1].pow = 8000;
+  ghostOnHero(w, 0);
+  const seen = spyTouches(w);
+  w.stepTick([0, 0]);
+  assert.deepEqual(seen.find(r => r[0] === 0), [0, "plain", "fright", [["pass"]]]);
+  assert.equal(w.heroes[0].alive, true);
+  assert.ok(!w.ghosts[0].eaten);
+  // a powered hero meets a frightened ghost: eatGhost
+  const w2 = tinyWorld();
+  w2.heroes[0].pow = 8000;
+  ghostOnHero(w2);
+  const seen2 = spyTouches(w2);
+  w2.stepTick([0]);
+  assert.deepEqual(seen2[0], [0, "powered", "fright", [["eatGhost", 150]]]);
+  assert.equal(w2.ghosts[0].eaten, true);
 });

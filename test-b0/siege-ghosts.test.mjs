@@ -91,10 +91,10 @@ function wallFor(w, h, g, n, msg){
 
 test("rows: owned collide hero ghost picks the siege rows", () => {
   const M = createMachine(loadPlugins(Core.STD_PLUGINS).machine, DEFAULTS);
-  // aState: an alive hero's candidates (powered = pow > 0), shield off
+  // aState: the alive hero's state (powered = pow > 0, else plain), shield off
   const calls = (rel, bState, pow, tpl = "none", mode = "owned") =>
     M.calls("collide", "hero", "ghost", { mode, rel, shield: mode === "owned" ? "off" : undefined,
-      aState: pow > 0 ? ["powered", "alive"] : ["alive"], bState, tpl });
+      aState: pow > 0 ? "powered" : "plain", bState, tpl });
   for (const tpl of ["none", "patrol-passive", "patrol-aggressive"]){
     assert.deepEqual(calls("foreign", "normal", 0, tpl), [["killHero", "a"]], "ghostKillsForeign");
     assert.deepEqual(calls("foreign", "normal", 4000, tpl), [["eatGhost", 150]], "foreignPoweredEatsGhost");

@@ -3,7 +3,8 @@
 // replaces the old when/then table with prio and guard. Every old row's
 // result comes back from a key lookup in the fixed dimension order
 // mode → rel → shield → aState → bState → tpl; the guards are states
-// (powered, conqueredOwn); an old row with no actions ([]) is now the named
+// (powered, conqueredOwn; aState is one of dead | powered | plain, which
+// exclude each other); an old row with no actions ([]) is now the named
 // no-op ["pass"]; the plugin methods take their numbers from the row
 // (takeTower, siegeFlag, siegeDotBack read w.numbers before). Plus: no prio/guard anywhere, the event order inside a
 // substep (heroes, then ghosts, then collisions), the score numbers.
@@ -20,9 +21,9 @@ const B = loadPlugins(STD_PLUGINS);
 const M = createMachine(B.machine, DEFAULTS);
 const POW = DEFAULTS.POW_MS, SHORT = DEFAULTS.POW_SHORT_MS;
 
-// hero x ghost keys: aState is the hero's candidates, most specific first
+// hero x ghost keys: aState is the hero's one state, dead | powered | plain
 const HG = (mode, rel, shield, aState, bState) => ({ mode, rel, shield, aState, bState, tpl: "none" });
-const ALIVE = ["alive"], POWERED = ["powered", "alive"];
+const ALIVE = "plain", POWERED = "powered";
 
 // [old row id, event, a, b, ctx keys, expected calls]
 const PAIRS = [
@@ -53,9 +54,9 @@ const PAIRS = [
     [["block"]]],
   ["heroBlocks powered/powered", "collide", "hero", "hero", { mode: "owned", rel: "foreign", shield: "off/off",
     aState: "powered", bState: "powered" }, [["block"]]],
-  ["enterPortal", "enterCell", "hero", "portal", { rel: "own", aState: ["conqueredOwn"] }, [["enterMaze"]]],
-  ["enterPortal unconquered (no row)", "enterCell", "hero", "portal", { rel: "own", aState: [] }, []],
-  ["enterPortal foreign (no row)", "enterCell", "hero", "portal", { rel: "foreign", aState: ["conqueredOwn"] }, []],
+  ["enterPortal", "enterCell", "hero", "portal", { rel: "own", aState: "conqueredOwn" }, [["enterMaze"]]],
+  ["enterPortal unconquered (no row)", "enterCell", "hero", "portal", { rel: "own", aState: "plain" }, []],
+  ["enterPortal foreign (no row)", "enterCell", "hero", "portal", { rel: "foreign", aState: "conqueredOwn" }, []],
   // siege / towers
   ["takeTower", "enterCell", "hero", "tower", { mode: "conquest" }, [["takeTower", POW, 100]]],
   ["siegeTakeTower", "enterCell", "hero", "tower", { mode: "owned" }, [["siegeFlag", POW, DEFAULTS.TOWER_BACK]]],

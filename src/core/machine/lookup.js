@@ -6,8 +6,6 @@
 //        specific key is tried before "*", and an earlier dimension decides
 //        before a later one. A specific branch with no leaf below falls back
 //        to "*" on that level. A dimension missing from `keys` tries only "*".
-//        A key may be a list of candidates, most specific first (a subject's
-//        states, e.g. ["powered", "alive"]): each is tried in turn, then "*".
 "use strict";
 
 import { DEFAULT, at } from "./util.js";
@@ -24,7 +22,7 @@ export function walk(layer, activeStates, obj, prop) {
 
 function matchFrom(node, keys, dims, i) {
   if (node === undefined || i === dims.length) return node;
-  for (const key of [...[].concat(keys[dims[i]] ?? []), ANY]) {
+  for (const key of [keys[dims[i]], ANY].filter((k) => k !== undefined)) {
     const leaf = matchFrom(at(node, key), keys, dims, i + 1);
     if (leaf !== undefined) return leaf;
   }

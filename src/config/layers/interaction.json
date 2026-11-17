@@ -14,14 +14,20 @@
     "hero": {
       "ghost": {
         "owned": {
-          "own":     { "*": { "alive": { "*": { "*": [["pass"]] } } } },
-          "foreign": { "*": { "alive": { "*": { "*": [["pass"]] } } } }
+          "own":     { "*": { "powered": { "*": { "*": [["pass"]] } },
+                              "plain":   { "*": { "*": [["pass"]] } } } },
+          "foreign": { "*": { "powered": { "*": { "*": [["pass"]] } },
+                              "plain":   { "*": { "*": [["pass"]] } } } }
         },
-        "conquest": { "*": { "*": { "alive": { "normal": { "*": [["killHero", "a"], ["startCool"]] } } } } },
+        "conquest": { "*": { "*": {
+          "powered": { "normal": { "*": [["killHero", "a"], ["startCool"]] } },
+          "plain":   { "normal": { "*": [["killHero", "a"], ["startCool"]] } }
+        } } },
         "*": { "*": { "*": {
-          "powered": { "fright": { "*": [["eatGhost", "score.ghost"]] } },
-          "alive":   { "normal": { "*": [["killHero", "a"]] },
-                       "fright": { "*": [["pass"]] } },
+          "powered": { "fright": { "*": [["eatGhost", "score.ghost"]] },
+                       "normal": { "*": [["killHero", "a"]] } },
+          "plain":   { "fright": { "*": [["pass"]] },
+                       "normal": { "*": [["killHero", "a"]] } },
           "*":       { "eyes":   { "*": [["pass"]] } }
         } } }
       },

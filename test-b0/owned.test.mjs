@@ -138,15 +138,15 @@ test("after own, 2000 ticks pass with the owner alive while ghosts touch him", (
 // owned no longer sets) and eyes
 test("owned rows: no action for own and foreign, over every touch row", () => {
   const M = createMachine(loadPlugins(STD_PLUGINS).machine, DEFAULTS);
-  // a powered alive hero (pow 1000): aState candidates, most specific first
+  // a powered alive hero (pow 1000): aState powered
   const calls = (keys) => M.calls("collide", "hero", "ghost",
-    { aState: ["powered", "alive"], mode: "owned", shield: "off", tpl: "none", ...keys });
+    { aState: "powered", mode: "owned", shield: "off", tpl: "none", ...keys });
   for (const bState of ["fright", "eyes"]){
     assert.deepEqual(calls({ bState, rel: "own" }), [["pass"]], "ownedTouchOwn " + bState);
     assert.deepEqual(calls({ bState, rel: "foreign" }), [["pass"]], "ownedTouchForeign " + bState);
   }
   // conquest/classic touches still go to the old rows
-  const plain = { aState: ["alive"], bState: "normal", shield: undefined };
+  const plain = { aState: "plain", bState: "normal", shield: undefined };
   assert.deepEqual(calls({ ...plain, mode: "conquest", rel: "own" }), [["killHero", "a"], ["startCool"]]);
   assert.deepEqual(calls({ ...plain, mode: "classic", rel: "none" }), [["killHero", "a"]]);
 });

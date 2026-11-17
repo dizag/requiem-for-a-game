@@ -2,7 +2,9 @@
   "frightened": ["worldFright", "!eaten"],
   "eyes":       ["eaten"],
   "onDot":      ["cellHasDot", "!frightened", "dotSlow"],
-  "powered":    ["heroPow"],
+  "dead":       ["heroDead"],
+  "powered":    ["alive", "heroPow"],
+  "plain":      ["alive", "!heroPow"],
   "ordered":    ["hasOrder"],
   "conqueredOwn": ["conquered"]
 }
