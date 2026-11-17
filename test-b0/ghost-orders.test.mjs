@@ -5,8 +5,9 @@
 //   ghostOrder answers hold (go to the point, then roam within GHOST_ROAM of
 //   it), chase (the hero's cell) and flee (w.fleeCell) from
 //   src/config/decisions/ghost-orders.json; a dead hero = no answer;
-//   onTplSet drops that ghost's slot; onTick grows the slots, drops an eaten
-//   ghost's slot and removes events with no members left.
+//   onTplSet drops that ghost's slot; onTick grows the slots and drops an
+//   eaten ghost's slot; an event with no members stays live (the sender ends
+//   its own events: Task 4 fix round 1).
 // Siege: a maze that changes owner drops every order (win -> w.tplSet).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -130,7 +131,9 @@ test("newer order replaces the older", () => {
   assert.deepEqual(members(w, a), []);
   assert.deepEqual(members(w, b), [0]);
   assert.deepEqual(events(w, "test").map(e => e.id), [a, b]);
-  w.stepTick();                                      // a has no members: gone
+  w.stepTick();                       // a has no members: still live (the sender ends it)
+  assert.deepEqual(events(w, "test").map(e => e.id), [a, b]);
+  endEvent(w, a);
   assert.deepEqual(events(w, "test").map(e => e.id), [b]);
 });
 

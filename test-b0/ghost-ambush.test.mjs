@@ -294,12 +294,10 @@ test("intruder at RANGE: an ambush event; nearest joiner holds FRONT, next holds
   const { w, intr, want, e, ev, t0 } = ambushOn();
   assert.deepEqual(e, { id: ev, kind: "ambush", by: 0, hero: intr.id, t0 });
   // the plan's shape: commander chases; ghosts 1, 2 hold front then back
-  const spots = pincerSpots(w, intr);
   assert.deepEqual(want[0], { ghost: 0, act: "chase", cell: null });
   assert.equal(want[1].act, "hold");
   assert.equal(want[2].act, "hold");
   assert.deepEqual(want.slice(1).map(r => r.ghost).sort(), [1, 2]);
-  void spots;
   for (const r of want)
     assert.deepEqual(orderOf(w, r.ghost), { ev, act: r.act, cell: r.cell, hero: intr.id },
                      "ghost " + r.ghost);
@@ -397,6 +395,45 @@ test("the commander eaten: the others keep their orders", () => {
   assert.equal(orderOf(w, 0), null);
   assert.deepEqual(slots(w).slice(1), before.slice(1));
   assert.deepEqual(live(w, "ambush"), [ev]);
+});
+
+test("the commander eaten and back: it starts no second ambush while its event runs", () => {
+  const { w, intr, ev, drive } = ambushOn();
+  w.ghosts[0].eaten = true;
+  step(w, drive);
+  assert.equal(orderOf(w, 0), null);
+  assert.deepEqual(live(w, "ambush"), [ev]);
+  // back (no order, never rested) within RANGE of the intruder
+  w.ghosts[0].eaten = false;
+  const k = cellAt(w, bfs(w, cellOf(intr)), RANGE);
+  assert.ok(k !== null);
+  w.ghostSet(0, ...xyOf(k), w.ghosts[0].h, 0);
+  assert.equal(w.tpl[0].restUntil, -1);
+  const before = slots(w);
+  step(w, drive);
+  assert.deepEqual(live(w, "ambush"), [ev], "a second ambush");
+  assert.deepEqual(live(w, "flee"), []);
+  assert.equal(orderOf(w, 0), null);
+  assert.deepEqual(slots(w).slice(1), before.slice(1));
+});
+
+test("all members eaten: the event ends that tick and the commander rests", () => {
+  const s = setup(RANGE, { place: [, 6, 9] });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  intr.pow = 5000;
+  const drive = driver(4242);
+  step(w, drive);
+  const [f] = events(w, "flee");
+  assert.ok(f, "no flee event");
+  const ms = members(w, f.id);
+  assert.ok(ms.length >= 2);
+  for (const i of ms) w.ghosts[i].eaten = true;
+  const T = w.tick;
+  step(w, drive);
+  assert.deepEqual(live(w, "flee"), [], "the memberless flee event lives on");
+  assert.deepEqual(live(w, "ambush"), []);
+  assert.equal(w.tpl[0].restUntil, T + REST);
 });
 
 test("a new owner command to the commander: only the commander leaves", () => {
@@ -505,7 +542,7 @@ test("intruder dies mid-ambush: ends at once", () => {
     step(w, drive);
     assert.deepEqual(live(w, "ambush"), []);
     assert.deepEqual(live(w, "flee"), []);
-    if (!intr.alive) assert.equal(w.tpl[0].restUntil, T + REST);
+    assert.equal(w.tpl[0].restUntil, T + REST);
   }
 });
 

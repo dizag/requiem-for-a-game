@@ -5,7 +5,8 @@
 // inside the maze, not open, or not in w.reach). Stored entry
 // {kind, home, restUntil}: restUntil = -1 at make; the ghost cannot set off
 // an ambush while w.tick < restUntil.
-// Home (hook ghostTarget, asked only when the ghost has no order): within
+// Home (hook ghostTarget, asked only when the ghost has no order; rows
+// "home" in src/config/decisions/ambush.json): within
 // GHOST_ROAM BFS steps of home -> null (the core's random walk); one step
 // past that ring -> straight back in; farther -> the home cell. It never
 // stands still and is never hidden.
@@ -13,12 +14,13 @@
 // STD_PLUGINS orders them), rows in src/config/decisions/ambush.json, logic
 // in ./rules.js:
 //   1. every live "ambush" / "flee" event (ascending id): the hero dead or no
-//      members left -> end; ambush + hero powered -> end and the same members
+//      members left -> end (ghost-orders never ends an event: the sender
+//      does, so every end is seen here); ambush + hero powered -> end and the same members
 //      flee from it (a "flee" event); flee + hero no longer powered -> end;
 //      the hero farther than AMBUSH_ESCAPE from every member -> end. Every end
 //      starts the commander's rest (restUntil = w.tick + AMBUSH_REST).
-//   2. every AMBUSH ghost (ascending index) that is not eaten, has no order
-//      and is not resting, with an intruder (nearestIntruder) within
+//   2. every AMBUSH ghost (ascending index) that is not eaten, has no order,
+//      is not the commander of a live ambush / flee event and is not resting, with an intruder (nearestIntruder) within
 //      AMBUSH_RANGE: powered intruder -> a "flee" event for the joiners and
 //      the rest starts; else an "ambush" event: the joiners (non-eaten ghosts
 //      within AMBUSH_JOIN of the intruder, plus the commander) get the

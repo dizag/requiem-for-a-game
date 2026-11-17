@@ -18,8 +18,9 @@
 //   onTplSet(w, i)    the owner changed ghost i's template: its slot goes
 //                     (the event goes on for the other members).
 //   onTick(w)         owned only: the slot list grows with nulls to the
-//                     ghost count, an eaten ghost's slot goes, an event with
-//                     no members left goes.
+//                     ghost count, an eaten ghost's slot goes. An event with
+//                     no members left stays live: the sender ends its events
+//                     (endEvent), so it sees every end (e.g. AMBUSH's rest).
 // serialize pads the slot list to the ghost count (a ghost spawned since the
 // last onTick has an empty slot), so a snapshot always has one per ghost.
 // Built in the conquest family only (modes ["conquest"]): a classic world
@@ -184,7 +185,6 @@ function onTick(w){
   const L = st(w);
   if (!L || w.mode !== "owned") return;
   L.s = w.ghosts.map((g, i) => (g.eaten ? null : (L.s[i] ?? null)));
-  L.e = L.e.filter(e => L.s.some(o => o !== null && o.ev === e.id));
 }
 
 export default {
