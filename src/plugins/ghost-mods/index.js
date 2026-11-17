@@ -16,12 +16,15 @@
 // refuses a restored entry whose own `mod` key is not in it ("bad mod").
 // Loaded right after siege, before the type plugins, so its hooks answer
 // first (Task 2: RUSH beats a type's ghostSpeed).
-// MODS entries are empty for now; Tasks 2 (rush) and 3 (stealth) fill them.
+// Hook ghostSpeed (Task 2): MODS[mod].speed(w, g) when the ghost's modifier
+// has one (rush.js), else null (the type plugins answer). Stealth is filled
+// by Task 3.
 // Pure: no DOM, no Math.random, no time.
+import rush from "./rush.js";
 
 const MODS = Object.freeze({
   stealth: Object.freeze({}),
-  rush: Object.freeze({}),
+  rush,
 });
 
 const isInt = Number.isInteger;
@@ -53,6 +56,14 @@ const cmds = {
   },
 };
 
+// the modifier's own answer of hook `name`, or null (no modifier, or a
+// modifier with no such answer)
+const NONE = Object.freeze({});
+const ask = (name) => (w, g) => {
+  const f = (MODS[modOf(w, g)] || NONE)[name];
+  return f ? f(w, g) : null;
+};
+
 export default {
   id: "ghost-mods", version: 1,
   dims: [],
@@ -61,7 +72,7 @@ export default {
   rules: [],
   actions: {},
   mods: Object.keys(MODS),
-  hooks: {},
+  hooks: { ghostSpeed: ask("speed") },
   cmds,
 };
 

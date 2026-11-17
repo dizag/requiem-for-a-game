@@ -139,3 +139,132 @@ test("MODS and modOf", async () => {
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "stealth" }), true);
   assert.equal(modOf(w, g), "stealth");
 });
+
+// ---- Task 2: RUSH --------------------------------------------------------
+// A RUSH ghost runs at RUSH_GSPD ‰ (instead of its type's speed) while an
+// intruder (alive hero, id !== w.ownerSeat) is within RUSH_RANGE BFS steps of
+// its cell. An ordered ghost keeps the normal speed (the core asks no hook).
+
+const GM = (await import("../src/plugins/ghost-mods/index.js")).default;
+const { bfs: pBfs } = await import("../src/plugins/ghost-patrol/index.js");
+const { give, newEvent } = await import("../src/plugins/ghost-orders/index.js");
+const { NUMBERS, DEFAULTS } = await import("../src/config/numbers.js");
+
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
+const reachable = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
+
+// owned, 2 heroes, ghost 0 a HUNT ghost at a reachable cell, every dot gone;
+// spots[d] = a reachable cell exactly d BFS steps from it, facing a wall
+// (the hero parked there does not move), for each d in `ds`
+function rushSetup(ds, numbers, seed0 = 1){
+  for (let seed = seed0; seed < 120; seed++){
+    const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, numbers });
+    const g = w.ghosts[0];
+    const [gx, gy] = cellOf(g);
+    if (g.ci !== 0 || !reachable(w, gx, gy)) continue;
+    const dist = pBfs(w, gx, gy, null, Infinity);
+    const spots = {};
+    for (const d of ds)
+      for (const [k, v] of dist){
+        const x = (k / 1000) | 0, y = k % 1000;
+        if (v !== d || !reachable(w, x, y)) continue;
+        const h = DIRS.findIndex(([dx, dy]) => !w.cell(x + dx, y + dy));
+        if (h >= 0){ spots[d] = [x, y, h]; break; }
+      }
+    if (ds.some(d => !spots[d])) continue;
+    w.energ.clear();
+    w.ghostSet(0, gx, gy, g.h, 0);
+    assert.equal(w.applyCmd(w.ownerSeat, HUNT), true);
+    const intr = w.heroes.find(h => h.id !== w.ownerSeat);
+    const owner = w.heroes.find(h => h.id === w.ownerSeat);
+    return { w, g, spots, intr, owner, seed };
+  }
+  throw new Error("no rush setup found");
+}
+const park = (w, h, s) => w.setPos(h.id, s[0], s[1], s[2]);
+
+test("rush ghost is faster with an intruder within RUSH_RANGE", () => {
+  const { w, g, spots, intr } = rushSetup([3, 4]);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
+  park(w, intr, spots[3]);
+  assert.equal(GM.hooks.ghostSpeed(w, g), w.numbers.RUSH_GSPD);
+  park(w, intr, spots[4]);
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  // a dead intruder does not count
+  park(w, intr, spots[3]);
+  intr.alive = false;
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  intr.alive = true;
+  // no modifier (or another one) -> no opinion
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: null }), true);
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "stealth" }), true);
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+});
+
+test("the owner's own hero does not trigger rush", () => {
+  const { w, g, spots, intr, owner } = rushSetup([1, 3, 12]);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
+  park(w, owner, spots[1]);
+  park(w, intr, spots[12]);
+  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  park(w, intr, spots[3]);
+  assert.equal(GM.hooks.ghostSpeed(w, g), w.numbers.RUSH_GSPD);
+});
+
+// ground (milli-cells) ghost 0 covers per tick over `ticks` ticks; the owner
+// roams on its own LCG (ghosts freeze when no hero moves), the intruder is
+// parked at spots[8] (RUSH_RANGE 10 keeps it in range for the whole window)
+function rushRun(mod, order, ticks){
+  const { w, g, spots, intr } = rushSetup([8], { RUSH_RANGE: 10 });
+  park(w, intr, spots[8]);
+  if (mod) assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod }), true);
+  if (order){
+    const ev = newEvent(w, { kind: "test", by: w.ownerSeat, hero: intr.id });
+    give(w, 0, { ev, act: "chase", cell: null, hero: intr.id });
+  }
+  let s = 99 >>> 0;
+  const lcg = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0);
+  const path = [];
+  let sum = 0;
+  for (let t = 0; t < ticks && intr.alive; t++){
+    const x0 = g.x, y0 = g.y;
+    w.setWant(w.ownerSeat, lcg() % 4);
+    w.stepTick();
+    sum += Math.abs(g.x - x0) + Math.abs(g.y - y0);
+    path.push(g.x * 1e6 + g.y);
+  }
+  assert.equal(w.loopErr, "");
+  return { sum, path };
+}
+
+test("rush beats the type's speed", () => {
+  const hunt = rushRun(null, false, 12), rush = rushRun("rush", false, 12);
+  assert.ok(hunt.sum > 0, "the hunter did not move");
+  const r = rush.sum / hunt.sum, want = DEFAULTS.RUSH_GSPD / DEFAULTS.HUNT_GSPD;
+  assert.ok(Math.abs(r - want) < 0.15, "rush/hunt = " + r + ", want ~" + want);
+});
+
+test("an ordered RUSH ghost has normal speed", () => {
+  const plain = rushRun(null, true, 12), rush = rushRun("rush", true, 12);
+  assert.ok(plain.sum > 0, "the ordered ghost did not move");
+  assert.deepEqual(rush.path, plain.path);
+  // and the normal speed is not HUNT's: an unordered hunter is slower
+  const hunt = rushRun(null, false, 12);
+  assert.ok(plain.sum > hunt.sum, "ordered " + plain.sum + " vs hunt " + hunt.sum);
+});
+
+test("numbers: RUSH_RANGE and RUSH_GSPD", () => {
+  assert.equal(DEFAULTS.RUSH_RANGE, 3);
+  assert.deepEqual([NUMBERS.RUSH_RANGE.at, NUMBERS.RUSH_RANGE.unit,
+                    NUMBERS.RUSH_RANGE.min, NUMBERS.RUSH_RANGE.max],
+                   ["ghosts.rush.range", "cells", 1, 10]);
+  assert.equal(NUMBERS.RUSH_GSPD.at, "ghosts.rush.speed");
+  for (const f of ["conv", "unit", "min", "max"])
+    assert.equal(NUMBERS.RUSH_GSPD[f], NUMBERS.HUNT_GSPD[f], f);
+  // about 1.3x the normal ghost speed
+  assert.ok(Math.abs(DEFAULTS.RUSH_GSPD / 1000 - 1.3) < 0.02, "RUSH_GSPD " + DEFAULTS.RUSH_GSPD);
+  for (const k of ["RUSH_RANGE", "RUSH_GSPD"])
+    assert.ok(NUMBERS[k].note.trim().length > 0, k + " note");
+});

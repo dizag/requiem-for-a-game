@@ -20,6 +20,7 @@ const TODAY = {
   HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_JOIN: 12, AMBUSH_ESCAPE: 12,
   AMBUSH_REST: 200,
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
+  RUSH_RANGE: 3, RUSH_GSPD: 1300,      // ghost modifiers Task 2 (new numbers)
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {
