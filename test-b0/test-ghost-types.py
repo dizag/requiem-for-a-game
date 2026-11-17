@@ -313,7 +313,7 @@ def run(b):
     if not vis: return
     A.click("#cmdPanel button[data-type='ambush']")
     pn = A.evaluate(PANEL)
-    check(pn["type"] == "ambush" and pn["hint"] == "tap the hiding cell"
+    check(pn["type"] == "ambush" and pn["hint"] == "tap the lookout cell"
           and not A.is_visible("#cmdPanel button[data-x='passive']"),
           "G2b AMBUSH: its hint, no passive/aggressive", pn)
     G1C = ("() => { const w = window.__PAC_APP.world(), g = w.ghosts[1];"

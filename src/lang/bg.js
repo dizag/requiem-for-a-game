@@ -36,7 +36,7 @@ export default {
   "cmd.type.hunt": "ЛОВЕЦ",
   "cmd.type.ambush": "ЗАСАДА",
   "cmd.hintRoute": "докосни клетки за маршрута",
-  "cmd.hintHome": "докосни клетката за скривалище",
+  "cmd.hintHome": "цъкни клетката за засада",
   "cmd.hintHunt": "докосни дух · той гони всеки нападател",
   "cmd.clearRoute": "ИЗЧИСТИ МАРШРУТА",
   "cmd.route": "МАРШРУТ {n}/{max}",

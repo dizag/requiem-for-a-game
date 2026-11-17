@@ -6,7 +6,8 @@
 // Siege Task 12 added siege after towers (the owned maze under attack).
 // Ghost types Task 2 added ghostRoute after ghostPatrol (PATROL, a route).
 // Ghost types Task 3 added ghostHunt after ghostRoute (HUNT, chases intruders).
-// Ghost types Task 4 added ghostAmbush after ghostHunt (AMBUSH, lurks and stalks).
+// Ghost types Task 4 added ghostAmbush after ghostHunt (AMBUSH, a visible commander;
+// Ambush-pincer Task 3 made it order nearby ghosts into a pincer).
 // Ambush-pincer Task 2 added ghostOrders right before ghostAmbush (the
 // controller's order inbox; AMBUSH sends its orders through it).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page

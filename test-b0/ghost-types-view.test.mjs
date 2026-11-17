@@ -173,6 +173,6 @@ test("texts: the four types and the new hints exist in en and bg", () => {
   assert.equal(en["cmd.type.hunt"], "HUNT");
   assert.equal(en["cmd.type.ambush"], "AMBUSH");
   assert.equal(en["cmd.hintRoute"], "tap cells for the route");
-  assert.equal(en["cmd.hintHome"], "tap the hiding cell");
+  assert.equal(en["cmd.hintHome"], "tap the lookout cell");
   assert.equal(en["cmd.clearRoute"], "CLEAR ROUTE");
 });

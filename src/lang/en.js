@@ -44,7 +44,7 @@ export default {
   "cmd.type.hunt": "HUNT",
   "cmd.type.ambush": "AMBUSH",
   "cmd.hintRoute": "tap cells for the route",
-  "cmd.hintHome": "tap the hiding cell",
+  "cmd.hintHome": "tap the lookout cell",
   "cmd.hintHunt": "tap a ghost · it hunts every attacker",
   "cmd.clearRoute": "CLEAR ROUTE",
   "cmd.route": "ROUTE {n}/{max}",
