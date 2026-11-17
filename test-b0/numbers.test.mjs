@@ -17,6 +17,7 @@ const TODAY = {
   NEED_PCT: 75, DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 30000,
   SHIELD_TICKS: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
   LAG_CUT: 1000, RESUME_MS: 15000,
+  XC_HOLD: 60000,                      // siege-answers Q7 (new number)
   HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_JOIN: 12, AMBUSH_ESCAPE: 12,
   AMBUSH_REST: 200,
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
@@ -47,6 +48,12 @@ test("AWAY_TICKS comes from relay.resume", () => {
   assert.equal(NUMBERS.AWAY_TICKS.at, "relay.resume");
   assert.equal(NUMBERS.AWAY_TICKS.conv, "secTicks");
   assert.equal(DEFAULTS.AWAY_TICKS * 50, DEFAULTS.RESUME_MS);
+});
+
+test("XC_HOLD: an owner command held 60 s is dropped (relay.xcHold)", () => {
+  assert.equal(DEFAULTS.XC_HOLD, 60000);
+  assert.equal(NUMBERS.XC_HOLD.at, "relay.xcHold");
+  assert.equal(NUMBERS.XC_HOLD.conv, "secMs");
 });
 
 test("mergeNumbers: no override = frozen defaults; one override changes one key", () => {

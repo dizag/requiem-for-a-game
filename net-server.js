@@ -58,6 +58,11 @@ const ATTACK_COOL_MS = Number(process.env.PAC_ATTACK_COOL == null ? DEFAULTS.ATT
    plus 2000 slack — so a page cannot shorten the wait by more than that.
    A protocol limit, not a balance number: not in numbers.js. */
 const DEAD_MAX_MS = 10000;
+/* Siege answers В7: an owner command (XC) a live carrier holds XC_HOLD ms
+   without stamping it is dropped (the commander hears ok:false).
+   PAC_XC_HOLD overrides it for the tests. */
+const XC_HOLD_MS = Number(process.env.PAC_XC_HOLD == null ? DEFAULTS.XC_HOLD
+                          : process.env.PAC_XC_HOLD);
 // dead -> ms since the death, or null when it is not a usable number
 // (a finite number >= 0; a list of checks, each must hold)
 const DEAD_CHECKS = [(v) => typeof v === "number", Number.isFinite, (v) => v >= 0];
@@ -632,7 +637,7 @@ function startServer(port) {
   /* Task 8: the XC requests and the open O reports of a room hold timers;
      they die with the room (killRoom, wipe). */
   function clearRoomTimers(r) {
-    if (r.xc) { for (const e of r.xc.values()) clearTimeout(e.timer); r.xc.clear(); }
+    if (r.xc) { for (const e of r.xc.values()) { clearTimeout(e.timer); clearTimeout(e.hold); } r.xc.clear(); }
     if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
     if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
   }
@@ -663,7 +668,7 @@ function startServer(port) {
   // the carrier still holds the XC: its socket is the live seat it took it on
   const holds = (r, e) => !!e.cws && r.players[e.cws.__idx] === e.cws && seatLive(r, e.cws.__idx);
   function dropXC(r, e) {
-    clearTimeout(e.timer);
+    clearTimeout(e.timer); clearTimeout(e.hold);
     r.xc.delete(e.id);
     pushLog(r, { q: ++r.seq, t: "XC-", xc: e.id });
     if (e.from.readyState === 1) e.from.send(JSON.stringify({ t: "XC", id: e.id, ok: false }));
@@ -680,6 +685,7 @@ function startServer(port) {
       if (e.late) { dropXC(r, e); continue; }
       e.cws = cw;
       armXC(r, e, !!cw);
+      holdXC(r, e, !!cw);
       if (cw) cw.send(JSON.stringify({ t: "XR", id: e.id, seat: e.seat, c: e.c }));
     }
   }
@@ -698,6 +704,18 @@ function startServer(port) {
       e.late = true;
       if (!holds(r, e)) dropXC(r, e);
     }, XC_TTL);
+  }
+  /* Siege answers В7: each hand of an XC to a live carrier (re)starts its
+     hold; no carrier = no hold. When the hold fires and the id still waits
+     unstamped, it is dropped — a later stamp finds no r.xc entry and goes
+     nowhere. dropXC and the stamp clear it. */
+  function holdXC(r, e, run) {
+    clearTimeout(e.hold); e.hold = 0;
+    if (!run) return;
+    e.hold = setTimeout(() => {
+      e.hold = 0;
+      if (r.xc && r.xc.get(e.id) === e) dropXC(r, e);
+    }, XC_HOLD_MS);
   }
   // Task 9: the steward (= the carrier) and the number of live seats
   function liveCount(r) {
@@ -1186,6 +1204,7 @@ function startServer(port) {
       if (e.late || holds(r, e)) continue;   // late: carryXC drops it below
       e.cws = ws;
       armXC(r, e, true);
+      holdXC(r, e, true);
       carry.push({ id: e.id, seat: e.seat, c: e.c });
     }
     if (carry.length) b.msg.carry = carry;
@@ -1526,7 +1545,7 @@ function startServer(port) {
       no(); return;
     }
     r.xc = r.xc || new Map();
-    const e = { id: id, seat: r.ownerSeat, c: m.c, cws: null, timer: 0, from: ws, late: false };
+    const e = { id: id, seat: r.ownerSeat, c: m.c, cws: null, timer: 0, hold: 0, from: ws, late: false };
     // (XC_TTL: armXC — it runs only while a seat is live, Task 9)
     armXC(r, e, !!carrierOf(r));
     r.xc.set(id, e);
@@ -2345,7 +2364,7 @@ function startServer(port) {
         if (!list) r.cmds.set(m.tick, (list = []));
         const xs = xe ? xe.seat : ws.idx, xcmd = xe ? xe.c : m.c;
         list.push(xe ? [xs, xcmd, ws.idx] : [xs, xcmd]);
-        if (xe) { clearTimeout(xe.timer); r.xc.delete(xe.id); }
+        if (xe) { clearTimeout(xe.timer); clearTimeout(xe.hold); r.xc.delete(xe.id); }
         const out = JSON.stringify({ t: "X", tick: m.tick, seat: xs, c: xcmd });
         const to = [];
         for (const p of r.players) {

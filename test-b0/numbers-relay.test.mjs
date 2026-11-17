@@ -37,7 +37,7 @@ before(async () => {
   // only the port and the lobby window (so two seats start together at
   // tick 0); every PAC_* number override is removed
   const env = { ...process.env, PAC_PORT: String(PORT), PAC_LOBBY: "30000" };
-  for (const k of ["PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT", "PAC_AWAY_MS"]) delete env[k];
+  for (const k of ["PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT", "PAC_AWAY_MS", "PAC_XC_HOLD"]) delete env[k];
   relay = spawn(process.execPath, ["net-server.js"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((res, rej) => {
     const to = setTimeout(() => rej(new Error("relay did not start")), 8000);
@@ -92,10 +92,13 @@ test("net-server.js takes its numbers from src/config/numbers.js (no literal def
   assert.match(src, /PAC_RESUME_MS[^\n]*\n?[^\n]*DEFAULTS\.RESUME_MS|DEFAULTS\.RESUME_MS[^\n]*\n?[^\n]*PAC_RESUME_MS/,
                "RESUME_MS default is DEFAULTS.RESUME_MS, PAC_RESUME_MS still wins");
   assert.match(src, /PAC_AWAY_MS/, "PAC_AWAY_MS still read");
+  assert.match(src, /PAC_XC_HOLD[^\n]*\n?[^\n]*DEFAULTS\.XC_HOLD|DEFAULTS\.XC_HOLD[^\n]*\n?[^\n]*PAC_XC_HOLD/,
+               "XC_HOLD default is DEFAULTS.XC_HOLD, PAC_XC_HOLD wins (siege answers Q7)");
   // the table still has the relay's three numbers
   assert.equal(DEFAULTS.ATTACK_COOL, 30000);
   assert.equal(DEFAULTS.LAG_CUT, 1000);
   assert.equal(DEFAULTS.RESUME_MS, 15000);
+  assert.equal(DEFAULTS.XC_HOLD, 60000);
 });
 
 function raw() {

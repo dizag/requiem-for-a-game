@@ -1,0 +1,129 @@
+// xc-hold.test.mjs — siege answers В7: an owner command (XC) a live carrier
+// holds XC_HOLD ms without stamping it is dropped; the commander hears
+// {t:"XC", id, ok:false}. A stamp after that drop goes nowhere; a timely
+// stamp gets no late ok:false.
+// The relay is a separate process (node net-server.js, PAC_PORT=8881,
+// PAC_XC_HOLD=400 so the 60 s hold shrinks to 400 ms); only that child is
+// killed at the end.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { WebSocket } = require("ws");
+const Core = await import("../src/core/index.js");
+
+const PORT = 8881;
+const HOLD = 400;
+const URL = "ws://127.0.0.1:" + PORT + "/room";
+const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
+  .toString(16).padStart(8, "0");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let relay = null;
+const socks = [];
+before(async () => {
+  relay = spawn(process.execPath, ["net-server.js"], {
+    cwd: ROOT, env: { ...process.env, PAC_PORT: String(PORT), PAC_XC_HOLD: String(HOLD) },
+    stdio: ["ignore", "pipe", "pipe"] });
+  await new Promise((res, rej) => {
+    const to = setTimeout(() => rej(new Error("relay did not start")), 8000);
+    relay.stdout.on("data", (b) => {
+      if (String(b).includes("HOST SERVER")) { clearTimeout(to); res(); }
+    });
+    relay.on("exit", (c) => { clearTimeout(to); rej(new Error("relay exited " + c)); });
+  });
+});
+after(() => {
+  for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
+  if (relay) { relay.removeAllListeners("exit"); relay.kill("SIGKILL"); }
+});
+
+function client(id) {
+  return new Promise((res, rej) => {
+    const c = { msgs: [], ws: new WebSocket(URL) };
+    socks.push(c);
+    c.ws.on("error", rej);
+    c.ws.on("message", (b) => { try { c.msgs.push(JSON.parse(b.toString())); } catch (e) {} });
+    c.send = (m) => c.ws.send(JSON.stringify(id ? { id, ...m } : m));
+    c.ws.on("open", () => res(c));
+  });
+}
+async function waitFor(c, pred, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (ms || 3000)) {
+    const m = c.msgs.find(pred);
+    if (m) return m;
+    await sleep(15);
+  }
+  return null;
+}
+const waitT = (c, t, ms) => waitFor(c, (m) => m.t === t, ms);
+const xsOf = (c) => c.msgs.filter((m) => m.t === "X");
+const dropsOf = (c) => c.msgs.filter((m) => m.t === "XC" && m.ok === false);
+const TPL0 = { k: "tplClear", ghost: 0 };
+
+// a 3-seat owned conquest room (seat 0 the owner, every top at 9); the
+// owner then leaves its seat and commands as a watcher -> {b, c, w}
+async function commandRoom(code) {
+  const ids = ["a", "b", "c"].map((s) => "cid-" + code.toLowerCase() + "-" + s);
+  const cs = [];
+  for (const id of ids) cs.push(await client(id));
+  cs[0].send({ t: "create", room: code, N: 3, proto: 1, rules: RULES_HEX,
+               worldOpts: { mode: "conquest", owned: true } });
+  await sleep(100);
+  for (const c of cs.slice(1)) c.send({ t: "join", room: code, proto: 1, rules: RULES_HEX });
+  for (const c of cs) assert.ok(await waitT(c, "welcome"), "no welcome");
+  for (const c of cs) c.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });   // tops 9
+  for (const c of cs) c.send({ t: "O", tick: 3, r: { k: "owner", seat: 0 }, h: 99 });
+  assert.ok(await waitT(cs[0], "owned"), "the owner outcome was not accepted");
+  cs[0].send({ t: "leave" });
+  await sleep(150);
+  const w = await client(ids[0]);
+  w.send({ t: "join", room: code, proto: 1, rules: RULES_HEX, watch: true });
+  const bun = await waitFor(w, (m) => m.t === "C" && (m.snap || m.refused));
+  assert.ok(bun && bun.snap, "no watcher bundle: " + JSON.stringify(bun));
+  return { b: cs[1], c: cs[2], w };
+}
+
+// the first test's room and dropped request, stamped late by the second
+let held = null;
+test("a live carrier that never stamps: the XC drops after XC_HOLD", async () => {
+  const { b, c, w } = await commandRoom("XHOLD");
+  const t0 = Date.now();
+  w.send({ t: "XC", c: TPL0 });
+  const xr = await waitT(b, "XR");                  // b (seat 1) carries and ignores it
+  assert.ok(xr, "the live carrier got no XR");
+  const drop = await waitFor(w, (m) => m.t === "XC", 1500);
+  const dt = Date.now() - t0;
+  assert.deepEqual(drop, { t: "XC", id: xr.id, ok: false }, "the held XC was not dropped");
+  assert.ok(dt >= HOLD - 50 && dt <= 1500, "dropped at " + dt + " ms, not at ~" + HOLD);
+  assert.equal(c.msgs.some((m) => m.t === "XR"), false, "a dropped XC was re-handed");
+  held = { b, c, w, xr };
+});
+
+test("a stamp after the hold drop is not relayed", async () => {
+  assert.ok(held, "the hold-drop test did not run");
+  const { b, c, w, xr } = held;
+  b.send({ t: "X", tick: 10, ref: xr.id });
+  await sleep(300);
+  assert.deepEqual(xsOf(w), [], "the commander got a stamp of a dropped XC");
+  assert.deepEqual(xsOf(c), [], "a seat got a stamp of a dropped XC");
+});
+
+test("a timely stamp gets no late ok:false", async () => {
+  const { b, c, w } = await commandRoom("XSTMP");
+  w.send({ t: "XC", c: TPL0 });
+  const xr = await waitT(b, "XR");
+  assert.ok(xr, "the live carrier got no XR");
+  b.send({ t: "X", tick: 10, ref: xr.id });
+  const x = await waitFor(w, (m) => m.t === "X");
+  assert.deepEqual(x, { t: "X", tick: 10, seat: 0, c: TPL0 }, "the stamp was not relayed");
+  assert.ok(await waitFor(c, (m) => m.t === "X"), "the other seat got no stamp");
+  await sleep(2 * HOLD);
+  assert.deepEqual(dropsOf(w), [], "a stamped XC got a late ok:false");
+});
