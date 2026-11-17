@@ -1,0 +1,196 @@
+// layer-spawn.test.mjs — state machine Task 10: spawning is the machine's
+// `spawn` layer, spawn[state][world|ghost|cell][prop] (src/config/layers/
+// spawn.json, methods and checks in src/core/machine/spawn.js): a new ghost
+// (world.ghost: the nest in turn on a fixed map, else a far random cell; then
+// its rest), an eaten ghost sent off as eyes (ghost.repel: a nest cell far
+// from the heroes, else any open nest cell, else a far random cell), the
+// random energizers (world.energizer, world.startEnergizer) under the cap,
+// and the towers' old hooks kindAt / energReserved as the plugin's checks,
+// methods and rows (cell.kind, world.reserved). Every distance and count is
+// a config path (spawn.*); the rnd draws are the old core's, try for try.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const Core = await import("../src/core/index.js");
+const { NUMBERS, DEFAULTS } = await import("../src/config/numbers.js");
+const { BASE_TABLES } = await import("../src/config/layers/index.js");
+const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
+
+const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
+const spawn = (w, obj, prop, subject) => w.machine.value("spawn", obj, prop, w, subject);
+const rn = (w) => JSON.parse(w.serialize()).rn;
+const cellOf = (w, o) => [Math.round(o.x / w.SCALE), Math.round(o.y / w.SCALE)];
+// the Manhattan distance (cells) from (x, y) to the nearest alive hero
+const heroDist = (w, [x, y]) => Math.min(...w.heroes.filter(h => h.alive)
+  .map(h => { const [hx, hy] = cellOf(w, h); return Math.abs(x - hx) + Math.abs(y - hy); }));
+const isGsawn = (w, [x, y]) => w.gsawns.some(c => c[0] === x && c[1] === y);
+
+test("spawn: the layer's rows", () => {
+  const R = ["spawnRest", "spawn.ghostRest.min", "spawn.ghostRest.span"];
+  const FAR = ["spawnFar", "spawn.farDist", "spawn.ghostTries"];
+  const EYES = ["asEyes", "ghosts.default.respawn"];
+  const { "//": note, ...rows } = BASE_TABLES.spawn;
+  assert.equal(typeof note, "string");
+  assert.deepEqual(rows, {
+    nestBirth:  { world: { ghost: [["spawnAtGsawns"], R] } },
+    openBirth:  { world: { ghost: [FAR, R] } },
+    nestMap:    { ghost: { repel: [["teleportFar", "spawn.gsawnDist"], FAR, EYES] } },
+    openMap:    { ghost: { repel: [FAR, EYES] } },
+    energRoom:  { world: { energizer: [["placeEnergizer", "spawn.energizerDist", "spawn.energizerTries"]] } },
+    energStart: { world: { startEnergizer: [["placeEnergizer", "spawn.energizerStart.dist", "spawn.energizerTries"]] } },
+  });
+  // the energizer schedule names no distance of its own any more
+  assert.deepEqual(BASE_TABLES.timers.default.world.schedule,
+    [["every", "energizers.recharge", "spawnEnergizer"]]);
+});
+
+test("spawn: far spot ≥ farDist from every hero or fallback after tries", () => {
+  const FAR = DEFAULTS.FAR_DIST, MIN = DEFAULTS.GHOST_REST_MIN, SPAN = DEFAULTS.GHOST_REST_SPAN;
+  for (const seed of [3, 9, 21]){
+    const w = Core.createWorld({ seed, nHeroes: 4 });
+    w.ghosts = [];
+    for (let i = 0; i < 3; i++){
+      const g = spawn(w, "world", "ghost", w);
+      assert.equal(g, w.ghosts[i], "the new ghost");
+      assert.equal(g.ci, i);
+      assert.ok(heroDist(w, cellOf(w, g)) >= FAR, "seed " + seed + ": far from every hero");
+      assert.ok(g.rest >= MIN && g.rest < MIN + SPAN, "rest in [min, min + span)");
+      assert.ok(g.h >= 0 && g.moving && !g.eaten);
+    }
+    // repelled: far again, as eyes for the respawn time
+    const g = w.ghosts[0];
+    spawn(w, "ghost", "repel", g);
+    assert.ok(heroDist(w, cellOf(w, g)) >= FAR);
+    assert.equal(g.eaten, true);
+    assert.equal(g.rest, DEFAULTS.RESPAWN_MS);
+    // no cell found in GHOST_TRIES tries: no ghost, the repelled one stays
+    w.reach = new Set();
+    const n = w.ghosts.length, at = [g.x, g.y], r0 = rn(w);
+    spawn(w, "world", "ghost", w);
+    assert.equal(w.ghosts.length, n, "no ghost");
+    g.eaten = false;
+    spawn(w, "ghost", "repel", g);
+    assert.deepEqual([g.x, g.y, g.eaten], [...at, false], "stays where it was");
+    assert.equal(rn(w) - r0, 2 * 2 * DEFAULTS.GHOST_TRIES, "y and x per try");
+  }
+  // the old opts knob respawnMs still wins over the number
+  const k = Core.createWorld({ seed: 3, respawnMs: 777 });
+  spawn(k, "ghost", "repel", k.ghosts[0]);
+  assert.equal(k.ghosts[0].rest, 777);
+  // fixed map: births go round the nest; the repelled go to a nest cell far
+  // from the heroes, else to any open nest cell, else far at random
+  const p = Core.createWorld({ seed: 5, layout: PAC });
+  p.ghosts = [];
+  p.maxGhosts = p.gsawns.length + 1;     // room for a full round and one more
+  const gs0 = p.gsI;                     // the creation's births took their turns
+  for (let i = 0; i < p.gsawns.length + 1; i++){
+    const g = spawn(p, "world", "ghost", p);
+    assert.deepEqual(cellOf(p, g), p.gsawns[(gs0 + i) % p.gsawns.length], "nest cell in turn");
+  }
+  assert.equal(p.gsI, gs0 + p.gsawns.length + 1);
+  const g = p.ghosts[0];
+  g.x = g.y = 0;
+  spawn(p, "ghost", "repel", g);
+  assert.ok(isGsawn(p, cellOf(p, g)) && g.eaten);
+  assert.ok(heroDist(p, cellOf(p, g)) >= DEFAULTS.GSAWN_DIST);
+  const q = Core.createWorld({ seed: 5, layout: PAC, numbers: { GSAWN_DIST: 50 } });
+  const r0 = rn(q);
+  spawn(q, "ghost", "repel", q.ghosts[0]);
+  assert.ok(isGsawn(q, cellOf(q, q.ghosts[0])), "no nest cell far enough: any open one");
+  assert.equal(rn(q) - r0, 2, "the cell, then the heading");
+  q.gsawns = [];
+  spawn(q, "ghost", "repel", q.ghosts[0]);
+  assert.ok(heroDist(q, cellOf(q, q.ghosts[0])) >= DEFAULTS.FAR_DIST, "no nest: far at random");
+  // full: no birth, no draw
+  const f = Core.createWorld({ seed: 3 });
+  while (f.ghosts.length < f.maxGhosts) spawn(f, "world", "ghost", f);
+  const r1 = rn(f);
+  assert.equal(spawn(f, "world", "ghost", f), undefined);
+  assert.equal(rn(f), r1);
+});
+
+test("spawn: energizer respects kindAt and reserved count", () => {
+  const w = Core.createWorld({ seed: 3, mode: "conquest" });
+  const towers = w.layerState.towers.list;
+  assert.equal(spawn(w, "world", "reserved", w), 4, "four untaken towers");
+  towers[0].taken = true;
+  assert.equal(spawn(w, "world", "reserved", w), 3);
+  towers[0].taken = false;
+  assert.equal(w.kindAt(towers[0].key), "tower");
+  assert.equal(w.kindAt(towers[0].key + 1), undefined);
+  const c = Core.createWorld({ seed: 3 });
+  assert.equal(spawn(c, "world", "reserved", c), undefined, "classic: no towers, nothing reserved");
+  // the cap counts only the energizers nobody reserves
+  w.dots.clear();
+  for (let i = 0; i < 20; i++) w.spawnEnerg();
+  assert.equal(w.energ.size - 4, DEFAULTS.ENERG_MAX);
+  const r0 = rn(w);
+  w.spawnEnerg();
+  assert.equal(rn(w), r0, "capped: no try, no draw");
+  // a claimed cell gets no random energizer, even with its tower gone:
+  // only the tower cells are reachable, many tries
+  const keep = (v) => {
+    for (const t of v.layerState.towers?.list ?? []) t.taken = true;
+    v.energ.clear(); v.dots.clear();
+    v.reach = new Set(towers.map(t => (t.key % 1000) * v.COLS + ((t.key / 1000) | 0)));
+    v.spawnEnerg();
+    return v.energ.size;
+  };
+  const numbers = { ENERG_TRIES: 5000 };
+  assert.equal(keep(Core.createWorld({ seed: 3, mode: "conquest", numbers })), 0, "towers claim them");
+  assert.equal(keep(Core.createWorld({ seed: 3, mode: "conquest", numbers, plugins: [] })), 1,
+    "no towers plugin: the same cell takes one");
+  // the hooks are gone: the plugin's checks, methods and rows instead
+  assert.ok(!HOOKS.includes("kindAt") && !HOOKS.includes("energReserved"));
+  for (const h of ["kindAt", "energReserved"])
+    assert.throws(() => loadPlugins([{ id: "p", version: 1, hooks: { [h](){} } }]),
+      new RegExp("unknown hook " + h));
+  const T = Core.STD_PLUGINS.find(p => p.id === "towers");
+  assert.deepEqual(Object.keys(T.tables.spawn), ["towerCell", "towersStand"]);
+  assert.ok(T.checks.isTowerCell && T.checks.hasTowers && T.methods.towerKind && T.methods.untakenTowers);
+});
+
+test("spawn: rnd draws per try unchanged", () => {
+  // the rnd position after creation and after 400 ticks, measured on the
+  // core before the spawn layer (02982b9)
+  const BEFORE = { classic3: 2649, "classic3@400": 2721, classic9x4: 3553, "classic9x4@400": 3664,
+    pacman: 2, "pacman@400": 50, conquest: 2625, "conquest@400": 2704, owned: 2686, "owned@400": 2777 };
+  const cases = { classic3: { seed: 3 }, classic9x4: { seed: 9, nHeroes: 4 },
+    pacman: { seed: 5, layout: PAC }, conquest: { seed: 3, mode: "conquest" },
+    owned: { seed: 4, mode: "conquest", owned: true, nHeroes: 4 } };
+  const now = {};
+  for (const [k, o] of Object.entries(cases)){
+    const w = Core.createWorld(o);
+    now[k] = rn(w);
+    w.start();
+    for (let i = 0; i < 400; i++) w.stepTick();
+    now[k + "@400"] = rn(w);
+  }
+  assert.deepEqual(now, BEFORE);
+  // a failed try draws y and x: nothing more
+  const w = Core.createWorld({ seed: 3 });
+  w.energ.clear(); w.reach = new Set();
+  const r0 = rn(w);
+  w.spawnEnerg();
+  assert.equal(rn(w) - r0, 2 * DEFAULTS.ENERG_TRIES);
+});
+
+test("numbers: spawn.* defaults equal old constants", () => {
+  const OLD = {
+    ENERG_HERO_DIST: ["spawn.energizerDist", 6],        // spawnEnerg(6), Task 9's energizers.heroDistance
+    ENERG_TRIES: ["spawn.energizerTries", 60],          // spawnEnerg's tries
+    ENERG_START: ["spawn.energizerStart.count", 4],     // the start's 4 x spawnEnerg(10)
+    ENERG_START_DIST: ["spawn.energizerStart.dist", 10],
+    GHOST_TRIES: ["spawn.ghostTries", 80],              // spawnGhost / killCheck tries
+    GSAWN_DIST: ["spawn.gsawnDist", 10],                // killCheck: a nest cell this far
+    FAR_DIST: ["spawn.farDist", 14],                    // spawnGhost / killCheck: far
+    GHOST_REST_MIN: ["spawn.ghostRest.min", 350],       // rest: 350 + rnd * 250
+    GHOST_REST_SPAN: ["spawn.ghostRest.span", 250],
+  };
+  for (const [k, [at, v]] of Object.entries(OLD)){
+    assert.equal(NUMBERS[k].at, at, k);
+    assert.equal(DEFAULTS[k], v, k);
+  }
+  assert.ok(!Object.values(NUMBERS).some(e => e.at === "energizers.heroDistance"), "one number per meaning");
+});

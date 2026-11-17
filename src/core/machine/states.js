@@ -18,6 +18,7 @@
 import { own } from "./util.js";
 import { GHOST_AIM_CHECKS } from "./ghost-aim.js";
 import { TIMER_CHECKS } from "./timers.js";
+import { SPAWN_CHECKS } from "./spawn.js";
 
 const NOT = "!";
 
@@ -89,5 +90,5 @@ const BASE = {
 };
 
 export function registerBaseChecks(checks) {
-  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
+  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS, ...SPAWN_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
 }

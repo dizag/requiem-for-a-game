@@ -26,13 +26,6 @@
 //   winCheck(w)       conquest win = every dot gone AND every winCheck true
 //   legacyHash(w)     the value cqSnap prints after "|Q" (none = 0; several
 //                     are joined by ":" — only towers has one today)
-//   kindAt(w, key)    refines the kind of an energizer cell (first defined
-//                     answer wins; none = "energizer"). Also keeps random
-//                     energizers off such cells. Siege Task 13: a claimed
-//                     cell fires its enterCell on every pass, energizer
-//                     there or not (the plugin's row decides).
-//   energReserved(w)  energizers the plugin keeps in w.energ that do not
-//                     count toward the random-energizer cap (summed)
 //   onOwned(w)        B0 T9: createWorld({owned:true}) puts the plugin's
 //                     state into its after-win shape (towers: all taken),
 //                     at the end of creation; no w.rnd() draw allowed
@@ -55,9 +48,11 @@
 // (ownership check, before any write); a template without it is refused. The
 // {k:"tpl"} command (ghost-patrol's cmds) finds the template by c.kind via
 // w.templateOf (unknown = refused); a kind added twice throws ("template twice").
-// kindAt/energReserved are not in spec §11's list: they are the two places
-// the old core read towers outside the take/reset/win/hash (spawnEnerg and the
-// enterCell kind), kept generic so the core never names a plugin.
+// The old hooks kindAt / energReserved (state machine Task 10) are rows of
+// the machine's spawn layer: cell.kind (a claimed cell's kind: it fires its
+// enterCell on every pass and gets no random energizer) and world.reserved
+// (energizers kept in w.energ outside the random cap, summed), each under a
+// state of the plugin's own (towers: towerCell, towersStand).
 // Layers (net §6.3): a plugin layer needs `checksum(w)` (folded into
 // w.wireHash) or an explicit `checksum: null` (kept out of layerSums and the
 // wire hash; say why in a comment); anything else throws ("plugin <id>:
@@ -118,7 +113,7 @@ const BASE_ID = "base";
 // empty rules; Task 16 removes the table.
 const BASE_DIMS = ["event", "a", "b"];
 
-const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
+const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash",
                "onOwned", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
                "onEnterOwned", "noFright", "onHeroDie", "onTplSet"];
 

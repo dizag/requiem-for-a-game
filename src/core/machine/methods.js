@@ -9,6 +9,7 @@
 
 import { PERMILLE } from "../units.js";
 import { GHOST_AIM_METHODS } from "./ghost-aim.js";
+import { SPAWN_METHODS } from "./spawn.js";
 import { timerMethods } from "./timers.js";
 
 export function createMethods() {
@@ -107,5 +108,5 @@ const MOVEMENT = {
 // countdown, wait, reviveAfter, raise, lower, scatter, every, spawnEnergizer,
 // resetAttempt (every runs another method of this registry by name).
 export function registerBaseMethods(methods) {
-  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...SPAWN_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
 }

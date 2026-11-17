@@ -1,6 +1,6 @@
 {
   "//": "timers[state][world|hero|ghost][phase] (state machine Task 9). The phases run in the core's fixed order (sim.js tick/substep), not by these rows. Per tick: in cool, world.cool (the attempt reset when its tick has come); in play, world.tick (the plugins' timers, in plugin order: siege, ghost-orders, ghost-ambush), then world.schedule (the random energizer), then the input, then the substeps. Per substep: hero.substep for every hero (the power countdown), the heroes move, world.substep (the scatter window w.sct, the panic flag w.frt), then for every moving ghost ghost.substep (rest countdown and wait, or revival) and its move, then the collisions. Inside one leaf the calls run in written order; the alternatives are exclusive states (resting / reviving, panicOn / panicOff).",
-  "default":  { "world": { "schedule": [["every", "energizers.recharge", "spawnEnergizer", "energizers.heroDistance"]],
+  "default":  { "world": { "schedule": [["every", "energizers.recharge", "spawnEnergizer"]],
                            "substep":  [["scatter", "ghosts.default.huntScatterCycle", "ghosts.default.scatter"]] } },
   "panicOn":  { "world": { "substep": [["raise", "frt"]] } },
   "panicOff": { "world": { "substep": [["lower", "frt"]] } },

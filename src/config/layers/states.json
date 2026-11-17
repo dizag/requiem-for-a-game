@@ -26,5 +26,11 @@
   "reviving":   ["eaten", "!restLeft"],
   "panicOn":    ["!frightHeld", "anyPowered"],
   "panicOff":   ["!panicOn"],
-  "coolOver":   ["coolDue"]
+  "coolOver":   ["coolDue"],
+  "nestMap":    ["hasGsawns"],
+  "openMap":    ["!hasGsawns"],
+  "nestBirth":  ["nestMap", "ghostRoom"],
+  "openBirth":  ["openMap", "ghostRoom"],
+  "energRoom":  ["!energCapped"],
+  "energStart": ["energRoom", "openMap", "!conquestRun"]
 }

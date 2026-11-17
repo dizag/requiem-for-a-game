@@ -1,0 +1,9 @@
+{
+  "//": "spawn[state][world|ghost|cell][prop] (Task 10): world.ghost a new ghost (subject w: its spot, then its rest), ghost.repel an eaten ghost sent off as eyes (subject the ghost), world.energizer the scheduled random energizer (timers' every), world.startEnergizer a start energizer of a classic generated map; world.reserved and cell.kind are the plugins' rows (towers). A spot is a cell and a heading; a method keeps the spot found so far (spawnFar looks only when there is none), so the written order is the fallback inside one leaf. The states are exclusive: nestMap / openMap by the fixed map's nest (hasGsawns), nestBirth / openBirth also need room for a ghost, energRoom the cap not reached, energStart only on a classic generated map. The methods and checks are in src/core/machine/spawn.js.",
+  "nestBirth":  { "world": { "ghost": [["spawnAtGsawns"], ["spawnRest", "spawn.ghostRest.min", "spawn.ghostRest.span"]] } },
+  "openBirth":  { "world": { "ghost": [["spawnFar", "spawn.farDist", "spawn.ghostTries"], ["spawnRest", "spawn.ghostRest.min", "spawn.ghostRest.span"]] } },
+  "nestMap":    { "ghost": { "repel": [["teleportFar", "spawn.gsawnDist"], ["spawnFar", "spawn.farDist", "spawn.ghostTries"], ["asEyes", "ghosts.default.respawn"]] } },
+  "openMap":    { "ghost": { "repel": [["spawnFar", "spawn.farDist", "spawn.ghostTries"], ["asEyes", "ghosts.default.respawn"]] } },
+  "energRoom":  { "world": { "energizer": [["placeEnergizer", "spawn.energizerDist", "spawn.energizerTries"]] } },
+  "energStart": { "world": { "startEnergizer": [["placeEnergizer", "spawn.energizerStart.dist", "spawn.energizerTries"]] } }
+}

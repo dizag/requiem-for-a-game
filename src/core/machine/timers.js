@@ -15,8 +15,8 @@
 //                             `period` of attempt time;
 //   every(ticks, method, ...args)  the method, once every `ticks` of attempt
 //                             time (else acc unchanged);
-//   spawnEnergizer(dist)      one random energizer, no closer than `dist`
-//                             cells to an alive hero (the core's spawnEnerg);
+//   spawnEnergizer            one random energizer (the core's spawnEnerg:
+//                             the spawn layer's world.energizer, Task 10);
 //   resetAttempt              conquest: the attempt starts over (the core's).
 // A `field` argument is one of FIELDS, a `method` argument a registered
 // method name (the loader vets both, loader.js).
@@ -43,7 +43,7 @@ const TIMER_BASE = {
     world.sct = attemptTick(world) % period >= period - window;
     return acc;
   },
-  spawnEnergizer: (acc, { world }, dist) => { world.spawnEnerg(dist); return acc; },
+  spawnEnergizer: (acc, { world }) => { world.spawnEnerg(); return acc; },
   resetAttempt:   (acc, { world }) => { world.resetAttempt(); return acc; },
 };
 

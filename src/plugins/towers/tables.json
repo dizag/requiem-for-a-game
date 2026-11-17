@@ -1,7 +1,15 @@
 {
+  "states": {
+    "towerCell":   ["isTowerCell"],
+    "towersStand": ["hasTowers"]
+  },
   "interaction": {
     "enterCell": { "hero": { "tower": {
       "*": { "*": { "*": { "*": { "*": { "*": [["takeTower", "energizers.power", "score.energizer"]] } } } } }
     } } }
+  },
+  "spawn": {
+    "towerCell":   { "cell":  { "kind":     [["towerKind"]] } },
+    "towersStand": { "world": { "reserved": [["untakenTowers"]] } }
   }
 }

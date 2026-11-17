@@ -4,7 +4,8 @@
 //   corner i (0 TL, 1 TR, 2 BR, 3 BL); a tie goes to the first in a
 //   row-major scan. Integer + w.reach only, no w.rnd() draw.
 //   The tower cell holds an energizer, not a dot (taken out of the start
-//   dots before dots0). Entering it fires `enterCell hero tower` (kindAt),
+//   dots before dots0). Entering it fires `enterCell hero tower` (kindAt:
+//   the spawn layer's cell.kind row, which also keeps random energizers off),
 //   whose interaction row (./tables.json, state machine Task 6) calls
 //   takeTower: it takes the tower and gives the full power window.
 //   A taken tower stays down until the attempt resets (onReset).
@@ -14,7 +15,8 @@
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
-// the one interaction row: enterCell hero tower -> takeTower
+// the interaction row enterCell hero tower -> takeTower; the spawn rows
+// cell.kind (towerCell) and world.reserved (towersStand) and their states
 import tables from "./tables.json" with { type: "json" };
 
 const st = w => (w.layerState && w.layerState.towers) || null;
@@ -83,14 +85,15 @@ const hooks = {
     if (s) for (let i = 0; i < s.list.length; i++) if (s.list[i].taken) m |= 1 << i;
     return m;
   },
-  kindAt(w, key){ return towerAt(w, key) >= 0 ? "tower" : undefined; },
-  // untaken towers sit in w.energ but do not count toward the random cap
-  energReserved(w){
-    const s = st(w);
-    let n = 0;
-    if (s) for (const t of s.list) if (!t.taken) n++;
-    return n;
-  },
+};
+
+// state machine Task 10: the old hooks kindAt / energReserved are the spawn
+// layer's rows (./tables.json): a tower cell's kind is "tower" (state
+// towerCell, check isTowerCell), and the untaken towers sit in w.energ but do
+// not count toward the random cap (state towersStand, check hasTowers).
+const checks = {
+  isTowerCell: (w, o) => towerAt(w, o.key) >= 0,
+  hasTowers:   (w) => st(w) !== null,
 };
 
 // the machine's method (contract fn(acc, env, ...args) -> acc, see
@@ -102,6 +105,10 @@ const methods = {
     if (w.energ.delete(ctx.key)) take(w, ctx, pow, score);
     return acc;
   },
+  // spawn cell.kind: the cell's kind (the state towerCell picked it)
+  towerKind: () => "tower",
+  // spawn world.reserved: the untaken towers, added to the rows before
+  untakenTowers: (acc = 0, { world: w }) => acc + st(w).list.filter(t => !t.taken).length,
 };
 function take(w, ctx, pow, score){
   const ti = towerAt(w, ctx.key);
@@ -127,6 +134,7 @@ export default {
   kinds: ["tower"],
   tables,
   methods,
+  checks,
   templates: [],
   hooks,
   // adapter side only: `await import(plugin.view)`; the core never loads it

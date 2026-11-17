@@ -1,0 +1,146 @@
+// spawn.js — the spawn layer's methods and checks (state machine Task 10).
+//
+// spawn[state][world|ghost|cell][prop] (src/config/layers/spawn.json):
+//   world.ghost           a new ghost: its spot, then its rest (subject: w);
+//   ghost.repel           an eaten ghost sent off as eyes (subject: the ghost);
+//   world.energizer       the scheduled random energizer (timers' every);
+//   world.startEnergizer  a start energizer of a classic generated map;
+//   world.reserved        the energizers a plugin keeps in w.energ outside
+//                         the cap (the plugins' rows, summed; none = no row);
+//   cell.kind             what a plugin claims a cell as (subject {key}; a
+//                         plugin row, none = undefined; sim.js kindAt).
+// A spot is {x, y, h}: a cell and the heading to a random open neighbour
+// (one draw; the neighbours are DIRS steps, so h is never -1). Each method
+// follows the machine's contract fn(acc, env, ...args) -> acc; acc is the
+// spot found so far (undefined = none):
+//   spawnAtGsawns()               the next nest cell in turn (w.gsI, no draw
+//                                 for the cell); no open neighbour = no spot;
+//   teleportFar(minDist)          a nest cell no closer than minDist to every
+//                                 alive hero, else any open nest cell (one
+//                                 draw among them); none = no spot;
+//   spawnFar(minDist, tries)      a spot found already stays (the nest's
+//                                 fallback); else up to `tries` random arena
+//                                 cells (two draws each: y, then x), the first
+//                                 reachable one no closer than minDist to an
+//                                 alive hero with an open neighbour;
+//   spawnRest(min, span)          the new ghost at the spot (w.addGhost),
+//                                 resting min + 0..span-1 ms (one draw);
+//   asEyes(rest)                  the subject at the spot as eyes (eaten,
+//                                 moving) for `rest` ms;
+//   placeEnergizer(minDist, tries)  up to `tries` random arena cells (y, x);
+//                                 the first reachable, free one (no energizer,
+//                                 no dot, no kind a plugin claims) no closer
+//                                 than minDist to an alive hero, with an open
+//                                 neighbour, gets an energizer.
+// No spot: spawnRest and asEyes do nothing. A distance is Manhattan, in cells,
+// to the hero's rounded cell. The draws are the old core's, in its order.
+"use strict";
+
+import { SCALE, CELL_KEY, DIRS } from "../units.js";
+
+// a random cell is drawn inside the arena's outer ring (BORDER cells thick)
+const BORDER = 1;
+const drawIn = (w, n) => BORDER + ((w.rnd() * (n - 2 * BORDER)) | 0);
+
+const openNeighbors = (w, x, y) =>
+  DIRS.map(([dx, dy]) => [x + dx, y + dy]).filter(([nx, ny]) => w.cell(nx, ny));
+
+// (x, y) is no closer than minDist to any alive hero
+const farFrom = (w, x, y, minDist) => w.heroes.every((h) =>
+  !h.alive || Math.abs(x - Math.round(h.x / SCALE)) + Math.abs(y - Math.round(h.y / SCALE)) >= minDist);
+
+// the spot at (x, y) with its open neighbours: one draw for the heading
+const spotAt = (w, x, y, ops) => {
+  const [ox, oy] = ops[(w.rnd() * ops.length) | 0];
+  return { x, y, h: DIRS.findIndex(([dx, dy]) => dx === ox - x && dy === oy - y) };
+};
+// by "has an open neighbour"
+const SPOT = {
+  true:  (w, x, y, ops) => spotAt(w, x, y, ops),
+  false: () => undefined,
+};
+const spotOf = (w, x, y) => {
+  const ops = openNeighbors(w, x, y);
+  return SPOT[ops.length > 0](w, x, y, ops);
+};
+// by "the pool has a cell": one draw for the cell, one for the heading
+const POOL = {
+  true:  (w, pool) => { const [x, y] = pool[(w.rnd() * pool.length) | 0]; return spotOf(w, x, y); },
+  false: () => undefined,
+};
+
+function farSpot(w, minDist, tries) {
+  for (let t = 0; t < tries; t++) {
+    const y = drawIn(w, w.ROWS), x = drawIn(w, w.COLS);
+    if (!w.reach.has(y * w.COLS + x) || !farFrom(w, x, y, minDist)) continue;
+    const s = spotOf(w, x, y);
+    if (s !== undefined) return s;
+  }
+  return undefined;
+}
+
+// by "a spot is there": keep it, or look; act on it, or nothing
+const KEEP = {
+  true:  (acc) => acc,
+  false: (acc, find) => find(),
+};
+const ON_SPOT = {
+  true:  (act) => act(),
+  false: () => undefined,
+};
+const found = (acc) => acc !== undefined;
+
+const METHODS = {
+  spawnAtGsawns: (acc, { world: w }) => {
+    const i = w.gsI ?? 0;                      // undefined until the first nest birth
+    w.gsI = i + 1;
+    const [x, y] = w.gsawns[i % w.gsawns.length];
+    return spotOf(w, x, y);
+  },
+  teleportFar: (acc, { world: w }, minDist) => {
+    const open = w.gsawns.filter(([x, y]) => openNeighbors(w, x, y).length > 0);
+    const far = open.filter(([x, y]) => farFrom(w, x, y, minDist));
+    const pool = far.length > 0 ? far : open;
+    return POOL[pool.length > 0](w, pool);
+  },
+  spawnFar: (acc, { world }, minDist, tries) =>
+    KEEP[found(acc)](acc, () => farSpot(world, minDist, tries)),
+  spawnRest: (acc, { world }, min, span) =>
+    ON_SPOT[found(acc)](() => world.addGhost(acc, min + ((world.rnd() * span) | 0))),
+  asEyes: (acc, { subject: g }, rest) => ON_SPOT[found(acc)](() => {
+    g.x = acc.x * SCALE; g.y = acc.y * SCALE; g.h = acc.h;
+    g.moving = true; g.eaten = true; g.rest = rest;
+    return g;
+  }),
+  placeEnergizer: (acc, { world: w }, minDist, tries) => {
+    for (let t = 0; t < tries; t++) {
+      const y = drawIn(w, w.ROWS), x = drawIn(w, w.COLS), key = x * CELL_KEY + y;
+      if (!w.reach.has(y * w.COLS + x) || w.energ.has(key) || w.dots.has(key)) continue;
+      if (w.kindAt(key) !== undefined || !farFrom(w, x, y, minDist)) continue;
+      if (openNeighbors(w, x, y).length === 0) continue;
+      w.energ.add(key);
+      return true;
+    }
+    return false;
+  },
+};
+
+// the energizers the plugins keep outside the cap (no row: none)
+const NONE_RESERVED = 0;
+const reserved = (w) => w.machine.value("spawn", "world", "reserved", w, w) ?? NONE_RESERVED;
+
+// The checks the spawn states (states.json) name:
+//   hasGsawns    a fixed map: the ghosts' nest cells (w.gsawns);
+//   ghostRoom    fewer ghosts than w.maxGhosts;
+//   energCapped  the energizers nobody reserves reach energizers.max;
+//   conquestRun  a conquest world (w.cq: its towers are the energizers).
+const CHECKS = {
+  hasGsawns:   (w) => !!w.gsawns,
+  ghostRoom:   (w) => w.ghosts.length < w.maxGhosts,
+  energCapped: (w) => w.energ.size - reserved(w) >= w.numbers.ENERG_MAX,
+  conquestRun: (w) => !!w.cq,
+};
+
+// registered with the base ones (methods.js registerBaseMethods,
+// states.js registerBaseChecks)
+export { METHODS as SPAWN_METHODS, CHECKS as SPAWN_CHECKS };

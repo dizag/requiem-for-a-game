@@ -13,7 +13,10 @@
 // per-tick timers, timers[state][world|hero|ghost][tick|schedule|substep|
 // cool]; the phase order is the note in timers.json, the methods and checks
 // are in src/core/machine/timers.js; siege, ghost-orders and ghost-ambush
-// add their old onTick as world.tick rows of their own states). Plugins add rows of their own through their `tables` key
+// add their old onTick as world.tick rows of their own states) and spawn
+// (Task 10: a new ghost, a repelled ghost's eyes, the random energizers,
+// spawn[state][world|ghost|cell][prop]; the methods and checks are in
+// src/core/machine/spawn.js; towers adds cell.kind and world.reserved). Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
 // ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
 // (an ordered ghost's answer), the template plugins the layer ghostTemplate
@@ -26,5 +29,6 @@ import interaction from "./interaction.json" with { type: "json" };
 import movement from "./movement.json" with { type: "json" };
 import ghostBehavior from "./ghostBehavior.json" with { type: "json" };
 import timers from "./timers.json" with { type: "json" };
+import spawn from "./spawn.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn });

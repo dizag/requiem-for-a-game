@@ -127,7 +127,6 @@ const TABLE = {
   HPOW:           N("hero.powerSpeed",                 "speedPct",      100,   3000,   "‰",     "Hero speed during power time."),
   RECHARGE_TICKS: N("energizers.recharge",             "secTicks",      20,    72000,  "ticks", "How often a new energizer appears (if there is room)."),
   ENERG_MAX:      N("energizers.max",                  "plain",         0,     50,     "count", "Most random energizers on the map at once; 0 = none appear."),
-  ENERG_HERO_DIST: N("energizers.heroDistance",       "cells",         0,     50,     "cells", "A random energizer appears no closer than this to a living player (steps along the grid, not the path)."),
   COOLDOWN_TICKS: N("conquest.cooldown",               "secTicks",      20,    6000,   "ticks", "Conquest: wait after a failed attempt before the reset."),
   CHASE_MC:       N("ghosts.default.seeDistance",      "cellsMc",       1000,  100000, "mc",    "How far a ghost can see a hero and start the chase."),
   SCT_PERIOD:     N("ghosts.default.huntScatterCycle", "secTicks",      20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),
@@ -149,6 +148,17 @@ const TABLE = {
   AMBUSH_JOIN:    N("ghosts.ambush.joinRange",         "cells",         1,     60,     "cells", "Ghosts this close (path steps) to the attacker join the ambush."),
   AMBUSH_ESCAPE:  N("ghosts.ambush.escapeRange",       "cells",         1,     60,     "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it."),
   AMBUSH_REST:    N("ghosts.ambush.rest",              "secTicks",      0,     72000,  "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another."),
+  // ---- spawn (state machine Task 10, the spawn layer src/config/layers/spawn.json;
+  // were literals in sim.js spawnGhost, spawnEnerg, killCheck and the start)
+  ENERG_HERO_DIST: N("spawn.energizerDist",            "cells",         0,     50,     "cells", "A random energizer appears no closer than this to a living player (steps along the grid, not the path)."),
+  ENERG_TRIES:    N("spawn.energizerTries",            "plain",         1,     10000,  "tries", "How many random cells are tried for one random energizer before giving up until the next time."),
+  ENERG_START:    N("spawn.energizerStart.count",      "plain",         0,     50,     "count", "Classic generated map: how many random energizers are placed at the start."),
+  ENERG_START_DIST: N("spawn.energizerStart.dist",     "cells",         0,     50,     "cells", "Those start energizers appear no closer than this to a player (steps along the grid)."),
+  GHOST_TRIES:    N("spawn.ghostTries",                "plain",         1,     10000,  "tries", "How many random cells are tried for a new or eaten ghost far from the players; none found = no new ghost, the eaten one stays."),
+  GSAWN_DIST:     N("spawn.gsawnDist",                 "cells",         0,     50,     "cells", "Fixed map: an eaten ghost goes back to a nest cell no closer than this to a living player (else to any open nest cell)."),
+  FAR_DIST:       N("spawn.farDist",                   "cells",         0,     50,     "cells", "A ghost placed at random (new, or eaten without a nest) appears no closer than this to a living player (steps along the grid)."),
+  GHOST_REST_MIN: N("spawn.ghostRest.min",             "secMs",         0,     60000,  "ms",    "A new ghost waits at least this long before it starts to move."),
+  GHOST_REST_SPAN: N("spawn.ghostRest.span",           "secMs",         0,     60000,  "ms",    "How much longer it may wait at random (0 .. span-1 ms more)."),
   // ---- eating rules (src/config/layers/interaction.json, machine/methods.js)
   SCORE_DOT:      N("score.dot",                       "plain",         0,     100000, "points", "Points for eating a dot."),
   SCORE_ENERG:    N("score.energizer",                 "plain",         0,     100000, "points", "Points for eating an energizer (or taking a tower)."),

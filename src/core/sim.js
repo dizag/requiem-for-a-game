@@ -194,7 +194,7 @@ function createWorld(opts){
   // rows, with this world's numbers (a function, not state: not serialized).
   // Task 9: the timers layer's scatter row reads the cycle from its config
   // paths, so the old opts knobs (sctPeriod/sctWindow) reach it here
-  const MACH = createMachine(PB.machine, { ...NUM, SCT_PERIOD: SCTP, SCT_WINDOW: SCTW });
+  const MACH = createMachine(PB.machine, { ...NUM, SCT_PERIOD: SCTP, SCT_WINDOW: SCTW, RESPAWN_MS: RESPAWN });
   const TPL = new Map(PB.templates.map(t => [t.kind, t]));   // B0 T10: kind -> template
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
   // тегленията — последователността е бит-идентична с преди (няма отместване
@@ -355,36 +355,6 @@ function createWorld(opts){
       }
   }
 
-  function spawnEnerg(minHeroDist){
-    // енерджър = отделна точка (не върху обикновена точка), на безопасно
-    // разстояние от ЖИВИТЕ играчи; детерминистичен rnd, както всичко тук
-    // conquest: таванът брои само НЕ-кулите (невзетите кули седят в energ,
-    // иначе на pacman — 8 в tick 0 — нищо периодично не би се появило);
-    // добавките казват колко от energ са техни (hook energReserved)
-    let nE = w.energ.size;
-    for (const f of HK.energReserved) nE -= f(w);
-    if (nE >= NUM.ENERG_MAX) return false;
-    for (let tries = 0; tries < 60; tries++){
-      const y = 1 + ((rnd() * (ROWS - 2)) | 0);
-      const x = 1 + ((rnd() * (COLS - 2)) | 0);
-      if (!w.reach.has(y * COLS + x)) continue;
-      if (w.energ.has(x * 1000 + y) || w.dots.has(x * 1000 + y)) continue;
-      // conquest: взета кула не се връща — и случаен енерджър не сяда там
-      // (клетка, която добавка е взела за свой вид — hook kindAt)
-      if (kindAt(x * 1000 + y) !== undefined) continue;
-      let far = true;
-      for (const h of w.heroes){
-        if (!h.alive) continue;
-        const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
-        if (Math.abs(x - hx) + Math.abs(y - hy) < minHeroDist){ far = false; break; }
-      }
-      if (!far) continue;
-      if (!openNeighbors(x, y).length) continue;
-      w.energ.add(x * 1000 + y);
-      return true;
-    }
-    return false;
-  }
 
   /* ---------- "стена-тухла" (Adit, ное 2026) ----------------------------
      Герой не се пропуска през друг герой: нито една стъпка, чийто край пада
@@ -672,7 +642,8 @@ function createWorld(opts){
   // state machine Task 9: what the timers layer's rows call (machine/timers.js):
   // spawnEnergizer, resetAttempt, and the check frightHeld (hook noFright:
   // a plugin holds the world-wide fright off). Functions: not serialized.
-  w.spawnEnerg = spawnEnerg;
+  // w.spawnEnerg draws from rnd: the core and the machine only, never a View.
+  w.spawnEnerg = () => MACH.value("spawn", "world", "energizer", w, w);
   w.resetAttempt = resetAttempt;
   w.noFright = () => HK.noFright.some(f => f(w));
   // ghost modifiers T3: the ghost's tags (hook ghostTags, the union of every
@@ -700,45 +671,20 @@ function createWorld(opts){
   function ownedSlot(){
     if (w.mode === "owned") w.tpl[w.ghosts.length - 1] = null;
   }
+  // state machine Task 10: the spawn layer's world.ghost (machine/spawn.js):
+  // the nest in turn on a fixed map, else a far random cell; then its rest
   function spawnGhost(){
-    if (w.ghosts.length >= w.maxGhosts) return;
-    if (w.gsawns){
-      // при фиксирана карта духът ражда от кастинга (оригиналното гнездо);
-      // кастингите се въртят по индекс — без rnd за избора на клетка
-      if (w.gsI === undefined) w.gsI = 0;
-      const c = w.gsawns[w.gsI++ % w.gsawns.length];
-      const ops = openNeighbors(c[0], c[1]);
-      if (!ops.length) return;
-      const o = ops[(rnd() * ops.length) | 0];
-      const hd = DIRS.findIndex(v => v[0] === o[0] - c[0] && v[1] === o[1] - c[1]);
-      w.ghosts.push({ x: c[0] * SCALE, y: c[1] * SCALE, h: hd < 0 ? 0 : hd,
-                      ci: w.ghosts.length, moving: true,
-                      rest: 350 + ((rnd() * 250) | 0), side: 1, inWall: 0 });
-      ownedSlot();
-      return;
-    }
-    for (let tries = 0; tries < 80; tries++){
-      const y = 1 + ((rnd() * (ROWS - 2)) | 0);    // където и да е в арената
-      const x = 1 + ((rnd() * (COLS - 2)) | 0);
-      if (!w.reach.has(y * COLS + x)) continue;
-      let far = true;
-      for (const h of w.heroes){                   // далеч от ВСИЧКИ герои
-        if (!h.alive) continue;
-        const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
-        if (Math.abs(x - hx) + Math.abs(y - hy) < 14){ far = false; break; }
-      }
-      if (!far) continue;
-      const opts = openNeighbors(x, y);
-      if (!opts.length) continue;
-      const o = opts[(rnd() * opts.length) | 0];
-      const h = DIRS.findIndex(v => v[0] === o[0] - x && v[1] === o[1] - y);
-      w.ghosts.push({ x: x * SCALE, y: y * SCALE, h, ci: w.ghosts.length,
-                      moving: true,
-                      rest: 350 + ((rnd() * 250) | 0), side: 1, inWall: 0 });
-      ownedSlot();
-      return;
-    }
+    return MACH.value("spawn", "world", "ghost", w, w);
   }
+  // the new ghost at the spot s = {x, y, h} (cells), resting `rest` ms; the
+  // spawn layer's spawnRest calls it. Returns the ghost.
+  w.addGhost = function(s, rest){
+    const g = { x: s.x * SCALE, y: s.y * SCALE, h: s.h, ci: w.ghosts.length,
+                moving: true, rest, side: 1, inWall: 0 };
+    w.ghosts.push(g);
+    ownedSlot();
+    return g;
+  };
 
   // cool: a ghost death asked for it (row startCool). Hero-vs-hero deaths
   // (killHero "b") ask for no cool: in conquest they fail the attempt via w.cq.
@@ -818,52 +764,8 @@ function createWorld(opts){
     // Изяден дух = „очи": телепорт в гнездото/далеч + RESPAWN_MS почивка,
     // след която revive като обикновен. Не е премахнат от масива — кастинг
     // си остава неговият, а maxGhosts не се преизпълва.
-    for (const g of repelled){
-      if (w.gsawns){
-        // прогонен дух се връща в гнездото (оригинално поведение): избягва
-        // клетка до жив герой, за да няма верижен respawn-кил
-        let pool = w.gsawns.filter(c => {
-          let ok = true;
-          for (const h of w.heroes){
-            if (!h.alive) continue;
-            const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
-            if (Math.abs(c[0] - hx) + Math.abs(c[1] - hy) < 10){ ok = false; break; }
-          }
-          return ok && openNeighbors(c[0], c[1]).length;
-        });
-        if (!pool.length) pool = w.gsawns.filter(c => openNeighbors(c[0], c[1]).length);
-        if (pool.length){
-          const c = pool[(rnd() * pool.length) | 0];
-          const ops = openNeighbors(c[0], c[1]);
-          const o = ops[(rnd() * ops.length) | 0];
-          const hd = DIRS.findIndex(v => v[0] === o[0] - c[0] && v[1] === o[1] - c[1]);
-          g.x = c[0] * SCALE; g.y = c[1] * SCALE;
-          if (hd >= 0) g.h = hd;
-          g.moving = true; g.eaten = true; g.rest = RESPAWN;
-          continue;
-        }
-      }
-      for (let tries = 0; tries < 80; tries++){
-        const y = 1 + ((rnd() * (ROWS - 2)) | 0);
-        const x = 1 + ((rnd() * (COLS - 2)) | 0);
-        if (!w.reach.has(y * COLS + x)) continue;
-        let far = true;
-        for (const h of w.heroes){
-          if (!h.alive) continue;
-          const hx = Math.round(h.x / SCALE), hy = Math.round(h.y / SCALE);
-          if (Math.abs(x - hx) + Math.abs(y - hy) < 14){ far = false; break; }
-        }
-        if (!far) continue;
-        const opts = openNeighbors(x, y);
-        if (!opts.length) continue;
-        const o = opts[(rnd() * opts.length) | 0];
-        const h = DIRS.findIndex(v => v[0] === o[0] - x && v[1] === o[1] - y);
-        g.x = x * SCALE; g.y = y * SCALE;
-        if (h >= 0) g.h = h;
-        g.moving = true; g.eaten = true; g.rest = RESPAWN;
-        break;
-      }
-    }
+    // state machine Task 10: the spawn layer's ghost.repel (machine/spawn.js)
+    for (const g of repelled) MACH.value("spawn", "ghost", "repel", w, g);
     for (const q of victims){ q.h.alive = false; q.h.moving = false;
       q.h.deadTo = q.by; }
     // Siege Task 16: the plugins' follow-up per death (siege: counter, flags)
@@ -1020,14 +922,12 @@ function createWorld(opts){
     w.cq.attempt++;
     w.state = "ready"; w.msg = ""; w.msgArgs = null;
   }
-  // видът на енерджър-клетка според добавките (първият отговор), иначе undefined
+  // видът на клетка според добавките (spawn layer cell.kind: a plugin's row,
+  // e.g. towers' "tower"), иначе undefined. Pure: no rnd.
   function kindAt(key){
-    for (const f of HK.kindAt){
-      const k = f(w, key);
-      if (k !== undefined) return k;
-    }
-    return undefined;
+    return MACH.value("spawn", "cell", "kind", w, { key });
   }
+  w.kindAt = kindAt;
   /* ---------- owned (B0 T9) -------------------------------------------
      Спечелен conquest-лабиринт става спокойно място. enterOwned е общото
      между командата own (добавката core-cmds, през w.enterOwned) и
@@ -1278,7 +1178,9 @@ function createWorld(opts){
   // начални енерджъри: 4 надалеч от всякой герой (като оригиналния Пакман);
   // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта;
   // в conquest ъгловите са кулите — без случайни (classic rnd() не се мести)
-  if (!L && !w.cq) for (let i = 0; i < 4; i++) spawnEnerg(10);
+  // (the spawn layer's world.startEnergizer: its state energStart is the
+  // classic generated map; spawn.energizerStart.count times)
+  for (let i = 0; i < NUM.ENERG_START; i++) MACH.value("spawn", "world", "startEnergizer", w, w);
   if (w.cq) w.cq.start = takeStart();         // начало на опита (за resetAttempt)
   if (opts.owned === true) makeOwned();       // B0 T9: след старта, без rnd()
 

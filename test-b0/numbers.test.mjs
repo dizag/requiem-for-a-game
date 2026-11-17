@@ -31,6 +31,11 @@ const TODAY = {
   WANDER_REST_MIN: 500, WANDER_REST_SPAN: 700,
   SCORE_DOT: 10, SCORE_ENERG: 100, SCORE_GHOST: 150,   // state machine Task 6 (literals in base-rules.js)
   ENERG_HERO_DIST: 6,                  // state machine Task 9 (the literal 6 of spawnEnerg in sim.js)
+  // state machine Task 10 (spawn.*): spawnEnerg's 60 tries, the start's
+  // 4 x spawnEnerg(10), spawnGhost / killCheck's 80 tries, 10 / 14 cells,
+  // rest 350 + rnd * 250
+  ENERG_TRIES: 60, ENERG_START: 4, ENERG_START_DIST: 10, GHOST_TRIES: 80,
+  GSAWN_DIST: 10, FAR_DIST: 14, GHOST_REST_MIN: 350, GHOST_REST_SPAN: 250,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {
