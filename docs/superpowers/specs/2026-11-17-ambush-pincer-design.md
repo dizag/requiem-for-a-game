@@ -1,6 +1,6 @@
 # Ambush pincer + ghost controller — design
 
-Date: 2026-11-17. Size: medium project. Status: waiting for the owner's approval.
+Date: 2026-11-17. Size: medium project. Status: approved by the owner 2026-11-17; amended the same day (numbers in JSON, ghosts never stand still).
 Source: game_design_document.md, "ДУХОВЕ — Поведение и Програмиране"; owner's chat of 2026-11-17.
 
 ## Why
@@ -42,7 +42,8 @@ Priority table (owner-approved):
 
 ### 2. New AMBUSH (replaces the stalker; the kind stays `ghost.ambush`)
 - **Visible** like every other ghost. Never hidden.
-- Waits on its home cell (the owner taps it, as today). Back home after an ambush.
+- Keeps moving around its home cell (the owner taps it, as today), within
+  `GHOST_ROAM` path steps of it; it never stands still. Back home after an ambush.
 - **Trigger:** an intruder (alive hero, not the owner) within `AMBUSH_RANGE` BFS cells
   (default 3) of the ambush ghost, and the ghost is not resting. Several intruders:
   the nearest, ties → lowest hero id. The ambush ghost does not lunge on its own.
@@ -83,7 +84,15 @@ Priority table (owner-approved):
   not retrigger it.
 - Speed: normal for everyone. Who kills whom at a touch stays the siege rows' call.
 
-### Numbers (`src/config/numbers.js`)
+### No ghost stands still (owner, 2026-11-17)
+A ghost sent to a point (FRONT, BACK, an exit) walks there, then keeps moving
+around it within `GHOST_ROAM` path steps (default 2); if it drifts farther it
+heads back. Same for the AMBUSH ghost at home.
+
+### Numbers (values in `src/config/numbers.json`, owner 2026-11-17)
+Every tunable value moves into `src/config/numbers.json` so the owner can change
+it there; `numbers.js` keeps the bounds, units and descriptions and checks the
+JSON when the game loads. Add `GHOST_ROAM` 2.
 Keep `AMBUSH_RANGE` (3, now the trigger distance; reword its description). Add
 `AMBUSH_JOIN` 12, `AMBUSH_ESCAPE` 12, `AMBUSH_REST` 200. Remove
 `AMBUSH_SENSE`, `AMBUSH_CREEP`, `AMBUSH_WAKE_TICKS` (the stalker's numbers).

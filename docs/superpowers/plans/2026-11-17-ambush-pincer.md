@@ -18,7 +18,7 @@
 - **Decision tables are required** for: the controller's answer per order kind, the ambush/flee event end checks, the commander's trigger checks, the pincer slot order.
 - Core and plugins are pure: no DOM, no `Math.random`, no time; `onTick` and `ghostOrder` never call `w.rnd()`.
 - A world with no order (no AMBUSH ghost) must decide, draw `w.rnd()` and `tickHash()` exactly as today; golden tests unchanged and green.
-- All tunable numbers in `src/config/numbers.js`; player text in English via `src/lang/en.js` (and `bg.js`).
+- All tunable values in `src/config/numbers.json` (bounds/unit/note in `src/config/numbers.js`, Task 0); no ghost stands still on purpose: "hold a point" = keep moving within `GHOST_ROAM` of it; player text in English via `src/lang/en.js` (and `bg.js`).
 - Search code with `codegraph explore "<symbols>"` (run `codegraph sync .` first) before grep.
 - Do not change code or a test only to turn red green.
 
@@ -29,6 +29,30 @@
 3. An owned maze spawns a new ghost while orders exist → the slot list grows, no throw, the new ghost has no order. Test in Task 2.
 4. Intruder dies or its seat empties (hero `alive === false`) mid-ambush → the event ends the same tick and every member returns to its own logic. Test in Task 4.
 5. Hero facing a wall, standing on a junction, or in a dead end at trigger → `pincerSpots` still returns cells, walks are bounded (no endless loop on a cycle). Test in Task 3.
+6. `numbers.json` served to the browser: the page must load it as a JSON module (`with {type:"json"}`) from the static server; a missing or wrong MIME type would blank the game. Covered by the Task 5 browser gate.
+
+---
+
+### Task 0: Number values in `numbers.json` (owner 2026-11-17)
+
+The owner wants every tunable value editable in a JSON file. The values move out of JS; the bounds, units and notes stay in `numbers.js`.
+
+**Files:**
+- Create: `src/config/numbers.json` — a flat object `{"KILL_MC": 550, ...}`, one key per entry of today's `NUMBERS`, same order, same values.
+- Modify: `src/config/numbers.js` — `import VALUES from "./numbers.json" with { type: "json" };`; `N(min, max, unit, note)` no longer takes `def`; `NUMBERS[k].def = VALUES[k]`; header comment says "change values in numbers.json".
+- Test: `test-b0/numbers.test.mjs` (add tests)
+
+**Interfaces:**
+- Produces: `src/config/numbers.json`; the exports of `numbers.js` (`NUMBERS`, `DEFAULTS`, `checkNumbers`, `mergeNumbers`) keep their names and shapes.
+- Load-time check (throws `Error("numbers.json: <why>")`): a key in the JSON with no entry in `numbers.js` ("unknown KEY"), an entry with no JSON value ("missing KEY"), a value that is not an integer or is outside `[min, max]` ("KEY out of range"). The check is a pure function `checkValues(values, table) -> string|null` exported for tests.
+
+- [ ] **Step 1: Write the failing tests**: `"numbers.json has exactly the keys of NUMBERS"`; `"DEFAULTS equal the JSON values"`; `"checkValues refuses unknown, missing, non-integer and out-of-range values"` (one case each, the message names the key).
+- [ ] **Step 2: Run** `node --test test-b0/numbers.test.mjs` → FAIL.
+- [ ] **Step 3: Implement**, values copied unchanged.
+- [ ] **Step 4: Run** `node --test test-b0/` → all green (the values did not change, so golden is unchanged); `node -e 'import("./net-server.js")'` is NOT run (it starts a server) — instead `node --check net-server.js` and the relay tests `numbers-relay.test.mjs` cover the server's import. Browser: the gate in Task 5 loads the page, which proves the JSON import works over the static server.
+- [ ] **Step 5: Commit** `Числа: стойностите в numbers.json (собственикът ги сменя там)`.
+
+From here on, "add a number" in this plan means: a value in `numbers.json` **and** its bounds/unit/note entry in `numbers.js`.
 
 ---
 
@@ -42,7 +66,7 @@
 
 **Interfaces:**
 - Produces:
-  - hook `ghostOrder(w, g) -> cellKey | -1 | null` — asked in owned mode for every ghost that is not eaten, before the template; the first non-null answer wins; `-1` = stay this tick (same handling as `ghostTarget`'s `-1`); `null` = no order. Must be pure (no state change, no `w.rnd()`): the core may ask it twice per decision.
+  - hook `ghostOrder(w, g) -> cellKey | -1 | -2 | null` — asked in owned mode for every ghost that is not eaten, before the template; the first non-null answer wins; `-1` = stay this tick (same handling as `ghostTarget`'s `-1`; kept for the hook contract, no sender uses it); `-2` = roam: take today's random-walk step (`walkTo` a random candidate) and skip the template; `null` = no order. Must be pure (no state change, no `w.rnd()`): the core may ask it twice per decision.
   - hook `onTplSet(w, ghost)` — fired after the owner's template for `ghost` changed (set or cleared).
   - `w.tplSet(ghost: int, entry: object|null) -> void` — writes `w.tpl[ghost] = entry`, then fires every `onTplSet(w, ghost)`.
   - `ghostSpeed(g)` in sim.js returns `null` (normal speed) when `ghostOrder` answers non-null for `g`, before asking the template's `ghostSpeed` hooks.
@@ -51,10 +75,11 @@
   - `"ghostOrder steers an untemplated ghost"`: probe answers `ghostOrder` with a fixed reachable cell K for ghost 0 only; step until ghost 0 stands on K (bound 400 ticks) → `assert.deepEqual(cellOf(w.ghosts[0]), K)`; `w.tpl[0] === null` throughout.
   - `"ghostOrder beats the template and gives normal speed"`: ghost 0 gets `{k:"tpl", ghost:0, kind:"ghost.hunt"}`; probe orders it to K → ghost 0 reaches K (bound 400 ticks); a spy plugin placed after the STD plugins records every `ghostSpeed(w, g)` call → no call for ghost 0 while the order stands.
   - `"-1 from ghostOrder holds the ghost"`: probe answers -1 for ghost 0 once it is on K; over the next 60 ticks its cell stays K.
+  - `"-2 from ghostOrder roams and ignores the template"`: ghost 0 has a `ghost.hunt` template and an intruder in sight; probe answers -2 → over 100 ticks ghost 0 changes cell at least 5 times and the spy `ghostTarget` is never called for it.
   - `"no order: same rnd draws and tickHash as without the probe"`: probe answering null always; two worlds (with/without probe, same seed, same driver) stepped 600 ticks → equal `tickHash()` every tick and equal `JSON.parse(w.serialize()).rn`.
   - `"tplSet fires onTplSet once per command"`: probe records `onTplSet` calls; owner sends `{k:"tpl", ghost:1, kind:"ghost.hunt"}` then `{k:"tplClear", ghost:1}` → calls `[1, 1]`, and `w.tpl[1] === null` after.
 - [ ] **Step 2: Run** `node --test test-b0/ghost-hooks.test.mjs` → FAIL ("unknown hook ghostOrder").
-- [ ] **Step 3: Implement**: add `"ghostOrder", "onTplSet"` to HOOKS (document both in the comment block); in `decideGhost`'s owned branch ask the orders first for `!g.eaten` ghosts (`-1` → `g.rest = TICK_MS; return true`; a key → `steerTo`, return if it steered), then the existing template/walk code unchanged; `ghostSpeed` checks the order first; add `w.tplSet`; ghost-patrol's `tpl`/`tplClear` apply call `w.tplSet(...)`.
+- [ ] **Step 3: Implement**: add `"ghostOrder", "onTplSet"` to HOOKS (document both in the comment block); in `decideGhost`'s owned branch ask the orders first for `!g.eaten` ghosts (`-1` → `g.rest = TICK_MS; return true`; `-2` → the random-walk line, return; a key → `steerTo`, return if it steered), then the existing template/walk code unchanged; `ghostSpeed` checks the order first; add `w.tplSet`; ghost-patrol's `tpl`/`tplClear` apply call `w.tplSet(...)`.
 - [ ] **Step 4: Run** `node --test test-b0/` → all green (426 + new).
 - [ ] **Step 5: Commit** `Ядро: куки ghostOrder и onTplSet (управител на духовете)`.
 
@@ -80,13 +105,14 @@
   - `events(w, kind) -> event[]` — live events of that kind, ascending id.
   - Layer `orders`: `{id:"orders", kind:"EVENT", deps:["actors"], modes:["conquest"], checksum: sumOf(serialize)}`; serialized `{n: nextId, s: [slot|null per ghost], e: [events]}`; `check` refuses a slot/act/event that does not fit the shapes above or a slot list whose length differs from the snapshot's ghost count; empty state is `{n:1, s:[...nulls], e:[]}`.
 - Behaviour:
-  - `ghostOrder(w, g)`: no slot or `g.eaten` → null; else a row table on `act`: `hold` → `-1` when the ghost's cell is `cell`, else `cell`; `chase` → the hero's cell (hero not alive → null); `flee` → `w.fleeCell(g, hero)` (hero not alive → null).
+  - `ghostOrder(w, g)`: no slot or `g.eaten` → null; else a row table on `act`: `hold` → `-2` (roam) when the ghost is within `GHOST_ROAM` BFS steps of `cell`, else `cell` (owner 2026-11-17: ghosts never stand still; one that reaches its point keeps moving around it); `chase` → the hero's cell (hero not alive → null); `flee` → `w.fleeCell(g, hero)` (hero not alive → null).
   - `onTplSet(w, ghost)`: clears that ghost's slot only (the event goes on for the others).
   - `onTick(w)` (owned only): grows `s` with nulls to `w.ghosts.length`; clears the slot of every eaten ghost; removes events that have no members left.
 
 - [ ] **Step 1: Write the failing tests** in `test-b0/ghost-orders.test.mjs` (owned world, 2 heroes):
   - `"ghost-orders sits right before ghost-ambush in STD_PLUGINS"`.
-  - `"give + hold: the ghost walks to the cell and stays"` (bound 400 ticks, then 60 ticks on the cell).
+  - `"give + hold: the ghost walks to the cell, then keeps moving around it"`: reaches within `GHOST_ROAM` of the cell (bound 400 ticks); over the next 200 ticks it changes cell at least 10 times and is never farther than `GHOST_ROAM + 1` BFS steps from the cell.
+  - Number (Task 0 form): `GHOST_ROAM` = 2, bounds 1..10, "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."
   - `"chase follows the hero; a dead hero ends the answer"`: order chase on the intruder; after `h.alive = false`, `orderOf` still set but the ghost random-walks (ghostOrder null) — and next `onTick` keeps the slot (ending is the sender's job).
   - `"newer order replaces the older"`: two events, both `give` ghost 0; `orderOf(w,0).ev` is the second id; `members(w, firstId)` is `[]`.
   - `"endEvent clears its slots only"`.
@@ -147,7 +173,7 @@
 - Consumes: `newEvent, give, members, endEvent, events, orderOf` (Task 2); `pincerSpots, assignPincer` (Task 3); `nearestIntruder, bfs, key, reachableCell` (ghost-patrol); hero `pow`, `alive`, `h`.
 - Produces:
   - Template entry `{kind:"ghost.ambush", home:[x,y], restUntil:-1}` (replaces `awakeUntil`); `valid` checks `restUntil` integer ≥ -1.
-  - Hooks: `ghostTarget` (home rows only: on home → -1, else the home cell), `onTick`. No `ghostSpeed`, no `ghostHidden`.
+  - Hooks: `ghostTarget` (home rows only: within `GHOST_ROAM` BFS steps of home → `null`, which is today's random-walk step; else the home cell — it never stands still), `onTick`. No `ghostSpeed`, no `ghostHidden`.
   - Event kinds `"ambush"` and `"flee"`, `by` = commander ghost index.
   - Numbers: keep `AMBUSH_RANGE` 3 (description: "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."); add `AMBUSH_JOIN: N(12, 1, 60, "cells", "Ghosts this close (path steps) to the attacker join the ambush.")`, `AMBUSH_ESCAPE: N(12, 1, 60, "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it.")`, `AMBUSH_REST: N(200, 0, 72000, "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another.")`; remove `AMBUSH_SENSE`, `AMBUSH_CREEP`, `AMBUSH_WAKE_TICKS`.
 - `onTick(w)` (owned only), in this order:
@@ -160,7 +186,7 @@
 - [ ] **Step 1: Write the failing tests** in `test-b0/ghost-ambush.test.mjs` (keep its helpers `setup`, `bfs`, `driver`, `rejects`; owner parked far away, energizers cleared, ghosts positioned with `w.ghostSet`):
   - `"the ambush command stores {kind, home, restUntil:-1}, no w.rnd() draw"`; `"bad home"` (as today); `"a snapshot with a bad restUntil is refused"`.
   - `"never hidden"`: through a whole ambush, `buildView(w, intruderSeat).ghosts[0].hidden === false` and `.lurk === false` every tick.
-  - `"waits at home; an intruder at RANGE+1 sets nothing off"`.
+  - `"roams around home; an intruder at RANGE+1 sets nothing off"`: over 200 ticks with no intruder the ghost changes cell at least 10 times and stays within `GHOST_ROAM + 1` of home.
   - `"intruder at RANGE: an ambush event; nearest joiner holds FRONT, next holds BACK, commander chases"` — assert the slots equal `assignPincer` of the same inputs, and a ghost farther than `AMBUSH_JOIN` from the intruder has no order.
   - `"orders win over the members' own templates"`: a GUARD member (template `ghost.patrol`) walks to its hold cell.
   - `"escape ends it; the members go back to their own logic; the commander rests"`: teleport the intruder far (`w.setPos`) → same tick `members === []`, `restUntil === tick + AMBUSH_REST`; an intruder back within range before the rest ends sets nothing off; after, it does.
