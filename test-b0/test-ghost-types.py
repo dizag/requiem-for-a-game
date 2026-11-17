@@ -1,30 +1,29 @@
-# test-b0/test-ghost-types.py — ghost types Task 5: the owner's panel picks
-# the ghost types and the canvas hides a lurking AMBUSH ghost from the
-# attacker, on a real relay with two tabs (owner A, attacker B), each in its
-# own browser context. Modelled on test-b0-owned.py and test-siege.py.
+# test-b0/test-ghost-types.py — ghost types Task 5 (shortened in 5b): the
+# owner's panel picks the ghost types, and each pick crosses the relay: on a
+# real relay with two tabs (owner A, attacker B), each in its own browser
+# context, every command the panel sends lands as the same template on A's
+# and on B's world. Modelled on test-b0-owned.py and test-siege.py.
+# (The AMBUSH hiding itself — hidden from the attacker until the strike,
+# faded for the owner — is proven without a browser by
+# test-b0/ghost-ambush-hide.test.mjs; nothing here needs a ghost to chase,
+# catch or reach a hero.)
 #   G1  A takes its maze (MY MAZE, the injected conquest win, COMMAND):
 #       owned, the panel opens with the four type buttons (GUARD is on).
+#   G3  B ATTACKs from the lobby (G3a the lobby offers it, G3b B is in the
+#       owned maze with a live hero) and stands; it is in before the panel
+#       commands, so each one reaches B live over the relay.
 #   G2  A walks until ghost 1 is on its canvas; the real panel: a click on
-#       ghost 1, AMBUSH, a click on a free cell near it (the home), APPLY
-#       -> ghost 1 carries {kind:"ghost.ambush", home}. A's canvas draws it
-#       faded while it lurks (dataset.ghosts "1~"; the View: lurk, not
-#       hidden).
-#   G3  B ATTACKs from the lobby and walks toward ghost 1. While ghost 1
-#       lurks (B's own world: w.ghostLurks) B's View marks it hidden and B's
-#       canvas never draws it (no "1" / "1~" in dataset.ghosts, every frame);
-#       when it springs B's canvas draws it ("1"). Only frames with ghost 1
-#       inside B's canvas rect count (at least 10 of them), so the check is
-#       never vacuous. (A first follows ghost 1 to see it faded, then roams
-#       between two cells far from the home: the ghosts freeze while no hero
-#       moves. B stands off 5 steps from ghost 1, inside AMBUSH_SENSE and
-#       outside AMBUSH_RANGE, so it creeps to B unseen and springs; if not,
-#       B walks into it. A caught B ends the try; up to 4 tries.)
+#       ghost 1, AMBUSH (its hint), a click on a free cell near it (the
+#       home), APPLY -> ghost 1 carries {kind:"ghost.ambush", home} on A's
+#       world and the same entry on B's.
 #   G4  A's panel: ghost 0, HUNT, APPLY -> ghost 0 carries ghost.hunt on A
-#       and on B while B still plays (a caught B has left: A only).
+#       and on B.
 #   G5  A's panel PATROL: clicks on 7 free cells keep 6 route points, CLEAR
 #       ROUTE empties them, 3 clicks + APPLY -> ghost 0 carries ghost.route
 #       with those 3 points on A and B.
 #   G6  no page errors.
+# A click that picks a ghost is retried (it may have moved a little); what
+# is asserted never changes with a retry.
 # Own relay on a free port (PAC_GT_PORT pins it), killed by its PID.
 # Run (cwd = the repo):
 #   PAC_PAGE=index.html <venv>/python -I _v9-work/pw.py test-b0/test-ghost-types.py
@@ -184,58 +183,6 @@ WALK = """(goalArg) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
     requestAnimationFrame(step); };
   requestAnimationFrame(step); return true; }"""
 STOP = "() => { window.__WALK_STOP = true; return true; }"
-# the cell k steps from ghost 1 on the shortest path from my hero to it
-# (this tab's world), or null
-STANDOFF = """(k) => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, C = w.COLS, R = w.ROWS;
-  const g = w.ghosts[1], h = w.heroes[a.seat()];
-  const gx = Math.round(g.x / S), gy = Math.round(g.y / S);
-  const D = [[0,-1],[1,0],[0,1],[-1,0]], dist = new Map([[gy * C + gx, 0]]), q = [[gx, gy]];
-  for (let i = 0; i < q.length; i++){ const [x, y] = q[i], d = dist.get(y * C + x);
-    for (const [dx, dy] of D){ const nx = x + dx, ny = y + dy, kk = ny * C + nx;
-      if (nx < 0 || ny < 0 || nx >= C || ny >= R || dist.has(kk) || !w.cell(nx, ny)) continue;
-      dist.set(kk, d + 1); q.push([nx, ny]); } }
-  let x = Math.round(h.x / S), y = Math.round(h.y / S), d = dist.get(y * C + x);
-  if (d === undefined) return null;
-  while (d > k){ let moved = false;
-    for (const [dx, dy] of D){ const v = dist.get((y + dy) * C + x + dx);
-      if (v === d - 1 && w.cell(x + dx, y + dy)){ x += dx; y += dy; d = v; moved = true; break; } }
-    if (!moved) return null; }
-  return [x, y]; }"""
-HERE_AT = """() => { const a = window.__PAC_APP, w = a.world(), h = w.heroes[a.seat()];
-  return [Math.round(h.x / w.SCALE), Math.round(h.y / w.SCALE)]; }"""
-# a reachable cell about 14 steps (BFS) from (hx, hy) and, given (ax, ay),
-# at least 12 cells from it; null if none
-AWAY = """([hx, hy, ax, ay]) => { const w = window.__PAC_APP.world(), C = w.COLS, R = w.ROWS;
-  const D = [[0,-1],[1,0],[0,1],[-1,0]], dist = new Map([[hy * C + hx, 0]]), q = [[hx, hy]];
-  let best = null;
-  for (let i = 0; i < q.length; i++){ const [x, y] = q[i], d = dist.get(y * C + x);
-    if (d >= 14 && w.reach.has(y * C + x) &&
-        (ax === undefined || Math.abs(x - ax) + Math.abs(y - ay) >= 12)) { best = [x, y]; break; }
-    for (const [dx, dy] of D){ const nx = x + dx, ny = y + dy, k = ny * C + nx;
-      if (nx < 0 || ny < 0 || nx >= C || ny >= R || dist.has(k) || !w.cell(nx, ny)) continue;
-      dist.set(k, d + 1); q.push([nx, ny]); } }
-  return best; }"""
-
-# every frame, right after the loop's (a later rAF): ghost 1's lurk in this
-# tab's world, whether it is on the canvas, the View's hidden flag and what
-# the canvas drew
-# (dataset.ghosts); __GREC_STOP ends it
-GREC = """() => { const R = window.__GREC = []; window.__GREC_STOP = false;
-  const on = (w, g) => { const r = document.getElementById('cv').getBoundingClientRect(),
-    p = window.__PAC_APP.screenOf(g.x / w.SCALE, g.y / w.SCALE);
-    return !!p && p[0] > r.left + 20 && p[0] < r.right - 20 && p[1] > r.top + 20 && p[1] < r.bottom - 20; };
-  const f = () => { if (window.__GREC_STOP) return;
-    const a = window.__PAC_APP, l = a.loop(), w = l && l.world();
-    if (w && l.opened() && w.mode === "owned" && w.ghosts[1]){ const v = l.view();
-      R.push({ t: w.tick, lurk: w.ghostLurks(w.ghosts[1]), hidden: !!(v && v.ghosts[1].hidden),
-               vlurk: !!(v && v.ghosts[1].lurk), me: a.seat(), on: on(w, w.ghosts[1]),
-               alive: w.heroes.map(h => h.alive), hc: w.heroes.map(h => [Math.round(h.x / w.SCALE), Math.round(h.y / w.SCALE)]),
-               gc: w.ghosts.map(g => [Math.round(g.x / w.SCALE), Math.round(g.y / w.SCALE)]),
-               drawn: (document.getElementById('cv').dataset.ghosts || '').split(',') }); }
-    if (R.length > 20000) R.splice(0, 10000);
-    requestAnimationFrame(f); };
-  requestAnimationFrame(f); return true; }"""
-GGET = "() => window.__GREC"
 
 def lobby_row(page, code):
     return page.evaluate("""(code) => { const b = document.querySelector('#menu button[data-code="' + code + '"]');
@@ -269,12 +216,14 @@ def main():
         except Exception: pass
     if fails:
         print("\nRED: " + "; ".join(fails)); sys.exit(1)
-    print("\nGREEN: the type picker; AMBUSH hidden from the attacker until it springs, "
-          "faded for the owner; HUNT and PATROL through the panel")
+    print("\nGREEN: the type picker; AMBUSH (hint, home), HUNT and PATROL "
+          "(route, CLEAR ROUTE) through the panel, each landing as the same "
+          "template on the owner's and the attacker's world over the relay")
 
 def pick_ghost(P, i, tag):
-    """walk P's hero until ghost i is on its canvas, then click it in the
-    panel; returns its [cx, cy, wx, wy] or None"""
+    """walk P's hero until ghost i is on its canvas, stop, then click it in
+    the panel (the click retried where the ghost is now, up to 6 times: it
+    may have moved); returns its [cx, cy, wx, wy] or None"""
     P.evaluate(WALK, "ghost:%d" % i)
     vis = wait(lambda: P.evaluate(GHOST_AT, i), 90, 0.05)
     P.evaluate(STOP)
@@ -283,22 +232,25 @@ def pick_ghost(P, i, tag):
         "(i) => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, h = w.heroes[a.seat()], g = w.ghosts[i];"
         " return {hero: [h.x / S, h.y / S, h.alive, h.h, h.want], ghost: [g.x / S, g.y / S], tick: w.tick}; }", i))
     if not vis: return None
-    P.mouse.click(vis[0], vis[1])
-    sel = wait(lambda: (lambda d: d if d == str(i) else None)(P.evaluate(PANEL)["ghost"]), 3)
-    if not sel:     # it moved: once more where it is now
-        v2 = P.evaluate(GHOST_AT, i)
-        if v2: P.mouse.click(v2[0], v2[1]); vis = v2
-        sel = wait(lambda: (lambda d: d if d == str(i) else None)(P.evaluate(PANEL)["ghost"]), 3)
+    sel = None
+    for n in range(6):
+        v = P.evaluate(GHOST_AT, i)
+        if not v: break
+        P.mouse.click(v[0], v[1])
+        sel = wait(lambda: (lambda d: d if d == str(i) else None)(P.evaluate(PANEL)["ghost"]), 1.5)
+        vis = v if sel else vis
+        if sel: break
+    note("%s ghost %d: %s after %d click(s)" % (tag, i, "picked" if sel else "not picked", n + 1))
     check(sel == str(i), "%s a click on ghost %d selects it in the panel" % (tag, i), P.evaluate(PANEL))
     return vis if sel else None
 
-def b_tpl(B, kind):
-    """ghost 0's template on B's world once it is `kind`; "gone" when B no
-    longer plays the maze (its hero was caught: the auto-exit)"""
+# ghost g's template on P's world once it is `kind` (None after 5 s; B must
+# still play the maze: a B that left fails the check)
+def tpl_on(P, g, kind):
     def f():
-        x = B.evaluate(ST)
-        if not x or x["mode"] != "owned": return "gone"
-        t = x["tpls"][0]
+        x = P.evaluate(ST)
+        if not x or x["mode"] != "owned": return None
+        t = x["tpls"][g]
         return t if t and t["kind"] == kind else None
     return wait(f, 5)
 
@@ -335,6 +287,28 @@ def run(b):
           "G1d four type buttons, GUARD picked", pn)
     code = A.evaluate(SG)["home"]
 
+    # ---------------- G3: B attacks and stands in the owned maze ----------------
+    jb = "#menu button[data-x='join'][data-code='%s']" % code
+    check(bool(wait(lambda: B.is_visible(jb), 8)), "G3a B's lobby offers ATTACK on A's maze",
+          lobby_row(B, code))
+    b_in = lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
+                    and x["alive"][x["seat"]] else None)(st(B))
+    B.click(jb)
+    s = wait(b_in, 10)
+    check(bool(s), "G3b B is in the owned maze with a live hero", st(B))
+    if not s: return
+    # right before each APPLY: B plays the maze, so the command reaches it
+    # live over the relay. A's walks (to bring a ghost onto its canvas) move
+    # the ghosts, and one may catch the standing B (the auto-exit): then B
+    # attacks again first. What is checked after the APPLY never changes.
+    def b_ready(tag):
+        t0, n = time.time(), 0
+        while not b_in() and time.time() - t0 < 60:
+            n += B.is_visible(jb) and (B.click(jb) or 1) or 0
+            wait(b_in, 5 if B.is_visible("#menu") else 1)
+        note("%s B in the maze before APPLY: %s (%d new ATTACKs, %.0f s)"
+             % (tag, "yes" if b_in() else "NO", n, time.time() - t0))
+
     # ---------------- G2: AMBUSH on ghost 1 ----------------
     vis = pick_ghost(A, 1, "G2a")
     if not vis: return
@@ -343,118 +317,42 @@ def run(b):
     check(pn["type"] == "ambush" and pn["hint"] == "tap the hiding cell"
           and not A.is_visible("#cmdPanel button[data-x='passive']"),
           "G2b AMBUSH: its hint, no passive/aggressive", pn)
-    g = A.evaluate("() => { const w = window.__PAC_APP.world(), g = w.ghosts[1];"
-                   " return [Math.round(g.x / w.SCALE), Math.round(g.y / w.SCALE)]; }")
-    cells = A.evaluate(FREE, [g[0], g[1], 1, 5])
+    G1C = ("() => { const w = window.__PAC_APP.world(), g = w.ghosts[1];"
+           " return [Math.round(g.x / w.SCALE), Math.round(g.y / w.SCALE)]; }")
+    # the click on the home cell is retried (up to 4 times, the cell found
+    # anew) when A's view moved between finding the cell and the click
+    hd, home, cells = None, None, None
+    for n in range(4):
+        g = A.evaluate(G1C)
+        cells = A.evaluate(FREE, [g[0], g[1], 1, 5])
+        if not cells: break
+        home = cells[0][:2]
+        A.mouse.click(cells[0][2], cells[0][3])
+        hd = wait(lambda: (lambda h: h if h == "%d,%d" % tuple(home) else None)(A.evaluate(PANEL)["home"]), 1.5)
+        if hd: break
     check(bool(cells), "G2c a free cell near ghost 1 on A's canvas", cells)
     if not cells: return
-    home = cells[0][:2]
-    A.mouse.click(cells[0][2], cells[0][3])
-    hd = wait(lambda: A.evaluate(PANEL)["home"], 3)
-    check(hd == "%d,%d" % tuple(home), "G2d a click on the cell sets the home", (hd, home))
-    A.evaluate(GREC)
+    note("G2d home click(s): %d" % (n + 1))
+    check(hd == "%d,%d" % tuple(home), "G2d a click on the cell sets the home",
+          (A.evaluate(PANEL)["home"], home))
+    b_ready("G2e")
     A.click("#cmdPanel button[data-x='apply']")
-    t = wait(lambda: (lambda x: x["tpls"][1] if x["tpls"][1] else None)(st(A)), 5)
-    check(bool(t) and t["kind"] == "ghost.ambush" and t["home"] == home,
-          "G2e APPLY: ghost 1 carries the ambush with that home", t)
-    if not t: return
-    # A follows ghost 1 (the owner is no intruder: it stays lurking) so it
-    # is on A's canvas, then A walks well away from the home (B must not
-    # meet A's hero on its way there)
-    A.evaluate(WALK, "ghost:1")
-    wait(lambda: len([r for r in A.evaluate(GGET) if r["lurk"] and r["on"]]) >= 40, 25, 0.2)
-    A.evaluate(STOP)
-    ra = A.evaluate(GGET)
-    away = A.evaluate(AWAY, home)
-    if away:
-        A.evaluate(WALK, "cell:%d,%d" % tuple(away))
-        wait(lambda: (lambda x: abs(x[0] - away[0]) + abs(x[1] - away[1]) <= 1)(A.evaluate(HERE_AT)), 20, 0.2)
-        # then A roams there, between `away` and a cell ~14 steps further:
-        # the ghosts freeze while no hero moves (the core's rule), and B
-        # standing off must not freeze the lurker
-        away2 = A.evaluate(AWAY, list(away) + list(home))
-        A.evaluate(WALK, ["cell:%d,%d" % tuple(away)] + (["cell:%d,%d" % tuple(away2)] if away2 else []))
-    lurkA = [r for r in ra if r["lurk"]]
-    onA = [r for r in lurkA if r["on"]]
-    faded = [r for r in onA if "1~" in r["drawn"]]
-    check(len(lurkA) >= 20 and all(r["vlurk"] and not r["hidden"] for r in lurkA)
-          and len(onA) >= 10 and len(faded) == len(onA) and not any("1" in r["drawn"] for r in lurkA),
-          "G2f A's canvas draws its lurking ghost 1 faded (%d of %d on-canvas lurk frames, never plain)"
-          % (len(faded), len(onA)), ra[-3:])
-
-    # ---------------- G3: B attacks; ghost 1 hidden until it springs ----------------
-    jb = "#menu button[data-x='join'][data-code='%s']" % code
-    check(bool(wait(lambda: B.is_visible(jb), 8)), "G3a B's lobby offers ATTACK on A's maze",
-          lobby_row(B, code))
-    def attack():
-        B.click(jb)
-        return wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
-                             and x["alive"][x["seat"]] else None)(st(B)), 10)
-    s = attack()
-    check(bool(s), "G3b B is in the owned maze with a live hero", st(B))
-    if not s: return
-    B.evaluate(GREC)
-    # B walks to the home; a hero of B's caught by another ghost first ends
-    # the try (the auto-exit to the lobby): B attacks again, at most 3 tries
-    sprung = None
-    for tries in range(4):
-        # the first try heads for the home; a later one (B stuck or caught)
-        # for ghost 1's own cell (B's world knows it; the canvas does not)
-        # B stands off 5 steps from ghost 1 (inside AMBUSH_SENSE, outside
-        # AMBUSH_RANGE): the lurker creeps to B unseen and springs at 3, so
-        # B neither walks into a still-hidden ghost nor misses the strike
-        so = B.evaluate(STANDOFF, 5)
-        note("B try %d: stand-off cell %s (home %s)" % (tries + 1, so, home))
-        B.evaluate(WALK, "cell:%d,%d" % tuple(so) if so else "cell:%d,%d" % tuple(home))
-        def going():
-            r = B.evaluate(GGET)
-            if any((not x["lurk"]) and "1" in x["drawn"] for x in r): return "sprung"
-            x = st(B)
-            if not x or x["mode"] != "owned" or not x["alive"][x["seat"]]: return "gone"
-            return None
-        res = wait(going, 25, 0.2)
-        B.evaluate(STOP)
-        if res is None:     # it did not come out to B: B goes in to it
-            note("B try %d: no spring at the stand-off (%s), B goes in" % (tries + 1, B.evaluate(
-                "() => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, h = w.heroes[a.seat()], g = w.ghosts[1];"
-                " return [[h.x / S, h.y / S], [g.x / S, g.y / S], w.tpl[1]]; }")))
-            B.evaluate(WALK, "ghost:1")
-            res = wait(going, 40, 0.2)
-            B.evaluate(STOP)
-        if res == "sprung" or any((not x["lurk"]) and "1" in x["drawn"] for x in B.evaluate(GGET)):
-            sprung = True; break
-        note("B try %d: %s" % (tries + 1, res))
-        if res is None: continue    # B still plays: stand off and go in again
-        if not wait(lambda: B.is_visible(jb), 15) or not attack(): break
-    rb = B.evaluate(GGET)
-    for r in rb[::max(1, len(rb)//25)] + rb[-3:]:
-        note("home=%s " % (home,) + "B t=%s lurk=%s alive=%s heroes=%s ghosts=%s drawn=%s" % (r["t"], r["lurk"], r["alive"], r["hc"], r["gc"], r["drawn"]))
-    lurkB = [r for r in rb if r["lurk"]]
-    leak = [r for r in lurkB if "1" in r["drawn"] or "1~" in r["drawn"]]
-    onB = [r for r in lurkB if r["on"]]     # off-canvas frames prove nothing
-    check(len(lurkB) >= 20 and len(onB) >= 10 and not leak and all(r["hidden"] for r in lurkB),
-          "G3c while ghost 1 lurks B's View hides it and B's canvas never draws it "
-          "(%d frames, %d with it on B's canvas)" % (len(lurkB), len(onB)), (leak[:3], [r for r in lurkB if not r["hidden"]][:3]))
-    seen = [r for r in rb if not r["lurk"] and "1" in r["drawn"]]
-    # the strike is proven by the canvas itself (a drawn, non-lurking ghost 1);
-    # the try loop's own flag can miss it when B is caught in the same beat
-    check(len(seen) >= 1,
-          "G3d ghost 1 springs and B's canvas draws it (%d frames)" % len(seen),
-          (st(B), rb[-5:]))
-    first_lurk = next((i for i, r in enumerate(rb) if r["lurk"]), -1)
-    first_seen = next((i for i, r in enumerate(rb) if not r["lurk"] and "1" in r["drawn"]), -1)
-    check(0 <= first_lurk < first_seen, "G3e hidden first, seen after the strike", (first_lurk, first_seen))
-    for P in (A, B): P.evaluate("() => { window.__GREC_STOP = true; }")
+    tA = tpl_on(A, 1, "ghost.ambush")
+    tB = tpl_on(B, 1, "ghost.ambush")
+    check(bool(tA) and tA["home"] == home and bool(tB) and tB["home"] == home,
+          "G2e APPLY: ghost 1 carries the ambush with that home on A and on B", (tA, tB, home))
+    if not tA: return
 
     # ---------------- G4: HUNT on ghost 0 ----------------
     vis = pick_ghost(A, 0, "G4a")
     if vis:
         A.click("#cmdPanel button[data-type='hunt']")
+        b_ready("G4b")
         A.click("#cmdPanel button[data-x='apply']")
-        tA = wait(lambda: (lambda x: x["tpls"][0] if x["tpls"][0] and x["tpls"][0]["kind"] == "ghost.hunt" else None)(st(A)), 5)
-        tB = b_tpl(B, "ghost.hunt")
-        check(bool(tA) and tA == {"kind": "ghost.hunt"} and tB in (tA, "gone"),
-              "G4b HUNT lands on ghost 0 on A (and on B while B plays: %s)" % ("gone" if tB == "gone" else "seen"), (tA, tB))
+        tA = tpl_on(A, 0, "ghost.hunt")
+        tB = tpl_on(B, 0, "ghost.hunt")
+        check(tA == {"kind": "ghost.hunt"} and tB == tA,
+              "G4b HUNT lands on ghost 0 on A and on B", (tA, tB, st(B)))
 
     # ---------------- G5: PATROL through the panel ----------------
     A.click("#cmdPanel button[data-type='patrol']")
@@ -476,12 +374,13 @@ def run(b):
         cells = A.evaluate(FREE, [h[0], h[1], 3])
         for c in cells: A.mouse.click(c[2], c[3])
         A.click("#cmdPanel button[data-x='aggressive']")
+        b_ready("G5e")
         A.click("#cmdPanel button[data-x='apply']")
         want = [c[:2] for c in cells]
-        tA = wait(lambda: (lambda x: x["tpls"][0] if x["tpls"][0] and x["tpls"][0]["kind"] == "ghost.route" else None)(st(A)), 5)
-        tB = b_tpl(B, "ghost.route")
+        tA = tpl_on(A, 0, "ghost.route")
+        tB = tpl_on(B, 0, "ghost.route")
         check(bool(tA) and tA["route"] == want and tA["onDetect"] == "aggressive"
-              and tB is not None and (tB == "gone" or tB["route"] == want),
+              and bool(tB) and tB["route"] == want and tB["onDetect"] == "aggressive",
               "G5e PATROL: 3 clicks + APPLY -> ghost 0 walks that route on A and B", (tA, tB, want))
 
     check(not A.__errs and not B.__errs, "G6 no page errors", (A.__errs, B.__errs))
