@@ -341,6 +341,110 @@ test("cool refuses re-entry for 30 s", async () => {
   for (const c of [keep.a, r1, again.a]) await closeC(c);
 });
 
+/* Siege answers В4 (spec): the cool counts from the death. A page that
+   leaves after its hero died says how long ago: {t:"leave", dead: ms}; the
+   relay counts ATTACK_COOL from now − min(dead, DEAD_MAX_MS). A bogus dead
+   (not a finite number >= 0) is ignored; a huge one is clamped. */
+const DEAD_MAX = 10000;         // net-server.js DEAD_MAX_MS
+// an attacker of `code` plays a little, then leaves with `extra`; its
+// re-entry is refused: the refusal and the ms the cool should have left
+async function leaveAndRetry(cid, code, extra) {
+  const k = await attack(cid, code);
+  assert.ok(k.b, "the attacker got no seat");
+  k.a.send({ t: "I", tick: k.b.C | 0, codes: new Array(6).fill(0) });
+  await sleep(60);
+  const t0 = Date.now();
+  k.a.send({ t: "leave", ...extra });
+  await sleep(200);
+  const k2 = await client(cid);
+  k2.send({ t: "join", room: code, ...JOIN });
+  const ref = await refusalOf(k2);
+  const spent = Date.now() - t0;
+  await closeC(k2);
+  return { ref, spent };
+}
+function coolNear(ref, want, what) {
+  assert.ok(ref, what + ": the attacker was let in again");
+  assert.equal(ref.key, "refused.cool", what);
+  const ms = ref.args && ref.args.ms;
+  assert.ok(Math.abs(ms - want) <= 300, what + ": ms " + ms + ", want ≈ " + want);
+}
+
+test("cool counts from the death: leave with dead", async () => {
+  const H = "cid-sg-oscar", K = "cid-sg-papa", M = "cid-sg-quebec";
+  const { code } = await ownMaze(H, "OSCAR");
+  const keep = await attack(M, code);                    // keeps the room live
+  keep.a.send({ t: "I", tick: keep.b.C | 0, codes: new Array(30).fill(0) });
+  const D = 6000;
+  const { ref, spent } = await leaveAndRetry(K, code, { dead: D });
+  coolNear(ref, ATTACK_COOL - D - spent, "dead " + D);
+  await closeC(keep.a);
+});
+
+test("a bogus dead does not shorten the wait past DEAD_MAX_MS", async () => {
+  const H = "cid-sg-romeo", M = "cid-sg-sierra";
+  const { code } = await ownMaze(H, "ROMEO");
+  const keep = await attack(M, code);
+  keep.a.send({ t: "I", tick: keep.b.C | 0, codes: new Array(60).fill(0) });
+  const cases = [["cid-sg-tango", 1e9, ATTACK_COOL - DEAD_MAX],
+                 ["cid-sg-uniform", -5, ATTACK_COOL],
+                 ["cid-sg-victor", "x", ATTACK_COOL]];
+  for (const [cid, dead, want] of cases) {
+    const { ref, spent } = await leaveAndRetry(cid, code, { dead });
+    coolNear(ref, want - spent, "dead " + JSON.stringify(dead));
+  }
+  // the relay still serves: a fresh CID enters
+  const w = await attack("cid-sg-whiskey", code);
+  assert.ok(w.b, "the relay stopped serving after a bogus dead");
+  for (const c of [keep.a, w.a]) await closeC(c);
+});
+
+test("an attacker leaving alive is cooled from the leave", async () => {
+  const H = "cid-sg-xray", K = "cid-sg-yankee", M = "cid-sg-zulu";
+  const { code } = await ownMaze(H, "XRAY");
+  const keep = await attack(M, code);
+  keep.a.send({ t: "I", tick: keep.b.C | 0, codes: new Array(30).fill(0) });
+  const { ref, spent } = await leaveAndRetry(K, code, {});
+  coolNear(ref, ATTACK_COOL - spent, "no dead");
+  await closeC(keep.a);
+});
+
+test("an eaten owner waits even after the attackers left", async () => {
+  // owner and attacker in; the attacker leaves first, then the owner leaves
+  // with dead: it was eaten, so it is cooled though nobody attacks now
+  const run = async (H, K, nick, extra) => {
+    const { code } = await ownMaze(H, nick);
+    const k = await attack(K, code);
+    assert.ok(k.b);
+    k.a.send({ t: "I", tick: k.b.C | 0, codes: new Array(30).fill(0) });
+    const o = await client(H);
+    o.send({ t: "join", room: code, ...JOIN });
+    const ob = await bundleOf(o);
+    assert.ok(ob, "the owner did not get in");
+    assert.equal(ob.seat, 0);
+    o.send({ t: "I", tick: ob.C | 0, codes: new Array(10).fill(0) });
+    await sleep(100);
+    k.a.send({ t: "leave" });
+    await sleep(150);
+    const t0 = Date.now();
+    o.send({ t: "leave", ...extra });
+    await sleep(200);
+    const o2 = await client(H);
+    o2.send({ t: "join", room: code, ...JOIN });
+    const got = await waitFor(o2, (m) => m.t === "refused" || m.t === "C");
+    const spent = Date.now() - t0;
+    for (const c of [k.a, o2]) await closeC(c);
+    return { got, spent };
+  };
+  const { got: eaten, spent } = await run("cid-sg-amber", "cid-sg-beryl", "AMBER", { dead: 3000 });
+  assert.equal(eaten && eaten.key, "refused.cool", "the eaten owner was let in: " + JSON.stringify(eaten && [eaten.t, eaten.key]));
+  coolNear(eaten, ATTACK_COOL - 3000 - spent, "eaten owner");
+  // the peaceful owner leave (no dead, no attackers in) is still no cool
+  const { got: calm } = await run("cid-sg-coral", "cid-sg-delta", "CORAL", {});
+  assert.ok(calm && calm.t === "C" && !calm.refused,
+            "the owner was cooled after a peaceful exit: " + JSON.stringify(calm && [calm.t, calm.key]));
+});
+
 /* Final review I2 (spec §2.2): the cool holds on {t:"resume"} too. A seat
    that went out (left) is a hole in r.free; a resume onto it is a BACK
    that would make a fresh entry with a shield — while its identity's

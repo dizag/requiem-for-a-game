@@ -178,13 +178,16 @@
  *           back after more than deadMs = dead, else {t:"p",on:0}
  * @property {function(number=): Array<[number, number]>} hist  the last n
  *                                own tick hashes [tick, hash]
- * @property {function(): boolean} leave  {t:"leave"} only (the socket stays)
+ * @property {function({dead?: number}=): boolean} leave  {t:"leave"} only
+ *           (the socket stays); with opts.dead (ms since my hero died)
+ *           {t:"leave", dead}: the relay's cool counts from the death
  * @property {function(): boolean} dropSocket  close the socket without a
  *                                leave (a drop; the reconnect follows)
  * @property {function(): number} socketState  the socket's readyState (3 = none)
- * @property {function(): Promise<void>} close  sends {t:"leave"} first when
- *           the socket is open and the net is alive (the relay frees the
- *           seat at once instead of holding it for a resume)
+ * @property {function({dead?: number}=): Promise<void>} close  sends
+ *           {t:"leave"} first when the socket is open and the net is alive
+ *           (the relay frees the seat at once instead of holding it for a
+ *           resume); opts go to leave
  */
 
 export {};

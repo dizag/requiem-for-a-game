@@ -519,6 +519,29 @@ test("close() sends {t:\"leave\"}: the peer sees the seat freed (V) at once, not
   } finally { stop(); }
 });
 
+/* Siege answers В4: a page leaving after its hero died says how long ago —
+   close({dead}) sends {t:"leave", dead}; a plain close() has no dead key */
+test("close({dead}) puts dead in the leave; close() sends none", async () => {
+  const run = async (id, room, opts) => {
+    const sent = [];
+    const a = createRelayNet({ url: URL, id, rulesHex: RULES_HEX,
+                               WebSocket: recordingWS(sent), wireMax: 100000 });
+    nets.push(a);
+    a.onTick(() => {});
+    const po = a.open(room, { create: true });
+    a.startNow();
+    await po;
+    await (opts === undefined ? a.close() : a.close(opts));
+    return sent.filter((m) => m.t === "leave");
+  };
+  const withDead = await run("ffffffff-0000-4000-8000-000000000011", "DEAD@2", { dead: 1234 });
+  assert.equal(withDead.length, 1);
+  assert.equal(withDead[0].dead, 1234);
+  const plain = await run("ffffffff-0000-4000-8000-000000000012", "NODEAD@2");
+  assert.equal(plain.length, 1);
+  assert.equal("dead" in plain[0], false, "a plain close sent a dead key");
+});
+
 test("setHidden(true) sends p on:1 every keepMs; setHidden(false) sends p on:0 and the net lives", async () => {
   const sent = [];
   const a = createRelayNet({ url: URL, id: "eeeeeeee-0000-4000-8000-000000000005", rulesHex: RULES_HEX,

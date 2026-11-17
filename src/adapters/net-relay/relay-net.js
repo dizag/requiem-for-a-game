@@ -769,9 +769,11 @@ export function createRelayNet(o) {
     const a = Array.from(S.ownH.entries());
     return n == null ? a : a.slice(-n);
   };
-  // {t:"leave"} only, the socket stays (the old harness's net.leave)
-  net.leave = function () {
-    return sendRaw({ t: "leave" });
+  // {t:"leave"} only, the socket stays (the old harness's net.leave);
+  // siege В4: opts.dead (ms since my hero died) rides along when given
+  net.leave = function (opts) {
+    const dead = opts && opts.dead;
+    return sendRaw(dead == null ? { t: "leave" } : { t: "leave", dead });
   };
   // a drop: the socket closes without a leave (the old NET.ws.close());
   // onClose then tries the resume as for any lost connection
@@ -785,11 +787,11 @@ export function createRelayNet(o) {
 
   // pac-io.js netExit: the one way out of a room — {t:"leave"} frees the
   // seat at once (a bare close is a drop the relay holds for a resume)
-  net.close = function () {
+  net.close = function (opts) {
     return new Promise((res) => {
       const ws = S.ws;
       stopKeep();
-      if (ws && ws.readyState === 1 && !S.dead) net.leave();
+      if (ws && ws.readyState === 1 && !S.dead) net.leave(opts);
       if (!S.dead) die("net.closed");
       if (!ws || ws.readyState > 1) { res(); return; }
       let done = false;

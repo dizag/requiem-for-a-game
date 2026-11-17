@@ -172,7 +172,9 @@ async function leave(){
   curCode = "";
   if (c.net){
     owned = owned || !!c.net.status().owned;
-    await c.net.close();
+    // siege В4: dead after my hero died, so the relay's cool counts from it
+    const dead = c.loop.deadMs();
+    await c.net.close(dead === null ? undefined : { dead });
   }
 }
 

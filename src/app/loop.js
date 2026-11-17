@@ -475,10 +475,13 @@ export function createLoop(o){
     return t;
   }
   function begin(){ if (net) return false; world.start(); acc = 0; pending = []; return true; }
+  // siege В4: ms since my own hero died (deathAt), null while alive or with
+  // no seat — the leave tells the relay, whose cool counts from the death
+  function deadMs(){ return seat >= 0 && deathAt ? Math.max(0, now() - deathAt) : null; }
 
   return { start, stop, frame, live, world: () => world, seat: () => seat,
            opened: () => opened, tap, step, cmd, begin, cam: () => camA,
-           view: () => lastView, deathNow, acc: () => acc,
+           view: () => lastView, deathNow, deadMs, acc: () => acc,
            saveOwned, restored: () => restoredInfo,
            snaps: () => ({ sent: snapsSent, last: lastSnap }) };
 }

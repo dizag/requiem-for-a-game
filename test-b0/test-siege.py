@@ -581,6 +581,7 @@ def run(b):
     wait(lambda: st(C)["pow"][cseat] <= 0, 12, 0.2)
     C.evaluate(WALK, "ghost")
     dead = wait(lambda: (lambda x: x if not x["alive"][cseat] else None)(st(C)), 90, 0.05)
+    t_dead = time.time()
     C.evaluate(STOP)
     check(bool(dead), "S5j C walks into a ghost and dies", (st(C), C.evaluate(DIAG)))
     if not dead: return
@@ -595,12 +596,13 @@ def run(b):
     C.click(btn)
     rf = wait(lambda: frames_of(C.__rx, "refused") or C.evaluate("() => window.__REFUSED.slice()"), 5)
     m = rf[-1] if rf else None
-    # the cool (30 s) runs from the seat's leave (the auto-exit): what is
-    # left matches the clock from the lobby
-    want = COOL_MS - (t_click - t_out) * 1000
+    # siege answers В4: the cool (30 s) runs from the death, not from the
+    # auto-exit 8 s later (the leave says {dead}): what is left matches the
+    # clock from the death
+    want = COOL_MS - (t_click - t_dead) * 1000
     check(bool(m) and m.get("key") == "refused.cool" and 0 < m["args"]["ms"] <= COOL_MS
           and abs(m["args"]["ms"] - want) < 3000,
-          "S5n ATTACK again: refused.cool (%s ms left, ~%d by the clock from the leave)" % (m and m.get("args"), want), m)
+          "S5n ATTACK again: refused.cool (%s ms left, ~%d by the clock from the death)" % (m and m.get("args"), want), m)
     err = wait(lambda: C.evaluate(LOBBY) and C.inner_text("#menu .err"), 5)
     check(bool(err) and COOL_TEXT in err, "S5o the lobby shows the refusal", err)
     # the grey tower (C's flag gone) on whichever canvas shows it

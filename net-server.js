@@ -52,6 +52,16 @@ const { DEFAULTS } = require("./src/config/numbers.js");
    keyed by CID. PAC_ATTACK_COOL overrides it for the tests. */
 const ATTACK_COOL_MS = Number(process.env.PAC_ATTACK_COOL == null ? DEFAULTS.ATTACK_COOL
                               : process.env.PAC_ATTACK_COOL);
+/* Siege answers В4: a page that leaves after its hero died says how long
+   ago ({t:"leave", dead: ms}); the cool counts from that death. dead is
+   cut to DEAD_MAX_MS — the page's DEATH_EXIT_MS (8000, src/app/loop.js)
+   plus 2000 slack — so a page cannot shorten the wait by more than that.
+   A protocol limit, not a balance number: not in numbers.js. */
+const DEAD_MAX_MS = 10000;
+// dead -> ms since the death, or null when it is not a usable number
+// (a finite number >= 0; a list of checks, each must hold)
+const DEAD_CHECKS = [(v) => typeof v === "number", Number.isFinite, (v) => v >= 0];
+const deadOf = (v) => (DEAD_CHECKS.every((ok) => ok(v)) ? Math.min(v, DEAD_MAX_MS) : null);
 const rulesHexOf = (set) => (NewCore.sessionHash(NewCore.loadPlugins(set)) >>> 0)
   .toString(16).padStart(8, "0");
 const coreOf = (r) => (r.rules ? NewCore : PacCore);
@@ -1015,7 +1025,7 @@ function startServer(port) {
     const from = releaseSeat(r, s, "away");
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "cut", from: from }));
     const pd = { cut: true, quiet: true, iv: 0, timer: 0, release: null,
-                 cid: (ws && ws.cid) || "", cutAt: Date.now() };
+                 cid: (ws && ws.cid) || "" };
     pd.release = () => expireAway(r, s, pd);
     pd.timer = setTimeout(pd.release, AWAY_MS);
     r.pending.set(s, pd);
@@ -1050,7 +1060,9 @@ function startServer(port) {
     r.players[s] = null;
     if (z) { try { z.terminate(); } catch (e) {} }
     seatsChanged(r);
-    coolSeat(r, pd.cid, pd.cutAt);      // Siege Task 18: out = dead, from the cut
+    // Siege Task 18: out = dead; В4: the hero dies now (the seat
+    // expired), so the cool counts from now and holds the owner too
+    coolSeat(r, pd.cid, Date.now(), true);
     pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
     if (allGone(r) && r.pending.size === 0) restRoom(r);
@@ -1266,12 +1278,13 @@ function startServer(port) {
   /* Siege Task 18 (spec §2.2): ATTACK_COOL. A seat that went out of an
      owned maze (left, or away past AWAY_MS — the relay sees a death as
      that) may not enter it again for ATTACK_COOL_MS from then: an attacker
-     always, the owner only when attackers were in (it was eaten, not a
-     peaceful exit). Keyed by CID and maze. */
+     always, the owner only when attackers were in or it died (it was
+     eaten, not a peaceful exit). Keyed by CID and maze. В4: `at` is the
+     death moment (ms; default now), `died` true when the seat died. */
   const cools = new Map();    // CID|code -> until (ms)
-  function coolSeat(r, cid, at) {
+  function coolSeat(r, cid, at, died) {
     if (!cid || !ownedRec(r)) return;
-    if (cid === r.owner && !attackersIn(r)) return;
+    if (cid === r.owner && !died && !attackersIn(r)) return;
     const now = Date.now();
     for (const [k, v] of cools) if (v <= now) cools.delete(k);
     cools.set(cid + "|" + r.code, (at || now) + ATTACK_COOL_MS);
@@ -2287,7 +2300,10 @@ function startServer(port) {
               if (!pd.quiet) pauseSend(r, seat, 0);
             }
             releaseSeat(r, seat, "out");   // net §6.7: leave after exit = out
-            coolSeat(r, ws.cid);           // Siege Task 18: out of an owned maze
+            // Siege Task 18: out of an owned maze; В4: from the death when
+            // the page says it died (dead ms ago), else from now
+            const dead = deadOf(m.dead);
+            coolSeat(r, ws.cid, dead === null ? 0 : Date.now() - dead, dead !== null);
           }
           try { ws.close(); } catch (e) {}
           seatsChanged(r);              // Task 9: the steward; the XC queue
