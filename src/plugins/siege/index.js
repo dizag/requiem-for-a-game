@@ -85,9 +85,9 @@
 //   onSeatBack   away cleared; the hero goes on from where it is (a dead
 //                one stays dead). The owner back from the core's away
 //                takes the core's default (on again).
-//   onTick       a seat still away AWAY_TICKS (deadMs, 10 s) after it went
+//   onTick       a seat still away AWAY_TICKS (deadMs, 15 s) after it went
 //                is out: the same fall (net §6.7), reenter[seat] = 1. The
-//                relay's RESUME_MS (15 s) is its own timer and stays.
+//                relay's RESUME_MS (15 s) is the same number (relay.resume).
 //   Shield rows: dims aShield/bShield ("on" | "off", filled by the core in
 //   owned from shield[seat]). touch hero ghost with aShield on (rel
 //   foreign, specificity 8 over Task 15's 7) and touch hero hero with any
@@ -122,7 +122,7 @@ import { DEFAULTS } from "../../config/numbers.js";
 import RULES from "../../config/decisions/siege.json" with { type: "json" };
 
 // NEED_PCT, DOT_BACK, TOWER_BACK (ticks), ATTACK_COOL (ms), SHIELD_TICKS and
-// AWAY_TICKS (deadMs: AWAY_MS 10000 / 50 ms per tick) are balance numbers:
+// AWAY_TICKS (deadMs: relay.resume 15000 ms / 50 ms per tick) are balance numbers:
 // the plugin reads them from the world (w.numbers, src/config/numbers.js).
 // The exports below are the defaults, for importers (relay, tests).
 const { NEED_PCT, DOT_BACK, TOWER_BACK, ATTACK_COOL, SHIELD_TICKS, AWAY_TICKS } = DEFAULTS;

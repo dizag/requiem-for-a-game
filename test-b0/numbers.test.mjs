@@ -15,7 +15,7 @@ const TODAY = {
   CHASE_MC: 14000, SCT_PERIOD: 300, SCT_WINDOW: 140,
   POW_MS: 8000, POW_SHORT_MS: 4000,
   NEED_PCT: 75, DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 30000,
-  SHIELD_TICKS: 60, AWAY_TICKS: 200,
+  SHIELD_TICKS: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
   LAG_CUT: 1000, RESUME_MS: 15000,
   HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_JOIN: 12, AMBUSH_ESCAPE: 12,
   AMBUSH_REST: 200,
@@ -41,6 +41,12 @@ test("defaults equal today's constants, same key set", () => {
   assert.deepEqual(Object.keys(NUMBERS).sort(), Object.keys(TODAY).sort());
   assert.equal(DEFAULTS.NEED_PCT, 75);
   assert.equal(DEFAULTS.GSPD, 920);
+});
+
+test("AWAY_TICKS comes from relay.resume", () => {
+  assert.equal(NUMBERS.AWAY_TICKS.at, "relay.resume");
+  assert.equal(NUMBERS.AWAY_TICKS.conv, "secTicks");
+  assert.equal(DEFAULTS.AWAY_TICKS * 50, DEFAULTS.RESUME_MS);
 });
 
 test("mergeNumbers: no override = frozen defaults; one override changes one key", () => {
@@ -118,11 +124,17 @@ const delAt = (o, at) => {
   delete ks.reduce((n, k) => n[k], o)[last];
 };
 
-test("config.json leaves and NUMBERS paths match one to one", () => {
+// siege-answers Q6: relay.resume feeds both RESUME_MS and AWAY_TICKS (one
+// number, two units); every other path feeds exactly one entry.
+const SHARED = { "relay.resume": ["AWAY_TICKS", "RESUME_MS"] };
+
+test("config.json leaves and NUMBERS paths match (shared paths listed)", () => {
   const all = leaves(CONFIG).filter((p) => !p.startsWith("base."));
   const paths = Object.values(NUMBERS).map((e) => e.at);
-  assert.deepEqual([...all].sort(), [...paths].sort());
-  assert.equal(new Set(paths).size, paths.length, "no path used twice");
+  assert.deepEqual([...all].sort(), [...new Set(paths)].sort());
+  const users = (at) => Object.keys(NUMBERS).filter((k) => NUMBERS[k].at === at).sort();
+  for (const at of new Set(paths))
+    assert.deepEqual(users(at), SHARED[at] || users(at).slice(0, 1), at + " used by " + users(at));
   for (const [k, e] of Object.entries(NUMBERS))
     assert.ok(Object.prototype.hasOwnProperty.call(CONV, e.conv), k + " conv " + e.conv);
   assert.equal(checkConfig(CONFIG, NUMBERS), null);

@@ -7,7 +7,7 @@
 //   out   death: alive false; an attacker's counter 0 and flags -1; the
 //         owner's flags stay. {k:"exit"} goes through "out": leaving = death
 //   away  the hero stays in, alive, and can be eaten; still away after
-//         AWAY_TICKS (deadMs, 10 s) = the same death
+//         AWAY_TICKS (deadMs, 15 s) = the same death
 //   back  nothing changes: the hero goes on from where it is
 // out/back apply to every seat; away/deadMs to every seat while an attack
 // is on (an alive foreign hero when away starts), else the owner's away is

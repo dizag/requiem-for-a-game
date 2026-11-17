@@ -137,7 +137,7 @@ const TABLE = {
   TOWER_BACK:     N("siege.towerBack",                 "secTicks",      20,    72000,  "ticks", "How long a taken tower energizer stays gone before it comes back."),
   ATTACK_COOL:    N("siege.attackCool",                "secMs",         1000,  600000, "ms",    "Wait before the same maze can be attacked again."),
   SHIELD_TICKS:   N("siege.shield",                    "secTicks",      1,     6000,   "ticks", "Short safe time for a hero right after entering a maze."),
-  AWAY_TICKS:     N("siege.away",                      "secTicks",      20,    72000,  "ticks", "How long an away player's seat waits before it counts as out."),
+  AWAY_TICKS:     N("relay.resume",                    "secTicks",      0,     72000,  "ticks", "How long an away player's seat waits before it counts as out — the relay's resume time, in ticks."),
   // ---- relay (net-server.js)
   LAG_CUT:        N("relay.lagCut",                    "secMs",         0,     60000,  "ms",    "A seat that holds the others back this long is cut; 0 = never cut."),
   RESUME_MS:      N("relay.resume",                    "secMs",         0,     300000, "ms",    "How long a vanished player's seat waits for them; 0 = it frees at once."),
