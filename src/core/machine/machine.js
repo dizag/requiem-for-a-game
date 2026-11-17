@@ -5,7 +5,7 @@
 //   acc = fn(acc, env, ...args), starting from undefined.
 // fire(event, a, b, world, ctx): match interaction[event][a][b] by the fixed
 //   dimensions (keys from ctx), run each call the same way; returns the calls.
-// hash: the tables' canonical hash (numbers are hashed by the caller).
+// hash: the tables' hash, key order included (numbers are hashed by the caller).
 //
 // Active states come from the states layer; deriving them is the next task
 // (states.js), so until then only "default" is active.
@@ -14,6 +14,7 @@
 import { DEFAULTS } from "../../config/numbers.js";
 import { loadLayers, numbersAt } from "./loader.js";
 import { walk, match, INTERACTION_DIMS } from "./lookup.js";
+import { at } from "./util.js";
 
 const BUNDLE = "bundle";
 const activeStates = () => [];
@@ -29,7 +30,7 @@ export function createMachine({ layers, methods, checks }, numbers = DEFAULTS) {
       return run(calls, { world, subject, seed });
     },
     fire(event, a, b, world, ctx) {
-      const calls = match(loaded.layers.interaction?.[event]?.[a]?.[b], ctx, INTERACTION_DIMS) ?? [];
+      const calls = match(at(at(at(at(loaded.layers, "interaction"), event), a), b), ctx, INTERACTION_DIMS) ?? [];
       run(calls, { world, a, b, ctx });
       return calls;
     },

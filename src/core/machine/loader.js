@@ -2,11 +2,13 @@
 //
 // sources: [{id, layers}], base first, then plugins; layers merge by key and
 // a leaf given twice is an error. Every leaf is a list of calls
-// `[method, ...args]`: the method must be registered and every argument must
+// `[method, ...args]` (a single call `[method, ...args]` is accepted and
+// becomes a list of one): the method must be registered and every argument must
 // be a config path with a number in `numbers` (path -> internal integer, the
 // ‰/ms/ticks value numbers.js converted at load; see numbersAt). The result
 // holds the same tables with the paths replaced by those integers, plus a
-// hash of the merged tables (canonical, so independent of key order).
+// hash of the merged tables that keeps key order, because the order of the
+// states in a layer is the order their methods run in.
 //
 // Layer kinds (how the top-level keys of a layer are read):
 //   states  — the state definitions themselves (checked by their own task);
@@ -15,12 +17,11 @@
 "use strict";
 
 import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
-import { fnv1a, canon } from "../hash.js";
+import { fnv1a } from "../hash.js";
+import { DEFAULT, own, isNode } from "./util.js";
 
-const own = Object.prototype.hasOwnProperty;
-const isNode = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const STATES = "states";
-const DEFAULT = "default";
+const CALL_SHAPE = "call must be [method, ...args]";
 
 // {config path: internal value} from flat world numbers (DEFAULTS or a merge).
 export function numbersAt(flat = DEFAULTS) {
@@ -29,6 +30,7 @@ export function numbersAt(flat = DEFAULTS) {
 
 // Each check: (what, ctx) -> why|null.
 const CHECKS = {
+  call:   (call) => (Array.isArray(call) ? null : CALL_SHAPE),
   method: (name, ctx) => (ctx.registry.methods.has(name) ? null : "unknown method " + name),
   state:  (name, ctx) => (ctx.states.has(name) ? null : "unknown state " + name),
   number: (path, ctx) => (typeof path === "string" && own.call(ctx.numbers, path) ? null : "unknown number " + path),
@@ -66,11 +68,21 @@ function merge(sources) {
 
 // Every leaf (a list of calls) checked and resolved; nodes copied by key.
 function resolve(node, ctx) {
-  if (!isNode(node)) return node.map((call) => resolveCall(call, ctx));
+  if (!isNode(node)) return resolveLeaf(node, ctx);
   return Object.fromEntries(Object.keys(node).map((k) => [k, resolve(node[k], ctx)]));
 }
 
-function resolveCall([method, ...args], ctx) {
+// A leaf whose first element is a method name is one call.
+const asCalls = (leaf) => (typeof leaf[0] === "string" ? [leaf] : leaf);
+
+function resolveLeaf(leaf, ctx) {
+  check("call", leaf, ctx);
+  return asCalls(leaf).map((call) => resolveCall(call, ctx));
+}
+
+function resolveCall(call, ctx) {
+  check("call", call, ctx);
+  const [method, ...args] = call;
   check("method", method, ctx);
   args.forEach((a) => check("number", a, ctx));
   return [method, ...args.map((a) => ctx.numbers[a])];
@@ -91,5 +103,5 @@ export function loadLayers(sources, numbers, registry) {
   const states = new Set([DEFAULT, ...Object.keys(merged[STATES] ?? {})]);
   const layers = Object.fromEntries(Object.keys(merged).map((layer) =>
     [layer, BY_KIND[KIND[layer] ?? "state"](merged[layer], { layer, numbers, registry, states })]));
-  return { layers, hash: fnv1a(canon(merged)) };
+  return { layers, hash: fnv1a(JSON.stringify(merged)) };
 }

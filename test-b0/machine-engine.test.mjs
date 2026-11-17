@@ -48,6 +48,18 @@ test("loader: coefficient args become ‰ ints at load", () => {
   assert.ok(Number.isInteger(k));
 });
 
+test("loader: single-call leaf form becomes a list of one call", () => {
+  const layers = { speed: { default: { ghost: { pace: ["set", "ghosts.speed.base"] } } } };
+  const out = loadLayers([{ id: "t", layers }], NUMS, REG);
+  assert.deepEqual(out.layers.speed.default.ghost.pace, [["set", 565]]);
+});
+
+test("loader: a leaf or call that is not an array is a clear error", () => {
+  const load = (pace) => () => loadLayers([{ id: "t", layers: { speed: { default: { hero: { pace } } } } }], NUMS, REG);
+  assert.throws(load("x"), /layer speed: call must be \[method, \.\.\.args\]/);
+  assert.throws(load([["set", "ghosts.speed.base"], "mul"]), /layer speed: call must be \[method, \.\.\.args\]/);
+});
+
 test("walk: default first, then active states in layer key order", () => {
   const layer = {
     frightened: { ghost: { pace: [["mul", "F"]] } },
@@ -94,24 +106,31 @@ test("lookup: earlier dim wins over later dim", () => {
   assert.deepEqual(match(fallback, keys, dims), [["relSpecific"]]);
 });
 
-test("machine.hash: canonical, key-order independent", () => {
+test("lookup: a dimension missing from keys tries only *", () => {
+  const dims = ["mode", "rel"];
+  assert.deepEqual(match({ owned: { undefined: [["wrong"]], "*": [["star"]] } }, { mode: "owned" }, dims), [["star"]]);
+  assert.equal(match({ owned: { undefined: [["wrong"]] } }, { mode: "owned" }, dims), undefined);
+});
+
+test("machine.hash: key order changes hash", () => {
   const methods = methodsWith("set", "mul"), checks = createMethods();
-  const a = {
-    states: { powered: ["heroPow"] },
-    speed: { default: { hero: { pace: [["set", "hero.powerSpeed"]] } },
-             powered: { hero: { pace: [["mul", "hero.powerSpeed"]] } } },
-  };
-  const b = {
-    speed: { powered: { hero: { pace: [["mul", "hero.powerSpeed"]] } },
-             default: { hero: { pace: [["set", "hero.powerSpeed"]] } } },
-    states: { powered: ["heroPow"] },
-  };
+  const states = { powered: ["heroPow"], frightened: ["worldFright"] };
+  const set = { hero: { pace: [["set", "hero.powerSpeed"]] } };
+  const mulA = { hero: { pace: [["mul", "hero.powerSpeed"]] } };
+  const a = { states, speed: { default: set, powered: mulA, frightened: mulA } };
+  const b = { states, speed: { default: set, frightened: mulA, powered: mulA } };
   const ha = createMachine({ layers: a, methods, checks }).hash;
-  const hb = createMachine({ layers: b, methods, checks }).hash;
-  assert.equal(ha, hb);
   assert.ok(Number.isInteger(ha));
+  assert.equal(createMachine({ layers: structuredClone(a), methods, checks }).hash, ha);
+  assert.notEqual(createMachine({ layers: b, methods, checks }).hash, ha);
+});
+
+test("machine.hash: changing a method changes the hash", () => {
+  const methods = methodsWith("set", "mul"), checks = createMethods();
+  const a = { speed: { default: { hero: { pace: [["set", "hero.powerSpeed"]] } } } };
   const c = structuredClone(a);
   c.speed.default.hero.pace[0][0] = "mul";
-  assert.notEqual(createMachine({ layers: c, methods, checks }).hash, ha);
+  assert.notEqual(createMachine({ layers: c, methods, checks }).hash,
+    createMachine({ layers: a, methods, checks }).hash);
   assert.equal(typeof numbersAt()["hero.powerSpeed"], "number");
 });

@@ -5,16 +5,14 @@
 // match: a nested table addressed by fixed dimensions; on every level the
 //        specific key is tried before "*", and an earlier dimension decides
 //        before a later one. A specific branch with no leaf below falls back
-//        to "*" on that level.
+//        to "*" on that level. A dimension missing from `keys` tries only "*".
 "use strict";
+
+import { DEFAULT, at } from "./util.js";
 
 export const INTERACTION_DIMS = Object.freeze(["mode", "rel", "shield", "aState", "bState", "tpl"]);
 
-const DEFAULT = "default";
 const ANY = "*";
-const own = Object.prototype.hasOwnProperty;
-const isNode = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const at = (node, key) => (isNode(node) && own.call(node, key) ? node[key] : undefined);
 
 export function walk(layer, activeStates, obj, prop) {
   const active = new Set(activeStates);
@@ -24,7 +22,7 @@ export function walk(layer, activeStates, obj, prop) {
 
 function matchFrom(node, keys, dims, i) {
   if (node === undefined || i === dims.length) return node;
-  for (const key of [keys[dims[i]], ANY]) {
+  for (const key of [keys[dims[i]], ANY].filter((k) => k !== undefined)) {
     const leaf = matchFrom(at(node, key), keys, dims, i + 1);
     if (leaf !== undefined) return leaf;
   }
