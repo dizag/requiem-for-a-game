@@ -15,6 +15,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const Core = await import("../src/core/index.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { STD_PLUGINS } = await import("../src/plugins/index.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
@@ -97,15 +99,17 @@ test("after own, 2000 ticks pass with the owner alive while ghosts touch him", (
   assert.equal(w.applyCmd(0, { k: "own" }), true);
   const fire = w.fire;
   const rows = new Map();
-  w.fire = function(ctx){
-    const row = fire(ctx);
-    if (ctx.event === "touch"){
+  // state machine Task 6: a touch is `collide hero ghost`; the row is told
+  // by its calls (ownBlocksGhost = block; ownedTouchOwn / eyesPass = pass)
+  w.fire = function(event, a, b, ctx){
+    const calls = fire(event, a, b, ctx);
+    if (event === "collide" && b === "ghost"){
       assert.equal(ctx.mode, "owned");
       assert.equal(ctx.rel, "own");
-      const id = row ? row.id : "none";
+      const id = calls.map(c => c[0]).join("+") || "none";
       rows.set(id, (rows.get(id) || 0) + 1);
     }
-    return row;
+    return calls;
   };
   const drive = driver(12345);
   for (let t = 0; t < 2000; t++){
@@ -121,11 +125,11 @@ test("after own, 2000 ticks pass with the owner alive while ghosts touch him", (
   assert.equal(w.mode, "owned");
   assert.equal(w.loopErr, "");
   // siege Task 15 (spec §7.1, named contract change): the owner meets a
-  // normal ghost through ownBlocksGhost (a wall, the wall probe counts too);
-  // eyes still go to ownedTouchOwn
-  assert.ok((rows.get("ownBlocksGhost") || 0) > 100,
+  // normal ghost through ownBlocksGhost (block: a wall, the wall probe counts
+  // too); eyes still go to ownedTouchOwn (pass)
+  assert.ok((rows.get("block") || 0) > 100,
             "too few touches: " + JSON.stringify([...rows]));
-  const calm = ["ownBlocksGhost", "ownedTouchOwn", "eyesPass"];
+  const calm = ["block", "pass"];
   assert.deepEqual([...rows.keys()].filter(k => !calm.includes(k)), []);
 });
 
@@ -133,22 +137,18 @@ test("after own, 2000 ticks pass with the owner alive while ghosts touch him", (
 // the siege rows (siege-ghosts.test.mjs); the calm rows keep fright (which
 // owned no longer sets) and eyes
 test("owned rows: no action for own and foreign, over every touch row", () => {
-  const b = loadPlugins(STD_PLUGINS);
-  const base = { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned",
-                 hero: { pow: 1000 } };
+  const M = createMachine(loadPlugins(STD_PLUGINS).machine, DEFAULTS);
+  // a powered alive hero (pow 1000): aState candidates, most specific first
+  const calls = (keys) => M.calls("collide", "hero", "ghost",
+    { aState: ["powered", "alive"], mode: "owned", shield: "off", tpl: "none", ...keys });
   for (const bState of ["fright", "eyes"]){
-    const own = b.table.lookup({ ...base, bState, rel: "own" }, {});
-    const foreign = b.table.lookup({ ...base, bState, rel: "foreign" }, {});
-    assert.equal(own.id, "ownedTouchOwn");
-    assert.deepEqual(own.then, []);
-    assert.equal(foreign.id, "ownedTouchForeign");
-    assert.deepEqual(foreign.then, []);
+    assert.deepEqual(calls({ bState, rel: "own" }), [["pass"]], "ownedTouchOwn " + bState);
+    assert.deepEqual(calls({ bState, rel: "foreign" }), [["pass"]], "ownedTouchForeign " + bState);
   }
   // conquest/classic touches still go to the old rows
-  const cq = b.table.lookup({ ...base, bState: "normal", mode: "conquest", rel: "own" }, {});
-  assert.equal(cq.id, "ghostKillsHeroConquest");
-  const cl = b.table.lookup({ ...base, bState: "normal", mode: "classic", rel: "none" }, {});
-  assert.equal(cl.id, "ghostKillsHero");
+  const plain = { aState: ["alive"], bState: "normal", shield: undefined };
+  assert.deepEqual(calls({ ...plain, mode: "conquest", rel: "own" }), [["killHero", "a"], ["startCool"]]);
+  assert.deepEqual(calls({ ...plain, mode: "classic", rel: "none" }), [["killHero", "a"]]);
 });
 
 test("touch ctx carries rel: none in classic, own/foreign by ownerSeat in conquest", () => {
@@ -156,7 +156,10 @@ test("touch ctx carries rel: none in classic, own/foreign by ownerSeat in conque
     const w = Core.createWorld(opts);
     const seen = [];
     const fire = w.fire;
-    w.fire = ctx => { if (ctx.event === "touch") seen.push([ctx.hero.id, ctx.rel]); return fire(ctx); };
+    w.fire = (event, a, b, ctx) => {
+      if (event === "collide" && b === "ghost") seen.push([ctx.subj.a.id, ctx.rel]);
+      return fire(event, a, b, ctx);
+    };
     w.start();
     w.stepTick();
     const h = w.heroes[victim];

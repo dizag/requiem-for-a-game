@@ -11,7 +11,10 @@ import assert from "node:assert/strict";
 const Core = await import("../src/core/index.js");
 const Siege = await import("../src/plugins/siege/index.js");
 const { SIEGE_SEATS, DOT_BACK, TOWER_BACK } = Siege;
-const { POW_MS, POW_SHORT_MS } = await import("../src/core/rules/base-rules.js");
+// the power windows are numbers (config energizers.power / shortPower),
+// read by the interaction rows by path since state machine Task 6
+const { DEFAULTS } = await import("../src/config/numbers.js");
+const { POW_MS, POW_SHORT_MS } = DEFAULTS;
 
 const SEED = 9;
 const FOE = 3;                                  // an attacker's seat

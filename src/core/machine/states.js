@@ -68,7 +68,9 @@ const BASE = {
   heroPow:      (w, o) => o.pow > 0,
   hasOrder:     (w, o) => w.ghostOrder(o) !== null,
   ownedMode:    (w) => w.mode === "owned",
-  conqueredOwn: (w) => w.conquered === true,
+  // this maze is conquered (the state conqueredOwn: the old guard
+  // heroConqueredOwn, read with rel "own" on the portal row)
+  conquered:    (w) => w.conquered === true,
   shieldOn,
   modeConquest: (w) => w.mode === "conquest",
   // the world's dotSlow knob (createWorld opts, default on): a ghost on a dot

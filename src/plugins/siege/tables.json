@@ -1,0 +1,23 @@
+{
+  "interaction": {
+    "enterCell": { "hero": {
+      "tower": { "owned": { "*": { "*": { "*": { "*": { "*": [["siegeFlag", "energizers.power", "siege.towerBack"]] } } } } } },
+      "dot":   { "owned": { "*": { "*": { "*": { "*": { "*": [["eatDot", "score.dot"], ["siegeDotBack", "siege.dotBack"]] } } } } } }
+    } },
+    "collide": { "hero": {
+      "ghost": { "owned": {
+        "foreign": {
+          "*":  { "alive":   { "normal": { "*": [["killHero", "a"]] } },
+                  "powered": { "normal": { "*": [["eatGhost", "score.ghost"]] } } },
+          "on": { "alive":   { "normal": { "*": [["pass"]] } } }
+        },
+        "own": { "*": { "alive": { "normal": { "*": [["block"]] } } } }
+      } },
+      "hero": { "owned": { "*": {
+        "on/off": { "*": { "*": { "*": [["pass"]] } } },
+        "off/on": { "*": { "*": { "*": [["pass"]] } } },
+        "on/on":  { "*": { "*": { "*": [["pass"]] } } }
+      } } }
+    } }
+  }
+}

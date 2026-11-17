@@ -5,8 +5,8 @@
 // base game into one bundle:
 //   {dims, layers, kinds, rows, actions, guards, templates, hooks:{name:[fn...]},
 //    cmds:{k:{check, apply}}, mods:["stealth",...], ids:["towers@1",...], table}
-// rows = base rows then each plugin's rows; table = compileTable(rows, dims)
-// bound to `actions` (base actions + every plugin's); machine = the machine
+// rows = each plugin's rows (none since state machine Task 6); table =
+// compileTable(rows, dims) bound to `actions` (every plugin's); machine = the machine
 // tables, methods and checks (see "Machine tables" below). A bundle is built per
 // call, so every world owns its own table and action registry: nothing a
 // world's plugins add can reach another world.
@@ -101,7 +101,7 @@
 // `mod` key is not one of them ("bad mod"). A name twice throws ("mod twice").
 // Machine tables (state machine Task 5): a plugin's `tables` is
 // {layerName: {...}} — rows it adds to the machine's layers (e.g. ghost-hunt:
-// states.hunt and speed.hunt); `methods` {name: fn(acc, env, ...args)} and
+// states.hunt and speed.hunt; siege and towers: interaction rows); `methods` {name: fn(acc, env, ...args)} and
 // `checks` {name: fn(world, obj) -> bool} are what those rows name. They are
 // collected, base first and then in list order, into the frozen
 // bundle.machine = {sources: [{id, layers}], methods, checks}; sim.js builds
@@ -114,13 +114,18 @@
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
 import { createActions, bindActions, createGuards } from "./rules/actions.js";
-import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
 import { BASE_TABLES } from "../config/layers/index.js";
 import { createMethods, registerBaseMethods } from "./machine/methods.js";
 import { createChecks, registerBaseChecks } from "./machine/states.js";
 import { createMachine } from "./machine/machine.js";
 
 const BASE_ID = "base";
+// The old when/then table (rules/table.js) has no base rows since state
+// machine Task 6: what a collision or a cell entry does is the machine's
+// interaction layer (src/config/layers/interaction.json, the plugins'
+// `tables`). Its key dims stay for the plugins that still declare dims and
+// empty rules; Task 16 removes the table.
+const BASE_DIMS = ["event", "a", "b"];
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
                "onOwned", "ghostTarget", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
@@ -128,15 +133,13 @@ const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energ
 
 function loadPlugins(list){
   const ids = [], seen = new Set();
-  const dims = [...BASE_DIMS], layers = [], kinds = [], rows = [...BASE_ROWS];
+  const dims = [...BASE_DIMS], layers = [], kinds = [], rows = [];
   const templates = [];
   const mods = [];
   const cmds = Object.create(null);
   const hooks = Object.fromEntries(HOOKS.map(h => [h, []]));
   const actions = createActions();
-  registerBaseActions(actions);
   const guards = createGuards();
-  registerBaseGuards(guards);
   const sources = [{ id: BASE_ID, layers: BASE_TABLES }];
   const methods = createMethods();
   registerBaseMethods(methods);

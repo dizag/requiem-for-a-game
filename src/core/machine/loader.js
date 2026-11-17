@@ -8,7 +8,9 @@
 // ‰/ms/ticks value numbers.js converted at load; see numbersAt), or the path
 // of a config section whose leaves are such numbers: it becomes the frozen
 // object {rest of path: integer} (e.g. "hero.speed.progress" ->
-// {every, by, min}; Task 5's step method). The result
+// {every, by, min}; Task 5's step method), or a subject name of the
+// interaction layer ("a" or "b", kept as is: killHero's victim, Task 6).
+// The result
 // holds the same tables with the paths replaced by those integers, plus a
 // hash of the merged tables that keeps key order, because the order of the
 // states in a layer is the order their methods run in.
@@ -39,16 +41,26 @@ const sectionOf = (path, ctx) => Object.keys(ctx.numbers)
   .filter((p) => p.startsWith(path + "."))
   .map((p) => [p.slice(path.length + 1), ctx.numbers[p]]);
 
-// An argument's value: the number at the path, or the section's leaves.
-const argValue = (path, ctx) => (own.call(ctx.numbers, path)
-  ? ctx.numbers[path] : Object.freeze(Object.fromEntries(sectionOf(path, ctx))));
+// The subject names an interaction call may take as an argument.
+const SUBJECTS = Object.freeze(["a", "b"]);
+
+// An argument by kind: a subject name as is, the number at the path, or the
+// section's leaves.
+const ARG = {
+  subject: (a) => a,
+  number:  (path, ctx) => ctx.numbers[path],
+  section: (path, ctx) => Object.freeze(Object.fromEntries(sectionOf(path, ctx))),
+};
+const argKind = (a, ctx) => (SUBJECTS.includes(a) ? "subject" : own.call(ctx.numbers, a) ? "number" : "section");
+const argValue = (a, ctx) => ARG[argKind(a, ctx)](a, ctx);
 
 // Each check: (what, ctx) -> why|null.
 const CHECKS = {
   call:   (call) => (Array.isArray(call) ? null : CALL_SHAPE),
   method: (name, ctx) => (ctx.registry.methods.has(name) ? null : "unknown method " + name),
   state:  (name, ctx) => (ctx.states.has(name) ? null : "unknown state " + name),
-  number: (path, ctx) => (typeof path === "string" && (own.call(ctx.numbers, path) || sectionOf(path, ctx).length)
+  number: (path, ctx) => (typeof path === "string" && (SUBJECTS.includes(path)
+    || own.call(ctx.numbers, path) || sectionOf(path, ctx).length)
     ? null : "unknown number " + path),
   row:    ([state, row]) => (Array.isArray(row) && row.every((c) => typeof c === "string")
     ? null : state + " must be a list of condition names"),

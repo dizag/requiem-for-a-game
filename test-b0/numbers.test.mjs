@@ -1,6 +1,6 @@
 // numbers.test.mjs — the game-numbers table (src/config/numbers.js):
 //  1. every entry has an integer default inside [min, max], a unit and a note;
-//  2. the defaults equal today's constants (sim.js, base-rules.js, siege, relay);
+//  2. the defaults equal today's constants (sim.js, the old base-rules.js, siege, relay);
 //  3. mergeNumbers(undefined) is the frozen defaults; an override changes only
 //     its own key;
 //  4. anything that is not a plain object of known keys with integer values in
@@ -27,6 +27,7 @@ const TODAY = {
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
   RUSH_RANGE: 3, RUSH_GSPD: 1300,      // ghost modifiers Task 2 (new numbers)
   SEARCH_DEPTH: 24,                    // state machine Task 4 (was the literal 24 in sim.js)
+  SCORE_DOT: 10, SCORE_ENERG: 100, SCORE_GHOST: 150,   // state machine Task 6 (literals in base-rules.js)
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

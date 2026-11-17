@@ -3,5 +3,6 @@
   "eyes":       ["eaten"],
   "onDot":      ["cellHasDot", "!frightened", "dotSlow"],
   "powered":    ["heroPow"],
-  "ordered":    ["hasOrder"]
+  "ordered":    ["hasOrder"],
+  "conqueredOwn": ["conquered"]
 }

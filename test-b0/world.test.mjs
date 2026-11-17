@@ -16,6 +16,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const Core = await import("../src/core/index.js");
 const { createGameWorld } = await import("../src/core/world/world.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
 const terrain = await import("../src/core/layers/terrain.js");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
@@ -111,28 +113,28 @@ test("terrain reserves the cell kind PORTAL; no layout carries one", () => {
   }
 });
 
-test("portal row: guard heroConqueredOwn is false unconquered, true conquered (lookup only)", () => {
+// state machine Task 6: the guard heroConqueredOwn is the state conqueredOwn
+// (check conquered); the portal row is an interaction leaf under aState
+// conqueredOwn and rel own
+test("portal row: state conqueredOwn is off unconquered, on conquered (lookup only)", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
-  const row = b.rows.find(r => r.id === "enterPortal");
-  assert.deepEqual(row.when, { event: "enterCell", a: "hero", b: "portal", rel: "own" });
-  assert.equal(row.guard, "heroConqueredOwn");
-  assert.deepEqual(row.then.map(x => x[0]), ["enterMaze"]);
+  const M = createMachine(b.machine, DEFAULTS);
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
-  const ctx = { event: "enterCell", a: "hero", b: "portal", rel: "own",
-                hero: w.heroes[0], key: 0 };
+  const h = w.heroes[0];
+  const calls = (rel) => M.calls("enterCell", "hero", "portal", { mode: w.mode, rel, aState: M.states(w, h) });
   assert.equal(w.conquered, false);
-  assert.equal(b.guards.test("heroConqueredOwn", w, ctx), false);
-  assert.equal(b.table.lookup(ctx, w), null);
+  assert.equal(M.states(w, h).includes("conqueredOwn"), false);
+  assert.deepEqual(calls("own"), []);
   w.conquered = true;
-  assert.equal(b.guards.test("heroConqueredOwn", w, ctx), true);
-  assert.equal(b.table.lookup(ctx, w).id, "enterPortal");
+  assert.equal(M.states(w, h).includes("conqueredOwn"), true);
+  assert.deepEqual(calls("own"), [["enterMaze"]]);
   // another player's maze: no row, conquered or not
-  assert.equal(b.table.lookup({ ...ctx, rel: "other" }, w), null);
+  assert.deepEqual(calls("other"), []);
 });
 
 test("enterMaze is not built in B0", () => {
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   w.conquered = true;
-  assert.throws(() => w.fire({ event: "enterCell", a: "hero", b: "portal", rel: "own",
-    hero: w.heroes[0], key: 0 }), { message: "enterMaze: not built in B0" });
+  assert.throws(() => w.fire("enterCell", "hero", "portal", { mode: w.mode, rel: "own",
+    aState: ["conqueredOwn"], subj: { a: w.heroes[0] }, key: 0 }), { message: "enterMaze: not built in B0" });
 });

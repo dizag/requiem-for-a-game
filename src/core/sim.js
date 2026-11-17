@@ -20,7 +20,8 @@
    - Завои само на център; spреният resumeCheck потегля по want или h.
    - Решението на духа (BFS преследване / 85% шанс ход) минава само
      през seed-ранд. Render не консумира ранд.
-   - Спрели герои (ВСИЧКИ) спират духовете (времева синхронност).
+   - Редът в substep е фиксиран: героите, после духовете, после допирите
+     (killCheck); спрял герой не спира духовете (state machine Task 5).
    ===================================================================== */
 "use strict";
 import { fnv1a } from "./hash.js";
@@ -261,13 +262,12 @@ function createWorld(opts){
     return w.maze[cy * COLS + cx] === 0;
   }
   w.cell = cellOpen;
-  // w.fire(ctx): the matching row's actions run on this world; no row = no-op
-  // (row guards are checked against this world: lookup(ctx, w))
-  w.fire = function(ctx){
-    const row = PB.table.lookup(ctx, w);
-    if (row) PB.actions.run(w, row.then, ctx);
-    return row;
-  };
+  // w.fire(event, a, b, ctx): the machine's interaction row for the pair
+  // (state machine Task 6, src/config/layers/interaction.json) runs on this
+  // world; returns its calls ([] = no row, nothing happens). ctx: the keys
+  // (mode rel shield aState bState tpl) and what the methods act on (subj
+  // {a, b}, key, out).
+  w.fire = (event, a, b, ctx) => MACH.fire(event, a, b, w, ctx);
   function openNeighbors(x, y){
     const out = [];
     for (const [dx, dy] of DIRS)
@@ -392,9 +392,9 @@ function createWorld(opts){
      Герой не се пропуска през друг герой: нито една стъпка, чийто край пада
      на < 550 mc от жив герой, не се допуска, ако двамата се „блъскат" —
      движението СПИРА като пред стена (без убийство, без визуален ефект).
-     Siege Task 14 (spec §2.2/§7.1): дали се блъскат решава таблицата
-     (touch hero hero, rules/base-rules.js): heroBlocks = стена, освен ако
-     единият изяжда другия (poweredEatsHero; тогава killCheck решава).
+     Siege Task 14 (spec §2.2/§7.1): дали се блъскат решава слоят interaction
+     (collide hero hero): block = стена, освен ако единият изяжда другия
+     (killHero "b"; тогава killCheck решава).
      Днешните редове дават старото: еднакво power-състояние = стена,
      смесено = без блокаж. Проверката е спрямо ТЕКУЩИТЕ позиции на двамата
      и се прави при всяко собствено движение — няма приоритет по индекс,
@@ -415,20 +415,26 @@ function createWorld(opts){
     if (w.mode === "classic") return "none";
     return (a.id === w.ownerSeat) === (b.id === w.ownerSeat) ? "own" : "foreign";
   }
-  // Siege Task 16 (spec §7.1): dims aShield/bShield (the siege plugin's)
-  // "on" while the seat's entry shield lasts (w.tick < shield[seat], an end
-  // tick in the siege layer), else "off"; undefined outside owned. The
-  // core only fills the dim: the plugin's rows decide what a shield does.
+  // Siege Task 16 (spec §7.1): the key shield: "on" while the seat's entry
+  // shield lasts (w.tick < shield[seat], an end tick in the siege layer),
+  // else "off"; undefined outside owned or without the siege layer. The
+  // core only fills the key: the plugin's rows decide what a shield does.
+  // hero x hero: the pair "<a>/<b>" (e.g. "on/off"), undefined likewise.
   function shieldOf(h){
     const s = w.mode === "owned" && w.layerState && w.layerState.siege;
     if (!s) return undefined;
     return w.tick < s.shield[h.id] ? "on" : "off";
   }
+  function shieldPair(a, b){
+    const sa = shieldOf(a);
+    return sa === undefined ? undefined : sa + "/" + shieldOf(b);
+  }
+  // collide hero hero (state machine Task 6): aState/bState the power state
+  // of each (heroPowState: owned's same-tick rule), rel b relative to a
   function heroTouch(a, b, out){
-    w.fire({ event: "touch", a: "hero", b: "hero",
-             aState: heroPowState(a), bState: heroPowState(b),
-             rel: heroRel(a, b), mode: w.mode,
-             aShield: shieldOf(a), bShield: shieldOf(b), hero: a, other: b, out });
+    w.fire("collide", "hero", "hero", {
+      mode: w.mode, rel: heroRel(a, b), shield: shieldPair(a, b),
+      aState: heroPowState(a), bState: heroPowState(b), subj: { a, b }, out });
   }
   // a pair blocks unless one of the two eats the other (the queued victims
   // are thrown away here: killCheck alone kills)
@@ -444,24 +450,29 @@ function createWorld(opts){
       const dx = x1 - o.x, dy = y1 - o.y;
       if (dx * dx + dy * dy < KILL2 && heroesBlock(m, o)) return true;
     }
-    // Siege Task 15: a ghost the table makes a wall (ownBlocksGhost)
+    // Siege Task 15: a ghost the interaction layer makes a wall (block)
     for (const g of w.ghosts)
       if (stepsInto(m, x1, y1, g) && ghostBlocks(m, g)) return true;
     return false;
   }
-  // hero x ghost touch (event "touch", b "ghost"): the dims, shared by
-  // killCheck and the wall probe below
+  // hero x ghost (event "collide", b "ghost"): the keys, shared by
+  // killCheck and the wall probe below. aState: a dead hero is "dead"; an
+  // alive one is its touch states (the machine's states layer: "powered",
+  // the old guard heroPowered) and then "alive", most specific first, so a
+  // row for the state wins and the plain "alive" row is the fallback.
+  const TOUCH_STATES = ["powered"];
+  const touchStates = (h) => (h.alive
+    ? [...MACH.states(w, h).filter(s => TOUCH_STATES.includes(s)), "alive"] : "dead");
   function ghostTouch(h, g, out){
     const rel = w.mode === "classic" ? "none"
               : (h.id === w.ownerSeat ? "own" : "foreign");
     const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
-    return w.fire({ event: "touch", a: "hero", b: "ghost",
-                    aState: h.alive ? "alive" : "dead", bState,
-                    mode: w.mode, rel, gTpl: gTplOf(g), aShield: shieldOf(h),
-                    hero: h, ghost: g, out });
+    return w.fire("collide", "hero", "ghost", {
+      mode: w.mode, rel, shield: shieldOf(h), aState: touchStates(h), bState,
+      tpl: gTplOf(g), subj: { a: h, b: g }, out });
   }
   // Siege Task 15 (spec §7.1): does the table make this hero x ghost pair a
-  // wall (a row with heroBlock: ownBlocksGhost)? A probe: the row's actions
+  // wall (a row with block: the owner and a normal ghost)? A probe: the row's calls
   // run on copies of the two and on a scratch out, so nothing in the world
   // changes (eatGhost's score lands on the copy); no w.rnd() draw.
   function ghostBlocks(h, g){
@@ -516,20 +527,21 @@ function createWorld(opts){
   /* -------- герой: решение на център ----------------------------------*/
   function decideHero(h){
     const kx = Math.round(h.x / SCALE), ky = Math.round(h.y / SCALE);
-    // ядене = редове от таблицата (rules/base-rules.js): точка, после енерджър
+    // ядене = редове от слоя interaction (enterCell): точка, после енерджър
     const key = kx * 1000 + ky;
-    // mode (Siege Task 13): an owned row (siegeEatDot, siegeTakeTower) is
-    // more specific than the base/towers row; elsewhere only "*" rows match
+    // mode (Siege Task 13): an owned row (the siege's dot and tower rows) is
+    // more specific than the base/towers row; the energizer's power window
+    // is by mode too (classic the full one, conquest/owned the short one)
+    const at = { mode: w.mode, subj: { a: h }, key };
     if (w.dots.has(key))
-      w.fire({ event: "enterCell", a: "hero", b: "dot", mode: w.mode, hero: h, key });
+      w.fire("enterCell", "hero", "dot", at);
     // енерджър-клетка, която добавка е взела (кула) = нейният вид и ред.
     // A cell a plugin claims (kindAt) fires on every pass, energizer or not:
     // its row decides (takeTower is a no-op once the energizer is gone; the
     // siege flag changes hands on every pass).
     const k = kindAt(key);
     if (k !== undefined || w.energ.has(key))
-      w.fire({ event: "enterCell", a: "hero", b: k === undefined ? "energizer" : k,
-               mode: w.mode, hero: h, key });
+      w.fire("enterCell", "hero", k === undefined ? "energizer" : k, at);
     const eaten = w.dots0 - w.dots.size;
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
     if (h === leader() && w.spawnQueue.length &&
@@ -816,7 +828,7 @@ function createWorld(opts){
   }
 
   // cool: a ghost death asked for it (row startCool). Hero-vs-hero deaths
-  // (poweredEatsHero) ask for no cool: in conquest they fail the attempt via w.cq.
+  // (killHero "b") ask for no cool: in conquest they fail the attempt via w.cq.
   function resolveEnd(cool){
     // owned (B0): мъртвият си остава мъртъв (PvP жертва или убит от агресивен
     // патрул) — без cool, без нулиране на опита, без край; лабиринтът е в play
@@ -859,11 +871,11 @@ function createWorld(opts){
     // детерминистично събитие, затова липсва в snapshot/tickHash.
     // Ако физиката някога го прочете — задължително влиза в хаша.
     const repelled = [];
-    // герой×дух = ред от таблицата (rules/base-rules.js, event "touch");
+    // герой×дух = ред от слоя interaction (event "collide");
     // редовете само трупат в out, прилага се след прохода (ред както преди)
     const out = { victims, repelled, cool: false, block: false };
     // B0 T9: rel classic = "none"; conquest/owned = собственикът ли е героят
-    // (ghostTouch). ownBlocksGhost тук само вдига out.block, който killCheck
+    // (ghostTouch). Редът block тук само вдига out.block, който killCheck
     // не чете: стената е в heroWall/ghostWall.
     for (const h of w.heroes){
       for (const g of w.ghosts){
@@ -873,9 +885,9 @@ function createWorld(opts){
         if (!g.eaten) break;              // „очите" не спират търсенето
       }
     }
-    // играч хваща играч = ред от таблицата (touch hero hero, siege Task 14):
+    // играч хваща играч = ред от слоя interaction (collide hero hero, siege Task 14):
     // всяка наредена двойка живи герои под KILL2, по ред на мястото (a, после
-    // b). poweredEatsHero трупа жертвата; heroBlocks тук не прави нищо
+    // b). killHero "b" трупа жертвата; block тук не прави нищо
     // (блокирането е в heroWall). Със днешните редове: безправният умира от
     // правия, еднакво състояние = без убийство (Adit, ное 2026); жертва на
     // двама прави носи „by" на по-малкото място, както преди.
@@ -981,7 +993,7 @@ function createWorld(opts){
     // оригинала). Състоянието е ИЗВЕДЕНО от h.pow — без нов mutable слой,
     // затова и без дупка в snapshot; единственото ново е флагът g.eaten.
     // Siege Task 15: a plugin may opt the world out (owned: no fright at
-    // all; the touch rows decide per hero, spec §7.1)
+    // all; the collide rows decide per hero, spec §7.1)
     w.frt = false;
     if (!HK.noFright.some(f => f(w)))
       for (const h of w.heroes){ if (h.alive && h.pow > 0){ w.frt = true; break; } }

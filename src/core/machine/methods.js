@@ -4,7 +4,7 @@
 // pure function found here by name. Contract: fn(acc, env, ...args) -> acc.
 // `acc` is what the walk has built so far (undefined before the first call),
 // `env` the world and the subject(s), `args` the numbers the loader resolved
-// from config paths. A new method is a new entry; a name is registered once.
+// from config paths (or a subject name, "a"/"b"). A new method is a new entry; a name is registered once.
 "use strict";
 
 import { PERMILLE } from "../units.js";
@@ -37,6 +37,53 @@ const BASE = {
   mul:  (acc, env, f) => ({ ...acc, k: (acc.k * f / PERMILLE) | 0 }),
 };
 
+// The interaction layer's methods (state machine Task 6; the old decision
+// table's actions, moved verbatim). env = {world, event, a, b, ctx}; ctx.subj
+// {a, b} holds the two objects, ctx.key the cell (enterCell), ctx.out the
+// collision pass collector {victims, repelled, cool, block}: a collision only
+// queues, killCheck applies the queue after the pass (sim.js). Each returns
+// acc unchanged: the effect is on the world or the collector.
+//   eatDot(score)            the dot at ctx.key, if still there: + score;
+//   eatEnergizer(pow, score) the energizer at ctx.key, if still there: the
+//                            hero's power window = pow ms, + score;
+//   killHero(on)             queue subject `on` ("a": a ghost kills the hero;
+//                            "b": hero a eats hero b) once, with the death
+//                            marker deadTo (not simulation state, see sim.js);
+//   eatGhost(score)          queue ghost b to be sent home once, + score to a;
+//   block                    the pair is a wall (heroWall/ghostWall read it);
+//   pass                     nothing happens (the pair just passes);
+//   startCool                conquest: the death fails the attempt;
+//   enterMaze                not built yet (a seam: no layout has a portal).
+const BY = {
+  a: () => "дух",
+  b: (ctx) => "П" + (ctx.subj.a.id + 1) + " с енерджър",
+};
+
+const INTERACTION = {
+  eatDot: (acc, { world, ctx }, score) => {
+    if (world.dots.delete(ctx.key)) ctx.subj.a.score += score;
+    return acc;
+  },
+  eatEnergizer: (acc, { world, ctx }, pow, score) => {
+    if (world.energ.delete(ctx.key)) { ctx.subj.a.pow = pow; ctx.subj.a.score += score; }
+    return acc;
+  },
+  killHero: (acc, { ctx }, on) => {
+    const h = ctx.subj[on], v = ctx.out.victims;
+    if (!v.some((q) => q.h === h)) v.push({ h, by: BY[on](ctx) });
+    return acc;
+  },
+  eatGhost: (acc, { ctx }, score) => {
+    const r = ctx.out.repelled;
+    if (r.indexOf(ctx.subj.b) < 0) { r.push(ctx.subj.b); ctx.subj.a.score += score; }
+    return acc;
+  },
+  block: (acc, { ctx }) => { ctx.out.block = true; return acc; },
+  pass: (acc) => acc,
+  startCool: (acc, { ctx }) => { ctx.out.cool = true; return acc; },
+  enterMaze: () => { throw new Error("enterMaze: not built in B0"); },
+};
+
 export function registerBaseMethods(methods) {
-  Object.entries(BASE).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries({ ...BASE, ...INTERACTION }).forEach(([name, fn]) => methods.register(name, fn));
 }

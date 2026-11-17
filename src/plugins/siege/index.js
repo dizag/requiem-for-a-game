@@ -1,8 +1,10 @@
 // siege — the owned maze under attack (siege spec §7.1, plan Task 12).
 // Task 12 laid the ground: the numbers, the `siege` layer and siegeOn(w).
-// Task 13 (spec §2.3, §2.4, §7.1): towers are flags, dots come back.
-//   siegeTakeTower  enterCell hero tower, mode owned (more specific than
-//                   towers' takeTower, which stays as it is for phase A):
+// Task 13 (spec §2.3, §2.4, §7.1): towers are flags, dots come back. The
+// rows are this plugin's interaction rows (./tables.json, state machine
+// Task 6: keyed by mode, no prio; the numbers are row arguments):
+//   siegeFlag       enterCell hero tower, mode owned (more specific than
+//                   towers' takeTower under "*", which stays for phase A):
 //                   the hero's flag goes up on every pass; if the tower
 //                   energizer is there (towerBack -1) the hero gets POW_MS
 //                   (the owner at its own tower too) and the energizer is
@@ -11,34 +13,36 @@
 //                   w.energ: owned keeps the towers out of w.energ as
 //                   makeOwned left them (spec §7.1), so the random-energizer
 //                   cap and the base eatEnergizer never see it.
-//   siegeEatDot     enterCell hero dot, mode owned: the base eatDot, then
+//   siegeDotBack    enterCell hero dot, mode owned: the base eatDot, then
 //                   the dot is queued [key, tick + DOT_BACK] in eating order;
 //                   eaten[seat]++ for attackers only (the owner eats too).
 //   onTick          at the start of each owned play tick: due dots back in
 //                   dotBack order, then due tower energizers (towerBack -1)
 //                   by tower index.
-// Task 14 (spec §2.2): hero meets hero is the base rows poweredEatsHero /
-//                   heroBlocks (rules/base-rules.js), for every pair and
-//                   every mode; the core gives owned its same-tick power
-//                   rule (sim.js heroPowState). The entry shield (Task 16)
-//                   hangs here as more specific touch hero hero rows with
-//                   mode "owned" (spec §7.1: a shielded hero is neither
-//                   eaten nor blocks); built in Task 16 (below).
+// Task 14 (spec §2.2): hero meets hero is the base interaction rows
+//                   (collide hero hero: powered x plain -> killHero "b",
+//                   any other pair -> block; src/config/layers/
+//                   interaction.json), for every pair and every mode; the
+//                   core gives owned its same-tick power rule (sim.js
+//                   heroPowState). The entry shield (Task 16) hangs here
+//                   as more specific collide hero hero rows under mode
+//                   "owned" (spec §7.1: a shielded hero is neither eaten
+//                   nor blocks); built in Task 16 (below).
 // Task 15 (spec §2.5, §7.1 "Духове срещу герои"): ghosts vs heroes are rows
-//                   (event touch, a hero, b ghost), all mode "owned":
-//   ghostKillsForeign        alive foreign hero, normal ghost -> killHero
-//                            (spec 7: beats ownedTouchForeign's 6)
-//   foreignPoweredEatsGhost  the same dims, guard heroPowered, prio 1 ->
-//                            eatGhost (the ghost goes to eyes)
-//   ownBlocksGhost           alive owner (rel own), normal ghost ->
-//                            heroBlock: a wall, with or without power. The
+//                   (event collide, a hero, b ghost), all under mode
+//                   "owned", the keys in the order mode rel shield aState
+//                   bState tpl (the first more specific key wins):
+//   ghostKillsForeign        foreign, alive hero, normal ghost -> killHero "a"
+//   foreignPoweredEatsGhost  the same, aState powered (the state, was the
+//                            guard heroPowered) -> eatGhost (eyes)
+//   ownBlocksGhost           the owner (rel own), alive, normal ghost ->
+//                            block: a wall, with or without power. The
 //                            core's moves read it (sim.js heroWall/ghostWall):
 //                            the owner stops short, the ghost reverses.
-//   Eyes (bState "eyes") still meet the calm ownedTouchOwn/ownedTouchForeign.
-//   The patrol's gTpl dim and later clan/toll dims make more specific rows
-//   over these without touching them (spec §2.5). The entry shield (Task 16)
-//   is the same: a more specific touch hero ghost row for a shielded hero
-//   (a dim the core fills from shield[seat]) that does nothing (Task 16).
+//   Eyes (bState "eyes") still meet the base owned rows (pass).
+//   The patrol's template (key tpl) and later clan/toll keys make more
+//   specific rows over these without touching them (spec §2.5). The entry
+//   shield (Task 16) is the key shield, filled by the core from shield[seat].
 //   noFright (hook)  true in owned: w.frt is never set there, so neither a
 //                    random energizer nor a tower's power (siegeFlag)
 //                    frightens the ghosts; the rows decide per hero. The
@@ -74,7 +78,7 @@
 //   onSeatOut    death (fall): alive false, eaten 0, its flags -1. The
 //                {k:"exit"} command (core-cmds) reaches this through "out",
 //                so leaving counts as death.
-//   onHeroDie    a hero the table killed (ghost, powered hero): the same
+//   onHeroDie    a hero the interaction rows killed (ghost, powered hero): the same
 //                fall; the owner eaten is out (commander mode, the core's
 //                killHero already took it off) and its flags stay;
 //                reenter[seat] = 1.
@@ -88,11 +92,12 @@
 //   onTick       a seat still away AWAY_TICKS (deadMs, 15 s) after it went
 //                is out: the same fall (net §6.7), reenter[seat] = 1. The
 //                relay's RESUME_MS (15 s) is the same number (relay.resume).
-//   Shield rows: dims aShield/bShield ("on" | "off", filled by the core in
-//   owned from shield[seat]). touch hero ghost with aShield on (rel
-//   foreign, specificity 8 over Task 15's 7) and touch hero hero with any
-//   side shielded (specificity 6 over poweredEatsHero 5 / heroBlocks 3) do
-//   nothing: the shielded hero is not eaten, eats nobody and blocks nobody.
+//   Shield rows: key shield, filled by the core in owned from shield[seat]:
+//   hero x ghost "on" | "off" (the hero's), hero x hero "<a>/<b>" (e.g.
+//   "on/off"). collide hero ghost with shield on (rel foreign; the key
+//   shield comes before aState, so it wins over Task 15's rows) and
+//   collide hero hero with any side shielded ("on/off", "off/on", "on/on")
+//   pass: the shielded hero is not eaten, eats nobody and blocks nobody.
 // Task 17 (spec §2.4, §2.6.3, §7.1 "Победа", "Край на нападението"), both
 // at the start of each owned play tick (onTick, after the timers and
 // deadMs), in this order:
@@ -117,9 +122,9 @@
 import { sumOf } from "../../core/hash.js";
 import { towerAt } from "../towers/index.js";
 import { DEFAULTS } from "../../config/numbers.js";
-// the siege rows (siegeTakeTower … shieldedPassShielded), in tie-break order;
-// their specificities are described above (Task 15, Task 16 shield rows)
-import RULES from "../../config/decisions/siege.json" with { type: "json" };
+// the siege's interaction rows (./tables.json, state machine Task 6),
+// described above (Tasks 13–16)
+import tables from "./tables.json" with { type: "json" };
 
 // NEED_PCT, DOT_BACK, TOWER_BACK (ticks), ATTACK_COOL (ms), SHIELD_TICKS and
 // AWAY_TICKS (deadMs: relay.resume 15000 ms / 50 ms per tick) are balance numbers:
@@ -310,32 +315,38 @@ const hooks = {
   },
 };
 
-const actions = {
-  siegeFlag(w, ctx){
+// the machine's methods (contract fn(acc, env, ...args) -> acc, see
+// core/machine/methods.js); the numbers come from the rows by config path
+const methods = {
+  // siegeFlag(pow, towerBack): energizers.power, siege.towerBack
+  siegeFlag(acc, { world: w, ctx }, pow, towerBack){
     const s = st(w), i = towerAt(w, ctx.key);
-    if (!s || i < 0) return;
-    s.flags[i] = ctx.hero.id;
+    if (!s || i < 0) return acc;
+    s.flags[i] = ctx.subj.a.id;
     if (s.towerBack[i] === -1){
-      ctx.hero.pow = w.numbers.POW_MS;
-      s.towerBack[i] = w.tick + w.numbers.TOWER_BACK;
+      ctx.subj.a.pow = pow;
+      s.towerBack[i] = w.tick + towerBack;
     }
+    return acc;
   },
-  // after the base eatDot (fired only when the dot is there)
-  siegeDotBack(w, ctx){
+  // siegeDotBack(dotBack): siege.dotBack; after the base eatDot (fired only
+  // when the dot is there)
+  siegeDotBack(acc, { world: w, ctx }, dotBack){
     const s = st(w);
-    if (!s) return;
-    s.dotBack.push([ctx.key, w.tick + w.numbers.DOT_BACK]);
-    if (ctx.hero.id !== w.ownerSeat) s.eaten[ctx.hero.id]++;
+    if (!s) return acc;
+    s.dotBack.push([ctx.key, w.tick + dotBack]);
+    if (ctx.subj.a.id !== w.ownerSeat) s.eaten[ctx.subj.a.id]++;
+    return acc;
   },
 };
 
 export default {
   id: "siege", version: 1,
-  dims: ["aShield", "bShield"],
+  dims: [],
   layers: [siegeLayer],
   kinds: [],
-  rules: RULES,
-  actions,
+  tables,
+  methods,
   templates: [],
   hooks,
 };

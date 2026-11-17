@@ -3,8 +3,12 @@
 // value(layer, obj, prop, world, subject, seed): walk the layer for the
 //   subject's active states and fold the calls through the methods,
 //   acc = fn(acc, env, ...args), starting from undefined.
-// fire(event, a, b, world, ctx): match interaction[event][a][b] by the fixed
-//   dimensions (keys from ctx), run each call the same way; returns the calls.
+// calls(event, a, b, ctx): the calls interaction[event][a][b] matches by the
+//   fixed dimensions (keys from ctx; none matched: []), without running them.
+// fire(event, a, b, world, ctx = {}): those calls, run in order with
+//   env = {world, event, a, b, ctx}; returns the calls. ctx carries the keys
+//   and what the methods act on (the subjects ctx.subj {a, b}, the cell key,
+//   the collision pass collector out: see interaction.json's notes).
 // states(world, subject): the subject's active states (read only).
 // hash: the tables' hash, key order included (numbers are hashed by the caller).
 // The tables come as `layers` (one source) or `sources` ([{id, layers}], base
@@ -27,6 +31,8 @@ export function createMachine({ layers, sources, methods, checks }, numbers = DE
   const states = (world, subject) => deriveStates(loaded.layers.states, checks, world, subject);
   const run = (calls, env) =>
     calls.reduce((acc, [m, ...args]) => methods.get(m)(acc, env, ...args), undefined);
+  const calls = (event, a, b, ctx = {}) =>
+    match(at(at(at(at(loaded.layers, "interaction"), event), a), b), ctx, INTERACTION_DIMS) ?? [];
   return Object.freeze({
     hash: loaded.hash,
     states,
@@ -35,10 +41,11 @@ export function createMachine({ layers, sources, methods, checks }, numbers = DE
       const calls = walk(loaded.layers[layer], active, obj, prop);
       return run(calls, { world, subject, seed });
     },
-    fire(event, a, b, world, ctx) {
-      const calls = match(at(at(at(at(loaded.layers, "interaction"), event), a), b), ctx, INTERACTION_DIMS) ?? [];
-      run(calls, { world, a, b, ctx });
-      return calls;
+    calls,
+    fire(event, a, b, world, ctx = {}) {
+      const found = calls(event, a, b, ctx);
+      run(found, { world, event, a, b, ctx });
+      return found;
     },
   });
 }

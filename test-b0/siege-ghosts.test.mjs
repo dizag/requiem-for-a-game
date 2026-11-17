@@ -1,8 +1,9 @@
 // siege-ghosts.test.mjs — siege Task 15 (spec §2.5, §7.1 "Духове срещу
-// герои"): in an owned maze the rule table decides what a ghost and a hero do
-// when they meet, and nobody's power frightens the ghosts there.
+// герои"): in an owned maze the interaction layer (the siege plugin's rows,
+// state machine Task 6) decides what a ghost and a hero do when they meet,
+// and nobody's power frightens the ghosts there.
 //   ghostKillsForeign        owned, foreign, alive, normal ghost -> killHero
-//   foreignPoweredEatsGhost  the same, the hero powered (guard) -> eatGhost
+//   foreignPoweredEatsGhost  the same, the hero powered (state) -> eatGhost
 //   ownBlocksGhost           owned, own (the owner), alive, normal ghost ->
 //                            a wall: the owner stops, the ghost reverses
 // Owned never sets w.frt (siege hook noFright): neither a random energizer
@@ -15,6 +16,8 @@ import assert from "node:assert/strict";
 const Core = await import("../src/core/index.js");
 const Siege = await import("../src/plugins/siege/index.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
 const { SIEGE_SEATS } = Siege;
 const { KILL2 } = Core;
 
@@ -86,33 +89,27 @@ function wallFor(w, h, g, n, msg){
   }
 }
 
-test("rows: owned touch hero ghost picks the siege rows", () => {
-  const b = loadPlugins(Core.STD_PLUGINS);
-  const base = { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned" };
-  const id = (rel, bState, pow, gTpl = "none") =>
-    b.table.lookup({ ...base, rel, bState, gTpl, hero: { pow } }, {}).id;
-  for (const gTpl of ["none", "patrol-passive", "patrol-aggressive"]){
-    assert.equal(id("foreign", "normal", 0, gTpl), "ghostKillsForeign");
-    assert.equal(id("foreign", "normal", 4000, gTpl), "foreignPoweredEatsGhost");
-    assert.equal(id("own", "normal", 0, gTpl), "ownBlocksGhost");
-    assert.equal(id("own", "normal", 4000, gTpl), "ownBlocksGhost");
+test("rows: owned collide hero ghost picks the siege rows", () => {
+  const M = createMachine(loadPlugins(Core.STD_PLUGINS).machine, DEFAULTS);
+  // aState: an alive hero's candidates (powered = pow > 0), shield off
+  const calls = (rel, bState, pow, tpl = "none", mode = "owned") =>
+    M.calls("collide", "hero", "ghost", { mode, rel, shield: mode === "owned" ? "off" : undefined,
+      aState: pow > 0 ? ["powered", "alive"] : ["alive"], bState, tpl });
+  for (const tpl of ["none", "patrol-passive", "patrol-aggressive"]){
+    assert.deepEqual(calls("foreign", "normal", 0, tpl), [["killHero", "a"]], "ghostKillsForeign");
+    assert.deepEqual(calls("foreign", "normal", 4000, tpl), [["eatGhost", 150]], "foreignPoweredEatsGhost");
+    assert.deepEqual(calls("own", "normal", 0, tpl), [["block"]], "ownBlocksGhost");
+    assert.deepEqual(calls("own", "normal", 4000, tpl), [["block"]], "ownBlocksGhost powered");
     // eyes stay the calm owned rows
-    assert.equal(id("own", "eyes", 0, gTpl), "ownedTouchOwn");
-    assert.equal(id("foreign", "eyes", 4000, gTpl), "ownedTouchForeign");
+    assert.deepEqual(calls("own", "eyes", 0, tpl), [["pass"]], "ownedTouchOwn");
+    assert.deepEqual(calls("foreign", "eyes", 4000, tpl), [["pass"]], "ownedTouchForeign");
   }
-  const row = r => b.rows.find(x => x.id === r);
-  assert.deepEqual(row("ghostKillsForeign").then, [["killHero", {}]]);
-  assert.deepEqual(row("foreignPoweredEatsGhost").then, [["eatGhost", {}]]);
-  assert.deepEqual(row("ownBlocksGhost").then, [["heroBlock", {}]]);
-  for (const r of ["ghostKillsForeign", "foreignPoweredEatsGhost", "ownBlocksGhost"])
-    assert.equal(row(r).when.mode, "owned", r);
+  // the three rows are the siege plugin's, under mode owned
+  const siege = Core.STD_PLUGINS.find(p => p.id === "siege");
+  assert.deepEqual(Object.keys(siege.tables.interaction.collide.hero.ghost), ["owned"]);
   // outside owned nothing changes
-  const cq = b.table.lookup({ ...base, mode: "conquest", rel: "own", bState: "normal",
-                              gTpl: "none", hero: { pow: 0 } }, {});
-  assert.equal(cq.id, "ghostKillsHeroConquest");
-  const cl = b.table.lookup({ ...base, mode: "classic", rel: "none", bState: "normal",
-                              gTpl: "none", hero: { pow: 0 } }, {});
-  assert.equal(cl.id, "ghostKillsHero");
+  assert.deepEqual(calls("own", "normal", 0, "none", "conquest"), [["killHero", "a"], ["startCool"]]);
+  assert.deepEqual(calls("none", "normal", 0, "none", "classic"), [["killHero", "a"]]);
 });
 
 test("owner never killed by own ghost", () => {

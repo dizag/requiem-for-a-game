@@ -1,0 +1,36 @@
+{
+  "enterCell": {
+    "hero": {
+      "dot": { "*": { "*": { "*": { "*": { "*": { "*": [["eatDot", "score.dot"]] } } } } } },
+      "energizer": {
+        "*":        { "*": { "*": { "*": { "*": { "*": [["eatEnergizer", "energizers.power", "score.energizer"]] } } } } },
+        "conquest": { "*": { "*": { "*": { "*": { "*": [["eatEnergizer", "energizers.shortPower", "score.energizer"]] } } } } },
+        "owned":    { "*": { "*": { "*": { "*": { "*": [["eatEnergizer", "energizers.shortPower", "score.energizer"]] } } } } }
+      },
+      "portal": { "*": { "own": { "*": { "conqueredOwn": { "*": { "*": [["enterMaze"]] } } } } } }
+    }
+  },
+  "collide": {
+    "hero": {
+      "ghost": {
+        "owned": {
+          "own":     { "*": { "alive": { "*": { "*": [["pass"]] } } } },
+          "foreign": { "*": { "alive": { "*": { "*": [["pass"]] } } } }
+        },
+        "conquest": { "*": { "*": { "alive": { "normal": { "*": [["killHero", "a"], ["startCool"]] } } } } },
+        "*": { "*": { "*": {
+          "powered": { "fright": { "*": [["eatGhost", "score.ghost"]] } },
+          "alive":   { "normal": { "*": [["killHero", "a"]] },
+                       "fright": { "*": [["pass"]] } },
+          "*":       { "eyes":   { "*": [["pass"]] } }
+        } } }
+      },
+      "hero": {
+        "*": { "*": { "*": {
+          "powered": { "plain": { "*": [["killHero", "b"]] } },
+          "*":       { "*":     { "*": [["block"]] } }
+        } } }
+      }
+    }
+  }
+}

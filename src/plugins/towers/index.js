@@ -5,7 +5,8 @@
 //   row-major scan. Integer + w.reach only, no w.rnd() draw.
 //   The tower cell holds an energizer, not a dot (taken out of the start
 //   dots before dots0). Entering it fires `enterCell hero tower` (kindAt),
-//   whose row takeTower takes the tower and gives the full power window.
+//   whose interaction row (./tables.json, state machine Task 6) calls
+//   takeTower: it takes the tower and gives the full power window.
 //   A taken tower stays down until the attempt resets (onReset).
 //   Conquest is won when every dot is gone and every tower is taken.
 //   cqSnap prints the taken bitmask after "|Q" (legacyHash), as before.
@@ -13,8 +14,8 @@
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
-// the one row: takeTower (enterCell hero tower)
-import RULES from "../../config/decisions/towers.json" with { type: "json" };
+// the one interaction row: enterCell hero tower -> takeTower
+import tables from "./tables.json" with { type: "json" };
 
 const st = w => (w.layerState && w.layerState.towers) || null;
 
@@ -92,16 +93,21 @@ const hooks = {
   },
 };
 
-const actions = {
-  // same writes, same order as the old eatEnergizer tower branch
-  takeTower(w, ctx){
-    if (w.energ.delete(ctx.key)){
-      const ti = towerAt(w, ctx.key);
-      if (ti >= 0) st(w).list[ti].taken = true;
-      ctx.hero.pow = w.numbers.POW_MS; ctx.hero.score += 100;
-    }
+// the machine's method (contract fn(acc, env, ...args) -> acc, see
+// core/machine/methods.js); same writes, same order as the old eatEnergizer
+// tower branch. pow and score come from the row (energizers.power,
+// score.energizer).
+const methods = {
+  takeTower(acc, { world: w, ctx }, pow, score){
+    if (w.energ.delete(ctx.key)) take(w, ctx, pow, score);
+    return acc;
   },
 };
+function take(w, ctx, pow, score){
+  const ti = towerAt(w, ctx.key);
+  if (ti >= 0) st(w).list[ti].taken = true;
+  ctx.subj.a.pow = pow; ctx.subj.a.score += score;
+}
 
 // B0 T13: the plugin's entry in the View (src/core/view.js), plain data for
 // towers/view.js draw2d; ownCells keeps the tower cells out of the base
@@ -119,8 +125,8 @@ export default {
   dims: [],
   layers: [towersLayer],
   kinds: ["tower"],
-  rules: RULES,
-  actions,
+  tables,
+  methods,
   templates: [],
   hooks,
   // adapter side only: `await import(plugin.view)`; the core never loads it

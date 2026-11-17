@@ -1,15 +1,19 @@
-// base-rules.test.mjs — B0 Task 5: eating as decision-table rows.
-// `enterCell hero dot` -> eatDot, `enterCell hero energizer` -> eatEnergizer;
-// the world fires them through w.fire(ctx) from the same spot in substep.
+// base-rules.test.mjs — B0 Task 5: eating, touches and deaths; since state
+// machine Task 6 these are rows of the interaction layer (no table, no prio,
+// no guard): `enterCell hero dot` -> eatDot, `enterCell hero energizer` ->
+// eatEnergizer; the world fires them through w.fire(event, a, b, ctx) from
+// the same spot in substep.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const Core = await import("../src/core/index.js");
-const { compileTable } = await import("../src/core/rules/table.js");
-const { createActions, bindActions, createGuards } = await import("../src/core/rules/actions.js");
-const { BASE_ROWS, BASE_DIMS, registerBaseActions, registerBaseGuards } = await import("../src/core/rules/base-rules.js");
-// base rows carry guards (T8): compile them with the base guard registry
-function baseGuards(){ const g = createGuards(); registerBaseGuards(g); return g; }
+const { STD_PLUGINS } = await import("../src/plugins/index.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
+// the base layers alone (no plugin): createMachine throws on a row whose
+// method is not registered, so building it checks every name
+const M = createMachine(Core.loadPlugins([]).machine, DEFAULTS);
+const names = (event, b, keys) => M.calls(event, "hero", b, keys).map(x => x[0]);
 
 // hero starts at (1,1); dot at (2,1), energizer at (3,1), then more dots
 const TINY = [
@@ -34,16 +38,13 @@ function walkTo(w, x){
   for (let t = 0; t < 40 && w.heroes[0].x < x * w.SCALE; t++) w.stepTick();
 }
 
-test("rows: hero entering a dot / energizer picks the matching action", () => {
-  const t = compileTable(BASE_ROWS, BASE_DIMS, baseGuards());
-  const c = { event: "enterCell", a: "hero" };
-  assert.deepEqual(t.lookup({ ...c, b: "dot" }).then.map(x => x[0]), ["eatDot"]);
-  assert.deepEqual(t.lookup({ ...c, b: "energizer" }).then.map(x => x[0]), ["eatEnergizer"]);
-  assert.equal(t.lookup({ ...c, b: "ghost" }), null);
-  // every action a row names is registered
-  const acts = createActions();
-  registerBaseActions(acts);
-  assert.doesNotThrow(() => bindActions(t, acts));
+test("rows: hero entering a dot / energizer picks the matching method", () => {
+  const keys = { mode: "classic" };
+  assert.deepEqual(names("enterCell", "dot", keys), ["eatDot"]);
+  assert.deepEqual(names("enterCell", "energizer", keys), ["eatEnergizer"]);
+  assert.deepEqual(names("enterCell", "ghost", keys), []);
+  // every method a row names is registered (else createMachine throws)
+  assert.doesNotThrow(() => createMachine(Core.loadPlugins(STD_PLUGINS).machine, DEFAULTS));
 });
 
 test("walking onto a dot: +10 and the dot is gone", () => {
@@ -70,9 +71,9 @@ test("w.fire: direct ctx runs the row; unmatched ctx is a no-op", () => {
   const w = tinyWorld();
   const h = w.heroes[0];
   const before = w.serialize();
-  assert.equal(w.fire({ event: "enterCell", a: "hero", b: "ghost", hero: h, key: key(2, 1) }), null);
+  assert.deepEqual(w.fire("enterCell", "hero", "ghost", { mode: w.mode, subj: { a: h }, key: key(2, 1) }), []);
   assert.equal(w.serialize(), before);
-  w.fire({ event: "enterCell", a: "hero", b: "dot", hero: h, key: key(2, 1) });
+  w.fire("enterCell", "hero", "dot", { mode: w.mode, subj: { a: h }, key: key(2, 1) });
   assert.equal(h.score, 10);
   assert.equal(w.dots.has(key(2, 1)), false);
 });
@@ -82,12 +83,12 @@ test("conquest: tower energizer is taken with the full window, a stray one is sh
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   const h = w.heroes[0];
   const tw = w.layerState.towers.list[0];
-  w.fire({ event: "enterCell", a: "hero", b: "tower", hero: h, key: tw.key });
+  w.fire("enterCell", "hero", "tower", { mode: w.mode, subj: { a: h }, key: tw.key });
   assert.equal(tw.taken, true);
   assert.equal(h.pow, 8000);
   const h2 = { score: 0, pow: 0 };
   w.energ.add(key(1, 1));
-  w.fire({ event: "enterCell", a: "hero", b: "energizer", hero: h2, key: key(1, 1) });
+  w.fire("enterCell", "hero", "energizer", { mode: w.mode, subj: { a: h2 }, key: key(1, 1) });
   assert.equal(h2.pow, 4000);
   assert.equal(h2.score, 100);
   assert.equal(w.energ.has(key(1, 1)), false);
@@ -104,12 +105,15 @@ test("w.fire stays out of serialize / tickHash / layerSums", () => {
   assert.deepEqual(w2.layerSums(), w.layerSums());
 });
 
-// ---------- B0 Task 6: touch hero/ghost and deaths as table rows ----------
-// killCheck fires `touch hero ghost` per touching pair; rows queue their
+// ---------- B0 Task 6: touch hero/ghost and deaths as interaction rows ----------
+// killCheck fires `collide hero ghost` per touching pair; rows queue their
 // effects into ctx.out ({victims, repelled, cool}) and killCheck applies them
 // after the pass, in the old order (ghost teleports, deaths, end check).
-const touch = (aState, bState, mode) => ({ event: "touch", a: "hero", b: "ghost", aState, bState, mode });
+// aState: an alive hero's candidates, most specific first; a dead one "dead".
+const ALIVE = ["alive"], POWERED = ["powered", "alive"];
+const touch = (aState, bState, mode) => ({ mode, rel: mode === "classic" ? "none" : "own", aState, bState, tpl: "none" });
 const freshOut = () => ({ victims: [], repelled: [], cool: false });
+const fireTouch = (w, keys, h, g, out) => w.fire("collide", "hero", "ghost", { ...keys, subj: { a: h, b: g }, out });
 // ghost 0 sits on hero i (rest = never moves): the touch happens in substep 1
 function ghostOnHero(w, i = 0){
   const h = w.heroes[i];
@@ -122,30 +126,20 @@ function freezeGhosts(w){
 }
 
 test("touch rows: each (aState, bState, mode) picks its row", () => {
-  const t = compileTable(BASE_ROWS, BASE_DIMS, baseGuards());
-  const names = ctx => { const r = t.lookup(ctx); return r && r.then.map(x => x[0]); };
-  assert.deepEqual(names(touch("alive", "normal", "classic")), ["killHero"]);
-  assert.deepEqual(names(touch("alive", "normal", "conquest")), ["killHero", "startCool"]);
-  // R12: fright splits on the guard heroPowered (the hero's own pow)
-  const powered = { pow: 8000 }, bare = { pow: 0 };
+  const t = (aState, bState, mode) => names("collide", "ghost", touch(aState, bState, mode));
+  assert.deepEqual(t(ALIVE, "normal", "classic"), ["killHero"]);
+  assert.deepEqual(t(ALIVE, "normal", "conquest"), ["killHero", "startCool"]);
+  // R12: fright splits on the state powered (the hero's own pow)
   for (const mode of ["classic", "conquest"]) {
-    assert.deepEqual(names({ ...touch("alive", "fright", mode), hero: powered }), ["eatGhost"]);
-    const r = t.lookup({ ...touch("alive", "fright", mode), hero: bare });
-    assert.equal(r.id, "frightPass");
-    assert.deepEqual(r.then, []);
+    assert.deepEqual(t(POWERED, "fright", mode), ["eatGhost"]);
+    assert.deepEqual(t(ALIVE, "fright", mode), ["pass"], "frightPass");
   }
   // eyes: the row exists and wins for any hero state, with nothing to do
-  for (const aState of ["alive", "dead"]) {
-    const r = t.lookup(touch(aState, "eyes", "classic"));
-    assert.ok(r, "eyes row matches " + aState);
-    assert.deepEqual(r.then, []);
-  }
+  for (const aState of [ALIVE, POWERED, "dead"])
+    assert.deepEqual(t(aState, "eyes", "classic"), ["pass"], "eyes row matches " + aState);
   // a dead hero touching a live ghost: no row
-  assert.equal(t.lookup(touch("dead", "normal", "classic")), null);
-  assert.equal(t.lookup({ ...touch("dead", "fright", "conquest"), hero: powered }), null);
-  const acts = createActions();
-  registerBaseActions(acts);
-  assert.doesNotThrow(() => bindActions(t, acts));
+  assert.deepEqual(t("dead", "normal", "classic"), []);
+  assert.deepEqual(t("dead", "fright", "conquest"), []);
 });
 
 test("w.fire touch: eyes / dead-hero ctx change nothing; killHero only queues", () => {
@@ -153,12 +147,11 @@ test("w.fire touch: eyes / dead-hero ctx change nothing; killHero only queues", 
   const h = w.heroes[0], g = w.ghosts[0];
   const before = w.serialize();
   const out = freshOut();
-  const eyes = w.fire({ ...touch("alive", "eyes", "classic"), hero: h, ghost: g, out });
-  assert.ok(eyes && eyes.then.length === 0, "eyes row returned");
-  assert.equal(w.fire({ ...touch("dead", "normal", "classic"), hero: h, ghost: g, out }), null);
+  assert.deepEqual(fireTouch(w, touch(ALIVE, "eyes", "classic"), h, g, out), [["pass"]], "eyes row returned");
+  assert.deepEqual(fireTouch(w, touch("dead", "normal", "classic"), h, g, out), []);
   assert.deepEqual(out, freshOut());
   assert.equal(w.serialize(), before);
-  w.fire({ ...touch("alive", "normal", "conquest"), hero: h, ghost: g, out });
+  fireTouch(w, touch(ALIVE, "normal", "conquest"), h, g, out);
   assert.deepEqual(out.victims, [{ h, by: "дух" }]);
   assert.equal(out.cool, true);
   assert.equal(h.alive, true, "death is applied by killCheck, not by the row");
@@ -270,43 +263,42 @@ test("F5: death in the win substep -> win, not cool", () => {
   assert.equal(w.cq.coolUntil, -1);
 });
 
-// R12 (T8): the old pow branch inside eatGhost is now the guard heroPowered
-// plus the explicit row frightPass; eatGhost itself no longer checks pow.
-test("R12: heroEatsGhost is guarded by heroPowered, above frightPass", () => {
-  const eat = BASE_ROWS.find(r => r.id === "heroEatsGhost");
-  const pass = BASE_ROWS.find(r => r.id === "frightPass");
-  assert.equal(eat.guard, "heroPowered");
-  assert.ok((eat.prio || 0) > (pass.prio || 0));
-  assert.deepEqual(pass.when, eat.when);
-  assert.equal(pass.guard, undefined);
-  const g = baseGuards();
-  assert.equal(g.test("heroPowered", null, { hero: { pow: 1 } }), true);
-  assert.equal(g.test("heroPowered", null, { hero: { pow: 0 } }), false);
+// R12 (T8, state machine Task 6): the old guard heroPowered is the state
+// powered (the states layer, check heroPow); the more specific aState key
+// "powered" wins over "alive" where prio used to decide, and eatGhost itself
+// does not check pow.
+test("R12: powered is a derived state; powered x fright eats, alive x fright passes", () => {
+  const w = tinyWorld();
+  const h = w.heroes[0];
+  h.pow = 1;
+  assert.ok(M.states(w, h).includes("powered"));
+  h.pow = 0;
+  assert.equal(M.states(w, h).includes("powered"), false);
+  assert.deepEqual(names("collide", "ghost", touch(POWERED, "fright", "classic")), ["eatGhost"]);
+  assert.deepEqual(names("collide", "ghost", touch(ALIVE, "fright", "classic")), ["pass"]);
 });
 
-test("R12: eatGhost queues the ghost without a pow check (the guard decides)", () => {
-  const acts = createActions();
-  registerBaseActions(acts);
+test("R12: eatGhost queues the ghost without a pow check (the state decides)", () => {
+  const w = tinyWorld();
   const h = { pow: 0, score: 0 }, g = {};
   const out = freshOut();
-  acts.run({}, [["eatGhost", {}]], { hero: h, ghost: g, out });
+  fireTouch(w, touch(POWERED, "fright", "classic"), h, g, out);
   assert.deepEqual(out.repelled, [g]);
   assert.equal(h.score, 150);
-  acts.run({}, [["eatGhost", {}]], { hero: h, ghost: g, out });
+  fireTouch(w, touch(POWERED, "fright", "classic"), h, g, out);
   assert.deepEqual(out.repelled, [g], "a ghost is queued once");
   assert.equal(h.score, 150);
 });
 
-test("R12 in the world: unpowered hero + fright ghost fires frightPass", () => {
+test("R12 in the world: unpowered hero + fright ghost passes, powered eats", () => {
   const w = tinyWorld();
   const h = w.heroes[0], g = w.ghosts[0];
   const before = w.serialize(), out = freshOut();
-  const r = w.fire({ ...touch("alive", "fright", "classic"), hero: h, ghost: g, out });
-  assert.equal(r.id, "frightPass");
+  const aState = () => [...M.states(w, h).filter(s => s === "powered"), "alive"];
+  assert.deepEqual(fireTouch(w, touch(aState(), "fright", "classic"), h, g, out), [["pass"]]);
   assert.deepEqual(out, freshOut());
   assert.equal(w.serialize(), before);
   h.pow = 100;
-  assert.equal(w.fire({ ...touch("alive", "fright", "classic"), hero: h, ghost: g, out }).id,
-    "heroEatsGhost");
+  assert.deepEqual(fireTouch(w, touch(aState(), "fright", "classic"), h, g, out), [["eatGhost", 150]]);
   assert.deepEqual(out.repelled, [g]);
 });

@@ -14,6 +14,7 @@
     "ambush":   { "triggerRange": 3, "joinRange": 12, "escapeRange": 12, "rest": 10 }
   },
   "energizers": { "recharge": 60, "max": 5, "power": 8, "shortPower": 4 },
+  "score":      { "dot": 10, "energizer": 100, "ghost": 150 },
   "conquest":   { "cooldown": 30 },
   "siege":      { "needPct": 75, "dotBack": 20, "towerBack": 30, "attackCool": 30,
                   "shield": 3 },

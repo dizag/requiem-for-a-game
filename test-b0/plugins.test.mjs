@@ -7,6 +7,9 @@ const Core = await import("../src/core/index.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { createLayerSet } = await import("../src/core/layers/registry.js");
 const { createActions } = await import("../src/core/rules/actions.js");
+const { createMethods } = await import("../src/core/machine/methods.js");
+// a leaf under "*" for the six interaction dims (mode rel shield aState bState tpl)
+const anySix = (leaf) => [1, 2, 3, 4, 5, 6].reduce((node) => ({ "*": node }), leaf);
 const towers = (await import("../src/plugins/towers/index.js")).default;
 
 const key = (x, y) => x * 1000 + y;
@@ -23,9 +26,12 @@ function runHashes(opts, n){
 test("plugin shape is spec §11", () => {
   assert.equal(towers.id, "towers");
   assert.equal(towers.version, 1);
-  for (const k of ["dims", "layers", "kinds", "rules", "templates"])
+  for (const k of ["dims", "layers", "kinds", "templates"])
     assert.ok(Array.isArray(towers[k]), k);
-  assert.equal(typeof towers.actions.takeTower, "function");
+  // state machine Task 6: the tower row is an interaction row of the
+  // plugin's tables, its action a method
+  assert.ok(towers.tables.interaction.enterCell.hero.tower);
+  assert.equal(typeof towers.methods.takeTower, "function");
   for (const k of ["onCreate", "onReset", "winCheck", "legacyHash"])
     assert.equal(typeof towers.hooks[k], "function", k);
   assert.deepEqual(towers.kinds, ["tower"]);
@@ -41,11 +47,13 @@ test("loadPlugins: merged bundle in list order", () => {
   const b = loadPlugins([towers]);
   assert.deepEqual(b.ids, ["towers@1"]);
   assert.deepEqual(b.kinds, ["tower"]);
-  assert.ok(b.rows.some(r => r.id === "takeTower"));
-  assert.ok(b.rows.some(r => r.id === "eatDot"), "base rows included");
+  // the machine tables: base first, then the plugin's (state machine Task 6)
+  assert.deepEqual(b.machine.sources.map(x => x.id), ["base", "towers"]);
+  assert.ok(b.machine.sources[0].layers.interaction.enterCell.hero.dot, "base rows included");
+  assert.ok(b.machine.sources[1].layers.interaction.enterCell.hero.tower);
   assert.deepEqual(b.layers.map(l => l.id), ["towers"]);
   assert.equal(b.hooks.winCheck.length, 1);
-  assert.ok(b.actions.has("takeTower") && b.actions.has("eatDot"));
+  assert.ok(b.machine.methods.has("takeTower") && b.machine.methods.has("eatDot"));
   assert.deepEqual(loadPlugins([]).ids, []);
 });
 
@@ -53,18 +61,26 @@ test("loadPlugins([towers, towers]) throws plugin twice", () => {
   assert.throws(() => loadPlugins([towers, towers]), /^Error: plugin twice: towers$/);
 });
 
+// state machine Task 6: the base row is a leaf of the interaction layer; a
+// plugin leaf at the same keys is a duplicate
 test("a plugin row overlapping a base row throws (T4)", () => {
-  const bad = { ...towers, id: "bad", rules: [
-    { id: "eatDot2", when: { event: "enterCell", a: "hero", b: "dot" }, then: [] }] ,
-    actions: {}, layers: [], kinds: [] };
-  assert.throws(() => loadPlugins([bad]), /rules overlap: eatDot eatDot2/);
+  const bad = { id: "bad", version: 1, dims: [], layers: [], kinds: [], templates: [], hooks: {},
+    tables: { interaction: { enterCell: { hero: { dot: anySix([["pass"]]) } } } } };
+  assert.throws(() => loadPlugins([bad]), /layer .*duplicate/);
 });
 
-test("a plugin action named like a base or another plugin's action throws", () => {
-  const p = (id, name) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
+test("a plugin method named like a base or another plugin's method throws", () => {
+  const p = (id, name) => ({ id, version: 1, dims: [], layers: [], kinds: [], templates: [],
+    hooks: {}, methods: { [name]: (acc) => acc } });
+  assert.throws(() => loadPlugins([p("x", "eatDot")]), /method eatDot registered twice/);
+  assert.throws(() => loadPlugins([p("x", "zap"), p("y", "zap")]), /method zap registered twice/);
+  const m = createMethods();
+  m.register("k", (acc) => acc);
+  assert.throws(() => m.register("k", (acc) => acc), /method k registered twice/);
+  // the old action registry (rules/table.js, until Task 16) still refuses a name twice
+  const pa = (id, name) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
     actions: { [name]: () => {} }, templates: [], hooks: {} });
-  assert.throws(() => loadPlugins([p("x", "eatDot")]), /action twice: eatDot/);
-  assert.throws(() => loadPlugins([p("x", "zap"), p("y", "zap")]), /action twice: zap/);
+  assert.throws(() => loadPlugins([pa("x", "zap"), pa("y", "zap")]), /action twice: zap/);
   const a = createActions();
   a.register("k", () => {});
   assert.throws(() => a.register("k", () => {}), /action twice: k/);
@@ -82,14 +98,12 @@ test("sessionHash: uint32, stable, changes with the towers version", () => {
 test("worlds do not share rows: a plugin row in one world is absent in another", () => {
   const log = [];
   const spy = { id: "spy", version: 1, dims: [], layers: [], kinds: ["thing"],
-    rules: [{ id: "spyRow", when: { event: "enterCell", a: "hero", b: "thing" },
-              then: [["spyAct", {}]] }],
-    actions: { spyAct: () => log.push(1) }, templates: [], hooks: {} };
+    tables: { interaction: { enterCell: { hero: { thing: anySix([["spyAct"]]) } } } },
+    methods: { spyAct: (acc) => { log.push(1); return acc; } }, templates: [], hooks: {} };
   const a = Core.createWorld({ seed: 1, plugins: [spy] });
   const b = Core.createWorld({ seed: 1 });
-  const ctx = { event: "enterCell", a: "hero", b: "thing" };
-  assert.ok(a.fire({ ...ctx }));
-  assert.equal(b.fire({ ...ctx }), null);
+  assert.deepEqual(a.fire("enterCell", "hero", "thing"), [["spyAct"]]);
+  assert.deepEqual(b.fire("enterCell", "hero", "thing"), []);
   assert.deepEqual(log, [1]);
 });
 
@@ -106,8 +120,8 @@ test("conquest STD: towers live in the plugin's layer, not in cq", () => {
 test("takeTower row: entering a tower takes it with the full window", () => {
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   const h = w.heroes[0], tw = towerList(w)[0];
-  const row = w.fire({ event: "enterCell", a: "hero", b: "tower", hero: h, key: tw.key });
-  assert.equal(row.id, "takeTower");
+  const calls = w.fire("enterCell", "hero", "tower", { mode: w.mode, subj: { a: h }, key: tw.key });
+  assert.deepEqual(calls, [["takeTower", 8000, 100]]);
   assert.equal(tw.taken, true);
   assert.equal(w.energ.has(tw.key), false);
   assert.equal(h.pow, 8000);
@@ -192,15 +206,21 @@ test("towers view: pure import, draw2d draws untaken towers only", async () => {
   assert.equal(calls.filter(c => c[0] === "arc").length, 2, "halo + core for one tower");
 });
 
-// T8 (R2): plugins may contribute guards; a guard name used twice throws
+// T8 (R2): plugins may contribute guards; a guard name used twice throws.
+// State machine Task 6: the base has no guards any more (heroPowered is the
+// state powered, its check heroPow); the old guard registry stays for
+// plugins until Task 16, and a plugin check named like a base one throws.
 test("plugin guards: registered per bundle; a name twice throws", () => {
   const p = (id, gname, rows = []) => ({ id, version: 1, dims: [], layers: [], kinds: [],
     rules: rows, actions: {}, guards: { [gname]: () => true }, templates: [], hooks: {} });
-  assert.throws(() => loadPlugins([p("x", "heroPowered")]), /guard twice: heroPowered/);
   assert.throws(() => loadPlugins([p("x", "g1"), p("y", "g1")]), /guard twice: g1/);
+  const chk = { id: "c", version: 1, dims: [], layers: [], kinds: [], templates: [], hooks: {},
+    checks: { heroPow: () => true } };
+  assert.throws(() => loadPlugins([chk]), /check heroPow registered twice/);
   const row = { id: "gRow", when: { event: "enterCell", a: "hero", b: "thing" }, guard: "g1", then: [] };
   const b = loadPlugins([p("x", "g1", [row])]);
-  assert.ok(b.guards.has("g1") && b.guards.has("heroPowered"));
+  assert.ok(b.guards.has("g1"));
+  assert.equal(b.guards.has("heroPowered"), false, "no base guard left");
   assert.equal(b.table.lookup({ event: "enterCell", a: "hero", b: "thing" }, {}).id, "gRow");
   // a row naming a guard nobody registered fails when the bundle is built
   const bad = { ...p("z", "g2"), rules: [{ ...row, guard: "nope" }] };

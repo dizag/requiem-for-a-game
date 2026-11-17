@@ -1,0 +1,7 @@
+{
+  "interaction": {
+    "enterCell": { "hero": { "tower": {
+      "*": { "*": { "*": { "*": { "*": { "*": [["takeTower", "energizers.power", "score.energizer"]] } } } } }
+    } } }
+  }
+}

@@ -141,7 +141,10 @@ const TABLE = {
   AMBUSH_JOIN:    N("ghosts.ambush.joinRange",         "cells",         1,     60,     "cells", "Ghosts this close (path steps) to the attacker join the ambush."),
   AMBUSH_ESCAPE:  N("ghosts.ambush.escapeRange",       "cells",         1,     60,     "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it."),
   AMBUSH_REST:    N("ghosts.ambush.rest",              "secTicks",      0,     72000,  "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another."),
-  // ---- eating rules (src/core/rules/base-rules.js)
+  // ---- eating rules (src/config/layers/interaction.json, machine/methods.js)
+  SCORE_DOT:      N("score.dot",                       "plain",         0,     100000, "points", "Points for eating a dot."),
+  SCORE_ENERG:    N("score.energizer",                 "plain",         0,     100000, "points", "Points for eating an energizer (or taking a tower)."),
+  SCORE_GHOST:    N("score.ghost",                     "plain",         0,     100000, "points", "Points for eating a frightened (or, in a siege, a normal) ghost."),
   POW_MS:         N("energizers.power",                "secMs",         500,   60000,  "ms",    "Power time after eating an energizer (tower energizer in conquest)."),
   POW_SHORT_MS:   N("energizers.shortPower",           "secMs",         500,   60000,  "ms",    "Conquest: power time after a random (non-tower) energizer."),
   // ---- siege (src/plugins/siege/index.js)

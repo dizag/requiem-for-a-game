@@ -11,6 +11,8 @@ import assert from "node:assert/strict";
 
 const Core = await import("../src/core/index.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
 const patrolView = await import("../src/plugins/ghost-patrol/view.js");
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -89,13 +91,18 @@ test("plugin is in STD_PLUGINS and adds dim gTpl and a hook", () => {
   // Task 3: ghost-hunt the third; Task 4: ghost-ambush the fourth
   assert.equal(b.hooks.ghostTarget.length, 4);
   assert.equal(b.hooks.legacyHash.length, 1, "ghost-patrol has no legacyHash (cqSnap stays)");
-  const base = { event: "touch", a: "hero", b: "ghost", aState: "alive", mode: "owned",
-                 bState: "normal", hero: { pow: 0 } };
-  for (const gTpl of ["patrol-aggressive", "patrol-passive"]){
-    assert.equal(b.table.lookup({ ...base, rel: "foreign", gTpl }, {}).id, "ghostKillsForeign");
-    assert.equal(b.table.lookup({ ...base, rel: "own", gTpl }, {}).id, "ownBlocksGhost");
+  // state machine Task 6: the touch is the interaction layer's; the template
+  // is its key tpl (from the gTpl hook)
+  const M = createMachine(b.machine, DEFAULTS);
+  const base = { aState: ["alive"], mode: "owned", shield: "off", bState: "normal" };
+  for (const tpl of ["patrol-aggressive", "patrol-passive"]){
+    assert.deepEqual(M.calls("collide", "hero", "ghost", { ...base, rel: "foreign", tpl }),
+      [["killHero", "a"]], "ghostKillsForeign");
+    assert.deepEqual(M.calls("collide", "hero", "ghost", { ...base, rel: "own", tpl }),
+      [["block"]], "ownBlocksGhost");
   }
-  assert.equal(b.rows.find(r => r.id === "patrolKillsForeign"), undefined);
+  const patrol = Core.STD_PLUGINS.find(p => p.id === "ghost-patrol");
+  assert.equal(patrol.tables && patrol.tables.interaction, undefined, "no patrol touch row");
 });
 
 test("patrol rejects bad params", () => {
@@ -269,8 +276,9 @@ test("owned: when every hero is dead the world stays in play (no cool branch)", 
   // force a ghost kill on every touch, so both die
   w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
                   region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "aggressive", range: 8 });
-  w.fire = ctx => (ctx.event === "touch" ? fire({ ...ctx, rel: "foreign",
-                                                  gTpl: "patrol-aggressive" }) : fire(ctx));
+  w.fire = (event, a, b, ctx) => (event === "collide" && b === "ghost"
+    ? fire(event, a, b, { ...ctx, rel: "foreign", tpl: "patrol-aggressive" })
+    : fire(event, a, b, ctx));
   const g = w.ghosts[0];
   for (let t = 0; t < 400 && w.heroes.some(h => h.alive); t++){
     for (const h of w.heroes) if (h.alive){ g.x = h.x; g.y = h.y; break; }

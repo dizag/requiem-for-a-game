@@ -1,9 +1,10 @@
 // siege-heroes.test.mjs — siege Task 14 (spec §2.2, §7.1): when two heroes
-// meet, the rule table decides. Event `touch` a:"hero" b:"hero" with
-// aState/bState "powered"|"plain", rel (b relative to a) and mode:
-//   poweredEatsHero  a powered, b plain -> killHero on b (by "P<a> ...")
-//   heroBlocks       any other pair -> a block heroWall reads (a wall:
-//                    neither steps into the other)
+// meet, the interaction layer decides (state machine Task 6: the rows of
+// src/config/layers/interaction.json). Event `collide` a:"hero" b:"hero"
+// with aState/bState "powered"|"plain", rel (b relative to a) and mode:
+//   powered x plain  -> killHero "b" (by "P<a> ...")
+//   any other pair   -> block, which heroWall reads (a wall: neither
+//                       steps into the other)
 // A pair blocks unless one of the two eats the other. Both powered: they
 // block until one's power runs out; if they still touch then, that one dies.
 // In owned, powers that run out in the same tick only block (no death).
@@ -19,9 +20,8 @@ import { fileURLToPath } from "node:url";
 
 const Core = await import("../src/core/index.js");
 const Siege = await import("../src/plugins/siege/index.js");
-const { compileTable } = await import("../src/core/rules/table.js");
-const { createGuards } = await import("../src/core/rules/actions.js");
-const { BASE_ROWS, BASE_DIMS, registerBaseGuards } = await import("../src/core/rules/base-rules.js");
+const { createMachine } = await import("../src/core/machine/machine.js");
+const { DEFAULTS } = await import("../src/config/numbers.js");
 const { SIEGE_SEATS } = Siege;
 const { KILL2 } = Core;
 
@@ -91,23 +91,18 @@ function stepUntilDead(w, v, n){
   return v.alive;
 }
 
-test("rows: touch hero hero picks poweredEatsHero or heroBlocks", () => {
-  const g = createGuards(); registerBaseGuards(g);
-  const t = compileTable(BASE_ROWS, BASE_DIMS, g);
-  const id = (aState, bState, mode, rel) => {
-    const r = t.lookup({ event: "touch", a: "hero", b: "hero", aState, bState, mode, rel });
-    return r && r.id;
-  };
+test("rows: collide hero hero picks killHero b or block", () => {
+  // the base layers alone: no siege plugin, so no shield key
+  const M = createMachine(Core.loadPlugins([]).machine, DEFAULTS);
+  const calls = (aState, bState, mode, rel) =>
+    M.calls("collide", "hero", "hero", { mode, rel, aState, bState });
   for (const mode of ["classic", "conquest", "owned"])
     for (const rel of ["own", "foreign", "none"]){
-      assert.equal(id("powered", "plain", mode, rel), "poweredEatsHero");
-      assert.equal(id("plain", "plain", mode, rel), "heroBlocks");
-      assert.equal(id("powered", "powered", mode, rel), "heroBlocks");
-      assert.equal(id("plain", "powered", mode, rel), "heroBlocks");
+      assert.deepEqual(calls("powered", "plain", mode, rel), [["killHero", "b"]]);
+      assert.deepEqual(calls("plain", "plain", mode, rel), [["block"]]);
+      assert.deepEqual(calls("powered", "powered", mode, rel), [["block"]]);
+      assert.deepEqual(calls("plain", "powered", mode, rel), [["block"]]);
     }
-  const eat = BASE_ROWS.find(r => r.id === "poweredEatsHero");
-  assert.deepEqual(eat.then, [["killHero", { on: "b" }]]);
-  assert.deepEqual(BASE_ROWS.find(r => r.id === "heroBlocks").then, [["heroBlock", {}]]);
 });
 
 test("heads-on block", () => {
