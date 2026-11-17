@@ -98,3 +98,85 @@ test("each override value is read once: the checked value is the merged value", 
   assert.equal(reads, 1, "GSPD read once");
   assert.equal(m.GSPD, 1000, "the merged value is the one that was checked");
 });
+
+// ---- config.json (Task 0): sections, base values, owner units
+import { CONV, checkConfig } from "../src/config/numbers.js";
+import CONFIG from "../src/config/config.json" with { type: "json" };
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const leaves = (o, pre = "") => Object.entries(o).flatMap(([k, v]) =>
+  v !== null && typeof v === "object" && !Array.isArray(v)
+    ? leaves(v, pre + k + ".") : [pre + k]);
+const setAt = (o, at, v) => {
+  const ks = at.split("."), last = ks.pop();
+  ks.reduce((n, k) => n[k], o)[last] = v;
+};
+const delAt = (o, at) => {
+  const ks = at.split("."), last = ks.pop();
+  delete ks.reduce((n, k) => n[k], o)[last];
+};
+
+test("config.json leaves and NUMBERS paths match one to one", () => {
+  const all = leaves(CONFIG).filter((p) => !p.startsWith("base."));
+  const paths = Object.values(NUMBERS).map((e) => e.at);
+  assert.deepEqual([...all].sort(), [...paths].sort());
+  assert.equal(new Set(paths).size, paths.length, "no path used twice");
+  for (const [k, e] of Object.entries(NUMBERS))
+    assert.ok(Object.prototype.hasOwnProperty.call(CONV, e.conv), k + " conv " + e.conv);
+  assert.equal(checkConfig(CONFIG, NUMBERS), null);
+});
+
+test("DEFAULTS are exactly today's internal values", () => {
+  for (const [k, e] of Object.entries(NUMBERS))
+    assert.equal(DEFAULTS[k], CONV[e.conv](e.at.split(".").reduce((n, s) => n[s], CONFIG), CONFIG.base, CONFIG), k);
+  assert.deepEqual({ ...DEFAULTS }, TODAY);
+});
+
+test("each converter turns a sample into the internal unit", () => {
+  const rows = [
+    ["speedPct", 92, 920],
+    ["ghostSpeedPct", 78.2, 850],
+    ["cellPct", 55, 550],
+    ["cellsMc", 14, 14000],
+    ["cells", 7, 7],
+    ["secTicks", 10, 200],
+    ["secMs", 8, 8000],
+    ["plain", 75, 75],
+  ];
+  assert.deepEqual(rows.map((r) => r[0]).sort(), Object.keys(CONV).sort(), "one row per CONV key");
+  for (const [c, v, want] of rows) assert.equal(CONV[c](v), want, c);
+  const b = { speed: 50, cell: 2, second: 0.5 };
+  assert.equal(CONV.speedPct(92, b), 1840);
+  assert.equal(CONV.cellPct(55, b), 1100);
+  assert.equal(CONV.secTicks(10, b), 100);
+});
+
+test("doubling base.second doubles every time value", () => {
+  const c = clone(CONFIG);
+  c.base.second = 2;
+  assert.equal(checkConfig(c, NUMBERS), null);
+  const timed = Object.entries(NUMBERS).filter(([, e]) => e.conv === "secTicks" || e.conv === "secMs");
+  assert.ok(timed.length >= 10);
+  for (const [k, e] of timed)
+    assert.equal(CONV[e.conv](e.at.split(".").reduce((n, s) => n[s], c), c.base, c), 2 * DEFAULTS[k], k);
+  for (const [k, e] of Object.entries(NUMBERS).filter(([, e]) => e.conv !== "secTicks" && e.conv !== "secMs"))
+    assert.equal(CONV[e.conv](e.at.split(".").reduce((n, s) => n[s], c), c.base, c), DEFAULTS[k], k + " unchanged");
+});
+
+test("checkConfig refuses unknown, missing, non-number, bad base and out-of-range values", () => {
+  const cases = [
+    [(c) => setAt(c, "ghosts.ambush.x", 1), /unknown ghosts\.ambush\.x/],
+    [(c) => delAt(c, "ghosts.ambush.triggerRange"), /missing ghosts\.ambush\.triggerRange/],
+    [(c) => setAt(c, "ghosts.default.speed", "92"), /ghosts\.default\.speed must be a number/],
+    [(c) => setAt(c, "ghosts.default.speed", -1), /ghosts\.default\.speed must be a number/],
+    [(c) => setAt(c, "base.second", 0), /base\.second/],
+    [(c) => setAt(c, "siege.needPct", 101), /siege\.needPct out of range/],
+  ];
+  for (const [mut, re] of cases) {
+    const c = clone(CONFIG);
+    mut(c);
+    const why = checkConfig(c, NUMBERS);
+    assert.equal(typeof why, "string", String(re));
+    assert.match(why, re);
+  }
+});

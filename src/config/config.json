@@ -1,0 +1,15 @@
+{
+  "base":       { "speed": 100, "cell": 1, "second": 1 },
+  "hero":       { "powerSpeed": 110 },
+  "ghosts": {
+    "default":  { "speed": 92, "frightSpeed": 70, "dotSpeed": 50, "catchDistance": 55,
+                  "seeDistance": 14, "respawn": 3, "huntScatterCycle": 15, "scatter": 7 },
+    "hunt":     { "speed": 78.2 },
+    "ambush":   { "senseRange": 7, "creepSpeed": 41.4, "triggerRange": 3, "wake": 10 }
+  },
+  "energizers": { "recharge": 60, "max": 5, "power": 8, "shortPower": 4 },
+  "conquest":   { "cooldown": 30 },
+  "siege":      { "needPct": 75, "dotBack": 20, "towerBack": 30, "attackCool": 30,
+                  "shield": 3, "away": 10 },
+  "relay":      { "lagCut": 1, "resume": 15 }
+}
