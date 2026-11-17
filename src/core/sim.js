@@ -30,8 +30,9 @@ import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
 import { compileList } from "./decide.js";
 import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY } from "./units.js";
-import { moveHero, heroBudget } from "./controllers/hero-move.js";
-import { moveGhost } from "./controllers/ghost-move.js";
+import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
+import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
+import { createMachine } from "./machine/machine.js";
 import { steerToward, stepToward, steerAway, wander } from "./controllers/ghost-steer.js";
 import GHOST_CONTROL from "../config/decisions/ghost-control.json" with { type: "json" };
 // ambush-pincer Task 1: who commands an owned ghost, first to last (an order,
@@ -41,10 +42,13 @@ const CONTROL = compileList("ghost-control.sources", GHOST_CONTROL.sources,
 
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
-// Balance numbers (KILL_MC, GSPD, GSPD_FRT, GSPD_DOT, RESPAWN_MS, HPOW,
+// Balance numbers (KILL_MC, RESPAWN_MS,
 // RECHARGE_TICKS, ENERG_MAX, COOLDOWN_TICKS, CHASE_MC, SCT_PERIOD, SCT_WINDOW;
 // POW_MS / POW_SHORT_MS live with the eating rows) come from the world:
 // w.numbers = mergeNumbers(opts.numbers), defaults in src/config/numbers.js.
+// Speeds (state machine Task 5) come from the machine's speed layer
+// (src/config/layers/speed.json + the plugins' rows), read with the same
+// numbers: w.machine.value("speed", "hero"|"ghost", "pace", w, subject).
 // The default KILL2, for importers that measure a default world (tests).
 const KILL2 = DEFAULTS.KILL_MC * DEFAULTS.KILL_MC;
 const COOL_MIN = 20, COOL_MAX = 6000;  // coolTicks bounds (1 s .. 5 min), net §6.8
@@ -74,7 +78,6 @@ const COOL_MIN = 20, COOL_MAX = 6000;  // coolTicks bounds (1 s .. 5 min), net �
                       "#ffd9c0", "#5affc8"];
   const GHOST_PAL  = ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8",
                       "#ff9d2e", "#d0d8e8"];
-const CT0 = 520, CT_MIN = 330;      // ms за клетка (начало -> край)
 // SCALE, TICK_MS, SUB_MS, DIRS live in units.js (the controllers read them too)
 
 function mulberry32(a){
@@ -142,7 +145,8 @@ function createWorld(opts){
   const RESPAWN = opts.respawnMs > 0 ? opts.respawnMs : NUM.RESPAWN_MS;
   const SCTP = opts.sctPeriod > 0 ? opts.sctPeriod : NUM.SCT_PERIOD;
   const SCTW = opts.sctWindow >= 0 ? opts.sctWindow : NUM.SCT_WINDOW;
-  const DSLOW = opts.dotSlow !== false;  // дух в клетка с точка = 50% скорост (ориг.); default ВКЛЮЧЕН
+  // opts.dotSlow (default on): the base check dotSlow reads it from w.opts
+  // for the onDot row (дух в клетка с точка = по-бавен, като оригинала)
   // режим на разсейката: 'flee' (default) = духът в прозореца бяга НАДЯЛНО
   // от nearest героят (BFSC-макс разстояние); 'walk' = случайна разходка.
   const SCTM = opts.scatterMode === "walk" ? "walk" : "flee";
@@ -189,6 +193,9 @@ function createWorld(opts){
       ? pluginsFor(opts.plugins) : opts.plugins;
   const PB = loadPlugins(PL);
   const HK = PB.hooks;
+  // state machine Task 5: one machine per world, base tables + the plugins'
+  // rows, with this world's numbers (a function, not state: not serialized)
+  const MACH = createMachine(PB.machine, NUM);
   const TPL = new Map(PB.templates.map(t => [t.kind, t]));   // B0 T10: kind -> template
   // [HYDRATE] RNG-веригата е ЕДНА mulberry32. Броят rndN САМО брои
   // тегленията — последователността е бит-идентична с преди (няма отместване
@@ -231,7 +238,7 @@ function createWorld(opts){
   const FAM = MODE === "conquest" ? ["conquest", "owned"] : [MODE];
   const LS = createLayerSet(PB.layers.filter(l => !l.modes || l.modes.some(m => FAM.indexOf(m) >= 0)));
   LS.init(w, {
-    mode: MODE, ct: CT0,
+    mode: MODE, ct: NUM.HERO_PACE,
     // [обрано, брой]: при фиксирана карта = 1 начален + 3 releases до 4
     // духа (като оригинала); при генератора си остава v3-та поредица.
     spawnQueue: L ? [[40, 1], [110, 1], [180, 1]]
@@ -652,7 +659,8 @@ function createWorld(opts){
   }
   // ambush-pincer Task 1: the controller's order for g (hook ghostOrder, the
   // first non-null answer): a cell key, -1 = stay, -2 = roam; null = none.
-  // Owned only, never for an eaten ghost. Pure: asked again by ghostSpeed.
+  // Owned only, never for an eaten ghost. Pure: asked again by the states
+  // layer's hasOrder (an ordered ghost goes at the normal speed).
   function ghostOrder(g){
     if (w.mode !== "owned" || g.eaten) return null;
     for (const f of HK.ghostOrder){
@@ -665,17 +673,9 @@ function createWorld(opts){
   // hasOrder (src/core/machine/states.js). A function, not state: not in
   // serialize, snapshot or the hashes.
   w.ghostOrder = ghostOrder;
-  // ghost types T1: множител ‰ от шаблона (hook ghostSpeed, първият
-  // не-null отговор); null = нормалната скорост. Само owned + шаблон.
-  // ambush-pincer Task 1: an ordered ghost goes at the normal speed.
-  function ghostSpeed(g){
-    if (w.mode !== "owned" || !w.tpl[g.ci] || ghostOrder(g) !== null) return null;
-    for (const f of HK.ghostSpeed){
-      const v = f(w, g);
-      if (v !== null && v !== undefined) return v;
-    }
-    return null;
-  }
+  // state machine Task 5: the world's machine (speed and states layers), a
+  // function object like ghostOrder: not in serialize, snapshot or hashes.
+  w.machine = MACH;
   // ghost modifiers T3: the ghost's tags (hook ghostTags, the union of every
   // plugin's list, in plugin order, no repeats); owned + template only, else
   // []. The View reads them (src/core/visibility.js); the sim never does.
@@ -947,36 +947,34 @@ function createWorld(opts){
   }
 
   /* ---------- substep: ЕДНАКВА стъпка за всеки ========================*/
+  // state machine Task 5: every hero and every ghost has its own pace and
+  // factor from the speed layer ({pace, k}, w.machine). Each keeps a carry
+  // in ‰ of a mc (h.bacc / g.bacc): the whole mc move, the rest waits for the
+  // next substep, so no ground is lost to rounding. The ghosts no longer
+  // follow the hero: they move while every hero stands; the world is frozen
+  // only with no hero alive, or out of play.
+  const speedOf = (kind, o) => MACH.value("speed", kind, "pace", w, o);
+  function carry(o, mil){
+    o.bacc = (o.bacc || 0) + mil;
+    const mc = (o.bacc / PERMILLE) | 0;
+    o.bacc -= mc * PERMILLE;
+    return mc;
+  }
   function substep(){
-    // темпото на света = ct на ЛИДЕРА (в v2 = y на играча); compute преди
-    // движението, за да е една и съща константа за всички substep-участници
-    let anyAlive = false;
-    for (const h of w.heroes) if (h.alive){ anyAlive = true; break; }
-    if (!anyAlive) return;
-    const eaten = w.dots0 - w.dots.size;            // темпо по обрано
-    w.ct = Math.max(CT_MIN, CT0 - ((eaten / 40) | 0) * 11);
+    let lead = null;
+    for (const h of w.heroes) if (h.alive){ lead = h; break; }
+    if (lead === null) return;
+    // w.ct (effects layer) = the first alive hero's pace, as before
+    w.ct = speedOf("hero", lead).pace;
     for (const h of w.heroes) if (h.pow > 0) h.pow -= SUB_MS;
-    // спрелият Пакман спира духовете: ако НИКОЙ герой не мести — freeze
-    let anyMoving = false;
     for (const h of w.heroes){
       if (!h.alive) continue;
       if (!h.moving) resumeCheck(h);
     }
-    for (const h of w.heroes){ if (h.alive && h.moving){ anyMoving = true; break; } }
-    if (!anyMoving) return;
-    // герой = 110% в power-прозореца (HPOW, ‰-акумулатор per-hero като при
-    // духовете — без catch-up burst); извън прозореца = обичайният бюджет.
-    const hb = Math.max(1, heroBudget({ pace: w.ct, k: PERMILLE }));
     for (const h of w.heroes){
       if (!h.alive || !h.moving) continue;
-      if (h.pow > 0){
-        h.bacc = (h.bacc || 0) + hb * NUM.HPOW;
-        const hbud = (h.bacc / 1000) | 0;
-        h.bacc -= hbud * 1000;
-        if (hbud > 0) moveHero(h, hbud, MAZE, heroEmit);
-      } else {
-        moveHero(h, hb, MAZE, heroEmit);
-      }
+      const hbud = carry(h, heroBudgetMil(speedOf("hero", h)));
+      if (hbud > 0) moveHero(h, hbud, MAZE, heroEmit);
     }
     if (w.state !== "play") return;
     // Паника: докато ЕДИН жив герой е на pow, духовете са fright (като в
@@ -992,22 +990,11 @@ function createWorld(opts){
     // conquest: фазата тече от началото на ОПИТА (cq.t0), не от тик 0 —
     // всеки опит започва със същия ритъм (classic: t0 няма, = w.tick)
     w.sct = (attemptTick() % SCTP) >= SCTP - SCTW;
-    // дух = 92% скорост на героя (константа GSPD, ‰). Акумулаторът държи
-    // остатъка между substep-ите — без „съкращение" след rest. В паника =
-    // GSPD_FRT (70%); смената на степента не трупа budgetcatch-up.
     for (const g of w.ghosts){
       if (!g.moving) continue;
       if (g.eaten && g.rest <= 0) g.eaten = false;   // revive от гнездото
       if (g.rest > 0){ g.rest -= SUB_MS; continue; }
-      // dot-bавност (оригинала): дух през клетки с точки си остава на 50% —
-      // героят откъсва преследвач, като минава през точки; капанът в право
-      // ъгли се прекъсва. knob dotSlow, default изключен за пробите.
-      let gspd = w.frt ? NUM.GSPD_FRT : (DSLOW && onDot(g) ? NUM.GSPD_DOT : NUM.GSPD);
-      const gf = ghostSpeed(g);                    // ghost types T1: шаблонът (‰)
-      if (gf !== null) gspd = (gspd * gf / 1000) | 0;
-      g.bacc = (g.bacc || 0) + hb * gspd;
-      const gb = (g.bacc / 1000) | 0;
-      g.bacc -= gb * 1000;
+      const gb = carry(g, ghostBudgetMil(speedOf("ghost", g)));
       if (gb > 0) moveGhost(g, gb, MAZE, ghostEmit);
     }
     killCheck();
@@ -1105,7 +1092,7 @@ function createWorld(opts){
     w.ghosts = [];
     w.gsI = 0;
     for (let i = 0; i < st.n0; i++) spawnGhost();
-    w.ct = CT0; w.frt = false;
+    w.ct = NUM.HERO_PACE; w.frt = false;
     w.cq.coolUntil = -1;
     w.cq.t0 = w.tick;                        // графиците тръгват от нулата
     w.cq.attempt++;

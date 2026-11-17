@@ -14,11 +14,16 @@
 // units below; the relay carries worldOpts to every player, so all of them
 // compute with the same numbers.
 // `min`/`max` bound what an override may ask for; `unit` says how to read the
-// internal value (mc: 1000 = one cell; ‰: per mille of the hero's speed;
+// internal value (mc: 1000 = one cell; ‰: per mille — of the hero's speed
+// for speedPct, of the subject's own speed for pctMil; ms/cell: a pace;
 // ticks: 50 ms).
+// Paces (state machine Task 5): hero.speed and ghosts.speed are each a pace
+// in ms per cell, `base` at the start, `by` ms faster every `every` dots
+// eaten, never below `min`; the speed layer (src/config/layers/speed.json)
+// reads them by path and multiplies the per-state factors (‰) on top.
 //
 // Not here on purpose (they shape the wire or saved state, not balance):
-// TICK_MS, SUB_MS, SCALE, CT0/CT_MIN, GHOSTS_MAX, map sizes, SIEGE_SEATS,
+// TICK_MS, SUB_MS, SCALE, GHOSTS_MAX, map sizes, SIEGE_SEATS,
 // TOWERS, protocol limits, render pixels.
 //
 // Pure: no DOM, no Math.random, no time, no fs.
@@ -32,7 +37,7 @@ const TICK_MS = 50;
 // b = the config's base section, c = the whole config.
 export const CONV = Object.freeze({
   speedPct:      (v, b = CONFIG.base)            => Math.round(v / b.speed * 1000),
-  ghostSpeedPct: (v, b = CONFIG.base, c = CONFIG) => Math.round(v / c.ghosts.default.speed * 1000),
+  pctMil:        (v)                             => Math.round(v * 10),
   cellPct:       (v, b = CONFIG.base)            => Math.round(v / 100 * b.cell * 1000),
   cellsMc:       (v, b = CONFIG.base)            => Math.round(v * b.cell * 1000),
   cells:         (v, b = CONFIG.base)            => Math.round(v * b.cell),
@@ -108,9 +113,16 @@ const N = (at, conv, min, max, unit, note) => Object.freeze({ at, conv, min, max
 const TABLE = {
   // ---- core (src/core/sim.js)
   KILL_MC:        N("ghosts.default.catchDistance",    "cellPct",       100,   1000,   "mc",    "How close a ghost and a hero must be for a catch."),
-  GSPD:           N("ghosts.default.speed",            "speedPct",      100,   2000,   "‰",     "Ghost speed while hunting, per mille of hero speed."),
-  GSPD_FRT:       N("ghosts.default.frightSpeed",      "speedPct",      100,   2000,   "‰",     "Ghost speed while frightened (power time)."),
-  GSPD_DOT:       N("ghosts.default.dotSpeed",         "speedPct",      100,   2000,   "‰",     "Ghost speed in a cell that still has a dot (when dotSlow is on)."),
+  HERO_PACE:      N("hero.speed.base",                 "plain",         200,   2000,   "ms",    "Hero pace at the start: milliseconds per cell (smaller = faster)."),
+  HERO_EVERY:     N("hero.speed.progress.every",       "plain",         1,     10000,  "dots",  "The hero gets faster once every this many dots eaten."),
+  HERO_BY:        N("hero.speed.progress.by",          "plain",         0,     1000,   "ms",    "How many ms per cell the hero's pace drops at each step."),
+  HERO_MIN:       N("hero.speed.progress.min",         "plain",         200,   2000,   "ms",    "The hero's fastest pace (ms per cell)."),
+  GHOST_PACE:     N("ghosts.speed.base",               "plain",         200,   2000,   "ms",    "Ghost pace at the start: milliseconds per cell (smaller = faster); its own, not the hero's."),
+  GHOST_EVERY:    N("ghosts.speed.progress.every",     "plain",         1,     10000,  "dots",  "Ghosts get faster once every this many dots eaten."),
+  GHOST_BY:       N("ghosts.speed.progress.by",        "plain",         0,     1000,   "ms",    "How many ms per cell the ghost pace drops at each step."),
+  GHOST_MIN:      N("ghosts.speed.progress.min",       "plain",         200,   2000,   "ms",    "The ghosts' fastest pace (ms per cell)."),
+  GSPD_FRT:       N("ghosts.frightened.speed",         "pctMil",        100,   2000,   "‰",     "Ghost speed while frightened (power time), per mille of its own speed."),
+  GSPD_DOT:       N("ghosts.onDot.speed",              "pctMil",        100,   2000,   "‰",     "Ghost speed in a cell that still has a dot (when dotSlow is on), per mille of its own speed."),
   RESPAWN_MS:     N("ghosts.default.respawn",          "secMs",         50,    60000,  "ms",    "How long an eaten ghost waits in the nest before it comes back."),
   HPOW:           N("hero.powerSpeed",                 "speedPct",      100,   3000,   "‰",     "Hero speed during power time."),
   RECHARGE_TICKS: N("energizers.recharge",             "secTicks",      20,    72000,  "ticks", "How often a new energizer appears (if there is room)."),
@@ -122,9 +134,9 @@ const TABLE = {
   SEARCH_DEPTH:   N("ghosts.default.searchDepth",      "cells",         1,     98,     "cells", "How far (path steps) a ghost searches when it chases a hero it sees or flees one in scatter; farther cells count as out of reach."),
   // ---- ghost types (the HUNT and AMBUSH ghost templates)
   GHOST_ROAM:     N("ghosts.default.roam",             "cells",         1,     10,     "cells", "A ghost sent to a point, or an AMBUSH ghost at home, keeps moving within this many path steps of it."),
-  HUNT_GSPD:      N("ghosts.hunt.speed",               "ghostSpeedPct", 100,   2000,   "‰",     "HUNT ghost speed, per mille of its normal speed."),
+  HUNT_GSPD:      N("ghosts.hunt.speed",               "pctMil",        100,   2000,   "‰",     "HUNT ghost speed, per mille of its normal speed."),
   RUSH_RANGE:     N("ghosts.rush.range",               "cells",         1,     10,     "cells", "A RUSH ghost speeds up while an attacker is this close (path steps)."),
-  RUSH_GSPD:      N("ghosts.rush.speed",               "ghostSpeedPct", 100,   2000,   "‰",     "RUSH ghost speed near an attacker, per mille of its normal speed."),
+  RUSH_GSPD:      N("ghosts.rush.speed",               "pctMil",        100,   2000,   "‰",     "RUSH ghost speed near an attacker, per mille of its normal speed."),
   AMBUSH_RANGE:   N("ghosts.ambush.triggerRange",      "cells",         1,     30,     "cells", "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."),
   AMBUSH_JOIN:    N("ghosts.ambush.joinRange",         "cells",         1,     60,     "cells", "Ghosts this close (path steps) to the attacker join the ambush."),
   AMBUSH_ESCAPE:  N("ghosts.ambush.escapeRange",       "cells",         1,     60,     "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it."),

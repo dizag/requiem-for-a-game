@@ -1,0 +1,4 @@
+{
+  "states": { "hunt": ["tplHunt", "!ordered", "!rush"] },
+  "speed":  { "hunt": { "ghost": { "pace": [["mul", "ghosts.hunt.speed"]] } } }
+}

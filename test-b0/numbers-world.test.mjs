@@ -51,10 +51,12 @@ function ghostTravel(numbers){
   return sum;
 }
 
-test("GSPD override makes ghosts faster", () => {
-  const def = ghostTravel(null), fast = ghostTravel({ GSPD: 1000 });
+// state machine Task 5: GSPD (‰ of the hero's pace) is gone; the ghost has its
+// own pace in ms per cell, so "faster" is a smaller GHOST_PACE
+test("GHOST_PACE override makes ghosts faster", () => {
+  const def = ghostTravel(null), fast = ghostTravel({ GHOST_PACE: 500 });
   assert.ok(def > 0, "ghosts moved: " + def);
-  assert.ok(fast > def, "GSPD 1000 travel " + fast + " > default " + def);
+  assert.ok(fast > def, "GHOST_PACE 500 travel " + fast + " > default " + def);
 });
 
 function trackPow(h){   // highest value ever written to h.pow
@@ -114,7 +116,7 @@ test("NEED_PCT override sets the siege need; survives serialize/restore", () => 
 });
 
 test("bad numbers refuse the world", () => {
-  for (const numbers of [{ FOO: 1 }, { GSPD: "920" }, { GSPD: 920.5 }, { NEED_PCT: 0 }, []])
+  for (const numbers of [{ FOO: 1 }, { GHOST_PACE: "604" }, { GHOST_PACE: 604.5 }, { NEED_PCT: 0 }, []])
     assert.throws(() => Core.createWorld({ seed: 1, numbers }), /^Error: numbers:/,
                   JSON.stringify(numbers));
 });
@@ -297,17 +299,21 @@ test("SHIELD_TICKS and AWAY_TICKS overrides in siege", () => {
 });
 
 // ---- the speed caps are safe (final review, Minor 5)
-// One substep moves a hero at most floor(5000/CT_MIN=330)=15 mc, powered
-// 15*HPOW/1000 (+1 from the accumulator) = 46 at HPOW 3000, a ghost
-// 15*2000/1000 (+1) = 31 at GSPD* 2000. advance() stops on every cell centre
-// (a step is never longer than the budget, < 1000), and killCheck runs every
-// substep: a catch needs |gap| < KILL_MC >= 100, a window 199 mc wide, and a
-// pair closes at most 46+31 = 77 mc per substep, so no pair can jump over it.
-const MAXSPD = { GSPD: NUMBERS.GSPD.max, GSPD_FRT: NUMBERS.GSPD_FRT.max,
-                 GSPD_DOT: NUMBERS.GSPD_DOT.max, HPOW: NUMBERS.HPOW.max,
-                 KILL_MC: NUMBERS.KILL_MC.min };
-// a world past 720 eaten dots runs at CT_MIN, the fastest budget
-const fastest = w => { w.dots0 = w.dots.size + 800; };
+// One substep moves a hero at most floor(5000/HERO_MIN=200)=25 mc, powered
+// 25*HPOW/1000 (+1 from the carry) = 76 at HPOW 3000; a ghost at most
+// floor(5000/GHOST_MIN=200)=25 mc times two factors (fright or onDot, then
+// hunt or rush: 2000*2000/1000 = 4000 ‰) (+1) = 101. advance() stops on every
+// cell centre (a step is never longer than the budget, < 1000), and killCheck
+// runs every substep: a catch needs |gap| < KILL_MC >= 100, a window 199 mc
+// wide, and a pair closes at most 76+101 = 177 mc per substep, so no pair can
+// jump over it. (state machine Task 5: the paces are numbers now; their lower
+// bound 200 keeps this sum under 199.)
+const MAXSPD = { HERO_MIN: NUMBERS.HERO_MIN.min, GHOST_MIN: NUMBERS.GHOST_MIN.min,
+                 GSPD_FRT: NUMBERS.GSPD_FRT.max, GSPD_DOT: NUMBERS.GSPD_DOT.max,
+                 HUNT_GSPD: NUMBERS.HUNT_GSPD.max, RUSH_GSPD: NUMBERS.RUSH_GSPD.max,
+                 HPOW: NUMBERS.HPOW.max, KILL_MC: NUMBERS.KILL_MC.min };
+// a world past 4000 eaten dots runs at the floor pace (200), the fastest budget
+const fastest = w => { w.dots0 = w.dots.size + 4000; };
 
 test("a world at every speed max runs 600 ticks with a bot: on the grid, no phase error", () => {
   for (const fast of [false, true]) {
@@ -323,7 +329,7 @@ test("a world at every speed max runs 600 ticks with a bot: on the grid, no phas
         assert.ok(m.x % 1000 === 0 || m.y % 1000 === 0,
                   "on a grid line at tick " + t + ": " + m.x + "," + m.y);
     }
-    if (fast) assert.equal(w.ct, 330, "the fast run is at CT_MIN");
+    if (fast) assert.equal(w.ct, NUMBERS.HERO_MIN.min, "the fast run is at the floor pace");
   }
 });
 
@@ -344,7 +350,7 @@ function tube(extra, nHeroes) {
 
 test("speed max: a ghost head-on with a hero in a tube catches, never passes", () => {
   // every start gap: a too-fast ghost (budget > 2*KILL_MC per substep,
-  // e.g. GSPD 20000) passes through from 6 of these 24 starts
+  // e.g. a ghost pace of 20) passes through from 6 of these 24 starts
   for (let gx = 5; gx <= 28; gx++) {
     const w = tube({}, 1);
     w.setPos(0, 1, 3, 1);          // east
@@ -356,7 +362,7 @@ test("speed max: a ghost head-on with a hero in a tube catches, never passes", (
                   "ghost from cell " + gx + ": the hero is still west of it at tick " + t);
     }
     assert.equal(w.heroes[0].alive, false, "the ghost from cell " + gx + " caught the hero");
-    assert.equal(w.ct, 330);
+    assert.equal(w.ct, NUMBERS.HERO_MIN.min);
   }
 });
 

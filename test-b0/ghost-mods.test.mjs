@@ -183,6 +183,10 @@ function rushSetup(ds, numbers, seed0 = 1){
   throw new Error("no rush setup found");
 }
 const park = (w, h, s) => w.setPos(h.id, s[0], s[1], s[2]);
+// state machine Task 5: rush is the machine's "rush" state (ghost-mods'
+// tables), no longer a ghostSpeed hook. RUSH_GSPD while the state is on, else
+// null (the old hook's "no opinion")
+const rushOf = (w, g) => (w.machine.states(w, g).includes("rush") ? w.numbers.RUSH_GSPD : null);
 
 // final review fix 2: a world with a RUSH and a STEALTH ghost, snapshotted
 // mid-game and restored, runs in lockstep with the original (the modifiers
@@ -211,7 +215,7 @@ test("a restored world with RUSH and STEALTH ghosts steps in lockstep", () => {
   c.restore(JSON.stringify(plain));
   let rushed = 0;
   for (let t = 0; t < 300; t++){
-    if (GM.hooks.ghostSpeed(w, g0) !== null) rushed++;
+    if (rushOf(w, g0) !== null) rushed++;
     w.stepTick(); r.stepTick(); c.stepTick();
   }
   assert.ok(rushed > 0, "RUSH never acted in the 300 ticks");
@@ -224,32 +228,32 @@ test("rush ghost is faster with an intruder within RUSH_RANGE", () => {
   const { w, g, spots, intr } = rushSetup([3, 4]);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
   park(w, intr, spots[3]);
-  assert.equal(GM.hooks.ghostSpeed(w, g), w.numbers.RUSH_GSPD);
+  assert.equal(rushOf(w, g), w.numbers.RUSH_GSPD);
   park(w, intr, spots[4]);
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
   // a dead intruder does not count
   park(w, intr, spots[3]);
   intr.alive = false;
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
   intr.alive = true;
   // owner's ruling (17 Nov): RUSH is for live ghosts only. An eaten ghost,
   // a world-wide fright, or an intruder on power (the ghost is frightened of
   // it, render's frightFor) -> no rush
   g.eaten = true;
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
   g.eaten = false;
   w.frt = true;
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
   w.frt = false;
   intr.pow = 5000;
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
   intr.pow = 0;
-  assert.equal(GM.hooks.ghostSpeed(w, g), w.numbers.RUSH_GSPD);
+  assert.equal(rushOf(w, g), w.numbers.RUSH_GSPD);
   // no modifier (or another one) -> no opinion
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: null }), true);
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "stealth" }), true);
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
 });
 
 test("the owner's own hero does not trigger rush", () => {
@@ -257,13 +261,13 @@ test("the owner's own hero does not trigger rush", () => {
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);
   park(w, owner, spots[1]);
   park(w, intr, spots[12]);
-  assert.equal(GM.hooks.ghostSpeed(w, g), null);
+  assert.equal(rushOf(w, g), null);
   park(w, intr, spots[3]);
-  assert.equal(GM.hooks.ghostSpeed(w, g), w.numbers.RUSH_GSPD);
+  assert.equal(rushOf(w, g), w.numbers.RUSH_GSPD);
 });
 
 // ground (milli-cells) ghost 0 covers per tick over `ticks` ticks; the owner
-// roams on its own LCG (ghosts freeze when no hero moves), the intruder is
+// roams on its own LCG, the intruder is
 // parked at spots[8] (RUSH_RANGE 10 keeps it in range for the whole window)
 function rushRun(mod, order, ticks){
   const { w, g, spots, intr } = rushSetup([8], { RUSH_RANGE: 10 });

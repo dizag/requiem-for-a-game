@@ -10,7 +10,11 @@ import assert from "node:assert/strict";
 import { NUMBERS, DEFAULTS, mergeNumbers, checkNumbers } from "../src/config/numbers.js";
 
 const TODAY = {
-  KILL_MC: 550, GSPD: 920, GSPD_FRT: 700, GSPD_DOT: 500, RESPAWN_MS: 3000,
+  KILL_MC: 550, GSPD_FRT: 761, GSPD_DOT: 543, RESPAWN_MS: 3000,
+  // state machine Task 5: hero and ghost pace (ms/cell) and its progress step;
+  // the ghost pace is measured from the old core (604 → 362), GSPD is gone
+  HERO_PACE: 520, HERO_EVERY: 40, HERO_BY: 11, HERO_MIN: 330,
+  GHOST_PACE: 604, GHOST_EVERY: 40, GHOST_BY: 14, GHOST_MIN: 362,
   HPOW: 1100, RECHARGE_TICKS: 1200, ENERG_MAX: 5, COOLDOWN_TICKS: 600,
   CHASE_MC: 14000, SCT_PERIOD: 300, SCT_WINDOW: 140,
   POW_MS: 8000, POW_SHORT_MS: 4000,
@@ -42,7 +46,7 @@ test("defaults equal today's constants, same key set", () => {
   assert.deepEqual({ ...DEFAULTS }, TODAY);
   assert.deepEqual(Object.keys(NUMBERS).sort(), Object.keys(TODAY).sort());
   assert.equal(DEFAULTS.NEED_PCT, 75);
-  assert.equal(DEFAULTS.GSPD, 920);
+  assert.equal(DEFAULTS.GHOST_PACE, 604);
 });
 
 test("AWAY_TICKS comes from relay.resume", () => {
@@ -78,13 +82,13 @@ test("bad overrides are refused with numbers: <why>", () => {
     5,
     "x",
     { FOO: 1 },
-    { GSPD: "920" },
-    { GSPD: 920.5 },
-    { GSPD: NaN },
+    { GHOST_PACE: "604" },
+    { GHOST_PACE: 604.5 },
+    { GHOST_PACE: NaN },
     { NEED_PCT: 0 },
     { NEED_PCT: NUMBERS.NEED_PCT.max + 1 },
     { KILL_MC: NUMBERS.KILL_MC.min - 1 },
-    JSON.parse('{"__proto__": {"GSPD": 1}}'),
+    JSON.parse('{"__proto__": {"GHOST_PACE": 1}}'),
     { toString: 1 },
   ];
   for (const b of bad) {
@@ -97,7 +101,7 @@ test("bad overrides are refused with numbers: <why>", () => {
 });
 
 test("a non-plain object (class instance) is refused", () => {
-  class X { constructor() { this.GSPD = 900; } }
+  class X { constructor() { this.GHOST_PACE = 600; } }
   assert.match(checkNumbers(new X()), /./);
   assert.throws(() => mergeNumbers(new X()), /^Error: numbers: /);
 });
@@ -106,13 +110,13 @@ test("each override value is read once: the checked value is the merged value", 
   // an enumerable getter that answers a legal value first, then a bad one
   let reads = 0;
   const over = {};
-  Object.defineProperty(over, "GSPD", {
+  Object.defineProperty(over, "GHOST_PACE", {
     enumerable: true,
-    get() { reads++; return reads === 1 ? 1000 : 999999; },
+    get() { reads++; return reads === 1 ? 700 : 999999; },
   });
   const m = mergeNumbers(over);
-  assert.equal(reads, 1, "GSPD read once");
-  assert.equal(m.GSPD, 1000, "the merged value is the one that was checked");
+  assert.equal(reads, 1, "GHOST_PACE read once");
+  assert.equal(m.GHOST_PACE, 700, "the merged value is the one that was checked");
 });
 
 // ---- config.json (Task 0): sections, base values, owner units
@@ -157,7 +161,7 @@ test("DEFAULTS are exactly today's internal values", () => {
 test("each converter turns a sample into the internal unit", () => {
   const rows = [
     ["speedPct", 92, 920],
-    ["ghostSpeedPct", 78.2, 850],
+    ["pctMil", 76.1, 761],
     ["cellPct", 55, 550],
     ["cellsMc", 14, 14000],
     ["cells", 7, 7],
@@ -189,8 +193,8 @@ test("checkConfig refuses unknown, missing, non-number, bad base and out-of-rang
   const cases = [
     [(c) => setAt(c, "ghosts.ambush.x", 1), /unknown ghosts\.ambush\.x/],
     [(c) => delAt(c, "ghosts.ambush.triggerRange"), /missing ghosts\.ambush\.triggerRange/],
-    [(c) => setAt(c, "ghosts.default.speed", "92"), /ghosts\.default\.speed must be a number/],
-    [(c) => setAt(c, "ghosts.default.speed", -1), /ghosts\.default\.speed must be a number/],
+    [(c) => setAt(c, "ghosts.speed.base", "604"), /ghosts\.speed\.base must be a number/],
+    [(c) => setAt(c, "ghosts.speed.base", -1), /ghosts\.speed\.base must be a number/],
     [(c) => setAt(c, "base.second", 0), /base\.second/],
     [(c) => setAt(c, "siege.needPct", 101), /siege\.needPct out of range/],
   ];

@@ -1,8 +1,9 @@
 // ghost-hooks.test.mjs — ghost types Task 1: the core hook points the ghost
 // type plugins (patrol route, HUNT, AMBUSH) build on, and their numbers.
 //  1. the ghost-type numbers have their defaults;
-//  2. ghostSpeed (‰ of the normal speed): a ghost answered 500 covers about
-//     half the ground of the same run with no answer;
+//  2. a plugin speed row (state machine Task 5: the ghostSpeed hook is gone,
+//     a plugin adds a state and a "speed" layer row): a ghost at 543 ‰ covers
+//     about half the ground of the same run without the row;
 //  3. ghostTarget -1 = "stay on this cell": the ghost does not move;
 //  4. ghostTags: w.ghostTags(g) is the union of every plugin's lists (owned +
 //     templated only); a "stealth" tag keeps the ghost off every minimap but
@@ -59,8 +60,10 @@ test("the ghost-type numbers have their defaults", () => {
   assert.equal(DEFAULTS.AMBUSH_REST, 200);
 });
 
-test("the loader knows ghostSpeed and ghostTags; ghost-patrol exports its helpers", () => {
-  assert.ok(HOOKS.includes("ghostSpeed"));
+// state machine Task 5: ghostSpeed is no longer a hook (speed is the machine's
+// "speed" layer; a plugin brings its rows in `tables`)
+test("the loader knows ghostTags, not ghostSpeed; ghost-patrol exports its helpers", () => {
+  assert.ok(!HOOKS.includes("ghostSpeed"));
   assert.ok(HOOKS.includes("ghostTags"));
   assert.equal(typeof Patrol.bfs, "function");
   assert.equal(typeof Patrol.detect, "function");
@@ -82,7 +85,7 @@ function groundCovered(kind, ticks){
   return sum;
 }
 
-test("ghostSpeed 500: about half the ground of the same run with no answer", () => {
+test("a plugin speed row at 543 ‰: about half the ground of the same run without it", () => {
   const slow = groundCovered("test.slow", 200);
   const full = groundCovered("test.none", 200);
   assert.ok(full > 5000, "the ghost barely moved: " + full);
@@ -208,8 +211,10 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
   }
 });
 
-// recorded from the unchanged code (BASE, before the hooks were added)
-const PATROL_HASH_600 = 144323282;
+// recorded from the unchanged code (BASE, before the hooks were added) as
+// 144323282; re-recorded in state machine Task 5, which changes the ghost's
+// speed on purpose (own pace 604 ms/cell, no freeze while no hero moves)
+const PATROL_HASH_600 = 3169053121;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);
@@ -243,7 +248,7 @@ test("route / hunt / ambush hooks: null on a GUARD and an untemplated ghost", ()
   assert.equal(w.tpl[1] || null, null, "ghost 1 has no template");
   const byId = id => Core.STD_PLUGINS.find(p => p.id === id).hooks;
   const NEW = [["ghost-route", ["ghostTarget"]],
-               ["ghost-hunt", ["ghostTarget", "ghostSpeed"]],
+               ["ghost-hunt", ["ghostTarget"]],
                ["ghost-ambush", ["ghostTarget"]]];
   let n = 0;
   for (const g of [w.ghosts[0], w.ghosts[1]])
@@ -254,7 +259,10 @@ test("route / hunt / ambush hooks: null on a GUARD and an untemplated ghost", ()
         assert.equal(f(w, g), null, id + "." + h + " ghost " + g.ci);
         n++;
       }
-  assert.equal(n, 8);
+  assert.equal(n, 6);
+  // state machine Task 5: hunt speed is the machine's "hunt" state now
+  for (const g of [w.ghosts[0], w.ghosts[1]])
+    assert.ok(!w.machine.states(w, g).includes("hunt"), "hunt state on ghost " + g.ci);
   assert.equal(w.tpl[0].kind, "ghost.patrol", "no hook touched the GUARD entry");
 });
 
@@ -267,27 +275,26 @@ test("route / hunt / ambush hooks: null on a GUARD and an untemplated ghost", ()
 // a probe plugin: its hooks are the given functions
 const probeOf = (hooks) => ({ id: "order-probe", version: 1, dims: [], layers: [], kinds: [],
                               rules: [], actions: {}, templates: [], hooks });
-// a spy plugin (after the STD plugins): records ghostSpeed / ghostTarget
-// calls by ghost index, answers null
+// a spy plugin (after the STD plugins): records ghostTarget calls by ghost
+// index, answers null (state machine Task 5: ghostSpeed is no longer a hook)
 function spyPlugin(){
-  const calls = { ghostSpeed: [], ghostTarget: [] };
+  const calls = { ghostTarget: [] };
   const plugin = { id: "order-spy", version: 1, dims: [], layers: [], kinds: [], rules: [],
                    actions: {}, templates: [],
                    hooks: {
-                     ghostSpeed: (w, g) => { calls.ghostSpeed.push(g.ci); return null; },
                      ghostTarget: (w, g) => { calls.ghostTarget.push(g.ci); return null; },
                    } };
   return { plugin, calls };
 }
-// the STD plugins with ghost-hunt's ghostSpeed / ghostTarget wrapped to record
+// the STD plugins with ghost-hunt's ghostTarget wrapped to record
 // calls (ghost-hunt answers first for a hunt ghost, so a spy after it alone
 // would never be reached for that ghost)
 function wrappedStd(){
-  const calls = { ghostSpeed: [], ghostTarget: [] };
+  const calls = { ghostTarget: [] };
   const list = Core.STD_PLUGINS.map(p => {
     if (p.id !== "ghost-hunt") return p;
     const hooks = { ...p.hooks };
-    for (const h of ["ghostSpeed", "ghostTarget"]){
+    for (const h of ["ghostTarget"]){
       const f = p.hooks[h];
       hooks[h] = (w, g) => { calls[h].push(g.ci); return f(w, g); };
     }
@@ -354,10 +361,15 @@ test("ghostOrder beats the template and gives normal speed", () => {
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
   const [gx, gy] = cellOf(w.ghosts[0]);
   K = farCell(w, gx, gy, 12);
-  assert.ok(stepUntilOn(w, 0, K, 400) >= 0, "ghost 0 never reached the ordered cell");
+  // state machine Task 5: "normal speed" = the hunt state is off while ordered
+  // (was: the ghostSpeed hooks are not asked for ghost 0)
+  let hunted = 0;
+  const g0 = w.ghosts[0];
+  assert.ok(stepUntilOn(w, 0, K, 400, () => { if (w.machine.states(w, g0).includes("hunt")) hunted++; }) >= 0,
+            "ghost 0 never reached the ordered cell");
   assert.deepEqual(cellOf(w.ghosts[0]), keyCell(K));
-  assert.ok(!spy.calls.ghostSpeed.includes(0), "spy ghostSpeed was asked for ghost 0");
-  assert.ok(!std.calls.ghostSpeed.includes(0), "hunt ghostSpeed was asked for ghost 0");
+  assert.equal(hunted, 0, "the hunt state was on for ordered ghost 0");
+  assert.equal(w.machine.value("speed", "ghost", "pace", w, g0).k === DEFAULTS.HUNT_GSPD, false);
   assert.ok(!std.calls.ghostTarget.includes(0), "hunt ghostTarget was asked for ghost 0");
   assert.equal(w.tpl[0].kind, "ghost.hunt", "the template stays");
   assert.equal(w.loopErr, "");

@@ -1,0 +1,7 @@
+{
+  "default":    { "hero":  { "pace": [["set", "hero.speed.base"], ["step", "hero.speed.progress"]] },
+                  "ghost": { "pace": [["set", "ghosts.speed.base"], ["step", "ghosts.speed.progress"]] } },
+  "powered":    { "hero":  { "pace": [["mul", "hero.powerSpeed"]] } },
+  "frightened": { "ghost": { "pace": [["mul", "ghosts.frightened.speed"]] } },
+  "onDot":      { "ghost": { "pace": [["mul", "ghosts.onDot.speed"]] } }
+}

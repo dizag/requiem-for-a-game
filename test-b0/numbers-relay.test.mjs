@@ -3,7 +3,7 @@
 //     from src/config/numbers.js DEFAULTS: no literal default left in it.
 //  2. A create whose worldOpts.numbers is bad (unknown key, string, float,
 //     out of range, not an object) is answered refused.worldOpts.
-//  3. A room created with worldOpts {numbers:{GSPD:1000}}: two clients play
+//  3. A room created with worldOpts {numbers:{GHOST_PACE:500}}: two clients play
 //     200 ticks with the same wireHash every tick, and a third client that
 //     joins late (catch-up bundle) reaches the same wireHash.
 // The relay is a separate process (node net-server.js, PAC_PORT=8871, no
@@ -122,7 +122,7 @@ async function firstC(c, ms) {
 }
 
 test("a create with a bad worldOpts.numbers is refused.worldOpts", async () => {
-  const bad = [{ FOO: 1 }, { GSPD: "920" }, { GSPD: 920.5 }, { NEED_PCT: 0 }, []];
+  const bad = [{ FOO: 1 }, { GHOST_PACE: "604" }, { GHOST_PACE: 604.5 }, { NEED_PCT: 0 }, []];
   let i = 0;
   for (const numbers of bad) {
     // each one must also be a bad world for the core itself
@@ -139,11 +139,11 @@ test("a create with a bad worldOpts.numbers is refused.worldOpts", async () => {
   // a good override is not refused
   const good = await raw();
   good.send({ t: "create", room: "GOODNUM@2", id: "dddddddd-0000-4000-8000-000000000001",
-            proto: 1, rules: RULES_HEX, worldOpts: { numbers: { GSPD: 1000 } } });
+            proto: 1, rules: RULES_HEX, worldOpts: { numbers: { GHOST_PACE: 500 } } });
   // accepted = the relay opened the room and seated the creator
   const room = await seated("GOODNUM@2", 1, 5000);
   assert.equal(room.N, 2);
-  assert.equal(good.msgs.some((m) => m.t === "C" && m.refused), false, "GSPD 1000 is not refused");
+  assert.equal(good.msgs.some((m) => m.t === "C" && m.refused), false, "GHOST_PACE 500 is not refused");
 });
 
 // a client: the adapter plus its own world, stepped with what it delivers
@@ -185,8 +185,8 @@ function pumpAll(ps) {
   return () => clearInterval(iv);
 }
 
-test("a room with worldOpts {numbers:{GSPD:1000}}: two clients, 200 ticks, same wireHash; a late joiner reaches it", async () => {
-  const WO = { numbers: { GSPD: 1000 } };
+test("a room with worldOpts {numbers:{GHOST_PACE:500}}: two clients, 200 ticks, same wireHash; a late joiner reaches it", async () => {
+  const WO = { numbers: { GHOST_PACE: 500 } };
   const a = player("a1a1a1a1-0000-4000-8000-000000000001");
   const b = player("b2b2b2b2-0000-4000-8000-000000000002");
   const pa = a.net.open("NUMS@3", { create: true, nick: "ann", worldOpts: WO });
@@ -201,7 +201,7 @@ test("a room with worldOpts {numbers:{GSPD:1000}}: two clients, 200 ticks, same 
     assert.equal(r.bundle, undefined, "both seated before the start: no catch-up");
   }
   a.w = worldOf(ra); b.w = worldOf(rb);
-  assert.equal(a.w.numbers.GSPD, 1000, "the override is in the world");
+  assert.equal(a.w.numbers.GHOST_PACE, 500, "the override is in the world");
   const stop = pumpAll([a, b]);
   let c = null, stop2 = null;
   try {
@@ -218,7 +218,7 @@ test("a room with worldOpts {numbers:{GSPD:1000}}: two clients, 200 ticks, same 
       def.stepTick(codes);
     }
     assert.equal(a.w.state, "play", "the game runs");
-    assert.notEqual(def.wireHash() >>> 0, a.hs.get(199), "GSPD 1000 is a different game");
+    assert.notEqual(def.wireHash() >>> 0, a.hs.get(199), "GHOST_PACE 500 is a different game");
 
     // the late joiner: a and b hold, c takes seat 2 with the bundle
     a.paused = true; b.paused = true;
@@ -232,7 +232,7 @@ test("a room with worldOpts {numbers:{GSPD:1000}}: two clients, 200 ticks, same 
     const rep = replayBundle(c.w, rc.bundle);
     assert.equal(rep.ok, true, rep.why);
     const C = rc.bundle.C;
-    assert.equal(c.w.numbers.GSPD, 1000);
+    assert.equal(c.w.numbers.GHOST_PACE, 500);
     const hC = c.w.wireHash() >>> 0;
     a.paused = false; b.paused = false;
     stop2 = pumpAll([c]);

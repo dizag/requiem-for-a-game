@@ -5,7 +5,10 @@
 // `[method, ...args]` (a single call `[method, ...args]` is accepted and
 // becomes a list of one): the method must be registered and every argument must
 // be a config path with a number in `numbers` (path -> internal integer, the
-// ‰/ms/ticks value numbers.js converted at load; see numbersAt). The result
+// ‰/ms/ticks value numbers.js converted at load; see numbersAt), or the path
+// of a config section whose leaves are such numbers: it becomes the frozen
+// object {rest of path: integer} (e.g. "hero.speed.progress" ->
+// {every, by, min}; Task 5's step method). The result
 // holds the same tables with the paths replaced by those integers, plus a
 // hash of the merged tables that keeps key order, because the order of the
 // states in a layer is the order their methods run in.
@@ -31,12 +34,22 @@ export function numbersAt(flat = DEFAULTS) {
   return Object.fromEntries(Object.entries(NUMBERS).map(([k, e]) => [e.at, flat[k]]));
 }
 
+// The [rest, value] number leaves under the config section `path` (none: []).
+const sectionOf = (path, ctx) => Object.keys(ctx.numbers)
+  .filter((p) => p.startsWith(path + "."))
+  .map((p) => [p.slice(path.length + 1), ctx.numbers[p]]);
+
+// An argument's value: the number at the path, or the section's leaves.
+const argValue = (path, ctx) => (own.call(ctx.numbers, path)
+  ? ctx.numbers[path] : Object.freeze(Object.fromEntries(sectionOf(path, ctx))));
+
 // Each check: (what, ctx) -> why|null.
 const CHECKS = {
   call:   (call) => (Array.isArray(call) ? null : CALL_SHAPE),
   method: (name, ctx) => (ctx.registry.methods.has(name) ? null : "unknown method " + name),
   state:  (name, ctx) => (ctx.states.has(name) ? null : "unknown state " + name),
-  number: (path, ctx) => (typeof path === "string" && own.call(ctx.numbers, path) ? null : "unknown number " + path),
+  number: (path, ctx) => (typeof path === "string" && (own.call(ctx.numbers, path) || sectionOf(path, ctx).length)
+    ? null : "unknown number " + path),
   row:    ([state, row]) => (Array.isArray(row) && row.every((c) => typeof c === "string")
     ? null : state + " must be a list of condition names"),
   cond:   (name, ctx) => NAME_WHY[own.call(ctx.rows, name) + "/" + ctx.registry.checks.has(name)](name),
@@ -49,7 +62,7 @@ const CHECKS = {
 
 // A condition name by "is a state/is a check".
 const NAME_WHY = {
-  "false/false": (name) => "unknown check " + name,
+  "false/false": (name) => "unknown check " + name + " (no state or check of that name)",
   "false/true":  () => null,
   "true/false":  () => null,
   "true/true":   (name) => name + " is both a state and a check",
@@ -124,7 +137,7 @@ function resolveCall(call, ctx) {
   const [method, ...args] = call;
   check("method", method, ctx);
   args.forEach((a) => check("number", a, ctx));
-  return [method, ...args.map((a) => ctx.numbers[a])];
+  return [method, ...args.map((a) => argValue(a, ctx))];
 }
 
 const KIND = { [STATES]: "states", interaction: "event" };

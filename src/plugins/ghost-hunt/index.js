@@ -3,7 +3,11 @@
 // ghost-patrol's {k:"tpl"} command: {k:"tpl", ghost, kind:"ghost.hunt"} — no
 // fields of its own (any extra field is ignored). Stored entry {kind}.
 // Such a ghost:
-//   Speed   hook ghostSpeed -> w.numbers.HUNT_GSPD ‰ (config/numbers.js).
+//   Speed   the machine tables (state machine Task 5): the state "hunt"
+//           (tplHunt, not ordered, not rushing) and its speed row, ×
+//           ghosts.hunt.speed ‰ of the ghost's own pace. "!rush" names
+//           ghost-mods' state: ghost-hunt needs ghost-mods loaded (a clear
+//           load error otherwise — the dependency is explicit, on purpose).
 //   Target  hook ghostTarget, at a cell center: one BFS over the whole maze
 //           from the ghost's cell (ghost-patrol's nearestIntruder, no
 //           range limit); the intruder (alive hero, id !== w.ownerSeat) at
@@ -12,20 +16,16 @@
 //           intruder -> null: the core's owned wander.
 // Touch: dim gTpl "hunt" (ghost-patrol declares the dim; no row of its own —
 // the general siege rows decide).
-// Check (state machine Task 2): tplHunt(w, g) for the states layer
-// (src/config/layers/states.json): owned mode and a HUNT template, as
-// today's ghostSpeed gate (the layer adds "!ordered" and "!rush").
+// Check (state machine Task 2): tplHunt(w, g) for the states layer: owned
+// mode and a HUNT template (the hunt row adds "!ordered" and "!rush").
 // No layer, no legacyHash, no state: the entry is only {kind}.
 // Pure: no DOM, no Math.random, no time.
 import { key, nearestIntruder } from "../ghost-patrol/index.js";
+import tables from "./tables.json" with { type: "json" };
 
 const KIND = "ghost.hunt";
 
 const mine = (w, g) => { const p = w.tpl[g.ci]; return !!p && p.kind === KIND; };
-
-function ghostSpeed(w, g){
-  return mine(w, g) ? w.numbers.HUNT_GSPD : null;
-}
 
 function ghostTarget(w, g){
   if (!mine(w, g)) return null;
@@ -49,7 +49,8 @@ export default {
   rules: [],
   actions: {},
   templates: [template],
-  hooks: { ghostSpeed, ghostTarget },
+  hooks: { ghostTarget },
+  tables,
   checks: { tplHunt: (w, g) => w.mode === "owned" && mine(w, g) },
 };
 

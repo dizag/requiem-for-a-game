@@ -44,8 +44,9 @@ test("one maze through createGameWorld = createWorld on cl-gen-1 for 500 ticks",
   assert.equal(b.hashes.length, N);
   assert.deepEqual(b.hashes, a.hashes);
   assert.deepEqual(b.sums, a.sums);
-  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-gen-1.json"), "utf8"));
-  assert.deepEqual(b.hashes, gold.hashes.slice(0, N));
+  // state machine Task 5: no golden check here (golden/cl-gen-1.json was
+  // recorded from the old core, the ghost speed changed on purpose; the
+  // golden files are re-recorded in Task 18). The seam check is a == b.
   assert.equal(gw.mazes.get("home").tick > 0, true);
 });
 

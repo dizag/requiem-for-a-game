@@ -71,6 +71,9 @@ const BASE = {
   conqueredOwn: (w) => w.conquered === true,
   shieldOn,
   modeConquest: (w) => w.mode === "conquest",
+  // the world's dotSlow knob (createWorld opts, default on): a ghost on a dot
+  // cell is slowed only while it is on (state machine Task 5, the onDot row)
+  dotSlow:      (w) => !(w.opts && w.opts.dotSlow === false),
 };
 
 export function registerBaseChecks(checks) {

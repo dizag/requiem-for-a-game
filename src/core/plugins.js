@@ -6,7 +6,8 @@
 //   {dims, layers, kinds, rows, actions, guards, templates, hooks:{name:[fn...]},
 //    cmds:{k:{check, apply}}, mods:["stealth",...], ids:["towers@1",...], table}
 // rows = base rows then each plugin's rows; table = compileTable(rows, dims)
-// bound to `actions` (base actions + every plugin's). A bundle is built per
+// bound to `actions` (base actions + every plugin's); machine = the machine
+// tables, methods and checks (see "Machine tables" below). A bundle is built per
 // call, so every world owns its own table and action registry: nothing a
 // world's plugins add can reach another world.
 // Throws: the same plugin id twice ("plugin twice: <id>"), an overlapping
@@ -43,10 +44,6 @@
 //                     other cell is steered to by BFS. May draw w.rnd().
 //                     Ghost types T1: -1 = "stay on this cell" (the ghost
 //                     rests TICK_MS and decides again after it).
-//   ghostSpeed(w, g)  ghost types T1: in owned, for a templated ghost, a
-//                     factor in ‰ on its normal speed (fright/dot-slow
-//                     included): substep speed = (gspd * f / 1000) | 0.
-//                     First non-null answer wins; none = normal speed. Pure.
 //   ghostTags(w, g)   ghost modifiers T3: in owned, for a templated ghost, a
 //                     list of tag strings (or null = none). w.ghostTags(g) is
 //                     the union of every plugin's list, in plugin order, no
@@ -94,7 +91,7 @@
 // the order of the sources). The first non-null answer wins: a cell key =
 // steer there; -1 = stay this tick (as ghostTarget's -1); -2 = roam (the
 // random-walk step, the template is skipped); null = no order. An ordered
-// ghost has the normal speed (the template's ghostSpeed is not asked). Pure,
+// ghost has the normal speed (the hunt and rush states need "!ordered"). Pure,
 // no state change, no w.rnd() draw: the core may ask it twice per decision.
 // onTplSet(w, ghost): fired by w.tplSet after the owner's template for that
 // ghost changed (set or cleared). Not on a snapshot restore.
@@ -102,14 +99,31 @@
 // (ghost-mods: ["stealth","rush"]); all of them, in list order, form the frozen
 // bundle.mods. w.templateValid refuses a restored template entry whose own
 // `mod` key is not one of them ("bad mod"). A name twice throws ("mod twice").
+// Machine tables (state machine Task 5): a plugin's `tables` is
+// {layerName: {...}} — rows it adds to the machine's layers (e.g. ghost-hunt:
+// states.hunt and speed.hunt); `methods` {name: fn(acc, env, ...args)} and
+// `checks` {name: fn(world, obj) -> bool} are what those rows name. They are
+// collected, base first and then in list order, into the frozen
+// bundle.machine = {sources: [{id, layers}], methods, checks}; sim.js builds
+// one machine per world from it with the world's numbers. loadPlugins loads
+// the tables once with the default numbers, so a leaf given twice, a
+// condition naming a state or check nobody provides (ghost-hunt's "!rush"
+// without ghost-mods) or an unknown method is an error at load, named with
+// the contributors. (`layers` stays the net snapshot layers above.)
 // `view` is adapter-side: the core never imports it.
 import { fnv1a } from "./hash.js";
 import { compileTable } from "./rules/table.js";
 import { createActions, bindActions, createGuards } from "./rules/actions.js";
 import { BASE_DIMS, BASE_ROWS, registerBaseActions, registerBaseGuards } from "./rules/base-rules.js";
+import { BASE_TABLES } from "../config/layers/index.js";
+import { createMethods, registerBaseMethods } from "./machine/methods.js";
+import { createChecks, registerBaseChecks } from "./machine/states.js";
+import { createMachine } from "./machine/machine.js";
+
+const BASE_ID = "base";
 
 const HOOKS = ["onCreate", "onReset", "winCheck", "legacyHash", "kindAt", "energReserved",
-               "onOwned", "ghostTarget", "ghostSpeed", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
+               "onOwned", "ghostTarget", "ghostTags", "onSeatIn", "onSeatOut", "onSeatAway", "onSeatBack",
                "onEnterOwned", "onTick", "noFright", "onHeroDie", "ghostOrder", "onTplSet"];
 
 function loadPlugins(list){
@@ -123,6 +137,11 @@ function loadPlugins(list){
   registerBaseActions(actions);
   const guards = createGuards();
   registerBaseGuards(guards);
+  const sources = [{ id: BASE_ID, layers: BASE_TABLES }];
+  const methods = createMethods();
+  registerBaseMethods(methods);
+  const checks = createChecks();
+  registerBaseChecks(checks);
   for (const p of list){
     if (seen.has(p.id)) throw new Error("plugin twice: " + p.id);
     seen.add(p.id);
@@ -160,6 +179,9 @@ function loadPlugins(list){
         throw new Error("plugin " + p.id + ": cmd " + k + " needs check and apply");
       cmds[k] = Object.freeze({ check: d.check, apply: d.apply });
     }
+    if (p.tables) sources.push({ id: p.id, layers: p.tables });
+    for (const [name, fn] of Object.entries(p.methods || {})) methods.register(name, fn);
+    for (const [name, fn] of Object.entries(p.checks || {})) checks.register(name, fn);
     for (const [name, fn] of Object.entries(p.hooks || {})){
       if (!hooks[name]) throw new Error("plugin " + p.id + ": unknown hook " + name);
       hooks[name].push(fn);
@@ -167,11 +189,15 @@ function loadPlugins(list){
   }
   const table = bindActions(compileTable(rows, dims, guards), actions);
   for (const h of HOOKS) Object.freeze(hooks[h]);
+  const machine = Object.freeze({ sources: Object.freeze(sources), methods, checks });
+  try { createMachine(machine); }
+  catch (e) { throw new Error("machine (" + sources.map(s => s.id).join(", ") + "): " + e.message); }
   return Object.freeze({
     dims: Object.freeze(dims), layers: Object.freeze(layers), kinds: Object.freeze(kinds),
     rows: Object.freeze(rows), actions, guards, templates: Object.freeze(templates),
     mods: Object.freeze(mods),
     hooks: Object.freeze(hooks), cmds: Object.freeze(cmds), ids: Object.freeze(ids), table,
+    machine,
   });
 }
 

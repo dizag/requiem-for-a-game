@@ -14,10 +14,11 @@
 // {k:"tpl"} (ghost-patrol) stores a fresh entry, so a type change drops the
 // modifier. The loader collects `mods` into bundle.mods; w.templateValid
 // refuses a restored entry whose own `mod` key is not in it ("bad mod").
-// Loaded right after siege, before the type plugins, so its hooks answer
-// first (Task 2: RUSH beats a type's ghostSpeed).
-// Hook ghostSpeed (Task 2): MODS[mod].speed(w, g) when the ghost's modifier
-// has one (rush.js), else null (the type plugins answer).
+// Loaded right after siege, before the type plugins.
+// Speed (state machine Task 5): the machine tables — the state "rush"
+// (rushNear, not ordered) and its speed row, × ghosts.rush.speed ‰ of the
+// ghost's own pace; ghost-hunt's "hunt" state says "!rush", so RUSH beats
+// the type's speed.
 // Hook ghostTags (Task 3): MODS[mod].tags(w, g) when the ghost's modifier has
 // one (stealth.js: ["stealth"]), else null (no tags); the View's visibility
 // table reads the tags.
@@ -25,14 +26,15 @@
 // the owner's command panel (it starts its modifier row from the picked
 // ghost's), only while the panel is open (extras.panelOpen) and some ghost
 // has one; else null (no entry), so a View with no modifier is as before.
-// Checks (state machine Task 2): rushNear(w, g) for the states layer
-// (src/config/layers/states.json) — true exactly when today's RUSH answers:
+// Checks (state machine Task 2): rushNear(w, g) for the "rush" state — true
+// exactly when the RUSH conditions hold:
 // owned mode, the ghost's modifier is "rush" (so it has a template) and
 // rush.near (live ghost, no w.frt, an intruder within RUSH_RANGE). The
 // "not ordered" gate is the layer's own "!ordered".
 // Pure: no DOM, no Math.random, no time.
 import rush from "./rush.js";
 import stealth from "./stealth.js";
+import tables from "./tables.json" with { type: "json" };
 
 const MODS = Object.freeze({
   stealth,
@@ -100,8 +102,9 @@ export default {
   rules: [],
   actions: {},
   mods: Object.keys(MODS),
-  hooks: { ghostSpeed: ask("speed"), ghostTags: ask("tags") },
+  hooks: { ghostTags: ask("tags") },
   cmds,
+  tables,
   checks,
   viewData,
 };

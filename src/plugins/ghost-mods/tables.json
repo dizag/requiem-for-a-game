@@ -1,0 +1,4 @@
+{
+  "states": { "rush": ["rushNear", "!ordered"] },
+  "speed":  { "rush": { "ghost": { "pace": [["mul", "ghosts.rush.speed"]] } } }
+}

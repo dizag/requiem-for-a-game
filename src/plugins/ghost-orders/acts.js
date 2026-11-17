@@ -10,7 +10,7 @@
 // step back the core's steering, which avoids reversing, would carry a ghost
 // that roamed out along a corridor far away before it loops back.
 // Pure: no state change, no w.rnd(), no DOM, no time. Cheap: the core asks
-// it at every decision and from ghostSpeed at every substep; each BFS here is
+// it at every decision and from the "!ordered" state check at every substep (speed layer); each BFS here is
 // bounded by GHOST_ROAM + 1 steps.
 import { bfs, key } from "../ghost-patrol/index.js";
 

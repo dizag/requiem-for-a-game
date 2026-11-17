@@ -11,7 +11,9 @@
 // Ambush-pincer Task 2 added ghostOrders right before ghostAmbush (the
 // controller's order inbox; AMBUSH sends its orders through it).
 // Ghost modifiers Task 1 added ghostMods right after siege, before the type
-// plugins (ghostPatrol...), so its hooks answer first (RUSH over a type's speed).
+// plugins (ghostPatrol...), so its hooks answer first. State machine Task 5:
+// ghost-hunt's "hunt" state needs its "rush" state ("!rush"), so a plugin
+// set with ghost-hunt and without ghost-mods fails at load.
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";

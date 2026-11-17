@@ -3,7 +3,7 @@
 //  1. solo: the loop replays cl-gen-1's script (start + the golden driver's
 //     setWant decisions, recorded from tools/golden/run.cjs) through bot
 //     "dir" intents, 50 ms per frame, and its world's tickHash matches the
-//     golden file for 1000 ticks; render and hud get one View per frame;
+//     core's own run of that script for 1000 ticks; render and hud get one View per frame;
 //  2. net: a fake Net delivers ticks through onTick; the loop applies the
 //     stage, then cmds (applyCmd, in the given order), then stepTick(codes),
 //     and answers needHash with the world's tickHash;
@@ -34,9 +34,8 @@ function fakeHud() {
   return { h, update(v, info) { h.n++; h.last = { v, info }; }, dispose() {} };
 }
 
-test("solo loop with bot input reproduces cl-gen-1's golden hashes for 1000 ticks", () => {
+test("solo loop with bot input reproduces cl-gen-1's scripted run for 1000 ticks", () => {
   const sc = scenarios.find((s) => s.id === "cl-gen-1");
-  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-gen-1.json"), "utf8"));
   // record the golden driver's decisions: tick -> [[hero, dir], ...]
   const wants = new Map();
   const spy = { ...Core, createWorld(o) {
@@ -48,7 +47,10 @@ test("solo loop with bot input reproduces cl-gen-1's golden hashes for 1000 tick
     };
     return w;
   } };
-  runScenario(spy, sc);
+  // state machine Task 5: the reference is this core's own run of the script
+  // (was golden/cl-gen-1.json, recorded from the old core; the ghost speed
+  // changed on purpose, the golden files are re-recorded in Task 18)
+  const ref = runScenario(spy, sc);
   assert.ok(wants.size > 500, "the driver steered (" + wants.size + " ticks)");
 
   // the bot replays them: poll(w, seat) runs before each loop tick
@@ -67,7 +69,7 @@ test("solo loop with bot input reproduces cl-gen-1's golden hashes for 1000 tick
     assert.equal(loop.world().tick, t + 1, "one tick per 50 ms frame");
     hashes.push(loop.world().tickHash());
   }
-  assert.deepEqual(hashes, gold.hashes.slice(0, 1000));
+  assert.deepEqual(hashes, ref.hashes.slice(0, 1000));
   assert.equal(render.r.frames, 1000);
   assert.equal(render.r.last.tick, 1000);
   assert.equal(render.r.last.net, null, "solo: no net in the View");

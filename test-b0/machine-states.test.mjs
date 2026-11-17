@@ -8,10 +8,14 @@ import assert from "node:assert/strict";
 const { createChecks, deriveStates, registerBaseChecks } = await import("../src/core/machine/states.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
 const { createMethods } = await import("../src/core/machine/methods.js");
-const STATES = (await import("../src/config/layers/states.json", { with: { type: "json" } })).default;
+const BASE_STATES = (await import("../src/config/layers/states.json", { with: { type: "json" } })).default;
 const Core = await import("../src/core/index.js");
 const GHOST_HUNT = (await import("../src/plugins/ghost-hunt/index.js")).default;
 const GHOST_MODS = (await import("../src/plugins/ghost-mods/index.js")).default;
+// state machine Task 5: the hunt and rush rows moved to their plugins'
+// `tables` (ghost-hunt, ghost-mods); the full state table is the base rows
+// plus theirs, in the STD plugin order
+const STATES = { ...BASE_STATES, ...GHOST_HUNT.tables.states, ...GHOST_MODS.tables.states };
 
 // the base checks plus the plugins' (tplHunt, rushNear); `stubs` replace any
 const registry = (stubs = {}) => {
