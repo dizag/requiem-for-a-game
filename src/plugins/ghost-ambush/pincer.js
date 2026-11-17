@@ -16,7 +16,8 @@
 //   the commander first ({act:"chase"}); then each slot, in the order of
 //   decisions/pincer.json, held by the nearest free joiner (BFS steps,
 //   unreachable = skipped, ties -> lowest index); slots nobody reaches are
-//   skipped; leftover joiners chase.
+//   skipped, and so is a cell already listed (one ghost per distinct cell);
+//   leftover joiners chase.
 // The maze does not wrap: w.cell is false off the grid, so a neighbour is
 // just (x + dx, y + dy).
 import { bfs, key } from "../ghost-patrol/index.js";
@@ -102,7 +103,8 @@ const chase = ghost => ({ ghost, act: "chase", cell: null });
 function assignPincer(w, spots, joiners, commander){
   const free = [...new Set(joiners)].filter(g => g !== commander).sort((a, b) => a - b);
   const holds = [];
-  for (const k of SLOTS.flatMap(n => SLOT_CELLS[n](spots))){
+  // one ghost per distinct cell: a repeated cell (shared exit, front == back) is skipped
+  for (const k of new Set(SLOTS.flatMap(n => SLOT_CELLS[n](spots)))){
     const g = nearest(w, k, free);
     if (g < 0) continue;
     free.splice(free.indexOf(g), 1);

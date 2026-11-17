@@ -206,3 +206,55 @@ test("assign: an unreachable slot cell is skipped, its ghost goes on to the next
   // no joiner left for a slot: the slot is skipped
   assert.deepEqual(assignPincer(w, spots, [2], 2), [{ ghost: 2, act: "chase", cell: null }]);
 });
+
+// Fix round 1: one ghost per distinct cell. Hand-built stub mazes; front,
+// back and exits written as literal coordinates (not re-walked).
+const stub = (rows, ghosts) => ({ COLS: rows[0].length, ROWS: rows.length,
+  cell: (x, y) => y >= 0 && y < rows.length && x >= 0 && x < rows[0].length && rows[y][x] === ".",
+  ghosts: ghosts.map(([x, y]) => ({ x: x * 1000, y: y * 1000 })) });
+
+test("assign: FRONT and BACK share an exit, only one ghost holds it", () => {
+  // jaws (5,3) and (1,3) both lead up to the junction C = (3,1)
+  const w = stub(["###.###",
+                  "#.....#",
+                  "#.###.#",
+                  "#.....#",
+                  "#.###.#"],
+                 [[3, 3], [5, 3], [1, 3], [3, 1], [3, 0], [2, 1]]);
+  const spots = pincerSpots(w, hero(3, 3, 1));
+  assert.deepEqual(spots, {
+    front: { cell: key(5, 3), exits: [key(3, 1), key(5, 4)] },
+    back: { cell: key(1, 3), exits: [key(3, 1), key(1, 4)] },
+  });
+  // distinct cells: (5,3) (1,3) (3,1) (5,4) (1,4); ghost 4 (tie at 6 with 5 for
+  // (5,4) -> 4) and ghost 5 take the next distinct spots, C is held once
+  assert.deepEqual(assignPincer(w, spots, [0, 1, 2, 3, 4, 5], 0), [
+    { ghost: 0, act: "chase", cell: null },
+    { ghost: 1, act: "hold", cell: key(5, 3) },
+    { ghost: 2, act: "hold", cell: key(1, 3) },
+    { ghost: 3, act: "hold", cell: key(3, 1) },
+    { ghost: 4, act: "hold", cell: key(5, 4) },
+    { ghost: 5, act: "hold", cell: key(1, 4) },
+  ]);
+});
+
+test("assign: FRONT == BACK, only one ghost holds it, the next takes the next spot, the rest chase", () => {
+  // a ring with one junction J = (2,1) and a stub (2,0): both walks from the
+  // hero reach J; each side's other exit loops back to J (dropped)
+  const w = stub(["##.##",
+                  ".....",
+                  ".###.",
+                  "....."],
+                 [[2, 3], [2, 1], [1, 1], [3, 1]]);
+  const spots = pincerSpots(w, hero(2, 3, 1));
+  assert.deepEqual(spots, {
+    front: { cell: key(2, 1), exits: [key(2, 0)] },
+    back: { cell: key(2, 1), exits: [key(2, 0)] },
+  });
+  assert.deepEqual(assignPincer(w, spots, [0, 1, 2, 3], 0), [
+    { ghost: 0, act: "chase", cell: null },
+    { ghost: 1, act: "hold", cell: key(2, 1) },
+    { ghost: 2, act: "hold", cell: key(2, 0) },     // tie at 2 with ghost 3 -> 2
+    { ghost: 3, act: "chase", cell: null },
+  ]);
+});
