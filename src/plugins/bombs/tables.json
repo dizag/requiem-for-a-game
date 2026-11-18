@@ -11,7 +11,10 @@
     "boxCell": { "cell":  { "kind":    [["bombKind"]] } }
   },
   "timers": {
-    "bombsOn": { "world": { "schedule": [["every", "bombs.recharge", "spawnBombBox"]] } }
+    "bombsOn": { "world": {
+      "schedule": [["every", "bombs.recharge", "spawnBombBox"]],
+      "tick":     [["burnDown"], ["fuseDown"], ["detonate"]]
+    } }
   },
   "intent": {
     "dropOk":   { "hero": { "drop": [["dropBomb"]] } },

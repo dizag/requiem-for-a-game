@@ -160,7 +160,9 @@ test("drop on a cell that has a bomb: nothing, stock unchanged, no turn", () => 
   const key = cellKey(h), want0 = h.want;
   bombsOf(w).bombs.push({ key, fuse: 5, by: 1 });
   w.stepTick([DROP, 0]);
-  assert.deepEqual(bombsOf(w).bombs, [{ key, fuse: 5, by: 1 }]);
+  // bombs Task 4 (intended spec change, Ruling 8): the play tick burns one
+  // tick of the lying bomb's fuse (5 -> 4); still the one bomb, no new one
+  assert.deepEqual(bombsOf(w).bombs, [{ key, fuse: 4, by: 1 }]);
   assert.equal(stockOf(w, h), 2);
   assert.equal(h.want, want0);
 });

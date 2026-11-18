@@ -15,7 +15,7 @@
 //   (a failed attempt) and onOwned clear stock, bombs, flames and boxes.
 // The layer `bombs` {stock: {[heroId]: n}, bombs: [{key, fuse, by}],
 // flames: [{key, left, by}], bombBox: Set (w.bombBox; `box` in the snapshot)} is serialized and in wireHash
-// (checksum); flames are filled by a later task (blast).
+// (checksum); detonate (Task 4) fills the flames.
 //   Task 3, intent drop (units.js INTENT code 4, Ruling 7): two exclusive
 // states on the hero, no order between them. dropOk (armed, no bomb on its
 // cell) runs dropBomb: a bomb {key: the hero's cell, fuse: bombs.fuse, by:
@@ -23,11 +23,20 @@
 // the base turnBack (180°). Armed on a bombed cell: no row, nothing. Heroes
 // read their intent in index order, so of two on one cell the lower index
 // drops and the other finds the cell bombed.
+//   Task 4, the fuse and the blast (Rulings 8-11): the timers row world.tick
+// (state bombsOn, play ticks only) runs burnDown, fuseDown, detonate in that
+// sequence. A due bomb burns its cross (blast.js blastCells: own cell + up
+// to bombs.range per ray, stopped before a wall and at the map edge); a
+// bomb on a burning cell of it blows in the same tick (breadth-first in
+// placement order); a cell hit again restarts at bombs.flame and takes the
+// later bomb's by.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
 import { cellKey } from "../../core/machine/util.js";
+import { blastCells } from "./blast.js";
 // the states bombsOn / boxRoom / boxCell / dropOk / dropBack, the spawn rows
-// world.bombBox and cell.kind, the timers row world.schedule, the intent
+// world.bombBox and cell.kind, the timers rows world.schedule and
+// world.tick, the intent
 // rows hero.drop and the interaction row enterCell hero bomb
 import tables from "./tables.json" with { type: "json" };
 
@@ -84,6 +93,38 @@ const NO_STOCK = 0;
 const stockOf = (w, h) => (st(w) ? st(w).stock[h.id] : undefined) ?? NO_STOCK;
 // one drop spends one bomb
 const PER_DROP = 1;
+// a play tick burns one tick of every fuse and every flame
+const ONE_TICK = 1;
+// a fuse at LIT blows up this tick; a flame at OUT is gone
+const LIT = 0;
+const OUT = 0;
+const isDue = b => b.fuse <= LIT;
+const NONE = 0;
+
+// a flame on `key` at full time (left = bombs.flame) taken by `by`: a cell
+// already burning restarts and takes the later bomb's by (Ruling 11);
+// `flames` indexes the layer's list by key
+function light(s, flames, key, by, full){
+  const f = flames.get(key) ?? addFlame(s, flames, key);
+  f.left = full;
+  f.by = by;
+}
+// a new entry on the list (light fills left and by)
+function addFlame(s, flames, key){
+  const f = { key };
+  s.flames.push(f);
+  flames.set(key, f);
+  return f;
+}
+// bomb b blows: its cross burns (blast.js) and every bomb still lying on a
+// burning cell of it is lit (fuse LIT): it blows in the next round of the
+// same tick (Ruling 10)
+function blow(w, s, flames, b){
+  const cells = blastCells(w, b.key, w.numbers.BOMB_RANGE);
+  cells.forEach(k => light(s, flames, k, b.by, w.numbers.BOMB_FLAME));
+  const hit = new Set(cells);
+  s.bombs.forEach(o => { o.fuse = hit.has(o.key) ? LIT : o.fuse; });
+}
 
 // stock, bombs, flames and boxes gone (a failed attempt, the maze owned)
 function clear(w){
@@ -133,6 +174,35 @@ const methods = {
   dropBomb(acc, { world: w, subject: h }){
     st(w).bombs.push({ key: cellKey(h), fuse: w.numbers.BOMB_FUSE, by: h.id });
     st(w).stock[h.id] = stockOf(w, h) - PER_DROP;
+    return acc;
+  },
+  // Task 4, timers bombsOn world.tick, in this sequence (Ruling 8: play
+  // ticks only, cool burns nothing): burnDown, fuseDown, detonate.
+  // burnDown: every flame one tick less; one at OUT is gone (a flame lit
+  // this tick is not burnt down in it: detonate comes later)
+  burnDown(acc, { world: w }){
+    const s = st(w);
+    s.flames.forEach(f => { f.left -= ONE_TICK; });
+    s.flames = s.flames.filter(f => f.left > OUT);
+    return acc;
+  },
+  // fuseDown: every bomb's fuse one tick less (never below LIT)
+  fuseDown(acc, { world: w }){
+    st(w).bombs.forEach(b => { b.fuse = Math.max(b.fuse - ONE_TICK, LIT); });
+    return acc;
+  },
+  // detonate (Rulings 10, 11): breadth-first in placement order. A round
+  // takes the bombs that are due (fuse LIT) off the list and blows them in
+  // list order; a bomb their flames reach is lit and blows in the next
+  // round; the tick ends when none is due. The flames: left = bombs.flame,
+  // by = the bomb's by, the last writer wins on a cell hit twice.
+  detonate(acc, { world: w }){
+    const s = st(w);
+    const flames = new Map(s.flames.map(f => [f.key, f]));
+    for (let due = s.bombs.filter(isDue); due.length > NONE; due = s.bombs.filter(isDue)){
+      s.bombs = s.bombs.filter(b => !isDue(b));
+      due.forEach(b => blow(w, s, flames, b));
+    }
     return acc;
   },
 };
