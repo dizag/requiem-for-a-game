@@ -6,7 +6,7 @@
 //     then why:"wait" for 2 s; 5 wrong -> the socket is closed.
 //  3. No PAC_ADMIN_PASS -> why:"off".
 //  4. An admin socket never has a CID, even when its admin message carried id.
-// Each relay is its own child process on its own port (8790..8795); only
+// Each relay is its own child process on its own port (8790..8796); only
 // those children are killed at the end.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -21,6 +21,9 @@ const { WebSocket } = require("ws");
 const { DEFAULTS } = await import("../src/config/numbers.js");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PASS = "s3cret";
+const Core = await import("./fixtures/core.mjs");
+const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
+  .toString(16).padStart(8, "0");
 
 const relays = [];
 after(() => { for (const r of relays) r.stop(); });
@@ -144,7 +147,7 @@ test("5 wrong attempts -> the socket is closed after the 5th", async () => {
     await sleep(2100);
     assert.equal(c.closed, false, "closed after " + i);
   }
-  c.send({ t: "admin", pass: "nope5" });
+  assert.equal((await admin(c, { pass: "nope5" })).why, "bad");
   const t0 = Date.now();
   while (!c.closed && Date.now() - t0 < 3000) await sleep(15);
   assert.equal(c.closed, true, "not closed after the 5th wrong");
@@ -165,6 +168,28 @@ test("admin message with id:CID1 -> the socket has no CID (home refused.noId)", 
   await sleep(200);
   assert.equal(c.msgs.filter((m) => m.t === "home").length, 0, "admin socket got home for CID1");
   assert.equal(c.msgs.filter((m) => m.t === "refused" && m.key === "refused.noId").length, 2);
+  c.ws.terminate(); r.stop();
+});
+
+/* ---------- 5. a socket in a room is busy ---------- */
+test("a seated player's admin login -> busy; seat and CID stay", async () => {
+  const PORT = 8796;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const c = await client(PORT);
+  c.send({ id: "CIDP", t: "create", room: "ADMB", N: 2, proto: 1, rules: RULES_HEX });
+  const seats = async () => {
+    const d = await (await fetch("http://127.0.0.1:" + PORT + "/debug?room=ADMB&n=0")).json();
+    return d.стаи[0] ? d.стаи[0].играчи.length : 0;
+  };
+  const t0 = Date.now();
+  while (await seats() !== 1 && Date.now() - t0 < 3000) await sleep(30);
+  assert.equal(await seats(), 1, "the player is not seated");
+  assert.deepEqual(await admin(c, { pass: PASS }), { t: "admin", ok: false, why: "busy" });
+  assert.equal(await seats(), 1, "the seat is gone");
+  c.send({ t: "home" });
+  const h = await waitFor(c, (m) => m.t === "home" || (m.t === "refused" && m.key === "refused.noId"));
+  assert.equal(h && h.t, "home", "the CID was cleared");
   c.ws.terminate(); r.stop();
 });
 

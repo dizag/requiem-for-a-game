@@ -210,18 +210,20 @@ const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env
    PAC_ADMIN_PASS, read once here; absent or empty = the admin login is off
    (every try hears why:"off"), there is no default. A wrong password makes
    the same socket wait ADMIN_WAIT_MS before its next try (why:"wait"); the
-   ADMIN_MAX_BAD-th wrong one closes it. Protocol limits, not game numbers. */
+   ADMIN_TRIES-th wrong one closes it. Protocol limits, not game numbers. */
 const Admin = require("./relay-admin.cjs");
 const ADMIN_PASS = String(process.env.PAC_ADMIN_PASS || "");
 const ADMIN_WAIT_MS = 2000;
-const ADMIN_MAX_BAD = 5;
+const ADMIN_TRIES = 5;
 // {t:"admin", pass} -> the answer; an admin socket never has a CID. A list
-// of refusals, the first that holds answers.
+// of refusals, the first that holds answers. A socket already in a room
+// (a player or a watcher) is "busy": it stays as it was, CID and seat.
 function onAdmin(ws, m) {
   const now = Date.now();
   const say = (o) => ws.send(JSON.stringify({ t: "admin", ...o }));
   const no = [
     [() => !ADMIN_PASS, "off"],
+    [() => !!ws.room || ws.idx >= 0, "busy"],
     [() => now - (ws.adminAt || 0) < ADMIN_WAIT_MS, "wait"],
     [() => !Admin.passOk(m.pass, ADMIN_PASS), "bad"],
   ].find(([hit]) => hit());
@@ -235,7 +237,7 @@ function onAdmin(ws, m) {
   if (no[1] !== "bad") return;
   ws.adminAt = now;
   ws.adminBad = (ws.adminBad || 0) + 1;
-  if (ws.adminBad >= ADMIN_MAX_BAD) ws.close();
+  if (ws.adminBad >= ADMIN_TRIES) ws.close();
 }
 const HOLD_MS = 60000;        // lockstep.js HOLD_MS: the longest common pause
 const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
