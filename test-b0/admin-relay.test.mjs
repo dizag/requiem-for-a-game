@@ -400,7 +400,7 @@ test("admin list: private conquest maze (kind maze, not in /rooms); oldPage; tes
 });
 
 /* ---------- 8. admin watch and seat names (Task 4) ---------- */
-// Ports 8810..8817. An admin socket watches through the watcher path
+// Ports 8810..8819. An admin socket watches through the watcher path
 // (join with watch:true); it is never a seat and nothing it does reaches
 // the players.
 async function adminSock(port) {
@@ -646,6 +646,10 @@ test("a second player joining changes the admin's names", async () => {
   const p = await soloRoom(PORT, "AW6", "CID-AW6-P", "ann", 6);
   feed(p, 0, 19);
   await sleep(150);
+  const w = await client(PORT);   // a normal (page) watcher
+  w.send({ id: "CID-AW6-W", t: "join", room: "AW6", watch: true, proto: 1, rules: RULES_HEX });
+  const wc = await waitFor(w, (m) => m.t === "C");
+  assert.ok(wc && !wc.refused, "no bundle for the watcher: " + JSON.stringify(wc));
   const a = await adminSock(PORT);
   watchJoin(a, "AW6");
   assert.ok(await firstC(a));
@@ -657,6 +661,59 @@ test("a second player joining changes the admin's names", async () => {
   assert.ok(await namesBe(a, ["ann", "bob"]), "names: " + JSON.stringify(lastNames(a)));
   q.send({ t: "leave" });
   assert.ok(await namesBe(a, ["ann", null]), "names after leave: " + JSON.stringify(lastNames(a)));
-  for (const c of [a, p, q]) c.ws.terminate();
+  // names are for admin sockets only: never a player, never a page watcher
+  for (const [who, c] of [["ann", p], ["bob", q], ["watcher", w]])
+    assert.equal(c.msgs.filter((m) => m.t === "names").length, 0, who + " heard names");
+  for (const c of [a, p, q, w]) c.ws.terminate();
   r.stop();
+});
+
+// two players exchange the same scripted inputs; with `watch` an admin
+// joins as a watcher after tick 19; after tick 39 a third player joins the
+// free seat (no inputs from it). -> the full message lists of the three
+async function duoRun(port, watch) {
+  const r = startRelay(port, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const A = await client(port), B = await client(port);
+  A.send({ id: "CID-AWD-A", t: "create", room: "AWD", N: 3, nick: "ann", seed: 9191, proto: 1, rules: RULES_HEX });
+  await sleep(100);
+  B.send({ id: "CID-AWD-B", t: "join", room: "AWD", nick: "bob", proto: 1, rules: RULES_HEX });
+  await sleep(100);
+  A.send({ t: "start", now: 1 });
+  for (const c of [A, B]) assert.ok(await waitFor(c, (m) => m.t === "welcome"), "no welcome");
+  const both = (from, to) => { feed(A, from, to); feed(B, from, to); };
+  both(0, 19);
+  await sleep(250);
+  let adm = null;
+  if (watch) {
+    adm = await adminSock(port);
+    watchJoin(adm, "AWD");
+    assert.ok(await firstC(adm), "no bundle for the admin");
+    assert.ok(await namesBe(adm, ["ann", "bob", null]), "names: " + JSON.stringify(lastNames(adm)));
+  } else await sleep(150);
+  both(20, 39);
+  await sleep(250);
+  const C = await client(port);
+  C.send({ id: "CID-AWD-C", t: "join", room: "AWD", nick: "cat", proto: 1, rules: RULES_HEX });
+  const cb = await waitFor(C, (m) => m.t === "C");
+  assert.ok(cb && !cb.refused && cb.seat === 2, "cat is not seated: " + JSON.stringify(cb));
+  if (adm) assert.ok(await namesBe(adm, ["ann", "bob", "cat"]), "names: " + JSON.stringify(lastNames(adm)));
+  else await sleep(150);
+  both(40, 59);
+  await sleep(400);
+  const got = { A: A.msgs.slice(), B: B.msgs.slice(), C: C.msgs.slice() };
+  for (const c of [A, B, C, adm]) if (c) c.ws.terminate();
+  r.stop();
+  return got;
+}
+
+test("players see nothing: two players exchanging inputs, and a later joiner, with and without an admin", async () => {
+  const without = await duoRun(8818, false);
+  const withA = await duoRun(8819, true);
+  for (const k of ["A", "B"])
+    assert.ok(without[k].some((m) => m.t === "I"), k + " heard no inputs: the run exchanged nothing");
+  assert.ok(without.C.some((m) => m.t === "C" && !m.refused), "the joiner got no bundle");
+  assert.deepEqual(withA.A, without.A, "player A");
+  assert.deepEqual(withA.B, without.B, "player B");
+  assert.deepEqual(withA.C, without.C, "the joiner after the admin");
 });
