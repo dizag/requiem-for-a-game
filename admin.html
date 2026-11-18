@@ -28,7 +28,8 @@
   table{border-collapse:collapse;width:100%}
   th,td{text-align:left;padding:4px 8px;border-bottom:1px solid rgba(77,242,255,.12);vertical-align:top}
   #numbers table{table-layout:fixed}
-  #numbers th:nth-child(1){width:26%}#numbers th:nth-child(2){width:7%}#numbers th:nth-child(3){width:12%}#numbers th:nth-child(4){width:14%}
+  #numbers th:nth-child(1){width:26%}#numbers th:nth-child(2){width:12%}#numbers th:nth-child(3){width:11%}#numbers th:nth-child(4){width:14%}
+  .legend{margin:0 0 6px;color:#9fb0e8;font-size:11px;line-height:1.4}
   th{color:#9fb0e8;font-weight:400;font-size:11px}
   td.num{color:#4df2ff;white-space:nowrap}
   td.path,td.note{color:#9fb0e8;font-size:11px}
@@ -53,7 +54,7 @@
   <div id="login"></div>
   <div id="main" hidden>
     <div class="top"><span></span><button type="button" class="alt" data-x="logout" data-t="admin.logout"></button></div>
-    <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><div data-f="groups"></div></section>
+    <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><p class="legend" data-t="admin.numbers.legend"></p><div data-f="groups"></div></section>
     <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2><table><tbody data-f="rows"></tbody></table></section>
     <section id="maps" class="panel"><h2 data-t="admin.maps.title"></h2><div class="cards" data-f="cards"></div></section>
     <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2><div data-f="count"></div><table><tbody id="roomList"></tbody></table><canvas id="watchCv" width="460" height="640" hidden></canvas></section>

@@ -6,10 +6,14 @@
 // on [data-x] calls cmd[x](). Nothing here keeps the password.
 import { t } from "../../lang/index.js";
 
-// a refusal's why -> its text key (an unknown why reads as no connection)
+// a refusal's why -> its text (an unknown why reads as no connection)
 const WHY = {
-  off: "admin.why.off", bad: "admin.why.bad", wait: "admin.why.wait", busy: "admin.why.busy",
-  net: "admin.why.net", closed: "admin.why.closed",
+  off:    () => t("admin.why.off"),
+  bad:    () => t("admin.why.bad"),
+  wait:   () => t("admin.why.wait"),
+  busy:   () => t("admin.why.busy"),
+  net:    () => t("admin.why.net"),
+  closed: () => t("admin.why.closed"),
 };
 
 const field = (el, f) => el.querySelector('[data-f="' + f + '"]');
@@ -35,9 +39,9 @@ function createView(doc, cmd){
     const el = clone("admNumberTpl");
     setF(el, "name", r.name);
     setF(el, "path", r.path);
-    setF(el, "value", String(r.value));
+    setF(el, "value", amount(r.value, r.ownerUnit));
     setF(el, "internal", amount(r.def, r.unit));
-    setF(el, "range", t("admin.numbers.between", { min: r.min, max: r.max }));
+    setF(el, "range", t("admin.numbers.between", { min: r.min, max: r.max, unit: r.unit }));
     setF(el, "note", r.note);
     return el;
   }
@@ -76,7 +80,7 @@ function createView(doc, cmd){
     // the login screen; why = a refusal key's tail (admin.why.<why>) or ""
     showLogin(why){
       const f = clone("admLoginTpl");
-      setF(f, "why", why ? t(WHY[why] || WHY.net) : "");
+      setF(f, "why", why ? (Object.hasOwn(WHY, why) ? WHY[why] : WHY.net)() : "");
       login.replaceChildren(f);
       main.hidden = true;
       login.hidden = false;

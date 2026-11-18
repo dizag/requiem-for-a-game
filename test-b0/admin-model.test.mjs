@@ -44,6 +44,25 @@ test("numberGroups: value is the owner's value read at the path (a speed in %, a
   assert.equal(at("KILL_MC").value, CONFIG.ghosts.default.catchDistance);
 });
 
+test("numberGroups: ownerUnit is the unit of the config value (from the converter)", () => {
+  const rows = numberGroups(CONFIG, NUMBERS).flatMap((g) => g.rows);
+  const unit = (name) => rows.find((r) => r.name === name).ownerUnit;
+  assert.equal(unit("NEED_PCT"), "%");               // plain: the internal unit
+  assert.equal(unit("HERO_PACE"), "ms");
+  assert.equal(unit("RESUME_MS"), "s");              // secMs
+  assert.equal(unit("AWAY_TICKS"), "s");             // secTicks
+  assert.equal(unit("KILL_MC"), "% of a cell");      // cellPct
+  assert.equal(unit("CHASE_MC"), "cells");           // cellsMc
+  assert.equal(unit("HPOW"), "% of base speed");     // speedPct
+  assert.equal(unit("GSPD_FRT"), "%");               // pctMil
+  for (const r of rows) assert.ok(typeof r.ownerUnit === "string" && r.ownerUnit, r.name);
+});
+
+test("admin.rooms.count reads right for one room", async () => {
+  const { t } = await import("../src/lang/index.js");
+  assert.equal(t("admin.rooms.count", { n: 1 }), "Rooms on the relay: 1");
+});
+
 test("numberGroups: rows inside a group follow the config's key order", () => {
   const relay = numberGroups(CONFIG, NUMBERS).find((g) => g.group === "relay");
   const paths = relay.rows.map((r) => r.path);
