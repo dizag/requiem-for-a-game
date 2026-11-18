@@ -71,6 +71,17 @@ test("keys: Space -> drop; Enter and R -> start; arrows/A/D -> turn", () => {
   ]);
 });
 
+test("keys: a held Space (auto-repeat) emits nothing; a fresh Space still drops", () => {
+  // review fix round 1: every repeat would be a drop (or a 180° turn with no stock)
+  const win = fakeEl(), got = [];
+  const k = createKeys(win);
+  k.onIntent((it) => got.push(it));
+  win.fire("keydown", ev(0, { key: " ", repeat: true }));
+  assert.deepEqual(got, []);
+  win.fire("keydown", ev(0, { key: " ", repeat: false }));
+  assert.deepEqual(got, [{ k: "drop" }]);
+});
+
 const fakeRender = () => ({ mount(){}, dispose(){}, frame(){} });
 const fakeHud = () => ({ update(){}, dispose(){} });
 

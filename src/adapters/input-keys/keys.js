@@ -5,15 +5,17 @@
 // text field (the nick) are not controls, nor is anything while
 // opts.enabled() says no (the lobby is open).
 
-// e.key (lower case) -> the intent it emits
+// e.key (lower case) -> the intent it emits; repeat: false = the key's
+// auto-repeat (held down) is ignored (a held Space must not drop, or turn
+// back with no stock, on every tick — review fix round 1)
 const KEYS = Object.freeze({
-  arrowleft: { k: "turn", s: -1 },
-  a: { k: "turn", s: -1 },
-  arrowright: { k: "turn", s: 1 },
-  d: { k: "turn", s: 1 },
-  " ": { k: "drop" },
-  enter: { k: "start" },
-  r: { k: "start" },
+  arrowleft: { it: { k: "turn", s: -1 }, repeat: true },
+  a: { it: { k: "turn", s: -1 }, repeat: true },
+  arrowright: { it: { k: "turn", s: 1 }, repeat: true },
+  d: { it: { k: "turn", s: 1 }, repeat: true },
+  " ": { it: { k: "drop" }, repeat: false },
+  enter: { it: { k: "start" }, repeat: true },
+  r: { it: { k: "start" }, repeat: true },
 });
 
 /** @type {import("../../ports/input.js").CreateInput} */
@@ -25,10 +27,11 @@ function createKeys(target, opts){
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (!enabled() || !cb) return;
     const k = String(e.key || "").toLowerCase();
-    const it = Object.hasOwn(KEYS, k) ? KEYS[k] : null;
-    if (!it) return;
+    const row = Object.hasOwn(KEYS, k) ? KEYS[k] : null;
+    if (!row) return;
     e.preventDefault();
-    cb({ ...it });
+    if (e.repeat && !row.repeat) return;
+    cb({ ...row.it });
   }
   target.addEventListener("keydown", onKey);
   return {
