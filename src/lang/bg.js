@@ -19,6 +19,7 @@ export default {
   "by.bomb": "бомбата на П{n}",
   "by.ownBomb": "собствената ти бомба",
   "hud.score": "ТОЧКИ {score} · ОБРАНИ {pct}%",
+  "hud.bombs": "БОМБИ {n}",
   "hud.towers": "КУЛИ {k}/{n}",
   "hud.attemptFailed": "ОПИТ {n} ПРОПАДНА · нов след {s} с",
   "hud.solo": "САМ · без мрежа",

@@ -113,7 +113,9 @@ function createHud(root){
   function update(v, info){
     const me = v.heroes[v.me] || v.heroes[0];
     const pct = v.dots0 > 0 ? Math.round(100 * (1 - v.dots.length / v.dots0)) : 0;
-    put(line1, 0, t("hud.score", { score: me ? me.score : 0, pct }));
+    const bs = v.plugins && v.plugins.bombs;
+    const bm = bs ? " · " + t("hud.bombs", { n: bs.stock[v.me] ?? 0 }) : "";
+    put(line1, 0, t("hud.score", { score: me ? me.score : 0, pct }) + bm);
     let cq = "";
     if (v.conquest){
       const tws = v.plugins && v.plugins.towers && v.plugins.towers.towers;

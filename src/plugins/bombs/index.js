@@ -35,7 +35,7 @@
 // core's w.killHeroes with deadTo by.bomb {n: dropper + 1} / by.ownBomb.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
-import { cellKey } from "../../core/machine/util.js";
+import { cellKey, keyXY } from "../../core/machine/util.js";
 import { blastCells } from "./blast.js";
 // the states bombsOn / boxRoom / boxCell / dropOk / dropBack, the spawn rows
 // world.bombBox and cell.kind, the timers rows world.schedule and
@@ -241,8 +241,21 @@ const methods = {
   },
 };
 
-// the plugin's entry in the View: nothing to draw yet (Task 7 fills it)
-function viewData(){ return null; }
+// Task 7: the plugin's entry in the View, plain data for bombs/view.js
+// draw2d: bombs {x, y, fuse}, flames {x, y}, boxes {x, y} in cells (boxes in
+// key order), stock indexed by hero id (a missing entry = 0). It only reads
+// the world. null when the layer is absent.
+const xy = k => { const [x, y] = keyXY(k); return { x, y }; };
+function viewData(w){
+  const s = st(w);
+  if (!s) return null;
+  const stock = [];
+  for (const h of (w.heroes || [])) stock[h.id] = s.stock[h.id] ?? NO_STOCK;
+  return { bombs: s.bombs.map(b => ({ ...xy(b.key), fuse: b.fuse })),
+           flames: s.flames.map(f => xy(f.key)),
+           boxes: [...s.bombBox].sort((a, b) => a - b).map(xy),
+           stock: Array.from(stock, n => n ?? NO_STOCK) };
+}
 
 export default {
   id: "bombs", version: 1,

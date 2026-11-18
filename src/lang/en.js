@@ -25,6 +25,7 @@ export default {
   "by.ownBomb": "your own bomb",
   // HUD
   "hud.score": "SCORE {score} · DOTS {pct}%",
+  "hud.bombs": "BOMBS {n}",
   "hud.towers": "TOWERS {k}/{n}",
   "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
   "hud.solo": "SOLO · offline",

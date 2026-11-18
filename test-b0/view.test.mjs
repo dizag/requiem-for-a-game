@@ -122,7 +122,9 @@ test("view: cq-weave-9 at tick 300 has the 4 towers in plugins.towers", () => {
   // the plugin draws its own towers: their cells leave the base energizers
   for (const q of list) assert.ok(v.energ.indexOf(q.key) < 0, "tower cell in view.energ");
   assert.ok(v.conquest && v.conquest.attempt === w.cq.attempt);
-  assert.deepEqual(Object.keys(v.plugins), ["towers", "ghost-patrol"], "plugin order");
+  // bombs spec Task 7 (intended spec change): the bombs plugin, last in
+  // STD_PLUGINS (Ruling 2), now has a View entry in every STD world
+  assert.deepEqual(Object.keys(v.plugins), ["towers", "ghost-patrol", "bombs"], "plugin order");
 });
 
 test("view: ghost-patrol entry carries the templated ghosts; show follows extras.panelOpen", () => {
