@@ -235,7 +235,7 @@ function onAdmin(ws, m) {
   if (!no) {
     ws.admin = true; ws.cid = ""; ws.adminBad = 0;
     say({ ok: true, relay: Admin.relayNumbers({ ATTACK_COOL_MS, RESUME_MS, AWAY_MS,
-                                                LAG_CUT, XC_HOLD_MS }) });
+                                                LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS }) });
     if (ws.adminList) ws.adminList(ws);
     return;
   }

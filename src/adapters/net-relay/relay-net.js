@@ -81,6 +81,7 @@ export function createRelayNet(o) {
   }
   const id = o.id;
   const rulesHex = o.rulesHex;
+  const mapId = o.mapId;
   // net §6.0: the plugin ids behind rulesHex, sent with a create (none =
   // the relay's standard set)
   const plugins = o.plugins;
@@ -90,7 +91,9 @@ export function createRelayNet(o) {
   const onStatus = o.onStatus || null;
   const now = o.now || (() => Date.now());
   const keepMs = o.keepMs || 2000;       // pac-loop.js: hidden-tab keepalive
-  // Task 7: the admin password (kept until open() sends it) and the names sink
+  // Task 7: the admin password (kept until open() sends it, then dropped)
+  // and the names sink. No closure here holds `o` itself, so the caller's
+  // options object (and its o.admin) is not kept alive by this net.
   let adminPass = typeof o.admin === "string" && o.admin ? o.admin : null;
   const isAdmin = adminPass !== null;
   const onNames = o.onNames || null;
@@ -241,8 +244,8 @@ export function createRelayNet(o) {
   // a {t:"C"} bundle with `seat`: resume or taker (pac-net.js:262-349, the
   // lock half; the world half is replayBundle in the app)
   function onSeatBundle(m) {
-    if (m.mapId && o.mapId && o.mapId !== m.mapId) {
-      die("net.resumeMap", { room: m.mapId, mine: o.mapId });
+    if (m.mapId && mapId && mapId !== m.mapId) {
+      die("net.resumeMap", { room: m.mapId, mine: mapId });
       return;
     }
     const sb = splitBundle(m);

@@ -174,7 +174,8 @@ const cmd = {
       pending = false;
       admin = a;
       pass = String(pass0 || "");
-      view.showMain(numberGroups(CONFIG, NUMBERS), relayRows(a.relay), { tickMs: Core.TICK_MS });
+      view.showMain(numberGroups(CONFIG, NUMBERS), relayRows(a.relay),
+                    { tickMs: Core.TICK_MS, listMs: a.relay && a.relay.listMs });
       showMaps(a);
     }, (why) => {
       pending = false;

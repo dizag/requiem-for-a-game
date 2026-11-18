@@ -69,16 +69,21 @@ function numberGroups(config, numbers){
 }
 
 // the relay's numbers, in the order the page lists them, with their unit
+// (RELAY_UNIT: its text, like the game numbers' OWNER_UNIT)
+const RELAY_UNIT = {
+  ms: () => t("admin.unit.ms"),
+};
 const RELAY = [
   ["attackCoolMs", "ms"], ["resumeMs", "ms"], ["awayMs", "ms"], ["lagCut", "ms"], ["xcHoldMs", "ms"],
 ];
+const relayUnit = (u) => RELAY_UNIT[u]();
 
 /**
  * @param {{attackCoolMs:number, resumeMs:number, awayMs:number, lagCut:number, xcHoldMs:number}} relay
  * @returns {{key:string, value:number, unit:string}[]}
  */
 function relayRows(relay){
-  return RELAY.map(([f, unit]) => ({ key: "admin.relay." + f, value: relay[f], unit }));
+  return RELAY.map(([f, u]) => ({ key: "admin.relay." + f, value: relay[f], unit: relayUnit(u) }));
 }
 
 // ---- Task 7: the rooms list and watching one room ----

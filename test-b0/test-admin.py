@@ -5,10 +5,13 @@
 #   AD2  tab B opens admin.html: a wrong password -> the refusal text shows
 #        and the login screen stays
 #   AD3  the right password -> the numbers table has the NEED_PCT row with
-#        75, the relay section has 5 rows, the maps section 2 map cards
+#        75, the relay section has 5 rows, the rooms legend is filled with
+#        the relay's list interval, the maps section 2 map cards
 #   AD4  A's room is listed as running and can be watched (row class "can")
 #   AD5  a click on that row -> within 5 s the watch canvas is drawn (its
-#        pixels are not all one colour) and the seats' names hold A's nick.
+#        pixels are not all one colour), it is live (AD5d: the canvas's
+#        pixels at two moments ~1 s apart differ: A's hero runs on, eating
+#        dots) and the seats' names hold A's nick.
 #        The names are drawn on the canvas, not listed in the DOM, so the
 #        check reads the relay's {t:"names"} frames on B's sockets (Playwright
 #        websocket framereceived) — the frames the page draws the labels from
@@ -17,15 +20,20 @@
 #        new room: the relay kills the old one (killRoom closes its
 #        watchers) -> B shows the room-gone note within 15 s and the list
 #        drops the old room and shows the new one
+#   AD0  the relay runs without PAC_DEBUG_OPEN: /debug answers 401 to a GET
+#        with no password
 #   AD7  no page errors on either tab
 # Order: B logs in (AD2, AD3) before A creates its room (AD1), so A's room
 # is fresh when B watches it.
 # Own relay on a free port (PAC_ADMIN_PORT pins it) with PAC_ADMIN_PASS and
-# PAC_DEBUG_OPEN=1, killed by its PID. The admin page is PAC_PAGE (default
+# no PAC_DEBUG_OPEN (AD0: /debug answers 401 without the password), killed by
+# its PID. The relay is ready when it printed its "HOST SERVER" line (after
+# its listen) and the port takes a connection; a relay that exits first (the
+# probed port was taken meanwhile) is started again on another free port. The admin page is PAC_PAGE (default
 # admin.html); the player page is index.html.
 # Run (cwd = the repo):
 #   PAC_PAGE=admin.html <venv>/python -I _v9-work/pw.py test-b0/test-admin.py
-import json, os, socket, subprocess, sys, time
+import json, os, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,8 +50,9 @@ def free_port():
     p = s.getsockname()[1]; s.close()
     return p
 
-PORT = int(os.environ.get("PAC_ADMIN_PORT") or free_port())
-ROOT = "http://127.0.0.1:%d/" % PORT
+PINNED = os.environ.get("PAC_ADMIN_PORT")
+PORT = 0                        # the relay's port, once start_relay has one
+ROOT = ""
 
 VIS = ("Object.defineProperty(document,'hidden',{get:()=>false,configurable:true});"
        "Object.defineProperty(document,'visibilityState',{get:()=>'visible',configurable:true});")
@@ -121,12 +130,48 @@ CREATE = """(c) => { window.__PAC_APP.lobby.close();
 ENDED = "() => { const e = document.querySelector('#rooms [data-f=\"ended\"]'); return e ? e.textContent : ''; }"
 WATCH_SHOWN = "() => !document.getElementById('watch').hidden"
 
-def main():
-    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_ADMIN_PASS=PASS)
-    relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+def accepts(port):
     try:
-        time.sleep(1.2)
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5): return True
+    except OSError:
+        return False
+
+# one relay on `port`: its process once it is listening there, or None when
+# it exited first (the port taken) or did not start within `secs`
+def try_relay(port, secs=10):
+    env = dict(os.environ, PAC_PORT=str(port), PAC_ADMIN_PASS=PASS)
+    env.pop("PAC_DEBUG_OPEN", None)
+    log = tempfile.TemporaryFile()
+    proc = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
+                            stdout=log, stderr=subprocess.STDOUT)
+    def said():
+        log.seek(0); return b"HOST SERVER" in log.read()
+    t0 = time.time()
+    while time.time() - t0 < secs and proc.poll() is None:
+        if said() and accepts(port) and proc.poll() is None:
+            log.close(); return proc
+        time.sleep(0.05)
+    try: proc.kill(); proc.wait(5)
+    except Exception: pass
+    log.seek(0); note("relay on :%d did not start: %s" % (port, log.read().decode("utf8", "replace")[-300:]))
+    log.close()
+    return None
+
+def start_relay(tries=5):
+    global PORT, ROOT
+    for _ in range(1 if PINNED else tries):
+        port = int(PINNED) if PINNED else free_port()
+        proc = try_relay(port)
+        if proc:
+            PORT, ROOT = port, "http://127.0.0.1:%d/" % port
+            return proc
+    return None
+
+def main():
+    relay = start_relay()
+    if not relay:
+        print("\nRED: the relay did not start"); sys.exit(1)
+    try:
         with sync_playwright() as pw:
             b = pw.chromium.launch()
             try:
@@ -141,8 +186,26 @@ def main():
     print("\nGREEN: the admin login, its numbers, relay rows and map cards, "
           "the live rooms list, watching one room and the room-gone note")
 
+# HTTP status of GET `path` on the relay, no credentials
+def status_of(path):
+    try:
+        with urllib.request.urlopen(ROOT.rstrip("/") + path, timeout=5) as r: return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+# the watch canvas's whole image, hashed (FNV-1a over every pixel's RGBA)
+CANVAS_SUM = """() => { const cv = document.getElementById('watchCv');
+  if (!cv || cv.offsetParent === null) return null;
+  const d = new Uint32Array(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.buffer);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619);
+  return (h >>> 0).toString(16); }"""
+
 def run(b):
     errs = []
+    # ---------------- AD0: /debug is shut without the password ----------------
+    st = status_of("/debug")
+    check(st == 401, "AD0 the relay runs without PAC_DEBUG_OPEN: /debug answers 401 without the password", st)
     # ---------------- AD2: B, a wrong password ----------------
     cB = b.new_context(viewport={"width": 1300, "height": 1100}); cB.add_init_script(VIS)
     B = cB.new_page()
@@ -167,6 +230,8 @@ def run(b):
     check(bool(need) and need.split()[0] == "75", "AD3b the numbers table: NEED_PCT is 75", need)
     nrel = B.evaluate("() => document.querySelectorAll('#relay tbody[data-f=\"rows\"] tr').length")
     check(nrel == 5, "AD3c the relay section has 5 rows", nrel)
+    leg = B.inner_text("#rooms .legend")
+    check("{" not in leg and " ms." in leg, "AD3e the rooms legend names the relay's list interval", leg)
     ncards = wait(lambda: (lambda n: n if n == 2 else None)(
         B.evaluate("() => document.querySelectorAll('#maps .card').length")), 10)
     check(ncards == 2, "AD3d the maps section has 2 map cards",
@@ -202,6 +267,16 @@ def run(b):
     t0 = time.time()
     cv = wait(lambda: (lambda c: c if c and c["drawn"] > 0 and c["colours"] > 1 else None)(B.evaluate(CANVAS)), 5)
     check(bool(cv), "AD5a within 5 s the watch canvas is drawn (%.1f s)" % (time.time() - t0), B.evaluate(CANVAS))
+    # live, not one frame: A's hero runs on (it eats dots), so the watched
+    # picture ~1 s later differs. Three tries of a 1 s pair (a hero may sit
+    # still a moment at a wall, between turns of the run).
+    pairs = []
+    for _ in range(3):
+        h1 = B.evaluate(CANVAS_SUM); time.sleep(1.0); h2 = B.evaluate(CANVAS_SUM)
+        pairs.append((h1, h2))
+        if h1 and h2 and h1 != h2: break
+    check(any(h1 and h2 and h1 != h2 for h1, h2 in pairs),
+          "AD5d the watch is live: its canvas ~1 s apart differs", pairs)
     # B.evaluate pumps Playwright's events: the sync API delivers the
     # framereceived events only inside a call, not during time.sleep
     names = wait(lambda: B.evaluate("() => true") and

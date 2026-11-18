@@ -103,8 +103,9 @@ test("basicPass: the password of a Basic header, user ignored", () => {
 
 test("relayNumbers maps the relay constants", () => {
   const { relayNumbers } = require("../relay-admin.cjs");
-  assert.deepEqual(relayNumbers({ ATTACK_COOL_MS: 1, RESUME_MS: 2, AWAY_MS: 3, LAG_CUT: 4, XC_HOLD_MS: 5 }),
-                   { attackCoolMs: 1, resumeMs: 2, awayMs: 3, lagCut: 4, xcHoldMs: 5 });
+  assert.deepEqual(relayNumbers({ ATTACK_COOL_MS: 1, RESUME_MS: 2, AWAY_MS: 3, LAG_CUT: 4, XC_HOLD_MS: 5,
+                                  ADMIN_LIST_MS: 6 }),
+                   { attackCoolMs: 1, resumeMs: 2, awayMs: 3, lagCut: 4, xcHoldMs: 5, listMs: 6 });
 });
 
 /* ---------- 2. relay with a password ---------- */
@@ -119,6 +120,8 @@ test("right password -> ok with the relay's default numbers", async () => {
   assert.equal(a.relay.lagCut, DEFAULTS.LAG_CUT);
   assert.equal(a.relay.xcHoldMs, DEFAULTS.XC_HOLD);
   assert.equal(a.relay.awayMs, DEFAULTS.RESUME_MS);   // AWAY_MS defaults to RESUME_MS
+  // the admin list's push interval (net-server.js ADMIN_LIST_MS), for the rooms legend
+  assert.ok(Number.isInteger(a.relay.listMs) && a.relay.listMs > 0, "listMs " + a.relay.listMs);
   c.ws.terminate(); r.stop();
 });
 

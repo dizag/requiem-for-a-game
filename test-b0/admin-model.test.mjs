@@ -81,7 +81,7 @@ test("numberGroups: pure — a different config gives its own values", () => {
 
 // ---- relayRows ----
 
-test("relayRows: five rows in a fixed order, keys admin.relay.<field>, units ms", () => {
+test("relayRows: five rows in a fixed order, keys admin.relay.<field>, units admin.unit.ms", () => {
   const rows = relayRows({ xcHoldMs: 5, lagCut: 4, awayMs: 3, resumeMs: 2, attackCoolMs: 30000 });
   assert.deepEqual(rows, [
     { key: "admin.relay.attackCoolMs", value: 30000, unit: "ms" },

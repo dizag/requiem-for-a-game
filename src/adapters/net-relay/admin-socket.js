@@ -6,8 +6,10 @@
 //   no    -> closes the socket and rejects with the relay's why
 //            (off | bad | wait | busy)
 //   a socket that fails or closes before the answer rejects with "net".
-// The password is only in this call's closure until the answer; nothing is
-// stored. close() is the page's own close: it does not call onClose.
+// The password is only in this call's closure until it is sent, then the
+// copy is dropped; nothing is stored. No closure here holds `o` itself (its
+// fields are copied out first), so the caller's options object, o.pass with
+// it, is not kept alive by the socket. close() is the page's own close: it does not call onClose.
 
 /**
  * @param {{url:string, pass:string, onRooms:function(Object[]), onClose:function(string),
@@ -16,10 +18,12 @@
  */
 function openAdmin(o){
   const WS = o.WebSocket || globalThis.WebSocket;
+  const { url, onRooms, onClose } = o;
+  let pass = o.pass;
+  o = null;
   return new Promise((resolve, reject) => {
     let ws;
-    try { ws = new WS(o.url); } catch (e){ reject("net"); return; }
-    let pass = o.pass;
+    try { ws = new WS(url); } catch (e){ pass = ""; reject("net"); return; }
     let state = "wait";               // wait -> in | out
     const out = () => { state = "out"; try { ws.close(); } catch (e){} };
     // the answers by message type, then (for admin) by ok
@@ -34,7 +38,7 @@ function openAdmin(o){
         out();
         reject(String(m.why || "bad"));
       },
-      adminRooms(m){ if (state === "in") o.onRooms(Array.isArray(m.rooms) ? m.rooms : []); },
+      adminRooms(m){ if (state === "in") onRooms(Array.isArray(m.rooms) ? m.rooms : []); },
     };
     ws.onopen = () => { ws.send(JSON.stringify({ t: "admin", pass })); pass = ""; };
     ws.onmessage = (ev) => {
@@ -44,10 +48,11 @@ function openAdmin(o){
     };
     ws.onerror = () => {};
     ws.onclose = () => {
+      pass = "";                      // closed before it opened: never sent
       const was = state;
       state = "out";
       if (was === "wait") reject("net");
-      else if (was === "in") o.onClose("closed");
+      else if (was === "in") onClose("closed");
     };
   });
 }

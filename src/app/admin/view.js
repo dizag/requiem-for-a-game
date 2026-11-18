@@ -151,10 +151,12 @@ function createView(doc, cmd){
       const b = login.querySelector("button");
       if (b){ b.disabled = true; b.textContent = t("admin.login.checking"); }
     },
-    // tickMs: one tick in ms, for the numbers' legend
-    showMain(groups, relay, { tickMs } = {}){
+    // tickMs: one tick in ms, for the numbers' legend; listMs: how often
+    // the relay pushes the room list, for the rooms' legend
+    showMain(groups, relay, { tickMs, listMs } = {}){
       const leg = $("numbers").querySelector('[data-t="admin.numbers.legend"]');
       leg.textContent = t("admin.numbers.legend", { tickMs });
+      $("rooms").querySelector('[data-t="admin.rooms.legend"]').textContent = t("admin.rooms.legend", { listMs });
       field($("numbers"), "groups").replaceChildren(...groups.map(groupEl));
       field($("relay"), "rows").replaceChildren(...relay.map(relayRow));
       login.replaceChildren();
