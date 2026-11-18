@@ -17,7 +17,17 @@
 //  * the /rooms list (never cached).
 import MAPS from "../config/maps.json" with { type: "json" };
 
-const MAP_EXT = ".txt";
+// the one map-name rule (src/config/maps.json names; tools/maps.cjs, the
+// node loader the relay uses, applies the same strings)
+const NAMES = Object.freeze({
+  valid: new RegExp(MAPS.names.valid),
+  gone: new RegExp(MAPS.names.gone),
+  hasExt: new RegExp(MAPS.names.hasExt),
+});
+// review M8: a leading UTF-8 BOM is dropped (r.text() drops it already;
+// kept here so the page and node load the same text by rule, not by luck)
+const BOM = "\uFEFF";
+const stripBom = (text) => (text.startsWith(BOM) ? text.slice(BOM.length) : text);
 
 function makeCid(){
   const c = globalThis.crypto;
@@ -31,9 +41,9 @@ function readParams(search){
   const room = (q.get("room") || "").trim().toUpperCase();
   const mz = (q.get("maze") || "").trim().toLowerCase() || MAPS.default;
   let map = "", file = "";
-  if (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mz) && !/^\d{1,3}x\d{1,3}$/.test(mz)){
+  if (NAMES.valid.test(mz) && !NAMES.gone.test(mz)){
     const name = Object.hasOwn(MAPS.aliases, mz) ? MAPS.aliases[mz] : mz;
-    file = /\.(txt|lay)$/.test(name) ? name : name + MAP_EXT;
+    file = NAMES.hasExt.test(name) ? name : name + MAPS.names.ext;
     map = file;
   }
   const st = q.get("seat");                // a BACK link (pac-loop.js URL_NET)
@@ -69,7 +79,7 @@ function createShell(opts){
     if (!P.file){ mapErr = "no map"; return; }
     try {
       const r = await fetchFn("mazes/" + P.file, { cache: "no-store" });
-      if (r.ok) layout = await r.text();
+      if (r.ok) layout = stripBom(await r.text());
       else mapErr = "\"" + P.file + "\" not loaded (" + r.status + ")";
     } catch (e){ mapErr = "\"" + P.file + "\" not loaded"; }
   }

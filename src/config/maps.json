@@ -1,5 +1,5 @@
 {
-  "//": "Maps are data (maps-are-data). default: the map a world is built from when an adapter is given no name; aliases: short names the page (?maze=) and the relay accept; legend: each map cell is one symbol -> its kind (src/core/sim.js parseLayout: an unknown symbol is a load error); pickups: the kinds that may appear at random during play -> the world set that holds them (src/core/machine/spawn.js placePickup; its only rule is a valid cell: open and reachable, with an open neighbour, not special (a tower), no pickup and no hero or ghost on it; a new kind is a row here plus its spawn.json row); pickupSets: every pickup kind a cell can hold (from the map or at random) -> its world set (a cell that holds any of them takes no random pickup; spawn.js PICKUP_SETS). T (tower) is a tower cell in classic too: no random pickup lands on one even when no towers plugin runs.",
+  "//": "Maps are data (maps-are-data). default: the map a world is built from when an adapter is given no name; aliases: short names the page (?maze=) and the relay accept; legend: each map cell is one symbol -> its kind (src/core/sim.js parseLayout: an unknown symbol is a load error); pickups: the kinds that may appear at random during play -> the world set that holds them (src/core/machine/spawn.js placePickup; its only rule is a valid cell: open and reachable, with an open neighbour, not special (a tower), no pickup and no hero or ghost on it; a new kind is a row here plus its spawn.json row); pickupSets: every pickup kind a cell can hold (from the map or at random) -> its world set (a cell that holds any of them takes no random pickup; spawn.js PICKUP_SETS). T (tower) is a tower cell in classic too: no random pickup lands on one even when no towers plugin runs. names: the one map-name rule of the page (src/app/shell.js readParams), the node loader and the relay (tools/maps.cjs mapFile): a name is trimmed and lowercased, must match valid and not gone (a WxH generator size, removed), then an alias is resolved and a name without a hasExt extension gets ext. A map file starting with a UTF-8 BOM loads as if it had none (node and browser alike).",
   "default": "pacman-28x31",
   "aliases": { "pacman": "pacman-28x31", "weave": "weave-50x70" },
   "legend": {
@@ -12,5 +12,11 @@
     "T": "tower"
   },
   "pickups": { "energizer": "energ" },
-  "pickupSets": { "dot": "dots", "energizer": "energ" }
+  "pickupSets": { "dot": "dots", "energizer": "energ" },
+  "names": {
+    "valid": "^[a-z0-9][a-z0-9._-]{0,31}$",
+    "gone": "^\\d{1,3}x\\d{1,3}$",
+    "hasExt": "\\.(txt|lay)$",
+    "ext": ".txt"
+  }
 }

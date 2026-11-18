@@ -793,12 +793,11 @@ function startServer(port) {
   // empty declaration is the default map (src/config/maps.json), a WxH
   // declaration (the generator, gone) is refused like a missing file.
   const rulesMapOf = (mp) => {
-    try { return { layout: Maps.loadMap(mapFileOf(mp || Maps.MAPS.default)) }; }
+    // review M7: the page's name rule (src/config/maps.json names) is
+    // tools/maps.cjs's — a name the page loads, the relay loads
+    try { return { layout: Maps.loadMap(mp || Maps.MAPS.default) }; }
     catch (e) { return null; }
   };
-  // a declared name -> the file's name without .txt (a .lay file keeps its
-  // extension, as below)
-  const mapFileOf = (mp) => (/\.txt$/.test(mp) ? mp.slice(0, -".txt".length) : mp);
   const geoOf = (mp) => rulesMapOf(mp) || {};
   const oldMapOf = (r) => {
     const mp = r.map || "";
@@ -808,7 +807,7 @@ function startServer(port) {
     if (!/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mp)) return {};
     const file = (/\.(txt|lay)$/.test(mp)) ? mp : mp + ".txt";
     // the old core knows no T: the map's towers go to it as o (tools/maps.cjs)
-    try { return { layout: Maps.oldCoreText(fs.readFileSync(MAZES + "/" + file, "utf8")) }; }
+    try { return { layout: Maps.oldCoreText(Maps.stripBom(fs.readFileSync(MAZES + "/" + file, "utf8"))) }; }
     catch (e) { return null; }
   };
   const mapOnlyOf = (r) => (r.rules ? rulesMapOf(r.map) : oldMapOf(r));

@@ -11,7 +11,8 @@ import fs from "node:fs";
 const require = createRequire(import.meta.url);
 const Raw = await import("../src/core/index.js");
 const MAPS = JSON.parse(fs.readFileSync(new URL("../src/config/maps.json", import.meta.url), "utf8"));
-const { loadMap, mapName, oldCoreText } = require("../tools/maps.cjs");
+const { loadMap, mapName, mapFile, stripBom, oldCoreText } = require("../tools/maps.cjs");
+const { readParams } = await import("../src/app/shell.js");
 const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
 // the map with every `from` symbol on its map lines (not the comments) made `to`
 const swap = (text, from, to) =>
@@ -96,6 +97,33 @@ test("tools/maps.cjs: loads a map by name or alias; none = the default", () => {
   assert.equal(loadMap("pacman"), PAC);
   assert.throws(() => loadMap("../config"), /map: bad name/);
   assert.throws(() => loadMap("no-such-map"), /map: no such map/);
+});
+
+// review M7: one name rule (maps.json names) — the page (shell.js
+// readParams) and the node loader the relay uses (tools/maps.cjs mapFile)
+// take and refuse the same names and give the same file
+test("map names: the page and the node loader share one rule", () => {
+  const names = ["pacman", "weave", "Weave-50x70", " pacman-28x31 ", "pacman-28x31.txt",
+                 "my.map", "old.lay", "28x31", "../config", "_src_farid", ".hidden",
+                 "a/b", "x".repeat(33), "x".repeat(32)];
+  for (const n of names){
+    const page = readParams("?maze=" + encodeURIComponent(n)).file;
+    let node = "";
+    try { node = mapFile(n); } catch (e) { assert.match(e.message, /map: bad name/); }
+    assert.equal(node, page, "the same file for " + JSON.stringify(n));
+  }
+  assert.equal(mapFile("my.map"), "my.map.txt", "a dotted name is a name");
+  assert.equal(mapFile("old.lay"), "old.lay", "a .lay keeps its extension");
+  assert.equal(loadMap("pacman-28x31.txt"), PAC, "a declared .txt name loads");
+});
+
+// review M8: node drops a leading BOM as the browser's r.text() does
+test("map text: a leading UTF-8 BOM is dropped, the map builds", () => {
+  assert.equal(stripBom("\uFEFF" + PAC), PAC);
+  assert.equal(stripBom(PAC), PAC);
+  const w = Raw.createWorld({ seed: 1, layout: stripBom("\uFEFF" + PAC) });
+  assert.ok(w, "the world builds on the BOM map's text");
+  assert.throws(() => Raw.createWorld({ seed: 1, layout: "\uFEFF" + PAC }), "without the strip it is refused");
 });
 
 // the old core (pacman-core.js, frozen) knows no T: whatever feeds it a map

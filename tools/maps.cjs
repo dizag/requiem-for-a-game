@@ -9,20 +9,35 @@ const fs = require("fs");
 const path = require("path");
 const MAPS = require("../src/config/maps.json");
 const DIR = path.join(__dirname, "..", "mazes");
-const NAME = /^[A-Za-z0-9_-]+$/;
+// the one map-name rule (src/config/maps.json names; the page's
+// src/app/shell.js readParams applies the same strings)
+const N = MAPS.names;
+const VALID = new RegExp(N.valid), GONE = new RegExp(N.gone), HAS_EXT = new RegExp(N.hasExt);
+const BOM = "\uFEFF";
 
-// a name or alias -> the map's file name (no extension); undefined = the default
+// a name or alias -> the map's name, alias resolved (no extension added);
+// undefined = the default; a name the rule refuses throws
 function mapName(name) {
-  const n = name === undefined ? MAPS.default : (MAPS.aliases[name] ?? name);
-  if (typeof n !== "string" || !NAME.test(n)) throw new Error("map: bad name " + JSON.stringify(name));
-  return n;
+  const mz = name === undefined ? MAPS.default : (typeof name === "string" ? name.trim().toLowerCase() : "");
+  if (!VALID.test(mz) || GONE.test(mz)) throw new Error("map: bad name " + JSON.stringify(name));
+  return Object.hasOwn(MAPS.aliases, mz) ? MAPS.aliases[mz] : mz;
 }
+
+// a name or alias -> the map's file name (a .txt/.lay name keeps its own)
+function mapFile(name) {
+  const n = mapName(name);
+  return HAS_EXT.test(n) ? n : n + N.ext;
+}
+
+// review M8: a leading UTF-8 BOM is dropped (the browser's r.text() drops
+// it too; parseLayout would refuse it as an unknown symbol)
+const stripBom = (text) => (text.startsWith(BOM) ? text.slice(BOM.length) : text);
 
 // the map's text; an unknown name throws (the file is not there)
 function loadMap(name) {
-  const file = path.join(DIR, mapName(name) + ".txt");
+  const file = path.join(DIR, mapFile(name));
   if (!fs.existsSync(file)) throw new Error("map: no such map " + JSON.stringify(name));
-  return fs.readFileSync(file, "utf8");
+  return stripBom(fs.readFileSync(file, "utf8"));
 }
 
 // The map's text for the OLD core (pacman-core.js, frozen): it knows no T
@@ -35,4 +50,4 @@ const COMMENT = ";";
 const oldCoreText = (text) => text.split("\n")
   .map((r) => (r.startsWith(COMMENT) ? r : r.replaceAll("T", "o"))).join("\n");
 
-module.exports = { loadMap, mapName, oldCoreText, MAPS };
+module.exports = { loadMap, mapName, mapFile, stripBom, oldCoreText, MAPS };
