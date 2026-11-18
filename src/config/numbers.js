@@ -209,6 +209,9 @@ const TABLE = {
 export const NUMBERS = Object.freeze(Object.fromEntries(Object.entries(TABLE).map(([k, e]) =>
   [k, Object.freeze({ ...e, def: CONV[e.conv](valueAt(CONFIG, e.at)[1], CONFIG.base, CONFIG) })])));
 
+// The owner's config as loaded (admin page Task 5 shows it; read only).
+export { CONFIG };
+
 export const DEFAULTS = Object.freeze(
   Object.fromEntries(Object.entries(NUMBERS).map(([k, e]) => [k, e.def])));
 

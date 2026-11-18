@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PAC ADMIN</title>
+<style>
+  html,body{margin:0;color:#cfe0ff;
+    background:#04060d radial-gradient(120% 80% at 50% -12%,#0b1533 0%,rgba(11,21,51,0) 60%);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+  [hidden]{display:none!important}
+  .wrap{display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 10px 28px}
+  h1{margin:0;font-size:17px;letter-spacing:1px;color:#4df2ff}
+  h2{margin:0 0 8px;font-size:14px;letter-spacing:1px;color:#4df2ff}
+  h3{margin:10px 0 4px;font-size:12px;letter-spacing:1px;color:#ffd27a}
+  .panel{width:min(96vw,980px);box-sizing:border-box;background:rgba(7,11,30,.94);
+    border:1px solid rgba(77,242,255,.5);border-radius:14px;padding:12px;overflow-x:auto}
+  .login{width:min(92vw,380px);display:flex;flex-direction:column;gap:9px}
+  input{font:inherit;font-size:16px;background:#030614;color:#dfe6ff;
+    border:1px solid rgba(77,242,255,.35);border-radius:10px;padding:11px}
+  button{font:inherit;font-size:13px;font-weight:700;padding:10px 12px;color:#04121a;
+    background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
+  .err{color:#ff8a8a;font-size:12px;line-height:1.4;min-height:1em}
+  #main{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .top{width:min(96vw,980px);display:flex;justify-content:space-between;align-items:center}
+  table{border-collapse:collapse;width:100%}
+  th,td{text-align:left;padding:4px 8px;border-bottom:1px solid rgba(77,242,255,.12);vertical-align:top}
+  #numbers table{table-layout:fixed}
+  #numbers th:nth-child(1){width:26%}#numbers th:nth-child(2){width:7%}#numbers th:nth-child(3){width:12%}#numbers th:nth-child(4){width:14%}
+  th{color:#9fb0e8;font-weight:400;font-size:11px}
+  td.num{color:#4df2ff;white-space:nowrap}
+  td.path,td.note{color:#9fb0e8;font-size:11px}
+  .cards{display:flex;flex-wrap:wrap;gap:10px}
+  #watchCv{display:block;background:#04070f;border:1px solid rgba(77,242,255,.4);border-radius:10px;
+    max-width:100%}
+</style>
+</head>
+<body>
+<!-- the admin page's markup (src/app/admin/view.js clones these; [data-t] =
+     the text key it fills, [data-f] = a field it fills from the model) -->
+<template id="admLoginTpl"><form class="panel login" autocomplete="off"><h2 data-t="admin.login.title"></h2><input type="password" name="pass" autocomplete="off" data-t-placeholder="admin.login.hint"><button type="submit" data-t="admin.login.go"></button><div class="err" data-f="why"></div></form></template>
+<template id="admGroupTpl"><div><h3 data-f="group"></h3><table><thead><tr><th data-t="admin.numbers.name"></th><th data-t="admin.numbers.value"></th><th data-t="admin.numbers.internal"></th><th data-t="admin.numbers.range"></th><th data-t="admin.numbers.note"></th></tr></thead><tbody data-f="rows"></tbody></table></div></template>
+<template id="admNumberTpl"><tr><td><div data-f="name"></div><div class="path" data-f="path"></div></td><td class="num" data-f="value"></td><td class="num" data-f="internal"></td><td class="num" data-f="range"></td><td class="note" data-f="note"></td></tr></template>
+<template id="admRelayTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td></tr></template>
+<!-- Task 6 fills #maps with these, Task 7 fills #roomList -->
+<template id="admMapTpl"><div class="panel"><h3 data-f="name"></h3><canvas></canvas><div data-f="facts"></div></div></template>
+<template id="admRoomTpl"><tr><td data-f="code"></td><td data-f="map"></td><td data-f="kind"></td><td data-f="players"></td><td data-f="state"></td><td data-f="why"></td></tr></template>
+
+<div class="wrap">
+  <h1 data-t="admin.title"></h1>
+  <div id="login"></div>
+  <div id="main" hidden>
+    <div class="top"><span></span><button type="button" class="alt" data-x="logout" data-t="admin.logout"></button></div>
+    <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><div data-f="groups"></div></section>
+    <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2><table><tbody data-f="rows"></tbody></table></section>
+    <section id="maps" class="panel"><h2 data-t="admin.maps.title"></h2><div class="cards" data-f="cards"></div></section>
+    <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2><div data-f="count"></div><table><tbody id="roomList"></tbody></table><canvas id="watchCv" width="460" height="640" hidden></canvas></section>
+  </div>
+</div>
+<script type="module" src="src/app/admin/main.js"></script>
+</body>
+</html>

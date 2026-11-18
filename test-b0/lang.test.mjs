@@ -83,6 +83,11 @@ test("every used key exists in en", () => {
   const tplKeys = [...page.matchAll(/\bdata-t="([^"]*)"/g)].map((m) => m[1]);
   assert.ok(tplKeys.length >= 10, "the scan found the page's data-t keys (" + tplKeys.length + ")");
   for (const k of tplKeys) used.push([SRC + "../index.html", k]);
+  // the admin page's keys (admin page Task 5): data-t and data-t-placeholder
+  const admin = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
+  const admKeys = [...admin.matchAll(/\bdata-t(?:-placeholder)?="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(admKeys.length >= 10, "the scan found admin.html's data-t keys (" + admKeys.length + ")");
+  for (const k of admKeys) used.push([SRC + "../admin.html", k]);
   const relay = readFileSync(new URL("../net-server.js", import.meta.url), "utf8");
   const refusals = [...relay.matchAll(/\brefuseC?\(\s*ws\s*,\s*"([^"]*)"/g)].map((m) => m[1]);
   assert.ok(refusals.length >= 15, "the scan found the relay's refusals (" + refusals.length + ")");

@@ -1,0 +1,102 @@
+// src/app/admin/view.js — admin page Task 5: the admin page's only DOM
+// code. The markup is in admin.html's <template>s; this clones them and
+// fills [data-t] (a text key, through t), [data-t-placeholder] and
+// [data-f] (a field from the model's rows). The login form's submit reads
+// the password field once, clears it and calls cmd.login({pass}); a click
+// on [data-x] calls cmd[x](). Nothing here keeps the password.
+import { t } from "../../lang/index.js";
+
+// a refusal's why -> its text key (an unknown why reads as no connection)
+const WHY = {
+  off: "admin.why.off", bad: "admin.why.bad", wait: "admin.why.wait", busy: "admin.why.busy",
+  net: "admin.why.net", closed: "admin.why.closed",
+};
+
+const field = (el, f) => el.querySelector('[data-f="' + f + '"]');
+const setF = (el, f, text) => { field(el, f).textContent = text; };
+
+// fill every [data-t] / [data-t-placeholder] under (and on) root
+function texts(root){
+  const all = (sel) => [...(root.matches && root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
+  for (const el of all("[data-t]")) el.textContent = t(el.getAttribute("data-t"));
+  for (const el of all("[data-t-placeholder]")) el.placeholder = t(el.getAttribute("data-t-placeholder"));
+}
+
+function createView(doc, cmd){
+  const $ = (id) => doc.getElementById(id);
+  const clone = (id) => {
+    const el = $(id).content.firstElementChild.cloneNode(true);
+    texts(el);
+    return el;
+  };
+  const amount = (value, unit) => t("admin.numbers.amount", { value, unit });
+
+  function numberRow(r){
+    const el = clone("admNumberTpl");
+    setF(el, "name", r.name);
+    setF(el, "path", r.path);
+    setF(el, "value", String(r.value));
+    setF(el, "internal", amount(r.def, r.unit));
+    setF(el, "range", t("admin.numbers.between", { min: r.min, max: r.max }));
+    setF(el, "note", r.note);
+    return el;
+  }
+  function groupEl(g){
+    const el = clone("admGroupTpl");
+    setF(el, "group", g.group);
+    field(el, "rows").replaceChildren(...g.rows.map(numberRow));
+    return el;
+  }
+  function relayRow(r){
+    const el = clone("admRelayTpl");
+    setF(el, "label", t(r.key));
+    setF(el, "value", amount(r.value, r.unit));
+    return el;
+  }
+
+  function submit(e){
+    e.preventDefault();
+    const input = e.target.elements.pass;
+    const pass = input.value;
+    input.value = "";
+    cmd.login({ pass });
+  }
+  function click(e){
+    const b = e.target && e.target.closest ? e.target.closest("[data-x]") : null;
+    if (!b) return;
+    const x = b.getAttribute("data-x");
+    if (Object.hasOwn(cmd, x)) cmd[x]();
+  }
+  const login = $("login"), main = $("main");
+  login.addEventListener("submit", submit);
+  main.addEventListener("click", click);
+  texts(doc.body);
+
+  return {
+    // the login screen; why = a refusal key's tail (admin.why.<why>) or ""
+    showLogin(why){
+      const f = clone("admLoginTpl");
+      setF(f, "why", why ? t(WHY[why] || WHY.net) : "");
+      login.replaceChildren(f);
+      main.hidden = true;
+      login.hidden = false;
+      f.elements.pass.focus();
+    },
+    // the login is in flight: the button says so and waits
+    busy(){
+      const b = login.querySelector("button");
+      if (b){ b.disabled = true; b.textContent = t("admin.login.checking"); }
+    },
+    showMain(groups, relay){
+      field($("numbers"), "groups").replaceChildren(...groups.map(groupEl));
+      field($("relay"), "rows").replaceChildren(...relay.map(relayRow));
+      login.replaceChildren();
+      login.hidden = true;
+      main.hidden = false;
+    },
+    // Task 7 draws the rows; until then the section says how many there are
+    rooms(rows){ setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length })); },
+  };
+}
+
+export { createView };
