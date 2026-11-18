@@ -35,4 +35,35 @@ function debugOpen(env) {
   return !!env && env.PAC_DEBUG_OPEN === "1";
 }
 
-module.exports = { passOk, basicPass, relayNumbers, debugOpen };
+/* Task 3: one row of the admin room list. h = what the relay already
+   computes: h.std (the standard rules hex), h.live(r) (live seats),
+   h.ownedLabel(r) (the owned maze's label, or null). Never a CID: owner is
+   that label only. Each table: the first entry that holds answers. */
+const KINDS = [
+  [(r, h) => !!h.ownedLabel(r), "owned"],
+  [(r) => r.kind === "conquest", "maze"],
+  [() => true, "room"],
+];
+const STATES = [
+  [(r) => !!r.sleeping, "asleep"],
+  [(r) => !!r.started, "running"],
+  [() => true, "waiting"],
+];
+const WHYS = [
+  [(r) => !r.rules, "oldPage"],
+  [(r, h) => r.rules !== h.std, "testRules"],
+  [(r, h, state) => state === "waiting", "notStarted"],
+];
+const pick = (table, ...a) => table.find(([hit]) => hit(...a))[1];
+function adminRow(r, h) {
+  const kind = pick(KINDS, r, h);
+  const state = pick(STATES, r);
+  const no = WHYS.find(([hit]) => hit(r, h, state));
+  const row = { code: r.code, map: r.map, kind, mode: r.mode, players: h.live(r), N: r.N,
+                state, watchable: !no };
+  if (no) row.why = no[1];
+  if (kind === "owned") row.owner = h.ownedLabel(r);
+  return row;
+}
+
+module.exports = { passOk, basicPass, relayNumbers, debugOpen, adminRow };

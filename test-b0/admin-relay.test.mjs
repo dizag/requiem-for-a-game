@@ -8,8 +8,10 @@
 //  4. An admin socket never has a CID, even when its admin message carried id.
 //  6. Task 2: /debug and /drop need Basic auth with the admin password unless
 //     PAC_DEBUG_OPEN=1; /rooms stays open.
+//  7. Task 3: a logged-in admin socket hears {t:"adminRooms", rooms} right
+//     after login and every second: kind, state, watchable / why, no CID.
 // Each relay is its own child process on its own port (8790..8796,
-// 8891..8893); only
+// 8891..8893, 8800..8801); only
 // those children are killed at the end.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -275,5 +277,121 @@ test("PAC_DEBUG_OPEN=1: /debug and /drop open without a header", async () => {
   const rm = await get(PORT, "/rooms");
   assert.equal(rm.status, 200);
   await rm.text();
+  r.stop();
+});
+
+/* ---------- 7. the admin room list (Task 3) ---------- */
+const { adminRow } = require("../relay-admin.cjs");
+const STDH = "abcd1234";
+const H = (o) => ({ std: STDH, live: () => 1, ownedLabel: () => null, ...(o || {}) });
+const R = (o) => ({ code: "X1", map: "classic", mode: "classic", N: 2, started: true,
+                    rules: STDH, players: [], ...(o || {}) });
+
+test("adminRow: kind, state, watchable / why; no CID", () => {
+  assert.deepEqual(adminRow(R(), H()),
+    { code: "X1", map: "classic", kind: "room", mode: "classic", players: 1, N: 2,
+      state: "running", watchable: true });
+  assert.deepEqual(adminRow(R({ started: false }), H()).why, "notStarted");
+  assert.equal(adminRow(R({ started: false }), H()).state, "waiting");
+  assert.equal(adminRow(R({ started: false }), H()).watchable, false);
+  assert.equal(adminRow(R({ rules: undefined }), H()).why, "oldPage");
+  assert.equal(adminRow(R({ rules: "00000001" }), H()).why, "testRules");
+  const asleep = adminRow(R({ sleeping: true }), H({ live: () => 0 }));
+  assert.equal(asleep.state, "asleep");
+  assert.equal(asleep.watchable, true);
+  assert.equal(asleep.players, 0);
+  assert.equal(adminRow(R({ kind: "conquest", owner: "CIDZ" }), H()).kind, "maze");
+  const own = adminRow(R({ kind: "conquest", sieged: true, owner: "CIDZ", creator: "CIDZ" }),
+                       H({ ownedLabel: () => "zed" }));
+  assert.equal(own.kind, "owned");
+  assert.equal(own.owner, "zed");
+  assert.ok(!JSON.stringify(own).includes("CIDZ"));
+  assert.ok(!("why" in adminRow(R(), H())));
+});
+
+// the latest adminRooms message after index n, or null
+const roomsAfter = (c, n) => {
+  const all = c.msgs.slice(n).filter((m) => m.t === "adminRooms");
+  return all.length ? all[all.length - 1] : null;
+};
+// waits until the admin socket hears a row for code that passes pred
+async function rowFor(c, code, pred, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (ms || 4000)) {
+    const m = roomsAfter(c, 0);
+    const row = m && m.rooms.find((x) => x.code === code);
+    if (row && (!pred || pred(row))) return row;
+    await sleep(30);
+  }
+  const m = roomsAfter(c, 0);
+  return m ? m.rooms.find((x) => x.code === code) || null : null;
+}
+
+test("admin list: right after login; classic room waiting -> running; no CID", async () => {
+  const PORT = 8800;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const a = await client(PORT);
+  assert.equal((await admin(a, { pass: PASS })).ok, true);
+  const first = await waitFor(a, (m) => m.t === "adminRooms", 300);
+  assert.ok(first, "no list right after login");
+  assert.deepEqual(first.rooms, []);
+  const p = await client(PORT);
+  p.send({ id: "CID-ADMLIST-P", t: "create", room: "ADL1", N: 2, proto: 1, rules: RULES_HEX });
+  let row = await rowFor(a, "ADL1");
+  assert.ok(row, "the room is not listed");
+  assert.equal(row.kind, "room");
+  assert.equal(row.state, "waiting");
+  assert.equal(row.watchable, false);
+  assert.equal(row.why, "notStarted");
+  assert.equal(row.players, 1);
+  assert.equal(row.N, 2);
+  p.send({ t: "start" });
+  row = await rowFor(a, "ADL1", (x) => x.state === "running");
+  assert.equal(row.state, "running");
+  assert.equal(row.watchable, true);
+  assert.ok(!("why" in row));
+  const all = JSON.stringify(a.msgs.filter((m) => m.t === "adminRooms"));
+  assert.ok(!all.includes("CID-ADMLIST-P"), "a row carries the player's CID");
+  // a non-admin socket never hears the list
+  assert.equal(p.msgs.filter((m) => m.t === "adminRooms").length, 0);
+  // the list keeps coming every ADMIN_LIST_MS (1 s)
+  const n = a.msgs.length;
+  await sleep(1300);
+  assert.ok(roomsAfter(a, n), "no list within 1.3 s");
+  a.ws.terminate(); p.ws.terminate(); r.stop();
+});
+
+test("admin list: private conquest maze (kind maze, not in /rooms); oldPage; testRules", async () => {
+  const PORT = 8801;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const a = await client(PORT);
+  assert.equal((await admin(a, { pass: PASS })).ok, true);
+  const m = await client(PORT);
+  m.send({ id: "CID-ADMLIST-M", t: "create", room: "ADLM", conquest: true, proto: 1,
+           rules: RULES_HEX, worldOpts: { mode: "conquest" } });
+  const o = await client(PORT);
+  o.send({ t: "create", room: "ADLO", N: 2 });
+  const ids = Core.STD_PLUGINS.filter((q) => q.id !== "bombs").map((q) => q.id);
+  const thx = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS.filter((q) => q.id !== "bombs"))) >>> 0)
+    .toString(16).padStart(8, "0");
+  const t = await client(PORT);
+  t.send({ t: "create", room: "ADLT", N: 2, proto: 1, rules: thx, plugins: ids });
+  const mz = await rowFor(a, "ADLM");
+  assert.ok(mz, "the maze is not listed");
+  assert.equal(mz.kind, "maze");
+  assert.equal(mz.N, 1);
+  const lobby = await (await fetch("http://127.0.0.1:" + PORT + "/rooms")).json();
+  assert.ok(!lobby.some((x) => x.code === "ADLM"), "the maze is in /rooms");
+  const old = await rowFor(a, "ADLO");
+  assert.ok(old, "the old-page room is not listed");
+  assert.equal(old.why, "oldPage");
+  assert.equal(old.watchable, false);
+  const tr = await rowFor(a, "ADLT");
+  assert.ok(tr, "the test-rules room is not listed");
+  assert.equal(tr.why, "testRules");
+  assert.ok(!JSON.stringify(a.msgs).includes("CID-ADMLIST-M"), "a row carries the CID");
+  for (const c of [a, m, o, t]) c.ws.terminate();
   r.stop();
 });

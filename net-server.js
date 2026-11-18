@@ -215,6 +215,11 @@ const Admin = require("./relay-admin.cjs");
 const ADMIN_PASS = String(process.env.PAC_ADMIN_PASS || "");
 const ADMIN_WAIT_MS = 2000;
 const ADMIN_TRIES = 5;
+/* Task 3: a logged-in admin socket outside a room hears {t:"adminRooms"}
+   right after login and every ADMIN_LIST_MS. watchable needs the standard
+   rules hex: the same hash a create's rules are checked against (STD set). */
+const ADMIN_LIST_MS = 1000;
+const STD_RULES_HEX = rulesHexOf(NewCore.pluginsFor(STD_IDS, PLUGIN_REG));
 // {t:"admin", pass} -> the answer; an admin socket never has a CID. A list
 // of refusals, the first that holds answers. A socket already in a room
 // (a player or a watcher) is "busy": it stays as it was, CID and seat.
@@ -231,6 +236,7 @@ function onAdmin(ws, m) {
     ws.admin = true; ws.cid = ""; ws.adminBad = 0;
     say({ ok: true, relay: Admin.relayNumbers({ ATTACK_COOL_MS, RESUME_MS, AWAY_MS,
                                                 LAG_CUT, XC_HOLD_MS }) });
+    if (ws.adminList) ws.adminList(ws);
     return;
   }
   say({ ok: false, why: no[1] });
@@ -1191,6 +1197,23 @@ function startServer(port) {
     for (const r of rooms.values()) lagSweep(r, now);
   }, 10);
   if (lagIv.unref) lagIv.unref();
+  /* Task 3: the admin room list — one timer per relay over the admin
+     sockets that have not joined a room; cleared when the server closes */
+  const adminH = { std: STD_RULES_HEX,
+                   live: (r) => r.players.filter((q) => q && q.readyState === 1).length,
+                   ownedLabel: (r) => (r.sieged && ownedRec(r) ? ownedRec(r).label : null) };
+  const adminListOut = () => JSON.stringify({ t: "adminRooms",
+    rooms: Array.from(rooms.values()).map((r) => Admin.adminRow(r, adminH)) });
+  const adminListening = (c) => c.admin && !c.room && c.readyState === 1;
+  const adminSend = (c, out) => { if (adminListening(c)) c.send(out || adminListOut()); };
+  const adminIv = setInterval(() => {
+    const listening = Array.from(wss.clients).filter(adminListening);
+    if (!listening.length) return;
+    const out = adminListOut();
+    for (const c of listening) adminSend(c, out);
+  }, ADMIN_LIST_MS);
+  if (adminIv.unref) adminIv.unref();
+  srv.on("close", () => clearInterval(adminIv));
   /* Task 9 (net §6.8): the first entry into a sleeping room. A fresh
      archive starts at the snap's next tick `at`: the entrant's hole is
      [0, at) (its hero comes in at at), every other seat is a hole from at;
@@ -1827,6 +1850,7 @@ function startServer(port) {
 
   wss.on("connection", (ws) => {
     ws.room = null; ws.idx = -1;
+    ws.adminList = (c) => adminSend(c);   // Task 3: the list right after login
     ws.on("message", (buf) => {
       let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
       // Admin page Task 1: the admin login comes before the id line, so an
