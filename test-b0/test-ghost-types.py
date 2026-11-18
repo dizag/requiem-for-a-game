@@ -79,6 +79,14 @@ WIN = """() => { const w = window.__PAC_APP.world(); w.dots.clear();
   for (const t of w.layerState.towers.list){ w.energ.delete(t.key); t.taken = true; }
   return true; }"""
 
+# The win is judged when my hero reaches a cell centre (sim.js heroAtCenter).
+# On the map (maps are data) the hero starts on its P cell facing a wall and
+# stands still, so after WIN one turn (loop.tap, the turn buttons' path) walks
+# it along its corridor to the next centre. The generated maze gave the hero a
+# free corridor ahead, so the old gate needed no turn.
+NUDGE = "() => { window.__PAC_APP.loop().tap(1); return true; }"
+
+
 LOBBY = "() => window.__PAC_APP.lobby.isOpen()"
 SG = "() => window.__PAC_APP.siege()"
 PANEL = """() => { const p = document.getElementById('cmdPanel'); return p ? Object.assign({}, p.dataset,
@@ -277,6 +285,7 @@ def run(b):
     if not s: return
     time.sleep(0.5)
     A.evaluate(WIN)
+    A.evaluate(NUDGE)
     btn = wait(lambda: A.is_visible("#cmdBtn") and A.inner_text("#cmdBtn") == "COMMAND", 8)
     check(bool(btn), "G1b the win screen shows COMMAND", st(A))
     if not btn: return

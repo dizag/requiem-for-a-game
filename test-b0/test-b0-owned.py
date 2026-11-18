@@ -75,6 +75,14 @@ WIN = """() => { const w = window.world; w.dots.clear();
   for (const t of w.layerState.towers.list){ w.energ.delete(t.key); t.taken = true; }
   return true; }"""
 
+# The win is judged when my hero reaches a cell centre (sim.js heroAtCenter).
+# On the map (maps are data) the hero starts on its P cell facing a wall and
+# stands still, so after WIN one turn (loop.tap, the turn buttons' path) walks
+# it along its corridor to the next centre. The generated maze gave the hero a
+# free corridor ahead, so the old gate needed no turn.
+NUDGE = "() => { window.__PAC_APP.loop().tap(1); return true; }"
+
+
 # screen point (client px) of a world point (cells), from the app's renderer
 def screen(page, wx, wy):
     return page.evaluate("([x, y]) => window.__PAC_APP.screenOf(x, y)", [wx, wy])
@@ -200,6 +208,7 @@ def run_owned(b):
     if not s: return
     time.sleep(0.5)
     A.evaluate(WIN)
+    A.evaluate(NUDGE)
     s = wait(lambda: (lambda x: x if x["state"] == "win" and x["conquered"] else None)(A.evaluate(ST)), 5)
     check(bool(s), "O1b the injected win is a conquest win", A.evaluate(ST))
     btn = wait(lambda: A.is_visible("#cmdBtn") and A.inner_text("#cmdBtn") == "COMMAND", 5)

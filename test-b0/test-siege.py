@@ -57,7 +57,11 @@ def free_port():
     return p
 
 PORT = int(os.environ.get("PAC_SIEGE_PORT") or free_port())
-BASE = "http://127.0.0.1:%d/%s?plugins=siegewin" % (PORT, PAGE)
+# maps are data: the siege plays on the weave map (50x70), the size of the
+# generated maze this gate was written on; 8 seats and the walks to the
+# towers need the room the default 28x31 map lacks (as in the unit siege
+# tests, test-b0/fixtures/core.mjs onMap("weave"))
+BASE = "http://127.0.0.1:%d/%s?plugins=siegewin&maze=weave" % (PORT, PAGE)
 SHOTS = os.environ.get("PAC_SHOTS") or tempfile.mkdtemp(prefix="pac-siege-")
 os.makedirs(SHOTS, exist_ok=True)
 
@@ -130,6 +134,14 @@ LOBBY = "() => window.__PAC_APP.lobby.isOpen()"
 WIN = """() => { const w = window.world; w.dots.clear();
   for (const t of w.layerState.towers.list){ w.energ.delete(t.key); t.taken = true; }
   return true; }"""
+
+# The win is judged when my hero reaches a cell centre (sim.js heroAtCenter).
+# On the map (maps are data) the hero starts on its P cell facing a wall and
+# stands still, so after WIN one turn (loop.tap, the turn buttons' path) walks
+# it along its corridor to the next centre. The generated maze gave the hero a
+# free corridor ahead, so the old gate needed no turn.
+NUDGE = "() => { window.__PAC_APP.loop().tap(1); return true; }"
+
 
 # per tick of the room's world (watchers too): its wireHash. A new world
 # (a resume bundle, a new room) starts the record again.
@@ -378,6 +390,7 @@ def run(b):
     if not s: return
     time.sleep(0.5)
     A.evaluate(WIN)
+    A.evaluate(NUDGE)
     s = wait(lambda: (lambda x: x if x["heroes"] == SIEGE_SEATS and x["state"] == "win" else None)(st(A)), 15)
     check(bool(s) and A.evaluate("() => window.__PAC_APP.net().owned"),
           "S1b the conquest win: owned, the room becomes the 8-seat owned room (siegeNow)", st(A))
