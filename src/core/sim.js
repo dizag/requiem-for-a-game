@@ -134,6 +134,9 @@ const LAYOUT_CHECKS = [
   [(L) => L.ROWS < MIN_ROWS || L.COLS < MIN_COLS,
    "map: smaller than " + MIN_COLS + "x" + MIN_ROWS],
   [(L) => L.pawns.length === 0, "map: no hero start"],
+  // review M10: one P — the hero start is one cell (PSX/PSY); a second P
+  // is a load error, not silently the first in row-major order
+  [(L) => L.pawns.length > 1, "map: more than one hero start"],
   [(L) => L.gsawns.length === 0, "map: no ghost start"],
   [(L) => L.dots.length < MIN_LAYOUT_DOTS, "map: fewer than " + MIN_LAYOUT_DOTS + " dots"],
 ];

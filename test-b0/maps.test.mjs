@@ -99,6 +99,17 @@ test("tools/maps.cjs: loads a map by name or alias; none = the default", () => {
   assert.throws(() => loadMap("no-such-map"), /map: no such map/);
 });
 
+// review M10: a map has exactly one hero start (P); a second is refused
+test("parseLayout: more than one P is a load error", () => {
+  let done = false;               // the first dot of the map lines -> a second P
+  const two = PAC.split("\n").map(r => {
+    if (done || r[0] === ";" || !r.includes(".")) return r;
+    done = true; return r.replace(".", "P");
+  }).join("\n");
+  assert.ok(done);
+  assert.throws(() => Raw.createWorld({ seed: 1, layout: two }), /map: more than one hero start/);
+});
+
 // review M7: one name rule (maps.json names) — the page (shell.js
 // readParams) and the node loader the relay uses (tools/maps.cjs mapFile)
 // take and refuse the same names and give the same file
