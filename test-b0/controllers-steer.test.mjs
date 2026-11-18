@@ -82,10 +82,11 @@ test("steer: wander takes one rnd draw over the exits without the way back", () 
   assert.equal(wander(ghost(N, 10, 10), maze, noRnd), -1);
 });
 
-// state machine Task 5: the ghost's own pace and no freeze change when a ghost
-// decides, so the draw sequence differs from the pre-migration trace on purpose
-test("rnd order: classic ghost wander draws same sequence as pre-migration trace",
-     { todo: "re-record in Task 18" }, async () => {
+// the fixture is the new core's own trace: re-recorded at ec6a70c (Task 8,
+// wander rest by the ghost's own pace) and re-recorded again in Task 18 with no
+// change; the pre-migration trace (before Task 5's own ghost pace and no
+// freeze) is in git history
+test("rnd order: classic ghost wander draws same sequence as the recorded trace", async () => {
   const fix = JSON.parse(fs.readFileSync(
     path.join(ROOT, "test-b0", "fixtures", "rnd-trace-cl-gen-1.json"), "utf8"));
   const Core = await import("../src/core/index.js");
