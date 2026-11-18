@@ -9,7 +9,8 @@
 //   Conquest is won when every dot is gone and every tower is taken: the
 //   goals layer's row world.pending counts the untaken towers (state machine
 //   Task 11, was the hook winCheck), the base check goalsMet wants none.
-//   cqSnap prints the taken bitmask after "|Q" (legacyHash), as before.
+//   cqSnap prints the taken bitmask after "|Q" (legacyHash); its bit order is
+//   the map's tower order (see legacyHash, review M11).
 // The layer `towers` {list:[{key, taken}]} exists only in conquest worlds;
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
@@ -62,7 +63,14 @@ const hooks = {
   },
   legacyHash(w){
     const s = st(w);
-    let m = 0;                                     // 4-битова маска на взетите
+    // the taken bitmask, bit i = tower i of the list. review M11: the list
+    // is w.towerCells, the map's T cells in row-major order (maps-are-data),
+    // so on the classic four corners the bits are TL,TR,BL,BR; the old core
+    // found its own towers in the order TL,TR,BR,BL. The bits of BL and BR
+    // swapped with that change: a hash or "|Q" value stored before it, or a
+    // comparison against the old core's mask, differs whenever exactly one
+    // of the two bottom towers is taken (the goldens were re-pinned then)
+    let m = 0;
     if (s) for (let i = 0; i < s.list.length; i++) if (s.list[i].taken) m |= 1 << i;
     return m;
   },
