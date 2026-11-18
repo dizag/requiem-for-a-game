@@ -36,7 +36,8 @@ for (let y = 45; y <= 47; y++) for (let x = 24; x <= 26; x++) g[y][x] = "-";
 g[46][25] = "P";
 
 // --- пласт 5: енерджъри в далечните четири ъгъла (като оригинала)
-for (const [x, y] of [[1, 1], [48, 1], [1, 68], [48, 68]]) g[y][x] = "o";
+const CORNERS = [[1, 1], [48, 1], [1, 68], [48, 68]];
+for (const [x, y] of CORNERS) g[y][x] = "o";
 
 // --- пласт 6: точки — шахматно редеяне (~50% от подове), за разумна дължина
 for (let y = 1; y < H - 1; y++)
@@ -103,9 +104,13 @@ for (let t = 0; t < 400; t++) a.stepTick([t % 4]); // безсмислен вх�
 if (a.loopErr) { console.error("FAIL: loopErr:", a.loopErr); process.exit(1); }
 console.log("smoke 400 тика: без loopErr; tickHash стабилен");
 
+// Maps are data (2026-11-18): the 4 corner energizers are towers T in the
+// file (conquest's towers; an energizer in classic). The checks above ran
+// on o: the old core knows no T (tools/maps.cjs oldCoreText).
+for (const [x, y] of CORNERS) g[y][x] = "T";
 const out = path.join(__dirname, "mazes", "weave-50x70.txt");
 fs.writeFileSync(out,
   "; weave-50x70 v1 — preset арена (решетка-пръстени, гнездо по средата, " +
-  "4 енерджъра).\n; Формат: ; коментар | #:стена .:точка o:енерджър -:под " +
-  "P:старт G:гнездо.\n" + g.map(r => r.join("")).join("\n") + "\n");
+  "4 кули T в ъглите).\n; Формат: ; коментар | #:стена .:точка o:енерджър -:под " +
+  "P:старт G:гнездо T:кула (енерджър в classic).\n" + g.map(r => r.join("")).join("\n") + "\n");
 console.log("записан " + out);

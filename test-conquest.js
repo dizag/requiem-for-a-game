@@ -27,7 +27,9 @@ function mulberry32(a){
 }
 
 // ---------- G1: golden classic hashes ---------------------------------------
-const WEAVE = fs.readFileSync(path.join(__dirname, "mazes/weave-50x70.txt"), "utf8");
+// the old core knows no T: the maps' towers come as o (tools/maps.cjs)
+const { oldCoreText } = require("./tools/maps.cjs");
+const WEAVE = oldCoreText(fs.readFileSync(path.join(__dirname, "mazes/weave-50x70.txt"), "utf8"));
 const CONFIGS = [];
 for (const seed of [1, 11, 23])
   for (const nHeroes of [1, 4]) CONFIGS.push({ name: "seed" + seed + "/n" + nHeroes, opts: { seed, nHeroes } });
@@ -106,7 +108,7 @@ ok(ro.mode === "classic" && ro.cq === null && ro.tickHash() === wc.tickHash(),
 // ---------- T: четирите ъглови кули (Task 2) --------------------------------
 //   кула i = достижима отворена клетка с мин. Манхатън до ъгъл i
 //   (0 TL, 1 TR, 2 BR, 3 BL); равенство → първата при row-major скан.
-const PACMAN = fs.readFileSync(path.join(__dirname, "mazes/pacman-28x31.txt"), "utf8");
+const PACMAN = oldCoreText(fs.readFileSync(path.join(__dirname, "mazes/pacman-28x31.txt"), "utf8"));
 const POW_MS = 8000;
 const tw = w => (w.cq && w.cq.towers) || [];   // без кули (преди Task 2) = []
 function bruteTowers(w){

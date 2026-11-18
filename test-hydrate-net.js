@@ -15,7 +15,9 @@ const { startServer } = require("./net-server.js");
 
 const PORT = Number(process.env.PAC_TEST_PORT || 8798);
 const MAZES = __dirname + "/mazes";
-const readMaze = (f) => fs.readFileSync(MAZES + "/" + f, "utf8");
+// the old core knows no T: the map's towers come as o (tools/maps.cjs)
+const { oldCoreText } = require("./tools/maps.cjs");
+const readMaze = (f) => oldCoreText(fs.readFileSync(MAZES + "/" + f, "utf8"));
 // Светове по декларация: "pacman-28x31.txt" -> layout; "50x34" -> dims;
 // празно -> генератор. Еднакви стринги = единствен източник на истина.
 const worldOpts = (decl) => {

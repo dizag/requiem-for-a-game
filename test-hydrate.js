@@ -26,7 +26,8 @@ const TAIL_MIN = 200;
 let fails = 0;
 
 const MAPTXT = (() => {
-  try { return fs.readFileSync(path.join(__dirname, "mazes", "pacman-28x31.txt"), "utf8"); }
+  // the old core knows no T: the map's towers come as o (tools/maps.cjs)
+  try { return require("./tools/maps.cjs").oldCoreText(fs.readFileSync(path.join(__dirname, "mazes", "pacman-28x31.txt"), "utf8")); }
   catch { return null; }
 })();
 if (!MAPTXT){

@@ -17,7 +17,8 @@ const WEAVE = fs.readFileSync(path.join(__dirname, "../../mazes/weave-50x70.txt"
 // the old core knows no T (pacman-core.js parseLayout: T = wall) and
 // golden/old/ was recorded on the map with its 4 corner energizers as o:
 // the frozen list gets the map with T -> o, so golden/old/ stays unchanged
-const OLD_PACMAN = PACMAN.replace(/T/g, "o");
+const { oldCoreText } = require("../maps.cjs");
+const OLD_PACMAN = oldCoreText(PACMAN);
 const START = [{ t: 0, op: "start" }];
 const T = 3000;
 // cq-cool's ghostSet cell (see cq-cool below) and cq-win's towers on weave

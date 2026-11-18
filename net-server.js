@@ -807,7 +807,8 @@ function startServer(port) {
     if (d) return { cols: +d[1], rows: +d[2] };
     if (!/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mp)) return {};
     const file = (/\.(txt|lay)$/.test(mp)) ? mp : mp + ".txt";
-    try { return { layout: fs.readFileSync(MAZES + "/" + file, "utf8") }; }
+    // the old core knows no T: the map's towers go to it as o (tools/maps.cjs)
+    try { return { layout: Maps.oldCoreText(fs.readFileSync(MAZES + "/" + file, "utf8")) }; }
     catch (e) { return null; }
   };
   const mapOnlyOf = (r) => (r.rules ? rulesMapOf(r.map) : oldMapOf(r));

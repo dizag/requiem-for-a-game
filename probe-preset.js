@@ -8,7 +8,8 @@ const { makeBot } = require("./test-bot3.js");
 const MAXT = +(process.env.MAXT || 25000);
 const SEEDS = +(process.env.SEEDS || 8);
 const FILE = process.env.MAP || "mazes/weave-50x70.txt";
-const layout = fs.readFileSync(FILE, "utf8");
+// the old core knows no T: the map's towers come as o (tools/maps.cjs)
+const layout = require("./tools/maps.cjs").oldCoreText(fs.readFileSync(FILE, "utf8"));
 let wins = 0, dead = 0, to = 0, pctSum = 0, tSum = 0;
 for (let s = 1; s <= SEEDS; s++) {
   const w = createWorld({ layout, seed: s * 7919 });

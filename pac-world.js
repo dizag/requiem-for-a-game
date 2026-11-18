@@ -39,7 +39,10 @@ function loadLayout(file){
       const xr = new XMLHttpRequest();
       xr.open("GET", "mazes/" + file, false);   // синхр. — малък файл
       xr.send();
-      if (xr.status === 200 && xr.responseText) txt = xr.responseText;
+      // the old core knows no T: a map's towers go to it as o (as
+      // tools/maps.cjs oldCoreText; a ";" line is a comment)
+      if (xr.status === 200 && xr.responseText) txt = xr.responseText.split("\n")
+        .map(function (r){ return r.charAt(0) === ";" ? r : r.split("T").join("o"); }).join("\n");
     }
   } catch (e){ /* file:// или мъртъв сървър */ }
   LAYOUTS[file] = txt;

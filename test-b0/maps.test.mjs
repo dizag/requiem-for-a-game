@@ -11,7 +11,7 @@ import fs from "node:fs";
 const require = createRequire(import.meta.url);
 const Raw = await import("../src/core/index.js");
 const MAPS = JSON.parse(fs.readFileSync(new URL("../src/config/maps.json", import.meta.url), "utf8"));
-const { loadMap, mapName } = require("../tools/maps.cjs");
+const { loadMap, mapName, oldCoreText } = require("../tools/maps.cjs");
 const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
 // the map with every `from` symbol on its map lines (not the comments) made `to`
 const swap = (text, from, to) =>
@@ -88,4 +88,16 @@ test("tools/maps.cjs: loads a map by name or alias; none = the default", () => {
   assert.equal(loadMap("pacman"), PAC);
   assert.throws(() => loadMap("../config"), /map: bad name/);
   assert.throws(() => loadMap("no-such-map"), /map: no such map/);
+});
+
+// the old core (pacman-core.js, frozen) knows no T: whatever feeds it a map
+// file passes oldCoreText, so it sees its corner energizers as before
+test("tools/maps.cjs oldCoreText: the old core gets T as o, comments kept", () => {
+  const old = oldCoreText(PAC);
+  const lines = (t) => t.split("\n");
+  assert.ok(lines(old).every((r, i) => (r[0] === ";" ? r === lines(PAC)[i] : !r.includes("T"))));
+  assert.equal(old, swap(PAC, "T", "o"));
+  const OldCore = require("../pacman-core.js");
+  assert.equal(OldCore.createWorld({ seed: 5, layout: old }).energ.size, 4, "the 4 corner energizers");
+  assert.equal(OldCore.createWorld({ seed: 5, layout: PAC }).energ.size, 0, "raw T: walls to the old core");
 });

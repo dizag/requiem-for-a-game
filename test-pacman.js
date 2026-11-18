@@ -11,7 +11,9 @@ const fs = require("fs");
 const path = require("path");
 const { createWorld, SCALE, parseLayout } = require("./pacman-core.js");
 
-const MAP = fs.readFileSync(path.join(__dirname, "mazes/pacman-28x31.txt"), "utf8");
+// the old core knows no T: the map's towers come as o (tools/maps.cjs)
+const { oldCoreText } = require("./tools/maps.cjs");
+const MAP = oldCoreText(fs.readFileSync(path.join(__dirname, "mazes/pacman-28x31.txt"), "utf8"));
 let fail = 0;
 function ok(cond, label, detail){
   if (cond){ console.log("PASS " + label + (detail ? " — " + detail : "")); }
