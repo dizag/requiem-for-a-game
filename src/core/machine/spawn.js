@@ -100,7 +100,9 @@ const PICKUP_CELL = Object.freeze([
   (w, x, y) => w.reach.has(y * w.COLS + x),
   (w, x, y) => openNeighbors(w, x, y).length > 0,
   (w, x, y, key) => !w.towerCells.includes(key) && w.kindAt(key) === undefined,
-  (w, x, y, key) => PICKUP_SETS.every((s) => !w[s].has(key)),
+  // a plugin's set (the bombs plugin's bombBox) exists only while its layer
+  // runs: a set the world does not have holds nothing
+  (w, x, y, key) => PICKUP_SETS.every((s) => !(w[s] && w[s].has(key))),
   (w, x, y) => !w.heroes.some((h) => h.alive && onCell(h, x, y)),
   (w, x, y) => !w.ghosts.some((g) => onCell(g, x, y)),
 ]);

@@ -50,6 +50,10 @@ const TODAY = {
   // maps-are-data commit 1: the owner command limits (were literals 2..6
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,
+  // bombs T1 (new numbers, bombs spec 2026-11-18): fuse 2 s, range 3 cells,
+  // flame 0.5 s, give 3, max 3, recharge 45 s, onMap 1; input.bothThumbs 0.15 s
+  BOMB_FUSE: 40, BOMB_RANGE: 3, BOMB_FLAME: 10, BOMB_GIVE: 3, BOMB_MAX: 3,
+  BOMB_RECHARGE: 900, BOMB_ON_MAP: 1, BOTH_THUMBS_MS: 150,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {
@@ -70,6 +74,17 @@ test("defaults equal today's constants, same key set", () => {
   assert.deepEqual(Object.keys(NUMBERS).sort(), Object.keys(TODAY).sort());
   assert.equal(DEFAULTS.NEED_PCT, 75);
   assert.equal(DEFAULTS.GHOST_PACE, 604);
+});
+
+test("bombs numbers (spec table) and the two-thumb window", () => {
+  assert.equal(DEFAULTS.BOMB_FUSE, 40);      // 2.0 s
+  assert.equal(DEFAULTS.BOMB_RANGE, 3);
+  assert.equal(DEFAULTS.BOMB_FLAME, 10);     // 0.5 s
+  assert.equal(DEFAULTS.BOMB_GIVE, 3);
+  assert.equal(DEFAULTS.BOMB_MAX, 3);
+  assert.equal(DEFAULTS.BOMB_RECHARGE, 900); // 45 s
+  assert.equal(DEFAULTS.BOMB_ON_MAP, 1);
+  assert.equal(DEFAULTS.BOTH_THUMBS_MS, 150);
 });
 
 test("AWAY_TICKS comes from relay.resume", () => {
