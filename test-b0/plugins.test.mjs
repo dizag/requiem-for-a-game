@@ -118,6 +118,10 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 3981775565, "the follow-up (sim.js literals into numbers) changed the STD sessionHash on purpose");
   assert.notEqual(h, 1454988588, "the follow-up (states shielded / unshielded) changed the STD sessionHash on purpose");
   assert.notEqual(h, 3306467019, "the follow-up (AMBUSH_JOIN removed) changed the STD sessionHash on purpose");
+  // maps are data (the command limits into config, the generator's numbers
+  // gone, placePickup with the pickup argument kind, energizerDist gone):
+  // 3165440776 (0xbcaccb08) -> 2280103444 -> 4031389112 -> 1767876378
+  assert.notEqual(h, 3165440776, "maps are data changed the STD sessionHash on purpose");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
