@@ -13,3 +13,6 @@ export const PERCENT = 100;                    // a % chance's whole (a draw: (r
 export const MOVE_GUARD = 64;                  // segments one move may take, at most
 export const CELL_KEY = 1000;                  // a cell's key: x * CELL_KEY + y
 export const UNREACHED = 99;                   // a flee search's distance for a cell out of reach
+// an input code's intent name (index = the code on the wire; sim.js tick()
+// reads the intent layer by it, src/config/layers/intent.json)
+export const INTENT = Object.freeze(["none", "left", "right", "back"]);

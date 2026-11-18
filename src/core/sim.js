@@ -32,7 +32,7 @@ import { createLayerSet } from "./layers/registry.js";
 import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
-import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY } from "./units.js";
+import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY, INTENT } from "./units.js";
 import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
 import { createMachine } from "./machine/machine.js";
@@ -41,7 +41,6 @@ import { GOAL } from "./machine/goals.js";
 import { SEAT_KINDS } from "./machine/seats.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
-import { rotateCamTo } from "./machine/lifecycle.js";
 import { cellOf, cellKey, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
 
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
@@ -812,14 +811,10 @@ function createWorld(opts){
     for (let i = 0; i < w.heroes.length; i++){
       const h = w.heroes[i];
       if (!h.alive) continue;
+      // the seat's input code through the intent layer (final review:
+      // turn left / right, turn back; machine/intent.js), by its name
       const code = frame ? ((frame[i] | 0) || 0) : 0;
-      if (code === 1){ h.lastTurnDir = -1; h.want = (h.want + 3) % 4; }
-      else if (code === 2){ h.lastTurnDir = 1; h.want = (h.want + 1) % 4; }
-      else if (code === 3){
-        const nh = (h.h + 2) % 4;
-        rotateCamTo(h, nh);
-        h.want = nh;                               // изходен запис: не повтаря
-      }
+      MACH.value("intent", "hero", INTENT[code] ?? INTENT[0], w, h);
     }
     powAtTick = w.heroes.map(h => h.pow > 0);   // hero x hero, owned (heroPowState)
     for (let s = 0; s < TICK_MS / SUB_MS && w.state === "play"; s++){

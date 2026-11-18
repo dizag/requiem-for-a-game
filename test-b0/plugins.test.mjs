@@ -92,8 +92,10 @@ test("sessionHash: uint32, stable, changes with the towers version", () => {
 
 // state machine Task 17: sessionHash covers every table and the numbers.
 // The STD value moved on purpose from 1404060120 (0x53b041d8: the legacy
-// empty rules hash + ids + cmd keys) to the value below; no test pinned the
-// old one. A changed number or table must give a different room rules id.
+// empty rules hash + ids + cmd keys) to 2950951934 (0xafe3f3fe); the final
+// review moved it again on purpose (new states, the intent layer) to
+// 3981775565. No test pins a value. A changed number or table must give a
+// different room rules id.
 const { DEFAULTS } = await import("../src/config/numbers.js");
 const mods = (await import("../src/plugins/ghost-mods/index.js")).default;
 const hunt = (await import("../src/plugins/ghost-hunt/index.js")).default;
@@ -107,6 +109,7 @@ test("sessionHash uint32", () => {
   assert.equal(h, h >>> 0);
   assert.equal(Core.sessionHash(loadPlugins(Core.STD_PLUGINS), DEFAULTS), h, "numbers default to DEFAULTS");
   assert.notEqual(h, 1404060120, "Task 17 changed the STD sessionHash on purpose");
+  assert.notEqual(h, 2950951934, "the final review changed the STD sessionHash on purpose");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
