@@ -443,7 +443,7 @@ test("all members eaten: the event ends that tick and the commander rests", () =
   for (const i of ms) w.ghosts[i].eaten = true;
   const T = w.tick;
   step(w, drive);
-  assert.deepEqual(live(w, "flee"), [], "the memberless flee event lives on");
+  assert.deepEqual(live(w, "flee"), [], "the memberless flee event must end");
   assert.deepEqual(live(w, "ambush"), []);
   assert.equal(w.tpl[0].restUntil, T + REST);
 });
@@ -728,7 +728,7 @@ test("the abandoned ambush ends the next tick through evEmpty; its commander res
   const T = w.tick;
   w.energ.clear();
   step(w, drive);
-  assert.deepEqual(live(w, "ambush"), [], "the memberless ambush lives on");
+  assert.deepEqual(live(w, "ambush"), [], "the memberless ambush must end");
   assert.deepEqual(live(w, "flee"), [f.id], "the flee goes on");
   assert.equal(w.tpl[0].restUntil, T + REST, "the ambush commander rests");
   assert.deepEqual(members(w, f.id), [0, 1, 2, 3]);
