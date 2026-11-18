@@ -62,11 +62,11 @@ function driver(seed){
 }
 
 // ambush-pincer Task 4: the stalker's SENSE / CREEP / WAKE_TICKS went; the
-// commander's JOIN / ESCAPE / REST came
+// commander's JOIN / ESCAPE / REST came (follow-up 3: JOIN went again)
 test("the ghost-type numbers have their defaults", () => {
   assert.equal(DEFAULTS.HUNT_GSPD, 850);
   assert.equal(DEFAULTS.AMBUSH_RANGE, 3);
-  assert.equal(DEFAULTS.AMBUSH_JOIN, 12);
+  assert.equal("AMBUSH_JOIN" in DEFAULTS, false, "follow-up 3: every living ghost joins, no radius");
   assert.equal(DEFAULTS.AMBUSH_ESCAPE, 12);
   assert.equal(DEFAULTS.AMBUSH_REST, 200);
 });

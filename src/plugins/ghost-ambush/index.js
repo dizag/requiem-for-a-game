@@ -24,11 +24,12 @@
 //   2. every AMBUSH ghost (ascending index) that is not eaten, has no order,
 //      is not the commander of a live ambush / flee event and is not resting, with an intruder (nearestIntruder) within
 //      AMBUSH_RANGE: powered intruder -> a "flee" event for the joiners and
-//      the rest starts; else an "ambush" event: the joiners (non-eaten ghosts
-//      within AMBUSH_JOIN of the intruder, plus the commander) get the
+//      the rest starts; else an "ambush" event: the joiners (every non-eaten
+//      ghost, however far, plus the commander) get the
 //      pincer's orders (./pincer.js: the commander chases, the others hold
-//      FRONT, BACK, the other exits — the layer pincer —, any left over chase). Two commanders on
-//      one tick: the higher index gives last, so it wins shared ghosts.
+//      FRONT, BACK, the other exits — the layer pincer —, any left over chase). Every living
+//      ghost is ordered by the first commander, so a later AMBUSH ghost of
+//      the same walk has an order (trigOrdered) and starts no second event.
 // Events and orders live in ghost-orders' layer (used only through its API);
 // the commander's only state, restUntil, rides in its entry. No layer, no
 // legacyHash, no w.rnd() draw: a world with no AMBUSH ghost hashes as before.

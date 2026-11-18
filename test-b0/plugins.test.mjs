@@ -96,7 +96,9 @@ test("sessionHash: uint32, stable, changes with the towers version", () => {
 // review moved it again on purpose (new states, the intent layer) to
 // 3981775565 (0xed5512cd); the follow-up moved it again on purpose (the
 // sim.js literals became numbers) to 1454988588 (0x56b95d2c), and again (the
-// states shielded / unshielded for the key shield) to 3306467019 (0xc514aecb).
+// states shielded / unshielded for the key shield) to 3306467019 (0xc514aecb),
+// and again (AMBUSH_JOIN removed: every living ghost joins) to 3165440776
+// (0xbcaccb08).
 // No test pins a value. A changed number or table must give a
 // different room rules id.
 const { DEFAULTS } = await import("../src/config/numbers.js");
@@ -115,6 +117,7 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 2950951934, "the final review changed the STD sessionHash on purpose");
   assert.notEqual(h, 3981775565, "the follow-up (sim.js literals into numbers) changed the STD sessionHash on purpose");
   assert.notEqual(h, 1454988588, "the follow-up (states shielded / unshielded) changed the STD sessionHash on purpose");
+  assert.notEqual(h, 3306467019, "the follow-up (AMBUSH_JOIN removed) changed the STD sessionHash on purpose");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

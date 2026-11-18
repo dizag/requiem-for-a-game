@@ -2,8 +2,8 @@
 // "ghost.ambush", plugin src/plugins/ghost-ambush). The owner gives a ghost
 // {k:"tpl", ghost, kind:"ghost.ambush", home:[x,y]}; the ghost is visible,
 // roams within GHOST_ROAM of its home, and when an intruder comes within
-// AMBUSH_RANGE it commands the owner's ghosts within AMBUSH_JOIN of the
-// intruder into a pincer (an "ambush" event in ghost-orders); a powered
+// AMBUSH_RANGE it commands every living (non-eaten) ghost of the owner,
+// however far (follow-up 3: no join radius), into a pincer (an "ambush" event in ghost-orders); a powered
 // intruder makes them flee instead (a "flee" event). The event ends when the
 // intruder escapes (farther than AMBUSH_ESCAPE from every member), dies, or
 // (ambush) gets powered; then the commander rests AMBUSH_REST ticks.
@@ -26,8 +26,11 @@ const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
 const keyOf = m => key(...cellOf(m));
 const reachable = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
 const wallDir = (w, x, y) => DIRS.findIndex(([dx, dy]) => !w.cell(x + dx, y + dy));
-const { AMBUSH_RANGE: RANGE, AMBUSH_JOIN: JOIN, AMBUSH_ESCAPE: ESCAPE,
+const { AMBUSH_RANGE: RANGE, AMBUSH_ESCAPE: ESCAPE,
         AMBUSH_REST: REST, GHOST_ROAM: ROAM } = DEFAULTS;
+// setup's default placement: farther than FAR + 8 steps from the intruder
+// (the old join radius 12, kept so the worlds are the same as before)
+const FAR = 12;
 
 function ownedWorld(seed, numbers, ghosts = 4, plugins){
   const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, ghosts, numbers,
@@ -94,7 +97,7 @@ function cellAt(w, dist, d, ok = () => true){
 // the intruder parked (facing a wall, no input) at BFS distance exactly `d`
 // from it, the owner far away (the driver moves it: ghosts freeze when no
 // hero moves), every energizer gone. place[i] = the BFS distance from the
-// intruder for ghost i >= 1 (default: farther than JOIN + 8, apart).
+// intruder for ghost i >= 1 (default: farther than FAR + 8, apart).
 function setup(d, { numbers, ghosts = 4, place = [], seed0 = 1 } = {}){
   for (let seed = seed0; seed < 200; seed++){
     const w = ownedWorld(seed, numbers, ghosts);
@@ -115,7 +118,7 @@ function setup(d, { numbers, ghosts = 4, place = [], seed0 = 1 } = {}){
       let k = null;
       if (want !== undefined) k = cellAt(w, di, want, apart);
       else for (const [c, v] of di){
-        if (v > JOIN + 8 && v < JOIN + 30 && reachable(w, ...xyOf(c)) && apart(c)){ k = c; break; }
+        if (v > FAR + 8 && v < FAR + 30 && reachable(w, ...xyOf(c)) && apart(c)){ k = c; break; }
       }
       if (k === null) break;
       used.push(k); cells.push(k);
@@ -160,15 +163,14 @@ const nearMembers = (w, ev, far) => k => {
 
 // the slots the trigger must give, from the same inputs, before the tick
 function expectedPincer(w, intr, commander){
-  const di = bfs(w, cellOf(intr));
-  const joiners = [...new Set([commander, ...w.ghosts.flatMap((g, i) =>
-    !g.eaten && stepsOf(di, keyOf(g)) <= w.numbers.AMBUSH_JOIN ? [i] : [])])];
+  const joiners = [...new Set([commander, ...w.ghosts.flatMap((g, i) => g.eaten ? [] : [i])])]
+    .sort((a, b) => a - b);
   return assignPincer(w, pincerSpots(w, intr), joiners, commander);
 }
 const slots = w => w.ghosts.map((g, i) => orderOf(w, i));
 const live = (w, kind) => events(w, kind).map(e => e.id);
 
-// a started ambush: setup(RANGE) with ghosts 1, 2 within JOIN, ghost 3 far
+// a started ambush: setup(RANGE) with ghosts 1, 2 near, ghost 3 far
 function ambushOn(extra = {}){
   const s = setup(RANGE, { place: [, 6, 9], ...extra });
   const { w, cmd, intr } = s;
@@ -197,9 +199,9 @@ test("ghost-ambush is in STD_PLUGINS right after ghost-orders (after ghost-hunt)
   assert.deepEqual(Object.keys(PLUGIN.tables.ghostTemplate).sort(), ["homeEdge", "homeFar"]);
 });
 
-test("the numbers: RANGE 3, JOIN 12, ESCAPE 12, REST 200; the stalker's are gone", () => {
-  assert.deepEqual([RANGE, JOIN, ESCAPE, REST], [3, 12, 12, 200]);
-  for (const k of ["AMBUSH_SENSE", "AMBUSH_CREEP", "AMBUSH_WAKE_TICKS"])
+test("the numbers: RANGE 3, ESCAPE 12, REST 200; the stalker's and JOIN are gone", () => {
+  assert.deepEqual([RANGE, ESCAPE, REST], [3, 12, 200]);
+  for (const k of ["AMBUSH_SENSE", "AMBUSH_CREEP", "AMBUSH_WAKE_TICKS", "AMBUSH_JOIN"])
     assert.equal(k in DEFAULTS, false, k);
 });
 
@@ -298,16 +300,18 @@ test("never hidden", () => {
 test("intruder at RANGE: an ambush event; nearest joiner holds FRONT, next holds BACK, commander chases", () => {
   const { w, intr, want, e, ev, t0 } = ambushOn();
   assert.deepEqual(e, { id: ev, kind: "ambush", by: 0, hero: intr.id, t0 });
-  // the plan's shape: commander chases; ghosts 1, 2 hold front then back
+  // the plan's shape: commander chases; the nearest two (ghosts 1, 2) hold
+  // front then back; ghost 3, far away, joins too (follow-up 3)
   assert.deepEqual(want[0], { ghost: 0, act: "chase", cell: null });
   assert.equal(want[1].act, "hold");
   assert.equal(want[2].act, "hold");
-  assert.deepEqual(want.slice(1).map(r => r.ghost).sort(), [1, 2]);
+  assert.deepEqual(want.slice(1, 3).map(r => r.ghost).sort(), [1, 2]);
+  assert.deepEqual(want.map(r => r.ghost).sort(), [0, 1, 2, 3]);
   for (const r of want)
     assert.deepEqual(orderOf(w, r.ghost), { ev, act: r.act, cell: r.cell, hero: intr.id },
                      "ghost " + r.ghost);
-  assert.equal(orderOf(w, 3), null, "ghost 3 is farther than JOIN");
-  assert.deepEqual(members(w, ev), [0, 1, 2]);
+  assert.notEqual(orderOf(w, 3), null, "ghost 3, far away, joins too");
+  assert.deepEqual(members(w, ev), [0, 1, 2, 3]);
   assert.equal(w.tpl[0].restUntil, -1, "no rest while it runs");
 });
 
@@ -449,7 +453,7 @@ test("a new owner command to the commander: only the commander leaves", () => {
   assert.deepEqual(slots(w).slice(1), before.slice(1));
   step(w, drive);
   assert.deepEqual(live(w, "ambush"), [ev]);
-  assert.deepEqual(members(w, ev), [1, 2]);
+  assert.deepEqual(members(w, ev), [1, 2, 3]);
 });
 
 test("a new owner command to a member: only that member leaves", () => {
@@ -460,7 +464,7 @@ test("a new owner command to a member: only that member leaves", () => {
   assert.deepEqual([0, 1, 3].map(i => orderOf(w, i)), [0, 1, 3].map(i => before[i]));
   step(w, drive);
   assert.deepEqual(live(w, "ambush"), [ev]);
-  assert.deepEqual(members(w, ev), [0, 1]);
+  assert.deepEqual(members(w, ev), [0, 1, 3]);
 });
 
 // steps with the intruder kept alive until fleeing ends; returns that tick
@@ -485,7 +489,7 @@ function noAmbushWhileResting(w, intr, drive){
   }
 }
 
-test("powered intruder: no ambush, the joiners flee", () => {
+test("powered intruder: no ambush, every living ghost flees, the far one too", () => {
   const s = setup(RANGE, { place: [, 6, 9] });
   const { w, cmd, intr } = s;
   assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
@@ -496,9 +500,9 @@ test("powered intruder: no ambush, the joiners flee", () => {
   const [f] = events(w, "flee");
   assert.ok(f, "no flee event");
   assert.deepEqual(f, { id: f.id, kind: "flee", by: 0, hero: intr.id, t0: T });
-  for (const i of [0, 1, 2])
+  for (const i of [0, 1, 2, 3])
     assert.deepEqual(orderOf(w, i), { ev: f.id, act: "flee", cell: null, hero: intr.id }, "ghost " + i);
-  assert.equal(orderOf(w, 3), null);
+  assert.deepEqual(members(w, f.id), [0, 1, 2, 3], "ghost 3, far away, flees too");
   assert.equal(w.tpl[0].restUntil, T + REST);
   const end = untilFleeEnds(w, intr, drive, f.id);
   assert.ok(!(intr.pow > 0), "the flee ended while powered");
@@ -551,25 +555,67 @@ test("intruder dies mid-ambush: ends at once", () => {
   }
 });
 
-test("two commanders, same tick: the higher index wins shared ghosts", () => {
-  // JOIN 1: each commander (3 steps away) takes only ghost 2 (next to the
-  // intruder) besides itself, so neither joins the other's ambush
-  const s = setup(RANGE, { numbers: { AMBUSH_JOIN: 1 }, ghosts: 3, place: [, RANGE, 1] });
+// follow-up 3: every living ghost joins, so the first commander of the
+// walk (ascending index) orders the other AMBUSH ghost too; that one then
+// has an order (trigOrdered) and starts nothing — today's dedupe, no new rule
+test("two commanders, same tick: one ambush, every ghost in it", () => {
+  const s = setup(RANGE, { ghosts: 3, place: [, RANGE, 1] });
   const { w, cmd, intr } = s;
   assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.ambush",
                                          home: cellOf(w.ghosts[1]) }), true);
-  const wantB = expectedPincer(w, intr, 1);
+  const want = expectedPincer(w, intr, 0);
   step(w, driver(5));
   const evs = events(w, "ambush");
-  assert.deepEqual(evs.map(e => e.by), [0, 1]);
-  const [a, b] = evs.map(e => e.id);
-  assert.ok(a < b);
-  assert.equal(orderOf(w, 0).ev, a);
-  assert.equal(orderOf(w, 1).ev, b);
-  assert.equal(orderOf(w, 2).ev, b, "the shared ghost follows the higher index");
-  for (const r of wantB)
-    assert.deepEqual(orderOf(w, r.ghost), { ev: b, act: r.act, cell: r.cell, hero: intr.id });
+  assert.deepEqual(evs.map(e => e.by), [0]);
+  assert.deepEqual(members(w, evs[0].id), [0, 1, 2]);
+  for (const r of want)
+    assert.deepEqual(orderOf(w, r.ghost), { ev: evs[0].id, act: r.act, cell: r.cell, hero: intr.id });
+  assert.deepEqual(live(w, "flee"), []);
+});
+
+test("two commanders spot a powered intruder the same tick: one flee event, every ghost in it", () => {
+  const s = setup(RANGE, { ghosts: 3, place: [, RANGE, 1] });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.ambush",
+                                         home: cellOf(w.ghosts[1]) }), true);
+  intr.pow = 500;
+  step(w, driver(5));
+  const fs = events(w, "flee");
+  assert.equal(fs.length, 1, "one flee per powered hero");
+  assert.equal(fs[0].by, 0);
+  assert.deepEqual(members(w, fs[0].id), [0, 1, 2]);
+  assert.deepEqual(live(w, "ambush"), []);
+});
+
+test("an eaten ghost joins neither the ambush nor the flee", () => {
+  // ambush: ghost 3 (far) eaten before the trigger
+  {
+    const s = setup(RANGE, { place: [, 6, 9] });
+    const { w, cmd, intr } = s;
+    assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+    w.ghosts[3].eaten = true;
+    step(w, driver(4242));
+    const [e] = events(w, "ambush");
+    assert.ok(e, "no ambush event");
+    assert.deepEqual(members(w, e.id), [0, 1, 2]);
+    assert.equal(orderOf(w, 3), null, "the eaten ghost has no order");
+    assert.equal(e.hero, intr.id);
+  }
+  // flee: ghost 2 (near) eaten, ghost 3 (far) living
+  {
+    const s = setup(RANGE, { place: [, 6, 9] });
+    const { w, cmd, intr } = s;
+    assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+    w.ghosts[2].eaten = true;
+    intr.pow = 500;
+    step(w, driver(4242));
+    const [f] = events(w, "flee");
+    assert.ok(f, "no flee event");
+    assert.deepEqual(members(w, f.id), [0, 1, 3]);
+    assert.equal(orderOf(w, 2), null, "the eaten ghost does not flee");
+  }
 });
 
 test("hot-join mid-ambush", () => {

@@ -145,7 +145,6 @@ const TABLE = {
   RUSH_RANGE:     N("ghosts.rush.range",               "cells",         1,     10,     "cells", "A RUSH ghost speeds up while an attacker is this close (path steps)."),
   RUSH_GSPD:      N("ghosts.rush.speed",               "pctMil",        100,   2000,   "‰",     "RUSH ghost speed near an attacker, per mille of its normal speed."),
   AMBUSH_RANGE:   N("ghosts.ambush.triggerRange",      "cells",         1,     30,     "cells", "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."),
-  AMBUSH_JOIN:    N("ghosts.ambush.joinRange",         "cells",         1,     60,     "cells", "Ghosts this close (path steps) to the attacker join the ambush."),
   AMBUSH_ESCAPE:  N("ghosts.ambush.escapeRange",       "cells",         1,     60,     "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it."),
   AMBUSH_REST:    N("ghosts.ambush.rest",              "secTicks",      0,     72000,  "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another."),
   // ---- spawn (state machine Task 10, the spawn layer src/config/layers/spawn.json;

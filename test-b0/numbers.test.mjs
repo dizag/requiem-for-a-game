@@ -22,7 +22,7 @@ const TODAY = {
   SHIELD_TICKS: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
   LAG_CUT: 1000, RESUME_MS: 15000,
   XC_HOLD: 60000,                      // siege-answers Q7 (new number)
-  HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_JOIN: 12, AMBUSH_ESCAPE: 12,
+  HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_ESCAPE: 12,   // AMBUSH_JOIN went (follow-up 3: all join)
   AMBUSH_REST: 200,
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
   RUSH_RANGE: 3, RUSH_GSPD: 1300,      // ghost modifiers Task 2 (new numbers)

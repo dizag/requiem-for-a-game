@@ -14,7 +14,10 @@
 //                  AMBUSH_RANGE (lazy) | null}); trigReady = not eaten, no
 //                  order, no live event it leads, not resting, an intruder
 //                  in range: trigFlee (powered) -> a flee; trigAmbush -> an
-//                  ambush.
+//                  ambush. Either way every living ghost joins (joinersOf),
+//                  so a later AMBUSH ghost of the same walk already has an
+//                  order (trigOrdered) and starts nothing: one event per
+//                  intruder spotted.
 //   ghostTemplate  the ghost's own aim / target when it has no order (the
 //                  core's ghostBehavior layer): homeEdge -> straight back
 //                  in, homeFar -> the home cell; near home no row (null:
@@ -44,13 +47,12 @@ function rest(w, by){
   if (p) p.restUntil = w.tick + N(w).AMBUSH_REST;
 }
 
-// non-eaten ghosts within AMBUSH_JOIN BFS steps of the hero, plus the
-// commander; unique, ascending
-function joinersOf(w, h, commander){
-  const near = bfs(w, ...xy(h), null, N(w).AMBUSH_JOIN);
-  const out = new Set([commander]);
-  w.ghosts.forEach((g, i) => { if (!g.eaten && near.has(key(...xy(g)))) out.add(i); });
-  return [...out].sort((a, b) => a - b);
+// every living (non-eaten) ghost, wherever it is, plus the commander;
+// unique, ascending. The owner's ruling: the ghost that spots the intruder
+// first calls them all (the ambush and the flee alike) — no join radius.
+function joinersOf(w, commander){
+  const living = w.ghosts.flatMap((g, i) => (g.eaten ? [] : [i]));
+  return [...new Set([commander, ...living])].sort((a, b) => a - b);
 }
 
 function fleeAll(w, by, hero, ghosts){
@@ -104,13 +106,13 @@ const TRIGGER_CHECKS = {
 const TRIGGER_METHODS = {
   ambushStartFlee: (acc, { world: w, subject: c }) => {
     const h = c.n.h;
-    fleeAll(w, c.i, h.id, joinersOf(w, h, c.i));
+    fleeAll(w, c.i, h.id, joinersOf(w, c.i));
     rest(w, c.i);
   },
   ambushStart: (acc, { world: w, subject: c }) => {
     const h = c.n.h;
     const ev = newEvent(w, { kind: "ambush", by: c.i, hero: h.id });
-    const plan = assignPincer(w, pincerSpots(w, h), joinersOf(w, h, c.i), c.i);
+    const plan = assignPincer(w, pincerSpots(w, h), joinersOf(w, c.i), c.i);
     for (const r of plan) give(w, r.ghost, { ev, act: r.act, cell: r.cell, hero: h.id });
   },
 };
