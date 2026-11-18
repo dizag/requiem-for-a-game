@@ -8,9 +8,13 @@
     "evTurned":   ["evLive", "evAmbush", "evHeroPowered"],
     "evCalm":     ["evLive", "evFlee", "!evHeroPowered"],
     "evEscaped":  ["evLive", "!evTurned", "!evCalm", "evHeroEscaped"],
-    "trigReady":  ["trigCtx", "!trigEaten", "!trigOrdered", "!trigLeads", "!trigResting", "trigIntruder"],
-    "trigFlee":   ["trigReady", "trigPowered"],
-    "trigAmbush": ["trigReady", "!trigPowered"],
+    "trigInFlee":   ["trigCtx", "trigFleeing"],
+    "trigInAmbush": ["trigCtx", "!trigFleeing", "trigAmbushing"],
+    "trigFree":     ["trigCtx", "!trigFleeing", "!trigAmbushing", "!trigOrdered"],
+    "trigReady":  ["trigCtx", "!trigEaten", "!trigResting", "trigIntruder"],
+    "trigFlee":   ["trigReady", "trigPowered", "trigFree"],
+    "trigFleeOverAmbush": ["trigReady", "trigPowered", "trigInAmbush"],
+    "trigAmbush": ["trigReady", "!trigPowered", "trigFree"],
     "ambushClock": ["ownedMode"]
   },
   "timers": { "ambushClock": { "world": { "tick": [["ambushTick"]] } } },
@@ -27,6 +31,7 @@
   },
   "ambushTrigger": {
     "trigFlee":   { "ambush": { "act": [["ambushStartFlee"]] } },
+    "trigFleeOverAmbush": { "ambush": { "act": [["ambushStartFlee"]] } },
     "trigAmbush": { "ambush": { "act": [["ambushStart"]] } }
   },
   "pincer": {

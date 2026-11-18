@@ -21,15 +21,22 @@
 //      flee from it (a "flee" event); flee + hero no longer powered -> end;
 //      the hero farther than AMBUSH_ESCAPE from every member -> end. Every end
 //      starts the commander's rest (restUntil = w.tick + AMBUSH_REST).
-//   2. every AMBUSH ghost (ascending index) that is not eaten, has no order,
-//      is not the commander of a live ambush / flee event and is not resting, with an intruder (nearestIntruder) within
-//      AMBUSH_RANGE: powered intruder -> a "flee" event for the joiners and
-//      the rest starts; else an "ambush" event: the joiners (every non-eaten
-//      ghost, however far, plus the commander) get the
+//   2. every AMBUSH ghost (ascending index) that is not eaten and is not
+//      resting, with an intruder (nearestIntruder) within AMBUSH_RANGE; its
+//      current event kind (its order's event or a live event it leads)
+//      decides what may take it — flee beats ambush (owner ruling
+//      2026-11-18): powered intruder, the ghost free or in an ambush -> a
+//      "flee" event for the joiners and the rest starts (ghosts mid-ambush
+//      switch to flee; the emptied ambush ends next tick by evEmpty);
+//      unpowered, the ghost free -> an "ambush" event: the joiners (every
+//      non-eaten ghost, however far, plus the commander) get the
 //      pincer's orders (./pincer.js: the commander chases, the others hold
-//      FRONT, BACK, the other exits — the layer pincer —, any left over chase). Every living
-//      ghost is ordered by the first commander, so a later AMBUSH ghost of
-//      the same walk has an order (trigOrdered) and starts no second event.
+//      FRONT, BACK, the other exits — the layer pincer —, any left over chase).
+//      Every living ghost joins the first commander's event, so a later
+//      AMBUSH ghost of the same walk starts no second event of that kind.
+// The owner's template (patrol, route ...) is never overwritten: the event's
+// order rides beside it in ghost-orders' slot, and the template rules again
+// when the event lets the ghost go (see ./rules.js).
 // Events and orders live in ghost-orders' layer (used only through its API);
 // the commander's only state, restUntil, rides in its entry. No layer, no
 // legacyHash, no w.rnd() draw: a world with no AMBUSH ghost hashes as before.

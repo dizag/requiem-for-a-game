@@ -11,13 +11,29 @@
 //                  AMBUSH_ESCAPE from every member) -> end; none = keep.
 //   ambushTrigger  one walk a tick per AMBUSH ghost (subject {i: ghost
 //                  index, g, p: its entry, n: nearest intruder within
-//                  AMBUSH_RANGE (lazy) | null}); trigReady = not eaten, no
-//                  order, no live event it leads, not resting, an intruder
-//                  in range: trigFlee (powered) -> a flee; trigAmbush -> an
-//                  ambush. Either way every living ghost joins (joinersOf),
-//                  so a later AMBUSH ghost of the same walk already has an
-//                  order (trigOrdered) and starts nothing: one event per
-//                  intruder spotted.
+//                  AMBUSH_RANGE (lazy) | null}); trigReady = not eaten, not
+//                  resting, an intruder in range. The ghost's current event
+//                  kind (exclusive states: trigInFlee / trigInAmbush /
+//                  trigFree; "in" = its order's event or a live event it
+//                  leads; an order of another sender is none of them)
+//                  decides what may take it (owner ruling 2026-11-18, flee
+//                  beats ambush): trigFlee (powered, free) and
+//                  trigFleeOverAmbush (powered, in an ambush) -> a flee;
+//                  trigAmbush (not powered, free) -> an ambush; in a flee
+//                  nothing. Every living ghost joins (joinersOf), so a later
+//                  AMBUSH ghost of the same walk is in that event and starts
+//                  nothing of its kind: one event, the lowest-index trigger
+//                  commands. An ambush whose members all fled has none left:
+//                  the next tick's event walk ends it (evEmpty -> ambushEnd,
+//                  its commander rests).
+// The owner's order (patrol, route, ... : the template in w.tpl, the
+// ownership layer) is never touched by an event: the event's order lives in
+// ghost-orders' slot beside it and wins while it lasts (state obeying); when
+// the event ends or drops the ghost, the slot is empty and the template rules
+// again with its exact params (state templated; no template = roaming). A
+// new owner template during the event applies at once (onTplSet empties the
+// slot: the ghost leaves the event), so the owner's latest word is the one
+// in force after the event too.
 //   ghostTemplate  the ghost's own aim / target when it has no order (the
 //                  core's ghostBehavior layer): homeEdge -> straight back
 //                  in, homeFar -> the home cell; near home no row (null:
@@ -91,14 +107,23 @@ const EVENT_METHODS = {
 
 // ---- trigger (subject c = {i, g, p, n}) --------------------------------
 
+// ghost i is in a live event of `kind`: its order's event, or one it leads
+function inKind(w, i, kind){
+  const evs = events(w, kind), o = orderOf(w, i);
+  return evs.some(e => e.by === i || (o !== null && o.ev === e.id));
+}
+
 const TRIGGER_CHECKS = {
   // the subject is a trigger walk's (heroes and ghosts are not)
   trigCtx: (w, c) => has(c, "p") && has(c, "g"),
   trigEaten: (w, c) => !!c.g.eaten,
   trigOrdered: (w, c) => orderOf(w, c.i) !== null,
-  // it is the commander (by) of a live ambush / flee event (e.g. eaten
-  // mid-ambush and back with no order): one event per commander
-  trigLeads: (w, c) => EVENT_KINDS.some(k => events(w, k).some(e => e.by === c.i)),
+  // the ghost is in an event of that kind: its order belongs to one, or it
+  // is the commander (by) of a live one (e.g. eaten mid-ambush and back
+  // with no order: one event per commander). The states trigInFlee /
+  // trigInAmbush / trigFree (./tables.json) make the current kind exclusive.
+  trigFleeing: (w, c) => inKind(w, c.i, "flee"),
+  trigAmbushing: (w, c) => inKind(w, c.i, "ambush"),
   trigResting: (w, c) => w.tick < c.p.restUntil,
   trigIntruder: (w, c) => c.n !== null,
   trigPowered: (w, c) => powered(c.n.h),

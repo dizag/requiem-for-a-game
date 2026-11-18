@@ -122,6 +122,10 @@ test("sessionHash uint32", () => {
   // gone, placePickup with the pickup argument kind, energizerDist gone):
   // 3165440776 (0xbcaccb08) -> 2280103444 -> 4031389112 -> 1767876378
   assert.notEqual(h, 3165440776, "maps are data changed the STD sessionHash on purpose");
+  // flee beats ambush (owner ruling 2026-11-18: the trigger states trigInFlee
+  // / trigInAmbush / trigFree and the row trigFleeOverAmbush):
+  // 1767876378 (0x695fa71a) -> 3094024146 (0xb86b0fd2)
+  assert.notEqual(h, 1767876378, "flee beats ambush changed the STD sessionHash on purpose");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
