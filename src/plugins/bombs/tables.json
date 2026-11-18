@@ -13,7 +13,7 @@
   "timers": {
     "bombsOn": { "world": {
       "schedule": [["every", "bombs.recharge", "spawnBombBox"]],
-      "tick":     [["burnDown"], ["fuseDown"], ["detonate"]]
+      "tick":     [["burnDown"], ["fuseDown"], ["detonate"], ["flameHits"]]
     } }
   },
   "intent": {

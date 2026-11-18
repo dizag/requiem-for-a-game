@@ -21,6 +21,8 @@ export default {
   "death.leaving": "leaving in {s} s",
   "by.heroPowered": "P{n} on an energizer",
   "by.ghost": "a ghost",
+  "by.bomb": "P{n}'s bomb",
+  "by.ownBomb": "your own bomb",
   // HUD
   "hud.score": "SCORE {score} · DOTS {pct}%",
   "hud.towers": "TOWERS {k}/{n}",

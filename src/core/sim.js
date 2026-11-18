@@ -693,13 +693,20 @@ function createWorld(opts){
     // си остава неговият, а maxGhosts не се преизпълва.
     // state machine Task 10: the spawn layer's ghost.repel (machine/spawn.js)
     for (const g of repelled) MACH.value("spawn", "ghost", "repel", w, g);
+    w.killHeroes(victims, out.cool);
+  }
+  // bombs Task 5 (Ruling 13): the one death path, shared by killCheck and
+  // the bombs plugin's flameHits. victims: [{h, by}] (by: the deadTo marker);
+  // cool: the pass asked to fail the attempt (see resolveEnd). A function,
+  // not state: not serialized.
+  w.killHeroes = function(victims, cool){
     // state machine Task 13: the lifecycle layer's hero.die (alive and
     // moving false, the death marker), subject {hero, by}
     for (const q of victims) MACH.value("lifecycle", "hero", "die", w, { hero: q.h, by: q.by });
     // Siege Task 16: the plugins' follow-up per death (siege: counter, flags)
     for (const q of victims) for (const f of HK.onHeroDie) f(w, q.h);
-    if (victims.length) resolveEnd(out.cool);
-  }
+    if (victims.length) resolveEnd(cool);
+  };
 
   /* ---------- substep: ЕДНАКВА стъпка за всеки ========================*/
   // state machine Task 5: every hero and every ghost has its own pace and

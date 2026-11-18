@@ -16,6 +16,8 @@ export default {
   "death.leaving": "излизане след {s} с",
   "by.heroPowered": "П{n} с енерджър",
   "by.ghost": "дух",
+  "by.bomb": "бомбата на П{n}",
+  "by.ownBomb": "собствената ти бомба",
   "hud.score": "ТОЧКИ {score} · ОБРАНИ {pct}%",
   "hud.towers": "КУЛИ {k}/{n}",
   "hud.attemptFailed": "ОПИТ {n} ПРОПАДНА · нов след {s} с",

@@ -25,11 +25,14 @@
 // drops and the other finds the cell bombed.
 //   Task 4, the fuse and the blast (Rulings 8-11): the timers row world.tick
 // (state bombsOn, play ticks only) runs burnDown, fuseDown, detonate in that
-// sequence. A due bomb burns its cross (blast.js blastCells: own cell + up
+// sequence (Task 5 appends flameHits). A due bomb burns its cross (blast.js blastCells: own cell + up
 // to bombs.range per ray, stopped before a wall and at the map edge); a
 // bomb on a burning cell of it blows in the same tick (breadth-first in
 // placement order); a cell hit again restarts at bombs.flame and takes the
 // later bomb's by.
+//   Task 5, the hits (Rulings 12-14): flameHits, last in world.tick. Ghosts
+// on a burning cell go home as eyes, no score; heroes there die through the
+// core's w.killHeroes with deadTo by.bomb {n: dropper + 1} / by.ownBomb.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
 import { cellKey } from "../../core/machine/util.js";
@@ -126,6 +129,22 @@ function blow(w, s, flames, b){
   s.bombs.forEach(o => { o.fuse = hit.has(o.key) ? LIT : o.fuse; });
 }
 
+// Task 5, the death marker of a flame's victim (Ruling 14): the dropper's
+// seat number from 1, or its own bomb (dispatch on dropper === victim)
+const SEAT_FROM_ONE = 1;
+const BOMB_BY = {
+  false: (by) => ({ key: "by.bomb", n: by + SEAT_FROM_ONE }),
+  true:  () => ({ key: "by.ownBomb" }),
+};
+// Controller ruling (Task 5, deviation from the brief's cool = true): a bomb
+// death passes cool = false, exactly like a classic ghost death. Conquest
+// still fails the attempt (goals attemptFails reads !!w.cq); classic ends as
+// from a ghost (over); owned has no goals row. cool = true would pick
+// attemptLost in classic and throw on w.cq = null.
+const BOMB_COOL = false;
+// the marker of hero h killed by a flame of dropper `by`
+const markOf = (by, h) => BOMB_BY[by === h.id](by);
+
 // stock, bombs, flames and boxes gone (a failed attempt, the maze owned)
 function clear(w){
   if (st(w)) w.layerState.bombs = empty();
@@ -203,6 +222,21 @@ const methods = {
       s.bombs = s.bombs.filter(b => !isDue(b));
       due.forEach(b => blow(w, s, flames, b));
     }
+    return acc;
+  },
+  // flameHits (Ruling 12), after detonate: who stands on a burning cell
+  // (the actor's rounded cell). A ghost that is not eyes goes home as eyes
+  // (spawn ghost.repel, no score; eyes are not hit again); every alive
+  // hero dies, power and shield or not, through the shared core path
+  // w.killHeroes (hero.die, onHeroDie hooks, resolveEnd once), marked by the
+  // flame's bomb (BOMB_BY).
+  flameHits(acc, { world: w }){
+    const burning = new Map(st(w).flames.map(f => [f.key, f]));
+    w.ghosts.filter(g => !g.eaten && burning.has(cellKey(g)))
+      .forEach(g => w.machine.value("spawn", "ghost", "repel", w, g));
+    const victims = w.heroes.filter(h => h.alive && burning.has(cellKey(h)))
+      .map(h => ({ h, by: markOf(burning.get(cellKey(h)).by, h) }));
+    w.killHeroes(victims, BOMB_COOL);
     return acc;
   },
 };
