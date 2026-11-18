@@ -1,26 +1,27 @@
 // plugins.js — the plugin loader (spec §11, B0 Task 7).
-// A plugin: {id, version, dims, layers, kinds, rules, actions, guards,
-// templates, hooks, cmds, view}. `guards` (optional, B0 T8): {name: (w, ctx) ->
-// boolean}, pure predicates a row names in its `guard` field (ruling R2). loadPlugins(list) merges a list, in its fixed order, with the
-// base game into one bundle:
-//   {dims, layers, kinds, rows, actions, guards, templates, hooks:{name:[fn...]},
-//    cmds:{k:{check, apply}}, mods:["stealth",...], ids:["towers@1",...], table}
-// rows = each plugin's rows (none since state machine Task 6); table =
-// compileTable(rows, dims) bound to `actions` (every plugin's); machine = the machine
-// tables, methods and checks (see "Machine tables" below). A bundle is built per
-// call, so every world owns its own table and action registry: nothing a
-// world's plugins add can reach another world.
-// Throws: the same plugin id twice ("plugin twice: <id>"), an overlapping
-// row ("rules overlap: …", T4), an action name used twice ("rules: action
-// twice: …"), a guard name used twice ("rules: guard twice: …") or a row
-// naming an unregistered guard ("rules: unknown guard <name> in <rowId>"), a dim or kind added twice, or an unknown hook name.
+// A plugin: {id, version, layers, kinds, templates, mods, hooks, cmds,
+// tables, methods, checks, view}. loadPlugins(list) merges a list, in its
+// fixed order, with the base game into one frozen bundle:
+//   {layers, kinds, templates, mods:["stealth",...], hooks:{name:[fn...]},
+//    cmds:{k:{check, apply}}, ids:["towers@1",...], machine}
+// machine = the machine tables, methods and checks (see "Machine tables"
+// below). A bundle is built per call, so every world owns its own machine:
+// nothing a world's plugins add can reach another world.
+// State machine Task 16: the old when/then table (rules/, its actions and
+// guards) and the old decision helper are gone; a plugin's old keys rules,
+// dims, actions and guards are no longer read. Every decision is a row of a
+// machine layer (src/config/layers/ and the plugins' `tables`).
+// Throws: the same plugin id twice ("plugin twice: <id>"), a kind added
+// twice, or an unknown hook name (a deciding hook is no hook: test-b0/
+// boundary.test.mjs keeps the list).
 // Commands (net protocol §6.2): a plugin's `cmds` is {k: {check(w, seat, c)
 // -> boolean, apply(w, seat, c)}}. All plugins' cmds merge into the frozen
 // bundle.cmds, which w.applyCmd(seat, c) dispatches on c.k; the rights
 // (owner seat etc.) live in check. A key twice throws ("plugin <id>: cmd
 // twice: <k>"); an entry without both functions throws too.
 //
-// Hooks (each name -> fns in list order; how the core combines them):
+// Hooks (each name -> fns in list order; how the core combines them). Only
+// life and data hooks, none decides:
 //   onCreate(w)       conquest/classic world built, before dots0 is taken
 //   onReset(w)        conquest attempt reset (where the old tower reset was)
 //   legacyHash(w)     the value cqSnap prints after "|Q" (none = 0; several
@@ -28,12 +29,12 @@
 //   onOwned(w)        B0 T9: createWorld({owned:true}) puts the plugin's
 //                     state into its after-win shape (towers: all taken),
 //                     at the end of creation; no w.rnd() draw allowed
-//   ghostTags(w, g)   ghost modifiers T3: in owned, for a templated ghost, a
-//                     list of tag strings (or null = none). w.ghostTags(g) is
-//                     the union of every plugin's list, in plugin order, no
-//                     repeats; src/core/visibility.js reads the tags (e.g.
-//                     "stealth") to decide who sees the ghost where. Pure, no
-//                     w.rnd().
+// A ghost's tags (ghost modifiers T3; the hook ghostTags until state
+// machine Task 16) are rows of the layer ghostTemplate at ghost.tags, keyed
+// by the plugin's own states (ghost-mods: modTagged): each row's method adds
+// its tags to the list. w.ghostTags(g) (owned, templated ghost only) is that
+// list without repeats, in plugin order; src/core/visibility.js reads the
+// tags (e.g. "stealth") to decide who sees the ghost where.
 //
 // Templates (B0 T10): a plugin's `templates` are {kind, check(w, c) -> why |
 // null, make(c) -> params, valid(w, params) -> why | null, gTpl(params) ->
@@ -68,10 +69,11 @@
 // every play tick (w.tick is the tick being stepped), before the energizer
 // schedule and the input, in plugin order; pure, no w.rnd() draw. A plugin
 // keeps its timers in its layer.
-// noFright(w): Siege Task 15 (spec §7.1), every substep where the core sets
-// the world-wide fright w.frt (any alive hero on pow): any true = no fright
-// this substep (w.frt stays false). Siege: true in owned, where the table
-// decides per hero instead. Pure, no w.rnd() draw.
+// The world-wide fright held off (Siege Task 15, spec §7.1; the hook noFright
+// until state machine Task 16) is a row of the timers layer at world.hold
+// under a plugin's own state (siege: siegeCalm, in owned, where the table
+// decides per hero instead): the check frightHeld (machine/timers.js) is
+// true when any such row holds, and the state panicOn wants it false.
 // onHeroDie(w, h): Siege Task 16, in killCheck for each hero the table killed
 // (a ghost or a powered hero; h.alive already false), in victim order,
 // before the end check. Pure, no w.rnd() draw. Siege: a dead attacker's
@@ -98,34 +100,25 @@
 // without ghost-mods) or an unknown method is an error at load, named with
 // the contributors. (`layers` stays the net snapshot layers above.)
 // `view` is adapter-side: the core never imports it.
-import { fnv1a } from "./hash.js";
-import { compileTable } from "./rules/table.js";
-import { createActions, bindActions, createGuards } from "./rules/actions.js";
+import { fnv1a, canon } from "./hash.js";
 import { BASE_TABLES } from "../config/layers/index.js";
 import { createMethods, registerBaseMethods } from "./machine/methods.js";
 import { createChecks, registerBaseChecks } from "./machine/states.js";
 import { createMachine } from "./machine/machine.js";
 
 const BASE_ID = "base";
-// The old when/then table (rules/table.js) has no base rows since state
-// machine Task 6: what a collision or a cell entry does is the machine's
-// interaction layer (src/config/layers/interaction.json, the plugins'
-// `tables`). Its key dims stay for the plugins that still declare dims and
-// empty rules; Task 16 removes the table.
-const BASE_DIMS = ["event", "a", "b"];
 
+// Life and data hooks only: none decides (spec „Решаващите куки изчезват“).
 const HOOKS = ["onCreate", "onReset", "legacyHash",
-               "onOwned", "ghostTags", "onEnterOwned", "noFright", "onHeroDie", "onTplSet"];
+               "onOwned", "onEnterOwned", "onTplSet", "onHeroDie"];
 
 function loadPlugins(list){
   const ids = [], seen = new Set();
-  const dims = [...BASE_DIMS], layers = [], kinds = [], rows = [];
+  const layers = [], kinds = [];
   const templates = [];
   const mods = [];
   const cmds = Object.create(null);
   const hooks = Object.fromEntries(HOOKS.map(h => [h, []]));
-  const actions = createActions();
-  const guards = createGuards();
   const sources = [{ id: BASE_ID, layers: BASE_TABLES }];
   const methods = createMethods();
   registerBaseMethods(methods);
@@ -135,10 +128,6 @@ function loadPlugins(list){
     if (seen.has(p.id)) throw new Error("plugin twice: " + p.id);
     seen.add(p.id);
     ids.push(p.id + "@" + p.version);
-    for (const d of (p.dims || [])){
-      if (dims.indexOf(d) >= 0) throw new Error("plugin " + p.id + ": dim twice: " + d);
-      dims.push(d);
-    }
     for (const k of (p.kinds || [])){
       if (kinds.indexOf(k) >= 0) throw new Error("plugin " + p.id + ": kind twice: " + k);
       kinds.push(k);
@@ -150,7 +139,6 @@ function loadPlugins(list){
         throw new Error("plugin " + p.id + ": layer " + l.id + " needs checksum (or checksum: null)");
       layers.push(l);
     }
-    rows.push(...(p.rules || []));
     for (const t of (p.templates || [])){
       if (templates.some(q => q.kind === t.kind))
         throw new Error("plugin " + p.id + ": template twice: " + t.kind);
@@ -160,8 +148,6 @@ function loadPlugins(list){
       if (mods.indexOf(m) >= 0) throw new Error("plugin " + p.id + ": mod twice: " + m);
       mods.push(m);
     }
-    for (const [name, fn] of Object.entries(p.actions || {})) actions.register(name, fn);
-    for (const [name, fn] of Object.entries(p.guards || {})) guards.register(name, fn);
     for (const [k, d] of Object.entries(p.cmds || {})){
       if (Object.hasOwn(cmds, k)) throw new Error("plugin " + p.id + ": cmd twice: " + k);
       if (!d || typeof d.check !== "function" || typeof d.apply !== "function")
@@ -176,24 +162,27 @@ function loadPlugins(list){
       hooks[name].push(fn);
     }
   }
-  const table = bindActions(compileTable(rows, dims, guards), actions);
   for (const h of HOOKS) Object.freeze(hooks[h]);
   const machine = Object.freeze({ sources: Object.freeze(sources), methods, checks });
   try { createMachine(machine); }
   catch (e) { throw new Error("machine (" + sources.map(s => s.id).join(", ") + "): " + e.message); }
   return Object.freeze({
-    dims: Object.freeze(dims), layers: Object.freeze(layers), kinds: Object.freeze(kinds),
-    rows: Object.freeze(rows), actions, guards, templates: Object.freeze(templates),
-    mods: Object.freeze(mods),
-    hooks: Object.freeze(hooks), cmds: Object.freeze(cmds), ids: Object.freeze(ids), table,
+    layers: Object.freeze(layers), kinds: Object.freeze(kinds),
+    templates: Object.freeze(templates), mods: Object.freeze(mods),
+    hooks: Object.freeze(hooks), cmds: Object.freeze(cmds), ids: Object.freeze(ids),
     machine,
   });
 }
 
-// the session's rules identity: the table hash, the plugin list/versions and
-// the sorted command keys
+// The old rules table's hash (gone since state machine Task 16): it had no
+// rows since Task 6, so its hash was that of the empty row list. Kept in
+// sessionHash so a room's rules id (the relay's `rules`) stays what it was.
+const LEGACY_RULES = fnv1a(canon([]));
+
+// the session's rules identity: the legacy rules hash, the plugin
+// list/versions and the sorted command keys
 function sessionHash(bundle){
-  return fnv1a(bundle.table.hash + "|" + bundle.ids.join(",") + "|" +
+  return fnv1a(LEGACY_RULES + "|" + bundle.ids.join(",") + "|" +
                Object.keys(bundle.cmds).sort().join(","));
 }
 

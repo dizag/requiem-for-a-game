@@ -18,7 +18,10 @@
 //   spawnEnergizer            one random energizer (the core's spawnEnerg:
 //                             the spawn layer's world.energizer, Task 10);
 //   startOver                 conquest: the attempt starts over (the
-//                             lifecycle layer's world.reset, Task 13).
+//                             lifecycle layer's world.reset, Task 13);
+//   holdFright                the answer of a world.hold row: a plugin
+//                             holds the world-wide fright off (Task 16, was
+//                             the hook noFright; siege: siegeCalm, owned).
 // A `field` argument is one of FIELDS, a `method` argument a registered
 // method name (the loader vets both, loader.js).
 "use strict";
@@ -30,6 +33,10 @@ export const FIELDS = Object.freeze(["pow", "rest", "frt"]);
 
 // The ghost substep's answer: wait = skip the move this substep.
 export const TIMER = Object.freeze({ wait: "wait" });
+
+// A world.hold row's answer; no row holds: not held.
+const HELD = true;
+const NOT_HELD = false;
 
 // The tick from the start of the attempt (conquest: cq.t0); classic: w.tick.
 export const attemptTick = (w) => (w.cq ? w.tick - w.cq.t0 : w.tick);
@@ -46,6 +53,7 @@ const TIMER_BASE = {
   },
   spawnEnergizer: (acc, { world }) => { world.spawnEnerg(); return acc; },
   startOver:      (acc, { world }) => { world.machine.value("lifecycle", "world", "reset", world, world); return acc; },
+  holdFright:     () => HELD,
 };
 
 // every needs the registry: it runs another method by name.
@@ -61,12 +69,14 @@ export const timerMethods = (methods) => ({
 
 // The checks the timers states (states.json) name:
 //   restLeft    the subject still rests (a ghost's g.rest: eaten or waiting);
-//   frightHeld  a plugin holds the world-wide fright off (hook noFright);
+//   frightHeld  a plugin holds the world-wide fright off: some row of the
+//               timers layer at world.hold holds (state machine Task 16, was
+//               the hook noFright; pure, it reads the machine);
 //   anyPowered  some alive hero has power;
 //   coolDue     conquest cool: the reset tick has come.
 export const TIMER_CHECKS = {
   restLeft:   (w, o) => o.rest > 0,
-  frightHeld: (w) => w.noFright(),
+  frightHeld: (w) => (w.machine.value("timers", "world", "hold", w, w) ?? NOT_HELD) === HELD,
   anyPowered: (w) => w.heroes.some((h) => h.alive && h.pow > 0),
   coolDue:    (w) => !!w.cq && w.tick >= w.cq.coolUntil,
 };

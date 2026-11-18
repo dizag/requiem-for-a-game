@@ -92,11 +92,8 @@ const template = {
 
 export default {
   id: "ghost-ambush", version: 1,
-  dims: [],
   layers: [],
   kinds: [],
-  rules: [],
-  actions: {},
   templates: [template],
   hooks: {},
   tables,

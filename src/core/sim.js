@@ -589,23 +589,24 @@ function createWorld(opts){
   // object: not in serialize, snapshot or hashes.
   w.machine = MACH;
   // state machine Task 9: what the timers layer's rows call (machine/timers.js):
-  // spawnEnergizer, and the check frightHeld (hook noFright:
-  // a plugin holds the world-wide fright off). Functions: not serialized.
+  // spawnEnergizer. A function: not serialized. (The check frightHeld reads
+  // the timers layer's world.hold rows itself since Task 16.)
   // w.spawnEnerg draws from rnd: the core and the machine only, never a View.
   w.spawnEnerg = () => MACH.value("spawn", "world", "energizer", w, w);
-  w.noFright = () => HK.noFright.some(f => f(w));
   // state machine Task 13: the plugins' data hooks the lifecycle layer's
   // methods run (onReset, onOwned, onEnterOwned: machine/lifecycle.js), and
   // the plugins' commands (PB.cmds: data, {k: {check, apply}}) its states
   // check and its method applies. Functions and frozen data: not serialized.
   w.runHooks = (name) => { for (const f of HK[name]) f(w); };
   w.cmds = PB.cmds;
-  // ghost modifiers T3: the ghost's tags (hook ghostTags, the union of every
-  // plugin's list, in plugin order, no repeats); owned + template only, else
-  // []. The View reads them (src/core/visibility.js); the sim never does.
+  // ghost modifiers T3: the ghost's tags (state machine Task 16: the rows of
+  // the layer ghostTemplate at ghost.tags, each adding its plugin's tags, in
+  // plugin order; was the hook ghostTags), no repeats; owned + template
+  // only, else []. The View reads them (src/core/visibility.js); the sim
+  // never does.
   w.ghostTags = function(g){
     if (w.mode !== "owned" || !w.tpl[g.ci]) return [];
-    return [...new Set(HK.ghostTags.flatMap(f => f(w, g) || []))];
+    return [...new Set(MACH.value("ghostTemplate", "ghost", "tags", w, g) ?? [])];
   };
   // a ghost at a cell center: trapped (no open neighbour) = it stays for
   // good; else the ghostBehavior layer turns it (g.h, g.rest) and answers
@@ -746,7 +747,7 @@ function createWorld(opts){
     if (w.state !== "play") return;
     // state machine Task 9, timers.world.substep: the panic w.frt (while one
     // alive hero has power, as in the original; a plugin may hold it off,
-    // hook noFright: owned, spec §7.1) and the scatter window w.sct (from
+    // a timers world.hold row: siege in owned, spec §7.1) and the scatter window w.sct (from
     // the start of the ATTEMPT in conquest, cq.t0; classic: w.tick). Both
     // derived: no new mutable layer, no hole in the snapshot.
     MACH.value("timers", "world", "substep", w, w);

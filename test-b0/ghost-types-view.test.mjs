@@ -100,10 +100,13 @@ test("ambush view: a mark on the home cell in the ghost's colour, only while sho
 
 // a View with ghost 1 right next to my hero (on screen), read as the owner's
 // seat and as an attacker's seat. ghost modifiers Task 3: an inline probe
-// plugin tags the templated ghost 1 "stealth" (hook ghostTags).
-const TAG_PROBE = { id: "tag-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
-                    actions: {}, templates: [],
-                    hooks: { ghostTags: (w, g) => (g.ci === 1 ? ["stealth"] : null) } };
+// plugin tags the templated ghost 1 "stealth" (state machine Task 16: a
+// ghostTemplate row at ghost.tags, was the hook ghostTags).
+const TAG_PROBE = { id: "tag-probe", version: 1, layers: [], kinds: [], templates: [], hooks: {},
+                    tables: { states: { probeTagged: ["probeCi1"] },
+                              ghostTemplate: { probeTagged: { ghost: { tags: [["probeStealth"]] } } } },
+                    methods: { probeStealth: (acc) => [...(acc ?? []), "stealth"] },
+                    checks: { probeCi1: (w, g) => g.ci === 1 } };
 function tagViews(){
   const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true, nHeroes: 2,
                                plugins: [...Core.STD_PLUGINS, TAG_PROBE] });

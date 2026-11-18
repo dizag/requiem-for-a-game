@@ -33,7 +33,7 @@ const METHODS = {
   setMoving: (acc, { subject }, on) => { subject.hero.moving = on; return acc; },
 };
 
-// by how many other states with a hero[kind] row hold (two or more: 2)
+// by how many other states with a hero[kind] row hold (two or more: the last)
 const TAKEN = [
   () => false,
   () => true,
@@ -44,7 +44,7 @@ const others = (w, kind) => w.machine.rowStates("seats", SEAT_OBJ, kind).filter(
 // The check the seats state seatFree names (pure: it runs no row):
 //   seatClaimed  some state other than seatFree with a hero[kind] row holds.
 const CHECKS = {
-  seatClaimed: (w, s) => TAKEN[Math.min(w.machine.states(w, s, others(w, s.kind)).length, 2)](),
+  seatClaimed: (w, s) => TAKEN[Math.min(w.machine.states(w, s, others(w, s.kind)).length, TAKEN.length - 1)](),
 };
 
 // registered with the base ones (methods.js registerBaseMethods,

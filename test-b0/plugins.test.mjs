@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 const Core = await import("../src/core/index.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { createLayerSet } = await import("../src/core/layers/registry.js");
-const { createActions } = await import("../src/core/rules/actions.js");
 const { createMethods } = await import("../src/core/machine/methods.js");
 // a leaf under "*" for the six interaction dims (mode rel shield aState bState tpl)
 const anySix = (leaf) => [1, 2, 3, 4, 5, 6].reduce((node) => ({ "*": node }), leaf);
@@ -26,7 +25,8 @@ function runHashes(opts, n){
 test("plugin shape is spec §11", () => {
   assert.equal(towers.id, "towers");
   assert.equal(towers.version, 1);
-  for (const k of ["dims", "layers", "kinds", "templates"])
+  // state machine Task 16: no dims key (rows, dims, guards, actions are gone)
+  for (const k of ["layers", "kinds", "templates"])
     assert.ok(Array.isArray(towers[k]), k);
   // state machine Task 6: the tower row is an interaction row of the
   // plugin's tables, its action a method
@@ -79,13 +79,6 @@ test("a plugin method named like a base or another plugin's method throws", () =
   const m = createMethods();
   m.register("k", (acc) => acc);
   assert.throws(() => m.register("k", (acc) => acc), /method k registered twice/);
-  // the old action registry (rules/table.js, until Task 16) still refuses a name twice
-  const pa = (id, name) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
-    actions: { [name]: () => {} }, templates: [], hooks: {} });
-  assert.throws(() => loadPlugins([pa("x", "zap"), pa("y", "zap")]), /action twice: zap/);
-  const a = createActions();
-  a.register("k", () => {});
-  assert.throws(() => a.register("k", () => {}), /action twice: k/);
 });
 
 test("sessionHash: uint32, stable, changes with the towers version", () => {
@@ -211,25 +204,15 @@ test("towers view: pure import, draw2d draws untaken towers only", async () => {
   assert.equal(calls.filter(c => c[0] === "arc").length, 2, "halo + core for one tower");
 });
 
-// T8 (R2): plugins may contribute guards; a guard name used twice throws.
-// State machine Task 6: the base has no guards any more (heroPowered is the
-// state powered, its check heroPow); the old guard registry stays for
-// plugins until Task 16, and a plugin check named like a base one throws.
-test("plugin guards: registered per bundle; a name twice throws", () => {
-  const p = (id, gname, rows = []) => ({ id, version: 1, dims: [], layers: [], kinds: [],
-    rules: rows, actions: {}, guards: { [gname]: () => true }, templates: [], hooks: {} });
-  assert.throws(() => loadPlugins([p("x", "g1"), p("y", "g1")]), /guard twice: g1/);
-  const chk = { id: "c", version: 1, dims: [], layers: [], kinds: [], templates: [], hooks: {},
-    checks: { heroPow: () => true } };
-  assert.throws(() => loadPlugins([chk]), /check heroPow registered twice/);
-  const row = { id: "gRow", when: { event: "enterCell", a: "hero", b: "thing" }, guard: "g1", then: [] };
-  const b = loadPlugins([p("x", "g1", [row])]);
-  assert.ok(b.guards.has("g1"));
-  assert.equal(b.guards.has("heroPowered"), false, "no base guard left");
-  assert.equal(b.table.lookup({ event: "enterCell", a: "hero", b: "thing" }, {}).id, "gRow");
-  // a row naming a guard nobody registered fails when the bundle is built
-  const bad = { ...p("z", "g2"), rules: [{ ...row, guard: "nope" }] };
-  assert.throws(() => loadPlugins([bad]), { message: "rules: unknown guard nope in gRow" });
-  // bundles do not share guards
-  assert.equal(loadPlugins([]).guards.has("g1"), false);
+// T8 (R2) -> state machine Task 6/16: guards are gone (a guard is a state
+// with a check); a plugin check named like a base one, or another plugin's,
+// throws; the bundle has no guards and no table.
+test("plugin checks: a name twice throws; no guards, no table", () => {
+  const chk = (id, name) => ({ id, version: 1, layers: [], kinds: [], templates: [], hooks: {},
+    checks: { [name]: () => true } });
+  assert.throws(() => loadPlugins([chk("c", "heroPow")]), /check heroPow registered twice/);
+  assert.throws(() => loadPlugins([chk("x", "g1"), chk("y", "g1")]), /check g1 registered twice/);
+  const b = loadPlugins([]);
+  assert.equal(b.guards, undefined);
+  assert.equal(b.table, undefined);
 });

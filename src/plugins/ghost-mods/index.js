@@ -19,9 +19,11 @@
 // (rushNear, not ordered) and its speed row, × ghosts.rush.speed ‰ of the
 // ghost's own pace; ghost-hunt's "hunt" state says "!rush", so RUSH beats
 // the type's speed.
-// Hook ghostTags (Task 3): MODS[mod].tags(w, g) when the ghost's modifier has
-// one (stealth.js: ["stealth"]), else null (no tags); the View's visibility
-// table reads the tags.
+// Tags (Task 3; the hook ghostTags until state machine Task 16): the state
+// "modTagged" (check modHasTags: the ghost's modifier has tags) and its row
+// ghostTemplate.ghost.tags, the method modTags: MODS[mod].tags(w, g)
+// (stealth.js: ["stealth"]) added to the list; the View's visibility layer
+// reads the tags (w.ghostTags).
 // View (final review fix 1): viewData -> the templated ghosts' modifiers for
 // the owner's command panel (it starts its modifier row from the picked
 // ghost's), only while the panel is open (extras.panelOpen) and some ghost
@@ -70,13 +72,9 @@ const cmds = {
   },
 };
 
-// the modifier's own answer of hook `name`, or null (no modifier, or a
-// modifier with no such answer)
+// the ghost's modifier entry of MODS, or NONE (no modifier)
 const NONE = Object.freeze({});
-const ask = (name) => (w, g) => {
-  const f = (MODS[modOf(w, g)] || NONE)[name];
-  return f ? f(w, g) : null;
-};
+const modEntry = (w, g) => MODS[modOf(w, g)] ?? NONE;
 
 // the View entry: {ghosts: [{ghost, ci, mod}]} (tpl key = g.ci), or null
 function viewData(w, extras){
@@ -92,19 +90,24 @@ function viewData(w, extras){
 
 const checks = {
   rushNear: (w, g) => w.mode === "owned" && modOf(w, g) === "rush" && rush.near(w, g),
+  modHasTags: (w, g) => typeof modEntry(w, g).tags === "function",
+};
+
+// the machine's methods (contract fn(acc, env) -> acc): the row
+// ghostTemplate.ghost.tags of the state modTagged adds the modifier's tags
+const methods = {
+  modTags: (acc, { world, subject }) => [...(acc ?? []), ...modEntry(world, subject).tags(world, subject)],
 };
 
 export default {
   id: "ghost-mods", version: 1,
-  dims: [],
   layers: [],
   kinds: [],
-  rules: [],
-  actions: {},
   mods: Object.keys(MODS),
-  hooks: { ghostTags: ask("tags") },
+  hooks: {},
   cmds,
   tables,
+  methods,
   checks,
   viewData,
 };

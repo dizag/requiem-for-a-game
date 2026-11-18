@@ -234,11 +234,8 @@ const cmds = {
 
 export default {
   id: "ghost-patrol", version: 1,
-  dims: ["gTpl"],
   layers: [],
   kinds: [],
-  rules: [],
-  actions: {},
   templates: [template],
   hooks: {},
   tables,

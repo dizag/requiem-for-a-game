@@ -129,7 +129,6 @@ function viewData(w){
 
 export default {
   id: "towers", version: 1,
-  dims: [],
   layers: [towersLayer],
   kinds: ["tower"],
   tables,

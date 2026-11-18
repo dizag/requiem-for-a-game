@@ -3,7 +3,8 @@
 // onPick). No DOM: the view is not built here. State machine Task 15: MY
 // ROOM's state (myRoomState) is the machine's lobby layer,
 // lobby[state][room][mine] by the exclusive states myRoomNone / myRoomDone /
-// myRoomLive (no first match, no list order); no decide.js any more.
+// myRoomLive (no first match, no list order); only the machine decides (no
+// old decision engine, state machine Task 16).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -86,9 +87,10 @@ test("myRoomState: my room listed and not stalled -> live", () => {
   assert.equal(myRoomState(S0({ mine: "ME-1" }), ROW({ state: LIVE, holes: [] })), "live");
 });
 
-test("lobby: no decide.js import", () => {
+test("lobby: decided by the machine's layer only", () => {
   const src = readFileSync(new URL("../src/app/lobby/model.js", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /decide\.js/);
+  assert.match(src, /machine\/machine\.js"/);
+  assert.doesNotMatch(src, /decide\.js|rules\//);
   assert.doesNotMatch(src, /decisions\//);
   assert.ok(!existsSync(new URL("../src/config/decisions/lobby.json", import.meta.url)));
 });

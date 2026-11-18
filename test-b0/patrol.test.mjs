@@ -83,16 +83,22 @@ function boxAround(w, cx, cy, r){
 
 // siege Task 15 (spec §7.1, named contract change): the plugin has no touch
 // row now; the general siege rows decide for passive and aggressive alike
-test("plugin is in STD_PLUGINS and adds dim gTpl and a ghostTemplate row", () => {
+test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTemplate row", () => {
   assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
   const b = loadPlugins(Core.STD_PLUGINS);
-  assert.ok(b.dims.includes("gTpl"));
+  // state machine Task 16: the bundle has no dims; the template's gTpl()
+  // gives the interaction key tpl
+  assert.equal(b.dims, undefined);
+  const patrolTpl = Core.STD_PLUGINS.find(p => p.id === "ghost-patrol").templates[0];
+  assert.equal(patrolTpl.gTpl({ onDetect: "aggressive" }), "patrol-aggressive");
   // ghost types Task 2: ghost-route adds the second template answer;
   // Task 3: ghost-hunt the third; Task 4: ghost-ambush the fourth (state
   // machine Task 8: ghostTemplate rows, not ghostTarget hooks)
   assert.ok(!("ghostTarget" in b.hooks));
   const tplRows = Core.STD_PLUGINS.filter(p => p.tables && p.tables.ghostTemplate).map(p => p.id);
-  assert.deepEqual(tplRows, ["ghost-patrol", "ghost-route", "ghost-hunt", "ghost-ambush"]);
+  // state machine Task 16: ghost-mods adds a ghostTemplate row too (the
+  // ghostTags hook as ghost.tags rows)
+  assert.deepEqual(tplRows, ["ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-ambush"]);
   assert.equal(b.hooks.legacyHash.length, 1, "ghost-patrol has no legacyHash (cqSnap stays)");
   // state machine Task 6: the touch is the interaction layer's; the template
   // is its key tpl (from the gTpl hook)

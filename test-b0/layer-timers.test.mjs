@@ -80,7 +80,8 @@ test("timers: onTick hook gone (HOOKS has no onTick)", () => {
   // the old hooks are rows under world.tick, in plugin order
   const rows = Core.STD_PLUGINS.filter(q => q.tables && q.tables.timers)
     .map(q => [q.id, Object.keys(q.tables.timers)]);
-  assert.deepEqual(rows, [["siege", ["siegeClock"]], ["ghost-orders", ["ordersClock"]],
+  // state machine Task 16: siegeCalm is the old noFright hook (world.hold)
+  assert.deepEqual(rows, [["siege", ["siegeClock", "siegeCalm"]], ["ghost-orders", ["ordersClock"]],
                           ["ghost-ambush", ["ambushClock"]]]);
 });
 

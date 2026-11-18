@@ -27,11 +27,8 @@ const cmds = {
 
 export default {
   id: "core-cmds", version: 1,
-  dims: [],
   layers: [],
   kinds: [],
-  rules: [],
-  actions: {},
   templates: [],
   hooks: {},
   cmds,

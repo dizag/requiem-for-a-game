@@ -30,7 +30,9 @@
 // question: where would it head, and can it get there) and `target` (the
 // answer the method acts on: it may draw w.rnd() and keep its pick in the
 // template entry). A plugin keeps the two in step: target heads where aim
-// says, or to a cell as reachable (the patrol's pick).
+// says, or to a cell as reachable (the patrol's pick). A third prop, `tags`
+// (state machine Task 16, was the hook ghostTags), is read only by
+// w.ghostTags for the View: each row adds its plugin's tags to the list.
 "use strict";
 
 import { SCALE, TICK_MS, CELL_KEY, PERMILLE, PERCENT } from "../units.js";

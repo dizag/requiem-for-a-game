@@ -94,7 +94,7 @@ test("interaction: no prio/guard keys in any layer", () => {
   B.machine.sources.forEach(({ id, layers }) => scan(layers, id));
   assert.deepEqual(found, []);
   assert.ok(B.machine.sources.some(({ layers }) => layers.interaction), "an interaction layer exists");
-  assert.deepEqual(B.rows, [], "no when/then rows left");
+  assert.equal(B.rows, undefined, "no when/then rows left (state machine Task 16: no rows key)");
   for (const f of ["base-rules", "siege", "towers"])
     assert.equal(existsSync(new URL("../src/config/decisions/" + f + ".json", import.meta.url)), false, f + ".json gone");
 });

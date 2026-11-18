@@ -46,7 +46,9 @@
 //   The patrol's template (key tpl) and later clan/toll keys make more
 //   specific rows over these without touching them (spec §2.5). The entry
 //   shield (Task 16) is the key shield, filled by the core from shield[seat].
-//   noFright (hook)  true in owned: w.frt is never set there, so neither a
+//   siegeCalm (state, ./tables.json; the hook noFright until state machine
+//                    Task 16)  in owned the timers row world.hold holds the
+//                    fright off: w.frt is never set there, so neither a
 //                    random energizer nor a tower's power (siegeFlag)
 //                    frightens the ghosts; the rows decide per hero. The
 //                    "frightened ghost" look is the adapter's (frightFor).
@@ -305,8 +307,6 @@ function endSiege(w, s){
 }
 
 const hooks = {
-  // spec §7.1: in owned the ghosts never panic (the owner's power included)
-  noFright(w){ return w.mode === "owned"; },
   // own and owned:true both end here: the siege starts from nothing
   // (towerBack -1: every tower energizer in place)
   onEnterOwned(w){ if (st(w)) w.layerState.siege = fresh(w); },
@@ -381,7 +381,6 @@ const methods = {
 
 export default {
   id: "siege", version: 1,
-  dims: [],
   layers: [siegeLayer],
   kinds: [],
   tables,

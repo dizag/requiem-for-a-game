@@ -7,7 +7,9 @@
 //  3. a template aim of -1 = "stay on this cell" (state machine Task 8: the
 //     layer ghostTemplate, was the ghostTarget hook): the ghost does not move;
 //  4. ghostTags: w.ghostTags(g) is the union of every plugin's lists (owned +
-//     templated only); a "stealth" tag keeps the ghost off every minimap but
+//     templated only; state machine Task 16: the rows of the layer
+//     ghostTemplate at ghost.tags, was the hook ghostTags); a "stealth" tag
+//     keeps the ghost off every minimap but
 //     the owner's (or the owner's commander tab), and the canvas renderer
 //     still draws it in the maze for every viewer;
 //  5. a world with only ghost.patrol templates hashes as before the hooks.
@@ -26,6 +28,14 @@ const hookPlugin = (await import("./fixtures/ghost-hook-plugin/index.js")).defau
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
 const PLUGINS = [...Core.STD_PLUGINS, hookPlugin];
+// state machine Task 16: an inline probe that tags ghost `ci` with `tags`,
+// through a ghostTemplate row at ghost.tags (was the hook ghostTags)
+const tagProbe = (ci, tags) => ({ id: "tag-probe", version: 1, layers: [], kinds: [], templates: [],
+  hooks: {},
+  tables: { states: { probeTagged: ["probeCi"] },
+            ghostTemplate: { probeTagged: { ghost: { tags: [["probeTags"]] } } } },
+  methods: { probeTags: (acc) => [...(acc ?? []), ...tags] },
+  checks: { probeCi: (w, g) => g.ci === ci } });
 
 function ownedWorld(nHeroes, seed, plugins){
   const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes,
@@ -62,10 +72,11 @@ test("the ghost-type numbers have their defaults", () => {
 });
 
 // state machine Task 5: ghostSpeed is no longer a hook (speed is the machine's
-// "speed" layer; a plugin brings its rows in `tables`)
-test("the loader knows ghostTags, not ghostSpeed; ghost-patrol exports its helpers", () => {
+// "speed" layer; a plugin brings its rows in `tables`); Task 16: nor is
+// ghostTags (the ghostTemplate layer's ghost.tags rows)
+test("the loader knows neither ghostTags nor ghostSpeed; ghost-patrol exports its helpers", () => {
   assert.ok(!HOOKS.includes("ghostSpeed"));
-  assert.ok(HOOKS.includes("ghostTags"));
+  assert.ok(!HOOKS.includes("ghostTags"));
   assert.equal(typeof Patrol.bfs, "function");
   assert.equal(typeof Patrol.detect, "function");
   assert.equal(Patrol.key(3, 7), 3007);
@@ -128,19 +139,17 @@ test("ghostTags: a tagged ghost is off the foreign minimap only; the owner sees 
 });
 
 // ghost modifiers Task 3: w.ghostTags(g) is the union of every plugin's
-// ghostTags list (plugin order, no repeats; null = none), asked only in owned
-// for a templated ghost
+// tag list (plugin order, no repeats; no row = none), asked only in owned
+// for a templated ghost (state machine Task 16: ghostTemplate rows)
 test("ghostTags: the union of every plugin's lists, owned + templated only", () => {
-  const probe = { id: "tag-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
-                  actions: {}, templates: [],
-                  hooks: { ghostTags: (w, g) => (g.ci === 0 ? ["stealth", "probe"] : null) } };
+  const probe = tagProbe(0, ["stealth", "probe"]);
   const w = ownedWorld(2, 5, [...PLUGINS, probe]);
   assert.ok(w.ghosts.length >= 2);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "test.tag" }), true);
   assert.deepEqual(w.ghostTags(w.ghosts[0]), ["stealth", "probe"], "union, no repeats");
   assert.deepEqual(w.ghostTags(w.ghosts[1]), [], "no template: no tags");
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "test.none" }), true);
-  assert.deepEqual(w.ghostTags(w.ghosts[1]), [], "every answer null: no tags");
+  assert.deepEqual(w.ghostTags(w.ghosts[1]), [], "no tag row holds: no tags");
   const cq = Core.createWorld({ seed: 5, mode: "conquest", nHeroes: 2, plugins: [...PLUGINS, probe] });
   assert.equal(cq.mode, "conquest");
   for (const g of cq.ghosts) assert.deepEqual(cq.ghostTags(g), [], "not owned: no tags");
@@ -181,9 +190,7 @@ function draw(v){
 }
 
 test("ghostTags stealth: the renderer draws the ghost in the maze for every viewer", () => {
-  const probe = { id: "tag-probe", version: 1, dims: [], layers: [], kinds: [], rules: [],
-                  actions: {}, templates: [],
-                  hooks: { ghostTags: (w, g) => (g.ci === 1 ? ["stealth"] : null) } };
+  const probe = tagProbe(1, ["stealth"]);
   const w = ownedWorld(2, 5, [...Core.STD_PLUGINS, probe]);
   assert.ok(w.ghosts.length >= 2);
   w.energ.clear();                           // no fright: the colours stay plain

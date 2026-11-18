@@ -1,4 +1,5 @@
 {
-  "states": { "rush": ["rushNear", "!ordered"] },
-  "speed":  { "rush": { "ghost": { "pace": [["mul", "ghosts.rush.speed"]] } } }
+  "states": { "rush": ["rushNear", "!ordered"], "modTagged": ["modHasTags"] },
+  "speed":  { "rush": { "ghost": { "pace": [["mul", "ghosts.rush.speed"]] } } },
+  "ghostTemplate": { "modTagged": { "ghost": { "tags": [["modTags"]] } } }
 }

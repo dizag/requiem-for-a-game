@@ -4,7 +4,8 @@
     "siegeIn":    ["seatEnters"],
     "siegeOut":   ["siegeClock"],
     "siegeAway":  ["siegeClock", "attackOn"],
-    "siegeBack":  ["siegeClock", "!ownerBackPlain"]
+    "siegeBack":  ["siegeClock", "!ownerBackPlain"],
+    "siegeCalm":  ["ownedMode"]
   },
   "seats": {
     "siegeIn":   { "hero": { "in":   [["siegeSeat", "in"]] } },
@@ -12,7 +13,8 @@
     "siegeAway": { "hero": { "away": [["siegeSeat", "away"]] } },
     "siegeBack": { "hero": { "back": [["siegeSeat", "back"]] } }
   },
-  "timers": { "siegeClock": { "world": { "tick": [["siegeDotsBack"], ["siegeTowersBack"], ["siegeAwayOut"], ["siegeWin"], ["siegeEnd"]] } } },
+  "timers": { "siegeClock": { "world": { "tick": [["siegeDotsBack"], ["siegeTowersBack"], ["siegeAwayOut"], ["siegeWin"], ["siegeEnd"]] } },
+              "siegeCalm":  { "world": { "hold": [["holdFright"]] } } },
   "interaction": {
     "enterCell": { "hero": {
       "tower": { "owned": { "*": { "*": { "*": { "*": { "*": [["siegeFlag", "energizers.power", "siege.towerBack"]] } } } } } },

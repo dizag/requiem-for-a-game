@@ -179,11 +179,8 @@ function ordersPrune(acc, { world: w }){
 
 export default {
   id: "ghost-orders", version: 1,
-  dims: [],
   layers: [ordersLayer],
   kinds: [],
-  rules: [],
-  actions: {},
   templates: [],
   hooks: { onTplSet },
   tables,

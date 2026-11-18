@@ -4,8 +4,10 @@
 //     src/core/visibility.js seeGhost, visibility[state][ghost][maze|minimap]
 //     by the exclusive states owner / stealth / plainSight): the owner sees
 //     everything; a foreign viewer does not see a "stealth" ghost on the
-//     minimap; all else is seen, at both PLACES; no decide.js any more;
-//  2. the loader knows the hook ghostTags (the old ghostHidden is gone);
+//     minimap; all else is seen, at both PLACES; only the machine decides
+//     (no old decision engine, state machine Task 16);
+//  2. no hook gives tags (ghostTags is the ghostTemplate layer's ghost.tags
+//     rows since state machine Task 16; the old ghostHidden is gone);
 //  3. the View: each ghost carries see {maze, minimap} for this viewer (the
 //     owner = its own seat or extras.commander);
 //  4. the canvas renderer draws a STEALTH ghost in the maze for a foreign
@@ -60,9 +62,10 @@ test("visibility: else shown", () => {
   assert.deepEqual(at(false, ["other"]), SEEN);
 });
 
-test("visibility: no decide.js import", () => {
+test("visibility: decided by the machine's layer only", () => {
   const src = readFileSync(new URL("../src/core/visibility.js", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /decide\.js/);
+  assert.match(src, /from "\.\/machine\/machine\.js"/);
+  assert.doesNotMatch(src, /decide\.js|rules\/|decisions\//);
   assert.ok(!existsSync(new URL("../src/config/decisions/visibility.json", import.meta.url)));
 });
 
@@ -92,8 +95,8 @@ test("visibility: the loader refuses a row other than ghost by a place", () => {
   assert.throws(load({ visibility: { stealth: { ghost: { radar: [["hide"]] } } } }), /stealth has radar, not a place/);
 });
 
-test("the loader knows ghostTags, not ghostHidden", () => {
-  assert.ok(HOOKS.includes("ghostTags"));
+test("the loader knows neither ghostTags nor ghostHidden", () => {
+  assert.ok(!HOOKS.includes("ghostTags"));
   assert.ok(!HOOKS.includes("ghostHidden"));
 });
 

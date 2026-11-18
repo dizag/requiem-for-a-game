@@ -44,11 +44,8 @@ const template = {
 
 export default {
   id: "ghost-hunt", version: 1,
-  dims: [],
   layers: [],
   kinds: [],
-  rules: [],
-  actions: {},
   templates: [template],
   hooks: {},
   tables,

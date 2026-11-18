@@ -134,7 +134,8 @@ test("speed: still frozen when no hero alive / not in play", () => {
 
 test("speed: plugin rows live with their plugin; ghost-hunt needs ghost-mods (rush)", () => {
   assert.deepEqual(Object.keys(GHOST_HUNT.tables.states), ["hunt", "hunter"]);
-  assert.deepEqual(Object.keys(GHOST_MODS.tables.states), ["rush"]);
+  // state machine Task 16: ghost-mods also has modTagged (the ghostTags hook as rows)
+  assert.deepEqual(Object.keys(GHOST_MODS.tables.states), ["rush", "modTagged"]);
   assert.ok(GHOST_HUNT.tables.speed.hunt && GHOST_MODS.tables.speed.rush);
   assert.equal(GHOST_HUNT.hooks.ghostSpeed, undefined);
   assert.equal(GHOST_MODS.hooks.ghostSpeed, undefined);

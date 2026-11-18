@@ -9,7 +9,10 @@
 //   "test.stay"  -1 (stay on this cell): the layer ghostTemplate (state
 //                machine Task 8), state "testStay" (check tplTestStay),
 //                aim and target the method testStayHere
-//   "test.tag"   ghostTags ["stealth"] (a tag the View's visibility table reads)
+//   "test.tag"   the tag "stealth" (a tag the View's visibility layer reads):
+//                the layer ghostTemplate at ghost.tags (state machine Task
+//                16, was the hook ghostTags), state "testTag" (check
+//                tplTestTag), the method testTagStealth
 // The owner sets one with the {k:"tpl"} command (ghost-patrol's cmds).
 // Pure: no DOM, no time, no Math.random.
 const KINDS = ["test.slow", "test.none", "test.stay", "test.tag"];
@@ -25,21 +28,21 @@ const templates = KINDS.map(kind => ({
 // the machine tables: a plugin adds a state and a speed row for it, and a
 // state with a template answer
 const tables = {
-  states: { testSlow: ["tplTestSlow"], testStay: ["owned", "tplTestStay"] },
+  states: { testSlow: ["tplTestSlow"], testStay: ["owned", "tplTestStay"], testTag: ["tplTestTag"] },
   speed: { testSlow: { ghost: { pace: [["mul", "ghosts.onDot.speed"]] } } },
-  ghostTemplate: { testStay: { ghost: { aim: [["testStayHere"]], target: [["testStayHere"]] } } },
+  ghostTemplate: { testStay: { ghost: { aim: [["testStayHere"]], target: [["testStayHere"]] } },
+                   testTag: { ghost: { tags: [["testTagStealth"]] } } },
 };
 
 export default {
   id: "ghost-hook-test", version: 1,
   dims: [], layers: [], kinds: [], rules: [], actions: {},
   templates,
-  hooks: {
-    ghostTags: (w, g) => (kindOf(w, g) === "test.tag" ? ["stealth"] : null),
-  },
+  hooks: {},
   cmds: {},
   tables,
-  methods: { testStayHere: () => -1 },
+  methods: { testStayHere: () => -1, testTagStealth: (acc) => [...(acc ?? []), "stealth"] },
   checks: { tplTestSlow: (w, g) => w.mode === "owned" && kindOf(w, g) === "test.slow",
-            tplTestStay: (w, g) => kindOf(w, g) === "test.stay" },
+            tplTestStay: (w, g) => kindOf(w, g) === "test.stay",
+            tplTestTag: (w, g) => kindOf(w, g) === "test.tag" },
 };

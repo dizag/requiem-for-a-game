@@ -57,7 +57,9 @@ test("bundle.cmds: frozen, STD owns exit/mod/own/tpl/tplClear; sessionHash cover
   assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "mod", "own", "tpl", "tplClear"]);
   assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
-  assert.equal(a.table.hash, c.table.hash);
+  // state machine Task 16: no rule table any more (no a.table); the ids
+  // and the cmd keys are what differs
+  assert.equal(a.table, undefined);
   assert.deepEqual(a.ids, c.ids);
   assert.notEqual(sessionHash(a), sessionHash(c), "the cmd keys are not in sessionHash");
 });
