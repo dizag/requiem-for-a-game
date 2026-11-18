@@ -164,8 +164,8 @@ def cmp_hashes(a, b):
     return len(common), bad
 
 # walk my hero (this tab's seat) along shortest routes to the nearest goal
-# cell: "ghost" (any live ghost), "tower" (a tower whose flag is not mine)
-# or "tower:i" (tower i). Through the turn buttons' path (loop.tap) on the
+# cell: "ghost" (any live ghost), "tower" (a tower whose flag is not mine),
+# "tower:i" (tower i) or "cell:x,y" (one cell). Through the turn buttons' path (loop.tap) on the
 # relay, by the core's rules: a hero turns only on a cell centre, to h.want
 # when that side is open, and keeps h.want until such a centre; BACK
 # reverses at once. And by the page's tap rule (loop.js turn): two taps of
@@ -195,6 +195,7 @@ WALK = """(goalKind) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
     const sy = atC ? fy : hd[1] > 0 ? Math.ceil(fy) : hd[1] < 0 ? Math.floor(fy) : Math.round(fy);
     let goals;
     if (goalKind === "ghost") goals = w.ghosts.filter(g => !g.eaten).map(g => [Math.round(g.x / S), Math.round(g.y / S)]);
+    else if (goalKind.indexOf("cell:") === 0) goals = [goalKind.slice(5).split(",").map(Number)];
     else { const s = w.layerState.siege, only = goalKind.indexOf("tower:") === 0 ? +goalKind.slice(6) : -1;
       goals = w.layerState.towers.list.map((t, i) => [t.key, i])
         .filter(([k, i]) => only >= 0 ? i === only : s.flags[i] !== me)
@@ -252,6 +253,11 @@ ROUTE = """(ti) => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, C =
     dist[ny * C + nx] = dist[q[i + 1] * C + q[i]] + 1; q.push(nx, ny); }
   return { cells: dist[Math.round(h.y / S) * C + Math.round(h.x / S)], ct: w.ct }; }"""
 STOP = "() => { window.__WALK_STOP = true; return true; }"
+# where B waits (weave: under P (25,46), on the bottom row); PARKED: my hero
+# stands there, still
+PARK = (25, 69)
+PARKED = """() => { const a = window.__PAC_APP, w = a.world(), h = w && w.heroes[a.seat()], S = w && w.SCALE;
+  return !!h && h.alive && !h.moving && h.x === %d * S && h.y === %d * S; }""" % PARK
 
 # the shield blink on my own hero, read off the canvas right after each
 # frame (this rAF runs after the loop's): the mean luminance of a 5x5 patch
@@ -459,6 +465,15 @@ def run(b):
     check(bool(s), "S3c B is in the owned maze with a live hero", st(B))
     if not s: return
     bseat = s["seat"]
+    # B goes at once (still shielded) to the map's bottom edge, under its
+    # P cell: far from the ghost (it keeps to the nest, above P, and chases
+    # a hero within seeDistance) and off the routes the others take later.
+    # Column 25 runs straight down from P; at the edge the hero faces the
+    # border and stands still. Left idle on weave, B walks up column 25
+    # through the nest and may meet the ghost: then the siege loses its
+    # attacker before the win (S6b) and B's page leaves. The blink (S3j)
+    # does not mind the walk: my hero stays on the screen's anchor.
+    B.evaluate(WALK, "cell:%d,%d" % PARK)
     al = wait(lambda: A.is_visible("#siegeAlert"), 6)
     check(bool(al) and A.evaluate(SG)["alert"] == code, "S3d A (lobby) gets the alert bar for its maze",
           A.evaluate(SG))
@@ -493,6 +508,11 @@ def run(b):
           % (md, mb, len(shd), agree), (len(dim), len(bright), md, mb))
     check(len(after) >= 3 and min(after) > cut, "S3k after the shield: no dim frame (%d frames, min %.0f)"
           % (len(after), min(after) if after else -1), after[:10])
+
+    # (B left for its waiting place at S3c, S3l: it stands there now)
+    pk = wait(lambda: B.evaluate(PARKED), 25, 0.1)
+    B.evaluate(STOP)
+    check(bool(pk), "S3l B waits at the bottom edge %s, away from the ghost" % (PARK,), B.evaluate(DIAG))
 
     # ---------------- S4: A watches (the bar), tpl, one world ----------------
     A.click("#siegeAlert button[data-x='watch']")
@@ -600,6 +620,14 @@ def run(b):
     if not dead: return
     sB = wait(lambda: (lambda x: x if x["flags"][ti] == -1 and not x["alive"][cseat] else None)(st(B)), 5)
     check(bool(sB), "S5k on B too: C's flag is gone (-1)", st(B))
+    # the grey tower (C's flag gone) on whichever canvas shows it: first C's
+    # own (its camera stays where it died, often by the tower), before its
+    # page leaves; later B's and A's
+    def grey_on(P):
+        px_ = P.evaluate(TPIX)
+        hit = [t for t in (px_ or {}).get("towers", []) if t["i"] == ti and not t["near"] and t["holder"] == -1]
+        return (P, px_) if hit else None
+    grey = wait(lambda: not C.evaluate(LOBBY) and grey_on(C), 3, 0.1) or None
     back = wait(lambda: C.evaluate(LOBBY), 14)
     check(bool(back), "S5m C's page leaves 8 s after the death: the lobby")
     t_out = time.time()
@@ -618,15 +646,9 @@ def run(b):
           "S5n ATTACK again: refused.cool (%s ms left, ~%d by the clock from the death)" % (m and m.get("args"), want), m)
     err = wait(lambda: C.evaluate(LOBBY) and C.inner_text("#menu .err"), 5)
     check(bool(err) and COOL_TEXT in err, "S5o the lobby shows the refusal", err)
-    # the grey tower (C's flag gone) on whichever canvas shows it
-    grey = None
-    def grey_on(P):
-        px_ = P.evaluate(TPIX)
-        hit = [t for t in (px_ or {}).get("towers", []) if t["i"] == ti and not t["near"] and t["holder"] == -1]
-        return (P, px_) if hit else None
     for P in (B, A):
-        grey = grey_on(P)
         if grey: break
+        grey = grey_on(P)
     route = None
     if not grey:
         # none shows it: A (the defender) heads for it; its camera looks
