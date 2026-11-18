@@ -1070,7 +1070,7 @@ function startServer(port) {
                 from + " (away " + (AWAY_MS / 1000) + " s)");
   }
   // Net §6.7: an away seat that did not come back is out at a common tick
-  function expireAway(r, s, pd) {
+  function expireAway(r, s, pd, dead = null) {
     if (rooms.get(r.code) !== r || !r.pending || r.pending.get(s) !== pd) return;
     r.pending.delete(s);
     clearInterval(pd.iv);
@@ -1097,8 +1097,11 @@ function startServer(port) {
     seatsChanged(r);
     // Siege Task 18: out = dead; В4: the hero dies now (the seat
     // expired), so the cool counts from now; the owner is cooled only
-    // with attackers in (a peaceful drop never cooled it)
-    coolSeat(r, pd.cid, Date.now(), !!attackersIn(r));
+    // with attackers in (a peaceful drop never cooled it). A cut seat that
+    // leaves with dead (its page saw the death) counts from the death and
+    // is cooled as died, as a plain leave with dead is
+    coolSeat(r, pd.cid, dead === null ? Date.now() : Date.now() - dead,
+             dead !== null || !!attackersIn(r));
     pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
     if (allGone(r) && r.pending.size === 0) restRoom(r);
@@ -2340,7 +2343,7 @@ function startServer(port) {
             r.players[seat] = null;
             if (r.free) r.free.add(seat);
           } else if (r.pending && r.pending.get(seat) && r.pending.get(seat).cut) {
-            expireAway(r, seat, r.pending.get(seat));   // §6.7: away -> out now
+            expireAway(r, seat, r.pending.get(seat), deadOf(m.dead));   // §6.7: away -> out now
           } else {
             if (r.pending && r.pending.has(seat)) {
               const pd = r.pending.get(seat);

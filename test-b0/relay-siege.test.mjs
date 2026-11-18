@@ -373,6 +373,23 @@ function coolNear(ref, want, what) {
   assert.ok(Math.abs(ms - want) <= 300, what + ": ms " + ms + ", want ≈ " + want);
 }
 
+/* The relay's cap and the page's auto-exit are one contract kept in two
+   files: the page leaves DEATH_EXIT_MS after the death and says dead ≈
+   that; the relay clamps dead to DEAD_MAX_MS. The cap must be above the
+   exit (else a real death is cut short), and this test's DEAD_MAX must be
+   the relay's. Read from the sources (net-server.js is a script). */
+test("DEAD_MAX_MS stays above the page's DEATH_EXIT_MS", () => {
+  const fs = require("node:fs");
+  const num = (file, name) => {
+    const m = fs.readFileSync(path.join(ROOT, file), "utf8").match(new RegExp("const " + name + " = (\\d+);"));
+    assert.ok(m, name + " not found in " + file);
+    return +m[1];
+  };
+  const cap = num("net-server.js", "DEAD_MAX_MS"), exit = num("src/app/loop.js", "DEATH_EXIT_MS");
+  assert.ok(cap > exit, "DEAD_MAX_MS " + cap + " is not above DEATH_EXIT_MS " + exit);
+  assert.equal(DEAD_MAX, cap, "the test's DEAD_MAX is not net-server.js DEAD_MAX_MS");
+});
+
 test("cool counts from the death: leave with dead", async () => {
   const H = "cid-sg-oscar", K = "cid-sg-papa", M = "cid-sg-quebec";
   const { code } = await ownMaze(H, "OSCAR");
@@ -490,6 +507,41 @@ test("an expired attacker is cooled from the expiry; a peaceful owner is not", a
   assert.ok(got && got.t === "C" && !got.refused,
             "the owner was cooled after its seat expired in peace: " + JSON.stringify(got && [got.t, got.key]));
   await closeC(o2);
+});
+
+/* Final review (17 Nov), open nit: a seat already cut (pending, cut) that
+   leaves with dead goes out through expireAway — the dead must still count.
+   The owner is cut while the attacker plays, the attacker leaves alive,
+   then the eaten owner leaves from its death screen with dead: it waits,
+   though nobody attacks now, counted from the death. */
+test("a cut seat that leaves with dead is cooled from the death", async () => {
+  const H = "cid-sg-mango", K = "cid-sg-nectar";
+  const { code } = await ownMaze(H, "MANGO", PORT_X);
+  const o = await client(H, PORT_X);
+  o.send({ t: "join", room: code, ...JOIN });
+  const ob = await bundleOf(o);
+  assert.ok(ob, "the owner did not get in");
+  o.send({ t: "I", tick: ob.C | 0, codes: new Array(4).fill(0) });
+  const k = await attack(K, code, PORT_X);
+  assert.ok(k.b, "the attacker got no seat");
+  let t = k.b.C | 0;
+  const iv = setInterval(() => { k.a.send({ t: "I", tick: t, codes: new Array(4).fill(0) }); t += 4; }, 100);
+  try {
+    assert.ok(await waitT(o, "cut", 4000), "the silent owner was not cut");
+  } finally { clearInterval(iv); }
+  k.a.send({ t: "leave" });
+  await sleep(150);
+  const D = 3000, t0 = Date.now();
+  o.send({ t: "leave", dead: D });
+  await sleep(200);
+  const o2 = await client(H, PORT_X);
+  o2.send({ t: "join", room: code, ...JOIN });
+  const got = await waitFor(o2, (m) => m.t === "refused" || m.t === "C");
+  const spent = Date.now() - t0;
+  assert.equal(got && got.key, "refused.cool",
+               "the eaten, cut owner was let in: " + JSON.stringify(got && [got.t, got.key]));
+  coolNear(got, ATTACK_COOL - D - spent, "cut owner with dead");
+  for (const c of [k.a, o2]) await closeC(c);
 });
 
 /* Final review I2 (spec §2.2): the cool holds on {t:"resume"} too. A seat
