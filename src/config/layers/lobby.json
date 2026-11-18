@@ -1,0 +1,6 @@
+{
+  "//": "lobby[state][room][mine] (state machine Task 15): the state of the lobby's MY ROOM row (src/app/lobby/model.js myRoomState, subject {S, r}: the lobby state and my room's row on the relay's list, no world). The states are exclusive and cover every subject, no outcome by list order: myRoomNone (!lobbyHasMine) offers a new room; myRoomDone (lobbyHasMine, !lobbyRoomOpen: gone or stalled) offers a new one; myRoomLive (lobbyHasMine, lobbyRoomOpen) draws it as a room. A lobby row has only room by mine (the loader refuses anything else). The methods and checks are in src/core/machine/lobby.js.",
+  "myRoomNone": { "room": { "mine": [["asRoomNone"]] } },
+  "myRoomDone": { "room": { "mine": [["asRoomDone"]] } },
+  "myRoomLive": { "room": { "mine": [["asRoomLive"]] } }
+}

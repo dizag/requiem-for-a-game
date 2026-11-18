@@ -35,7 +35,12 @@
 // visibility[state][ghost][maze|minimap] by the exclusive states owner /
 // stealth / plainSight; read only by the View through
 // src/core/visibility.js, never by the sim; the methods and checks are in
-// src/core/machine/visibility.js; was src/config/decisions/visibility.json).
+// src/core/machine/visibility.js; was src/config/decisions/visibility.json)
+// and lobby (Task 15: the state of the lobby's MY ROOM row,
+// lobby[state][room][mine] by the exclusive states myRoomNone / myRoomDone /
+// myRoomLive; read only by src/app/lobby/model.js myRoomState, never by the
+// sim; the methods and checks are in src/core/machine/lobby.js; was
+// src/config/decisions/lobby.json).
 // Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
 // ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
@@ -54,5 +59,6 @@ import goals from "./goals.json" with { type: "json" };
 import seats from "./seats.json" with { type: "json" };
 import lifecycle from "./lifecycle.json" with { type: "json" };
 import visibility from "./visibility.json" with { type: "json" };
+import lobby from "./lobby.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals, seats, lifecycle, visibility });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals, seats, lifecycle, visibility, lobby });

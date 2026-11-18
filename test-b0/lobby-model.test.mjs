@@ -1,9 +1,16 @@
 // lobby-model.test.mjs — task 6: the lobby as a state model (rowsOf: what
 // each row reads and offers) and a table of commands (what each pick hands
-// onPick). No DOM: the view is not built here.
+// onPick). No DOM: the view is not built here. State machine Task 15: MY
+// ROOM's state (myRoomState) is the machine's lobby layer,
+// lobby[state][room][mine] by the exclusive states myRoomNone / myRoomDone /
+// myRoomLive (no first match, no list order); no decide.js any more.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initial, update, createStore, rowsOf, panelOf } from "../src/app/lobby/model.js";
+import { readFileSync, existsSync } from "node:fs";
+import { initial, update, createStore, rowsOf, panelOf, myRoomState } from "../src/app/lobby/model.js";
+import { loadPlugins } from "../src/core/plugins.js";
+import { createMachine } from "../src/core/machine/machine.js";
+import { BASE_TABLES } from "../src/config/layers/index.js";
 import { createCommands } from "../src/app/lobby/commands.js";
 import { createLobby } from "../src/app/lobby.js";
 
@@ -56,6 +63,59 @@ test("rowsOf: MY ROOM — none / done (gone or stalled) / live", () => {
   const live = liveRows[2];
   assert.deepEqual([live.kind, live.label, live.info], ["room", "MY ROOM · ME-1", "1/4 · open"]);
   assert.deepEqual(live.actions, [{ x: "join", code: "ME-1", text: "JOIN", alt: false }]);
+});
+
+// ---- myRoomState (the lobby layer) ----
+
+const ROW = (o) => ({ code: "ME-1", players: 1, N: 4, ...o });
+
+test("myRoomState: no room of mine -> none, whatever the row", () => {
+  assert.equal(myRoomState(S0(), undefined), "none");
+  assert.equal(myRoomState(S0({ mine: "" }), ROW()), "none");
+  assert.equal(myRoomState(S0({ mine: "" }), ROW({ join: false })), "none");
+});
+
+test("myRoomState: my room gone or stalled -> done", () => {
+  assert.equal(myRoomState(S0({ mine: "ME-1" }), undefined), "done");
+  assert.equal(myRoomState(S0({ mine: "ME-1" }), ROW({ join: false })), "done");
+});
+
+test("myRoomState: my room listed and not stalled -> live", () => {
+  assert.equal(myRoomState(S0({ mine: "ME-1" }), ROW()), "live");
+  assert.equal(myRoomState(S0({ mine: "ME-1" }), ROW({ join: true })), "live");
+  assert.equal(myRoomState(S0({ mine: "ME-1" }), ROW({ state: LIVE, holes: [] })), "live");
+});
+
+test("lobby: no decide.js import", () => {
+  const src = readFileSync(new URL("../src/app/lobby/model.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /decide\.js/);
+  assert.doesNotMatch(src, /decisions\//);
+  assert.ok(!existsSync(new URL("../src/config/decisions/lobby.json", import.meta.url)));
+});
+
+test("lobby: one row per state, only room.mine, no default row", () => {
+  const { "//": note, ...rows } = BASE_TABLES.lobby;
+  assert.equal(typeof note, "string");
+  assert.deepEqual(Object.keys(rows), ["myRoomNone", "myRoomDone", "myRoomLive"]);
+  for (const s of Object.keys(rows)){
+    assert.deepEqual(Object.keys(rows[s]), ["room"], s);
+    assert.deepEqual(Object.keys(rows[s].room), ["mine"], s);
+  }
+});
+
+test("lobby: exactly one state holds for every combination", () => {
+  const M = createMachine(loadPlugins([]).machine);
+  const names = M.rowStates("lobby", "room", "mine");
+  for (const mine of ["", "ME-1"])
+    for (const r of [undefined, ROW(), ROW({ join: false }), ROW({ join: true })])
+      assert.equal(M.states(undefined, { S: S0({ mine }), r }, names).length, 1, JSON.stringify({ mine, r }));
+});
+
+test("lobby: the loader refuses a row other than room by mine", () => {
+  const base = loadPlugins([]).machine;
+  const load = (layers) => () => createMachine({ ...base, sources: [...base.sources, { id: "odd", layers }] });
+  assert.throws(load({ lobby: { myRoomLive: { hero: { mine: [["asRoomLive"]] } } } }), /myRoomLive has hero, not room/);
+  assert.throws(load({ lobby: { myRoomDone: { room: { yours: [["asRoomDone"]] } } } }), /myRoomDone has yours, not a lobby room/);
 });
 
 test("rowsOf: a stalled room has no actions", () => {

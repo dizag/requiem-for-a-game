@@ -18,8 +18,8 @@
 // entry into an owned maze carries mode "conquest" (relay-net otherwise dies
 // on DIFFERENT RULES). The words come from the text port (t).
 import { t } from "../../lang/index.js";
-import { compileTable, decide } from "../../core/decide.js";
-import LOBBY_JSON from "../../config/decisions/lobby.json" with { type: "json" };
+import { loadPlugins } from "../../core/plugins.js";
+import { createMachine } from "../../core/machine/machine.js";
 
 /**
  * What a /rooms row offers (pac-rooms.js roomRows): a room the relay marks
@@ -118,14 +118,23 @@ function ownedRowOf(r, S){
            actions: m.acts.map((a) => ({ x: a.x, code: r.code, mode: "conquest", text: a.text, alt: a.alt })) };
 }
 
-// MY ROOM: a decision table (src/config/decisions/lobby.json, first match
-// wins) picks the state; MY_ROOM draws it. ctx = {S, r}: r is my room's row.
-const MY_ROOM_TESTS = {
-  noRoom: ({ S }) => !S.mine,
-  roomClosed: ({ r }) => !r || r.join === false,
-};
-const MY_ROOM_STATE = { none: () => "none", done: () => "done", live: () => "live" };
-const MY_ROOM_TABLE = compileTable("lobby.myRoom", LOBBY_JSON.myRoom, MY_ROOM_TESTS, MY_ROOM_STATE);
+// MY ROOM: the machine's lobby layer (state machine Task 15,
+// src/config/layers/lobby.json, lobby[state][room][mine] by the exclusive
+// states myRoomNone / myRoomDone / myRoomLive; the methods and checks are in
+// src/core/machine/lobby.js) picks the state; MY_ROOM draws it. The machine
+// is the base game's (no plugin rows); the subject is {S, r}.
+const LOBBY = createMachine(loadPlugins([]).machine);
+
+/**
+ * MY ROOM's state: "none" (no room of mine), "done" (gone or stalled) or
+ * "live" (listed and open).
+ * @param {object} S  the lobby state (S.mine: MY ROOM's code, "" = none)
+ * @param {object} [r] my room's row on the relay's list
+ * @returns {"none"|"done"|"live"}
+ */
+function myRoomState(S, r){
+  return LOBBY.value("lobby", "room", "mine", undefined, { S, r });
+}
 const MY_ROOM = {
   none: () => pickRow("myRoom", "create", t("lobby.myRoomNew"), t("lobby.myRoomNewSub")),
   done: () => pickRow("myRoom", "create", t("lobby.myRoomDone"), t("lobby.myRoomDoneSub")),
@@ -149,7 +158,7 @@ function rowsOf(S){
   // a lang key (or a status line the net already translated: t() returns it)
   const errors = [S.refused && t(S.refused, S.refusedArgs), S.err && t(S.err)].filter(Boolean).map(errorRow);
   const mine = S.mine ? S.rooms.find((r) => r.code === S.mine) : undefined;
-  const myKey = decide(MY_ROOM_TABLE, { S, r: mine });
+  const myKey = myRoomState(S, mine);
   const others = S.rooms.filter((r) => r.code !== S.mine)
     .map((r) => LISTED[r.kind === "owned" ? "owned" : "room"](r, S));
   return [
@@ -168,4 +177,4 @@ function panelOf(id, nick){
            refresh: t("lobby.refresh"), close: t("lobby.close") };
 }
 
-export { rowActions, ownedRow, initial, update, createStore, rowsOf, panelOf };
+export { rowActions, ownedRow, initial, update, createStore, rowsOf, panelOf, myRoomState };

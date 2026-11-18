@@ -35,7 +35,10 @@
 //             kind (Task 12; anything else is an error, SEAT_ROW_ODD);
 //   visibility — a state layer whose rows are only ghost[place], place one
 //             of visibility.js PLACES (Task 14; anything else is an error,
-//             VIS_ROW_ODD).
+//             VIS_ROW_ODD);
+//   lobby   — a state layer whose rows are only room[prop], prop one of
+//             lobby.js LOBBY_PROPS (Task 15; anything else is an error,
+//             LOBBY_ROW_ODD).
 "use strict";
 
 import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
@@ -46,6 +49,7 @@ import { FIELDS } from "./timers.js";
 import { MESSAGES } from "./goals.js";
 import { SEAT_KINDS, SEAT_OBJ } from "./seats.js";
 import { PLACES, VIS_OBJ } from "./visibility.js";
+import { LOBBY_OBJ, LOBBY_PROPS } from "./lobby.js";
 
 const STATES = "states";
 const NOTE = "//";
@@ -114,6 +118,8 @@ const CHECKS = {
   seatRow: (entry) => SEAT_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   // a visibility row (Task 14): only ghost, only by a place (VIS_ROW_ODD)
   visRow: (entry) => VIS_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
+  // a lobby row (Task 15): only room, only by mine (LOBBY_ROW_ODD)
+  lobbyRow: (entry) => LOBBY_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   cycle:  (rows) => {
     const done = new Set();
     const found = Object.keys(rows).reduce((f, s) => f ?? cycleFrom(rows, s, [], done), null);
@@ -134,6 +140,8 @@ const rowOdd = (obj, keys, what) => [
 const SEAT_ROW_ODD = rowOdd(SEAT_OBJ, SEAT_KINDS, "a seat kind");
 // A visibility row: only ghost by a place (Task 14).
 const VIS_ROW_ODD = rowOdd(VIS_OBJ, PLACES, "a place");
+// A lobby row: only room by mine (Task 15).
+const LOBBY_ROW_ODD = rowOdd(LOBBY_OBJ, LOBBY_PROPS, "a lobby room");
 
 // A condition name by "is a state/is a check".
 const NAME_WHY = {
@@ -215,7 +223,7 @@ function resolveCall(call, ctx) {
   return [method, ...args.map((a) => argValue(a, ctx))];
 }
 
-const KIND = { [STATES]: "states", interaction: "event", seats: "seats", visibility: "visibility" };
+const KIND = { [STATES]: "states", interaction: "event", seats: "seats", visibility: "visibility", lobby: "lobby" };
 const BY_KIND = {
   states: (table, ctx) => checkStates(table, ctx),
   event:  (table, ctx) => resolve(table, ctx),
@@ -229,6 +237,10 @@ const BY_KIND = {
   },
   visibility: (table, ctx) => {
     Object.entries(table).forEach((entry) => check("visRow", entry, ctx));
+    return BY_KIND.state(table, ctx);
+  },
+  lobby: (table, ctx) => {
+    Object.entries(table).forEach((entry) => check("lobbyRow", entry, ctx));
     return BY_KIND.state(table, ctx);
   },
 };

@@ -14,6 +14,7 @@ import { GOAL_METHODS } from "./goals.js";
 import { SEAT_METHODS } from "./seats.js";
 import { LIFECYCLE_METHODS } from "./lifecycle.js";
 import { VISIBILITY_METHODS } from "./visibility.js";
+import { LOBBY_METHODS } from "./lobby.js";
 import { timerMethods } from "./timers.js";
 
 export function createMethods() {
@@ -117,6 +118,8 @@ const MOVEMENT = {
 // stopAtWall, resume, deadTo, takeStart, resetAttempt, asWon, enterOwned,
 // applyCmd.
 // The visibility layer's (Task 14) are in visibility.js: show, hide.
+// The lobby layer's (Task 15) are in lobby.js: asRoomNone, asRoomDone,
+// asRoomLive.
 export function registerBaseMethods(methods) {
-  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...SPAWN_METHODS, ...GOAL_METHODS, ...SEAT_METHODS, ...LIFECYCLE_METHODS, ...VISIBILITY_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...SPAWN_METHODS, ...GOAL_METHODS, ...SEAT_METHODS, ...LIFECYCLE_METHODS, ...VISIBILITY_METHODS, ...LOBBY_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
 }

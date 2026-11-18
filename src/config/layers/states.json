@@ -53,5 +53,8 @@
   "cmdAllowed":      ["cmdKnown", "cmdRights"],
   "owner":           ["viewerOwns"],
   "stealth":         ["!owner", "tagStealth"],
-  "plainSight":      ["!owner", "!tagStealth"]
+  "plainSight":      ["!owner", "!tagStealth"],
+  "myRoomNone":      ["!lobbyHasMine"],
+  "myRoomDone":      ["lobbyHasMine", "!lobbyRoomOpen"],
+  "myRoomLive":      ["lobbyHasMine", "lobbyRoomOpen"]
 }

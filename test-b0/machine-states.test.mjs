@@ -39,8 +39,11 @@ const T13 = new Set(["queueDue", "turning", "walled", "idle", "resumeTurn", "res
 // state machine Task 14 added the visibility layer's states (a View ctx
 // subject, never a hero or a ghost; visibility.test.mjs)
 const T14 = new Set(["owner", "stealth", "plainSight"]);
+// state machine Task 15 added the lobby layer's states (a lobby subject
+// {S, r}, never a hero or a ghost; lobby-model.test.mjs)
+const T15 = new Set(["myRoomNone", "myRoomDone", "myRoomLive"]);
 const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n) &&
-  !T11.has(n) && !T12.has(n) && !T13.has(n) && !T14.has(n));
+  !T11.has(n) && !T12.has(n) && !T13.has(n) && !T14.has(n) && !T15.has(n));
 const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
 // the STD machine: the check hasOrder reads the plugins' layer ghostOrder
 // through w.machine (ghost-orders' rows: an order slot in the layer state)
