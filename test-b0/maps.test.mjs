@@ -25,6 +25,14 @@ test("maps.json: the default map, the aliases and the legend", () => {
     assert.ok(fs.existsSync(new URL("../mazes/" + n + ".txt", import.meta.url)), n);
 });
 
+// review M4: the sets a random pickup must avoid come from maps.json
+// pickupSets (spawn.js PICKUP_SETS), and a random kind lands in one of them
+test("maps.json pickupSets: every pickup kind's world set; the random pickups are among them", () => {
+  assert.deepEqual(MAPS.pickupSets, { dot: "dots", energizer: "energ" });
+  for (const [kind, set] of Object.entries(MAPS.pickups))
+    assert.equal(MAPS.pickupSets[kind], set, kind);
+});
+
 test("createWorld requires the map text", () => {
   assert.throws(() => Raw.createWorld({ seed: 1 }), /opts\.layout \(the map's text\) is required/);
   assert.throws(() => Raw.createWorld({ seed: 1, layout: 7 }), /opts\.layout/);

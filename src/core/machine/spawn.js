@@ -85,14 +85,17 @@ function farSpot(w, minDist, tries) {
   return undefined;
 }
 
-// the pickups layer's sets: a cell that holds any of them is taken
-const PICKUP_SETS = Object.freeze(["dots", "energ"]);
+// the pickups layer's sets (src/config/maps.json pickupSets: each pickup
+// kind -> its world set, review M4): a cell that holds any of them is taken
+const PICKUP_SETS = Object.freeze([...new Set(Object.values(MAPS.pickupSets))]);
 // (x, y) is the cell of `o` (a hero or a ghost)
 const onCell = (o, x, y) => { const c = cellOf(o); return c.x === x && c.y === y; };
 // A random pickup's cell is valid when every check holds (all of them, no
 // order): open and reachable, an open neighbour, not special (a map tower
 // cell, or a kind a plugin claims), no pickup on it, no alive hero and no
-// ghost on it. Pure: no draw.
+// ghost on it. A map T is a tower cell in every mode (review M6): in classic,
+// with no towers plugin, it is an energizer, and once eaten still no random
+// pickup lands there. Pure: no draw.
 const PICKUP_CELL = Object.freeze([
   (w, x, y) => w.reach.has(y * w.COLS + x),
   (w, x, y) => openNeighbors(w, x, y).length > 0,
