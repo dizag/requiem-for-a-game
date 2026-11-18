@@ -103,6 +103,7 @@ export default {
   "refused.cool": "Entry refused: wait before attacking again",
   "refused.noId": "Entry refused: no player id",
   "refused.private": "Entry refused: this maze is private",
+  "refused.admin": "Admin: this room cannot be watched (only a watch of a running or asleep standard room)",
   "refused.codeTaken": "Entry refused: this room code is taken",
   "refused.noMap": "Entry refused: the relay has no file for map \"{map}\"",
   "refused.archive": "Entry refused: the room's history is incomplete",

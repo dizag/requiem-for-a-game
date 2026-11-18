@@ -796,6 +796,7 @@ function startServer(port) {
       } else if (newWs && newWs.readyState === 1) newWs.send(msg);
     }
     carryXC(r);
+    sendNames(r);                     // admin Task 4: the admin watchers' seat labels
   }
   const killRoom = (r, why) => {
     clearRoomTimers(r);
@@ -1490,6 +1491,100 @@ function startServer(port) {
     ws.send(JSON.stringify({ t: "refused", ...keyed(key, args) }));
   const refuseC = (ws, key, args) =>
     ws.send(JSON.stringify({ t: "C", refused: true, ...keyed(key, args) }));
+  /* Task 19 fix round 1: the watcher of an empty (asleep) maze — the
+     frozen snap bundle first (the page builds the standing maze and the
+     commander panel), then the steward line that says the maze is empty.
+     The room sleeps on. true = the socket now watches. */
+  function watchAsleep(r, ws) {
+    const mo = mapOptsOf(r);
+    const b = mo === null ? { ok: false, why: "карта " + r.map } : sleepBundleOf(r, mo);
+    if (!b.ok) {
+      pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+      console.log("[stая " + r.code + "] наблюдател на празен лабиринт: отказ — " + b.why);
+      refuseC(ws, mo === null ? "refused.noMap" : "refused.archive", mo === null ? { map: r.map } : undefined);
+      return false;
+    }
+    ws.watch = true; ws.room = r;
+    (r.watch = r.watch || []).push(ws);
+    ws.send(JSON.stringify(b.msg));
+    ws.send(JSON.stringify({ t: "steward", seat: -1, live: 0 }));
+    return true;
+  }
+  /* late-join v1 (MECH §2, P3-lite): the watcher of a running room. The
+     bundle comes FROM THE ARCHIVE: snapshot at T0 + the tail to the last
+     full coverage. A hole or too short an archive = a refusal, never a
+     patch of zeros. true = the socket now watches. */
+  function watchRunning(r, ws) {
+    const mo = mapOptsOf(r);
+    if (mo === null) {
+      pushLog(r, { q: ++r.seq, t: "C", refused: "карта " + r.map });
+      refuseC(ws, "refused.noMap", { map: r.map });
+      console.log("[stая " + r.code + "] late join: отказ — карта " + r.map);
+      return false;
+    }
+    const b = bundleOf(r, mo);
+    if (!b.ok) {
+      pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+      console.log("[staya " + r.code + "] late join: отказ — " + b.why);
+      refuseC(ws, "refused.archive");
+      return false;
+    }
+    ws.watch = true; ws.room = r;
+    (r.watch = r.watch || []).push(ws);
+    const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
+    pushLog(r, { q: ++r.seq, t: "C", надб: kb + "KB T0=" + b.T0 +
+                  " tail=" + (b.C - b.T0) });
+    console.log("[stая " + r.code + "] late join: bundle " + kb +
+                "KB (T0=" + b.T0 + ", опашка " + (b.C - b.T0) +
+                " кода) — наблюдател без седалка");
+    ws.send(JSON.stringify(b.msg));
+    return true;
+  }
+  /* Admin page Task 4: an admin socket only watches — a join with
+     watch:true to a room the admin list calls watchable (Admin.adminRow,
+     the same rule), through the watcher path above, then {t:"names"}.
+     Everything else a join/create could do (a seat, a new room, a wake,
+     the cool, alertOwner, seatsChanged) never runs for it: it does not
+     go down the player's join path at all. The private checks (foreign,
+     the MAZE- code) are not on this path, so the admin sees private
+     mazes too. */
+  function adminWatch(ws, m) {
+    const code = String(m.room || "").slice(0, 16).toUpperCase();
+    const r = rooms.get(code);
+    if (m.t !== "join" || m.watch !== true || !r || !Admin.adminRow(r, adminH).watchable) {
+      refuseC(ws, "refused.admin");
+      return;
+    }
+    const ok = r.sleeping ? watchAsleep(r, ws) : watchRunning(r, ws);
+    if (ok) ws.send(namesOut(r));
+  }
+  /* {t:"names", names}: one label per seat — the live seat socket's nick
+     (else the seat's last label), null for a seat nobody plays. Only admin
+     watchers hear it: players and page watchers never do. */
+  const namesOut = (r) => {
+    const names = [];
+    for (let i = 0; i < r.N; i++)
+      names.push(seatLive(r, i) ? (r.players[i].nick || (r.seatNick && r.seatNick[i]) || "") : null);
+    return JSON.stringify({ t: "names", names: names });
+  };
+  function sendNames(r) {
+    const to = (r.watch || []).filter((wt) => wt.admin && wt.readyState === 1);
+    if (!to.length) return;
+    const out = namesOut(r);
+    for (const wt of to) wt.send(out);
+  }
+  /* Admin page Task 4: an admin socket's room messages. join goes to
+     adminWatch (a second join while watching is dropped, as for any
+     socket in a room); create and resume are answered refused.admin;
+     start, leave, X, XC, O and snap are dropped — an admin is never a
+     seat and never acts in a room. Anything else goes on as before (home
+     is refused.noId; a watcher's I/F/H/p/N are dropped there). */
+  const ADMIN_MSG = {
+    join: (ws, m) => { if (!ws.room) adminWatch(ws, m); },
+    create: (ws) => refuseC(ws, "refused.admin"),
+    resume: (ws) => refuseC(ws, "refused.admin"),
+    start: () => {}, leave: () => {}, X: () => {}, XC: () => {}, O: () => {}, snap: () => {},
+  };
   // Частна стая: всеки CID освен създателя е чужд (и празният CID).
   // Siege Task 18 (spec §7.2): a conquered maze of SIEGE_SEATS seats is
   // public — attackers come in; the 1-seat maze stays private.
@@ -1856,6 +1951,7 @@ function startServer(port) {
       // Admin page Task 1: the admin login comes before the id line, so an
       // admin message's id never becomes a CID; an admin socket keeps none.
       if (m.t === "admin") { onAdmin(ws, m); return; }
+      if (ws.admin && Object.hasOwn(ADMIN_MSG, m.t)) { ADMIN_MSG[m.t](ws, m); return; }   // Task 4
       // Самоличност per-tab (keepa self in page memory, no disk).
       if (typeof m.id === "string" && m.id && !ws.cid && !ws.admin)
         ws.cid = m.id.slice(0, 40);
@@ -2187,24 +2283,7 @@ function startServer(port) {
            snap. Task 19 fix round 1: a watcher gets the frozen snap bundle
            (sleepBundleOf) and the room sleeps on — nothing runs. */
         if (r.sleeping) {
-          if (m.watch) {
-            /* Task 19 fix round 1: the frozen snap bundle first (the page
-               builds the standing maze and the commander panel), then the
-               steward line that says the maze is empty */
-            const mo = mapOptsOf(r);
-            const b = mo === null ? { ok: false, why: "карта " + r.map } : sleepBundleOf(r, mo);
-            if (!b.ok) {
-              pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
-              console.log("[stая " + code + "] наблюдател на празен лабиринт: отказ — " + b.why);
-              refuseC(ws, mo === null ? "refused.noMap" : "refused.archive", mo === null ? { map: r.map } : undefined);
-              return;
-            }
-            ws.watch = true; ws.room = r;
-            (r.watch = r.watch || []).push(ws);
-            ws.send(JSON.stringify(b.msg));
-            ws.send(JSON.stringify({ t: "steward", seat: -1, live: 0 }));
-            return;
-          }
+          if (m.watch) { watchAsleep(r, ws); return; }
           wakeRoom(r, ws, nick0);
           alertOwner(r, ws);           // Siege Task 18
           return;
@@ -2242,29 +2321,7 @@ function startServer(port) {
           // закъснелият Е наблюдател без седалка. Bundle-ът се сглобява ОТ
           // АРХИВА: snapshot на T0 + опашка до последно пълно покритие.
           // Дупка или твърде къс архив = ОТКАЗ, никога кърпа с нули.
-          const mo = mapOptsOf(r);
-          if (mo === null) {
-            pushLog(r, { q: ++r.seq, t: "C", refused: "карта " + r.map });
-            refuseC(ws, "refused.noMap", { map: r.map });
-            console.log("[stая " + code + "] late join: отказ — карта " + r.map);
-            return;
-          }
-          const b = bundleOf(r, mo);
-          if (!b.ok) {
-            pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
-            console.log("[staya " + code + "] late join: отказ — " + b.why);
-            refuseC(ws, "refused.archive");
-            return;
-          }
-          ws.watch = true; ws.room = r;
-          (r.watch = r.watch || []).push(ws);
-          const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
-          pushLog(r, { q: ++r.seq, t: "C", надб: kb + "KB T0=" + b.T0 +
-                        " tail=" + (b.C - b.T0) });
-          console.log("[stая " + code + "] late join: bundle " + kb +
-                      "KB (T0=" + b.T0 + ", опашка " + (b.C - b.T0) +
-                      " кода) — наблюдател без седалка");
-          ws.send(JSON.stringify(b.msg));
+          watchRunning(r, ws);
           return;
         }
         let seat;

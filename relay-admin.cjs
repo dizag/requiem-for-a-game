@@ -59,7 +59,7 @@ function adminRow(r, h) {
   const kind = pick(KINDS, r, h);
   const state = pick(STATES, r);
   const no = WHYS.find(([hit]) => hit(r, h, state));
-  const row = { code: r.code, map: r.map, kind, mode: r.mode, players: h.live(r), N: r.N,
+  const row = { code: r.code, map: r.map || "", kind, mode: r.mode, players: h.live(r), N: r.N,
                 state, watchable: !no };
   if (no) row.why = no[1];
   if (kind === "owned") row.owner = h.ownedLabel(r);

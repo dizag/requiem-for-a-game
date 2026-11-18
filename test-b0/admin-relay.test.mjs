@@ -307,6 +307,9 @@ test("adminRow: kind, state, watchable / why; no CID", () => {
   assert.equal(own.owner, "zed");
   assert.ok(!JSON.stringify(own).includes("CIDZ"));
   assert.ok(!("why" in adminRow(R(), H())));
+  // Task 4 (review of Task 3): no map -> "" (never undefined)
+  assert.equal(adminRow(R({ map: undefined }), H()).map, "");
+  assert.equal(adminRow(R({ map: "" }), H()).map, "");
 });
 
 // the latest adminRooms message after index n, or null
@@ -393,5 +396,267 @@ test("admin list: private conquest maze (kind maze, not in /rooms); oldPage; tes
   assert.equal(tr.why, "testRules");
   assert.ok(!JSON.stringify(a.msgs).includes("CID-ADMLIST-M"), "a row carries the CID");
   for (const c of [a, m, o, t]) c.ws.terminate();
+  r.stop();
+});
+
+/* ---------- 8. admin watch and seat names (Task 4) ---------- */
+// Ports 8810..8817. An admin socket watches through the watcher path
+// (join with watch:true); it is never a seat and nothing it does reaches
+// the players.
+async function adminSock(port) {
+  const a = await client(port);
+  assert.equal((await admin(a, { pass: PASS })).ok, true);
+  return a;
+}
+const lastNames = (c) => {
+  const all = c.msgs.filter((m) => m.t === "names");
+  return all.length ? all[all.length - 1].names : null;
+};
+async function namesBe(c, want, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (ms || 3000)) {
+    if (JSON.stringify(lastNames(c)) === JSON.stringify(want)) return true;
+    await sleep(20);
+  }
+  return false;
+}
+const watchJoin = (c, code, extra) =>
+  c.send({ t: "join", room: code, watch: true, proto: 1, rules: RULES_HEX, ...(extra || {}) });
+const firstC = (c, n) => waitFor(c, (m) => m.t === "C" && c.msgs.indexOf(m) >= (n || 0));
+const debugRoomAt = async (port, code) => {
+  const d = await (await fetch("http://127.0.0.1:" + port + "/debug?room=" + code + "&n=200")).json();
+  return d.стаи[0];
+};
+// a running 2-seat classic room with one player (nick, seed); its I frames
+// for ticks [0, upTo]
+async function soloRoom(port, code, cid, nick, seed) {
+  const p = await client(port);
+  p.send({ id: cid, t: "create", room: code, N: 2, nick, seed, proto: 1, rules: RULES_HEX });
+  await sleep(100);
+  p.send({ t: "start", now: 1 });
+  assert.ok(await waitFor(p, (m) => m.t === "welcome"), "no welcome");
+  return p;
+}
+const feed = (p, from, to) => {
+  for (let t = from; t <= to; t += 10)
+    p.send({ t: "I", tick: t, codes: new Array(Math.min(10, to - t + 1)).fill(0) });
+};
+
+test("admin watches a running classic room: bundle, then names; /rooms players unchanged", async () => {
+  const PORT = 8810;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const p = await soloRoom(PORT, "AW1", "CID-AW1-P", "ann", 77);
+  feed(p, 0, 29);
+  await sleep(200);
+  const before = (await (await fetch("http://127.0.0.1:" + PORT + "/rooms")).json())
+    .find((x) => x.code === "AW1");
+  const a = await adminSock(PORT);
+  const n = a.msgs.length;
+  watchJoin(a, "AW1");
+  const c = await firstC(a, n);
+  assert.ok(c && !c.refused, "no bundle: " + JSON.stringify(c));
+  assert.equal(c.seat, undefined, "the admin got a seat");
+  assert.ok(await namesBe(a, ["ann", null]), "names: " + JSON.stringify(lastNames(a)));
+  const ci = a.msgs.indexOf(c), ni = a.msgs.findIndex((m) => m.t === "names");
+  assert.ok(ni > ci, "names before the bundle");
+  const after = (await (await fetch("http://127.0.0.1:" + PORT + "/rooms")).json())
+    .find((x) => x.code === "AW1");
+  assert.equal(after.players, before.players);
+  assert.equal(after.players, 1);
+  // the stream reaches the admin like any watcher
+  const k = a.msgs.length;
+  feed(p, 30, 39);
+  assert.ok(await waitFor(a, (m) => m.t === "I" && a.msgs.indexOf(m) >= k), "no I for the admin");
+  // in a room: the admin list stops
+  await sleep(1300);
+  assert.equal(a.msgs.slice(k).filter((m) => m.t === "adminRooms").length, 0,
+               "the admin in a room still hears adminRooms");
+  a.ws.terminate(); p.ws.terminate(); r.stop();
+});
+
+test("admin watches a private 1-seat conquest maze by its MAZE- code; a stranger is still refused", async () => {
+  const PORT = 8811;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const p = await client(PORT);
+  p.send({ id: "CID-AW2-P", t: "home" });
+  const home = await waitFor(p, (m) => m.t === "home");
+  assert.ok(home && /^MAZE-/.test(home.code), "no MAZE- code");
+  const code = home.code;
+  p.send({ t: "create", room: code, conquest: true, proto: 1, rules: RULES_HEX,
+           worldOpts: { mode: "conquest" } });
+  assert.ok(await waitFor(p, (m) => m.t === "welcome"), "no welcome");
+  feed(p, 0, 19);
+  await sleep(200);
+  const s = await client(PORT);
+  s.send({ id: "CID-AW2-S", t: "join", room: code, watch: true, proto: 1, rules: RULES_HEX });
+  const sr = await waitFor(s, (m) => m.t === "refused" || m.t === "C");
+  assert.deepEqual(sr, { t: "refused", key: "refused.private" });
+  const a = await adminSock(PORT);
+  watchJoin(a, code);
+  const c = await firstC(a);
+  assert.ok(c && !c.refused, "no bundle: " + JSON.stringify(c));
+  assert.ok(await namesBe(a, [""]), "names: " + JSON.stringify(lastNames(a)));
+  a.ws.terminate(); s.ws.terminate(); p.ws.terminate(); r.stop();
+});
+
+// a 2-seat room whose owner outcome and the steward's snap were accepted,
+// then both left: it sleeps on the snap
+async function asleepRoom(port, code) {
+  const ids = ["CID-" + code + "-A", "CID-" + code + "-B"];
+  const [a, b] = [await client(port), await client(port)];
+  a.send({ id: ids[0], t: "create", room: code, N: 2, nick: "ann", proto: 1, rules: RULES_HEX });
+  await sleep(100);
+  b.send({ id: ids[1], t: "join", room: code, nick: "bob", proto: 1, rules: RULES_HEX });
+  const wel = await waitFor(a, (m) => m.t === "welcome");
+  assert.ok(wel && await waitFor(b, (m) => m.t === "welcome"), "no welcome");
+  for (const c of [a, b]) c.send({ t: "I", tick: 0, codes: new Array(15).fill(0) });
+  await sleep(50);
+  const w = Core.createWorld({ ...(wel.worldOpts || {}), plugins: Core.STD_PLUGINS,
+                               seed: wel.seed >>> 0, nHeroes: wel.N });
+  w.start();
+  for (let t = 0; t <= 5; t++) w.stepTick([0, 0]);
+  const h = w.wireHash() >>> 0;
+  for (const c of [a, b]) c.send({ t: "O", tick: 5, r: { k: "owner", seat: 1 }, h });
+  assert.ok(await waitFor(b, (m) => m.t === "owned"), "the owner outcome was not accepted");
+  a.send({ t: "snap", tick: 5, h, data: JSON.parse(w.serialize()) });
+  await sleep(300);
+  a.send({ t: "leave" }); b.send({ t: "leave" });
+  await sleep(300);
+  return [a, b];
+}
+
+test("admin watches an asleep room: the frozen snap; the room stays asleep", async () => {
+  const PORT = 8812;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  await r.ready;
+  await asleepRoom(PORT, "AW3");
+  const d0 = await debugRoomAt(PORT, "AW3");
+  assert.equal(d0.sleeping, true, "the room is not asleep");
+  const logLen = d0.последниКадри.length;
+  const a = await adminSock(PORT);
+  watchJoin(a, "AW3");
+  const c = await firstC(a);
+  assert.ok(c && !c.refused, "no frozen snap: " + JSON.stringify(c));
+  assert.ok(await waitFor(a, (m) => m.t === "steward" && m.seat === -1 && m.live === 0),
+            "no empty steward line");
+  assert.ok(await namesBe(a, [null, null]), "names: " + JSON.stringify(lastNames(a)));
+  await sleep(300);
+  const d1 = await debugRoomAt(PORT, "AW3");
+  assert.equal(d1.sleeping, true, "the admin woke the room");
+  assert.equal(d1.играчи.length, d0.играчи.length, "the admin took a seat");
+  assert.equal(d1.играчи.filter((x) => x.готов).length, 0, "a live seat in the asleep room");
+  assert.deepEqual(d1.последниКадри.slice(logLen).map((e) => e.t), [],
+                   "the admin's watch logged room events");
+  a.ws.terminate(); r.stop();
+});
+
+test("admin join without watch, admin create, admin to a waiting room -> refused.admin; no room made", async () => {
+  const PORT = 8813;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  await r.ready;
+  const p = await client(PORT);
+  p.send({ id: "CID-AW4-P", t: "create", room: "AW4W", N: 2, proto: 1, rules: RULES_HEX });
+  await sleep(150);
+  const a = await adminSock(PORT);
+  const tries = [
+    { t: "join", room: "AW4N", proto: 1, rules: RULES_HEX },                 // no watch
+    { t: "create", room: "AW4C", N: 2, proto: 1, rules: RULES_HEX },        // create
+    { t: "create", room: "AW4D", N: 2, watch: true, proto: 1, rules: RULES_HEX },
+    { t: "join", room: "AW4X", watch: true, proto: 1, rules: RULES_HEX },   // no room
+    { t: "join", room: "AW4W", watch: true, proto: 1, rules: RULES_HEX },   // not started
+    { t: "join", room: "AW4W", proto: 1, rules: RULES_HEX },                // a seat
+  ];
+  for (const m of tries) {
+    const n = a.msgs.length;
+    a.send(m);
+    const c = await waitFor(a, (x) => (x.t === "C" || x.t === "refused" || x.t === "welcome") &&
+                                      a.msgs.indexOf(x) >= n);
+    assert.deepEqual(c, { t: "C", refused: true, key: "refused.admin" }, JSON.stringify(m));
+  }
+  const d = await (await fetch("http://127.0.0.1:" + PORT + "/debug?n=0")).json();
+  assert.deepEqual(d.стаи.map((x) => x.стая), ["AW4W"]);
+  assert.equal(d.стаи[0].играчи.length, 1);
+  a.ws.terminate(); p.ws.terminate(); r.stop();
+});
+
+test("admin's start / resume / leave / X / XC do nothing to the room", async () => {
+  const PORT = 8814;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  await r.ready;
+  const p = await soloRoom(PORT, "AW5", "CID-AW5-P", "ann", 5);
+  feed(p, 0, 19);
+  await sleep(150);
+  const a = await adminSock(PORT);
+  watchJoin(a, "AW5");
+  assert.ok((await firstC(a)) && await namesBe(a, ["ann", null]));
+  const n = a.msgs.length, pn = p.msgs.length;
+  const d0 = await debugRoomAt(PORT, "AW5");
+  a.send({ t: "start", now: 1 });
+  a.send({ t: "resume", room: "AW5", seat: 1, proto: 1, rules: RULES_HEX });
+  a.send({ t: "X", tick: 25, c: { k: "exit" } });
+  a.send({ t: "XC", c: { k: "exit" } });
+  a.send({ t: "leave" });
+  await sleep(300);
+  const d1 = await debugRoomAt(PORT, "AW5");
+  assert.equal(d1.играчи.length, 1);
+  assert.deepEqual(d1.последниКадри.slice(d0.последниКадри.length), [], "the admin's messages logged");
+  assert.deepEqual(p.msgs.slice(pn), [], "the player heard the admin");
+  assert.equal(a.closed, false);
+  assert.ok(a.msgs.slice(n).every((m) => m.t === "C" && m.refused && m.key === "refused.admin"),
+            "admin answers: " + JSON.stringify(a.msgs.slice(n)));
+  a.ws.terminate(); p.ws.terminate(); r.stop();
+});
+
+// the messages a lone player hears in one scripted run; with `watch` an
+// admin joins as a watcher after tick 19 was sent
+async function scriptedRun(port, watch) {
+  const r = startRelay(port, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const p = await soloRoom(port, "AWS", "CID-AWS-P", "ann", 4242);
+  feed(p, 0, 19);
+  await sleep(200);
+  let a = null;
+  if (watch) {
+    a = await adminSock(port);
+    watchJoin(a, "AWS");
+    assert.ok(await firstC(a), "no bundle for the admin");
+    assert.ok(await namesBe(a, ["ann", null]), "no names for the admin");
+  } else await sleep(150);
+  feed(p, 20, 59);
+  await sleep(400);
+  const got = p.msgs.slice();
+  if (a) a.ws.terminate();
+  p.ws.terminate(); r.stop();
+  return got;
+}
+
+test("players see nothing: the same run with and without an admin watcher", async () => {
+  const without = await scriptedRun(8815, false);
+  const withA = await scriptedRun(8816, true);
+  assert.ok(without.length > 0, "the player heard nothing at all");
+  assert.deepEqual(withA, without);
+});
+
+test("a second player joining changes the admin's names", async () => {
+  const PORT = 8817;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  const p = await soloRoom(PORT, "AW6", "CID-AW6-P", "ann", 6);
+  feed(p, 0, 19);
+  await sleep(150);
+  const a = await adminSock(PORT);
+  watchJoin(a, "AW6");
+  assert.ok(await firstC(a));
+  assert.ok(await namesBe(a, ["ann", null]), "names: " + JSON.stringify(lastNames(a)));
+  const q = await client(PORT);
+  q.send({ id: "CID-AW6-Q", t: "join", room: "AW6", nick: "bob", proto: 1, rules: RULES_HEX });
+  const qc = await waitFor(q, (m) => m.t === "C");
+  assert.ok(qc && !qc.refused && qc.seat === 1, "bob is not seated: " + JSON.stringify(qc));
+  assert.ok(await namesBe(a, ["ann", "bob"]), "names: " + JSON.stringify(lastNames(a)));
+  q.send({ t: "leave" });
+  assert.ok(await namesBe(a, ["ann", null]), "names after leave: " + JSON.stringify(lastNames(a)));
+  for (const c of [a, p, q]) c.ws.terminate();
   r.stop();
 });
