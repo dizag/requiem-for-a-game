@@ -282,6 +282,10 @@ function createWorld(opts){
   // conquest world becomes owned at runtime (own), so it is built with the
   // whole conquest/owned family: a layer of "owned" joins it too.
   const FAM = MODE === "conquest" ? ["conquest", "owned"] : [MODE];
+  // the map's tower cells (row by row; the towers plugin's list in conquest,
+  // the siege's flag count, and no random pickup lands on one). Set before
+  // the layers' init: the siege layer sizes its flags from it.
+  w.towerCells = Object.freeze(L.towers.slice());
   const LS = createLayerSet(PB.layers.filter(l => !l.modes || l.modes.some(m => FAM.indexOf(m) >= 0)));
   LS.init(w, {
     mode: MODE, ct: NUM.HERO_PACE,
@@ -298,9 +302,6 @@ function createWorld(opts){
   for (const k of L.dots) w.dots.add(k);
   for (const k of L.energ) w.energ.add(k);
   w.gsawns = L.gsawns.slice();    // the nest: ghosts are born and come back here
-  // the map's tower cells (row by row; the towers plugin's list in conquest,
-  // and no random pickup lands on one)
-  w.towerCells = Object.freeze(L.towers.slice());
 
   function cellOpen(cx, cy){
     if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) return false;

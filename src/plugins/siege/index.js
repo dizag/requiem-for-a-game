@@ -117,7 +117,8 @@
 // at the start of each owned play tick (the timers row, after the timers
 // and deadMs), in this order (siegeWin, then siegeEnd):
 //   win          the first seat (by number) with an alive foreign hero,
-//                eaten[seat] >= need and all four flags its own takes the
+//                eaten[seat] >= need and every flag its own (one per tower of the
+//                map; a map with no T needs the dots only) takes the
 //                maze: ownerSeat = seat, every ghost template null, every
 //                eaten 0, w.msg "siege.mazeTaken", w.out {k:"owner", seat}.
 //                need stays: it is the maze's (cq.start.dots), not the
@@ -126,7 +127,7 @@
 //   end          on is 1 and no foreign hero is alive (all fell, or the
 //                winner was the last attacker): every dot back from
 //                cq.start.dots, dotBack empty, every tower energizer there
-//                (towerBack -1), all four flags the owner's; on = 0. A
+//                (towerBack -1), every flag the owner's; on = 0. A
 //                peace tick does nothing, so the owner's dots eaten in
 //                peace come back by dotBack as usual.
 // The layer is built in the conquest/owned family (modes ["owned"]: a
@@ -148,7 +149,10 @@ import tables from "./tables.json" with { type: "json" };
 // The exports below are the defaults, for importers (relay, tests).
 const { NEED_PCT, DOT_BACK, TOWER_BACK, ATTACK_COOL, SHIELD_TICKS, AWAY_TICKS } = DEFAULTS;
 const SIEGE_SEATS = 8;       // structural: shapes the layer, not balance
-const TOWERS = 4;
+// the tower count is the map's (maps are data: its T cells, w.towerCells,
+// the towers plugin's list in the same order; review I2): flags and
+// towerBack have one entry per tower, any count
+const towersOf = w => w.towerCells.length;
 
 const isInt = Number.isInteger;
 const st = w => (w.layerState && w.layerState.siege) || null;
@@ -157,8 +161,8 @@ function fresh(w){
   const owner = isInt(w.ownerSeat) ? w.ownerSeat : -1;
   const n = w.cq && w.cq.start ? w.cq.start.dots.length : 0;
   return {
-    flags: new Array(TOWERS).fill(owner),
-    towerBack: new Array(TOWERS).fill(-1),
+    flags: new Array(towersOf(w)).fill(owner),
+    towerBack: new Array(towersOf(w)).fill(-1),
     dotBack: [],
     eaten: new Array(SIEGE_SEATS).fill(0),
     need: Math.ceil(w.numbers.NEED_PCT * n / PERCENT),
@@ -186,8 +190,8 @@ const siegeLayer = {
   serialize(w){ return copy(st(w)); },
   check(w, d){
     if (!d || typeof d !== "object" ||
-        !intArr(d.flags, TOWERS, v => v >= -1 && v < SIEGE_SEATS) ||
-        !intArr(d.towerBack, TOWERS, v => v >= -1) ||
+        !intArr(d.flags, towersOf(w), v => v >= -1 && v < SIEGE_SEATS) ||
+        !intArr(d.towerBack, towersOf(w), v => v >= -1) ||
         !Array.isArray(d.dotBack) ||
         !d.dotBack.every(e => Array.isArray(e) && e.length === 2 && isInt(e[0]) && isInt(e[1])) ||
         !intArr(d.eaten, SIEGE_SEATS, v => v >= 0) ||

@@ -83,7 +83,7 @@ export default {
   "lobby.conquered": "CONQUERED",
   // siege
   "siege.dots": "DOTS {n}/{need}",
-  "siege.towers": "TOWERS {k}/4",
+  "siege.towers": "TOWERS {k}/{n}",
   "siege.mazeTaken": "THE MAZE IS TAKEN",
   "siege.underAttack": "YOUR MAZE IS UNDER ATTACK",
   "siege.attackers": "ATTACKERS {n}",

@@ -73,7 +73,7 @@ export default {
   "lobby.underAttack": "ПОД АТАКА ({n})",
   "lobby.conquered": "ЗАВЛАДЯН",
   "siege.dots": "ТОЧКИ {n}/{need}",
-  "siege.towers": "КУЛИ {k}/4",
+  "siege.towers": "КУЛИ {k}/{n}",
   "siege.mazeTaken": "ЛАБИРИНТЪТ Е ПРЕВЗЕТ",
   "siege.underAttack": "ЛАБИРИНТЪТ ТИ Е ПОД АТАКА",
   "siege.attackers": "НАПАДАТЕЛИ {n}",

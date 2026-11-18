@@ -8,7 +8,7 @@
 //
 // Siege Task 19 (spec §7.3): the siege bar (a first line, owned maze only)
 // from HudInfo.siege (the loop's copy of w.layerState.siege: flags, eaten,
-// need): an attacker reads DOTS n/need · TOWERS k/4, the owner (seated or
+// need): an attacker reads DOTS n/need · TOWERS k/n (n = the map's towers), the owner (seated or
 // the commander outside) ATTACKERS n · FLAGS (who holds each tower), a
 // plain watcher the same without YOU. And the alert bar (createAlertBar):
 // YOUR MAZE IS UNDER ATTACK, blinking, DEFEND / WATCH, on every screen,
@@ -37,7 +37,7 @@ function siegeBar(v, s, role){
   const own = v.conquest.ownerSeat;
   if (role === "attacker")
     return t("siege.dots", { n: s.eaten[v.me] | 0, need: s.need }) + " · " +
-      t("siege.towers", { k: s.flags.filter((f) => f === v.me).length });
+      t("siege.towers", { k: s.flags.filter((f) => f === v.me).length, n: s.flags.length });
   const n = v.heroes.filter((h, i) => i !== own && h.alive).length;
   const who = s.flags.map((f) => f < 0 ? t("siege.flagNone")
     : f === own && role === "owner" ? t("siege.flagYou") : t("siege.flagSeat", { n: f + 1 }));

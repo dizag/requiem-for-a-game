@@ -309,3 +309,65 @@ test("serialize mid-siege then restore continues identically", () => {
   assert.equal(s(a).on, 0);
   assert.equal(b.serialize(), a.serialize());
 });
+
+// ---- review I2: the tower count is the map's (its T cells), not 4 --------
+
+// the test map with one T made an energizer (3 towers), or with the first
+// reachable start dot made a T (5 towers); `;` lines are comments
+const COMMENT = ";";
+function withTowers(n){
+  const rows = Core.MAP.split("\n");
+  const map = rows.flatMap((r, i) => (r.startsWith(COMMENT) ? [] : [i]));
+  const put = (x, y, ch) => { const i = map[y]; rows[i] = rows[i].slice(0, x) + ch + rows[i].slice(x + 1); };
+  const w = ownedWorld();
+  const tw = towerKeys(w);
+  const SWAP = {
+    3: () => put((tw[3] / 1000) | 0, tw[3] % 1000, "o"),
+    5: () => { const k = w.cq.start.dots[0]; put((k / 1000) | 0, k % 1000, "T"); },
+  };
+  SWAP[n]();
+  return rows.join("\n");
+}
+function ownedOn(layout){
+  const G = Core.createWorld({ seed: SEED, mode: "conquest", layout }).cq.start.n0;
+  const w = Core.createWorld({ seed: SEED, mode: "conquest", owned: true, layout,
+    nHeroes: SIEGE_SEATS, ghosts: G });
+  for (const h of w.heroes) h.alive = false;
+  for (const g of w.ghosts) g.rest = 1e9;
+  return w;
+}
+
+for (const n of [3, 5]){
+  test("a map with " + n + " towers: " + n + " flags, every one captured, won, restored", () => {
+    const layout = withTowers(n);
+    const a = ownedOn(layout);
+    assert.equal(towerKeys(a).length, n);
+    assert.deepEqual(s(a).flags, new Array(n).fill(OWNER));
+    assert.deepEqual(s(a).towerBack, new Array(n).fill(-1));
+    // the last tower's flag is a real flag: FOE plants it, the list keeps n
+    attack(a);
+    visit(a, FOE, towerKeys(a)[n - 1]);
+    assert.equal(s(a).flags[n - 1], FOE);
+    assert.equal(s(a).flags.length, n);
+    // a snapshot of an n-tower siege restores (the check counts n)
+    const b = ownedOn(layout);
+    b.restore(a.serialize());
+    assert.deepEqual(s(b), s(a));
+    assert.equal(b.wireHash(), a.wireHash());
+    // n - 1 flags are not enough; all n (and the dots) win
+    const k = () => a.cq.start.dots.find(d => a.dots.has(d));
+    s(a).eaten[FOE] = s(a).need - 1;
+    s(a).flags = [...new Array(n - 1).fill(FOE), OWNER];
+    visit(a, FOE, k());
+    a.stepTick();
+    assert.equal(a.ownerSeat, OWNER, "won without every flag");
+    s(a).flags = new Array(n).fill(FOE);
+    a.stepTick();
+    assert.equal(a.ownerSeat, FOE);
+  });
+}
+
+test("a snapshot whose flag count is not the map's tower count is refused", () => {
+  const a = ownedOn(withTowers(3)), b = ownedWorld();
+  assert.throws(() => b.restore(a.serialize()), /restore: invalid layer siege/);
+});
