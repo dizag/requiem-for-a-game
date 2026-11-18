@@ -137,6 +137,7 @@
 import { sumOf } from "../../core/hash.js";
 import { towerAt } from "../towers/index.js";
 import { DEFAULTS } from "../../config/numbers.js";
+import { PERCENT } from "../../core/units.js";
 // the siege's interaction rows (./tables.json, state machine Task 6),
 // described above (Tasks 13–16)
 import tables from "./tables.json" with { type: "json" };
@@ -160,7 +161,7 @@ function fresh(w){
     towerBack: new Array(TOWERS).fill(-1),
     dotBack: [],
     eaten: new Array(SIEGE_SEATS).fill(0),
-    need: Math.ceil(w.numbers.NEED_PCT * n / 100),
+    need: Math.ceil(w.numbers.NEED_PCT * n / PERCENT),
     shield: new Array(SIEGE_SEATS).fill(0),
     away: new Array(SIEGE_SEATS).fill(-1),
     reenter: new Array(SIEGE_SEATS).fill(0),

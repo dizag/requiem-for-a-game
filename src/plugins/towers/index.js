@@ -17,6 +17,7 @@
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
+import { keyOf, keyXY } from "../../core/machine/util.js";
 // the interaction row enterCell hero tower -> takeTower; the spawn rows
 // cell.kind (towerCell) and world.reserved (towersStand), the goals row
 // world.pending (towersStand) and their states
@@ -46,7 +47,7 @@ function findTowers(w){
       for (let x = 0; x < COLS; x++){
         if (!w.reach.has(y * COLS + x)) continue;
         const d = Math.abs(x - cx) + Math.abs(y - cy);
-        if (d < bd){ bd = d; key = x * 1000 + y; }
+        if (d < bd){ bd = d; key = keyOf(x, y); }
       }
     return { key, taken: false };
   });
@@ -123,7 +124,7 @@ function viewData(w){
   const s = st(w);
   if (!s) return null;
   return { simMs: w.simMs,
-           towers: s.list.map(t => ({ x: (t.key / 1000) | 0, y: t.key % 1000, taken: t.taken })),
+           towers: s.list.map(t => { const [x, y] = keyXY(t.key); return { x, y, taken: t.taken }; }),
            ownCells: s.list.map(t => t.key) };
 }
 

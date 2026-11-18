@@ -36,6 +36,17 @@ const TODAY = {
   // rest 350 + rnd * 250
   ENERG_TRIES: 60, ENERG_START: 4, ENERG_START_DIST: 10, GHOST_TRIES: 80,
   GSAWN_DIST: 10, FAR_DIST: 14, GHOST_REST_MIN: 350, GHOST_REST_SPAN: 250,
+  // follow-up commit 1 (were literals in sim.js createWorld): freeSpots'
+  // ring 6 and gap 1.6 cells, the spawnQueue, maxGhosts, the start ghosts,
+  // the maze generator (SCY = ROWS - 8, density 0.15, 5 seeds, loop 0.25,
+  // the 5×5 room with 2-cell exits, no dots within 4 cells)
+  HERO_RING: 6, HERO_GAP: 1600,
+  REL_FIX_1: 40, REL_FIX_2: 110, REL_FIX_3: 180, REL_FIX_N: 1,
+  REL_GEN_1: 40, REL_GEN_2: 110, REL_GEN_3: 220, REL_GEN_4: 360, REL_GEN_N1: 1, REL_GEN_N: 2,
+  GHOSTS_MAX_FIX: 4, GHOSTS_MAX_GEN: 5, GHOSTS_MAX_BASE: 2, GHOST_PER_HEROES: 2,
+  GHOSTS_START_FIX: 1, GHOSTS_START_GEN: 2,
+  START_ROW: 8, DOT_DENSITY: 15, MAZE_SEEDS: 5, LOOP_CHANCE: 25,
+  START_ROOM: 2, START_EXIT: 2, START_CLEAR: 4,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

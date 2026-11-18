@@ -38,10 +38,11 @@
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 
 import tables from "./tables.json" with { type: "json" };
+import { DIRS } from "../../core/units.js";
+import { cellOf, cellKey, keyOf, keyXY } from "../../core/machine/util.js";
 
 const KIND = "ghost.patrol";
-const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const key = (x, y) => x * 1000 + y;
+const key = keyOf;
 const isInt = Number.isInteger;
 
 const inRegion = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
@@ -49,7 +50,7 @@ const reachableCell = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
 
 // what a GUARD / PATROL ghost answers when it detects hero h, by onDetect
 const ON_DETECT = {
-  aggressive: (w, g, h) => key(Math.round(h.x / 1000), Math.round(h.y / 1000)),
+  aggressive: (w, g, h) => cellKey(h),
   passive: (w, g, h) => w.fleeCell(g, h),
 };
 const ON_DETECT_KEYS = Object.keys(ON_DETECT);
@@ -119,7 +120,7 @@ function nearestIntruder(w, gx, gy, range){
   let best = null, bd = range + 1;
   for (const h of w.heroes){
     if (!h.alive || h.id === w.ownerSeat) continue;
-    const d = dist.get(key(Math.round(h.x / 1000), Math.round(h.y / 1000)));
+    const d = dist.get(cellKey(h));
     if (d !== undefined && (d < bd || (d === bd && h.id < best.id))){ bd = d; best = h; }
   }
   return best ? { h: best, d: bd } : null;
@@ -144,7 +145,7 @@ function pick(w, cands, here, how){
 
 // the next step (a neighbour key) on a region-only BFS path to tgt
 function stepTo(w, r, gx, gy, tgt){
-  const back = bfs(w, (tgt / 1000) | 0, tgt % 1000, r, Infinity);
+  const back = bfs(w, ...keyXY(tgt), r, Infinity);
   let step = null, bd = Infinity;
   for (const [dx, dy] of DIRS){
     const d = back.get(key(gx + dx, gy + dy));
@@ -157,7 +158,7 @@ function stepTo(w, r, gx, gy, tgt){
 // for | null}, the pick by `how` (PICK)
 function answer(w, g, how){
   const p = w.tpl[g.ci];
-  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000), here = key(gx, gy);
+  const { x: gx, y: gy } = cellOf(g), here = key(gx, gy);
   const h = detect(w, gx, gy, p.range);
   if (h) return { tgt: p.tgt, k: ON_DETECT[p.onDetect](w, g, h) };
   const r = p.region;

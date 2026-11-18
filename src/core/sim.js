@@ -31,8 +31,10 @@ import { fnv1a } from "./hash.js";
 import { createLayerSet } from "./layers/registry.js";
 import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
-import { DEFAULTS, mergeNumbers } from "../config/numbers.js";
-import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY, INTENT } from "./units.js";
+import { NUMBERS, DEFAULTS, mergeNumbers } from "../config/numbers.js";
+import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, PERCENT, CELL_KEY, INTENT,
+         GHOSTS_MAX, DEF_COLS, DEF_ROWS, MIN_COLS, MIN_ROWS, MIN_GEN_ROWS, MIN_LAYOUT_DOTS,
+         SNAP_V, PHASE_STEPS, REST_FOREVER } from "./units.js";
 import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
 import { createMachine } from "./machine/machine.js";
@@ -41,10 +43,10 @@ import { GOAL } from "./machine/goals.js";
 import { SEAT_KINDS } from "./machine/seats.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
-import { cellOf, cellKey, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
+import { cellOf, cellKey, keyOf as cellAt, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
 
-const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
-const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
+// GHOSTS_MAX (the bound of opts.ghosts, C1), DEF_COLS/DEF_ROWS (v3: an arena
+// instead of the 15×286 corridor) and the map minimums live in units.js.
 // Balance numbers (KILL_MC, RESPAWN_MS,
 // RECHARGE_TICKS, ENERG_MAX, COOLDOWN_TICKS, CHASE_MC, SCT_PERIOD, SCT_WINDOW;
 // POW_MS / POW_SHORT_MS live with the eating rows) come from the world:
@@ -54,7 +56,8 @@ const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридо�
 // numbers: w.machine.value("speed", "hero"|"ghost", "pace", w, subject).
 // The default KILL2, for importers that measure a default world (tests).
 const KILL2 = DEFAULTS.KILL_MC * DEFAULTS.KILL_MC;
-const COOL_MIN = 20, COOL_MAX = 6000;  // coolTicks bounds (1 s .. 5 min), net §6.8
+// coolTicks bounds (1 s .. 5 min, net §6.8) = COOLDOWN_TICKS's own [min, max]
+const COOL_MIN = NUMBERS.COOLDOWN_TICKS.min, COOL_MAX = NUMBERS.COOLDOWN_TICKS.max;
 /* Scatter като оригинала: на всеки SCT_PERIOD тика има SCT_WINDOW тика,
    в които духовете НЕ преследват (разсейка). Без него 4 духовe при 92%
    задушават след третата верига — омнишънт бот умира към 50–70%, т.е.
@@ -104,7 +107,7 @@ function parseLayout(text){
                   .filter(r => r.trim() !== "" && r[0] !== ";");
   const ROWS = rows.length;
   const COLS = rows.reduce((m, r) => Math.max(m, r.length), 0);
-  if (ROWS < 5 || COLS < 9) return null;
+  if (ROWS < MIN_ROWS || COLS < MIN_COLS) return null;
   const maze = new Uint8Array(COLS * ROWS).fill(1);
   const dots = [], energ = [], pawns = [], gsawns = [];
   for (let y = 0; y < ROWS; y++){
@@ -113,13 +116,13 @@ function parseLayout(text){
       const c = r[x];
       if (c !== "." && c !== "o" && c !== "-" && c !== "P" && c !== "G") continue;
       maze[y * COLS + x] = 0;
-      if (c === ".") dots.push(x * 1000 + y);
-      else if (c === "o") energ.push(x * 1000 + y);
+      if (c === ".") dots.push(cellAt(x, y));
+      else if (c === "o") energ.push(cellAt(x, y));
       else if (c === "P") pawns.push([x, y]);
       else if (c === "G") gsawns.push([x, y]);
     }
   }
-  if (!pawns.length || !gsawns.length || dots.length < 20) return null;
+  if (!pawns.length || !gsawns.length || dots.length < MIN_LAYOUT_DOTS) return null;
   return { COLS, ROWS, maze, dots, energ, pawns, gsawns };
 }
 
@@ -138,11 +141,11 @@ function createWorld(opts){
   const L = (typeof opts.layout === "string") ? parseLayout(opts.layout) : null;
   if (typeof opts.layout === "string" && !L)
     throw new Error("Невалидна конфигурация на карта (layout текст)");
-  const COLS = Math.max(9, L ? L.COLS : (opts.cols | 0 || DEF_COLS));
-  const ROWS = Math.max(L ? 5 : 30, L ? L.ROWS : (opts.rows | 0 || DEF_ROWS));
-  const SCX = (COLS >> 1) | 1, SCY = (ROWS - 8) | 1;   // център на старта
+  const COLS = Math.max(MIN_COLS, L ? L.COLS : (opts.cols | 0 || DEF_COLS));
+  const ROWS = Math.max(L ? MIN_ROWS : MIN_GEN_ROWS, L ? L.ROWS : (opts.rows | 0 || DEF_ROWS));
+  const SCX = (COLS >> 1) | 1, SCY = (ROWS - NUM.START_ROW) | 1;   // център на старта
   const PSX = L ? L.pawns[0][0] : SCX, PSY = L ? L.pawns[0][1] : SCY;
-  const DENSITY = (opts.density > 0 && opts.density <= 1) ? opts.density : 0.15;
+  const DENSITY = (opts.density > 0 && opts.density <= 1) ? opts.density : NUM.DOT_DENSITY / PERCENT;
   // баланс-Knob-ове за пробите (стъпка 3 от HANDOFF v3); default = досегашното
   // (the old opts knobs keep winning over the matching numbers)
   const RESPAWN = opts.respawnMs > 0 ? opts.respawnMs : NUM.RESPAWN_MS;
@@ -246,12 +249,17 @@ function createWorld(opts){
     mode: MODE, ct: NUM.HERO_PACE,
     // [обрано, брой]: при фиксирана карта = 1 начален + 3 releases до 4
     // духа (като оригинала); при генератора си остава v3-та поредица.
-    spawnQueue: L ? [[40, 1], [110, 1], [180, 1]]
-                  : [[40, 1], [110, 2], [220, 2], [360, 2]],
+    // (spawn.release.*: the eaten-dots mark of each release and its count)
+    spawnQueue: L ? [[NUM.REL_FIX_1, NUM.REL_FIX_N], [NUM.REL_FIX_2, NUM.REL_FIX_N],
+                     [NUM.REL_FIX_3, NUM.REL_FIX_N]]
+                  : [[NUM.REL_GEN_1, NUM.REL_GEN_N1], [NUM.REL_GEN_2, NUM.REL_GEN_N],
+                     [NUM.REL_GEN_3, NUM.REL_GEN_N], [NUM.REL_GEN_4, NUM.REL_GEN_N]],
   });
   // броят на духовете растя с играчите: 1 играч = 5 (както в v2); при
   // фиксирана карта = 4 като оригинала (освен opt-ът да казва друго)
-  w.maxGhosts = (opts.maxGhosts | 0) || (L ? 4 : Math.max(5, 2 + (nHeroes >> 1)));
+  // (ghosts.max.*; one more ghost per ghosts.perHeroes heroes)
+  w.maxGhosts = (opts.maxGhosts | 0) || (L ? NUM.GHOSTS_MAX_FIX
+    : Math.max(NUM.GHOSTS_MAX_GEN, NUM.GHOSTS_MAX_BASE + ((nHeroes / NUM.GHOST_PER_HEROES) | 0)));
   if (L){
     // фиксирана карта: стени/точки/енерджъри от файла. Редът на вмъкване
     // на точките е фиксиран (скен ред по ред) => tickHash един и същ у всеки.
@@ -282,7 +290,7 @@ function createWorld(opts){
     w.maze[SCY * COLS + SCX] = 0;
     // Мулти-семеен DFS: при арена едно семе оставя плътни блокове с
     // джобове. 5-те допълнителни дървета + loop-отворите долу мрежат.
-    for (let i = 0; i < 5; i++){
+    for (let i = 0; i < NUM.MAZE_SEEDS; i++){
       const sx = 1 + ((rnd() * (COLS - 2)) | 0);
       const sy = 1 + ((rnd() * (ROWS - 2)) | 0);
       if (w.maze[sy * COLS + sx] === 1){
@@ -314,18 +322,20 @@ function createWorld(opts){
           w.maze[(y + dy * 2) * COLS + x + dx * 2] === 0);
         let pick = null;
         if (loopDirs.length) pick = loopDirs[(rnd() * loopDirs.length) | 0];
-        else if (wallDirs.length && rnd() < 0.25)
+        else if (wallDirs.length && rnd() < NUM.LOOP_CHANCE / PERCENT)
           pick = wallDirs[(rnd() * wallDirs.length) | 0];
         if (pick) w.maze[(y + pick[1]) * COLS + x + pick[0]] = 0;
       }
     }
-    // Стarters room 5×5 + 4 изхода по 2 клетки — героите не са на остров:
-    for (let dy = -2; dy <= 2; dy++)
-      for (let dx = -2; dx <= 2; dx++)
+    // Стarters room (2·START_ROOM+1)² + 4 изхода по START_EXIT клетки —
+    // героите не са на остров (maze.start.*: 5×5 и 2 клетки):
+    const R = NUM.START_ROOM, E = R + NUM.START_EXIT;
+    for (let dy = -R; dy <= R; dy++)
+      for (let dx = -R; dx <= R; dx++)
         if (inb(SCX + dx, SCY + dy)) w.maze[(SCY + dy) * COLS + SCX + dx] = 0;
     for (const [dx, dy] of DIRS){
-      if (!inb(SCX + dx * 4, SCY + dy * 4)) continue;
-      for (let k = 3; k <= 4; k++)
+      if (!inb(SCX + dx * E, SCY + dy * E)) continue;
+      for (let k = R + 1; k <= E; k++)
         w.maze[(SCY + dy * k) * COLS + SCX + dx * k] = 0;
     }
   }
@@ -351,8 +361,8 @@ function createWorld(opts){
       for (let x = 1; x < COLS - 1; x++){
         if (!w.reach.has(y * COLS + x)) continue;
         const dx = x - SCX, dy = y - SCY;
-        if (dx * dx + dy * dy < 16) continue;                // старт-зона
-        if (rnd() < DENSITY) w.dots.add(x * 1000 + y);
+        if (dx * dx + dy * dy < NUM.START_CLEAR * NUM.START_CLEAR) continue;   // старт-зона
+        if (rnd() < DENSITY) w.dots.add(cellAt(x, y));
       }
   }
 
@@ -623,7 +633,7 @@ function createWorld(opts){
   // wanderDot / wanderOpen. g.ci = its index in w.ghosts (never removed).
   function aimGhost(g){
     const { x: gx, y: gy } = cellOf(g);
-    if (!openNeighbors(gx, gy).length){ g.rest = 1e9; return false; }   // капан: стои
+    if (!openNeighbors(gx, gy).length){ g.rest = REST_FOREVER; return false; }   // капан: стои
     return MACH.value("ghostBehavior", "ghost", "target", w, g) === true;
   }
 
@@ -772,14 +782,14 @@ function createWorld(opts){
     for (const m of w.heroes){
       if (!m.alive) continue;
       if (inOpenCell(m)) m.inWall = 0;
-      else if ((m.inWall = (m.inWall || 0) + 1) >= 3 && !w.loopErr){
+      else if ((m.inWall = (m.inWall || 0) + 1) >= PHASE_STEPS && !w.loopErr){
         w.loopErr = "ФАЗА: точка в стена " + m.x + "," + m.y +
                     " h=" + m.h + (m.side === 0 ? " ПАКМАН" : " дух");
       }
     }
     for (const g of w.ghosts){
       if (inOpenCell(g)) g.inWall = 0;
-      else if ((g.inWall = (g.inWall || 0) + 1) >= 3 && !w.loopErr){
+      else if ((g.inWall = (g.inWall || 0) + 1) >= PHASE_STEPS && !w.loopErr){
         w.loopErr = "ФАЗА: точка в стена " + g.x + "," + g.y +
                     " h=" + g.h + " дух";
       }
@@ -977,7 +987,7 @@ function createWorld(opts){
      restore хвърля, не гадае (невалиден вход = отказ). v1 не се чете. */
   function serialize(){
     return JSON.stringify({
-      v: 2,
+      v: SNAP_V,
       seed: seedU, rn: rndN, tick: w.tick, state: w.state, msg: w.msg, msgArgs: w.msgArgs,
       simMs: w.simMs, loopErr: w.loopErr,
       layers: LS.serialize(w)
@@ -987,7 +997,7 @@ function createWorld(opts){
     const d = (typeof str === "string") ? JSON.parse(str) : str;
     if (!d || d.seed === null || d.seed === undefined)
       throw new Error("restore: snapshot без seed — възстановяването е невъзможно");
-    if (d.v !== 2) throw new Error("restore: непознат формат на снапа v=" + JSON.stringify(d.v));
+    if (d.v !== SNAP_V) throw new Error("restore: непознат формат на снапа v=" + JSON.stringify(d.v));
     // LS.restore проверява всички пластове ПРЕДИ да пипне w (отказ, не гадаене)
     LS.restore(w, d.layers);
     w.tick = d.tick; w.state = d.state; w.msg = d.msg; w.msgArgs = d.msgArgs ?? null;
@@ -1027,15 +1037,17 @@ function createWorld(opts){
   // Героите НЕ раждат в една клетка: при 6-ма е тълпа, а с взаимното
   // убийство щяха да се избият още в тик 0. Търсим отворени клетки по
   // спирала около старта — без rnd(), за да остане светът възпроизводим.
+  // spawn.heroGap: no two start spots closer (mc, squared here)
+  const GAP2 = NUM.HERO_GAP * NUM.HERO_GAP;
   function freeSpots(n){
     const out = [], sx = PSX, sy = PSY;
-    for (let r = 0; r <= 6 && out.length < n; r++){
+    for (let r = 0; r <= NUM.HERO_RING && out.length < n; r++){
       for (let dy = -r; dy <= r && out.length < n; dy++)
         for (let dx = -r; dx <= r && out.length < n; dx++){
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const gx = sx + dx, gy = sy + dy;
           if (!cellOpen(Math.round(gx), Math.round(gy))) continue;
-          if (out.some(q => (q[0] - gx) * (q[0] - gx) + (q[1] - gy) * (q[1] - gy) < 2.56)) continue;
+          if (out.some(q => ((q[0] - gx) * (q[0] - gx) + (q[1] - gy) * (q[1] - gy)) * SCALE * SCALE < GAP2)) continue;
           out.push([gx, gy]);
         }
     }
@@ -1057,12 +1069,12 @@ function createWorld(opts){
       for (const g of w.ghosts) if (!g.eaten && near(g, px, py)) return false;
       return true;
     };
-    const seen = new Set([sx * 1000 + sy]), q = [[sx, sy]];
+    const seen = new Set([cellAt(sx, sy)]), q = [[sx, sy]];
     for (let i = 0; i < q.length; i++){
       const [x, y] = q[i];
       if (free(x, y)) return [x, y];
       for (const [nx, ny] of openNeighbors(x, y)){
-        const k = nx * 1000 + ny;
+        const k = cellAt(nx, ny);
         if (!seen.has(k)){ seen.add(k); q.push([nx, ny]); }
       }
     }
@@ -1082,7 +1094,8 @@ function createWorld(opts){
   if (opts.ghosts !== undefined && opts.ghosts > w.maxGhosts)
     throw new Error("ghosts: " + opts.ghosts + " is above maxGhosts " + w.maxGhosts);
   const n0 = opts.ghosts !== undefined ? opts.ghosts
-    : Math.min(w.maxGhosts, (L ? 1 : 2) + ((nHeroes - 1) >> 1));
+    : Math.min(w.maxGhosts, (L ? NUM.GHOSTS_START_FIX : NUM.GHOSTS_START_GEN)
+                           + (((nHeroes - 1) / NUM.GHOST_PER_HEROES) | 0));
   for (let i = 0; i < n0; i++) spawnGhost();
   // начални енерджъри: 4 надалеч от всякой герой (като оригиналния Пакман);
   // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта;

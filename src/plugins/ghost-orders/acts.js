@@ -16,9 +16,11 @@
 // it at every decision and from the "ordered" state at every substep (speed
 // layer); each BFS here is bounded by GHOST_ROAM + 1 steps.
 import { bfs, key } from "../ghost-patrol/index.js";
+import { DIRS } from "../../core/units.js";
+import { ROAM } from "../../core/machine/ghost-aim.js";
+import { cellOf, keyXY } from "../../core/machine/util.js";
 
-const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const xy = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
+const xy = m => { const c = cellOf(m); return [c.x, c.y]; };
 const roam = w => w.numbers.GHOST_ROAM;
 
 // ghost index i's order slot, or null
@@ -29,7 +31,7 @@ export function orderAt(w, i){
 const slot = (w, g) => orderAt(w, g.ci);
 const heroOf = (w, g) => w.heroes[slot(w, g).hero];
 // BFS steps from the order's point, up to `depth`
-const fromPoint = (w, o, depth) => bfs(w, (o.cell / 1000) | 0, o.cell % 1000, null, depth);
+const fromPoint = (w, o, depth) => bfs(w, ...keyXY(o.cell), null, depth);
 const actIs = act => (w, g) => { const o = slot(w, g); return o !== null && o.act === act; };
 
 export const CHECKS = Object.freeze({
@@ -46,7 +48,7 @@ export const CHECKS = Object.freeze({
 const of = fn => (acc, { world, subject }) => fn(world, subject);
 
 export const METHODS = Object.freeze({
-  orderRoam: of(() => -2),
+  orderRoam: of(() => ROAM),
   orderStepBack: of((w, g) => {
     const [gx, gy] = xy(g), ring = fromPoint(w, slot(w, g), roam(w));
     const d = DIRS.find(([dx, dy]) => ring.has(key(gx + dx, gy + dy)));

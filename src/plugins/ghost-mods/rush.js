@@ -10,7 +10,8 @@
 // frightened of it (the render's frightFor), not chasing it.
 // near(w, g): the trigger as a bool: the check rushNear (index.js) reads it.
 // No state, no w.rnd() draw. Pure: no DOM, no Math.random, no time.
-import { bfs, key } from "../ghost-patrol/index.js";
+import { bfs } from "../ghost-patrol/index.js";
+import { cellOf, cellKey } from "../../core/machine/util.js";
 
 // the ghost itself may rush (each a reason it may not)
 const LIVE = [
@@ -27,8 +28,8 @@ const TRIGGER = [
 
 function near(w, g){
   if (!LIVE.every(f => f(w, g))) return false;
-  const dist = bfs(w, Math.round(g.x / 1000), Math.round(g.y / 1000), null, w.numbers.RUSH_RANGE);
-  const inRange = h => dist.has(key(Math.round(h.x / 1000), Math.round(h.y / 1000)));
+  const c = cellOf(g), dist = bfs(w, c.x, c.y, null, w.numbers.RUSH_RANGE);
+  const inRange = h => dist.has(cellKey(h));
   return w.heroes.some(h => TRIGGER.every(f => f(w, h)) && inRange(h));
 }
 

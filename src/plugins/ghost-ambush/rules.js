@@ -28,10 +28,10 @@ import { newEvent, give, members, endEvent, events, orderOf } from "../ghost-ord
 import { bfs, key, nearestIntruder } from "../ghost-patrol/index.js";
 import { pincerSpots, assignPincer, PINCER_METHODS } from "./pincer.js";
 import { mergeUnique, cellOf } from "../../core/machine/util.js";
+import { DIRS } from "../../core/units.js";
 
 const KIND = "ghost.ambush";
 const EVENT_KINDS = Object.freeze(["ambush", "flee"]);
-const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const xy = (m) => { const c = cellOf(m); return [c.x, c.y]; };
 const N = w => w.numbers;
 

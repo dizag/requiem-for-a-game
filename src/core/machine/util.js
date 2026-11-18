@@ -24,6 +24,9 @@ export function mergeUnique(what, ...tables) {
 // The cell under a body (mc -> cell, rounded) and its key x * CELL_KEY + y.
 export const cellOf = (m) => ({ x: Math.round(m.x / SCALE), y: Math.round(m.y / SCALE) });
 export const cellKey = (m) => Math.round(m.x / SCALE) * CELL_KEY + Math.round(m.y / SCALE);
+// A cell's key from its x, y, and back: [x, y] of a key.
+export const keyOf = (x, y) => x * CELL_KEY + y;
+export const keyXY = (k) => [(k / CELL_KEY) | 0, k % CELL_KEY];
 
 // The open neighbours [x, y] of cell (x, y), in DIRS order (N E S W);
 // open(cx, cy) is the maze's (w.cell).

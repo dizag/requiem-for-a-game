@@ -23,13 +23,12 @@
 // The maze does not wrap: w.cell is false off the grid, so a neighbour is
 // just (x + dx, y + dy).
 import { bfs, key } from "../ghost-patrol/index.js";
+import { DIRS, HALF_TURN } from "../../core/units.js";
+import { cellOf, cellKey, keyXY } from "../../core/machine/util.js";
 
-const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-
-const opp = d => (d + 2) % 4;
-const cellX = k => (k / 1000) | 0;
-const cellY = k => k % 1000;
-const openDirs = (w, x, y) => [0, 1, 2, 3].filter(d => w.cell(x + DIRS[d][0], y + DIRS[d][1]));
+const opp = d => (d + HALF_TURN) % DIRS.length;
+const HEADINGS = DIRS.map((_, d) => d);
+const openDirs = (w, x, y) => HEADINGS.filter(d => w.cell(x + DIRS[d][0], y + DIRS[d][1]));
 
 // one walk step by the count of open neighbours: the next direction, or -1 = stop
 const stop = () => -1;
@@ -69,7 +68,7 @@ const here = (x, y) => ({ x, y, from: -1, open: [] });
 const jawEnd = (w, x, y, d) => d === undefined ? here(x, y) : walk(w, x, y, d);
 
 function pincerSpots(w, hero){
-  const x = Math.round(hero.x / 1000), y = Math.round(hero.y / 1000);
+  const { x, y } = cellOf(hero);
   const [fd, bd] = jawDirs(openDirs(w, x, y), hero.h);
   const f = jawEnd(w, x, y, fd), b = jawEnd(w, x, y, bd);
   const drop = [key(x, y), endKey(f), endKey(b)];
@@ -87,11 +86,11 @@ const PINCER_METHODS = Object.freeze({
   pincerBackExits: slot(s => s.back.exits),
 });
 
-const ghostCell = g => key(Math.round(g.x / 1000), Math.round(g.y / 1000));
+const ghostCell = cellKey;
 
 // the nearest of `free` (ascending) to cell k by BFS steps; -1 = none reaches it
 function nearest(w, k, free){
-  const dist = bfs(w, cellX(k), cellY(k), null, Infinity);
+  const dist = bfs(w, ...keyXY(k), null, Infinity);
   const ds = free.map(g => dist.get(ghostCell(w.ghosts[g])) ?? Infinity);
   const bd = Math.min(...ds);
   return bd === Infinity ? -1 : free[ds.indexOf(bd)];

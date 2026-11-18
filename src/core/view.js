@@ -17,6 +17,8 @@
 // default STD_PLUGINS (the world does not expose the list it was built with).
 import { STD_PLUGINS } from "../plugins/index.js";
 import { seeGhost, PLACES } from "./visibility.js";
+import { MS_PER_S } from "./units.js";
+import { keyXY } from "./machine/util.js";
 
 /**
  * @typedef {Object} ViewHero
@@ -134,7 +136,7 @@ function buildView(w, me, extras){
   }
 
   const cq = w.cq;
-  const tps = 1000 / w.TICK_MS;
+  const tps = MS_PER_S / w.TICK_MS;
   const conquest = cq ? {
     attempt: cq.attempt,
     secsLeft: (w.state === "cool" && cq.coolUntil >= 0)
@@ -148,7 +150,7 @@ function buildView(w, me, extras){
   const sg = w.mode === "owned" && w.layerState && w.layerState.siege;
   const tl = w.layerState && w.layerState.towers;
   const siege = sg && tl ? {
-    towers: tl.list.map((q, i) => ({ x: (q.key / 1000) | 0, y: q.key % 1000,
+    towers: tl.list.map((q, i) => ({ x: keyXY(q.key)[0], y: keyXY(q.key)[1],
                                      holder: sg.flags[i], ready: sg.towerBack[i] === -1 })),
     shield: sg.shield.slice(),
   } : null;

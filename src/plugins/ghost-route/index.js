@@ -21,6 +21,7 @@
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { detect, key, reachableCell, ON_DETECT, ON_DETECT_KEYS } from "../ghost-patrol/index.js";
 import tables from "./tables.json" with { type: "json" };
+import { cellOf } from "../../core/machine/util.js";
 
 const KIND = "ghost.route";
 const isInt = Number.isInteger;
@@ -60,7 +61,7 @@ function make(c){
 // the ghost's answer {i: the route index to keep, k: the cell it heads for}
 function answer(w, g){
   const p = w.tpl[g.ci];
-  const gx = Math.round(g.x / 1000), gy = Math.round(g.y / 1000);
+  const { x: gx, y: gy } = cellOf(g);
   const h = detect(w, gx, gy, p.range);
   if (h) return { i: p.i, k: ON_DETECT[p.onDetect](w, g, h) };
   const at = p.route[p.i];

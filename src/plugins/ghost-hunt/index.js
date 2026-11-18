@@ -22,7 +22,8 @@
 // mode and a HUNT template (the hunt row adds "!ordered" and "!rush").
 // No world layer, no legacyHash, no state: the entry is only {kind}.
 // Pure: no DOM, no Math.random, no time.
-import { key, nearestIntruder } from "../ghost-patrol/index.js";
+import { nearestIntruder } from "../ghost-patrol/index.js";
+import { cellOf, cellKey } from "../../core/machine/util.js";
 import tables from "./tables.json" with { type: "json" };
 
 const KIND = "ghost.hunt";
@@ -30,8 +31,8 @@ const KIND = "ghost.hunt";
 const mine = (w, g) => { const p = w.tpl[g.ci]; return !!p && p.kind === KIND; };
 
 function huntIntruder(acc, { world: w, subject: g }){
-  const n = nearestIntruder(w, Math.round(g.x / 1000), Math.round(g.y / 1000), Infinity);
-  return n ? key(Math.round(n.h.x / 1000), Math.round(n.h.y / 1000)) : null;
+  const c = cellOf(g), n = nearestIntruder(w, c.x, c.y, Infinity);
+  return n ? cellKey(n.h) : null;
 }
 
 const template = {

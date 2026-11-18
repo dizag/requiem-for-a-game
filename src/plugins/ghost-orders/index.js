@@ -30,6 +30,7 @@
 // has no layer and hashes as before. Pure: no DOM, no Math.random, no time;
 // ordersPrune and the ghostOrder layer never draw w.rnd().
 import { sumOf } from "../../core/hash.js";
+import { keyXY } from "../../core/machine/util.js";
 import { reachableCell } from "../ghost-patrol/index.js";
 import { CHECKS, METHODS, orderAt } from "./acts.js";
 import tables from "./tables.json" with { type: "json" };
@@ -47,7 +48,7 @@ const sameKeys = (o, keys) => {
 const st = w => (w.layerState && w.layerState.orders) || null;
 
 // the cell a hold order may name: open and reachable in this maze
-const goodCell = (w, c) => isInt(c) && c >= 0 && reachableCell(w, (c / 1000) | 0, c % 1000);
+const goodCell = (w, c) => isInt(c) && c >= 0 && reachableCell(w, ...keyXY(c));
 
 // Shape checks, first failing row = the why. ctx: {w, ids: live event ids,
 // heroes: hero count}
