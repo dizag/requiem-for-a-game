@@ -20,7 +20,9 @@
 //                  live event it leads; an order of another sender is none
 //                  of them) decides what may take it (owner ruling
 //                  2026-11-18, flee beats ambush): powered intruder, free or
-//                  in an ambush -> a new flee (trigFlee / trigFleeOverAmbush)
+//                  in an ambush -> a new flee (trigFlee / trigFleeOverAmbush,
+//                  raised by the candidate nearest the hero, exact tie to
+//                  the lower index: trigFleeNearest, owner 2026-11-18)
 //                  or, when a flee on that hero is live, join it
 //                  (trigJoinFlee / trigJoinFleeOverAmbush); unpowered, free
 //                  -> join the live ambush on that hero (trigJoinAmbush, a
@@ -137,15 +139,18 @@ function triggerSubject(w, i){
              : (n = nearestIntruder(w, ...xy(g), N(w).AMBUSH_RANGE)); } };
 }
 
-// owner ruling (review M1): of the AMBUSH ghosts that may open an ambush on
-// hero h this tick (state trigAmbushCand), the commander is the nearest to
-// h (BFS steps, nearestIntruder's d); only an exact tie goes to the lower
-// ghost index. Pure: reads the states of every AMBUSH ghost, changes nothing.
-function commanderOn(w, h){
+// owner ruling (review M1, and 2026-11-18 for the flee): of the AMBUSH
+// ghosts that may open an event on hero h this tick (any of the candidate
+// states `cand`), the commander is the nearest to h (BFS steps,
+// nearestIntruder's d); only an exact tie goes to the lower ghost index.
+// Pure: reads the states of every AMBUSH ghost, changes nothing.
+const AMBUSH_CAND = Object.freeze(["trigAmbushCand"]);
+const FLEE_CAND = Object.freeze(["trigFleeCand", "trigFleeCandAmbush"]);
+function commanderOn(w, h, cand){
   const cands = w.ghosts.flatMap((g, j) => {
     if (!entryOf(w, j)) return [];
     const c = triggerSubject(w, j);
-    const ok = w.machine.states(w, c, ["trigAmbushCand"]).length === 1 && c.n.h.id === h;
+    const ok = w.machine.states(w, c, cand).length > 0 && c.n.h.id === h;
     return ok ? [{ j, d: c.n.d }] : [];
   });
   cands.sort((a, b) => a.d - b.d || a.j - b.j);
@@ -171,8 +176,10 @@ const TRIGGER_CHECKS = {
   trigFleeOnHero: (w, c) => eventOn(w, "flee", c.n.h.id) !== null,
   trigAmbushOnHero: (w, c) => eventOn(w, "ambush", c.n.h.id) !== null,
   trigAmbushLive: (w, c) => events(w, "ambush").length > 0,
-  // review M1: this ghost commands the ambush on its hero (commanderOn)
-  trigNearest: (w, c) => commanderOn(w, c.n.h.id) === c.i,
+  // review M1: this ghost commands the ambush on its hero (commanderOn);
+  // owner 2026-11-18: the same rule picks who raises the flee
+  trigNearest: (w, c) => commanderOn(w, c.n.h.id, AMBUSH_CAND) === c.i,
+  trigFleeNearest: (w, c) => commanderOn(w, c.n.h.id, FLEE_CAND) === c.i,
 };
 // ghost c.i joins the live event of `kind` on its hero: a flee order, or a
 // chase in an ambush (as the pincer's left-over ghosts)

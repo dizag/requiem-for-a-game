@@ -788,8 +788,11 @@ test("the trigger states: the ghost's current event kind decides what may take i
   assert.deepEqual(rows.trigAmbushCand, ["trigReady", "!trigPowered", "trigFree", "!trigAmbushLive"]);
   assert.deepEqual(rows.trigAmbush, ["trigAmbushCand", "trigNearest"]);
   assert.deepEqual(rows.trigJoinAmbush, ["trigSees", "!trigPowered", "trigFree", "trigAmbushOnHero"]);
-  assert.deepEqual(rows.trigFlee, ["trigSees", "trigPowered", "trigFree", "!trigFleeOnHero"]);
-  assert.deepEqual(rows.trigFleeOverAmbush, ["trigSees", "trigPowered", "trigInAmbush", "!trigFleeOnHero"]);
+  // owner 2026-11-18: the flee too is raised by the nearest candidate
+  assert.deepEqual(rows.trigFleeCand, ["trigSees", "trigPowered", "trigFree", "!trigFleeOnHero"]);
+  assert.deepEqual(rows.trigFleeCandAmbush, ["trigSees", "trigPowered", "trigInAmbush", "!trigFleeOnHero"]);
+  assert.deepEqual(rows.trigFlee, ["trigFleeCand", "trigFleeNearest"]);
+  assert.deepEqual(rows.trigFleeOverAmbush, ["trigFleeCandAmbush", "trigFleeNearest"]);
   assert.deepEqual(rows.trigJoinFlee, ["trigSees", "trigPowered", "trigFree", "trigFleeOnHero"]);
   assert.deepEqual(rows.trigJoinFleeOverAmbush, ["trigSees", "trigPowered", "trigInAmbush", "trigFleeOnHero"]);
 });
@@ -879,6 +882,21 @@ test("two AMBUSH ghosts trigger the same tick: the nearer one commands, not the 
   assert.deepEqual(members(w, evs[0].id), [0, 1, 2]);
   for (const r of want)
     assert.deepEqual(orderOf(w, r.ghost), { ev: evs[0].id, act: r.act, cell: r.cell, hero: intr.id });
+});
+
+test("two AMBUSH ghosts see a powered hero the same tick: the nearer one raises the flee", () => {
+  const s = setup(RANGE, { ghosts: 3, place: [, 2] });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.ambush",
+                                         home: cellOf(w.ghosts[1]) }), true);
+  intr.pow = 500;
+  step(w, driver(5));
+  const fs = events(w, "flee");
+  assert.equal(fs.length, 1, "one flee per powered hero");
+  assert.equal(fs[0].by, 1, "ghost 1 (2 steps) raises the flee, not ghost 0 (RANGE)");
+  assert.deepEqual(members(w, fs[0].id), [0, 1, 2]);
+  assert.deepEqual(live(w, "ambush"), []);
 });
 
 // ---- review M2: a resting AMBUSH ghost still signals the flee ------------

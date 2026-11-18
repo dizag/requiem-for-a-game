@@ -130,6 +130,9 @@ test("sessionHash uint32", () => {
   // the nearest ghost commands, rest does not block the flee signal):
   // 3094024146 (0xb86b0fd2) -> 48887396 (0x2e9f664)
   assert.notEqual(h, 3094024146, "the ambush trigger review fixes changed the STD sessionHash on purpose");
+  // the flee too is raised by the nearest ghost (owner 2026-11-18):
+  // 48887396 (0x2e9f664) -> 3571496038 (0xd4e0b466)
+  assert.notEqual(h, 48887396, "the nearest-ghost flee commander changed the STD sessionHash on purpose");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
