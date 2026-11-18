@@ -54,7 +54,8 @@ test("bundle.cmds: frozen, STD owns exit/mod/own/tpl/tplClear; sessionHash cover
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
   assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "mod", "own", "tpl", "tplClear"]);
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
+  // bombs spec: bombs is appended last
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs"]);
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   // state machine Task 16: no rule table any more (no a.table); the ids
   // and the cmd keys are what differs

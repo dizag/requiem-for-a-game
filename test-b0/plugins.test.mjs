@@ -40,8 +40,9 @@ test("plugin shape is spec §11", () => {
   assert.ok(towers.view, "view entry (adapter side)");
 });
 
-test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush]; index exports sessionHash", () => {
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush"]);
+test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, bombs]; index exports sessionHash", () => {
+  // bombs spec: bombs is appended last
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 
@@ -227,9 +228,14 @@ test("STD conquest: all dots gone but a tower standing is not a win", () => {
   assert.ok(towerList(w).every(t => !t.taken));
 });
 
+// bombs spec Ruling 17: bombs run in classic too (the box draws w.rnd and
+// the layer is in wireHash), so the premise "classic is the base world" holds
+// for STD without bombs; the bombs layer itself is pinned in bombs.test.mjs
+// and wire-hash.test.mjs
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs");
 test("classic is bit-identical with or without the towers plugin", () => {
   for (const seed of [1, 7]){
-    const a = runHashes({ seed }, 300), b = runHashes({ seed, plugins: [] }, 300);
+    const a = runHashes({ seed, plugins: NO_BOMBS }, 300), b = runHashes({ seed, plugins: [] }, 300);
     assert.deepEqual(a.out, b.out);
     assert.equal(a.w.serialize(), b.w.serialize());
     assert.deepEqual(a.w.layerSums(), b.w.layerSums());
@@ -239,7 +245,10 @@ test("classic is bit-identical with or without the towers plugin", () => {
 
 test("restore refuses a snapshot with an unknown layer id (and a missing one)", () => {
   const set = createLayerSet();
-  const w = Core.createWorld({ seed: 2 });
+  // bombs spec Ruling 17: a base-only layer set reads a world with base
+  // layers only, i.e. classic without the bombs plugin (STD classic carries
+  // the bombs layer now, which this set would refuse before zz)
+  const w = Core.createWorld({ seed: 2, plugins: NO_BOMBS });
   const d = JSON.parse(w.serialize());
   assert.throws(() => set.restore(w, { ...d.layers, zz: {} }), /непознат пласт zz/);
   // conquest with towers -> conquest without: refused, world untouched

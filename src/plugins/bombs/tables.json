@@ -1,0 +1,19 @@
+{
+  "states": {
+    "bombsOn": ["hasBombs"],
+    "boxRoom": ["bombsOn", "!boxCapped"],
+    "boxCell": ["isBombBox"]
+  },
+  "spawn": {
+    "boxRoom": { "world": { "bombBox": [["placePickup", "bomb", "spawn.energizerTries"]] } },
+    "boxCell": { "cell":  { "kind":    [["bombKind"]] } }
+  },
+  "timers": {
+    "bombsOn": { "world": { "schedule": [["every", "bombs.recharge", "spawnBombBox"]] } }
+  },
+  "interaction": {
+    "enterCell": { "hero": { "bomb": {
+      "*": { "*": { "*": { "*": { "*": { "*": [["takeBombs", "bombs.give", "bombs.max"]] } } } } }
+    } } }
+  }
+}

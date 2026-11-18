@@ -14,6 +14,8 @@
 // plugins (ghostPatrol...), so its hooks answer first. State machine Task 5:
 // ghost-hunt's "hunt" state needs its "rush" state ("!rush"), so a plugin
 // set with ghost-hunt and without ghost-mods fails at load.
+// The bombs spec (2026-11-18) appended bombs last, after ghostAmbush: its
+// timers rows run after the other plugins' (box after the energizer).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -25,8 +27,9 @@ import ghostRoute from "./ghost-route/index.js";
 import ghostHunt from "./ghost-hunt/index.js";
 import ghostOrders from "./ghost-orders/index.js";
 import ghostAmbush from "./ghost-ambush/index.js";
+import bombs from "./bombs/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, bombs]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 
