@@ -108,8 +108,13 @@ test("seats: onSeat* hooks gone", () => {
   assert.deepEqual(states(o, "out"), ["siegeOut"]);
 });
 
+// bombs spec Ruling 1: STD carries the bombs layer (its box draws w.rnd and
+// its sum is in wireHash); the fixture pins the seats migration, not bombs,
+// so the sequence runs on STD minus bombs
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs");
+const noBombsCore = { ...Core, createWorld: (o) => Core.createWorld({ plugins: NO_BOMBS, ...o }) };
 test("seats: wireHash unchanged for a seat sequence vs pre-migration fixture", () => {
-  const now = seatSequence(Core, Siege.SIEGE_SEATS);
+  const now = seatSequence(noBombsCore, Siege.SIEGE_SEATS);
   for (const world of ["classic", "conquest", "owned"])
     assert.deepEqual(now[world], FIXTURE[world], world);
 });

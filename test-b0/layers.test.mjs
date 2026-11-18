@@ -29,7 +29,8 @@ for (const id of ["cl-pac-1", "cq-weave-9"]) {
     // B0 T7: a conquest world also has the towers plugin's layer;
     // siege Task 12: and the siege layer (conquest/owned family)
     // ambush-pincer Task 2: and ghost-orders' orders layer
-    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers", "siege", "orders"] : IDS;
+    // bombs spec Ruling 1: STD carries the bombs layer (every mode)
+    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers", "siege", "orders", "bombs"] : [...IDS, "bombs"];
     assert.deepEqual(Object.keys(w.layerSums()).sort(), [...ids].sort());
     // and the two keep running in step
     for (let t = 0; t < 200; t++) {

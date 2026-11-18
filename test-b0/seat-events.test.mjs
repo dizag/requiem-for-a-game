@@ -140,7 +140,10 @@ test("the bundle's scene line carries the kinds on the wire; its replay = the li
     if (t === 30) live.applySys(1, { k: "out" });
     if (t === 60) live.applySys(1, { k: "in" });
     live.stepTick(codes[t]);
-    hs.set(t, live.tickHash());
+    // bombs spec Ruling 1: STD carries the bombs layer; the bundle's hs is
+    // the wireHash (net-catchup.js / catchup.js: rw.wireHash()), no longer
+    // equal to tickHash in classic
+    hs.set(t, live.wireHash());
   }
   for (const [name, bb] of [["src", buildBundle], ["relay", RelayCatchup.buildBundle]]){
     const b = bb(room, Core, { window: 100 });

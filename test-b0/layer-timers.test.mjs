@@ -81,8 +81,10 @@ test("timers: onTick hook gone (HOOKS has no onTick)", () => {
   const rows = Core.STD_PLUGINS.filter(q => q.tables && q.tables.timers)
     .map(q => [q.id, Object.keys(q.tables.timers)]);
   // state machine Task 16: siegeCalm is the old noFright hook (world.hold)
+  // bombs spec Ruling 1: STD carries the bombs layer; its timers row
+  // (bombsOn: the box schedule) comes last (Ruling 2)
   assert.deepEqual(rows, [["siege", ["siegeClock", "siegeCalm"]], ["ghost-orders", ["ordersClock"]],
-                          ["ghost-ambush", ["ambushClock"]]]);
+                          ["ghost-ambush", ["ambushClock"]], ["bombs", ["bombsOn"]]]);
 });
 
 test("timers: panic (w.frt) while an alive hero has power, never in owned", () => {

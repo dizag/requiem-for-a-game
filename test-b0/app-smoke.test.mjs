@@ -6,7 +6,8 @@
 //     golden file for 1000 ticks; render and hud get one View per frame;
 //  2. net: a fake Net delivers ticks through onTick; the loop applies the
 //     stage, then cmds (applyCmd, in the given order), then stepTick(codes),
-//     and answers needHash with the world's tickHash;
+//     and answers needHash with the world's wireHash (net §6.3; bombs spec
+//     Ruling 1: STD carries the bombs layer, so it is not tickHash in classic);
 //  3. solo turns: one tap queues code 1/2, a double tap within 350 sim ms
 //     replaces the queue with 3 (pac-io.js tapTurn);
 //  4. no "waiting" / "take a seat" wording anywhere in src/app.
@@ -101,7 +102,9 @@ test("net loop: onTick applies stage, then cmds in order, then stepTick; answers
   w.stepTick = (f) => { calls.push(["step", f.slice()]); return st(f); };
   const h = tickCb(0, [0, 2], [[0, { k: "x", n: 1 }], [1, { k: "x", n: 2 }]], [[0, "out"]], true);
   assert.deepEqual(calls, [["cmd", 0, 1, false], ["cmd", 1, 2, false], ["step", [0, 2]]]);
-  assert.equal(h, w.tickHash(), "needHash -> the world's tickHash after the step");
+  // bombs spec Ruling 1: STD carries the bombs layer, so the loop's
+  // w.wireHash() (net §6.3) is no longer tickHash in classic
+  assert.equal(h, w.wireHash(), "needHash -> the world's wireHash after the step");
   assert.equal(w.tick, 1);
   assert.equal(w.heroes[0].alive, false, "stage [0,\"out\"] took hero 0 off the scene");
   assert.equal(tickCb(1, [0, 0], [], [[0, "in"]], false), undefined);
