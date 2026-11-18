@@ -32,7 +32,10 @@
 //   event   — keyed by event name (interaction);
 //   state   — keyed by state name: "default" or a key of the states layer;
 //   seats   — a state layer whose rows are only hero[kind], kind a seat
-//             kind (Task 12; anything else is an error, SEAT_ROW_ODD).
+//             kind (Task 12; anything else is an error, SEAT_ROW_ODD);
+//   visibility — a state layer whose rows are only ghost[place], place one
+//             of visibility.js PLACES (Task 14; anything else is an error,
+//             VIS_ROW_ODD).
 "use strict";
 
 import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
@@ -42,6 +45,7 @@ import { condition } from "./states.js";
 import { FIELDS } from "./timers.js";
 import { MESSAGES } from "./goals.js";
 import { SEAT_KINDS, SEAT_OBJ } from "./seats.js";
+import { PLACES, VIS_OBJ } from "./visibility.js";
 
 const STATES = "states";
 const NOTE = "//";
@@ -108,6 +112,8 @@ const CHECKS = {
   cond:   (name, ctx) => NAME_WHY[own.call(ctx.rows, name) + "/" + ctx.registry.checks.has(name)](name),
   // a seats row (Task 12): only hero, only by a seat kind (SEAT_ROW_ODD)
   seatRow: (entry) => SEAT_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
+  // a visibility row (Task 14): only ghost, only by a place (VIS_ROW_ODD)
+  visRow: (entry) => VIS_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   cycle:  (rows) => {
     const done = new Set();
     const found = Object.keys(rows).reduce((f, s) => f ?? cycleFrom(rows, s, [], done), null);
@@ -115,15 +121,19 @@ const CHECKS = {
   },
 };
 
-// What is odd in a seats row [state, row]: an object other than hero, a
-// kind other than a seat kind (Task 12: so a seats row is only ever a rule
-// for one seat event, never data a check would run).
-const SEAT_ROW_ODD = [
-  ([state, row]) => Object.keys(row).filter((o) => o !== SEAT_OBJ)
-    .map((o) => state + " has " + o + ", not " + SEAT_OBJ),
-  ([state, row]) => Object.keys(row[SEAT_OBJ] ?? {}).filter((k) => !SEAT_KINDS.includes(k))
-    .map((k) => state + " has " + k + ", not a seat kind"),
+// What is odd in a row [state, row] of a layer with one object `obj` keyed
+// by `keys` (named `what` in the message): another object, another key.
+const rowOdd = (obj, keys, what) => [
+  ([state, row]) => Object.keys(row).filter((o) => o !== obj)
+    .map((o) => state + " has " + o + ", not " + obj),
+  ([state, row]) => Object.keys(row[obj] ?? {}).filter((k) => !keys.includes(k))
+    .map((k) => state + " has " + k + ", not " + what),
 ];
+// A seats row: only hero by a seat kind (Task 12: so a seats row is only
+// ever a rule for one seat event, never data a check would run).
+const SEAT_ROW_ODD = rowOdd(SEAT_OBJ, SEAT_KINDS, "a seat kind");
+// A visibility row: only ghost by a place (Task 14).
+const VIS_ROW_ODD = rowOdd(VIS_OBJ, PLACES, "a place");
 
 // A condition name by "is a state/is a check".
 const NAME_WHY = {
@@ -205,7 +215,7 @@ function resolveCall(call, ctx) {
   return [method, ...args.map((a) => argValue(a, ctx))];
 }
 
-const KIND = { [STATES]: "states", interaction: "event", seats: "seats" };
+const KIND = { [STATES]: "states", interaction: "event", seats: "seats", visibility: "visibility" };
 const BY_KIND = {
   states: (table, ctx) => checkStates(table, ctx),
   event:  (table, ctx) => resolve(table, ctx),
@@ -215,6 +225,10 @@ const BY_KIND = {
   },
   seats:  (table, ctx) => {
     Object.entries(table).forEach((entry) => check("seatRow", entry, ctx));
+    return BY_KIND.state(table, ctx);
+  },
+  visibility: (table, ctx) => {
+    Object.entries(table).forEach((entry) => check("visRow", entry, ctx));
     return BY_KIND.state(table, ctx);
   },
 };

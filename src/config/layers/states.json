@@ -50,5 +50,8 @@
   "resumeAhead":     ["idle", "!centred", "aheadFree"],
   "attemptStart":    ["conquestRun"],
   "ownedStart":      ["ownedOpt"],
-  "cmdAllowed":      ["cmdKnown", "cmdRights"]
+  "cmdAllowed":      ["cmdKnown", "cmdRights"],
+  "owner":           ["viewerOwns"],
+  "stealth":         ["!owner", "tagStealth"],
+  "plainSight":      ["!owner", "!tagStealth"]
 }

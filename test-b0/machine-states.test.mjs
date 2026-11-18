@@ -36,8 +36,11 @@ const T12 = new Set(["seatFree"]);
 // queue's (layer-lifecycle.test.mjs)
 const T13 = new Set(["queueDue", "turning", "walled", "idle", "resumeTurn", "resumeHead",
   "resumeAhead", "attemptStart", "ownedStart", "cmdAllowed"]);
+// state machine Task 14 added the visibility layer's states (a View ctx
+// subject, never a hero or a ghost; visibility.test.mjs)
+const T14 = new Set(["owner", "stealth", "plainSight"]);
 const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n) &&
-  !T11.has(n) && !T12.has(n) && !T13.has(n));
+  !T11.has(n) && !T12.has(n) && !T13.has(n) && !T14.has(n));
 const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
 // the STD machine: the check hasOrder reads the plugins' layer ghostOrder
 // through w.machine (ghost-orders' rows: an order slot in the layer state)

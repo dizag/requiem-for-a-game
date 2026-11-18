@@ -1,7 +1,10 @@
-// visibility.test.mjs — ghost modifiers Task 3: who sees a ghost where.
-//  1. the table (src/config/decisions/visibility.json through
-//     src/core/visibility.js seeGhost): the owner sees everything; a foreign
-//     viewer does not see a "stealth" ghost on the minimap; all else is seen;
+// visibility.test.mjs — ghost modifiers Task 3, state machine Task 14: who
+// sees a ghost where.
+//  1. the layer (src/config/layers/visibility.json through
+//     src/core/visibility.js seeGhost, visibility[state][ghost][maze|minimap]
+//     by the exclusive states owner / stealth / plainSight): the owner sees
+//     everything; a foreign viewer does not see a "stealth" ghost on the
+//     minimap; all else is seen, at both PLACES; no decide.js any more;
 //  2. the loader knows the hook ghostTags (the old ghostHidden is gone);
 //  3. the View: each ghost carries see {maze, minimap} for this viewer (the
 //     owner = its own seat or extras.commander);
@@ -12,8 +15,11 @@ import assert from "node:assert/strict";
 
 const Core = await import("../src/core/index.js");
 const { buildView } = await import("../src/core/view.js");
-const { HOOKS } = await import("../src/core/plugins.js");
-const { seeGhost } = await import("../src/core/visibility.js");
+const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
+const { seeGhost, PLACES } = await import("../src/core/visibility.js");
+const { BASE_TABLES } = await import("../src/config/layers/index.js");
+const { readFileSync, existsSync } = await import("node:fs");
+const { createMachine } = await import("../src/core/machine/machine.js");
 const { createCanvas2D } = await import("../src/adapters/render-canvas2d/render.js");
 const { loadAssets, PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js");
 
@@ -31,11 +37,59 @@ function ownedWorld(mod){
 }
 const foreignOf = w => (w.ownerSeat === 0 ? 1 : 0);
 
-test("table", () => {
-  assert.equal(seeGhost({ owner: true, place: "minimap", tags: ["stealth"] }), true);
-  assert.equal(seeGhost({ owner: false, place: "minimap", tags: ["stealth"] }), false);
-  assert.equal(seeGhost({ owner: false, place: "maze", tags: ["stealth"] }), true);
-  assert.equal(seeGhost({ owner: false, place: "minimap", tags: [] }), true);
+const STEALTH = ["stealth"];
+const SEEN = { maze: true, minimap: true };
+const FOREIGN_STEALTH = { maze: true, minimap: false };
+const at = (owner, tags) => Object.fromEntries(PLACES.map((place) => [place, seeGhost({ owner, place, tags })]));
+
+test("visibility: the places are maze and minimap", () => {
+  assert.deepEqual(PLACES, ["maze", "minimap"]);
+});
+
+test("visibility: owner sees everywhere", () => {
+  assert.deepEqual(at(true, STEALTH), SEEN);
+  assert.deepEqual(at(true, []), SEEN);
+});
+
+test("visibility: stealth on minimap hidden from a foreign viewer", () => {
+  assert.deepEqual(at(false, STEALTH), FOREIGN_STEALTH);
+});
+
+test("visibility: else shown", () => {
+  assert.deepEqual(at(false, []), SEEN);
+  assert.deepEqual(at(false, ["other"]), SEEN);
+});
+
+test("visibility: no decide.js import", () => {
+  const src = readFileSync(new URL("../src/core/visibility.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /decide\.js/);
+  assert.ok(!existsSync(new URL("../src/config/decisions/visibility.json", import.meta.url)));
+});
+
+test("visibility: one row per state and place, no default row", () => {
+  const { "//": note, ...rows } = BASE_TABLES.visibility;
+  assert.equal(typeof note, "string");
+  assert.deepEqual(Object.keys(rows), ["owner", "stealth", "plainSight"]);
+  for (const s of Object.keys(rows)){
+    assert.deepEqual(Object.keys(rows[s]), ["ghost"], s);
+    assert.deepEqual(Object.keys(rows[s].ghost), PLACES, s);
+  }
+});
+
+test("visibility: exactly one state holds for every ctx", () => {
+  const M = createMachine(loadPlugins([]).machine);
+  const names = M.rowStates("visibility", "ghost", "minimap");
+  for (const owner of [true, false])
+    for (const tags of [STEALTH, [], ["other"]])
+      for (const place of PLACES)
+        assert.equal(M.states(undefined, { owner, place, tags }, names).length, 1, JSON.stringify({ owner, tags, place }));
+});
+
+test("visibility: the loader refuses a row other than ghost by a place", () => {
+  const base = loadPlugins([]).machine;
+  const load = (layers) => () => createMachine({ ...base, sources: [...base.sources, { id: "odd", layers }] });
+  assert.throws(load({ visibility: { owner: { hero: { maze: [["show"]] } } } }), /owner has hero, not ghost/);
+  assert.throws(load({ visibility: { stealth: { ghost: { radar: [["hide"]] } } } }), /stealth has radar, not a place/);
 });
 
 test("the loader knows ghostTags, not ghostHidden", () => {

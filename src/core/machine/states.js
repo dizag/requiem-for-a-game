@@ -14,7 +14,8 @@
 // the goals' (dotsGone, goalsMet, noneAlive, anyDone, attemptFails) in goals.js,
 // the seats' (seatClaimed) in seats.js, the lifecycle's (moving, centred,
 // wantTurn, wantFree, headFree, aheadFree, ownedOpt, cmdKnown, cmdRights)
-// in lifecycle.js.
+// in lifecycle.js, the visibility's (viewerOwns, tagStealth) in
+// visibility.js.
 // Plugins register the ones that need their code: tplHunt (ghost-hunt),
 // rushNear (ghost-mods).
 "use strict";
@@ -26,6 +27,7 @@ import { SPAWN_CHECKS } from "./spawn.js";
 import { GOAL_CHECKS } from "./goals.js";
 import { SEAT_CHECKS } from "./seats.js";
 import { LIFECYCLE_CHECKS } from "./lifecycle.js";
+import { VISIBILITY_CHECKS } from "./visibility.js";
 
 const NOT = "!";
 
@@ -97,5 +99,5 @@ const BASE = {
 };
 
 export function registerBaseChecks(checks) {
-  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS, ...SPAWN_CHECKS, ...GOAL_CHECKS, ...SEAT_CHECKS, ...LIFECYCLE_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
+  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS, ...SPAWN_CHECKS, ...GOAL_CHECKS, ...SEAT_CHECKS, ...LIFECYCLE_CHECKS, ...VISIBILITY_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
 }

@@ -30,7 +30,12 @@
 // owned shape, a command, lifecycle[state][hero|world|seat][event] by
 // exclusive states; the methods and checks are in
 // src/core/machine/lifecycle.js; was sim.js decideHero / resumeCheck /
-// takeStart / resetAttempt / enterOwned / makeOwned / applyCmd).
+// takeStart / resetAttempt / enterOwned / makeOwned / applyCmd) and
+// visibility (Task 14: whether a viewer is shown a ghost at a place,
+// visibility[state][ghost][maze|minimap] by the exclusive states owner /
+// stealth / plainSight; read only by the View through
+// src/core/visibility.js, never by the sim; the methods and checks are in
+// src/core/machine/visibility.js; was src/config/decisions/visibility.json).
 // Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
 // ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
@@ -48,5 +53,6 @@ import spawn from "./spawn.json" with { type: "json" };
 import goals from "./goals.json" with { type: "json" };
 import seats from "./seats.json" with { type: "json" };
 import lifecycle from "./lifecycle.json" with { type: "json" };
+import visibility from "./visibility.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals, seats, lifecycle });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals, seats, lifecycle, visibility });

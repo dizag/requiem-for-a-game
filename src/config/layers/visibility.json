@@ -1,0 +1,6 @@
+{
+  "//": "visibility[state][ghost][maze|minimap] (state machine Task 14): whether a viewer is shown a ghost at a place (src/core/visibility.js seeGhost, subject the View's ctx {owner, place, tags}, no world). The states are exclusive and cover every ctx, no outcome by list order: owner (viewerOwns) sees everything; stealth (!owner, tagStealth) hides the ghost on the minimap only; plainSight (!owner, !tagStealth) sees everything. A visibility row has only ghost by a place (the loader refuses anything else). The methods and checks are in src/core/machine/visibility.js.",
+  "owner":      { "ghost": { "maze": [["show"]], "minimap": [["show"]] } },
+  "stealth":    { "ghost": { "maze": [["show"]], "minimap": [["hide"]] } },
+  "plainSight": { "ghost": { "maze": [["show"]], "minimap": [["show"]] } }
+}
