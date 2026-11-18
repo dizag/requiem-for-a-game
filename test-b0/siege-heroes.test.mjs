@@ -133,13 +133,13 @@ test("powered attacker eats owner", () => {
   const [x, y] = corridor(w);
   const a = put(w, FOE, x, y, E, 4000), b = stand(w, OWNER, x + 4, y);
   assert.equal(stepUntilDead(w, b, 40), false, "the owner is eaten");
-  assert.equal(b.deadTo, "П" + (FOE + 1) + " с енерджър");
+  assert.deepEqual(b.deadTo, { key: "by.heroPowered", n: FOE + 1 });
   assert.ok(a.alive);
   // heads-on, the plain one walking into the powered one dies as well
   const w2 = ownedWorld();
   const p = put(w2, OWNER, x, y, E), q = put(w2, FOE, x + 5, y, W, 4000);
   assert.equal(stepUntilDead(w2, p, 40), false);
-  assert.equal(p.deadTo, "П" + (FOE + 1) + " с енерджър");
+  assert.deepEqual(p.deadTo, { key: "by.heroPowered", n: FOE + 1 });
   assert.ok(q.alive);
 });
 
@@ -149,7 +149,7 @@ test("powered owner eats attacker", () => {
   const a = put(w, OWNER, x, y, E, 4000), b = stand(w, FOE, x + 4, y);
   const s0 = a.score;
   assert.equal(stepUntilDead(w, b, 40), false, "the attacker is eaten");
-  assert.equal(b.deadTo, "П" + (OWNER + 1) + " с енерджър");
+  assert.deepEqual(b.deadTo, { key: "by.heroPowered", n: OWNER + 1 });
   assert.ok(a.alive);
   assert.equal(a.score, s0, "eating a hero gives no score (as before)");
 });
@@ -164,7 +164,7 @@ test("both powered block then shorter dies", () => {
   assert.ok(a.pow > 0 && b.pow > 0);
   assert.equal(stepUntilDead(w, b, 5), false, "the shorter power dies");
   assert.ok(a.alive && a.pow > 0);
-  assert.equal(b.deadTo, "П" + (FOE + 1) + " с енерджър");
+  assert.deepEqual(b.deadTo, { key: "by.heroPowered", n: FOE + 1 });
 });
 
 test("same-tick expiry no death", () => {
@@ -206,7 +206,7 @@ test("classic hero-hero golden unchanged", () => {
   const a = put(w, 1, x + 2, y, E, 1035), b = stand(w, 0, x + 4, y, 1015);
   const s0 = a.score;
   assert.equal(stepUntilDead(w, b, 60), false, "classic: the later power eats");
-  assert.equal(b.deadTo, "П2 с енерджър");
+  assert.deepEqual(b.deadTo, { key: "by.heroPowered", n: 2 });
   assert.equal(a.score, s0);
   // classic, both plain: the old brick wall
   const w2 = Core.createWorld({ seed: SEED, nHeroes: 2 });

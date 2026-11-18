@@ -19,8 +19,8 @@ export default {
   // death banner (loop): "YOU DIED · by … · leaving in … s"
   "death.by": "by {by}",
   "death.leaving": "leaving in {s} s",
-  "killer.pvp": "P{n} on an energizer",
-  "killer.ghost": "a ghost",
+  "by.heroPowered": "P{n} on an energizer",
+  "by.ghost": "a ghost",
   // HUD
   "hud.score": "SCORE {score} · DOTS {pct}%",
   "hud.towers": "TOWERS {k}/{n}",

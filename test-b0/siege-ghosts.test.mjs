@@ -139,7 +139,7 @@ test("attacker killed", () => {
   let t = 0;
   while (h.alive && t++ < 60) w.stepTick();
   assert.equal(h.alive, false, "the attacker died");
-  assert.equal(h.deadTo, "дух");
+  assert.deepEqual(h.deadTo, { key: "by.ghost" });
   assert.ok(!g.eaten);
   // the owner's power does not save the attacker
   const w2 = ownedWorld();

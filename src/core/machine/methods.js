@@ -65,9 +65,11 @@ const BASE = {
 //                            the movement layer's "pass" answer too (below);
 //   startCool                conquest: the death fails the attempt;
 //   enterMaze                not built yet (a seam: no layout has a portal).
+// the death marker deadTo: a language key for the View, never text
+// (by.ghost; by.heroPowered with n the killer's seat number from 1)
 const BY = {
-  a: () => "дух",
-  b: (ctx) => "П" + (ctx.subj.a.id + 1) + " с енерджър",
+  a: () => ({ key: "by.ghost" }),
+  b: (ctx) => ({ key: "by.heroPowered", n: ctx.subj.a.id + 1 }),
 };
 
 const INTERACTION = {

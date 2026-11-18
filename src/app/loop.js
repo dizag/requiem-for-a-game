@@ -338,13 +338,9 @@ export function createLoop(o){
 
   // ---- one frame ----
   // the banner names the killer through the language file; the core's
-  // marker (h.deadTo, the old page's DEATH_TXT: "П1 с енерджър", "дух") is
-  // data, mapped here to a key
-  function killerName(by){
-    const m = /^П(\d+)/.exec(by || "");
-    if (m) return t("killer.pvp", { n: m[1] });
-    return by === "дух" ? t("killer.ghost") : "";
-  }
+  // marker (h.deadTo) is a key with its arguments ({key: "by.ghost"} or
+  // {key: "by.heroPowered", n}), "" while nobody killed the hero
+  const killerName = (by) => (by && by.key ? t(by.key, by) : "");
   function deathText(){
     const left = deathAt && netSeat() && !netDead()
       ? Math.ceil((DEATH_EXIT_MS - (now() - deathAt)) / 1000) : 0;

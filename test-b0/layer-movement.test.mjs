@@ -118,7 +118,7 @@ test("movement: blocked victim not blocked (killed instead)", () => {
   let t = 0;
   for (; t < 40 && a.alive; t++) w.stepTick();
   assert.equal(a.alive, false, "the plain hero was eaten, not stopped");
-  assert.equal(a.deadTo, "П" + (FOE + 1) + " с енерджър");
+  assert.deepEqual(a.deadTo, { key: "by.heroPowered", n: FOE + 1 });
   assert.ok(b.alive);
 });
 

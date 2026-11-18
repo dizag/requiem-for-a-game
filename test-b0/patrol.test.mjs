@@ -253,7 +253,7 @@ test("aggressive: moves closer within 40 ticks and a touch kills hero 1", () => 
   }
   assert.ok(closer, "the aggressive ghost never got closer");
   assert.ok(killedAt >= 0, "hero 1 not killed in 40 ticks");
-  assert.equal(w.heroes[1].deadTo, "дух");
+  assert.deepEqual(w.heroes[1].deadTo, { key: "by.ghost" });
   assert.ok(w.heroes[0].alive, "the owner is safe");
   // B0: a dead hero stays dead in owned — no cool, no reset, no over
   for (let t = 0; t < 50; t++){ drive(w, 0); w.stepTick(); }
@@ -272,7 +272,7 @@ test("passive: increases distance and never kills", () => {
     drive(w, 0);
     w.stepTick();
     if (t < 40 && ghostDist(w, spot) > d0) farther = true;
-    assert.ok(w.heroes[1].alive || w.heroes[1].deadTo !== "дух",
+    assert.ok(w.heroes[1].alive || w.heroes[1].deadTo.key !== "by.ghost",
               "passive ghost killed hero 1 at tick " + t);
   }
   assert.ok(farther, "the passive ghost never moved away");

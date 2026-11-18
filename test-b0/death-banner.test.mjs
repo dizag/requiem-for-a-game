@@ -1,7 +1,7 @@
 // death-banner.test.mjs — B0 T15 fix: the English death banner names the
 // killer. A net loop (fake net, my seat 1 of 2) steps a PvP energizer kill
 // through onTick: hero 0 on an energizer touches hero 1 (me). The core marks
-// the victim with deadTo "П1 с енерджър"; the banner the renderer gets (and
+// the victim with deadTo {key: "by.heroPowered", n: 1}; the banner the renderer gets (and
 // the harness's DEATH_TXT, = deathNow().text) must read "by P1", in English.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -36,7 +36,7 @@ async function pvpKill(){
   v.x = a.x; v.y = a.y; a.pow = 8000;
   for (let t = 0; t < 5 && v.alive; t++) tickCb(w.tick, [0, 0], [], [], false);
   assert.equal(v.alive, false, "the touch killed me");
-  assert.equal(v.deadTo, "П1 с енерджър", "the core's marker");
+  assert.deepEqual(v.deadTo, { key: "by.heroPowered", n: 1 }, "the core's marker: a language key");
   loop.frame(16);
   return { loop, last: () => last };
 }

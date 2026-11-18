@@ -152,7 +152,7 @@ test("w.fire touch: eyes / dead-hero ctx change nothing; killHero only queues", 
   assert.deepEqual(out, freshOut());
   assert.equal(w.serialize(), before);
   fireTouch(w, touch(ALIVE, "normal", "conquest"), h, g, out);
-  assert.deepEqual(out.victims, [{ h, by: "дух" }]);
+  assert.deepEqual(out.victims, [{ h, by: { key: "by.ghost" } }]);
   assert.equal(out.cool, true);
   assert.equal(h.alive, true, "death is applied by killCheck, not by the row");
   assert.equal(w.serialize(), before);
@@ -165,7 +165,7 @@ test("classic: ghost touches a hero without power -> dead, game over", () => {
   const h = w.heroes[0];
   assert.equal(h.alive, false);
   assert.equal(h.moving, false);
-  assert.equal(h.deadTo, "дух");
+  assert.deepEqual(h.deadTo, { key: "by.ghost" });
   assert.equal(w.state, "over");
   assert.equal(w.msg, "classic.allCaught");
   assert.equal(w.msgArgs, null);
