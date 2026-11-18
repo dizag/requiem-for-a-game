@@ -796,7 +796,9 @@ function createWorld(opts){
     // периодичен енерджър: на всеки energizers.recharge тика (ако има място)
     // conquest: графикът е спрямо началото на опита (cq.t0) — опит 2+ също
     // взима бонуса на първия си play-тик, както опит 1
-    MACH.value("timers", "world", "schedule", w, w);
+    // Task 8 bombs (controller ruling): only while the tick is still in play
+    // — a flame death in world.tick (over / cool) draws no energizer or box
+    if (w.state === "play") MACH.value("timers", "world", "schedule", w, w);
     for (let i = 0; i < w.heroes.length; i++){
       const h = w.heroes[i];
       if (!h.alive) continue;

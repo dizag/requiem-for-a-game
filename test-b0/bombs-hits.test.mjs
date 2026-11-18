@@ -237,3 +237,23 @@ test("onHeroDie hooks run for bomb deaths (siege counter in owned)", () => {
   assert.equal(s.reenter[FOE], 1, "may re-enter");
   assert.equal(s.eaten[FOE], 0, "the siege counter fell");
 });
+
+// Controller ruling (Task 8): the world schedule runs only while the tick is
+// still in play. A flame death inside timers world.tick ends a classic solo
+// game (over); the schedule of that tick (here attempt tick 0, where the
+// energizer and the bomb box are both due) must not draw a new energizer or
+// box, nor take a w.rnd() draw, in the dead tick.
+test("classic solo: a flame death ends the tick before the schedule (no energizer, no box, no rnd draw)", () => {
+  const w = Weave.createWorld({ seed: 3 });
+  w.start();
+  const [x, y] = freeCell(w);
+  const v = w.heroes[0];
+  w.setPos(0, x, y, v.h);
+  burn(w, x, y, v.id);
+  const energ = w.energ.size, boxes = w.bombBox.size, rn = w.serialize().rn;
+  w.stepTick();
+  assert.equal(w.state, "over");
+  assert.equal(w.energ.size, energ);
+  assert.equal(w.bombBox.size, boxes);
+  assert.equal(w.serialize().rn, rn);
+});
