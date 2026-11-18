@@ -95,9 +95,10 @@ const WATCH0 = Object.freeze({ view: "list", code: "", map: "", note: "" });
  * @returns {{action:"watch"|"none", map:string}}
  */
 function pickRoom(state, row){
-  const map = String((row && row.map) || "");
+  if (!row) return { action: "none", map: "" };
+  const map = String(row.map || "");
   const already = state.view === "watch" && state.code === row.code;
-  return { action: row && row.watchable === true && !already ? "watch" : "none", map };
+  return { action: row.watchable === true && !already ? "watch" : "none", map };
 }
 
 // a refusal key the net reports (status().refused) -> the note's key; a
@@ -151,6 +152,8 @@ const known = (table, k) => Object.hasOwn(table, k);
 // other (relay-admin.cjs STATES' last row, a room not started) = notStarted
 const KIND_KEY = { room: "admin.rooms.kind.room", maze: "admin.rooms.kind.maze", owned: "admin.rooms.kind.owned" };
 const STATE_KEY = { running: "admin.rooms.state.running", asleep: "admin.rooms.state.asleep" };
+// the game mode (adminRow mode): a conquest room, else classic
+const MODE_KEY = { conquest: "admin.rooms.mode.conquest" };
 const WHY_KEY = { oldPage: "admin.why.oldPage", testRules: "admin.why.testRules",
                   notStarted: "admin.why.notStarted" };
 const word = (table, k) => (known(table, k) ? t(table[k]) : String(k || ""));
@@ -158,7 +161,7 @@ const word = (table, k) => (known(table, k) ? t(table[k]) : String(k || ""));
  * @param {{code:string, map:string, kind:string, players:number, N:number, state:string,
  *          watchable:boolean, why?:string, owner?:string}} r  an adminRow
  * @param {{view:string, code:string}} state
- * @returns {{code:string, map:string, kind:string, players:string, state:string, note:string,
+ * @returns {{code:string, map:string, kind:string, mode:string, players:string, state:string, note:string,
  *            watchable:boolean, watching:boolean}}
  */
 function roomRow(r, state){
@@ -171,6 +174,7 @@ function roomRow(r, state){
     code: r.code,
     map: r.map || t("admin.rooms.mapDefault"),
     kind: word(KIND_KEY, r.kind) + (r.owner ? " · " + t("admin.rooms.owner", { owner: r.owner }) : ""),
+    mode: t(known(MODE_KEY, r.mode) ? MODE_KEY[r.mode] : "admin.rooms.mode.classic"),
     players: (known(PLAYERS, r.state) ? PLAYERS[r.state] : PLAYERS.running)(r),
     state: t(known(STATE_KEY, r.state) ? STATE_KEY[r.state] : "admin.rooms.state.notStarted"),
     note: NOTE[r.watchable === true](),

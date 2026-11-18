@@ -16,6 +16,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pickRoom, watchStep, WATCH0, roomRow } from "../src/app/admin/model.js";
@@ -88,6 +89,19 @@ test("watchStep: fail -> the list with the given note", () => {
   const w = { view: "watch", code: "AB", map: "x", note: "" };
   assert.deepEqual(watchStep(w, { k: "fail", note: "admin.watch.noMap" }),
                    { view: "list", code: "", map: "", note: "admin.watch.noMap" });
+});
+
+test("pickRoom: no row is no watch (the guard comes first)", () => {
+  assert.deepEqual(pickRoom(WATCH0, null), { action: "none", map: "" });
+  assert.deepEqual(pickRoom({ view: "watch", code: "AB", map: "", note: "" }, undefined), { action: "none", map: "" });
+});
+
+test("roomRow: the game mode (classic / conquest) is its own cell", () => {
+  assert.equal(roomRow(row({ mode: "conquest" }), WATCH0).mode, en["admin.rooms.mode.conquest"]);
+  assert.equal(roomRow(row({ mode: undefined }), WATCH0).mode, en["admin.rooms.mode.classic"]);
+  const html = fs.readFileSync(path.join(ROOT, "admin.html"), "utf8");
+  assert.match(html, /data-f="mode"/);
+  assert.match(html, /data-t="admin.rooms.modeHead"/);
 });
 
 test("roomRow: an asleep room says so instead of 0 players; a non-watchable one says why", () => {
@@ -223,6 +237,28 @@ test("relay-net admin: a wrong password is a refusal, not a hang", async () => {
   assert.equal(watchStep({ view: "watch", code: "AWN3", map: "", note: "" },
                          { k: "gone", status: net.status() }).note, "admin.refused.login");
   p.ws.terminate(); r.stop();
+});
+
+test("relay-net admin: a player who takes a seat later reaches the watcher in a fresh names", async () => {
+  const PORT = 8825;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  await r.ready;
+  const p = await soloRoom(PORT, "AWN5", "ann");
+  const names = [];
+  const net = adminNet(PORT, { onNames: (n) => names.push(n) });
+  net.onResume(() => {});
+  await net.open("AWN5", { watch: true, nick: "" });
+  assert.ok(await until(() => names.length > 0), "no names at join");
+  assert.deepEqual(names[names.length - 1], ["ann", null]);
+  const seen = names.length;
+  // a second player takes the free seat of the running (hot) room
+  const q = await client(PORT);
+  q.send({ id: "CID-AWN5-B", t: "join", room: "AWN5", nick: "bob", proto: 1, rules: RULES_HEX });
+  assert.ok(await until(() => names.length > seen && names[names.length - 1][1] === "bob", 4000),
+            "no fresh names with bob: " + JSON.stringify(names));
+  assert.deepEqual(names[names.length - 1], ["ann", "bob"]);
+  await net.close();
+  p.ws.terminate(); q.ws.terminate(); r.stop();
 });
 
 test("relay-net without admin: the player's join is unchanged (id, start)", async () => {

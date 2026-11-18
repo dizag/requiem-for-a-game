@@ -109,7 +109,7 @@ function createView(doc, cmd){
   // row: model.js roomRow
   function roomEl(r){
     const el = clone("admRoomTpl");
-    for (const f of ["code", "map", "kind", "players", "state", "note"]) setF(el, f, r[f]);
+    for (const f of ["code", "map", "kind", "mode", "players", "state", "note"]) setF(el, f, r[f]);
     el.classList.toggle("can", r.watchable && !r.watching);
     el.classList.toggle("on", r.watching);
     el.classList.toggle("off", !r.watchable);

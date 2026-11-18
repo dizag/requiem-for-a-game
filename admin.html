@@ -72,8 +72,8 @@
 <template id="admMapTpl"><div class="card"><h3><span data-f="name"></span> <span class="tag" data-f="default" data-t="admin.maps.default"></span></h3><canvas width="300" height="420"></canvas><div class="err" data-f="why"></div><table><tbody data-f="facts"></tbody></table><div class="note" data-f="file"></div><div class="note" data-f="aliases"></div></div></template>
 <template id="admMapsLoadingTpl"><p class="note" data-t="admin.maps.loading"></p></template>
 <template id="admFactTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td></tr></template>
-<template id="admRoomTpl"><tr data-x="watch"><td data-f="code"></td><td data-f="map"></td><td data-f="kind"></td><td data-f="players"></td><td data-f="state"></td><td class="note" data-f="note"></td></tr></template>
-<template id="admNoRoomsTpl"><tr><td colspan="6" class="note" data-t="admin.rooms.none"></td></tr></template>
+<template id="admRoomTpl"><tr data-x="watch"><td data-f="code"></td><td data-f="map"></td><td data-f="kind"></td><td data-f="mode"></td><td data-f="players"></td><td data-f="state"></td><td class="note" data-f="note"></td></tr></template>
+<template id="admNoRoomsTpl"><tr><td colspan="7" class="note" data-t="admin.rooms.none"></td></tr></template>
 
 <div class="wrap">
   <h1 data-t="admin.title"></h1>
@@ -83,7 +83,7 @@
     <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2>
       <p class="legend" data-t="admin.rooms.legend"></p>
       <div class="note" data-f="count"></div>
-      <table><thead><tr><th data-t="admin.rooms.code"></th><th data-t="admin.rooms.map"></th><th data-t="admin.rooms.kind"></th><th data-t="admin.rooms.players"></th><th data-t="admin.rooms.state"></th><th data-t="admin.rooms.watch"></th></tr></thead><tbody id="roomList"></tbody></table>
+      <table><thead><tr><th data-t="admin.rooms.code"></th><th data-t="admin.rooms.map"></th><th data-t="admin.rooms.kind"></th><th data-t="admin.rooms.modeHead"></th><th data-t="admin.rooms.players"></th><th data-t="admin.rooms.state"></th><th data-t="admin.rooms.watch"></th></tr></thead><tbody id="roomList"></tbody></table>
       <div class="err" data-f="ended"></div>
       <div id="watch" hidden>
         <div class="top"><b data-f="title"></b><button type="button" class="alt" data-x="stopWatch" data-t="admin.watch.stop"></button></div>
