@@ -2,7 +2,9 @@
   "states": {
     "bombsOn": ["hasBombs"],
     "boxRoom": ["bombsOn", "!boxCapped"],
-    "boxCell": ["isBombBox"]
+    "boxCell": ["isBombBox"],
+    "dropOk":  ["heroArmed", "!cellBombed"],
+    "dropBack": ["!heroArmed"]
   },
   "spawn": {
     "boxRoom": { "world": { "bombBox": [["placePickup", "bomb", "spawn.energizerTries"]] } },
@@ -10,6 +12,10 @@
   },
   "timers": {
     "bombsOn": { "world": { "schedule": [["every", "bombs.recharge", "spawnBombBox"]] } }
+  },
+  "intent": {
+    "dropOk":   { "hero": { "drop": [["dropBomb"]] } },
+    "dropBack": { "hero": { "drop": [["turnBack"]] } }
   },
   "interaction": {
     "enterCell": { "hero": { "bomb": {

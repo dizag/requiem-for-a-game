@@ -23,4 +23,4 @@ export const PHASE_STEPS = 3;                  // substeps in a wall in a row = 
 export const REST_FOREVER = 1e9;               // a trapped ghost's rest (ms): it stays for good
 // an input code's intent name (index = the code on the wire; sim.js tick()
 // reads the intent layer by it, src/config/layers/intent.json)
-export const INTENT = Object.freeze(["none", "left", "right", "back"]);
+export const INTENT = Object.freeze(["none", "left", "right", "back", "drop"]);

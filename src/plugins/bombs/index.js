@@ -15,12 +15,20 @@
 //   (a failed attempt) and onOwned clear stock, bombs, flames and boxes.
 // The layer `bombs` {stock: {[heroId]: n}, bombs: [{key, fuse, by}],
 // flames: [{key, left, by}], bombBox: Set (w.bombBox; `box` in the snapshot)} is serialized and in wireHash
-// (checksum); bombs and flames are filled by later tasks (drop, blast).
+// (checksum); flames are filled by a later task (blast).
+//   Task 3, intent drop (units.js INTENT code 4, Ruling 7): two exclusive
+// states on the hero, no order between them. dropOk (armed, no bomb on its
+// cell) runs dropBomb: a bomb {key: the hero's cell, fuse: bombs.fuse, by:
+// hero id}, stock - 1. dropBack (not armed, a missing entry included) runs
+// the base turnBack (180°). Armed on a bombed cell: no row, nothing. Heroes
+// read their intent in index order, so of two on one cell the lower index
+// drops and the other finds the cell bombed.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
-// the states bombsOn / boxRoom / boxCell, the spawn rows world.bombBox and
-// cell.kind, the timers row world.schedule and the interaction row
-// enterCell hero bomb
+import { cellKey } from "../../core/machine/util.js";
+// the states bombsOn / boxRoom / boxCell / dropOk / dropBack, the spawn rows
+// world.bombBox and cell.kind, the timers row world.schedule, the intent
+// rows hero.drop and the interaction row enterCell hero bomb
 import tables from "./tables.json" with { type: "json" };
 
 const st = w => (w.layerState && w.layerState.bombs) || null;
@@ -74,6 +82,8 @@ const bombsOf = w => st(w);
 // the hero's bombs; no layer or no entry (a new seat) = 0
 const NO_STOCK = 0;
 const stockOf = (w, h) => (st(w) ? st(w).stock[h.id] : undefined) ?? NO_STOCK;
+// one drop spends one bomb
+const PER_DROP = 1;
 
 // stock, bombs, flames and boxes gone (a failed attempt, the maze owned)
 function clear(w){
@@ -88,11 +98,15 @@ const hooks = {
 //   hasBombs   the world runs the bombs layer (the state bombsOn; a check
 //              cannot share the state's name, loader.js NAME_WHY);
 //   boxCapped  the boxes on the map reach bombs.onMap;
-//   isBombBox  the cell {key} holds a box.
+//   isBombBox  the cell {key} holds a box;
+//   heroArmed  the hero has a bomb in stock (no layer or no entry: not);
+//   cellBombed a bomb lies on the hero's cell.
 const checks = {
-  hasBombs:  (w) => st(w) !== null,
-  boxCapped: (w) => w.bombBox.size >= w.numbers.BOMB_ON_MAP,
-  isBombBox: (w, o) => st(w) !== null && w.bombBox.has(o.key),
+  hasBombs:   (w) => st(w) !== null,
+  boxCapped:  (w) => w.bombBox.size >= w.numbers.BOMB_ON_MAP,
+  isBombBox:  (w, o) => st(w) !== null && w.bombBox.has(o.key),
+  heroArmed:  (w, h) => stockOf(w, h) > NO_STOCK,
+  cellBombed: (w, h) => st(w) !== null && st(w).bombs.some(b => b.key === cellKey(h)),
 };
 
 // the machine's methods (contract fn(acc, env, ...args) -> acc, see
@@ -112,6 +126,13 @@ const methods = {
     const h = ctx.subj.a;
     w.bombBox.delete(ctx.key);
     st(w).stock[h.id] = Math.min(stockOf(w, h) + give, max);
+    return acc;
+  },
+  // intent dropOk hero drop: a bomb on the hero's cell, burning bombs.fuse
+  // ticks, one bomb less in stock
+  dropBomb(acc, { world: w, subject: h }){
+    st(w).bombs.push({ key: cellKey(h), fuse: w.numbers.BOMB_FUSE, by: h.id });
+    st(w).stock[h.id] = stockOf(w, h) - PER_DROP;
     return acc;
   },
 };

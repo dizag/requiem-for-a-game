@@ -116,3 +116,87 @@ test("worlds without the bombs plugin have no bombs layer and no box", () => {
   assert.equal(bombsOf(w), null);
   assert.equal(stockOf(w, w.heroes[0]), 0);
 });
+
+// ---- Task 3: intent drop (Ruling 7) --------------------------------------
+const { INTENT } = await import("../src/core/units.js");
+const { cellKey, keyXY: utilXY } = await import("../src/core/machine/util.js");
+const DROP = INTENT.indexOf("drop");          // 4
+
+// a started two-hero world, ghosts kept away, no box near (cleared)
+function dropWorld(opts = {}){
+  const w = Core.createWorld({ seed: 4, nHeroes: 2, ...opts });
+  w.start(); w.stepTick([0, 0]);
+  for (const g of w.ghosts) g.rest = 1e9;
+  w.spawnQueue = [];
+  return w;
+}
+
+test("drop with stock: one bomb at the hero's cell, stock - 1, fuse = bombs.fuse", () => {
+  const w = dropWorld();
+  const h = w.heroes[0];
+  bombsOf(w).stock[h.id] = 2;
+  const key = cellKey(h), want0 = h.want;
+  w.stepTick([DROP, 0]);
+  assert.deepEqual(bombsOf(w).bombs, [{ key, fuse: w.numbers.BOMB_FUSE, by: h.id }]);
+  assert.equal(stockOf(w, h), 1);
+  assert.equal(h.want, want0);
+});
+
+test("drop without stock is a 180° turn (want = reverse heading), no bomb", () => {
+  const w = dropWorld();
+  const h = w.heroes[0];
+  bombsOf(w).stock[h.id] = 0;
+  const back = (h.h + 2) % 4;
+  w.stepTick([DROP, 0]);
+  assert.equal(h.want, back);
+  assert.deepEqual(bombsOf(w).bombs, []);
+  assert.equal(stockOf(w, h), 0);
+});
+
+test("drop on a cell that has a bomb: nothing, stock unchanged, no turn", () => {
+  const w = dropWorld();
+  const h = w.heroes[0];
+  bombsOf(w).stock[h.id] = 2;
+  const key = cellKey(h), want0 = h.want;
+  bombsOf(w).bombs.push({ key, fuse: 5, by: 1 });
+  w.stepTick([DROP, 0]);
+  assert.deepEqual(bombsOf(w).bombs, [{ key, fuse: 5, by: 1 }]);
+  assert.equal(stockOf(w, h), 2);
+  assert.equal(h.want, want0);
+});
+
+test("two heroes on one cell drop in one tick: one bomb, hero 0 pays, hero 1 keeps stock and heading", () => {
+  const w = dropWorld();
+  const [a, b] = w.heroes;
+  const [x, y] = utilXY(cellKey(a));
+  w.setPos(1, x, y, a.h);
+  w.heroes[1].want = a.want;
+  bombsOf(w).stock[a.id] = 2;
+  bombsOf(w).stock[b.id] = 2;
+  const key = cellKey(a), want1 = b.want;
+  w.stepTick([DROP, DROP]);
+  assert.deepEqual(bombsOf(w).bombs, [{ key, fuse: w.numbers.BOMB_FUSE, by: a.id }]);
+  assert.equal(stockOf(w, a), 1);
+  assert.equal(stockOf(w, b), 2);
+  assert.equal(b.want, want1);
+});
+
+test("a hero with no stock entry (new seat) turns back on drop", () => {
+  const w = dropWorld();
+  const h = w.heroes[1];
+  delete bombsOf(w).stock[h.id];
+  const back = (h.h + 2) % 4;
+  w.stepTick([0, DROP]);
+  assert.equal(h.want, back);
+  assert.deepEqual(bombsOf(w).bombs, []);
+  assert.equal(stockOf(w, h), 0);
+});
+
+test("without the bombs plugin drop does nothing", () => {
+  const w = Core.createWorld({ seed: 4, plugins: [] });
+  w.start(); w.stepTick([0]);
+  const h = w.heroes[0], want0 = h.want;
+  w.stepTick([DROP]);
+  assert.equal(h.want, want0);
+  assert.equal(bombsOf(w), null);
+});
