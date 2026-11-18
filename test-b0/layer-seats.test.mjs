@@ -120,8 +120,8 @@ test("seats: wireHash unchanged for a seat sequence vs pre-migration fixture", (
 // two never both run (shape a), and deriving seatFree runs no row: the
 // check only asks which states hold (shape b). The seats layer has only
 // hero rows by a seat kind; anything else is a load error.
-const bare = (id, tables, methods = {}) => ({ id, version: 1, dims: [], layers: [], kinds: [],
-  rules: [], actions: {}, templates: [], hooks: {}, cmds: {}, tables, methods });
+const bare = (id, tables, methods = {}) => ({ id, version: 1, layers: [], kinds: [],
+  templates: [], hooks: {}, cmds: {}, tables, methods });
 
 test("seats: a plugin's hero row alone takes the event, the core's row off", () => {
   const seen = [];

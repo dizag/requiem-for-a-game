@@ -13,8 +13,7 @@ const { loadPlugins, sessionHash } = await import("../src/core/plugins.js");
 const { buildBundle, splitBundle, replayBundle } =
   await import("../src/adapters/net-relay/catchup.js");
 
-const plug = (id, cmds) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
-  actions: {}, templates: [], hooks: {}, cmds });
+const plug = (id, cmds) => ({ id, version: 1, layers: [], kinds: [], templates: [], hooks: {}, cmds });
 const nop = { check: () => true, apply: () => {} };
 const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
 

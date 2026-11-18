@@ -20,7 +20,7 @@
 // rushNear (ghost-mods).
 "use strict";
 
-import { own } from "./util.js";
+import { own, mergeUnique, cellKey, shieldOn } from "./util.js";
 import { GHOST_AIM_CHECKS } from "./ghost-aim.js";
 import { TIMER_CHECKS } from "./timers.js";
 import { SPAWN_CHECKS } from "./spawn.js";
@@ -70,19 +70,10 @@ export function deriveStates(layer, checks, world, obj, names) {
   return asked.filter(state);
 }
 
-// The cell under an object: the core's cell key x * 1000 + y (sim.js), and
-// SCALE (also 1000) micro-cells per cell.
-const cellKey = (w, o) => Math.round(o.x / w.SCALE) * w.SCALE + Math.round(o.y / w.SCALE);
-
-// The siege entry shield of a hero, as sim.js shieldOf reads it ("on").
-const shieldOn = (w, h) => {
-  const s = w.mode === "owned" && w.layerState && w.layerState.siege;
-  return !!s && w.tick < s.shield[h.id];
-};
 
 const BASE = {
   worldFright:  (w) => !!w.frt,
-  cellHasDot:   (w, o) => w.dots.has(cellKey(w, o)),
+  cellHasDot:   (w, o) => w.dots.has(cellKey(o)),
   eaten:        (w, o) => !!o.eaten,
   alive:        (w, o) => !!o.alive,
   // a hero out of play (alive false); a ghost has no `alive`, so never dead
@@ -92,6 +83,7 @@ const BASE = {
   // this maze is conquered (the state conqueredOwn: the old guard
   // heroConqueredOwn, read with rel "own" on the portal row)
   conquered:    (w) => w.conquered === true,
+  // the siege entry shield of a hero, as sim.js shieldOf reads it ("on")
   shieldOn,
   modeConquest: (w) => w.mode === "conquest",
   // the world's dotSlow knob (createWorld opts, default on): a ghost on a dot
@@ -100,5 +92,5 @@ const BASE = {
 };
 
 export function registerBaseChecks(checks) {
-  Object.entries({ ...BASE, ...GHOST_AIM_CHECKS, ...TIMER_CHECKS, ...SPAWN_CHECKS, ...GOAL_CHECKS, ...SEAT_CHECKS, ...LIFECYCLE_CHECKS, ...VISIBILITY_CHECKS, ...LOBBY_CHECKS }).forEach(([name, fn]) => checks.register(name, fn));
+  Object.entries(mergeUnique("check", BASE, GHOST_AIM_CHECKS, TIMER_CHECKS, SPAWN_CHECKS, GOAL_CHECKS, SEAT_CHECKS, LIFECYCLE_CHECKS, VISIBILITY_CHECKS, LOBBY_CHECKS)).forEach(([name, fn]) => checks.register(name, fn));
 }

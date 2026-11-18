@@ -51,10 +51,10 @@ test("steer: toward picks first BFS step", () => {
   // unreachable (a wall cell with no open side) = -1, no rnd drawn
   assert.equal(steerToward(ghost(), { x: 0, y: 0 }, maze, noRnd, 49), -1);
   assert.equal(stepToward(ghost(), { x: 0, y: 0 }, maze, 24), -1);
-  // no target = wander: one rnd draw
+  // no target throws (final review: no hidden random walk) and draws nothing
   const r = fixedRnd(0.5);
-  assert.equal(steerToward(ghost(), null, maze, r, 49), E);   // cand N E W, [1]
-  assert.equal(r.n, 1);
+  assert.throws(() => steerToward(ghost(), null, maze, r, 49), /steerToward: no target/);
+  assert.equal(r.n, 0);
   // a ghost with no open side (outside the grid) has nowhere to go
   assert.equal(steerToward(ghost(N, 10, 10), { x: 5, y: 5 }, maze, noRnd, 49), -1);
 });
@@ -84,7 +84,8 @@ test("steer: wander takes one rnd draw over the exits without the way back", () 
 
 // the fixture is the new core's own trace: re-recorded at ec6a70c (Task 8,
 // wander rest by the ghost's own pace) and re-recorded again in Task 18 with no
-// change; the pre-migration trace (before Task 5's own ghost pace and no
+// change; re-record with `node tools/golden/record.cjs --core new --probe
+// rnd-trace` (no git diff while the sim is unchanged); the pre-migration trace (before Task 5's own ghost pace and no
 // freeze) is in git history
 test("rnd order: classic ghost wander draws same sequence as the recorded trace", async () => {
   const fix = JSON.parse(fs.readFileSync(

@@ -5,7 +5,9 @@
 // src/config/layers/visibility.json, by the exclusive states owner /
 // stealth / plainSight (no first match, no list order; the methods and
 // checks are in src/core/machine/visibility.js). A later "fog of war" is new
-// rows and new named tests, not a change in the renderer.
+// base rows (states.json, visibility.json) and new named tests, not a change
+// in the renderer. Plugin visibility rows load with the plugin's tables but
+// never reach seeGhost: its machine is the base game's alone.
 // ctx: {owner: boolean (the maze's owner seat or its commander tab),
 //       place: "maze" | "minimap", tags: string[] (w.ghostTags(g))}.
 // The ctx is the subject; there is no world. The machine is the base

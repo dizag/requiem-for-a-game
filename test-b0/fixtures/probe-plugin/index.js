@@ -83,6 +83,5 @@ function devSkew(w){ w.layerState.probe.n += 1; }
 export { devSkew, firstFree };
 export default {
   id: "probe", version: 1,
-  dims: [], layers: [probeLayer], kinds: [], rules: [],
-  actions: {}, templates: [], hooks: {}, cmds, tables, methods,
+  layers: [probeLayer], kinds: [], templates: [], hooks: {}, cmds, tables, methods,
 };

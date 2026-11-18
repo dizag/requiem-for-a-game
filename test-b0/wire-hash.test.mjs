@@ -19,8 +19,7 @@ const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
 const BASE_IDS = ["actors", "effects", "ownership", "pickups", "terrain"];
-const plug = (id, layers) => ({ id, version: 1, dims: [], layers, kinds: [], rules: [],
-  actions: {}, templates: [], hooks: {} });
+const plug = (id, layers) => ({ id, version: 1, layers, kinds: [], templates: [], hooks: {} });
 const layer = (id, extra) => Object.assign({
   id, kind: "EVENT", deps: [],
   init(w){ w.layerState[id] = { v: 0 }; },

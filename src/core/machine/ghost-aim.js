@@ -36,14 +36,15 @@
 "use strict";
 
 import { SCALE, TICK_MS, CELL_KEY, PERMILLE, PERCENT } from "../units.js";
+import { cellOf } from "./util.js";
 import { steerToward, stepToward, steerAway, wander } from "../controllers/ghost-steer.js";
 
 const STAY = -1, ROAM = -2;
 
-const cellOf = (m) => ({ x: Math.round(m.x / SCALE), y: Math.round(m.y / SCALE) });
 const cellAt = (k) => ({ x: (k / CELL_KEY) | 0, y: k % CELL_KEY });
 const mazeOf = (w) => ({ open: w.cell });
-// a check's steering never draws: steerToward draws only for a null target
+// a check's steering never draws (steerToward takes no null target and
+// draws nothing; the throwing draw keeps it that way)
 const noDraw = () => { throw new Error("ghost-aim: a check drew w.rnd()"); };
 
 // the nearest alive hero to the ghost's cell (Manhattan, mc; tie = the lower
@@ -65,8 +66,9 @@ const STAYED = (g) => { g.rest = TICK_MS; return true; };
 const walk = (w, g) => { turn(g, wander(g, mazeOf(w), w.rnd), 0); return false; };
 const depthOf = (w) => w.COLS * w.ROWS;
 const canSteer = (w, g, k) => steerToward(g, cellAt(k), mazeOf(w), noDraw, depthOf(w)) >= 0;
+// k is a cell key here: null never comes this far (AIM_DO / ORDER_DO throw)
 const steerTo = (w, g, k) => {
-  turn(g, steerToward(g, k === null ? null : cellAt(k), mazeOf(w), w.rnd, depthOf(w)), 0);
+  turn(g, steerToward(g, cellAt(k), mazeOf(w), w.rnd, depthOf(w)), 0);
   return false;
 };
 
@@ -77,8 +79,12 @@ const aimOf = (w, g, prop) => w.machine.value("ghostTemplate", "ghost", prop, w,
 // can the ghost follow answer k: by k ("-1", "-2", "null"), else a cell
 const ORDER_OK = { [STAY]: () => true, [ROAM]: () => true };
 const AIM_OK = { [STAY]: () => true, null: () => false };
-const ORDER_DO = { [STAY]: (w, g) => STAYED(g), [ROAM]: walk };
-const AIM_DO = { [STAY]: (w, g) => STAYED(g) };
+// null (no order / no target) is no answer to act on: the states obeying
+// and templated hold only when the check found one (hasOrder, tplAims), so
+// a null here means target and aim disagree (a plugin bug), never a walk
+const noAnswer = (what) => () => { throw new Error(what); };
+const ORDER_DO = { [STAY]: (w, g) => STAYED(g), [ROAM]: walk, null: noAnswer("orderTarget: no order") };
+const AIM_DO = { [STAY]: (w, g) => STAYED(g), null: noAnswer("templateTarget: no target") };
 const follow = (table, dflt) => (w, g, k) => (table[k] ?? dflt)(w, g, k);
 const obey = follow(ORDER_DO, steerTo), aimAt = follow(AIM_DO, steerTo);
 const orderOk = follow(ORDER_OK, canSteer), aimOk = follow(AIM_OK, canSteer);

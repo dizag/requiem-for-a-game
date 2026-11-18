@@ -19,8 +19,10 @@
      през стени е невъзможно по конструкция.
    - Завои само на център; спреният герой потегля по want или h (слоят
      lifecycle, hero.resume, state machine Task 13).
-   - Решението на духа (BFS преследване / 85% шанс ход) минава само
-     през seed-ранд. Render не консумира ранд.
+   - Решението на духа (слоят ghostBehavior, machine/ghost-aim.js:
+     заповед, шаблон, бягство, преследване, разходка с шанса
+     ghosts.default.wanderChance) тегли само от seed-ранд. Render не
+     консумира ранд.
    - Редът в substep е фиксиран: героите, после духовете, после допирите
      (killCheck); спрял герой не спира духовете (state machine Task 5).
    ===================================================================== */
@@ -40,6 +42,7 @@ import { SEAT_KINDS } from "./machine/seats.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
 import { rotateCamTo } from "./machine/lifecycle.js";
+import { cellOf, cellKey, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
 
 const GHOSTS_MAX = 16;              // горна граница за opts.ghosts (Нападение, поправка C1)
 const DEF_COLS = 50, DEF_ROWS = 70; // v3: арена вместо коридора 15×286
@@ -270,12 +273,7 @@ function createWorld(opts){
   // (mode rel shield aState bState tpl) and what the methods act on (subj
   // {a, b}, key, out).
   w.fire = (event, a, b, ctx) => MACH.fire(event, a, b, w, ctx);
-  function openNeighbors(x, y){
-    const out = [];
-    for (const [dx, dy] of DIRS)
-      if (cellOpen(x + dx, y + dy)) out.push([x + dx, y + dy]);
-    return out;
-  }
+  const openNeighbors = (x, y) => openAround(cellOpen, x, y);
 
   /* ---------- генератор на лабиринта (както в v2, integer логика) ---- */
   function buildMaze(){
@@ -393,11 +391,11 @@ function createWorld(opts){
   // else "off"; undefined outside owned or without the siege layer. The
   // core only fills the key: the plugin's rows decide what a shield does.
   // hero x hero: the pair "<a>/<b>" (e.g. "on/off"), undefined likewise.
-  function shieldOf(h){
-    const s = w.mode === "owned" && w.layerState && w.layerState.siege;
-    if (!s) return undefined;
-    return w.tick < s.shield[h.id] ? "on" : "off";
-  }
+  const SHIELD_KEY = {
+    false: () => undefined,
+    true:  (h) => (shieldOn(w, h) ? "on" : "off"),
+  };
+  const shieldOf = (h) => SHIELD_KEY[siegeOf(w) !== null](h);
   function shieldPair(a, b){
     const sa = shieldOf(a);
     return sa === undefined ? undefined : sa + "/" + shieldOf(b);
@@ -530,7 +528,7 @@ function createWorld(opts){
   };
   const turnAtCenter = (h) => MACH.value("lifecycle", "hero", "atCenter", w, h);
   function heroAtCenter(h){
-    const key = Math.round(h.x / SCALE) * CELL_KEY + Math.round(h.y / SCALE);
+    const key = cellKey(h);
     // mode (Siege Task 13): an owned row (the siege's dot and tower rows) is
     // more specific than the base/towers row; the energizer's power window
     // is by mode too (classic the full one, conquest/owned the short one)
@@ -557,8 +555,6 @@ function createWorld(opts){
   // wander) the ghostBehavior layer says (Task 8: its states and methods in
   // src/core/machine/ghost-aim.js, its rows in config/layers/ghostBehavior.json).
   // The leading hero (spawn queue) is the spawn layer's check leads (Task 13).
-  // a body's cell {x, y} (mc -> cell)
-  const cellOf = (m) => ({ x: Math.round(m.x / SCALE), y: Math.round(m.y / SCALE) });
   // B0 T10: съхранен шаблон (от снап) — валиден ли е за този свят? why|null.
   // Проверката е на шаблона (template.valid); без valid() = отказ.
   // Ghost modifiers T1: an entry with its own `mod` key needs a loaded mod
@@ -727,6 +723,8 @@ function createWorld(opts){
     o.bacc -= mc * PERMILLE;
     return mc;
   }
+  // the phase detector's question: is the body's cell open
+  const inOpenCell = (m) => { const c = cellOf(m); return cellOpen(c.x, c.y); };
   function substep(){
     let lead = null;
     for (const h of w.heroes) if (h.alive){ lead = h; break; }
@@ -763,14 +761,14 @@ function createWorld(opts){
     // ФАЗА-детектор:>= 3 последователни стъпки в стена = летене
     for (const m of w.heroes){
       if (!m.alive) continue;
-      if (cellOpen(Math.round(m.x / SCALE), Math.round(m.y / SCALE))) m.inWall = 0;
+      if (inOpenCell(m)) m.inWall = 0;
       else if ((m.inWall = (m.inWall || 0) + 1) >= 3 && !w.loopErr){
         w.loopErr = "ФАЗА: точка в стена " + m.x + "," + m.y +
                     " h=" + m.h + (m.side === 0 ? " ПАКМАН" : " дух");
       }
     }
     for (const g of w.ghosts){
-      if (cellOpen(Math.round(g.x / SCALE), Math.round(g.y / SCALE))) g.inWall = 0;
+      if (inOpenCell(g)) g.inWall = 0;
       else if ((g.inWall = (g.inWall || 0) + 1) >= 3 && !w.loopErr){
         w.loopErr = "ФАЗА: точка в стена " + g.x + "," + g.y +
                     " h=" + g.h + " дух";
@@ -841,9 +839,22 @@ function createWorld(opts){
   // връща в изходно положение (спецификация §3.4); духовете се раждат
   // наново през rnd() — детерминистично, веригата е обща за всички.
   // видът на клетка според добавките (spawn layer cell.kind: a plugin's row,
-  // e.g. towers' "tower"), иначе undefined. Pure: no rnd.
+  // e.g. towers' "tower"), иначе undefined. Pure: no rnd. One claim at most:
+  // two active states with a cell.kind row for the same cell throw (no
+  // last-plugin-wins). It is checked here, at the cell: two plugins' rows
+  // under different states may well be exclusive, which only the cell tells
+  // (the same state's row twice already throws at load: a duplicate leaf).
+  const KIND_STATES = MACH.rowStates("spawn", "cell", "kind");
+  const CLAIM = {
+    0: () => undefined,
+    1: (cell) => MACH.value("spawn", "cell", "kind", w, cell),
+  };
+  const claimedTwice = (cell, by) => {
+    throw new Error("cell " + cell.key + " claimed twice: " + by.join(", "));
+  };
   function kindAt(key){
-    return MACH.value("spawn", "cell", "kind", w, { key });
+    const cell = { key }, by = MACH.states(w, cell, KIND_STATES);
+    return (CLAIM[by.length] ?? claimedTwice)(cell, by);
   }
   w.kindAt = kindAt;
   /* ---------- owned (B0 T9) -------------------------------------------

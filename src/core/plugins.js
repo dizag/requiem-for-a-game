@@ -8,10 +8,12 @@
 // below). A bundle is built per call, so every world owns its own machine:
 // nothing a world's plugins add can reach another world.
 // State machine Task 16: the old when/then table (rules/, its actions and
-// guards) and the old decision helper are gone; a plugin's old keys rules,
-// dims, actions and guards are no longer read. Every decision is a row of a
-// machine layer (src/config/layers/ and the plugins' `tables`).
-// Throws: the same plugin id twice ("plugin twice: <id>"), a kind added
+// guards) and the old decision helper are gone; a plugin that still carries
+// one of the old keys rules, dims, actions or guards throws ("plugin <id>:
+// key "<k>" removed (state machine)"), so a stale plugin is never loaded
+// half-read. Every decision is a row of a machine layer
+// (src/config/layers/ and the plugins' `tables`).
+// Throws: an old key (above), the same plugin id twice ("plugin twice: <id>"), a kind added
 // twice, or an unknown hook name (a deciding hook is no hook: test-b0/
 // boundary.test.mjs keeps the list).
 // Commands (net protocol §6.2): a plugin's `cmds` is {k: {check(w, seat, c)
@@ -38,7 +40,7 @@
 //
 // Templates (B0 T10): a plugin's `templates` are {kind, check(w, c) -> why |
 // null, make(c) -> params, valid(w, params) -> why | null, gTpl(params) ->
-// touch dim value}. valid() vets stored params when a snapshot is restored
+// the interaction layer's tpl key}. valid() vets stored params when a snapshot is restored
 // (ownership check, before any write); a template without it is refused. The
 // {k:"tpl"} command (ghost-patrol's cmds) finds the template by c.kind via
 // w.templateOf (unknown = refused); a kind added twice throws ("template twice").
@@ -108,6 +110,12 @@ import { createChecks, registerBaseChecks } from "./machine/states.js";
 import { createMachine } from "./machine/machine.js";
 
 const BASE_ID = "base";
+// the keys of the old when/then table (state machine Task 16): refused
+const REMOVED = Object.freeze(["rules", "actions", "guards", "dims"]);
+function refuseRemoved(p){
+  const k = REMOVED.find(r => Object.hasOwn(p, r));
+  if (k !== undefined) throw new Error("plugin " + p.id + ': key "' + k + '" removed (state machine)');
+}
 
 // Life and data hooks only: none decides (spec „Решаващите куки изчезват“).
 const HOOKS = ["onCreate", "onReset", "legacyHash",
@@ -126,6 +134,7 @@ function loadPlugins(list){
   const checks = createChecks();
   registerBaseChecks(checks);
   for (const p of list){
+    refuseRemoved(p);
     if (seen.has(p.id)) throw new Error("plugin twice: " + p.id);
     seen.add(p.id);
     ids.push(p.id + "@" + p.version);

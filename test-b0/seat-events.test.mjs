@@ -20,8 +20,7 @@ const Core = await import("../src/core/index.js");
 const { buildBundle, replayBundle } = await import("../src/adapters/net-relay/catchup.js");
 const RelayCatchup = require("../net-catchup.js");     // the relay's buildBundle
 
-const plug = (id, more) => ({ id, version: 1, dims: [], layers: [], kinds: [], rules: [],
-  actions: {}, templates: [], hooks: {}, cmds: {}, ...more });
+const plug = (id, more) => ({ id, version: 1, layers: [], kinds: [], templates: [], hooks: {}, cmds: {}, ...more });
 
 function codesOf(seed, n, N){
   let s = seed >>> 0; const out = [];

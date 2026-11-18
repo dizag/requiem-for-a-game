@@ -66,13 +66,13 @@ test("loadPlugins([towers, towers]) throws plugin twice", () => {
 // state machine Task 6: the base row is a leaf of the interaction layer; a
 // plugin leaf at the same keys is a duplicate
 test("a plugin row overlapping a base row throws (T4)", () => {
-  const bad = { id: "bad", version: 1, dims: [], layers: [], kinds: [], templates: [], hooks: {},
+  const bad = { id: "bad", version: 1, layers: [], kinds: [], templates: [], hooks: {},
     tables: { interaction: { enterCell: { hero: { dot: anySix([["pass"]]) } } } } };
   assert.throws(() => loadPlugins([bad]), /layer .*duplicate/);
 });
 
 test("a plugin method named like a base or another plugin's method throws", () => {
-  const p = (id, name) => ({ id, version: 1, dims: [], layers: [], kinds: [], templates: [],
+  const p = (id, name) => ({ id, version: 1, layers: [], kinds: [], templates: [],
     hooks: {}, methods: { [name]: (acc) => acc } });
   assert.throws(() => loadPlugins([p("x", "eatDot")]), /method eatDot registered twice/);
   assert.throws(() => loadPlugins([p("x", "zap"), p("y", "zap")]), /method zap registered twice/);
@@ -133,7 +133,7 @@ test("sessionHash stable across key order of layers and numbers", () => {
 
 test("worlds do not share rows: a plugin row in one world is absent in another", () => {
   const log = [];
-  const spy = { id: "spy", version: 1, dims: [], layers: [], kinds: ["thing"],
+  const spy = { id: "spy", version: 1, layers: [], kinds: ["thing"],
     tables: { interaction: { enterCell: { hero: { thing: anySix([["spyAct"]]) } } } },
     methods: { spyAct: (acc) => { log.push(1); return acc; } }, templates: [], hooks: {} };
   const a = Core.createWorld({ seed: 1, plugins: [spy] });
@@ -256,4 +256,33 @@ test("plugin checks: a name twice throws; no guards, no table", () => {
   const b = loadPlugins([]);
   assert.equal(b.guards, undefined);
   assert.equal(b.table, undefined);
+});
+
+// final review: the removed plugin keys (rules, actions, guards, dims) throw at
+// load instead of being ignored; a name given twice in one merge throws.
+test("removed plugin keys rules/actions/guards/dims throw at load", () => {
+  for (const k of ["rules", "actions", "guards", "dims"]) {
+    const p = { id: "old", version: 1, layers: [], kinds: [], templates: [], hooks: {}, [k]: {} };
+    assert.throws(() => loadPlugins([p]), new RegExp('plugin old: key "' + k + '" removed \\(state machine\\)'));
+  }
+});
+
+test("mergeUnique: a name in two tables throws", async () => {
+  const { mergeUnique } = await import("../src/core/machine/util.js");
+  assert.deepEqual(mergeUnique("check", { a: 1 }, { b: 2 }), { a: 1, b: 2 });
+  assert.throws(() => mergeUnique("check", { a: 1 }, { a: 2 }), /check a given twice/);
+});
+
+// final review: a cell two kind rows claim throws (no first-match)
+test("a cell claimed by two kinds throws", () => {
+  const twin = { id: "twin", version: 1, layers: [], kinds: [], templates: [], hooks: {},
+    checks: { twinCell: (w, o) => w.kindAtProbe === o.key },
+    methods: { twinKind: () => "twin" },
+    tables: { states: { twinState: ["twinCell"] }, spawn: { twinState: { cell: { kind: [["twinKind"]] } } } } };
+  const w = Core.createWorld({ seed: 3, mode: "conquest", plugins: [...Core.STD_PLUGINS, twin] });
+  const k = w.layerState.towers.list[0].key;
+  w.kindAtProbe = k;
+  assert.throws(() => w.kindAt(k), /claimed twice: towerCell, twinState|claimed twice: twinState, towerCell/);
+  w.kindAtProbe = k + 1;
+  assert.equal(w.kindAt(k + 1), "twin");
 });

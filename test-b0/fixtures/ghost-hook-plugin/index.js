@@ -36,8 +36,7 @@ const tables = {
 
 export default {
   id: "ghost-hook-test", version: 1,
-  dims: [], layers: [], kinds: [], rules: [], actions: {},
-  templates,
+  layers: [], kinds: [], templates,
   hooks: {},
   cmds: {},
   tables,

@@ -186,3 +186,11 @@ test("rnd order: classic ghost wander draws the recorded sequence", async () => 
   assert.ok(new Set(fix.rn).size > 10, "the fixture has ghost decisions");
   assert.deepEqual(rn, fix.rn);
 });
+
+// final review: a template with no target throws (it no longer draws a
+// wander step from rnd).
+test("templateTarget with no target throws", async () => {
+  const { GHOST_AIM_METHODS } = await import("../src/core/machine/ghost-aim.js");
+  const world = { machine: { value: () => undefined } };
+  assert.throws(() => GHOST_AIM_METHODS.templateTarget(null, { world, subject: {} }), /templateTarget: no target/);
+});

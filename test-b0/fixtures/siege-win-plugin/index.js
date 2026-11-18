@@ -27,6 +27,5 @@ const cmds = {
 
 export default {
   id: "siegewin", version: 1,
-  dims: [], layers: [], kinds: [], rules: [],
-  actions: {}, templates: [], hooks: {}, cmds,
+  layers: [], kinds: [], templates: [], hooks: {}, cmds,
 };

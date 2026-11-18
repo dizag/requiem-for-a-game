@@ -294,8 +294,7 @@ test("route / hunt / ambush rows: off on a GUARD and an untemplated ghost", () =
 // a probe plugin: `answer(w, g)` -> cell key / -1 / -2 / null is its order;
 // `hooks` its other hooks (onTplSet)
 const probeOf = (answer, hooks = {}) => ({
-  id: "order-probe", version: 1, dims: [], layers: [], kinds: [], rules: [], actions: {},
-  templates: [], hooks,
+  id: "order-probe", version: 1, layers: [], kinds: [], templates: [], hooks,
   tables: { states: { probeOrdered: ["orderable", "probeHasOrder"] },
             ghostOrder: { probeOrdered: { ghost: { order: [["probeOrder"]] } } } },
   methods: { probeOrder: (acc, { world, subject }) => answer(world, subject) },
@@ -306,8 +305,7 @@ const probeOf = (answer, hooks = {}) => ({
 // its row passes the answer before it on unchanged)
 function spyPlugin(){
   const calls = { ghostTarget: [] };
-  const plugin = { id: "order-spy", version: 1, dims: [], layers: [], kinds: [], rules: [],
-                   actions: {}, templates: [], hooks: {},
+  const plugin = { id: "order-spy", version: 1, layers: [], kinds: [], templates: [], hooks: {},
                    tables: { states: { spySeen: ["owned"] },
                              ghostTemplate: { spySeen: { ghost: { target: [["spyTarget"]] } } } },
                    methods: { spyTarget: (acc, { subject }) => { calls.ghostTarget.push(subject.ci); return acc; } } };

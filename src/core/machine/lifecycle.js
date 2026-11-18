@@ -44,7 +44,7 @@
 
 import { SCALE, DIRS, HALF_TURN } from "../units.js";
 import { AHEAD } from "../controllers/move.js";
-import { own } from "./util.js";
+import { own, cellOf as cellAt } from "./util.js";
 
 // the camera turn by heading delta (the old sim.js rotateCamTo)
 const QUARTER = Math.PI / HALF_TURN;     // one heading step
@@ -119,7 +119,7 @@ const METHODS = {
 
 // the cell under a body and whether the cell from it in heading d is open
 // (no such heading — a ghost has no want — is not open)
-const cellOf = (o) => [Math.round(o.x / SCALE), Math.round(o.y / SCALE)];
+const cellOf = (o) => { const c = cellAt(o); return [c.x, c.y]; };
 const openToward = (w, o, d) => {
   const step = DIRS[d];
   const [cx, cy] = cellOf(o);

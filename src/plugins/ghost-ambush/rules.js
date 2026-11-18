@@ -27,11 +27,12 @@
 import { newEvent, give, members, endEvent, events, orderOf } from "../ghost-orders/index.js";
 import { bfs, key, nearestIntruder } from "../ghost-patrol/index.js";
 import { pincerSpots, assignPincer, PINCER_METHODS } from "./pincer.js";
+import { mergeUnique, cellOf } from "../../core/machine/util.js";
 
 const KIND = "ghost.ambush";
 const EVENT_KINDS = Object.freeze(["ambush", "flee"]);
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const xy = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
+const xy = (m) => { const c = cellOf(m); return [c.x, c.y]; };
 const N = w => w.numbers;
 
 // the AMBUSH entry of ghost index i, or null
@@ -160,8 +161,8 @@ const HOME_METHODS = {
   ambushHome: (acc, { world: w, subject: g }) => key(...homeOf(w, g)),
 };
 
-const CHECKS = Object.freeze({ ...EVENT_CHECKS, ...TRIGGER_CHECKS, ...HOME_CHECKS });
-const METHODS = Object.freeze({ ...EVENT_METHODS, ...TRIGGER_METHODS, ...HOME_METHODS,
-                                ...PINCER_METHODS });
+const CHECKS = Object.freeze(mergeUnique("check", EVENT_CHECKS, TRIGGER_CHECKS, HOME_CHECKS));
+const METHODS = Object.freeze(mergeUnique("method", EVENT_METHODS, TRIGGER_METHODS, HOME_METHODS,
+                                          PINCER_METHODS));
 
 export { KIND, entryOf, CHECKS, METHODS };

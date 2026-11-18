@@ -5,6 +5,10 @@
 //   node tools/golden/record.cjs --core new --probe cq-cool-pos
 //       prints hero 0's position at the tick of cq-cool's ghostSet op, taken
 //       from a run of cq-cool without the ghostSet (the value scenarios.cjs needs)
+//   node tools/golden/record.cjs --core new --probe rnd-trace
+//       writes test-b0/fixtures/rnd-trace-cl-gen-1.json: cl-gen-1's rnd draw
+//       count (serialize().rn) after each of its first 300 ticks (the fixture
+//       controllers-steer.test.mjs compares against)
 // Re-running a recording must give no git diff.
 "use strict";
 const fs = require("fs");
@@ -46,7 +50,25 @@ function cqCoolPos(Core) {
   console.log("cq-cool hero " + HERO + " at tick " + w.tick + ": x " + h.x / w.SCALE + " y " + h.y / w.SCALE);
 }
 
-const PROBES = { "cq-cool-pos": cqCoolPos };
+// cl-gen-1's rnd draw count after each tick, from the test side (a spy on
+// stepTick); the core under test is the one --core loads
+const RND_TICKS = 300;
+const RND_SCENARIO = "cl-gen-1";
+const RND_FILE = path.join(ROOT, "test-b0", "fixtures", "rnd-trace-" + RND_SCENARIO + ".json");
+function rndTrace(Core) {
+  const sc = { ...scenarios.find(s => s.id === RND_SCENARIO), ticks: RND_TICKS };
+  const rn = [];
+  const spy = { ...Core, createWorld(o) {
+    const w = Core.createWorld(o), step = w.stepTick;
+    w.stepTick = (...a) => { const r = step(...a); rn.push(JSON.parse(w.serialize()).rn); return r; };
+    return w;
+  } };
+  runScenario(spy, sc);
+  fs.writeFileSync(RND_FILE, JSON.stringify({ id: sc.id, seed: sc.opts.seed, ticks: RND_TICKS, rn }) + "\n");
+  console.log("rnd trace", sc.id, "ticks", rn.length, "->", path.relative(ROOT, RND_FILE));
+}
+
+const PROBES = { "cq-cool-pos": cqCoolPos, "rnd-trace": rndTrace };
 
 (async () => {
   const core = CORES[arg("core", "old")];
@@ -56,4 +78,4 @@ const PROBES = { "cq-cool-pos": cqCoolPos };
   if (probe === null) return record(Core, core.dir);
   if (!PROBES[probe]) throw new Error("golden: unknown --probe " + probe);
   PROBES[probe](Core);
-})();
+})().catch((e) => { console.error(e); process.exitCode = 1; });

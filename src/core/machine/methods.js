@@ -16,6 +16,7 @@ import { LIFECYCLE_METHODS } from "./lifecycle.js";
 import { VISIBILITY_METHODS } from "./visibility.js";
 import { LOBBY_METHODS } from "./lobby.js";
 import { timerMethods } from "./timers.js";
+import { mergeUnique } from "./util.js";
 
 export function createMethods() {
   const fns = new Map();
@@ -121,5 +122,5 @@ const MOVEMENT = {
 // The lobby layer's (Task 15) are in lobby.js: asRoomNone, asRoomDone,
 // asRoomLive.
 export function registerBaseMethods(methods) {
-  Object.entries({ ...BASE, ...INTERACTION, ...MOVEMENT, ...GHOST_AIM_METHODS, ...SPAWN_METHODS, ...GOAL_METHODS, ...SEAT_METHODS, ...LIFECYCLE_METHODS, ...VISIBILITY_METHODS, ...LOBBY_METHODS, ...timerMethods(methods) }).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries(mergeUnique("method", BASE, INTERACTION, MOVEMENT, GHOST_AIM_METHODS, SPAWN_METHODS, GOAL_METHODS, SEAT_METHODS, LIFECYCLE_METHODS, VISIBILITY_METHODS, LOBBY_METHODS, timerMethods(methods))).forEach(([name, fn]) => methods.register(name, fn));
 }

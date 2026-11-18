@@ -42,17 +42,17 @@
 "use strict";
 
 import { SCALE, CELL_KEY, DIRS } from "../units.js";
+import { cellOf, openNeighbors as openAround } from "./util.js";
 
 // a random cell is drawn inside the arena's outer ring (BORDER cells thick)
 const BORDER = 1;
 const drawIn = (w, n) => BORDER + ((w.rnd() * (n - 2 * BORDER)) | 0);
 
-const openNeighbors = (w, x, y) =>
-  DIRS.map(([dx, dy]) => [x + dx, y + dy]).filter(([nx, ny]) => w.cell(nx, ny));
+const openNeighbors = (w, x, y) => openAround(w.cell, x, y);
 
 // (x, y) is no closer than minDist to any alive hero
 const farFrom = (w, x, y, minDist) => w.heroes.every((h) =>
-  !h.alive || Math.abs(x - Math.round(h.x / SCALE)) + Math.abs(y - Math.round(h.y / SCALE)) >= minDist);
+  !h.alive || Math.abs(x - cellOf(h).x) + Math.abs(y - cellOf(h).y) >= minDist);
 
 // the spot at (x, y) with its open neighbours: one draw for the heading
 const spotAt = (w, x, y, ops) => {

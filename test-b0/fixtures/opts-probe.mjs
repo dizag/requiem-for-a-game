@@ -24,6 +24,5 @@ const probeLayer = {
 
 export default {
   id: "opts-probe", version: 1,
-  dims: [], layers: [probeLayer], kinds: [], rules: [],
-  actions: {}, templates: [], hooks: {}, cmds: {},
+  layers: [probeLayer], kinds: [], templates: [], hooks: {}, cmds: {},
 };
