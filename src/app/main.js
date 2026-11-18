@@ -112,7 +112,8 @@ const huds = {
 
 let lobby = null;
 const keys = createKeys(window, { enabled: () => !(lobby && lobby.isOpen()) });
-const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") });
+const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") },
+                          { bothMs: DEFAULTS.BOTH_THUMBS_MS });
 
 // world options: the room's rules (its worldOpts and plugin ids as they
 // are, net §6.8), then the URL's map and the room's facts; a missing or

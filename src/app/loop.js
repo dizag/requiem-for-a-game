@@ -13,6 +13,8 @@
 //  * pac-io.js: tapTurn's double tap on the SIM clock (two taps of one side
 //    within 350 ms = code 3), the solo code queue (one code per tick, at
 //    most 8, a double tap replaces it), runSim;
+//  * bombs Task 6: the drop intent (Space / two thumbs) = code 4, which
+//    replaces the solo queue and ends a double tap;
 //  * pac-net.js: the welcome starts the world (netInit), a bundle is
 //    replayed before the first pump, the per-tick order stage -> cmds ->
 //    stepTick, the next conquest attempt started locally (netStartAttempt),
@@ -30,8 +32,10 @@
 import { buildView } from "../core/view.js";
 import { t } from "../lang/index.js";
 import { SIEGE_SEATS } from "../plugins/siege/index.js";
+import { INTENT } from "../core/units.js";
 
 const TICK = 50;
+const DROP = INTENT.indexOf("drop");   // bombs Ruling 16: intent code 4 on the wire
 const DBL_MS = 350;               // pac-io.js: double tap window (sim ms)
 const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after death
 const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
@@ -153,12 +157,25 @@ export function createLoop(o){
     const rel = (d - h.want + 4) % 4;
     if (rel) net.sendCode(rel === 1 ? 2 : rel === 3 ? 1 : 3);
   }
+  // bombs Task 6 (Ruling 15): drop outside play = start / next, like a
+  // turn; in play the net sends code 4, solo it replaces the unconsumed
+  // queue (the two-thumb tap's first turn is dropped with it). It also
+  // ends a double tap: the next single tap is not code 3.
+  function drop(){
+    if (!playing()){ startOrNext(); return; }
+    tapT = -9e9; tapDir = 0;
+    if (net){ net.sendCode(DROP); return; }
+    pending = [DROP];
+  }
+  const INTENTS = {
+    turn: (it) => turn(it.s < 0 ? -1 : 1),
+    dir: (it) => dir(it.d, it.seat),
+    cmd: (it) => cmd(it.c),         // net: applied when its tick comes (onTick)
+    start: () => startOrNext(),
+    drop: () => drop(),
+  };
   function onIntent(it){
-    if (!it) return;
-    if (it.k === "turn") turn(it.s < 0 ? -1 : 1);
-    else if (it.k === "dir") dir(it.d, it.seat);
-    else if (it.k === "cmd") cmd(it.c);   // net: applied when its tick comes (onTick)
-    else if (it.k === "start") startOrNext();
+    if (it && Object.hasOwn(INTENTS, it.k)) INTENTS[it.k](it);
   }
   for (const inp of inputs) inp.onIntent(onIntent);
   const poll = () => { for (const inp of inputs) if (inp.poll) inp.poll(world, seat); };
