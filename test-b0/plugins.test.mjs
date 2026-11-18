@@ -90,6 +90,47 @@ test("sessionHash: uint32, stable, changes with the towers version", () => {
   assert.notEqual(Core.sessionHash(loadPlugins([])), h1);
 });
 
+// state machine Task 17: sessionHash covers every table and the numbers.
+// The STD value moved on purpose from 1404060120 (0x53b041d8: the legacy
+// empty rules hash + ids + cmd keys) to the value below; no test pinned the
+// old one. A changed number or table must give a different room rules id.
+const { DEFAULTS } = await import("../src/config/numbers.js");
+const mods = (await import("../src/plugins/ghost-mods/index.js")).default;
+const hunt = (await import("../src/plugins/ghost-hunt/index.js")).default;
+const huntWith = (tables) => ({ ...hunt, tables });
+// every object's keys in reverse order, arrays kept as they are
+const reversed = (v) => (v === null || typeof v !== "object" || Array.isArray(v)) ? v
+  : Object.fromEntries(Object.keys(v).reverse().map((k) => [k, reversed(v[k])]));
+
+test("sessionHash uint32", () => {
+  const h = Core.sessionHash(loadPlugins(Core.STD_PLUGINS));
+  assert.equal(h, h >>> 0);
+  assert.equal(Core.sessionHash(loadPlugins(Core.STD_PLUGINS), DEFAULTS), h, "numbers default to DEFAULTS");
+  assert.notEqual(h, 1404060120, "Task 17 changed the STD sessionHash on purpose");
+});
+
+test("sessionHash changes when one number or one layer leaf changes", () => {
+  const b = loadPlugins([mods, hunt]);
+  const h = Core.sessionHash(b);
+  const n = { ...DEFAULTS, GHOST_PACE: DEFAULTS.GHOST_PACE + DEFAULTS.GHOST_PACE };
+  assert.notEqual(Core.sessionHash(b, n), h, "a number");
+  const t = structuredClone(hunt.tables);
+  t.speed.hunt.ghost.pace.push(["mul", "ghosts.hunt.speed"]);
+  assert.notEqual(Core.sessionHash(loadPlugins([mods, huntWith(t)])), h, "a row added to a leaf");
+  const u = structuredClone(hunt.tables);
+  u.ghostTemplate.hunter.ghost.target = [["huntIntruder"], ["huntIntruder"]];
+  assert.notEqual(Core.sessionHash(loadPlugins([mods, huntWith(u)])), h, "another leaf");
+  // the base tables are in it too: an empty plugin list still has a machine
+  assert.notEqual(Core.sessionHash(loadPlugins([])), Core.sessionHash(loadPlugins([mods])));
+});
+
+test("sessionHash stable across key order of layers and numbers", () => {
+  const b = loadPlugins([mods, hunt]);
+  const h = Core.sessionHash(b);
+  assert.equal(Core.sessionHash(loadPlugins([mods, huntWith(reversed(hunt.tables))])), h, "layer keys");
+  assert.equal(Core.sessionHash(b, reversed({ ...DEFAULTS })), h, "number keys");
+});
+
 test("worlds do not share rows: a plugin row in one world is absent in another", () => {
   const log = [];
   const spy = { id: "spy", version: 1, dims: [], layers: [], kinds: ["thing"],

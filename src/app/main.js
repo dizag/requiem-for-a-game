@@ -20,6 +20,7 @@
 // seat (the relay's ATTACK_COOL starts) and watches it as commander.
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
+import { DEFAULTS } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
@@ -51,7 +52,9 @@ const PLUGIN_REG = TEST_IDS.length
       import("../../" + TEST_PLUGINS[id]).then((m) => m.default))))
   : Core.REGISTRY;
 const PLUGIN_IDS = [...STD_IDS, ...TEST_IDS];          // the set behind RULES_HEX
-const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.pluginsFor(PLUGIN_IDS, PLUGIN_REG))) >>> 0)
+// state machine Task 17: the world's numbers are in the rules id; the page
+// and the relay (net-server.js rulesHexOf) both hash config.json's DEFAULTS
+const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.pluginsFor(PLUGIN_IDS, PLUGIN_REG)), DEFAULTS) >>> 0)
   .toString(16).padStart(8, "0");
 const $ = (id) => document.getElementById(id);
 

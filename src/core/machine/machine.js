@@ -15,7 +15,9 @@
 // states(world, subject): the subject's active states (read only). value
 //   derives only the states the layer has a row for at [obj][prop] (and what
 //   they need): a world timer never derives a ghost's states.
-// hash: the tables' hash, key order included (numbers are hashed by the caller).
+// hash: the tables' hash (loader.js: canonical JSON, sorted keys, plus the
+//   state order of every walked layer; numbers are hashed by the caller,
+//   plugins.js sessionHash).
 // The tables come as `layers` (one source) or `sources` ([{id, layers}], base
 // first, then each plugin's contribution; see plugins.js bundle.machine).
 //

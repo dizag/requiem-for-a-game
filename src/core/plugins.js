@@ -101,6 +101,7 @@
 // the contributors. (`layers` stays the net snapshot layers above.)
 // `view` is adapter-side: the core never imports it.
 import { fnv1a, canon } from "./hash.js";
+import { DEFAULTS } from "../config/numbers.js";
 import { BASE_TABLES } from "../config/layers/index.js";
 import { createMethods, registerBaseMethods } from "./machine/methods.js";
 import { createChecks, registerBaseChecks } from "./machine/states.js";
@@ -174,16 +175,20 @@ function loadPlugins(list){
   });
 }
 
-// The old rules table's hash (gone since state machine Task 16): it had no
-// rows since Task 6, so its hash was that of the empty row list. Kept in
-// sessionHash so a room's rules id (the relay's `rules`) stays what it was.
-const LEGACY_RULES = fnv1a(canon([]));
-
-// the session's rules identity: the legacy rules hash, the plugin
-// list/versions and the sorted command keys
-function sessionHash(bundle){
-  return fnv1a(LEGACY_RULES + "|" + bundle.ids.join(",") + "|" +
-               Object.keys(bundle.cmds).sort().join(","));
+// The session's rules identity (state machine Task 17): the machine tables'
+// hash (every layer of the base and the plugins, machine.js hash), the
+// numbers' hash (canonical JSON, so their key order does not count), the
+// plugin list/versions and the sorted command keys. `numbers` are the
+// world's flat numbers; the page (src/app/main.js) and the relay
+// (net-server.js rulesHexOf) both pass DEFAULTS, the numbers of config.json
+// that every room starts from. A room's worldOpts.numbers overrides travel
+// with worldOpts to every player and are checked there, not here: the rules
+// id is fixed before a room exists. Task 17 drops the old empty rules hash
+// (LEGACY_RULES = fnv1a(canon([]))) kept by Task 16: it only held the id at
+// its old value, and this hash changes it on purpose.
+function sessionHash(bundle, numbers = DEFAULTS){
+  return fnv1a(createMachine(bundle.machine, numbers).hash + "|" + fnv1a(canon(numbers)) + "|" +
+               bundle.ids.join(",") + "|" + Object.keys(bundle.cmds).sort().join(","));
 }
 
 export { loadPlugins, sessionHash, HOOKS };

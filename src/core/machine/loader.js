@@ -22,8 +22,14 @@
 // phase order). It is hashed with the tables but never resolved or read.
 // The result
 // holds the same tables with the paths replaced by those integers, plus a
-// hash of the merged tables that keeps key order, because the order of the
-// states in a layer is the order their methods run in.
+// hash of the merged tables (state machine Task 17): their canonical JSON
+// (hash.js canon: object keys sorted, so the order layers, objects and
+// properties were written in does not count; the calls in a leaf keep their
+// order, it is the order they run in) and, for every layer read by walk
+// (any kind but states and event), its state keys in order, because that
+// order is the order their methods run in (lookup.js walk). The states
+// layer is read by name and interaction by match, so their key order is no
+// part of the table.
 //
 // Layer kinds (how the top-level keys of a layer are read):
 //   states  — the state definitions: {state: [condition, ...]} (states.js);
@@ -42,7 +48,7 @@
 "use strict";
 
 import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
-import { fnv1a } from "../hash.js";
+import { fnv1a, canon } from "../hash.js";
 import { DEFAULT, own, isNode } from "./util.js";
 import { condition } from "./states.js";
 import { FIELDS } from "./timers.js";
@@ -248,10 +254,21 @@ const BY_KIND = {
 // The layer without its note (the "//" key).
 const body = (table) => Object.fromEntries(Object.entries(table).filter(([k]) => k !== NOTE));
 
+// Layer kinds whose top-level key order is no part of the table (read by
+// name, not walked).
+const UNORDERED = new Set(["states", "event"]);
+
+// {layer: its state keys in order} for the walked layers.
+const walkOrder = (merged) => Object.fromEntries(Object.keys(merged)
+  .filter((layer) => !UNORDERED.has(KIND[layer] ?? "state"))
+  .map((layer) => [layer, Object.keys(body(merged[layer]))]));
+
+const tablesHash = (merged) => fnv1a(canon(merged) + "|" + canon(walkOrder(merged)));
+
 export function loadLayers(sources, numbers, registry) {
   const merged = merge(sources);
   const states = new Set([DEFAULT, ...Object.keys(merged[STATES] ?? {})]);
   const layers = Object.fromEntries(Object.keys(merged).map((layer) =>
     [layer, BY_KIND[KIND[layer] ?? "state"](body(merged[layer]), { layer, numbers, registry, states })]));
-  return { layers, hash: fnv1a(JSON.stringify(merged)) };
+  return { layers, hash: tablesHash(merged) };
 }

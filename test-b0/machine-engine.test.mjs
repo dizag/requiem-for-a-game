@@ -132,6 +132,26 @@ test("machine.hash: key order changes hash", () => {
   assert.notEqual(createMachine({ layers: b, methods, checks }).hash, ha);
 });
 
+// state machine Task 17: only the order that is part of the table counts —
+// the states of a walked layer (lookup.js walk) and the calls in a leaf;
+// layer, object and property keys are hashed sorted.
+test("machine.hash: layer, object and property key order do not change the hash", () => {
+  const methods = methodsWith("set", "mul"), checks = baseChecks();
+  const states = { powered: ["heroPow"], frightened: ["worldFright"] };
+  const two = { pace: [["set", "hero.powerSpeed"]], speed: [["mul", "hero.powerSpeed"]] };
+  const owt = { speed: two.speed, pace: two.pace };
+  const a = { states, speed: { default: { hero: two, ghost: two } } };
+  const b = { speed: { default: { ghost: owt, hero: owt } }, states: { frightened: states.frightened, powered: states.powered } };
+  assert.equal(createMachine({ layers: b, methods, checks }).hash,
+    createMachine({ layers: a, methods, checks }).hash);
+  const c = structuredClone(a);
+  c.speed.default.hero.pace = [["set", "hero.powerSpeed"], ["mul", "hero.powerSpeed"]];
+  const d = structuredClone(a);
+  d.speed.default.hero.pace = [["mul", "hero.powerSpeed"], ["set", "hero.powerSpeed"]];
+  assert.notEqual(createMachine({ layers: c, methods, checks }).hash,
+    createMachine({ layers: d, methods, checks }).hash, "the calls in a leaf keep their order");
+});
+
 test("machine.hash: changing a method changes the hash", () => {
   const methods = methodsWith("set", "mul"), checks = baseChecks();
   const a = { speed: { default: { hero: { pace: [["set", "hero.powerSpeed"]] } } } };

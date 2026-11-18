@@ -67,7 +67,9 @@ const XC_HOLD_MS = Number(process.env.PAC_XC_HOLD == null ? DEFAULTS.XC_HOLD
 // (a finite number >= 0; a list of checks, each must hold)
 const DEAD_CHECKS = [(v) => typeof v === "number", Number.isFinite, (v) => v >= 0];
 const deadOf = (v) => (DEAD_CHECKS.every((ok) => ok(v)) ? Math.min(v, DEAD_MAX_MS) : null);
-const rulesHexOf = (set) => (NewCore.sessionHash(NewCore.loadPlugins(set)) >>> 0)
+/* State machine Task 17: the world's numbers are in the rules id; the relay
+   and the page (src/app/main.js RULES_HEX) both hash config.json's DEFAULTS. */
+const rulesHexOf = (set) => (NewCore.sessionHash(NewCore.loadPlugins(set), DEFAULTS) >>> 0)
   .toString(16).padStart(8, "0");
 const coreOf = (r) => (r.rules ? NewCore : PacCore);
 /* Net §6.9: the protocol version. A create/join of a room with rules (a
