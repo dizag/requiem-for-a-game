@@ -1,11 +1,8 @@
-// towers — the four corner towers of conquest, the first plugin (spec §11,
-// B0 Task 7). Moved out of the core unchanged:
-//   tower i = the reachable open cell with the least Manhattan distance to
-//   corner i (0 TL, 1 TR, 2 BR, 3 BL); a tie goes to the first in a
-//   row-major scan. Integer + w.reach only, no w.rnd() draw.
-//   The tower cell holds an energizer, not a dot (taken out of the start
-//   dots before dots0). Entering it fires `enterCell hero tower` (kindAt:
-//   the spawn layer's cell.kind row, which also keeps random energizers off),
+// towers — the towers of conquest, the first plugin (spec §11, B0 Task 7).
+//   Maps are data: the towers are the map's T cells (w.towerCells, row by
+//   row), no placement rule. The map puts an energizer on a T cell, not a
+//   dot (the legend's tower row: lists energ and towers). Entering it fires
+//   `enterCell hero tower` (kindAt: the spawn layer's cell.kind row, which also keeps random energizers off),
 //   whose interaction row (./tables.json, state machine Task 6) calls
 //   takeTower: it takes the tower and gives the full power window.
 //   A taken tower stays down until the attempt resets (onReset).
@@ -17,7 +14,7 @@
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
-import { keyOf, keyXY } from "../../core/machine/util.js";
+import { keyXY } from "../../core/machine/util.js";
 // the interaction row enterCell hero tower -> takeTower; the spawn rows
 // cell.kind (towerCell) and world.reserved (towersStand), the goals row
 // world.pending (towersStand) and their states
@@ -38,21 +35,6 @@ const towersLayer = {
   checksum(w){ return sumOf(towersLayer.serialize(w)); },
 };
 
-function findTowers(w){
-  const COLS = w.COLS, ROWS = w.ROWS;
-  const C = [[0, 0], [COLS - 1, 0], [COLS - 1, ROWS - 1], [0, ROWS - 1]];
-  return C.map(([cx, cy]) => {
-    let key = -1, bd = COLS + ROWS;
-    for (let y = 0; y < ROWS; y++)
-      for (let x = 0; x < COLS; x++){
-        if (!w.reach.has(y * COLS + x)) continue;
-        const d = Math.abs(x - cx) + Math.abs(y - cy);
-        if (d < bd){ bd = d; key = keyOf(x, y); }
-      }
-    return { key, taken: false };
-  });
-}
-
 // index of the tower on `key`, -1 = none (first match, as the old isTower)
 function towerAt(w, key){
   const s = st(w);
@@ -62,12 +44,11 @@ function towerAt(w, key){
 }
 
 const hooks = {
-  // the tower cells leave the start dots and become energizers (before dots0)
+  // the towers are the map's T cells (already energizers, no dot)
   onCreate(w){
     const s = st(w);
     if (!s) return;
-    s.list = findTowers(w);
-    for (const t of s.list){ w.dots.delete(t.key); w.energ.add(t.key); }
+    s.list = w.towerCells.map(key => ({ key, taken: false }));
   },
   // owned:true creation: every tower taken, as after a win (takeTower's
   // writes minus the hero part: out of w.energ, taken = true)

@@ -64,6 +64,23 @@ test("parseLayout: the legend gives each cell its kind", () => {
   assert.throws(() => Raw.parseLayout("#P.G\n"), /map: smaller than/);
 });
 
+// towers from T (maps are data): the map's T cells are the conquest towers
+// (no placement rule: findTowers is gone); in classic a T cell is an
+// energizer through the legend's tower row, the same as an o.
+test("towers are the map's T cells; in classic a T is an energizer", () => {
+  const T = [1005, 26005, 1022, 26022];          // the corner T cells, row by row
+  const cq = Raw.createWorld({ seed: 4, mode: "conquest", layout: PAC, plugins: Raw.STD_PLUGINS });
+  assert.deepEqual([...cq.towerCells], T);
+  assert.deepEqual(cq.layerState.towers.list, T.map(key => ({ key, taken: false })));
+  for (const k of T) assert.ok(cq.energ.has(k) && !cq.dots.has(k), "tower " + k + ": energizer, no dot");
+  const cl = Raw.createWorld({ seed: 4, layout: PAC, plugins: Raw.STD_PLUGINS });
+  const asO = Raw.createWorld({ seed: 4, layout: swap(PAC, "T", "o"), plugins: Raw.STD_PLUGINS });
+  assert.deepEqual([...cl.energ].sort(), [...asO.energ].sort());
+  cl.start(); asO.start();
+  for (let t = 0; t < 600; t++){ cl.stepTick(); asO.stepTick(); }
+  assert.equal(cl.tickHash(), asO.tickHash(), "classic: T plays as o");
+});
+
 test("tools/maps.cjs: loads a map by name or alias; none = the default", () => {
   assert.equal(mapName(), MAPS.default);
   assert.equal(mapName("weave"), "weave-50x70");

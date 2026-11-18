@@ -226,8 +226,10 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 // speed on purpose (own pace 604 ms/cell, no freeze while no hero moves).
 // Maps are data: re-pinned on the weave map with 2 ghosts (was 3169053121 on
 // the generated maze); the same run gives 3715746166 on 02982b9, on 9df9faa
-// (both with opts.layout) and on this tree.
-const PATROL_HASH_600 = 3715746166;
+// (both with opts.layout) and on acb444f. Towers from T (the map's corner
+// o cells are T, findTowers gone): the towers moved, so re-pinned again
+// (was 3715746166); the old trees cannot read T.
+const PATROL_HASH_600 = 767286544;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);

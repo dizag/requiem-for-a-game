@@ -1,5 +1,5 @@
-// plugins.test.mjs — B0 Task 7: plugin loader; the corner towers of conquest
-// are the first plugin (spec §11). STD_PLUGINS = [towers, ghost-patrol] since Task 10.
+// plugins.test.mjs — B0 Task 7: plugin loader; the towers of conquest (the
+// map's T cells since maps are data) are the first plugin (spec §11). STD_PLUGINS = [towers, ghost-patrol] since Task 10.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 

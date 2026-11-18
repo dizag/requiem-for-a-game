@@ -14,11 +14,16 @@ const path = require("path");
 
 const PACMAN = fs.readFileSync(path.join(__dirname, "../../mazes/pacman-28x31.txt"), "utf8");
 const WEAVE = fs.readFileSync(path.join(__dirname, "../../mazes/weave-50x70.txt"), "utf8");
+// the old core knows no T (pacman-core.js parseLayout: T = wall) and
+// golden/old/ was recorded on the map with its 4 corner energizers as o:
+// the frozen list gets the map with T -> o, so golden/old/ stays unchanged
+const OLD_PACMAN = PACMAN.replace(/T/g, "o");
 const START = [{ t: 0, op: "start" }];
 const T = 3000;
 // cq-cool's ghostSet cell (see cq-cool below) and cq-win's towers on weave
+// (the map's T cells, row by row, as w.towerCells lists them)
 const COOL_X = 25, COOL_Y = 41.5;
-const TOWERS = [[0, 0], [49, 0], [49, 69], [0, 69]];
+const TOWERS = [[1, 1], [48, 1], [1, 68], [48, 68]];
 
 const oldScenarios = [
   { id: "cl-gen-1", opts: { seed: 1 }, ticks: T, script: START },
@@ -26,11 +31,11 @@ const oldScenarios = [
   { id: "cl-gen-3", opts: { seed: 3 }, ticks: T, script: START },
   { id: "cl-gen-7-n2", opts: { seed: 7, nHeroes: 2 }, ticks: T, script: START },
   { id: "cl-gen-11-n4", opts: { seed: 11, nHeroes: 4 }, ticks: T, script: START },
-  { id: "cl-lay-5", opts: { seed: 5, layout: PACMAN }, ticks: T, script: START },
+  { id: "cl-lay-5", opts: { seed: 5, layout: OLD_PACMAN }, ticks: T, script: START },
   { id: "cl-restore", opts: { seed: 2 }, ticks: T,
     script: [...START, { t: 600, op: "snapRestore" }] },
   { id: "cq-gen-9", opts: { seed: 9, mode: "conquest" }, ticks: T, script: START },
-  { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: PACMAN }, ticks: T, script: START },
+  { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: OLD_PACMAN }, ticks: T, script: START },
   // ghost 0 dropped onto hero 0's tick-50 position -> death -> cool (20 ticks)
   // -> reset (attempt 2, state ready) -> start again at t 100.
   // (21, 62.5) is hero 0's position at t 50, taken from a pre-run of this
