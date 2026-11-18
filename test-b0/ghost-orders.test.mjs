@@ -71,16 +71,10 @@ test("an owned world starts with an empty orders layer", () => {
   assert.deepEqual(events(w, "ambush"), []);
 });
 
-// bombs (2026-11-18): seed 5 -> 4. The bomb box's draws at attempt tick 0
-// (Ruling 5) shift the roam values; on seed 5 the ghost then roams north up
-// the hero's corridor, the idle owner (hero 0, no input) walks into its own
-// ghost, stops behind it (movement onBlock stop) and the ghost, whose roam
-// cell lies behind the hero, turns back and forth (onBlock reverse) and then
-// stands at 25,21: 7 cell changes. This freeze is a known OPEN bug, not
-// caused by bombs (see the next-session guide, bombs section): the same
-// forced setup freezes without the bombs plugin, and without bombs seeds 7
-// and 9 hit it too. Seed 4 (13 cell changes with and without bombs) steps
-// around it, so the freeze itself is untested here.
+// bombs (2026-11-18): seed 5 -> 4 (the bomb box's draws shift the roam
+// values). Seed 4 never meets the hero: the strict ring check holds there;
+// seeds where the idle owner walks into the ghost's way are the freeze test
+// below.
 const HOLD_SEED = 4;
 test("give + hold: the ghost walks to the cell, then keeps moving around it", () => {
   const w = ownedWorld(HOLD_SEED);
@@ -103,6 +97,33 @@ test("give + hold: the ghost walks to the cell, then keeps moving around it", ()
   }
   assert.ok(changes >= 10, "only " + changes + " cell changes");
   assert.deepEqual(orderOf(w, 0), hold(ev, cell));
+  assert.equal(w.loopErr, "");
+});
+
+// The owned freeze (fixed 2026-11-18): the idle owner (hero 0, no input)
+// walks up the corridor into its own ghost's way to the point and stops
+// behind it (movement onBlock stop); the ghost aimed at the step through the
+// hero, was blocked (onBlock reverse) and aimed at it again, standing at
+// 25,21 for ever (seed 5). Its steering now takes a hero that blocks it for
+// a wall (w.blocksGhost) and goes around: it never stands still long and
+// ends back near the point (the hero may push it out of the ring meanwhile).
+const FREEZE_SEEDS = [5, 7, 9], STILL_MAX = 60, FREEZE_TICKS = 600;
+for (const seed of FREEZE_SEEDS)
+test("hold, seed " + seed + ": the ghost goes around its idle owner, never freezes", () => {
+  const w = ownedWorld(seed);
+  const g = w.ghosts[0];
+  w.applySys(1, { k: "out" });
+  const cell = cellAt(w, g, 12);
+  give(w, 0, hold(newEvent(w, { kind: "test", by: 0, hero: 0 }), cell));
+  let still = 0, most = 0, last = g.x + "," + g.y;
+  for (let t = 0; t < FREEZE_TICKS; t++){
+    w.stepTick();
+    const p = g.x + "," + g.y;
+    still = p === last && g.rest <= 0 ? still + 1 : 0; last = p;
+    most = Math.max(most, still);
+  }
+  assert.ok(most < STILL_MAX, "stood still " + most + " ticks");
+  assert.ok(steps(w, g, cell) <= ROAM + 1, "ended " + steps(w, g, cell) + " steps away");
   assert.equal(w.loopErr, "");
 });
 

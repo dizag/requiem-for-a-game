@@ -467,6 +467,16 @@ function createWorld(opts){
       if (h.alive && stepsInto(g, x1, y1, h) && ghostBlocks(h, g)) return true;
     return false;
   }
+  // the cell (x, y) holds an alive hero that blocks ghost g (the same probe
+  // as ghostWall): the ghost's steering (machine/ghost-aim.js) takes it for
+  // a wall, so a ghost goes around its own idle hero instead of turning back
+  // and forth into it for ever (the owned freeze, 2026-11-18)
+  w.blocksGhost = function(g, x, y){
+    return w.heroes.some(h => {
+      const c = cellOf(h);
+      return h.alive && c.x === x && c.y === y && ghostBlocks(h, g);
+    });
+  };
   // blocked by kind, and the answer by verdict: the movement row, or none
   const WALL = { hero: heroWall, ghost: ghostWall };
   const ON_WALL = {

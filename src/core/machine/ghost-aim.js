@@ -63,10 +63,13 @@ const turn = (g, d, rest) => { if (d >= 0) { g.h = d; g.rest = rest; } };
 const STAYED = (g) => { g.rest = TICK_MS; return true; };
 const walk = (w, g) => { turn(g, wander(g, mazeOf(w), w.rnd), 0); return false; };
 const depthOf = (w) => w.COLS * w.ROWS;
-const canSteer = (w, g, k) => steerToward(g, cellAt(k), mazeOf(w), depthOf(w)) >= 0;
+// steering to an order's or a template's cell: a hero that blocks the ghost
+// is a wall too (w.blocksGhost), so the way goes around it
+const pathOf = (w, g) => ({ open: (x, y) => w.cell(x, y) && !w.blocksGhost(g, x, y) });
+const canSteer = (w, g, k) => steerToward(g, cellAt(k), pathOf(w, g), depthOf(w)) >= 0;
 // k is a cell key here: null never comes this far (AIM_DO / ORDER_DO throw)
 const steerTo = (w, g, k) => {
-  turn(g, steerToward(g, cellAt(k), mazeOf(w), depthOf(w)), 0);
+  turn(g, steerToward(g, cellAt(k), pathOf(w, g), depthOf(w)), 0);
   return false;
 };
 
