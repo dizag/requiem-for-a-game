@@ -202,6 +202,11 @@ const TABLE = {
   LAG_CUT:        N("relay.lagCut",                    "secMs",         0,     60000,  "ms",    "A seat that holds the others back this long is cut; 0 = never cut."),
   RESUME_MS:      N("relay.resume",                    "secMs",         0,     300000, "ms",    "How long a vanished player's seat waits for them; 0 = it frees at once."),
   XC_HOLD:        N("relay.xcHold",                    "secMs",         1000,  600000, "ms",    "An owner command a player holds this long without playing it is dropped."),
+  // ---- owner command limits (ghost-route / ghost-patrol {k:"tpl"} checks)
+  ROUTE_MIN:      N("commands.route.minPoints",        "plain",         2,     100,    "points", "A PATROL route has at least this many points."),
+  ROUTE_MAX:      N("commands.route.maxPoints",        "plain",         2,     100,    "points", "A PATROL route has at most this many points."),
+  CMD_RANGE_MIN:  N("commands.range.min",              "plain",         1,     100,    "cells", "The smallest detect range an owner may give a GUARD or PATROL ghost (path steps)."),
+  CMD_RANGE_MAX:  N("commands.range.max",              "plain",         1,     100,    "cells", "The largest detect range an owner may give a GUARD or PATROL ghost (path steps)."),
 };
 
 {

@@ -1,7 +1,8 @@
 // ghost-route — PATROL (ghost types Task 2): a ghost template that walks a
 // route of cells. In an owned maze the owner gives a ghost the template kind
 // "ghost.route" through ghost-patrol's {k:"tpl"} command:
-//   {route:[[x,y], ...2..6 points], onDetect:"passive"|"aggressive", range:1..8}
+//   {route:[[x,y], ...ROUTE_MIN..ROUTE_MAX points], onDetect:"passive"|"aggressive",
+//    range:CMD_RANGE_MIN..CMD_RANGE_MAX}
 // Stored entry {kind, route, onDetect, range, i}: i = the index of the route
 // point the ghost heads to, 0 at first (it walks to route[0] first).
 // Each decision of such a ghost (state machine Task 8: the layer
@@ -12,8 +13,8 @@
 //           w.fleeCell(g, hero). The route index stays where it was.
 //   Route   the ghost on route[i] -> i = (i + 1) % n; the answer is route[i]
 //           (the core steers there by BFS).
-// The limits 2..6 points and range 1..8 are command limits (spec), not game
-// numbers: they stay here, not in config/numbers.js.
+// The command limits (points and range) are numbers in config.json
+// "commands" (numbers.js ROUTE_MIN/ROUTE_MAX/CMD_RANGE_MIN/CMD_RANGE_MAX).
 // Touch: dim gTpl "route-passive" | "route-aggressive" (ghost-patrol declares
 // the dim; no row of its own — the general siege rows decide).
 // No world layer, no legacyHash: the only state, i, rides in the template entry.
@@ -30,7 +31,8 @@ const isInt = Number.isInteger;
 // (check) and the restore (valid)
 function check(w, c){
   const r = c.route;
-  if (!Array.isArray(r) || r.length < 2 || r.length > 6 ||
+  const N = w.numbers;
+  if (!Array.isArray(r) || r.length < N.ROUTE_MIN || r.length > N.ROUTE_MAX ||
       !r.every(p => Array.isArray(p) && p.length === 2 && isInt(p[0]) && isInt(p[1]) &&
                     p[0] >= 0 && p[0] < w.COLS && p[1] >= 0 && p[1] < w.ROWS))
     return "bad route";
@@ -40,7 +42,7 @@ function check(w, c){
     if (r[j][0] === q[0] && r[j][1] === q[1]) return "same point";
   }
   if (ON_DETECT_KEYS.indexOf(c.onDetect) < 0) return "bad onDetect";
-  if (!isInt(c.range) || c.range < 1 || c.range > 8) return "bad range";
+  if (!isInt(c.range) || c.range < N.CMD_RANGE_MIN || c.range > N.CMD_RANGE_MAX) return "bad range";
   return null;
 }
 

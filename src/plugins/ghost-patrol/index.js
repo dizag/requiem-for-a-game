@@ -90,7 +90,8 @@ function check(w, c){
     return "bad region";
   if (!regionCells(w, r).length) return "empty region";
   if (ON_DETECT_KEYS.indexOf(c.onDetect) < 0) return "bad onDetect";
-  if (!isInt(c.range) || c.range < 1 || c.range > 8) return "bad range";
+  if (!isInt(c.range) || c.range < w.numbers.CMD_RANGE_MIN || c.range > w.numbers.CMD_RANGE_MAX)
+    return "bad range";
   return null;
 }
 

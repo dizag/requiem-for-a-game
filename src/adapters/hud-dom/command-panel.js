@@ -42,6 +42,7 @@
 // cells (the app asks the renderer). Text comes from the text port (t, built
 // when the panel is made), textContent only.
 import { t } from "../../lang/index.js";
+import { DEFAULTS } from "../../config/numbers.js";
 
 // the panel's types -> the template kinds the plugins register
 const TYPES = ["guard", "patrol", "hunt", "ambush"];
@@ -50,7 +51,8 @@ const KINDS = { guard: "ghost.patrol", patrol: "ghost.route", hunt: "ghost.hunt"
 // the panel's modifiers (data-mod) -> the {k:"mod"} command's mod, null = none
 const MODS = { none: null, stealth: "stealth", rush: "rush" };
 const MODS_VIEW = "ghost-mods";   // the plugin whose View entry holds the ghosts' modifiers
-const ROUTE_MIN = 2, ROUTE_MAX = 6;   // ghost-route's command limits (not game numbers)
+// the command limits (config.json "commands"; the plugins check the same numbers)
+const { ROUTE_MIN, ROUTE_MAX, CMD_RANGE_MIN, CMD_RANGE_MAX } = DEFAULTS;
 const PICK_R = 1.0;          // a click within one cell of a ghost picks it
 const DRAG_PX = 6;           // a press that moves less is a click
 
@@ -108,7 +110,7 @@ function tplCmd(s){
   if (!s || !(s.ghost >= 0)) return null;
   const type = s.type || "guard";
   if (!Object.hasOwn(TPL, type)) return null;
-  const range = Math.max(1, Math.min(8, Math.round(+s.range) || 1));
+  const range = Math.max(CMD_RANGE_MIN, Math.min(CMD_RANGE_MAX, Math.round(+s.range) || CMD_RANGE_MIN));
   const onDetect = s.onDetect === "aggressive" ? "aggressive" : "passive";
   return TPL[type](s, { onDetect, range });
 }
@@ -216,6 +218,7 @@ function createCommandPanel(o){
   const bMods = [...panel.querySelectorAll("button[data-mod]")];
   const bPas = q("button[data-x=passive]"), bAgg = q("button[data-x=aggressive]");
   const iRange = q("input[name=range]");
+  iRange.min = String(CMD_RANGE_MIN); iRange.max = String(CMD_RANGE_MAX);
   const parts = [...panel.querySelectorAll("[data-part]")];
   btn.hidden = true; panel.hidden = true; box.hidden = true;
   root.append(btn, panel);
@@ -262,7 +265,7 @@ function createCommandPanel(o){
   });
   const setRange = () => {
     const n = Math.round(+iRange.value);
-    if (n >= 1 && n <= 8) S.range = n;
+    if (n >= CMD_RANGE_MIN && n <= CMD_RANGE_MAX) S.range = n;
   };
   // the panel's buttons by data-x (a type button: data-type, a modifier
   // button: data-mod)

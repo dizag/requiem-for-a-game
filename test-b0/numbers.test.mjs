@@ -47,6 +47,9 @@ const TODAY = {
   GHOSTS_START_FIX: 1, GHOSTS_START_GEN: 2,
   START_ROW: 8, DOT_DENSITY: 15, MAZE_SEEDS: 5, LOOP_CHANCE: 25,
   START_ROOM: 2, START_EXIT: 2, START_CLEAR: 4,
+  // maps-are-data commit 1: the owner command limits (were literals 2..6
+  // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
+  ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

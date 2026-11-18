@@ -33,5 +33,7 @@
   "conquest":   { "cooldown": 30 },
   "siege":      { "needPct": 75, "dotBack": 20, "towerBack": 30, "attackCool": 30,
                   "shield": 3 },
-  "relay":      { "lagCut": 1, "resume": 15, "xcHold": 60 }
+  "relay":      { "lagCut": 1, "resume": 15, "xcHold": 60 },
+  "commands":   { "route": { "minPoints": 2, "maxPoints": 6 },
+                  "range": { "min": 1, "max": 8 } }
 }
