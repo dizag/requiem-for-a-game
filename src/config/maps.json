@@ -1,5 +1,5 @@
 {
-  "//": "Maps are data (maps-are-data). default: the map a world is built from when an adapter is given no name; aliases: short names the page (?maze=) and the relay accept; legend: each map cell is one symbol -> its kind (src/core/sim.js parseLayout: an unknown symbol is a load error); pickups: the kinds that may appear at random during play -> the world set that holds them (src/core/machine/spawn.js placePickup; a new kind is a row here plus its spawn.json row).",
+  "//": "Maps are data (maps-are-data). default: the map a world is built from when an adapter is given no name; aliases: short names the page (?maze=) and the relay accept; legend: each map cell is one symbol -> its kind (src/core/sim.js parseLayout: an unknown symbol is a load error); pickups: the kinds that may appear at random during play -> the world set that holds them (src/core/machine/spawn.js placePickup; its only rule is a valid cell: open and reachable, with an open neighbour, not special (a tower), no pickup and no hero or ghost on it; a new kind is a row here plus its spawn.json row).",
   "default": "pacman-28x31",
   "aliases": { "pacman": "pacman-28x31", "weave": "weave-50x70" },
   "legend": {
@@ -11,5 +11,5 @@
     "G": "ghostStart",
     "T": "tower"
   },
-  "pickups": { "energizer": "energ", "dot": "dots" }
+  "pickups": { "energizer": "energ" }
 }

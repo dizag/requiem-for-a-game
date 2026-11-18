@@ -149,7 +149,6 @@ const TABLE = {
   AMBUSH_REST:    N("ghosts.ambush.rest",              "secTicks",      0,     72000,  "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another."),
   // ---- spawn (state machine Task 10, the spawn layer src/config/layers/spawn.json;
   // were literals in sim.js spawnGhost, spawnEnerg, killCheck and the start)
-  ENERG_HERO_DIST: N("spawn.energizerDist",            "cells",         0,     50,     "cells", "A random energizer appears no closer than this to a living player (steps along the grid, not the path)."),
   ENERG_TRIES:    N("spawn.energizerTries",            "plain",         1,     10000,  "tries", "How many random cells are tried for one random energizer before giving up until the next time."),
   GHOST_TRIES:    N("spawn.ghostTries",                "plain",         1,     10000,  "tries", "How many random cells are tried for a new or eaten ghost far from the players; none found = no new ghost, the eaten one stays."),
   GSAWN_DIST:     N("spawn.gsawnDist",                 "cells",         0,     50,     "cells", "An eaten ghost goes back to a nest cell no closer than this to a living player (else to any open nest cell)."),

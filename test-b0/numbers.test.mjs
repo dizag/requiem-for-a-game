@@ -30,7 +30,8 @@ const TODAY = {
   WANDER_DOT: 60, WANDER_OPEN: 85,     // state machine Task 8 (were literals in sim.js)
   WANDER_REST_MIN: 500, WANDER_REST_SPAN: 700,
   SCORE_DOT: 10, SCORE_ENERG: 100, SCORE_GHOST: 150,   // state machine Task 6 (literals in base-rules.js)
-  ENERG_HERO_DIST: 6,                  // state machine Task 9 (the literal 6 of spawnEnerg in sim.js)
+  // ENERG_HERO_DIST (spawn.energizerDist, 6) went with maps are data: a
+  // random pickup has one rule, a valid cell (no distance to the heroes)
   // state machine Task 10 (spawn.*): spawnEnerg's 60 tries, spawnGhost /
   // killCheck's 80 tries, 10 / 14 cells, rest 350 + rnd * 250
   ENERG_TRIES: 60, GHOST_TRIES: 80,

@@ -19,7 +19,7 @@
     "ambush":   { "triggerRange": 3, "escapeRange": 12, "rest": 10 }
   },
   "energizers": { "recharge": 60, "max": 5, "power": 8, "shortPower": 4 },
-  "spawn":      { "energizerDist": 6, "energizerTries": 60,
+  "spawn":      { "energizerTries": 60,
                   "ghostTries": 80, "gsawnDist": 10, "farDist": 14,
                   "ghostRest": { "min": 0.35, "span": 0.25 },
                   "heroRing": 6, "heroGap": 160,

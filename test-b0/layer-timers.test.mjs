@@ -18,7 +18,7 @@ const timers = (w, obj, prop, subject) => w.machine.value("timers", obj, prop, w
 
 test("timers: energizer every RECHARGE_TICKS of attempt time", () => {
   assert.deepEqual(BASE_TABLES.timers.default.world.schedule,
-    // Task 10: the distance is the spawn layer's (spawn.energizerDist)
+    // Task 10: where it goes is the spawn layer's (placePickup since maps are data)
     [["every", "energizers.recharge", "spawnEnergizer"]]);
   const w = Core.createWorld({ seed: 3, mode: "conquest" });
   const R = w.numbers.RECHARGE_TICKS;

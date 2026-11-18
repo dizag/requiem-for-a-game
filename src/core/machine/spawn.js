@@ -29,11 +29,12 @@
 //                                 resting min + 0..span-1 ms (one draw);
 //   asEyes(rest)                  the subject at the spot as eyes (eaten,
 //                                 moving) for `rest` ms;
-//   placeEnergizer(minDist, tries)  up to `tries` random arena cells (y, x);
-//                                 the first reachable, free one (no energizer,
-//                                 no dot, no kind a plugin claims) no closer
-//                                 than minDist to an alive hero, with an open
-//                                 neighbour, gets an energizer;
+//   placePickup(kind, tries)      up to `tries` random arena cells (y, x);
+//                                 the first valid one (PICKUP_CELL) gets the
+//                                 pickup `kind` (a key of src/config/maps.json
+//                                 pickups: the world set it goes in). Maps are
+//                                 data: validity is the only rule (no
+//                                 distance to the heroes any more);
 //   releaseQueue()                the next entry [eaten, n] of w.spawnQueue
 //                                 leaves it: n new ghosts (world.ghost each).
 // No spot: spawnRest and asEyes do nothing. A distance is Manhattan, in cells,
@@ -42,6 +43,7 @@
 
 import { SCALE, CELL_KEY, DIRS } from "../units.js";
 import { cellOf, openNeighbors as openAround } from "./util.js";
+import MAPS from "../../config/maps.json" with { type: "json" };
 
 // a random cell is drawn inside the arena's outer ring (BORDER cells thick)
 const BORDER = 1;
@@ -83,6 +85,24 @@ function farSpot(w, minDist, tries) {
   return undefined;
 }
 
+// the pickups layer's sets: a cell that holds any of them is taken
+const PICKUP_SETS = Object.freeze(["dots", "energ"]);
+// (x, y) is the cell of `o` (a hero or a ghost)
+const onCell = (o, x, y) => { const c = cellOf(o); return c.x === x && c.y === y; };
+// A random pickup's cell is valid when every check holds (all of them, no
+// order): open and reachable, an open neighbour, not special (a map tower
+// cell, or a kind a plugin claims), no pickup on it, no alive hero and no
+// ghost on it. Pure: no draw.
+const PICKUP_CELL = Object.freeze([
+  (w, x, y) => w.reach.has(y * w.COLS + x),
+  (w, x, y) => openNeighbors(w, x, y).length > 0,
+  (w, x, y, key) => !w.towerCells.includes(key) && w.kindAt(key) === undefined,
+  (w, x, y, key) => PICKUP_SETS.every((s) => !w[s].has(key)),
+  (w, x, y) => !w.heroes.some((h) => h.alive && onCell(h, x, y)),
+  (w, x, y) => !w.ghosts.some((g) => onCell(g, x, y)),
+]);
+const pickupCell = (w, x, y, key) => PICKUP_CELL.every((ok) => ok(w, x, y, key));
+
 // by "a spot was found" (a random search may find none): act on it, or nothing
 const ON_SPOT = {
   true:  (act) => act(),
@@ -111,13 +131,12 @@ const METHODS = {
     g.moving = true; g.eaten = true; g.rest = rest;
     return g;
   }),
-  placeEnergizer: (acc, { world: w }, minDist, tries) => {
+  placePickup: (acc, { world: w }, kind, tries) => {
+    const set = w[MAPS.pickups[kind]];
     for (let t = 0; t < tries; t++) {
       const y = drawIn(w, w.ROWS), x = drawIn(w, w.COLS), key = x * CELL_KEY + y;
-      if (!w.reach.has(y * w.COLS + x) || w.energ.has(key) || w.dots.has(key)) continue;
-      if (w.kindAt(key) !== undefined || !farFrom(w, x, y, minDist)) continue;
-      if (openNeighbors(w, x, y).length === 0) continue;
-      w.energ.add(key);
+      if (!pickupCell(w, x, y, key)) continue;
+      set.add(key);
       return true;
     }
     return false;

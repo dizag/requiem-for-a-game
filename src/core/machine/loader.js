@@ -15,6 +15,8 @@
 // method (kept as is: the method `every` runs, Task 9) or a text key of
 // goals.js MESSAGES (kept as is: the key win/over write, Task 11) or a seat
 // event kind of seats.js SEAT_KINDS (kept as is: siegeSeat's kind, Task 12);
+// or a pickup kind of src/config/maps.json pickups (kept as is: placePickup's
+// kind, maps are data);
 // a JSON boolean is a flag (kept as is: setAlive/setMoving, Task 12). An argument must be
 // exactly one of these kinds (none or two: an error), so no kind wins by
 // the order they are tried in.
@@ -56,6 +58,7 @@ import { MESSAGES } from "./goals.js";
 import { SEAT_KINDS, SEAT_OBJ } from "./seats.js";
 import { PLACES, VIS_OBJ } from "./visibility.js";
 import { LOBBY_OBJ, LOBBY_PROPS } from "./lobby.js";
+import MAPS from "../../config/maps.json" with { type: "json" };
 
 const STATES = "states";
 const NOTE = "//";
@@ -84,6 +87,7 @@ const ARG = {
   message: (a) => a,
   seat:    (a) => a,
   flag:    (a) => a,
+  pickup:  (a) => a,
   number:  (path, ctx) => ctx.numbers[path],
   section: (path, ctx) => Object.freeze(Object.fromEntries(sectionOf(path, ctx))),
 };
@@ -93,6 +97,7 @@ const IS_KIND = {
   method:  (a, ctx) => ctx.registry.methods.has(a),
   message: (a) => MESSAGES.includes(a),
   seat:    (a) => SEAT_KINDS.includes(a),
+  pickup:  (a) => own.call(MAPS.pickups, a),
   number:  (a, ctx) => own.call(ctx.numbers, a),
   section: (a, ctx) => sectionOf(a, ctx).length > 0,
 };

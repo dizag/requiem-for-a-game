@@ -41,7 +41,9 @@ test("spawn: the layer's rows", () => {
     nestBirth:  { world: { ghost: [["spawnAtGsawns"], R] } },
     nestOpen:   { ghost: { repel: [["teleportFar", "spawn.gsawnDist"], EYES] } },
     nestShut:   { ghost: { repel: [FAR, EYES] } },
-    energRoom:  { world: { energizer: [["placeEnergizer", "spawn.energizerDist", "spawn.energizerTries"]] } },
+    // maps are data: a random pickup of the kind "energizer" (maps.json
+    // pickups) at a valid cell; no distance to the heroes (energizerDist gone)
+    energRoom:  { world: { energizer: [["placePickup", "energizer", "spawn.energizerTries"]] } },
     // state machine Task 13: the spawn queue's release at the leader's centre
     // (was sim.js decideHero; queueDue = leads, queueReady, ghostRoom)
     queueDue:   { hero: { release: [["releaseQueue"]] } },
@@ -164,8 +166,10 @@ test("spawn: energizer respects kindAt and reserved count", () => {
   };
   const numbers = { ENERG_TRIES: 5000 };
   assert.equal(keep(Core.createWorld({ seed: 3, mode: "conquest", numbers })), 0, "towers claim them");
-  assert.equal(keep(Core.createWorld({ seed: 3, mode: "conquest", numbers, plugins: [] })), 1,
-    "no towers plugin: the same cell takes one");
+  // maps are data: a tower cell is the map's (T), special without the
+  // plugin too, so it never takes a random pickup
+  assert.equal(keep(Core.createWorld({ seed: 3, mode: "conquest", numbers, plugins: [] })), 0,
+    "no towers plugin: the map's tower cell is still special");
   // the hooks are gone: the plugin's checks, methods and rows instead
   assert.ok(!HOOKS.includes("kindAt") && !HOOKS.includes("energReserved"));
   for (const h of ["kindAt", "energReserved"])
@@ -174,6 +178,43 @@ test("spawn: energizer respects kindAt and reserved count", () => {
   const T = Core.STD_PLUGINS.find(p => p.id === "towers");
   assert.deepEqual(Object.keys(T.tables.spawn), ["towerCell", "towersStand"]);
   assert.ok(T.checks.isTowerCell && T.checks.hasTowers && T.methods.towerKind && T.methods.untakenTowers);
+});
+
+// maps are data: a random pickup's only rule is a valid cell (open,
+// reachable, an open neighbour, not special, no pickup, no hero or ghost on
+// it); the distance to the heroes is gone. One reachable cell, many tries.
+test("spawn: a random pickup goes to a valid cell, no distance rule", () => {
+  const numbers = { ENERG_TRIES: 5000 };
+  const only = (v, x, y) => { v.energ.clear(); v.dots.clear(); v.reach = new Set([y * v.COLS + x]); };
+  const w = Core.createWorld({ seed: 3, layout: PAC, numbers });
+  const h = w.heroes[0], [hx, hy] = cellOf(w, h);
+  const [nx, ny] = [[hx + 1, hy], [hx - 1, hy]].find(([x, y]) => w.cell(x, y));
+  only(w, nx, ny);
+  w.spawnEnerg();
+  assert.deepEqual([...w.energ], [nx * 1000 + ny], "next to a hero: no distance rule");
+  only(w, hx, hy);
+  w.spawnEnerg();
+  assert.equal(w.energ.size, 0, "a hero on the cell");
+  h.alive = false;
+  w.spawnEnerg();
+  assert.equal(w.energ.size, 1, "a dead hero takes no cell");
+  const g = w.ghosts[0], [gx, gy] = cellOf(w, g);
+  only(w, gx, gy);
+  w.spawnEnerg();
+  assert.equal(w.energ.size, 0, "a ghost on the cell");
+  only(w, nx, ny);
+  w.dots.add(nx * 1000 + ny);
+  w.spawnEnerg();
+  assert.equal(w.energ.size, 0, "a pickup (a dot) on the cell");
+  const t = w.towerCells[0];
+  only(w, (t / 1000) | 0, t % 1000);
+  w.spawnEnerg();
+  assert.equal(w.energ.size, 0, "classic: the map's tower cell is special too");
+  // the kind is a loader argument kind: a row of maps.json pickups, else a load error
+  const pick = (kind) => () => loadPlugins([{ id: "p", version: 1,
+    tables: { spawn: { energRoom: { world: { x: [["placePickup", kind, "spawn.energizerTries"]] } } } } }]);
+  assert.doesNotThrow(pick("energizer"));
+  assert.throws(pick("gem"), /unknown number gem/, "no row of maps.json pickups: a load error");
 });
 
 test("spawn: rnd draws per try unchanged", () => {
@@ -207,7 +248,6 @@ test("spawn: rnd draws per try unchanged", () => {
 
 test("numbers: spawn.* defaults equal old constants", () => {
   const OLD = {
-    ENERG_HERO_DIST: ["spawn.energizerDist", 6],        // spawnEnerg(6), Task 9's energizers.heroDistance
     ENERG_TRIES: ["spawn.energizerTries", 60],          // spawnEnerg's tries
     GHOST_TRIES: ["spawn.ghostTries", 80],              // spawnGhost / killCheck tries
     GSAWN_DIST: ["spawn.gsawnDist", 10],                // killCheck: a nest cell this far
