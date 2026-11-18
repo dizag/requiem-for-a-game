@@ -101,6 +101,20 @@ test("eyes in the flame are not hit again", () => {
   assert.equal(w.serialize().rn, rn, "no draw for a repel");
 });
 
+// owner 2026-11-18: the nest is untouchable, like a hero's first seconds
+test("a ghost on a nest cell is not hit by the flame", () => {
+  const w = started(Weave, { seed: 3 });
+  const [x, y] = w.gsawns[0];
+  const g = w.ghosts[0];
+  w.ghostSet(0, x, y, 0, FAR);
+  burn(w, x, y, w.heroes[0].id);
+  const rn = w.serialize().rn;
+  w.stepTick();
+  assert.ok(!g.eaten, "not eyes");
+  assert.deepEqual(cellOf(g), { x, y }, "stays in the nest");
+  assert.equal(w.serialize().rn, rn, "no draw for a repel");
+});
+
 test("a hero in the flame dies with deadTo {key:'by.bomb', n: dropper+1}", () => {
   const w = started(Weave, { seed: 3, nHeroes: 2 });
   const [x, y] = freeCell(w);
@@ -236,6 +250,23 @@ test("onHeroDie hooks run for bomb deaths (siege counter in owned)", () => {
   assert.deepEqual(f.deadTo, { key: "by.bomb", n: OWNER + 1 });
   assert.equal(s.reenter[FOE], 1, "may re-enter");
   assert.equal(s.eaten[FOE], 0, "the siege counter fell");
+});
+
+test("owned: a hero in its entry shield is not hit by the flame", () => {
+  const OWNER = 0, FOE = 3;
+  const G = Gen9.createWorld({ seed: 9, mode: "conquest" }).cq.start.n0;
+  const w = Gen9.createWorld({ seed: 9, mode: "conquest", owned: true, nHeroes: SIEGE_SEATS, ghosts: G });
+  for (const h of w.heroes) h.alive = false;
+  for (const g of w.ghosts) g.rest = FAR;
+  const f = w.heroes[FOE];
+  const [x, y] = freeCell(w, 4);
+  f.alive = true; f.deadTo = null;
+  w.setPos(FOE, x, y, 0);
+  w.layerState.siege.shield[FOE] = w.tick + 100;
+  burn(w, x, y, w.heroes[OWNER].id);
+  w.stepTick();
+  assert.equal(f.alive, true, "shielded");
+  assert.equal(f.deadTo, null);
 });
 
 // Controller ruling (Task 8): the world schedule runs only while the tick is

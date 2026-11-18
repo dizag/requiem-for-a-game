@@ -36,7 +36,7 @@
 // core's w.killHeroes with deadTo by.bomb {n: dropper + 1} / by.ownBomb.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
-import { cellKey, keyXY } from "../../core/machine/util.js";
+import { cellKey, keyOf, keyXY, shieldOn } from "../../core/machine/util.js";
 import { blastCells } from "./blast.js";
 // the states bombsOn / boxRoom / boxCell / dropOk / dropBack, the spawn rows
 // world.bombBox and cell.kind, the timers rows world.schedule and
@@ -228,15 +228,17 @@ const methods = {
   // flameHits (Ruling 12), after detonate: who stands on a burning cell
   // (the actor's rounded cell). A ghost that is not eyes goes home as eyes
   // (spawn ghost.repel, no score; eyes are not hit again); every alive
-  // hero dies, power and shield or not, through the shared core path
-  // w.killHeroes (hero.die, onHeroDie hooks, resolveEnd once), marked by the
-  // flame's bomb (BOMB_BY).
+  // hero dies, power or not, through the shared core path w.killHeroes
+  // (hero.die, onHeroDie hooks, resolveEnd once), marked by the flame's bomb
+  // (BOMB_BY). Owner 2026-11-18: the untouchable are left alone, a ghost on
+  // a nest cell (w.gsawns) and a hero in its entry shield (shieldOn).
   flameHits(acc, { world: w }){
     const burning = new Map(st(w).flames.map(f => [f.key, f]));
-    w.ghosts.filter(g => !g.eaten && burning.has(cellKey(g)))
+    const nest = new Set(w.gsawns.map(([x, y]) => keyOf(x, y)));
+    w.ghosts.filter(g => !g.eaten && !nest.has(cellKey(g)) && burning.has(cellKey(g)))
       .forEach(g => w.machine.value("spawn", "ghost", "repel", w, g));
     // the victim's cell key once: its flame, or none
-    const victims = w.heroes.filter(h => h.alive)
+    const victims = w.heroes.filter(h => h.alive && !shieldOn(w, h))
       .map(h => ({ h, f: burning.get(cellKey(h)) }))
       .filter(v => v.f)
       .map(({ h, f }) => ({ h, by: markOf(f.by, h) }));
