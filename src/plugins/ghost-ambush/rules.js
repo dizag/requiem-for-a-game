@@ -11,21 +11,31 @@
 //                  AMBUSH_ESCAPE from every member) -> end; none = keep.
 //   ambushTrigger  one walk a tick per AMBUSH ghost (subject {i: ghost
 //                  index, g, p: its entry, n: nearest intruder within
-//                  AMBUSH_RANGE (lazy) | null}); trigReady = not eaten, not
-//                  resting, an intruder in range. The ghost's current event
-//                  kind (exclusive states: trigInFlee / trigInAmbush /
-//                  trigFree; "in" = its order's event or a live event it
-//                  leads; an order of another sender is none of them)
-//                  decides what may take it (owner ruling 2026-11-18, flee
-//                  beats ambush): trigFlee (powered, free) and
-//                  trigFleeOverAmbush (powered, in an ambush) -> a flee;
-//                  trigAmbush (not powered, free) -> an ambush; in a flee
-//                  nothing. Every living ghost joins (joinersOf), so a later
-//                  AMBUSH ghost of the same walk is in that event and starts
-//                  nothing of its kind: one event, the lowest-index trigger
-//                  commands. An ambush whose members all fled has none left:
-//                  the next tick's event walk ends it (evEmpty -> ambushEnd,
-//                  its commander rests).
+//                  AMBUSH_RANGE (lazy) | null}); trigSees = not eaten, an
+//                  intruder in range; trigReady = trigSees and not resting
+//                  (rest blocks opening an ambush only: a resting ghost
+//                  still signals a flee, owner ruling on review M2). The
+//                  ghost's current event kind (exclusive states: trigInFlee
+//                  / trigInAmbush / trigFree; "in" = its order's event or a
+//                  live event it leads; an order of another sender is none
+//                  of them) decides what may take it (owner ruling
+//                  2026-11-18, flee beats ambush): powered intruder, free or
+//                  in an ambush -> a new flee (trigFlee / trigFleeOverAmbush)
+//                  or, when a flee on that hero is live, join it
+//                  (trigJoinFlee / trigJoinFleeOverAmbush); unpowered, free
+//                  -> join the live ambush on that hero (trigJoinAmbush, a
+//                  chase order), skip while an ambush on another hero is
+//                  live, else open one (trigAmbushCand) if this ghost is
+//                  the commander: the candidate nearest the hero, an exact
+//                  tie to the lower index (trigNearest, owner ruling on
+//                  review M1). A ghost freed mid-event (eaten and back, or
+//                  re-templated by the owner) so joins and never opens a
+//                  second event that would take every member (review I3).
+//                  In a flee nothing. Every living ghost joins a new event
+//                  (joinersOf), so a later AMBUSH ghost of the same walk is
+//                  in it and starts nothing of its kind. An ambush whose
+//                  members all fled has none left: the next tick's event
+//                  walk ends it (evEmpty -> ambushEnd, its commander rests).
 // The owner's order (patrol, route, ... : the template in w.tpl, the
 // ownership layer) is never touched by an event: the event's order lives in
 // ghost-orders' slot beside it and wins while it lasts (state obeying); when
@@ -113,6 +123,35 @@ function inKind(w, i, kind){
   return evs.some(e => e.by === i || (o !== null && o.ev === e.id));
 }
 
+// the live event of `kind` on hero h, or null (one per hero and kind: the
+// trigger rows below join a live one instead of opening a second)
+const eventOn = (w, kind, h) => events(w, kind).find(e => e.hero === h) ?? null;
+
+// the trigger walk's subject for AMBUSH ghost i: {i, g, p, n}; n = the
+// nearest intruder within AMBUSH_RANGE ({h, d} | null), found on first use
+function triggerSubject(w, i){
+  const g = w.ghosts[i], p = entryOf(w, i);
+  let n;
+  return { i, g, p,
+           get n(){ return n !== undefined ? n
+             : (n = nearestIntruder(w, ...xy(g), N(w).AMBUSH_RANGE)); } };
+}
+
+// owner ruling (review M1): of the AMBUSH ghosts that may open an ambush on
+// hero h this tick (state trigAmbushCand), the commander is the nearest to
+// h (BFS steps, nearestIntruder's d); only an exact tie goes to the lower
+// ghost index. Pure: reads the states of every AMBUSH ghost, changes nothing.
+function commanderOn(w, h){
+  const cands = w.ghosts.flatMap((g, j) => {
+    if (!entryOf(w, j)) return [];
+    const c = triggerSubject(w, j);
+    const ok = w.machine.states(w, c, ["trigAmbushCand"]).length === 1 && c.n.h.id === h;
+    return ok ? [{ j, d: c.n.d }] : [];
+  });
+  cands.sort((a, b) => a.d - b.d || a.j - b.j);
+  return cands.length ? cands[0].j : -1;
+}
+
 const TRIGGER_CHECKS = {
   // the subject is a trigger walk's (heroes and ghosts are not)
   trigCtx: (w, c) => has(c, "p") && has(c, "g"),
@@ -127,7 +166,21 @@ const TRIGGER_CHECKS = {
   trigResting: (w, c) => w.tick < c.p.restUntil,
   trigIntruder: (w, c) => c.n !== null,
   trigPowered: (w, c) => powered(c.n.h),
+  // review I3: a live event on the seen hero (join it), any live ambush
+  // (a free ghost opens none beside it: it would take every member)
+  trigFleeOnHero: (w, c) => eventOn(w, "flee", c.n.h.id) !== null,
+  trigAmbushOnHero: (w, c) => eventOn(w, "ambush", c.n.h.id) !== null,
+  trigAmbushLive: (w, c) => events(w, "ambush").length > 0,
+  // review M1: this ghost commands the ambush on its hero (commanderOn)
+  trigNearest: (w, c) => commanderOn(w, c.n.h.id) === c.i,
 };
+// ghost c.i joins the live event of `kind` on its hero: a flee order, or a
+// chase in an ambush (as the pincer's left-over ghosts)
+const JOIN_ACT = Object.freeze({ flee: "flee", ambush: "chase" });
+function join(w, c, kind){
+  const h = c.n.h.id, ev = eventOn(w, kind, h).id;
+  give(w, c.i, { ev, act: JOIN_ACT[kind], cell: null, hero: h });
+}
 const TRIGGER_METHODS = {
   ambushStartFlee: (acc, { world: w, subject: c }) => {
     const h = c.n.h;
@@ -140,6 +193,8 @@ const TRIGGER_METHODS = {
     const plan = assignPincer(w, pincerSpots(w, h), joinersOf(w, c.i), c.i);
     for (const r of plan) give(w, r.ghost, { ev, act: r.act, cell: r.cell, hero: h.id });
   },
+  ambushJoinFlee: (acc, { world: w, subject: c }) => join(w, c, "flee"),
+  ambushJoin: (acc, { world: w, subject: c }) => join(w, c, "ambush"),
 };
 
 // one tick of the AMBUSH logic (owned worlds): 1. every live ambush / flee
@@ -152,14 +207,8 @@ export function tickAmbush(w){
     w.machine.value("ambushEvent", "event", "act", w, { e, h: w.heroes[e.hero], m });
   }
   for (let i = 0; i < w.ghosts.length; i++){
-    const p = entryOf(w, i);
-    if (!p) continue;
-    const g = w.ghosts[i];
-    let n;   // nearest intruder within AMBUSH_RANGE, found on first use
-    const c = { i, g, p,
-                get n(){ return n !== undefined ? n
-                  : (n = nearestIntruder(w, ...xy(g), N(w).AMBUSH_RANGE)); } };
-    w.machine.value("ambushTrigger", "ambush", "act", w, c);
+    if (!entryOf(w, i)) continue;
+    w.machine.value("ambushTrigger", "ambush", "act", w, triggerSubject(w, i));
   }
 }
 

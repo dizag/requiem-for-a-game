@@ -558,10 +558,10 @@ test("intruder dies mid-ambush: ends at once", () => {
   }
 });
 
-// follow-up 3: every living ghost joins, so the first commander of the
-// walk (ascending index) orders the other AMBUSH ghost too; that one then
-// is in that event (trigInAmbush / trigInFlee) and starts nothing of its
-// kind — today's dedupe, no new rule
+// follow-up 3: every living ghost joins, so the commander orders the other
+// AMBUSH ghost too; that one then is in that event (trigInAmbush /
+// trigInFlee) and starts nothing of its kind. Both at RANGE: an exact tie,
+// so the lower index commands (owner ruling on review M1: nearest first)
 test("two commanders, same tick: one ambush, every ghost in it", () => {
   const s = setup(RANGE, { ghosts: 3, place: [, RANGE, 1] });
   const { w, cmd, intr } = s;
@@ -779,12 +779,124 @@ test("the trigger states: the ghost's current event kind decides what may take i
   // ghost 0 leads the memberless ambush and has a flee order: in a flee
   for (const i of [0, 1])
     assert.deepEqual(w.machine.states(w, subj(i), KINDS), ["trigInFlee"], "ghost " + i);
-  // the trigger rows are exclusive: an ambush only from free, a flee from
-  // free or from an ambush, nothing from a flee
+  // the trigger rows are exclusive: an ambush only from free (and none
+  // live: else join the one on that hero or wait), a flee from free or
+  // from an ambush (a live flee on that hero: join it), nothing from a flee;
+  // rest blocks only opening an ambush (owner rulings on review I3, M1, M2)
   const rows = PLUGIN.tables.states;
-  assert.deepEqual(rows.trigAmbush, ["trigReady", "!trigPowered", "trigFree"]);
-  assert.deepEqual(rows.trigFlee, ["trigReady", "trigPowered", "trigFree"]);
-  assert.deepEqual(rows.trigFleeOverAmbush, ["trigReady", "trigPowered", "trigInAmbush"]);
+  assert.deepEqual(rows.trigReady, ["trigSees", "!trigResting"]);
+  assert.deepEqual(rows.trigAmbushCand, ["trigReady", "!trigPowered", "trigFree", "!trigAmbushLive"]);
+  assert.deepEqual(rows.trigAmbush, ["trigAmbushCand", "trigNearest"]);
+  assert.deepEqual(rows.trigJoinAmbush, ["trigSees", "!trigPowered", "trigFree", "trigAmbushOnHero"]);
+  assert.deepEqual(rows.trigFlee, ["trigSees", "trigPowered", "trigFree", "!trigFleeOnHero"]);
+  assert.deepEqual(rows.trigFleeOverAmbush, ["trigSees", "trigPowered", "trigInAmbush", "!trigFleeOnHero"]);
+  assert.deepEqual(rows.trigJoinFlee, ["trigSees", "trigPowered", "trigFree", "trigFleeOnHero"]);
+  assert.deepEqual(rows.trigJoinFleeOverAmbush, ["trigSees", "trigPowered", "trigInAmbush", "trigFleeOnHero"]);
+});
+
+// ---- review I3: a ghost freed mid-ambush joins it (or waits) -------------
+
+// ghost 1 (AMBUSH, a member) freed by `free`, then parked RANGE steps from
+// hero h (its nearest intruder); one tick
+function freedNear(free, pick){
+  const { w, intr, other, drive, ev } = ambush3();
+  keepAlive(w, intr, nearMembers(w, ev, ESCAPE - 3));
+  free(w, drive);
+  assert.equal(orderOf(w, 1), null, "ghost 1 still has its order");
+  assert.deepEqual(live(w, "ambush"), [ev]);
+  const h = pick(w, intr, other);
+  if (h === other) parkNear(w, other, 1, intr);
+  else {
+    const k = cellAt(w, bfs(w, cellOf(h)), RANGE);
+    assert.ok(k !== null);
+    w.ghostSet(1, ...xyOf(k), w.ghosts[1].h, 0);
+  }
+  const before = slots(w);
+  step(w, drive);
+  return { w, intr, other, ev, before };
+}
+const eatenAndBack = (w, drive) => {
+  w.ghosts[1].eaten = true;
+  step(w, drive);                                     // ordersPrune clears its slot
+  w.ghosts[1].eaten = false;
+};
+const reTemplated = (w) => {
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.ambush",
+                                         home: cellOf(w.ghosts[1]) }), true);
+};
+
+for (const [name, free] of [["eaten and back", eatenAndBack], ["re-templated", reTemplated]]){
+  test("no double event: a ghost " + name + " mid-ambush joins it (a chase), opens none", () => {
+    const { w, intr, ev, before } = freedNear(free, (w, intr) => intr);
+    assert.deepEqual(live(w, "ambush"), [ev], "a second ambush");
+    assert.deepEqual(live(w, "flee"), []);
+    assert.equal(events(w, "ambush")[0].by, 0, "the commander changed");
+    assert.deepEqual(orderOf(w, 1), { ev, act: "chase", cell: null, hero: intr.id });
+    assert.deepEqual(slots(w).filter((o, i) => i !== 1), before.filter((o, i) => i !== 1),
+                     "the other members' orders changed");
+  });
+
+  test("no double event: a ghost " + name + " mid-ambush that sees another hero waits", () => {
+    const { w, ev, before } = freedNear(free, (w, intr, other) => other);
+    assert.deepEqual(live(w, "ambush"), [ev], "a second ambush");
+    assert.deepEqual(live(w, "flee"), []);
+    assert.equal(orderOf(w, 1), null);
+    assert.deepEqual(slots(w), before);
+  });
+}
+
+test("no double event: a ghost freed mid-flee that sees the powered hero joins that flee", () => {
+  const { w, intr, drive } = ambush3();
+  intr.pow = 5000;
+  step(w, drive);                                     // evTurned: the members flee
+  const [f] = events(w, "flee");
+  assert.ok(f);
+  reTemplated(w);
+  assert.equal(orderOf(w, 1), null);
+  const k = cellAt(w, bfs(w, cellOf(intr)), RANGE);
+  assert.ok(k !== null);
+  w.ghostSet(1, ...xyOf(k), w.ghosts[1].h, 0);
+  const before = slots(w);
+  step(w, drive);
+  assert.deepEqual(live(w, "flee"), [f.id], "a second flee");
+  assert.equal(events(w, "flee")[0].by, f.by);
+  assert.deepEqual(orderOf(w, 1), { ev: f.id, act: "flee", cell: null, hero: intr.id });
+  assert.deepEqual(slots(w).filter((o, i) => i !== 1), before.filter((o, i) => i !== 1));
+});
+
+// ---- review M1: the commander is the AMBUSH ghost nearest the hero -------
+
+test("two AMBUSH ghosts trigger the same tick: the nearer one commands, not the lower index", () => {
+  const s = setup(RANGE, { ghosts: 3, place: [, 2] });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.ambush",
+                                         home: cellOf(w.ghosts[1]) }), true);
+  const want = expectedPincer(w, intr, 1);
+  step(w, driver(5));
+  const evs = events(w, "ambush");
+  assert.deepEqual(evs.map(e => e.by), [1], "ghost 1 (2 steps) commands, not ghost 0 (RANGE)");
+  assert.deepEqual(members(w, evs[0].id), [0, 1, 2]);
+  for (const r of want)
+    assert.deepEqual(orderOf(w, r.ghost), { ev: evs[0].id, act: r.act, cell: r.cell, hero: intr.id });
+});
+
+// ---- review M2: a resting AMBUSH ghost still signals the flee ------------
+
+test("a resting AMBUSH ghost that sees a powered hero signals the flee", () => {
+  const s = setup(RANGE, { place: [, 6, 9] });
+  const { w, cmd, intr } = s;
+  assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
+  w.tpl[0].restUntil = w.tick + REST;
+  intr.pow = 500;
+  const T = w.tick;
+  step(w, driver(4242));
+  const [f] = events(w, "flee");
+  assert.ok(f, "rest blocked the flee signal");
+  assert.equal(f.by, 0);
+  assert.deepEqual(members(w, f.id), [0, 1, 2, 3]);
+  assert.equal(w.tpl[0].restUntil, T + REST);
+  assert.deepEqual(live(w, "ambush"), []);
 });
 
 // the owner's orders (templates): ghost `patrol` a patrol, ghost `rt` a

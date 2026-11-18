@@ -126,6 +126,10 @@ test("sessionHash uint32", () => {
   // / trigInAmbush / trigFree and the row trigFleeOverAmbush):
   // 1767876378 (0x695fa71a) -> 3094024146 (0xb86b0fd2)
   assert.notEqual(h, 1767876378, "flee beats ambush changed the STD sessionHash on purpose");
+  // review fixes (owner rulings I3, M1, M2: join a live event on the hero,
+  // the nearest ghost commands, rest does not block the flee signal):
+  // 3094024146 (0xb86b0fd2) -> 48887396 (0x2e9f664)
+  assert.notEqual(h, 3094024146, "the ambush trigger review fixes changed the STD sessionHash on purpose");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

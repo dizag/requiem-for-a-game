@@ -11,10 +11,15 @@
     "trigInFlee":   ["trigCtx", "trigFleeing"],
     "trigInAmbush": ["trigCtx", "!trigFleeing", "trigAmbushing"],
     "trigFree":     ["trigCtx", "!trigFleeing", "!trigAmbushing", "!trigOrdered"],
-    "trigReady":  ["trigCtx", "!trigEaten", "!trigResting", "trigIntruder"],
-    "trigFlee":   ["trigReady", "trigPowered", "trigFree"],
-    "trigFleeOverAmbush": ["trigReady", "trigPowered", "trigInAmbush"],
-    "trigAmbush": ["trigReady", "!trigPowered", "trigFree"],
+    "trigSees":   ["trigCtx", "!trigEaten", "trigIntruder"],
+    "trigReady":  ["trigSees", "!trigResting"],
+    "trigFlee":   ["trigSees", "trigPowered", "trigFree", "!trigFleeOnHero"],
+    "trigFleeOverAmbush": ["trigSees", "trigPowered", "trigInAmbush", "!trigFleeOnHero"],
+    "trigJoinFlee": ["trigSees", "trigPowered", "trigFree", "trigFleeOnHero"],
+    "trigJoinFleeOverAmbush": ["trigSees", "trigPowered", "trigInAmbush", "trigFleeOnHero"],
+    "trigAmbushCand": ["trigReady", "!trigPowered", "trigFree", "!trigAmbushLive"],
+    "trigAmbush": ["trigAmbushCand", "trigNearest"],
+    "trigJoinAmbush": ["trigSees", "!trigPowered", "trigFree", "trigAmbushOnHero"],
     "ambushClock": ["ownedMode"]
   },
   "timers": { "ambushClock": { "world": { "tick": [["ambushTick"]] } } },
@@ -32,7 +37,10 @@
   "ambushTrigger": {
     "trigFlee":   { "ambush": { "act": [["ambushStartFlee"]] } },
     "trigFleeOverAmbush": { "ambush": { "act": [["ambushStartFlee"]] } },
-    "trigAmbush": { "ambush": { "act": [["ambushStart"]] } }
+    "trigJoinFlee": { "ambush": { "act": [["ambushJoinFlee"]] } },
+    "trigJoinFleeOverAmbush": { "ambush": { "act": [["ambushJoinFlee"]] } },
+    "trigAmbush": { "ambush": { "act": [["ambushStart"]] } },
+    "trigJoinAmbush": { "ambush": { "act": [["ambushJoin"]] } }
   },
   "pincer": {
     "default": { "ambush": { "slots": [["pincerFront"], ["pincerBack"], ["pincerFrontExits"], ["pincerBackExits"]] } }

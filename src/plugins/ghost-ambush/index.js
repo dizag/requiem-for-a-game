@@ -21,19 +21,22 @@
 //      flee from it (a "flee" event); flee + hero no longer powered -> end;
 //      the hero farther than AMBUSH_ESCAPE from every member -> end. Every end
 //      starts the commander's rest (restUntil = w.tick + AMBUSH_REST).
-//   2. every AMBUSH ghost (ascending index) that is not eaten and is not
-//      resting, with an intruder (nearestIntruder) within AMBUSH_RANGE; its
-//      current event kind (its order's event or a live event it leads)
-//      decides what may take it — flee beats ambush (owner ruling
-//      2026-11-18): powered intruder, the ghost free or in an ambush -> a
+//   2. every AMBUSH ghost (ascending index) that is not eaten, with an
+//      intruder (nearestIntruder) within AMBUSH_RANGE; its current event
+//      kind (its order's event or a live event it leads) decides what may
+//      take it — flee beats ambush (owner ruling 2026-11-18): powered
+//      intruder, the ghost free or in an ambush (resting or not) -> a
 //      "flee" event for the joiners and the rest starts (ghosts mid-ambush
-//      switch to flee; the emptied ambush ends next tick by evEmpty);
-//      unpowered, the ghost free -> an "ambush" event: the joiners (every
+//      switch to flee; the emptied ambush ends next tick by evEmpty), or it
+//      joins the live flee on that hero; unpowered, the ghost free -> it
+//      joins the live ambush on that hero, waits while an ambush on another
+//      hero runs, else (not resting, the nearest such ghost to the hero,
+//      ties by index) an "ambush" event: the joiners (every
 //      non-eaten ghost, however far, plus the commander) get the
 //      pincer's orders (./pincer.js: the commander chases, the others hold
 //      FRONT, BACK, the other exits — the layer pincer —, any left over chase).
-//      Every living ghost joins the first commander's event, so a later
-//      AMBUSH ghost of the same walk starts no second event of that kind.
+//      Every living ghost joins the commander's event, so another AMBUSH
+//      ghost starts no second event of that kind (see ./rules.js).
 // The owner's template (patrol, route ...) is never overwritten: the event's
 // order rides beside it in ghost-orders' slot, and the template rules again
 // when the event lets the ghost go (see ./rules.js).
