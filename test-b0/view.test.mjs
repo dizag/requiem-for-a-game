@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { buildView } = await import("../src/core/view.js");
 const { createCanvas2D } = await import("../src/adapters/render-canvas2d/render.js");
 const { loadAssets, PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js");
@@ -61,7 +61,7 @@ function stubCanvas(log){
 }
 
 test("view: plain frozen data — structured-clones, no function, nothing shared with the world", () => {
-  for (const id of ["cl-gen-7-n2", "cq-gen-9"]){
+  for (const id of ["cl-pac-7-n2", "cq-weave-9"]){
     const w = worldAt(id, 300);
     const v = buildView(w, 1 % w.nHeroes, { net: { dead: false, watch: false }, camera: { angle: 0.5 } });
     const clone = structuredClone(v);
@@ -81,7 +81,7 @@ test("view: plain frozen data — structured-clones, no function, nothing shared
 });
 
 test("view: holds what pac-render.js read from world, NET and HERO, plus heading and camera", () => {
-  const w = worldAt("cl-gen-7-n2", 300);
+  const w = worldAt("cl-pac-7-n2", 300);
   const me = 1;
   const v = buildView(w, me, { net: { dead: true, watch: false, lobby: false }, camera: { angle: 1.25 } });
   assert.equal(v.me, me);
@@ -110,8 +110,8 @@ test("view: holds what pac-render.js read from world, NET and HERO, plus heading
   assert.equal(d.plugins["ghost-patrol"].show, false);
 });
 
-test("view: cq-gen-9 at tick 300 has the 4 towers in plugins.towers", () => {
-  const w = worldAt("cq-gen-9", 300);
+test("view: cq-weave-9 at tick 300 has the 4 towers in plugins.towers", () => {
+  const w = worldAt("cq-weave-9", 300);
   const v = buildView(w, 0, {});
   const t = v.plugins.towers;
   assert.ok(t, "towers entry");
@@ -147,7 +147,7 @@ test("render-canvas2d: no NET or world. anywhere; imports nothing from src/core"
 });
 
 test("render-canvas2d: frame draws base layers, then plugins in plugin order, then actors", () => {
-  const w = worldAt("cq-gen-9", 300);
+  const w = worldAt("cq-weave-9", 300);
   const log = [];
   const spy = id => ({ draw2d(ctx, view, theme){
     log.push(["plugin:" + id, view, theme]);
@@ -252,7 +252,7 @@ test("view: siege towers expose holder (flags) and ready (towerBack -1); shield 
   assert.deepEqual(v.heroes.map(h => h.ci), [0, 1, 2, 3, 4, 5, 6, 7], "colour index = seat");
   // outside owned: no siege entry (the conquest world carries the layer too)
   assert.equal(buildView(Core.createWorld({ seed: 9, mode: "conquest" }), 0, {}).siege, null);
-  assert.equal(buildView(worldAt("cq-gen-9", 10), 0, {}).siege, null);
+  assert.equal(buildView(worldAt("cq-weave-9", 10), 0, {}).siege, null);
 });
 
 test("view: buildView is a pure read of an owned world (tickHash unchanged)", () => {
@@ -283,6 +283,9 @@ test("render-canvas2d: siege towers in the holder's colour, energizer only when 
   const s = w.layerState.siege;
   s.flags[0] = -1; s.flags[1] = 6; s.flags[2] = 0;
   s.towerBack[1] = w.tick + 600;                      // tower 1: energizer gone
+  // maps are data: the map's own energizers share the tower core's colour;
+  // none near the towers here, so only tower cores are counted
+  w.energ.clear();
   const tw = w.layerState.towers.list;
   const log = [];
   const r = createCanvas2D({ assets: loadAssets(PIXEL_NIGHT), views: { towers: towersView } });

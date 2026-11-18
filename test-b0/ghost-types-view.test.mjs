@@ -12,7 +12,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
+// maps are data: an owned world on a map starts 1 ghost (the generated
+// mazes started 2), so the worlds that use two ghosts pass ghosts: 2
 const { buildView } = await import("../src/core/view.js");
 const { createCanvas2D } = await import("../src/adapters/render-canvas2d/render.js");
 const { loadAssets, PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js");
@@ -31,7 +33,7 @@ function openCells(w, n){
   return out;
 }
 function owned(seed, nHeroes){
-  return Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: nHeroes || 1 });
+  return Core.createWorld({ seed, mode: "conquest", owned: true, ghosts: 2, nHeroes: nHeroes || 1 });
 }
 function stubCtx(log){
   const props = {};
@@ -108,7 +110,7 @@ const TAG_PROBE = { id: "tag-probe", version: 1, layers: [], kinds: [], template
                     methods: { probeStealth: (acc) => [...(acc ?? []), "stealth"] },
                     checks: { probeCi1: (w, g) => g.ci === 1 } };
 function tagViews(){
-  const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true, nHeroes: 2,
+  const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true, ghosts: 2, nHeroes: 2,
                                plugins: [...Core.STD_PLUGINS, TAG_PROBE] });
   w.heroes[1].alive = true;
   const home = openCells(w, 1)[0];

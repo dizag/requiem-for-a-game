@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
 const { DEFAULTS } = await import("../src/config/numbers.js");

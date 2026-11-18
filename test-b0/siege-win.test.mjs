@@ -13,7 +13,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("test:gen9-50x70"); // the siege setups: the old seed-9 maze as a map
 const Siege = await import("../src/plugins/siege/index.js");
 const { SIEGE_SEATS, NEED_PCT, DOT_BACK, TOWER_BACK, siegeOn } = Siege;
 

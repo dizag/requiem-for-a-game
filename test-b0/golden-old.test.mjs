@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const Core = require(path.join(ROOT, "pacman-core.js"));
-const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
+// the old core's list (oldScenarios): frozen, generated mazes included
+const { oldScenarios: scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
 const results = new Map();          // id -> runScenario result (for coverage)

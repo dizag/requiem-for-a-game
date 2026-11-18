@@ -1,0 +1,74 @@
+// maps.test.mjs — maps are data (2026-11-18): every world is built from a
+// map. The symbol legend is config (src/config/maps.json), parseLayout reads
+// it (an unknown symbol is a load error), createWorld requires opts.layout
+// and refuses the generated maze's opts, and the node helper tools/maps.cjs
+// loads a map by name (the default is a config value).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+
+const require = createRequire(import.meta.url);
+const Raw = await import("../src/core/index.js");
+const MAPS = JSON.parse(fs.readFileSync(new URL("../src/config/maps.json", import.meta.url), "utf8"));
+const { loadMap, mapName } = require("../tools/maps.cjs");
+const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
+// the map with every `from` symbol on its map lines (not the comments) made `to`
+const swap = (text, from, to) =>
+  text.split("\n").map(r => (r[0] === ";" ? r : r.replaceAll(from, to))).join("\n");
+
+test("maps.json: the default map, the aliases and the legend", () => {
+  assert.equal(MAPS.default, "pacman-28x31");
+  assert.deepEqual(MAPS.legend, { "#": "wall", ".": "dot", "o": "energizer", "-": "open",
+    "P": "heroStart", "G": "ghostStart", "T": "tower" });
+  for (const n of Object.values(MAPS.aliases))
+    assert.ok(fs.existsSync(new URL("../mazes/" + n + ".txt", import.meta.url)), n);
+});
+
+test("createWorld requires the map text", () => {
+  assert.throws(() => Raw.createWorld({ seed: 1 }), /opts\.layout \(the map's text\) is required/);
+  assert.throws(() => Raw.createWorld({ seed: 1, layout: 7 }), /opts\.layout/);
+  assert.equal(Raw.createWorld({ seed: 1, layout: PAC }).COLS, 28);
+});
+
+test("createWorld refuses the generated maze's opts", () => {
+  for (const k of ["cols", "rows", "density"])
+    assert.throws(() => Raw.createWorld({ seed: 1, layout: PAC, [k]: 30 }),
+      new RegExp(k + " belonged to the generated mazes"));
+  assert.equal(Raw.DEF_COLS, undefined);
+  assert.equal(Raw.DEF_ROWS, undefined);
+});
+
+test("parseLayout: an unknown symbol is a load error", () => {
+  const bad = swap(PAC, "P", "X");
+  assert.throws(() => Raw.parseLayout(bad), /map: unknown symbol "X" at \(\d+, \d+\)/);
+  assert.throws(() => Raw.createWorld({ seed: 1, layout: bad }), /map: unknown symbol "X"/);
+  // a legend kind the core does not know is an error too
+  assert.throws(() => Raw.parseLayout(PAC, { ...MAPS.legend, "#": "lava" }),
+    /legend kind "lava" of "#" is unknown/);
+});
+
+test("parseLayout: the legend gives each cell its kind", () => {
+  const L = Raw.parseLayout(PAC);
+  const n = (c) => [...PAC.split("\n").filter(r => r[0] !== ";").join("")].filter(x => x === c).length;
+  assert.equal(L.dots.length, n("."));
+  assert.equal(L.energ.length, n("o") + n("T"));
+  assert.equal(L.towers.length, n("T"));
+  assert.equal(L.pawns.length, n("P"));
+  assert.equal(L.gsawns.length, n("G"));
+  assert.equal(L.maze.filter(v => v === 0).length,
+    n(".") + n("o") + n("-") + n("P") + n("G") + n("T"));
+  // a map without a hero or a ghost start, or too small, is refused
+  assert.throws(() => Raw.parseLayout(swap(PAC, "P", "-")), /map: no hero start/);
+  assert.throws(() => Raw.parseLayout(swap(PAC, "G", "-")), /map: no ghost start/);
+  assert.throws(() => Raw.parseLayout("#P.G\n"), /map: smaller than/);
+});
+
+test("tools/maps.cjs: loads a map by name or alias; none = the default", () => {
+  assert.equal(mapName(), MAPS.default);
+  assert.equal(mapName("weave"), "weave-50x70");
+  assert.equal(loadMap(), PAC);
+  assert.equal(loadMap("pacman"), PAC);
+  assert.throws(() => loadMap("../config"), /map: bad name/);
+  assert.throws(() => loadMap("no-such-map"), /map: no such map/);
+});

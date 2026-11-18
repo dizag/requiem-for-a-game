@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 const Siege = await import("../src/plugins/siege/index.js");
 const { SIEGE_SEATS, NEED_PCT, siegeOn } = Siege;
 

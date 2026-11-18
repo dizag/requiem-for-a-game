@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { createGameWorld } = await import("../src/core/world/world.js");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
@@ -24,8 +24,8 @@ const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
 const N = 500;
 
-test("one maze through createGameWorld = createWorld on cl-gen-1 for 500 ticks", () => {
-  const sc0 = scenarios.find(s => s.id === "cl-gen-1");
+test("one maze through createGameWorld = createWorld on cl-pac-1 for 500 ticks", () => {
+  const sc0 = scenarios.find(s => s.id === "cl-pac-1");
   const sc = { ...sc0, ticks: N };
   // the same scenario, but the world is maze 0 of a game world and every
   // tick goes through gw.step (the one placed player drives seat 0)
@@ -46,15 +46,15 @@ test("one maze through createGameWorld = createWorld on cl-gen-1 for 500 ticks",
   assert.equal(b.hashes.length, N);
   assert.deepEqual(b.hashes, a.hashes);
   assert.deepEqual(b.sums, a.sums);
-  // golden/cl-gen-1.json is the new core's recording (state machine Task 18)
-  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-gen-1.json"), "utf8"));
+  // golden/cl-pac-1.json is the new core's recording (state machine Task 18)
+  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-pac-1.json"), "utf8"));
   assert.deepEqual(b.hashes, gold.hashes.slice(0, N));
   assert.equal(gw.mazes.get("home").tick > 0, true);
 });
 
 test("maze k>0 runs on fnv1a(seed + ':' + mazeId)", () => {
   const gw = createGameWorld({ seed: 7, mazes: [
-    { mazeId: "a", opts: {} }, { mazeId: "b", opts: { mode: "conquest" } }] });
+    { mazeId: "a", opts: Core.withMap({}) }, { mazeId: "b", opts: Core.withMap({ mode: "conquest" }) }] });
   const ref0 = Core.createWorld({ seed: 7 });
   const ref1 = Core.createWorld({ seed: Core.fnv1a("7:b"), mode: "conquest" });
   assert.equal(gw.mazes.get("a").tickHash(), ref0.tickHash());
@@ -65,7 +65,7 @@ test("maze k>0 runs on fnv1a(seed + ':' + mazeId)", () => {
 
 test("an empty maze does not advance tick; inputs reach the right seat", () => {
   const gw = createGameWorld({ seed: 3, mazes: [
-    { mazeId: "m0", opts: { nHeroes: 2 } }, { mazeId: "m1", opts: {} }] });
+    { mazeId: "m0", opts: Core.withMap({ nHeroes: 2 }) }, { mazeId: "m1", opts: Core.withMap({}) }] });
   const m0 = gw.mazes.get("m0"), m1 = gw.mazes.get("m1");
   m0.start(); m1.start();
   gw.place("p1", "m0", 1);
@@ -91,11 +91,11 @@ test("an empty maze does not advance tick; inputs reach the right seat", () => {
 });
 
 test("createGameWorld refuses bad input", () => {
-  assert.throws(() => createGameWorld({ mazes: [{ mazeId: "a", opts: {} }] }), /seed required/);
+  assert.throws(() => createGameWorld({ mazes: [{ mazeId: "a", opts: Core.withMap({}) }] }), /seed required/);
   assert.throws(() => createGameWorld({ seed: 1, mazes: [] }), /at least one maze/);
   assert.throws(() => createGameWorld({ seed: 1, mazes: [
-    { mazeId: "a", opts: {} }, { mazeId: "a", opts: {} }] }), /maze twice: a/);
-  const gw = createGameWorld({ seed: 1, mazes: [{ mazeId: "a", opts: {} }] });
+    { mazeId: "a", opts: Core.withMap({}) }, { mazeId: "a", opts: Core.withMap({}) }] }), /maze twice: a/);
+  const gw = createGameWorld({ seed: 1, mazes: [{ mazeId: "a", opts: Core.withMap({}) }] });
   assert.throws(() => gw.place("p", "zz", 0), /unknown maze zz/);
   assert.throws(() => gw.place("p", "a", 1), /bad seat 1/);
   assert.throws(() => gw.place("p", "a", -1), /bad seat -1/);

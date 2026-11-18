@@ -15,7 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { buildView } = await import("../src/core/view.js");
 const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
 const { seeGhost, PLACES } = await import("../src/core/visibility.js");
@@ -29,7 +29,7 @@ const ALL = { maze: true, minimap: true };
 
 // an owned world (STD plugins); ghost 0 HUNT, with the modifier `mod` if given
 function ownedWorld(mod){
-  const w = Core.createWorld({ seed: 5, mode: "conquest", owned: true, nHeroes: 2,
+  const w = Core.createWorld({ seed: 5, mode: "conquest", owned: true, nHeroes: 2, ghosts: 2, // maps start 1
                                plugins: Core.STD_PLUGINS });
   assert.equal(w.mode, "owned");
   if (mod === undefined) return w;

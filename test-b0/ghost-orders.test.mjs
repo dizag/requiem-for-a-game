@@ -14,7 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 const { DEFAULTS } = await import("../src/config/numbers.js");
 const Patrol = await import("../src/plugins/ghost-patrol/index.js");
 const Orders = await import("../src/plugins/ghost-orders/index.js");
@@ -30,7 +30,7 @@ const layer = w => w.layerState.orders;
 const answer = (w, g) => w.machine.value("ghostOrder", "ghost", "order", w, g) ?? null;
 
 function ownedWorld(seed = 5){
-  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2 });
+  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, ghosts: 2 }); // maps start 1 ghost (the generated mazes 2)
   assert.equal(w.mode, "owned");
   assert.ok(w.ghosts.length >= 2);
   return w;
@@ -244,7 +244,8 @@ test("serialize/restore round-trip keeps orders; a broken orders snapshot is ref
 });
 
 test("a maze that changes owner drops every order", () => {
-  const G = Core.createWorld({ seed: 9, mode: "conquest" }).cq.start.n0;
+  // two ghosts get orders below: the map's conquest start (1) is topped up
+  const G = Math.max(2, Core.createWorld({ seed: 9, mode: "conquest" }).cq.start.n0);
   const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true,
                                nHeroes: Siege.SIEGE_SEATS, ghosts: G });
   for (const h of w.heroes) h.alive = false;
@@ -277,7 +278,11 @@ test("give refuses an order that does not fit", () => {
   const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
   assert.throws(() => give(w, 0, { ev, act: "dance", cell: null, hero: 1 }), /ghost-orders/);
   assert.throws(() => give(w, 0, { ev: ev + 1, act: "chase", cell: null, hero: 1 }), /ghost-orders/);
-  assert.throws(() => give(w, 0, { ev, act: "hold", cell: 0, hero: 1 }), /ghost-orders/);
+  // a wall cell (the weave map has no outer wall, so cell 0 = (0,0) is open)
+  let wall = null;
+  for (let y = 0; y < w.ROWS && wall === null; y++)
+    for (let x = 0; x < w.COLS && wall === null; x++) if (!w.cell(x, y)) wall = Patrol.key(x, y);
+  assert.throws(() => give(w, 0, { ev, act: "hold", cell: wall, hero: 1 }), /ghost-orders/);
   assert.throws(() => give(w, 99, { ev, act: "chase", cell: null, hero: 1 }), /ghost-orders/);
   assert.equal(orderOf(w, 0), null);
 });

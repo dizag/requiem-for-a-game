@@ -340,12 +340,16 @@ export function makeCatchup(PacCore) {
     //    е сляпа; с него отрова се вижда до 25 тика след влизането ѝ.
     //    При guest layout (opts.layout/cols) zapis-ът отпада — референдът
     //    важи само за стандартна карта, строена от seed.
+    //    maps-are-data: a room with rules (the new core) always has a map,
+    //    so its reference is built on that same map; an old-core room keeps
+    //    the rule above.
     const HS_EVERY = opts.hsEvery == null ? 25 : opts.hsEvery;
     const hs = [];
     const snapStr = w.serialize();          // състояние НА T0 — то се предава
-    if (!opts.layout && !opts.cols) try {
+    if (!opts.cols && (!opts.layout || !!room.rules)) try {
       const rw = Core.createWorld(
-        { ...rules, seed: room.seed >>> 0, nHeroes: N });
+        { ...rules, seed: room.seed >>> 0, nHeroes: N,
+          ...(opts.layout ? { layout: opts.layout } : {}) });
       rw.restore(snapStr);
       for (let t = T0; t < C; t++) {
         cqAutoStart(rw);
@@ -413,6 +417,7 @@ export function makeCatchup(PacCore) {
     // net §6.8: the bundle's envelope (worldOpts, plugin ids) as it is
     const w = opts.world || Core.createWorld({
       ...(opts.worldOpts || {}), ...(opts.plugins ? { plugins: opts.plugins } : {}),
+      ...(opts.layout ? { layout: opts.layout } : {}),
       seed: opts.seed >>> 0, nHeroes: opts.N });
     // Сензор за карта: картата трябва да е ЕДНАКВА преди snapshot-ът да
     // е повярван — при different map позициите кацат в стени. Отказ с

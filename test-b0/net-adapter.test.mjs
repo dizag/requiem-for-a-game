@@ -33,7 +33,7 @@ import { D } from "../src/adapters/net-relay/lockstep.js";
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 
 const PORT = 8832;
 const URL = "ws://127.0.0.1:" + PORT + "/room";

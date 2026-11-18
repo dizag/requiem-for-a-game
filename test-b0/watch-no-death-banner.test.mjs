@@ -5,7 +5,7 @@
 // The death banner is a seated player's: a watcher never gets it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createWorld } from "../src/core/index.js";
+import { createWorld } from "./fixtures/core.mjs";
 import { buildView } from "../src/core/view.js";
 import { loadAssets } from "../src/adapters/assets-pixelnight/theme.js";
 import { createCanvas2D } from "../src/adapters/render-canvas2d/render.js";

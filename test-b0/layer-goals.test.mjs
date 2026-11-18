@@ -13,7 +13,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
 const { GOAL, MESSAGES } = await import("../src/core/machine/goals.js");

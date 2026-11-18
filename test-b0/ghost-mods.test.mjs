@@ -5,13 +5,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
+// maps are data: an owned world on a map starts 1 ghost (the generated
+// mazes started 2), so the worlds that use two ghosts pass ghosts: 2
 const { loadPlugins } = await import("../src/core/plugins.js");
 
 const HUNT = { k: "tpl", ghost: 0, kind: "ghost.hunt" };
 
 function ownedWorld(seed = 5, nHeroes = 2){
-  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes });
+  const w = Core.createWorld({ seed, mode: "conquest", owned: true, ghosts: 2, nHeroes });
   assert.equal(w.mode, "owned");
   return w;
 }
@@ -159,7 +161,7 @@ const reachable = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
 // (the hero parked there does not move), for each d in `ds`
 function rushSetup(ds, numbers, seed0 = 1){
   for (let seed = seed0; seed < 120; seed++){
-    const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, numbers });
+    const w = Core.createWorld({ seed, mode: "conquest", owned: true, ghosts: 2, nHeroes: 2, numbers });
     const g = w.ghosts[0];
     const [gx, gy] = cellOf(g);
     if (g.ci !== 0 || !reachable(w, gx, gy)) continue;
@@ -196,7 +198,7 @@ const rushOf = (w, g) => (w.machine.states(w, g).includes("rush") ? w.numbers.RU
 // (rushSetup: ghost 0 HUNT, the intruder parked 3 steps from it.)
 test("a restored world with RUSH and STEALTH ghosts steps in lockstep", () => {
   const { w, g: g0, spots, intr, seed } = rushSetup([3]);
-  const fresh = () => Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2 });
+  const fresh = () => Core.createWorld({ seed, mode: "conquest", owned: true, ghosts: 2, nHeroes: 2 });
   park(w, intr, spots[3]);
   assert.equal(w.applyCmd(w.ownerSeat, { ...HUNT, ghost: 1 }), true);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "mod", ghost: 0, mod: "rush" }), true);

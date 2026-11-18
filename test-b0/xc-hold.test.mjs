@@ -19,7 +19,7 @@ import { createRelayNet } from "../src/adapters/net-relay/relay-net.js";
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 
 const PORT = 8881;
 const HOLD = 400;

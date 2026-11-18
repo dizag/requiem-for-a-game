@@ -16,9 +16,7 @@ export const UNREACHED = 99;                   // a flee search's distance for a
 export const MS_PER_S = 1000;                  // milliseconds in a second
 // The world's shape and saved form (structural, not balance; numbers.js header):
 export const GHOSTS_MAX = 16;                  // the most ghosts opts.ghosts may ask for
-export const DEF_COLS = 50, DEF_ROWS = 70;     // a generated arena's size without opts.cols/rows
-export const MIN_COLS = 9, MIN_ROWS = 5;       // the smallest map (a layout or generated)
-export const MIN_GEN_ROWS = 30;                // the fewest rows of a generated arena
+export const MIN_COLS = 9, MIN_ROWS = 5;       // the smallest map
 export const MIN_LAYOUT_DOTS = 20;             // a layout with fewer dots is refused
 export const SNAP_V = 2;                       // serialize()'s format version
 export const PHASE_STEPS = 3;                  // substeps in a wall in a row = a phase error (loopErr)

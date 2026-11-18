@@ -10,7 +10,7 @@ const { createMachine } = await import("../src/core/machine/machine.js");
 const { INTENT } = await import("../src/core/units.js");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { rotateCamTo } = await import("../src/core/machine/lifecycle.js");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 
 const MACH = createMachine(loadPlugins([]).machine);
 

@@ -24,7 +24,9 @@ import { pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES, selectGhost, tap,
          applyIntents } from "../src/adapters/hud-dom/command-panel.js";
 import { buildView } from "../src/core/view.js";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
+// maps are data: an owned world on a map starts 1 ghost (the generated
+// mazes started 2), so the worlds that use two ghosts pass ghosts: 2
 const MISMATCH = "owned.snapMismatch";
 
 const fakeRender = () => ({ mount() {}, dispose() {}, frame() {} });
@@ -179,7 +181,7 @@ test("net: own on a won conquest goes through sendCmd; the loop pumps until its 
 });
 
 test("panel helpers: pickGhost, regionOf, tplCmd", () => {
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   const v = buildView(w, 0);
   const g = v.ghosts[0];
   assert.equal(pickGhost(v, g.x + 0.3, g.y - 0.2), g.ci);
@@ -199,7 +201,7 @@ test("panel helpers: pickGhost, regionOf, tplCmd", () => {
 // core takes on an owned world.
 test("panel helpers: the four types build their tpl commands", () => {
   assert.deepEqual(TYPES, ["guard", "patrol", "hunt", "ambush"]);
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   const v = buildView(w, 0);
   const open = [];
   for (let y = 0; y < w.ROWS && open.length < 7; y++)
@@ -225,7 +227,7 @@ test("panel helpers: the four types build their tpl commands", () => {
   assert.deepEqual(tplCmd({ ...base, type: "ambush", home: open[2] }),
     { k: "tpl", ghost: 1, kind: "ghost.ambush", home: open[2] });
   // the core takes each of them on an owned world
-  const o = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const o = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   for (const c of [tplCmd({ ...base, type: "patrol", route: open.slice(0, 3) }),
                    tplCmd({ ...base, type: "hunt" }),
                    tplCmd({ ...base, type: "ambush", home: open[2] })]){
@@ -238,7 +240,7 @@ test("panel helpers: the four types build their tpl commands", () => {
 // another ghost empties the area, route and home, so APPLY never sends ghost
 // 0's route for ghost 1; a click on a wall adds no route point / no home.
 function panelWorld(){
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   const v = buildView(w, 0);
   assert.ok(v.ghosts.length >= 2);
   const far = (x, y) => v.ghosts.every(g => (g.x - x) ** 2 + (g.y - y) ** 2 > 4);
@@ -354,7 +356,7 @@ test("panel: APPLY sends tpl then mod; None sends only tpl; another ghost resets
   // an unknown modifier is no modifier
   assert.equal(applyIntents({ ...S, mod: "fly" }).length, 1);
   // both commands are accepted by the core in that order
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   for (const i of applyIntents({ ...freshS("hunt"), ghost: 0, mod: "rush" }))
     assert.equal(w.applyCmd(0, i.c), true, JSON.stringify(i.c));
   assert.deepEqual({ ...w.tpl[0] }, { kind: "ghost.hunt", mod: "rush" });
@@ -404,7 +406,7 @@ test("panel: picking a ghost starts from its modifier; APPLY keeps it", () => {
   assert.equal(S.mod, "none");
   // the entry is there only while the panel is open, and only with a modifier
   assert.equal(buildView(w, own, {}).plugins["ghost-mods"], undefined);
-  const bare = Core.createWorld({ seed: 3, mode: "conquest", owned: true });
+  const bare = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   assert.equal(buildView(bare, bare.ownerSeat, { panelOpen: true }).plugins["ghost-mods"], undefined);
 });
 

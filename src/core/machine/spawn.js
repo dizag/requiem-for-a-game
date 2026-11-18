@@ -4,7 +4,6 @@
 //   world.ghost           a new ghost: its spot, then its rest (subject: w);
 //   ghost.repel           an eaten ghost sent off as eyes (subject: the ghost);
 //   world.energizer       the scheduled random energizer (timers' every);
-//   world.startEnergizer  a start energizer of a classic generated map;
 //   world.reserved        the energizers a plugin keeps in w.energ outside
 //                         the cap (the plugins' rows, summed; none = no row);
 //   cell.kind             what a plugin claims a cell as (subject {key}; a
@@ -145,7 +144,6 @@ const NONE_RESERVED = 0;
 const reserved = (w) => w.machine.value("spawn", "world", "reserved", w, w) ?? NONE_RESERVED;
 
 // The checks the spawn states (states.json) name:
-//   hasGsawns    a fixed map: the ghosts' nest cells (w.gsawns);
 //   gsawnOpen    a nest cell has an open neighbour (pure, no draw);
 //   ghostRoom    fewer ghosts than w.maxGhosts;
 //   energCapped  the energizers nobody reserves reach energizers.max;
@@ -153,7 +151,6 @@ const reserved = (w) => w.machine.value("spawn", "world", "reserved", w, w) ?? N
 //   leads        the subject is the leading hero (Task 13);
 //   queueReady   the spawn queue's next release is due (by eaten dots).
 const CHECKS = {
-  hasGsawns:   (w) => !!w.gsawns,
   gsawnOpen:   (w) => (w.gsawns ?? []).some(([x, y]) => openNeighbors(w, x, y).length > 0),
   ghostRoom:   (w) => w.ghosts.length < w.maxGhosts,
   energCapped: (w) => w.energ.size - reserved(w) >= w.numbers.ENERG_MAX,

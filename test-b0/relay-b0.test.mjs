@@ -31,7 +31,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const Catchup = require(path.join(ROOT, "net-catchup.js"));
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
 
 const PORT = 8831;

@@ -96,7 +96,7 @@ test("bg has no key that en lacks", () => {
 });
 
 test("w.msgArgs travels in serialize/restore, not in tickHash", async () => {
-  const Core = await import("../src/core/index.js");
+  const Core = await import("./fixtures/core.mjs");
   const w = Core.createWorld({ seed: 7 });
   assert.equal(w.msgArgs, null);
   const h0 = w.tickHash();

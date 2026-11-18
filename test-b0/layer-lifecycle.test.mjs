@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { SCALE, DIRS } = await import("../src/core/units.js");
 

@@ -31,22 +31,21 @@ const TODAY = {
   WANDER_REST_MIN: 500, WANDER_REST_SPAN: 700,
   SCORE_DOT: 10, SCORE_ENERG: 100, SCORE_GHOST: 150,   // state machine Task 6 (literals in base-rules.js)
   ENERG_HERO_DIST: 6,                  // state machine Task 9 (the literal 6 of spawnEnerg in sim.js)
-  // state machine Task 10 (spawn.*): spawnEnerg's 60 tries, the start's
-  // 4 x spawnEnerg(10), spawnGhost / killCheck's 80 tries, 10 / 14 cells,
-  // rest 350 + rnd * 250
-  ENERG_TRIES: 60, ENERG_START: 4, ENERG_START_DIST: 10, GHOST_TRIES: 80,
+  // state machine Task 10 (spawn.*): spawnEnerg's 60 tries, spawnGhost /
+  // killCheck's 80 tries, 10 / 14 cells, rest 350 + rnd * 250
+  ENERG_TRIES: 60, GHOST_TRIES: 80,
   GSAWN_DIST: 10, FAR_DIST: 14, GHOST_REST_MIN: 350, GHOST_REST_SPAN: 250,
   // follow-up commit 1 (were literals in sim.js createWorld): freeSpots'
-  // ring 6 and gap 1.6 cells, the spawnQueue, maxGhosts, the start ghosts,
-  // the maze generator (SCY = ROWS - 8, density 0.15, 5 seeds, loop 0.25,
-  // the 5×5 room with 2-cell exits, no dots within 4 cells)
+  // ring 6 and gap 1.6 cells, the spawnQueue, maxGhosts, the start ghosts.
+  // Maps are data (commit 2): the generated maze's numbers are gone
+  // (ENERG_START, ENERG_START_DIST, REL_GEN_*, GHOSTS_MAX_GEN,
+  // GHOSTS_MAX_BASE, GHOSTS_START_GEN, START_ROW, DOT_DENSITY, MAZE_SEEDS,
+  // LOOP_CHANCE, START_ROOM, START_EXIT, START_CLEAR); the map values keep
+  // their keys and values (paths spawn.release.*, ghosts.max, ghosts.start)
   HERO_RING: 6, HERO_GAP: 1600,
   REL_FIX_1: 40, REL_FIX_2: 110, REL_FIX_3: 180, REL_FIX_N: 1,
-  REL_GEN_1: 40, REL_GEN_2: 110, REL_GEN_3: 220, REL_GEN_4: 360, REL_GEN_N1: 1, REL_GEN_N: 2,
-  GHOSTS_MAX_FIX: 4, GHOSTS_MAX_GEN: 5, GHOSTS_MAX_BASE: 2, GHOST_PER_HEROES: 2,
-  GHOSTS_START_FIX: 1, GHOSTS_START_GEN: 2,
-  START_ROW: 8, DOT_DENSITY: 15, MAZE_SEEDS: 5, LOOP_CHANCE: 25,
-  START_ROOM: 2, START_EXIT: 2, START_CLEAR: 4,
+  GHOSTS_MAX_FIX: 4, GHOST_PER_HEROES: 2,
+  GHOSTS_START_FIX: 1,
   // maps-are-data commit 1: the owner command limits (were literals 2..6
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,

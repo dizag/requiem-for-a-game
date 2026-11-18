@@ -9,7 +9,7 @@ const { createChecks, deriveStates, registerBaseChecks } = await import("../src/
 const { createMachine } = await import("../src/core/machine/machine.js");
 const { createMethods } = await import("../src/core/machine/methods.js");
 const BASE_STATES = (await import("../src/config/layers/states.json", { with: { type: "json" } })).default;
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const GHOST_HUNT = (await import("../src/plugins/ghost-hunt/index.js")).default;
 const GHOST_MODS = (await import("../src/plugins/ghost-mods/index.js")).default;
@@ -26,8 +26,10 @@ const T8 = new Set(["owned", "classic", "orderable", "obeying", "templated", "ro
   "wanderOpen", "hunter"]);
 // state machine Task 9 added the timers layer's states (layer-timers.test.mjs)
 const T9 = new Set(["charged", "resting", "reviving", "panicOn", "panicOff", "coolOver"]);
-// state machine Task 10 added the spawn layer's states (layer-spawn.test.mjs)
-const T10 = new Set(["nestMap", "openMap", "nestOpen", "nestShut", "nestBirth", "openBirth", "energRoom", "energStart"]);
+// state machine Task 10 added the spawn layer's states (layer-spawn.test.mjs);
+// maps are data removed the generated maze's (nestMap, openMap, openBirth,
+// energStart)
+const T10 = new Set(["nestOpen", "nestShut", "nestBirth", "energRoom"]);
 // state machine Task 11 added the goals layer's states (layer-goals.test.mjs)
 const T11 = new Set(["classicCleared", "conquestCleared", "attemptLost", "exitWon", "allCaught"]);
 // state machine Task 12 added the seats layer's state (layer-seats.test.mjs)

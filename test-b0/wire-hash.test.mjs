@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { makeLayers } = await import("../src/adapters/net-relay/layers.js");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));

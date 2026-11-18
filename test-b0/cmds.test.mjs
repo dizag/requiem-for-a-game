@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { loadPlugins, sessionHash } = await import("../src/core/plugins.js");
 const { buildBundle, splitBundle, replayBundle } =
   await import("../src/adapters/net-relay/catchup.js");
@@ -18,7 +18,7 @@ const nop = { check: () => true, apply: () => {} };
 const cellOf = m => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
 
 function ownedWorld(seed){
-  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2 });
+  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, ghosts: 2 }); // maps start 1
   assert.equal(w.mode, "owned");
   assert.equal(w.ownerSeat, 0);
   return w;

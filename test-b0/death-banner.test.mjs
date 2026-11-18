@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
 import { setLang } from "../src/lang/index.js";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 
 // a loop (fake net, my seat 1 of 2) whose hero 1 (me) was just killed by
 // hero 0 on an energizer; returns {loop, last()} after one frame

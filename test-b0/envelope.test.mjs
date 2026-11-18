@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { buildBundle, splitBundle, replayBundle, cqAutoStart } =
   await import("../src/adapters/net-relay/catchup.js");
 const PROBE = (await import("./fixtures/opts-probe.mjs")).default;

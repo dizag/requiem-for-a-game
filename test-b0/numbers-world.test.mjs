@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { DEFAULTS, NUMBERS } = await import("../src/config/numbers.js");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
 
@@ -210,8 +210,11 @@ test("GSPD_DOT, RECHARGE_TICKS and ENERG_MAX change the run", () => {
   const def = walkHashes({}, 600);
   assert.notEqual(walkHashes({ numbers: { GSPD_DOT: 900 } }, 600), def);
   assert.notEqual(walkHashes({ numbers: { ENERG_MAX: 0 } }, 600), def);
-  const cq = walkHashes({ mode: "conquest" }, 600);
-  assert.notEqual(walkHashes({ mode: "conquest", numbers: { RECHARGE_TICKS: 100 } }, 600), cq);
+  // maps are data: the map's energizers and the towers fill ENERG_MAX at the
+  // start, so the run clears them at tick 0 (room for the recharge)
+  const room = (w, t) => { if (t === 0) w.energ.clear(); };
+  const cq = walkHashes({ mode: "conquest" }, 600, room);
+  assert.notEqual(walkHashes({ mode: "conquest", numbers: { RECHARGE_TICKS: 100 } }, 600, room), cq);
 });
 
 test("CHASE_MC: a ghost 6..8 cells away chases only within reach", () => {

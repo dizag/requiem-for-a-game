@@ -32,8 +32,9 @@ import { createLayerSet } from "./layers/registry.js";
 import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { NUMBERS, DEFAULTS, mergeNumbers } from "../config/numbers.js";
-import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, PERCENT, CELL_KEY, INTENT,
-         GHOSTS_MAX, DEF_COLS, DEF_ROWS, MIN_COLS, MIN_ROWS, MIN_GEN_ROWS, MIN_LAYOUT_DOTS,
+import MAPS from "../config/maps.json" with { type: "json" };
+import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY, INTENT,
+         GHOSTS_MAX, MIN_COLS, MIN_ROWS, MIN_LAYOUT_DOTS,
          SNAP_V, PHASE_STEPS, REST_FOREVER } from "./units.js";
 import { moveHero, heroBudgetMil } from "./controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "./controllers/ghost-move.js";
@@ -45,8 +46,9 @@ import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
 import { cellOf, cellKey, keyOf as cellAt, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
 
-// GHOSTS_MAX (the bound of opts.ghosts, C1), DEF_COLS/DEF_ROWS (v3: an arena
-// instead of the 15×286 corridor) and the map minimums live in units.js.
+// GHOSTS_MAX (the bound of opts.ghosts, C1) and the map minimums live in
+// units.js. Maps are data (maps-are-data): every world is built from a map
+// text, opts.layout (required); the symbol legend is src/config/maps.json.
 // Balance numbers (KILL_MC, RESPAWN_MS,
 // RECHARGE_TICKS, ENERG_MAX, COOLDOWN_TICKS, CHASE_MC, SCT_PERIOD, SCT_WINDOW;
 // POW_MS / POW_SHORT_MS live with the eating rows) come from the world:
@@ -96,35 +98,68 @@ function mulberry32(a){
 }
 // fnv1a lives in hash.js (layer checksums use it too); re-exported below
 
-/* ---------- статична карта от конфигурационен файл (слой 1 на.slot) ----
-   Формат: редове знаци; ';' и празен ред = коментар. '#'/' ' = стена.
-   '.':точка  'o':енерджър  '-':отворено без точка  'P':старт герой
-   'G':старт дух. Един и същи текст + код = бит-идентичен свят у всеки;
-   по мрежата пътува само seed-ът, картата е ОБЩ файл (или event-стрим
-   в бъдеще). Невалиден вход = null → fallback към генератора. */
-function parseLayout(text){
+/* ---------- the map (maps-are-data) ------------------------------------
+   Every world is built from a map text: rows of symbols; a line starting
+   with ';' and an empty line are comments. Each symbol is one cell; its kind
+   comes from the legend (src/config/maps.json "legend"), and LAYOUT_KIND says
+   what each kind is: open or wall, and the lists of the parse that take the
+   cell. A tower cell also holds an energizer (lists energ and towers): in
+   classic it is an energizer; in conquest the towers plugin's layer claims
+   it (the spawn row cell.kind) and the interaction row takeTower takes it.
+   A row shorter than the widest is wall to its end. Same text + same code =
+   a bit-identical world everywhere; only the seed travels the net, the map
+   is a shared file. A bad map throws (no fallback: generated mazes are gone). */
+const LAYOUT_KIND = Object.freeze({
+  wall:       { open: false, lists: [] },
+  open:       { open: true,  lists: [] },
+  dot:        { open: true,  lists: ["dots"] },
+  energizer:  { open: true,  lists: ["energ"] },
+  heroStart:  { open: true,  lists: ["pawns"] },
+  ghostStart: { open: true,  lists: ["gsawns"] },
+  tower:      { open: true,  lists: ["energ", "towers"] },
+});
+// what a list holds for the cell at (x, y): a cell key, or the pair [x, y]
+const LAYOUT_ITEM = { dots: cellAt, energ: cellAt, towers: cellAt,
+                      pawns: (x, y) => [x, y], gsawns: (x, y) => [x, y] };
+const layoutKind = (legend, c, x, y) => {
+  const name = Object.hasOwn(legend, c) ? legend[c] : undefined;
+  if (name === undefined)
+    throw new Error("map: unknown symbol " + JSON.stringify(c) + " at (" + x + ", " + y + ")");
+  if (!Object.hasOwn(LAYOUT_KIND, name))
+    throw new Error("map: legend kind " + JSON.stringify(name) + " of " + JSON.stringify(c) + " is unknown");
+  return LAYOUT_KIND[name];
+};
+// the parse's checks: [failed?, why]; every failed one goes in the error
+const LAYOUT_CHECKS = [
+  [(L) => L.ROWS < MIN_ROWS || L.COLS < MIN_COLS,
+   "map: smaller than " + MIN_COLS + "x" + MIN_ROWS],
+  [(L) => L.pawns.length === 0, "map: no hero start"],
+  [(L) => L.gsawns.length === 0, "map: no ghost start"],
+  [(L) => L.dots.length < MIN_LAYOUT_DOTS, "map: fewer than " + MIN_LAYOUT_DOTS + " dots"],
+];
+// text -> {COLS, ROWS, maze, dots, energ, towers, pawns, gsawns}; throws on a
+// bad map. legend: symbol -> kind (default: the config's)
+function parseLayout(text, legend = MAPS.legend){
+  if (typeof text !== "string") throw new Error("map: the layout must be text");
   const rows = text.split("\n").map(r => r.replace(/\r$/, ""))
                   .filter(r => r.trim() !== "" && r[0] !== ";");
   const ROWS = rows.length;
   const COLS = rows.reduce((m, r) => Math.max(m, r.length), 0);
-  if (ROWS < MIN_ROWS || COLS < MIN_COLS) return null;
   const maze = new Uint8Array(COLS * ROWS).fill(1);
-  const dots = [], energ = [], pawns = [], gsawns = [];
-  for (let y = 0; y < ROWS; y++){
-    const r = rows[y];
-    for (let x = 0; x < COLS && x < r.length; x++){
-      const c = r[x];
-      if (c !== "." && c !== "o" && c !== "-" && c !== "P" && c !== "G") continue;
-      maze[y * COLS + x] = 0;
-      if (c === ".") dots.push(cellAt(x, y));
-      else if (c === "o") energ.push(cellAt(x, y));
-      else if (c === "P") pawns.push([x, y]);
-      else if (c === "G") gsawns.push([x, y]);
+  const L = { COLS, ROWS, maze, dots: [], energ: [], towers: [], pawns: [], gsawns: [] };
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < rows[y].length; x++){
+      const k = layoutKind(legend, rows[y][x], x, y);
+      maze[y * COLS + x] = k.open ? 0 : 1;
+      for (const list of k.lists) L[list].push(LAYOUT_ITEM[list](x, y));
     }
-  }
-  if (!pawns.length || !gsawns.length || dots.length < MIN_LAYOUT_DOTS) return null;
-  return { COLS, ROWS, maze, dots, energ, pawns, gsawns };
+  const whys = LAYOUT_CHECKS.filter(([failed]) => failed(L)).map(([, why]) => why);
+  if (whys.length) throw new Error(whys.join("; "));
+  return L;
 }
+
+// the createWorld opts of the generated mazes, gone (maps-are-data)
+const GONE_OPTS = ["cols", "rows", "density"];
 
 function createWorld(opts){
   opts = opts || {};
@@ -136,16 +171,19 @@ function createWorld(opts){
   // the same opts, so they get the same numbers.
   const NUM = mergeNumbers(opts.numbers);
   const KILL2 = NUM.KILL_MC * NUM.KILL_MC;    // this world's (shadows the default)
-  // v3: арена вместо дълъг коридор. 50×70 е по-малко от 15×286, а целта е
-  // ВСИЧКИ точки — тестът се затваря за минути. ?maze=WxH &dots=X ги сменят.
-  const L = (typeof opts.layout === "string") ? parseLayout(opts.layout) : null;
-  if (typeof opts.layout === "string" && !L)
-    throw new Error("Невалидна конфигурация на карта (layout текст)");
-  const COLS = Math.max(MIN_COLS, L ? L.COLS : (opts.cols | 0 || DEF_COLS));
-  const ROWS = Math.max(L ? MIN_ROWS : MIN_GEN_ROWS, L ? L.ROWS : (opts.rows | 0 || DEF_ROWS));
-  const SCX = (COLS >> 1) | 1, SCY = (ROWS - NUM.START_ROW) | 1;   // център на старта
-  const PSX = L ? L.pawns[0][0] : SCX, PSY = L ? L.pawns[0][1] : SCY;
-  const DENSITY = (opts.density > 0 && opts.density <= 1) ? opts.density : NUM.DOT_DENSITY / PERCENT;
+  // maps-are-data: the map text is required (the adapters load it: the
+  // browser app fetches mazes/<name>.txt, node uses tools/maps.cjs, the relay
+  // reads the file); the generator's opts are refused
+  if (typeof opts.layout !== "string")
+    throw new Error("createWorld: opts.layout (the map's text) is required; generated mazes " +
+                    "are gone — load a map, e.g. mazes/" + MAPS.default + ".txt");
+  const gone = GONE_OPTS.filter(k => opts[k] !== undefined);
+  if (gone.length)
+    throw new Error("createWorld: " + gone.join(", ") + " belonged to the generated mazes, " +
+                    "which are gone; the map gives the size and the dots");
+  const L = parseLayout(opts.layout);
+  const COLS = L.COLS, ROWS = L.ROWS;
+  const PSX = L.pawns[0][0], PSY = L.pawns[0][1];   // the first hero start
   // баланс-Knob-ове за пробите (стъпка 3 от HANDOFF v3); default = досегашното
   // (the old opts knobs keep winning over the matching numbers)
   const RESPAWN = opts.respawnMs > 0 ? opts.respawnMs : NUM.RESPAWN_MS;
@@ -247,27 +285,22 @@ function createWorld(opts){
   const LS = createLayerSet(PB.layers.filter(l => !l.modes || l.modes.some(m => FAM.indexOf(m) >= 0)));
   LS.init(w, {
     mode: MODE, ct: NUM.HERO_PACE,
-    // [обрано, брой]: при фиксирана карта = 1 начален + 3 releases до 4
-    // духа (като оригинала); при генератора си остава v3-та поредица.
-    // (spawn.release.*: the eaten-dots mark of each release and its count)
-    spawnQueue: L ? [[NUM.REL_FIX_1, NUM.REL_FIX_N], [NUM.REL_FIX_2, NUM.REL_FIX_N],
-                     [NUM.REL_FIX_3, NUM.REL_FIX_N]]
-                  : [[NUM.REL_GEN_1, NUM.REL_GEN_N1], [NUM.REL_GEN_2, NUM.REL_GEN_N],
-                     [NUM.REL_GEN_3, NUM.REL_GEN_N], [NUM.REL_GEN_4, NUM.REL_GEN_N]],
+    // [eaten, count]: 1 start ghost + 3 releases up to 4 ghosts (as the
+    // original) (spawn.release.*: the eaten-dots mark of each release and its count)
+    spawnQueue: [[NUM.REL_FIX_1, NUM.REL_FIX_N], [NUM.REL_FIX_2, NUM.REL_FIX_N],
+                 [NUM.REL_FIX_3, NUM.REL_FIX_N]],
   });
-  // броят на духовете растя с играчите: 1 играч = 5 (както в v2); при
-  // фиксирана карта = 4 като оригинала (освен opt-ът да казва друго)
-  // (ghosts.max.*; one more ghost per ghosts.perHeroes heroes)
-  w.maxGhosts = (opts.maxGhosts | 0) || (L ? NUM.GHOSTS_MAX_FIX
-    : Math.max(NUM.GHOSTS_MAX_GEN, NUM.GHOSTS_MAX_BASE + ((nHeroes / NUM.GHOST_PER_HEROES) | 0)));
-  if (L){
-    // фиксирана карта: стени/точки/енерджъри от файла. Редът на вмъкване
-    // на точките е фиксиран (скен ред по ред) => tickHash един и същ у всеки.
-    w.maze.set(L.maze);
-    for (const k of L.dots) w.dots.add(k);
-    for (const k of L.energ) w.energ.add(k);
-    w.gsawns = L.gsawns.slice();    // кастинги: тук раждат и се връщат духовете
-  }
+  // most ghosts at once (ghosts.max), unless the opt says otherwise
+  w.maxGhosts = (opts.maxGhosts | 0) || NUM.GHOSTS_MAX_FIX;
+  // walls, dots and energizers from the map. The dots go in a fixed order
+  // (row by row) => the same tickHash everywhere.
+  w.maze.set(L.maze);
+  for (const k of L.dots) w.dots.add(k);
+  for (const k of L.energ) w.energ.add(k);
+  w.gsawns = L.gsawns.slice();    // the nest: ghosts are born and come back here
+  // the map's tower cells (row by row; the towers plugin's list in conquest,
+  // and no random pickup lands on one)
+  w.towerCells = Object.freeze(L.towers.slice());
 
   function cellOpen(cx, cy){
     if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) return false;
@@ -281,64 +314,6 @@ function createWorld(opts){
   // {a, b}, key, out).
   w.fire = (event, a, b, ctx) => MACH.fire(event, a, b, w, ctx);
   const openNeighbors = (x, y) => openAround(cellOpen, x, y);
-
-  /* ---------- генератор на лабиринта (както в v2, integer логика) ---- */
-  function buildMaze(){
-    w.maze.fill(1);
-    const inb = (x, y) => x >= 1 && x <= COLS - 2 && y >= 1 && y <= ROWS - 2;
-    const stack = [[SCX, SCY]];
-    w.maze[SCY * COLS + SCX] = 0;
-    // Мулти-семеен DFS: при арена едно семе оставя плътни блокове с
-    // джобове. 5-те допълнителни дървета + loop-отворите долу мрежат.
-    for (let i = 0; i < NUM.MAZE_SEEDS; i++){
-      const sx = 1 + ((rnd() * (COLS - 2)) | 0);
-      const sy = 1 + ((rnd() * (ROWS - 2)) | 0);
-      if (w.maze[sy * COLS + sx] === 1){
-        w.maze[sy * COLS + sx] = 0; stack.push([sx, sy]);
-      }
-    }
-    while (stack.length){
-      const [x, y] = stack[stack.length - 1];
-      const cands = [];
-      for (const [dx, dy] of DIRS){
-        const nx = x + dx * 2, ny = y + dy * 2, ex = x + dx, ey = y + dy;
-        if (inb(nx, ny) && w.maze[ny * COLS + nx] === 1 &&
-            w.maze[ey * COLS + ex] === 1) cands.push([ex, ey, nx, ny]);
-      }
-      if (!cands.length){ stack.pop(); continue; }
-      const [ex, ey, nx, ny] = cands[(rnd() * cands.length) | 0];
-      w.maze[ey * COLS + ex] = 0;
-      w.maze[ny * COLS + nx] = 0;
-      stack.push([nx, ny]);
-    }
-    for (let y = 1; y < ROWS - 1; y++){
-      for (let x = 1; x < COLS - 1; x++){
-        if (w.maze[y * COLS + x] !== 0) continue;
-        if (openNeighbors(x, y).length !== 1) continue;      // мъртъв ъгъл
-        const wallDirs = DIRS.filter(([dx, dy]) =>
-          inb(x + dx, y + dy) && w.maze[(y + dy) * COLS + x + dx] === 1);
-        const loopDirs = wallDirs.filter(([dx, dy]) =>
-          inb(x + dx * 2, y + dy * 2) &&
-          w.maze[(y + dy * 2) * COLS + x + dx * 2] === 0);
-        let pick = null;
-        if (loopDirs.length) pick = loopDirs[(rnd() * loopDirs.length) | 0];
-        else if (wallDirs.length && rnd() < NUM.LOOP_CHANCE / PERCENT)
-          pick = wallDirs[(rnd() * wallDirs.length) | 0];
-        if (pick) w.maze[(y + pick[1]) * COLS + x + pick[0]] = 0;
-      }
-    }
-    // Стarters room (2·START_ROOM+1)² + 4 изхода по START_EXIT клетки —
-    // героите не са на остров (maze.start.*: 5×5 и 2 клетки):
-    const R = NUM.START_ROOM, E = R + NUM.START_EXIT;
-    for (let dy = -R; dy <= R; dy++)
-      for (let dx = -R; dx <= R; dx++)
-        if (inb(SCX + dx, SCY + dy)) w.maze[(SCY + dy) * COLS + SCX + dx] = 0;
-    for (const [dx, dy] of DIRS){
-      if (!inb(SCX + dx * E, SCY + dy * E)) continue;
-      for (let k = R + 1; k <= E; k++)
-        w.maze[(SCY + dy * k) * COLS + SCX + dx * k] = 0;
-    }
-  }
 
   function reachFrom(sx, sy){
     // BFS през отворените клетки: точки и духове само в достъпната зона —
@@ -354,16 +329,6 @@ function createWorld(opts){
       }
     }
     return set;
-  }
-
-  function scatterDots(){
-    for (let y = 1; y < ROWS - 1; y++)
-      for (let x = 1; x < COLS - 1; x++){
-        if (!w.reach.has(y * COLS + x)) continue;
-        const dx = x - SCX, dy = y - SCY;
-        if (dx * dx + dy * dy < NUM.START_CLEAR * NUM.START_CLEAR) continue;   // старт-зона
-        if (rnd() < DENSITY) w.dots.add(cellAt(x, y));
-      }
   }
 
 
@@ -1027,9 +992,7 @@ function createWorld(opts){
   }
 
   /* ---------- старт -----------------------------------------------------*/
-  if (!L) buildMaze();                        // фиксирана карта = без генератор
   w.reach = reachFrom(PSX, PSY);
-  if (!L) scatterDots();
   // conquest: добавките (кулите) стъпват тук — onCreate вади клетките си
   // от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо); кулата е
   // енерджър в w.energ (вземането = редът takeTower от heroAtCenter).
@@ -1097,15 +1060,10 @@ function createWorld(opts){
   if (opts.ghosts !== undefined && opts.ghosts > w.maxGhosts)
     throw new Error("ghosts: " + opts.ghosts + " is above maxGhosts " + w.maxGhosts);
   const n0 = opts.ghosts !== undefined ? opts.ghosts
-    : Math.min(w.maxGhosts, (L ? NUM.GHOSTS_START_FIX : NUM.GHOSTS_START_GEN)
+    : Math.min(w.maxGhosts, NUM.GHOSTS_START_FIX
                            + (((nHeroes - 1) / NUM.GHOST_PER_HEROES) | 0));
   for (let i = 0; i < n0; i++) spawnGhost();
-  // начални енерджъри: 4 надалеч от всякой герой (като оригиналния Пакман);
-  // при фиксирана карта ъгловите 4 идват от файла — без рандом над карта;
-  // в conquest ъгловите са кулите — без случайни (classic rnd() не се мести)
-  // (the spawn layer's world.startEnergizer: its state energStart is the
-  // classic generated map; spawn.energizerStart.count times)
-  for (let i = 0; i < NUM.ENERG_START; i++) MACH.value("spawn", "world", "startEnergizer", w, w);
+  // no start energizers at random: the map has its own (maps-are-data)
   // начало на опита (conquest, за reset), после owned:true (B0 T9: след
   // старта, без rnd()): the lifecycle layer's world.created and world.owned
   MACH.value("lifecycle", "world", "created", w, w);
@@ -1164,4 +1122,4 @@ function createWorld(opts){
   return w;
 }
 
-export { createWorld, fnv1a, parseLayout, SCALE, TICK_MS, SUB_MS, DEF_COLS, DEF_ROWS, KILL2 };
+export { createWorld, fnv1a, parseLayout, SCALE, TICK_MS, SUB_MS, KILL2 };

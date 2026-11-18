@@ -6,21 +6,24 @@
 //       prints hero 0's position at the tick of cq-cool's ghostSet op, taken
 //       from a run of cq-cool without the ghostSet (the value scenarios.cjs needs)
 //   node tools/golden/record.cjs --core new --probe rnd-trace
-//       writes test-b0/fixtures/rnd-trace-cl-gen-1.json: cl-gen-1's rnd draw
+//       writes test-b0/fixtures/rnd-trace-cl-pac-1.json: cl-pac-1's rnd draw
 //       count (serialize().rn) after each of its first 300 ticks (the fixture
 //       controllers-steer.test.mjs compares against)
-// Re-running a recording must give no git diff.
+// Re-running a recording must give no git diff. --core old records the old
+// list (oldScenarios) and --core new the new one (scenarios, maps only).
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "../..");
-const { scenarios } = require("./scenarios.cjs");
+const { scenarios, oldScenarios } = require("./scenarios.cjs");
 const { runScenario } = require("./run.cjs");
 
 // core name -> how to load it and where its recordings live
 const CORES = {
-  old: { load: async () => require(path.join(ROOT, "pacman-core.js")), dir: path.join(ROOT, "golden", "old") },
-  new: { load: async () => import(path.join(ROOT, "src/core/index.js")), dir: path.join(ROOT, "golden") },
+  old: { load: async () => require(path.join(ROOT, "pacman-core.js")), dir: path.join(ROOT, "golden", "old"),
+         list: oldScenarios },
+  new: { load: async () => import(path.join(ROOT, "src/core/index.js")), dir: path.join(ROOT, "golden"),
+         list: scenarios },
 };
 
 function arg(name, dflt) {
@@ -28,9 +31,9 @@ function arg(name, dflt) {
   return i < 0 ? dflt : process.argv[i + 1];
 }
 
-function record(Core, dir) {
+function record(Core, dir, list) {
   fs.mkdirSync(dir, { recursive: true });
-  for (const sc of scenarios) {
+  for (const sc of list) {
     const r = runScenario(Core, sc);
     const out = { id: sc.id, ticks: sc.ticks, hashes: r.hashes, sums: r.sums, winTick: r.winTick };
     fs.writeFileSync(path.join(dir, sc.id + ".json"), JSON.stringify(out) + "\n");
@@ -50,10 +53,10 @@ function cqCoolPos(Core) {
   console.log("cq-cool hero " + HERO + " at tick " + w.tick + ": x " + h.x / w.SCALE + " y " + h.y / w.SCALE);
 }
 
-// cl-gen-1's rnd draw count after each tick, from the test side (a spy on
+// cl-pac-1's rnd draw count after each tick, from the test side (a spy on
 // stepTick); the core under test is the one --core loads
 const RND_TICKS = 300;
-const RND_SCENARIO = "cl-gen-1";
+const RND_SCENARIO = "cl-pac-1";
 const RND_FILE = path.join(ROOT, "test-b0", "fixtures", "rnd-trace-" + RND_SCENARIO + ".json");
 function rndTrace(Core) {
   const sc = { ...scenarios.find(s => s.id === RND_SCENARIO), ticks: RND_TICKS };
@@ -75,7 +78,7 @@ const PROBES = { "cq-cool-pos": cqCoolPos, "rnd-trace": rndTrace };
   if (!core) throw new Error("golden: unknown --core " + arg("core") + " (old|new)");
   const Core = await core.load();
   const probe = arg("probe", null);
-  if (probe === null) return record(Core, core.dir);
+  if (probe === null) return record(Core, core.dir, core.list);
   if (!PROBES[probe]) throw new Error("golden: unknown --probe " + probe);
   PROBES[probe](Core);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 const { loadPlugins } = await import("../src/core/plugins.js");
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];

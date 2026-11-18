@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const Siege = await import("../src/plugins/siege/index.js");
 const { probeInteraction, scratchOut, walls } = await import("../src/core/machine/probe.js");
 const { createMachine } = await import("../src/core/machine/machine.js");

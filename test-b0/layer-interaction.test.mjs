@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 
-const { loadPlugins, createWorld } = await import("../src/core/index.js");
+const { loadPlugins, createWorld } = await import("./fixtures/core.mjs");
 const { STD_PLUGINS } = await import("../src/plugins/index.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
 const { DEFAULTS, NUMBERS } = await import("../src/config/numbers.js");
@@ -108,6 +108,7 @@ test("interaction: no prio/guard keys in any layer", () => {
 const HERO = 0, GHOST = 1, COLL = 2;
 // a leaf under "*" for the five dims after mode (rel shield aState bState tpl)
 const anyFive = (leaf) => [1, 2, 3, 4, 5].reduce((node) => ({ "*": node }), leaf);
+const probed = (env) => env.event === "collide" && !env.world.heroes.includes(env.ctx.subj.a);
 function spyPlugin(rec){
   const rank = (env) => (env.a !== undefined ? (env.event === "collide" ? COLL : HERO)
     : (env.world.heroes.includes(env.subject) ? HERO : GHOST));
@@ -121,7 +122,11 @@ function spyPlugin(rec){
         collide: { hero: { ghost: { classic: anyFive([["spy"]]) } } },
       },
     },
-    methods: { spy: (acc, env) => { rec.push([env.world.simMs, rank(env)]); return acc; } },
+    // the movement layer's copy probe (Task 7, machine/probe.js) runs the
+    // collide rows on copies of the pair inside the mover's own phase: no
+    // event of the world, so not recorded (on the 28x31 map seed 7's hero
+    // steps next to a ghost at tick 92; the generated maze never probed)
+    methods: { spy: (acc, env) => { if (!probed(env)) rec.push([env.world.simMs, rank(env)]); return acc; } },
     checks: { spyAlways: () => true },
   };
 }

@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { buildBundle, replayBundle } = await import("../src/adapters/net-relay/catchup.js");
 const RelayCatchup = require("../net-catchup.js");     // the relay's buildBundle
 

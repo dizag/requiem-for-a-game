@@ -28,7 +28,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const PacCore = require(path.join(ROOT, "pacman-core.js"));
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { SIEGE_SEATS, ATTACK_COOL } = await import("../src/plugins/siege/index.js");
 
 const PORT = 8861, PORT_C = 8862, PORT_X = 8863;

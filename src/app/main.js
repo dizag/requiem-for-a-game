@@ -77,12 +77,11 @@ if (warm && (!shell.params.room || shell.params.dev === "visit")){
 }
 function takeWarm(){ const w = warm; warm = null; return w; }
 
-// Only a ?map= file link waits for its file. Otherwise this module runs to
-// the end in one go, so the page's load event comes after a ?room= link
-// has sent its join, as on the old page (its classic scripts connected
-// before load). The plugins' view modules load in the background: the
+// Maps are data (maps-are-data): the page waits for its map file (the
+// ?maze= one, else the default of src/config/maps.json) before any world
+// is built. The plugins' view modules load in the background: the
 // renderer looks a view up per frame and skips one not loaded yet.
-if (shell.params.file) await shell.loadMap(fetch.bind(globalThis));
+await shell.loadMap(fetch.bind(globalThis));
 
 const views = {};
 for (const p of Core.STD_PLUGINS)
@@ -116,16 +115,15 @@ const keys = createKeys(window, { enabled: () => !(lobby && lobby.isOpen()) });
 const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") });
 
 // world options: the room's rules (its worldOpts and plugin ids as they
-// are, net §6.8), then the URL's map and the room's facts; a broken layout
-// falls back to the generator (the old newWorld) and says so
+// are, net §6.8), then the URL's map and the room's facts; a missing or
+// broken map throws (maps-are-data: no generator to fall back to)
 function makeWorld(seed, n, r){
   const opts = { ...(r || {}), seed: seed >>> 0, ...shell.mapOpts() };
   if (n > 1) opts.nHeroes = n;
   // the room's plugin ids, from this page's registry (a test plugin too)
   if (Array.isArray(opts.plugins) && opts.plugins.every((p) => typeof p === "string"))
     opts.plugins = Core.pluginsFor(opts.plugins, PLUGIN_REG);
-  try { return Core.createWorld(opts); }
-  catch (e){ delete opts.layout; return Core.createWorld(opts); }
+  return Core.createWorld(opts);
 }
 
 let cur = null;            // {loop, net}

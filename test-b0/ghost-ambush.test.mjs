@@ -12,7 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { buildView } = await import("../src/core/view.js");
 const { DEFAULTS } = await import("../src/config/numbers.js");
@@ -103,10 +103,13 @@ function setup(d, { numbers, ghosts = 4, place = [], seed0 = 1 } = {}){
     const w = ownedWorld(seed, numbers, ghosts);
     const intr = w.heroes.find(h => h.id !== w.ownerSeat);
     const own = w.heroes.find(h => h.id === w.ownerSeat);
-    const [gx, gy] = cellOf(w.ghosts[0]);
-    if (!reachable(w, gx, gy)) continue;
+    // maps are data: every seed starts the ghosts on the same map cells, so
+    // the seed picks ghost 0's home among the cells 40+ steps from the owner
+    // (the generated mazes varied the start cell by seed instead)
+    const homes = [...bfs(w, cellOf(own))].filter(([k, v]) => v >= 40 && reachable(w, ...xyOf(k)));
+    if (homes.length === 0) continue;
+    const [gx, gy] = xyOf(homes[seed % homes.length][0]);
     const dg = bfs(w, [gx, gy]);
-    if (stepsOf(dg, keyOf(own)) < 40) continue;
     const spot = cellAt(w, dg, d);
     if (spot === null) continue;
     const di = bfs(w, xyOf(spot));

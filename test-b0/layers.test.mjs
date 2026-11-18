@@ -9,14 +9,14 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { createLayerSet } = await import("../src/core/layers/registry.js");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
 const IDS = ["terrain", "pickups", "actors", "effects", "ownership"];
 
-for (const id of ["cl-gen-1", "cq-gen-9"]) {
+for (const id of ["cl-pac-1", "cq-weave-9"]) {
   test("restore(serialize()) is exact after 500 ticks: " + id, () => {
     const sc = scenarios.find(s => s.id === id);
     const w = runScenario(Core, { ...sc, ticks: 500 }).world;
@@ -79,8 +79,9 @@ test("layer kinds are the spec's", () => {
                         effects: "LIVE", ownership: "EVENT" });
 });
 
+// maps are data: another maze is another map (was: another generator seed)
 test("restore refuses a snapshot from another maze", () => {
-  const a = Core.createWorld({ seed: 1 }), b = Core.createWorld({ seed: 2 });
+  const a = Core.createWorld({ seed: 1 }), b = Core.createWorld({ seed: 2, layout: Core.layoutOf("weave") });
   const h = b.tickHash();
   assert.throws(() => b.restore(a.serialize()), /terrain/);
   assert.equal(b.tickHash(), h);

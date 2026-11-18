@@ -1,6 +1,6 @@
 // app-smoke.test.mjs — B0 Task 14: the app loop (src/app/loop.js) runs in
 // node with fake render/hud and the bot input adapter; no DOM, no relay.
-//  1. solo: the loop replays cl-gen-1's script (start + the golden driver's
+//  1. solo: the loop replays cl-pac-1's script (start + the golden driver's
 //     setWant decisions, recorded from tools/golden/run.cjs) through bot
 //     "dir" intents, 50 ms per frame, and its world's tickHash matches the
 //     golden file for 1000 ticks; render and hud get one View per frame;
@@ -21,7 +21,7 @@ import { createBot } from "../src/adapters/input-bot/bot.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
@@ -34,10 +34,10 @@ function fakeHud() {
   return { h, update(v, info) { h.n++; h.last = { v, info }; }, dispose() {} };
 }
 
-test("solo loop with bot input reproduces cl-gen-1's golden hashes for 1000 ticks", () => {
-  const sc = scenarios.find((s) => s.id === "cl-gen-1");
-  // golden/cl-gen-1.json is the new core's recording (state machine Task 18)
-  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-gen-1.json"), "utf8"));
+test("solo loop with bot input reproduces cl-pac-1's golden hashes for 1000 ticks", () => {
+  const sc = scenarios.find((s) => s.id === "cl-pac-1");
+  // golden/cl-pac-1.json is the new core's recording (state machine Task 18)
+  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-pac-1.json"), "utf8"));
   // record the golden driver's decisions: tick -> [[hero, dir], ...]
   const wants = new Map();
   const spy = { ...Core, createWorld(o) {

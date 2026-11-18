@@ -2,6 +2,10 @@
 // every golden run in golden/, tick for tick. State machine Task 18 recorded
 // golden/ from the new core (node tools/golden/record.cjs --core new); the old
 // core's runs stay in golden/old/ (golden-old.test.mjs).
+// Maps are data (2026-11-18): the new core has no generated mazes, so its
+// list is scenarios.cjs `scenarios` (every run on a map); the cl-gen-* runs
+// became cl-pac-* (pacman-28x31, same seeds), cl-gen-11-n4 cl-weave-11-n4,
+// cq-gen-9 cq-weave-9 (weave-50x70), re-recorded with record.cjs --core new.
 // Same assertions as golden-old.test.mjs; never edit golden files to go green.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -63,17 +67,19 @@ test("golden-new: replay hashes stable twice", () => {
 test("new core golden coverage: dots, energizers, ghosts, natural death", () => {
   assert.equal(results.size, scenarios.length, "scenario tests must run first");
   const cov = [...results].map(([id, r]) => ({ id, ...r.cov }));
-  const clGen = cov.filter(c => c.id.startsWith("cl-gen"));
-  const best = Math.max(...clGen.map(c => c.dotsEaten / c.dots0));
-  assert.ok(best >= 0.40, "best classic generator dot share " + best.toFixed(3));
+  // the classic runs that took the generated mazes' place (cl-gen-* before)
+  const clMap = cov.filter(c => c.id.startsWith("cl-pac") || c.id.startsWith("cl-weave"));
+  assert.equal(clMap.length, 5);
+  const best = Math.max(...clMap.map(c => c.dotsEaten / c.dots0));
+  assert.ok(best >= 0.40, "best classic map dot share " + best.toFixed(3));
   const sum = k => cov.reduce((a, c) => a + c[k], 0);
   assert.ok(sum("energEaten") >= 1, "no energizer eaten");
   assert.ok(sum("ghostsEaten") >= 1, "no ghost eaten");
   assert.ok(sum("naturalDeaths") >= 1, "no natural hero death");
 });
 
-test("new core: scenario list is the one in the brief", () => {
+test("new core: scenario list is the brief's, on maps", () => {
   assert.deepEqual(scenarios.map(s => s.id), [
-    "cl-gen-1", "cl-gen-2", "cl-gen-3", "cl-gen-7-n2", "cl-gen-11-n4", "cl-lay-5",
-    "cl-restore", "cq-gen-9", "cq-lay-4", "cq-cool", "cq-win"]);
+    "cl-pac-1", "cl-pac-2", "cl-pac-3", "cl-pac-7-n2", "cl-weave-11-n4", "cl-lay-5",
+    "cl-restore", "cq-weave-9", "cq-lay-4", "cq-cool", "cq-win"]);
 });

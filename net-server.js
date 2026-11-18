@@ -24,6 +24,9 @@ const Catchup = require("./net-catchup.js");
    Стая с r.rules върви по новото ядро в buildBundle; стая без r.rules е
    старата страница и минава по PacCore, както досега. */
 const NewCore = require("./src/core/index.js");
+// maps-are-data: the new core needs a map; the node map loader (the default
+// map's name is in src/config/maps.json)
+const Maps = require("./tools/maps.cjs");
 /* Net §6.0: the room names its plugin set by ids (create {plugins}); the
    relay takes them from the same registry the page loads
    (src/plugins/index.js) and checks the page's rules hex against the
@@ -786,7 +789,18 @@ function startServer(port) {
   // карти се смятаха срещу default генератор (грешен свят по жиците).
   // Липсващ файл = отказ с причина, не гадане (фалшивият свят е по-лош
   // от менюто). Празна декларация = генератор (старото поведение).
-  const mapOnlyOf = (r) => {
+  // maps-are-data: a room with rules (the new core) is always on a map — an
+  // empty declaration is the default map (src/config/maps.json), a WxH
+  // declaration (the generator, gone) is refused like a missing file.
+  const rulesMapOf = (mp) => {
+    try { return { layout: Maps.loadMap(mapFileOf(mp || Maps.MAPS.default)) }; }
+    catch (e) { return null; }
+  };
+  // a declared name -> the file's name without .txt (a .lay file keeps its
+  // extension, as below)
+  const mapFileOf = (mp) => (/\.txt$/.test(mp) ? mp.slice(0, -".txt".length) : mp);
+  const geoOf = (mp) => rulesMapOf(mp) || {};
+  const oldMapOf = (r) => {
     const mp = r.map || "";
     if (!mp) return {};
     const d = /^(\d{1,3})x(\d{1,3})$/.exec(mp);
@@ -796,6 +810,7 @@ function startServer(port) {
     try { return { layout: fs.readFileSync(MAZES + "/" + file, "utf8") }; }
     catch (e) { return null; }
   };
+  const mapOnlyOf = (r) => (r.rules ? rulesMapOf(r.map) : oldMapOf(r));
   // Фаза A (спец §3.7): режимът пътува със стаята като картата — и coolTicks
   // с него. Само когато са зададени: класическата стая дава СЪЩИТЕ опции.
   // Net §6.8: that is the old page's room only. A room with rules carries
@@ -1331,7 +1346,7 @@ function startServer(port) {
      clock kept, a snap at the live net tick (siegeNow wakes it there). */
   function buildOwnedRoom(rec, live) {
     const wo = { ...rec.baseOpts, ghosts: rec.ghosts };
-    const mo = rec.map ? mapOnlyOf({ map: rec.map }) : {};
+    const mo = rulesMapOf(rec.map);
     if (mo === null) return null;
     const geo = { ...(mo.layout ? { layout: mo.layout } : {}),
                   ...(mo.cols ? { cols: mo.cols, rows: mo.rows } : {}) };
@@ -1703,8 +1718,8 @@ function startServer(port) {
         let ghosts;
         if (r.rules) try {
           ghosts = (r.worldOpts && r.worldOpts.ghosts !== undefined) ? r.worldOpts.ghosts
-            : NewCore.createWorld({ ...baseOpts, plugins: r.pluginSet, seed: r.seed >>> 0,
-                                    mode: "conquest" }).cq.start.n0;
+            : NewCore.createWorld({ ...baseOpts, ...geoOf(r.map), plugins: r.pluginSet,
+                                    seed: r.seed >>> 0, mode: "conquest" }).cq.start.n0;
         } catch (e) { ghosts = undefined; }
         putRec({ code: r.code, cid: r.owner, ownerSeat: r.ownerSeat, seed: r.seed,
                  ownedAt: r.ownedAt, ownedHash: r.ownedHash, snap: null,
@@ -1897,7 +1912,8 @@ function startServer(port) {
           let ok = isPlainOpts(wo);
           try {
             ok = ok && Buffer.byteLength(JSON.stringify(wo), "utf8") <= WORLD_OPTS_MAX;
-            if (ok) NewCore.createWorld({ ...wo, plugins: mSet, seed: 1, nHeroes: 1 });
+            if (ok) NewCore.createWorld({ ...wo, ...geoOf(String(m.map || "").toLowerCase()),
+                                          plugins: mSet, seed: 1, nHeroes: 1 });
           } catch (e) { ok = false; }
           if (!ok) {
             refuseC(ws, "refused.worldOpts");
@@ -2053,7 +2069,7 @@ function startServer(port) {
                 r.sieged = true;
                 const wo = Object.assign({}, r.worldOpts);
                 delete wo.owned; delete wo.ghosts; delete wo.nHeroes;
-                const cw = NewCore.createWorld({ ...wo, plugins: r.pluginSet,
+                const cw = NewCore.createWorld({ ...wo, ...geoOf(r.map), plugins: r.pluginSet,
                                                  seed: r.seed >>> 0, mode: "conquest" });
                 r.worldOpts = Object.assign({}, r.worldOpts, { ghosts: cw.cq.start.n0 });
                 /* Siege Task 18: no snap yet (it never reached the relay) =

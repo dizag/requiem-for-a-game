@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { createLayerSet } = await import("../src/core/layers/registry.js");
 const { createMethods } = await import("../src/core/machine/methods.js");
@@ -180,7 +180,9 @@ test("plugins: [] on conquest: no towers, win = all dots gone", () => {
   const w = Core.createWorld({ seed: 4, mode: "conquest", plugins: [] });
   assert.equal(w.layerState.towers, undefined);
   assert.equal("towers" in w.layerSums(), false);
-  assert.equal(w.energ.size, 0, "no tower energizers");
+  // maps are data: the map's own energizers stay; the towers add none
+  const map = Core.createWorld({ seed: 4, mode: "classic" });
+  assert.deepEqual([...w.energ].sort(), [...map.energ].sort(), "no tower energizers");
   assert.ok(w.snapshot().includes("|Q0,1,-1,0"));
   w.start();
   for (const g of w.ghosts) g.rest = 1e9;

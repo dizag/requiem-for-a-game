@@ -28,7 +28,7 @@ import { replayBundle } from "../src/adapters/net-relay/catchup.js";
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 
 const PORT_A = 8851, PORT_B = 8852;
 const urlOf = (p) => "ws://127.0.0.1:" + p + "/room";

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 const { loadPlugins } = await import("../src/core/plugins.js");
 const { STD_PLUGINS } = await import("../src/plugins/index.js");
 const { createMachine } = await import("../src/core/machine/machine.js");

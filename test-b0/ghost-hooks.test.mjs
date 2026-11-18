@@ -18,7 +18,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
+// maps are data: an owned world on a map starts 1 ghost (the generated
+// mazes started 2), so the worlds that use two ghosts pass ghosts: 2
 const { DEFAULTS } = await import("../src/config/numbers.js");
 const { buildView } = await import("../src/core/view.js");
 const { HOOKS } = await import("../src/core/plugins.js");
@@ -38,7 +40,7 @@ const tagProbe = (ci, tags) => ({ id: "tag-probe", version: 1, layers: [], kinds
   checks: { probeCi: (w, g) => g.ci === ci } });
 
 function ownedWorld(nHeroes, seed, plugins){
-  const w = Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes,
+  const w = Core.createWorld({ seed, mode: "conquest", owned: true, ghosts: 2, nHeroes,
                                plugins: plugins || PLUGINS });
   assert.equal(w.mode, "owned");
   assert.ok(w.ghosts.length >= 1);
@@ -221,8 +223,11 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 
 // recorded from the unchanged code (BASE, before the hooks were added) as
 // 144323282; re-recorded in state machine Task 5, which changes the ghost's
-// speed on purpose (own pace 604 ms/cell, no freeze while no hero moves)
-const PATROL_HASH_600 = 3169053121;
+// speed on purpose (own pace 604 ms/cell, no freeze while no hero moves).
+// Maps are data: re-pinned on the weave map with 2 ghosts (was 3169053121 on
+// the generated maze); the same run gives 3715746166 on 02982b9, on 9df9faa
+// (both with opts.layout) and on this tree.
+const PATROL_HASH_600 = 3715746166;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);
@@ -361,7 +366,7 @@ test("the loader knows onTplSet; ghostOrder / ghostTarget are layers now", () =>
   assert.ok(HOOKS.includes("onTplSet"));
   const orders = Core.STD_PLUGINS.find(p => p.id === "ghost-orders");
   assert.ok(Object.keys(orders.tables.ghostOrder).length > 0, "ghost-orders brings ghostOrder rows");
-  assert.throws(() => Core.createWorld({ seed: 5, mode: "conquest", owned: true, nHeroes: 2,
+  assert.throws(() => Core.createWorld({ seed: 5, mode: "conquest", owned: true, ghosts: 2, nHeroes: 2,
     plugins: [...Core.STD_PLUGINS, { ...probeOf(() => null), tables: {},
                                      hooks: { ghostOrder: () => null } }] }));
 });
@@ -406,7 +411,9 @@ test("ghostOrder beats the template and gives normal speed", () => {
 test("ghostOrder speed: an ordered hunt ghost moves at the normal speed", () => {
   function ground(withOrder){
     const probe = probeOf((w, g) => (withOrder && g.ci === 0 ? -2 : null));
-    const w = ownedWith(5, [...Core.STD_PLUGINS, probe]);
+    // seed 3: on the weave map seed 5 gives 0.92 (the ordered ghost 0 stands
+    // still more ticks: the route, not the speed); seeds 1-4 and 6 give 0.85
+    const w = ownedWith(3, [...Core.STD_PLUGINS, probe]);
     assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
     const g = w.ghosts[0];
     let sum = 0;

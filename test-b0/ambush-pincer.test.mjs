@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 const { pincerSpots, assignPincer } = await import("../src/plugins/ghost-ambush/pincer.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
 const { DEFAULTS } = await import("../src/config/numbers.js");
@@ -46,7 +46,7 @@ function exitsOf(w, end, drop){
 
 const worlds = [];
 for (let seed = 1; seed <= 6; seed++)
-  worlds.push(Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, ghosts: 5 }));
+  worlds.push(Core.createWorld({ seed, mode: "conquest", owned: true, nHeroes: 2, ghosts: 5, maxGhosts: 5 }));  // maps cap 4; 5 as before
 
 // the first open cell (any seed, row-major) passing pred(w, x, y)
 function findCell(pred){

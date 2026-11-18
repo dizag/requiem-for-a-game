@@ -1,24 +1,28 @@
 // layer-spawn.test.mjs — state machine Task 10: spawning is the machine's
 // `spawn` layer, spawn[state][world|ghost|cell][prop] (src/config/layers/
 // spawn.json, methods and checks in src/core/machine/spawn.js): a new ghost
-// (world.ghost: the nest in turn on a fixed map, else a far random cell; then
-// its rest), an eaten ghost sent off as eyes (ghost.repel: a nest cell far
-// from the heroes, else any open nest cell, else a far random cell), the
-// random energizers (world.energizer, world.startEnergizer) under the cap,
+// (world.ghost: the nest in turn; then its rest), an eaten ghost sent off as
+// eyes (ghost.repel: a nest cell far from the heroes, else any open nest
+// cell, else a far random cell), the random energizers (world.energizer)
+// under the cap,
 // and the towers' old hooks kindAt / energReserved as the plugin's checks,
 // methods and rows (cell.kind, world.reserved). Every distance and count is
 // a config path (spawn.*); the rnd draws are the old core's, try for try.
+// Maps are data (2026-11-18): every world is a map, so the generated maze's
+// rows (openBirth: a far random birth; openMap: no nest; energStart: 4 random
+// start energizers) are gone; the worlds below name their map.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { NUMBERS, DEFAULTS } = await import("../src/config/numbers.js");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
 const { SPAWN_CHECKS } = await import("../src/core/machine/spawn.js");
 
 const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
+const WEAVE = fs.readFileSync(new URL("../mazes/weave-50x70.txt", import.meta.url), "utf8");
 const spawn = (w, obj, prop, subject) => w.machine.value("spawn", obj, prop, w, subject);
 const rn = (w) => JSON.parse(w.serialize()).rn;
 const cellOf = (w, o) => [Math.round(o.x / w.SCALE), Math.round(o.y / w.SCALE)];
@@ -35,12 +39,9 @@ test("spawn: the layer's rows", () => {
   assert.equal(typeof note, "string");
   assert.deepEqual(rows, {
     nestBirth:  { world: { ghost: [["spawnAtGsawns"], R] } },
-    openBirth:  { world: { ghost: [FAR, R] } },
     nestOpen:   { ghost: { repel: [["teleportFar", "spawn.gsawnDist"], EYES] } },
     nestShut:   { ghost: { repel: [FAR, EYES] } },
-    openMap:    { ghost: { repel: [FAR, EYES] } },
     energRoom:  { world: { energizer: [["placeEnergizer", "spawn.energizerDist", "spawn.energizerTries"]] } },
-    energStart: { world: { startEnergizer: [["placeEnergizer", "spawn.energizerStart.dist", "spawn.energizerTries"]] } },
     // state machine Task 13: the spawn queue's release at the leader's centre
     // (was sim.js decideHero; queueDue = leads, queueReady, ghostRoom)
     queueDue:   { hero: { release: [["releaseQueue"]] } },
@@ -52,35 +53,39 @@ test("spawn: the layer's rows", () => {
 
 test("spawn: far spot ≥ farDist from every hero or fallback after tries", () => {
   const FAR = DEFAULTS.FAR_DIST, MIN = DEFAULTS.GHOST_REST_MIN, SPAN = DEFAULTS.GHOST_REST_SPAN;
+  // maps are data: births go round the nest (no far random birth any more);
+  // the far random cell is the repel of a shut nest. Weave (50x70) leaves
+  // room for 4 heroes and a far cell.
   for (const seed of [3, 9, 21]){
-    const w = Core.createWorld({ seed, nHeroes: 4 });
+    const w = Core.createWorld({ seed, nHeroes: 4, layout: WEAVE });
     w.ghosts = [];
     for (let i = 0; i < 3; i++){
       const g = spawn(w, "world", "ghost", w);
       assert.equal(g, w.ghosts[i], "the new ghost");
       assert.equal(g.ci, i);
-      assert.ok(heroDist(w, cellOf(w, g)) >= FAR, "seed " + seed + ": far from every hero");
+      assert.ok(isGsawn(w, cellOf(w, g)), "seed " + seed + ": born on a nest cell");
       assert.ok(g.rest >= MIN && g.rest < MIN + SPAN, "rest in [min, min + span)");
       assert.ok(g.h >= 0 && g.moving && !g.eaten);
     }
-    // repelled: far again, as eyes for the respawn time
+    // repelled with the nest shut (a wall cell inside a wall block, no open
+    // neighbour): far from every hero, as eyes for the respawn time
+    w.gsawns = [[3, 3]];
+    assert.ok(!SPAWN_CHECKS.gsawnOpen(w), "nestShut");
     const g = w.ghosts[0];
     spawn(w, "ghost", "repel", g);
-    assert.ok(heroDist(w, cellOf(w, g)) >= FAR);
+    assert.ok(heroDist(w, cellOf(w, g)) >= FAR, "seed " + seed + ": far from every hero");
     assert.equal(g.eaten, true);
     assert.equal(g.rest, DEFAULTS.RESPAWN_MS);
-    // no cell found in GHOST_TRIES tries: no ghost, the repelled one stays
+    // no cell found in GHOST_TRIES tries: the repelled one stays
     w.reach = new Set();
-    const n = w.ghosts.length, at = [g.x, g.y], r0 = rn(w);
-    spawn(w, "world", "ghost", w);
-    assert.equal(w.ghosts.length, n, "no ghost");
+    const at = [g.x, g.y], r0 = rn(w);
     g.eaten = false;
     spawn(w, "ghost", "repel", g);
     assert.deepEqual([g.x, g.y, g.eaten], [...at, false], "stays where it was");
-    assert.equal(rn(w) - r0, 2 * 2 * DEFAULTS.GHOST_TRIES, "y and x per try");
+    assert.equal(rn(w) - r0, 2 * DEFAULTS.GHOST_TRIES, "y and x per try");
   }
   // the old opts knob respawnMs still wins over the number
-  const k = Core.createWorld({ seed: 3, respawnMs: 777 });
+  const k = Core.createWorld({ seed: 3, respawnMs: 777, layout: PAC });
   spawn(k, "ghost", "repel", k.ghosts[0]);
   assert.equal(k.ghosts[0].rest, 777);
   // fixed map: births go round the nest; the repelled go to a nest cell far
@@ -123,7 +128,7 @@ test("spawn: far spot ≥ farDist from every hero or fallback after tries", () =
   assert.ok(!isGsawn(s, at) && heroDist(s, at) >= DEFAULTS.FAR_DIST, "nestShut: far at random");
   assert.ok(s.ghosts[0].eaten && s.ghosts[0].rest === DEFAULTS.RESPAWN_MS);
   // full: no birth, no draw
-  const f = Core.createWorld({ seed: 3 });
+  const f = Core.createWorld({ seed: 3, layout: PAC });
   while (f.ghosts.length < f.maxGhosts) spawn(f, "world", "ghost", f);
   const r1 = rn(f);
   assert.equal(spawn(f, "world", "ghost", f), undefined);
@@ -173,12 +178,16 @@ test("spawn: energizer respects kindAt and reserved count", () => {
 
 test("spawn: rnd draws per try unchanged", () => {
   // the rnd position after creation and after 400 ticks, measured on the
-  // core before the spawn layer (02982b9)
-  const BEFORE = { classic3: 2649, "classic3@400": 2721, classic9x4: 3553, "classic9x4@400": 3664,
-    pacman: 2, "pacman@400": 50, conquest: 2625, "conquest@400": 2704, owned: 2686, "owned@400": 2777 };
-  const cases = { classic3: { seed: 3 }, classic9x4: { seed: 9, nHeroes: 4 },
-    pacman: { seed: 5, layout: PAC }, conquest: { seed: 3, mode: "conquest" },
-    owned: { seed: 4, mode: "conquest", owned: true, nHeroes: 4 } };
+  // core before the spawn layer (02982b9). Maps are data: the cases that ran
+  // a generated maze run a map now (weave-50x70 where 4 heroes or conquest
+  // need the room); their values were measured on 02982b9 with the same
+  // maps (a worktree of that commit; also equal on 9df9faa, the commit
+  // before maps are data). The pacman case is unchanged.
+  const BEFORE = { classic3: 2, "classic3@400": 63, classic9x4: 4, "classic9x4@400": 8,
+    pacman: 2, "pacman@400": 50, conquest: 2, "conquest@400": 12, owned: 4, "owned@400": 72 };
+  const cases = { classic3: { seed: 3, layout: PAC }, classic9x4: { seed: 9, nHeroes: 4, layout: WEAVE },
+    pacman: { seed: 5, layout: PAC }, conquest: { seed: 3, mode: "conquest", layout: WEAVE },
+    owned: { seed: 4, mode: "conquest", owned: true, nHeroes: 4, layout: WEAVE } };
   const now = {};
   for (const [k, o] of Object.entries(cases)){
     const w = Core.createWorld(o);
@@ -200,8 +209,6 @@ test("numbers: spawn.* defaults equal old constants", () => {
   const OLD = {
     ENERG_HERO_DIST: ["spawn.energizerDist", 6],        // spawnEnerg(6), Task 9's energizers.heroDistance
     ENERG_TRIES: ["spawn.energizerTries", 60],          // spawnEnerg's tries
-    ENERG_START: ["spawn.energizerStart.count", 4],     // the start's 4 x spawnEnerg(10)
-    ENERG_START_DIST: ["spawn.energizerStart.dist", 10],
     GHOST_TRIES: ["spawn.ghostTries", 80],              // spawnGhost / killCheck tries
     GSAWN_DIST: ["spawn.gsawnDist", 10],                // killCheck: a nest cell this far
     FAR_DIST: ["spawn.farDist", 14],                    // spawnGhost / killCheck: far
@@ -213,4 +220,6 @@ test("numbers: spawn.* defaults equal old constants", () => {
     assert.equal(DEFAULTS[k], v, k);
   }
   assert.ok(!Object.values(NUMBERS).some(e => e.at === "energizers.heroDistance"), "one number per meaning");
+  // maps are data: the generated maze's start energizers are gone
+  for (const k of ["ENERG_START", "ENERG_START_DIST"]) assert.equal(NUMBERS[k], undefined, k);
 });

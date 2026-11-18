@@ -1,17 +1,26 @@
-// scenarios.cjs — the golden scenario list, shared by the old and new core.
+// scenarios.cjs — the golden scenario lists.
 // Pure data: opts go verbatim to createWorld; script ops run before
-// stepTick() on tick t (see run.cjs). Both cores run this same list: never
-// change a scenario without re-recording golden/old/ (old core) and golden/
-// (new core) with tools/golden/record.cjs.
+// stepTick() on tick t (see run.cjs).
+//   oldScenarios — the OLD core's list (pacman-core.js, golden/old/), frozen:
+//     most of it runs generated mazes, which only the old core still has.
+//     Never change it; golden/old/ is never re-recorded.
+//   scenarios — the NEW core's list (golden/). Maps are data: generated
+//     mazes are gone from the new core, so every scenario names a map
+//     (mazes/*.txt). Never change one without re-recording golden/ with
+//     node tools/golden/record.cjs --core new.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 
 const PACMAN = fs.readFileSync(path.join(__dirname, "../../mazes/pacman-28x31.txt"), "utf8");
+const WEAVE = fs.readFileSync(path.join(__dirname, "../../mazes/weave-50x70.txt"), "utf8");
 const START = [{ t: 0, op: "start" }];
 const T = 3000;
+// cq-cool's ghostSet cell (see cq-cool below) and cq-win's towers on weave
+const COOL_X = 25, COOL_Y = 41.5;
+const TOWERS = [[0, 0], [49, 0], [49, 69], [0, 69]];
 
-const scenarios = [
+const oldScenarios = [
   { id: "cl-gen-1", opts: { seed: 1 }, ticks: T, script: START },
   { id: "cl-gen-2", opts: { seed: 2 }, ticks: T, script: START },
   { id: "cl-gen-3", opts: { seed: 3 }, ticks: T, script: START },
@@ -46,4 +55,40 @@ const scenarios = [
       { t: 5, op: "setPos", i: 0, x: 15, y: 1, h: 1 }] }, // last dot (15001)
 ];
 
-module.exports = { scenarios };
+// the new core: the old list on maps. cl-gen-* -> cl-pac-* (pacman-28x31,
+// same seeds), the 4-hero run and the conquest runs on weave-50x70 (the
+// size the generated conquest maze had); cl-lay-5 / cq-lay-4 unchanged.
+const scenarios = [
+  { id: "cl-pac-1", opts: { seed: 1, layout: PACMAN }, ticks: T, script: START },
+  { id: "cl-pac-2", opts: { seed: 2, layout: PACMAN }, ticks: T, script: START },
+  { id: "cl-pac-3", opts: { seed: 3, layout: PACMAN }, ticks: T, script: START },
+  { id: "cl-pac-7-n2", opts: { seed: 7, nHeroes: 2, layout: PACMAN }, ticks: T, script: START },
+  { id: "cl-weave-11-n4", opts: { seed: 11, nHeroes: 4, layout: WEAVE }, ticks: T, script: START },
+  { id: "cl-lay-5", opts: { seed: 5, layout: PACMAN }, ticks: T, script: START },
+  { id: "cl-restore", opts: { seed: 2, layout: PACMAN }, ticks: T,
+    script: [...START, { t: 600, op: "snapRestore" }] },
+  { id: "cq-weave-9", opts: { seed: 9, mode: "conquest", layout: WEAVE }, ticks: T, script: START },
+  { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: PACMAN }, ticks: T, script: START },
+  // ghost 0 dropped onto hero 0's tick-50 position -> death -> cool (20 ticks)
+  // -> reset (attempt 2, state ready) -> start again at t 100.
+  // (X, Y) is hero 0's position at t 50, taken from a pre-run of this
+  // scenario without the ghostSet. RECOMPUTE it whenever the driver or the
+  // core changes, or the forced death is lost
+  // (node tools/golden/record.cjs --core new --probe cq-cool-pos).
+  { id: "cq-cool", opts: { seed: 9, mode: "conquest", coolTicks: 20, layout: WEAVE }, ticks: T,
+    script: [...START,
+      { t: 50, op: "ghostSet", i: 0, x: COOL_X, y: COOL_Y, h: 2, rest: 0 },
+      { t: 100, op: "start" }] },
+  // all dots but one gone, hero 0 placed on the 4 towers one tick each,
+  // then on the last dot -> win.
+  { id: "cq-win", opts: { seed: 9, mode: "conquest", layout: WEAVE }, ticks: T,
+    script: [...START,
+      { t: 1, op: "eatAllBut", keep: [15000] },
+      { t: 1, op: "setPos", i: 0, x: TOWERS[0][0], y: TOWERS[0][1], h: 1 },
+      { t: 2, op: "setPos", i: 0, x: TOWERS[1][0], y: TOWERS[1][1], h: 2 },
+      { t: 3, op: "setPos", i: 0, x: TOWERS[2][0], y: TOWERS[2][1], h: 0 },
+      { t: 4, op: "setPos", i: 0, x: TOWERS[3][0], y: TOWERS[3][1], h: 0 },
+      { t: 5, op: "setPos", i: 0, x: 15, y: 0, h: 1 }] }, // last dot (15000)
+];
+
+module.exports = { scenarios, oldScenarios };

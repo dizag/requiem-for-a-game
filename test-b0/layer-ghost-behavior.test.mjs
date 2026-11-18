@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const Core = await import("../src/core/index.js");
+const Core = await import("./fixtures/core.mjs");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { NUMBERS, DEFAULTS } = await import("../src/config/numbers.js");
 const { stepToward, steerAway } = await import("../src/core/controllers/ghost-steer.js");
@@ -165,14 +165,15 @@ test("ghostBehavior: wander chance 60 on dot / 85 elsewhere from numbers", () =>
   assert.equal(run({ WANDER_OPEN: 100, WANDER_DOT: 0 }, true).draws, 3);
 });
 
-// the world's rnd position after every tick of cl-gen-1. The layer's first
+// the world's rnd position after every tick of cl-pac-1. The layer's first
 // step drew exactly as 5fcb113 (the last decideGhost; that fixture is in
 // commit abaeea9); re-recorded for the second step, where the wander rest is
 // per mille of the ghost's own pace instead of w.ct: the same draws per
-// decision, the decisions come at other ticks (first change at tick 43)
+// decision, the decisions come at other ticks (first change at tick 43).
+// Maps are data: re-recorded on cl-pac-1 (was cl-gen-1, a generated maze)
 test("rnd order: classic ghost wander draws the recorded sequence", async () => {
   const fix = JSON.parse(fs.readFileSync(
-    path.join(ROOT, "test-b0", "fixtures", "rnd-trace-cl-gen-1.json"), "utf8"));
+    path.join(ROOT, "test-b0", "fixtures", "rnd-trace-cl-pac-1.json"), "utf8"));
   const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
   const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
   const sc = { ...scenarios.find((s) => s.id === fix.id), ticks: fix.ticks };

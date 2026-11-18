@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const Core = await import("../src/core/index.js");
+const Core = (await import("./fixtures/core.mjs")).onMap("test:gen9-50x70"); // the siege setups: the old seed-9 maze as a map
 const Siege = await import("../src/plugins/siege/index.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
 const { DEFAULTS } = await import("../src/config/numbers.js");

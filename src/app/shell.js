@@ -7,12 +7,17 @@
 //  * MY ROOM's code: NICK (or GUEST) + "-" + 4 ID chars, a "-k" tail when
 //    the list already holds it, "@4" seats;
 //  * ?cool=<ticks> (1..9999999), ?room=CODE (direct entry; with ?seat=N,
-//    0..15, the BACK link: resume that seat), ?maze= (WxH or
-//    a mazes/ file) and ?dots= (0..1] — the map declaration that travels in
-//    the join so a room with another map is refused, not desynced;
+//    0..15, the BACK link: resume that seat), ?maze= (a mazes/ file or an
+//    alias from src/config/maps.json; none = its default map) — the map
+//    declaration that travels in the join so a room with another map is
+//    refused, not desynced. Maps are data (maps-are-data): every world is
+//    built from a map file; the generator's ?maze=WxH and ?dots= are gone
+//    (a WxH link loads no map and the world is not built);
 //  * ?dev=visit (B0 T16): a local owned-maze visit, no relay;
 //  * the /rooms list (never cached).
-const MAZE_FILES = { pacman: "pacman-28x31.txt", weave: "weave-50x70.txt" };
+import MAPS from "../config/maps.json" with { type: "json" };
+
+const MAP_EXT = ".txt";
 
 function makeCid(){
   const c = globalThis.crypto;
@@ -24,21 +29,18 @@ function readParams(search){
   const q = new URLSearchParams(search || "");
   const cool = q.get("cool") || "";
   const room = (q.get("room") || "").trim().toUpperCase();
-  const mz = (q.get("maze") || "").trim().toLowerCase();
-  let map = "", dims = null, file = "";
-  const m = /^(\d{1,3})x(\d{1,3})$/i.exec(mz);
-  if (m){ dims = { cols: +m[1], rows: +m[2] }; map = m[1] + "x" + m[2]; }
-  else if (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mz)){
-    file = MAZE_FILES[mz] || (/\.(txt|lay)$/.test(mz) ? mz : mz + ".txt");
+  const mz = (q.get("maze") || "").trim().toLowerCase() || MAPS.default;
+  let map = "", file = "";
+  if (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mz) && !/^\d{1,3}x\d{1,3}$/.test(mz)){
+    const name = Object.hasOwn(MAPS.aliases, mz) ? MAPS.aliases[mz] : mz;
+    file = /\.(txt|lay)$/.test(name) ? name : name + MAP_EXT;
     map = file;
   }
-  const dv = parseFloat(q.get("dots"));
   const st = q.get("seat");                // a BACK link (pac-loop.js URL_NET)
   const seat = /^\d{1,2}$/.test(st || "") && +st < 16 ? +st : -1;
   return {
     cool: /^[1-9][0-9]{0,6}$/.test(cool) ? +cool : 0,
-    room, seat: room ? seat : -1, map, dims, file,
-    density: dv > 0 && dv <= 1 ? dv : 0,
+    room, seat: room ? seat : -1, map, file,
     dev: q.get("dev") === "visit" ? "visit" : "",
   };
 }
@@ -64,20 +66,17 @@ function createShell(opts){
     return code + "@4";
   }
   async function loadMap(fetchFn){
-    if (!P.file) return;
+    if (!P.file){ mapErr = "no map"; return; }
     try {
       const r = await fetchFn("mazes/" + P.file, { cache: "no-store" });
       if (r.ok) layout = await r.text();
       else mapErr = "\"" + P.file + "\" not loaded (" + r.status + ")";
     } catch (e){ mapErr = "\"" + P.file + "\" not loaded"; }
   }
-  // the world options the URL asks for (the same link for everyone)
+  // the world options the URL asks for (the same link for everyone): the
+  // map's text (none loaded = none: createWorld then refuses the world)
   function mapOpts(){
-    const o = {};
-    if (P.dims){ o.cols = P.dims.cols; o.rows = P.dims.rows; }
-    if (layout) o.layout = layout;
-    if (P.density) o.density = P.density;
-    return o;
+    return layout ? { layout } : {};
   }
   async function fetchRooms(fetchFn){
     try {
