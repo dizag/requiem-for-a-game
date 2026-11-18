@@ -1,6 +1,7 @@
 // golden-old.test.mjs — the OLD core (pacman-core.js) still reproduces every
-// recorded golden run tick for tick. The golden files are the baseline every
-// later B0 task is compared against; never edit them to make this green.
+// golden run recorded from it, tick for tick. Those files live in golden/old/
+// (moved there unchanged in state machine Task 18; golden/ now holds the new
+// core's runs); never edit them to make this green.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -18,7 +19,7 @@ const results = new Map();          // id -> runScenario result (for coverage)
 
 for (const sc of scenarios) {
   test("golden old core: " + sc.id, () => {
-    const file = path.join(ROOT, "golden", sc.id + ".json");
+    const file = path.join(ROOT, "golden", "old", sc.id + ".json");
     assert.ok(fs.existsSync(file), "missing golden file " + file);
     const gold = JSON.parse(fs.readFileSync(file, "utf8"));
     const r = runScenario(Core, sc);

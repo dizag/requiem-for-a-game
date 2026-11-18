@@ -1,5 +1,7 @@
 // golden-new.test.mjs — the NEW core (src/core/index.js, ES module) reproduces
-// every golden run recorded from the old pacman-core.js, tick for tick.
+// every golden run in golden/, tick for tick. State machine Task 18 recorded
+// golden/ from the new core (node tools/golden/record.cjs --core new); the old
+// core's runs stay in golden/old/ (golden-old.test.mjs).
 // Same assertions as golden-old.test.mjs; never edit golden files to go green.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,11 +18,8 @@ const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
 const results = new Map();          // id -> runScenario result (for coverage)
 
-// state machine Task 5: the ghost's own pace and no freeze change every run
-// on purpose; the scenario checks still run (coverage needs their results)
-// but are todo until the golden files are re-recorded
 for (const sc of scenarios) {
-  test("golden new core: " + sc.id, { todo: "re-record in Task 18" }, () => {
+  test("golden new core: " + sc.id, () => {
     const file = path.join(ROOT, "golden", sc.id + ".json");
     assert.ok(fs.existsSync(file), "missing golden file " + file);
     const gold = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -46,6 +45,17 @@ test("new core cl-restore: snapRestore at 600 is invisible (same hashes and sums
   const a = runScenario(Core, sc), b = runScenario(Core, plain);
   assert.deepEqual(a.hashes, b.hashes);
   assert.deepEqual(a.sums, b.sums);
+});
+
+// two recordings in memory, one after the other, are equal: nothing in the
+// core or the driver leaks from one run into the next
+test("golden-new: replay hashes stable twice", () => {
+  for (const sc of scenarios) {
+    const a = runScenario(Core, sc), b = runScenario(Core, sc);
+    assert.deepEqual(
+      { hashes: b.hashes, sums: b.sums, winTick: b.winTick },
+      { hashes: a.hashes, sums: a.sums, winTick: a.winTick }, sc.id);
+  }
 });
 
 // The golden runs must exercise eating, power and death, or later parity

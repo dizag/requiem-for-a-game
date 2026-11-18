@@ -1,18 +1,59 @@
-// record.cjs — writes golden/<id>.json from the OLD core (pacman-core.js).
-// Usage: node tools/golden/record.cjs   (re-running must give no git diff)
+// record.cjs — writes the golden files of one core.
+// Usage:
+//   node tools/golden/record.cjs                 old core (pacman-core.js) -> golden/old/
+//   node tools/golden/record.cjs --core new      new core (src/core/index.js) -> golden/
+//   node tools/golden/record.cjs --core new --probe cq-cool-pos
+//       prints hero 0's position at the tick of cq-cool's ghostSet op, taken
+//       from a run of cq-cool without the ghostSet (the value scenarios.cjs needs)
+// Re-running a recording must give no git diff.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "../..");
-const Core = require(path.join(ROOT, "pacman-core.js"));
 const { scenarios } = require("./scenarios.cjs");
 const { runScenario } = require("./run.cjs");
 
-const dir = path.join(ROOT, "golden");
-fs.mkdirSync(dir, { recursive: true });
-for (const sc of scenarios) {
-  const r = runScenario(Core, sc);
-  const out = { id: sc.id, ticks: sc.ticks, hashes: r.hashes, sums: r.sums, winTick: r.winTick };
-  fs.writeFileSync(path.join(dir, sc.id + ".json"), JSON.stringify(out) + "\n");
-  console.log(sc.id, "ticks", sc.ticks, "winTick", r.winTick);
+// core name -> how to load it and where its recordings live
+const CORES = {
+  old: { load: async () => require(path.join(ROOT, "pacman-core.js")), dir: path.join(ROOT, "golden", "old") },
+  new: { load: async () => import(path.join(ROOT, "src/core/index.js")), dir: path.join(ROOT, "golden") },
+};
+
+function arg(name, dflt) {
+  const i = process.argv.indexOf("--" + name);
+  return i < 0 ? dflt : process.argv[i + 1];
 }
+
+function record(Core, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const sc of scenarios) {
+    const r = runScenario(Core, sc);
+    const out = { id: sc.id, ticks: sc.ticks, hashes: r.hashes, sums: r.sums, winTick: r.winTick };
+    fs.writeFileSync(path.join(dir, sc.id + ".json"), JSON.stringify(out) + "\n");
+    console.log(sc.id, "ticks", sc.ticks, "winTick", r.winTick);
+  }
+}
+
+// cq-cool drops ghost 0 onto hero 0: run the scenario up to the ghostSet
+// tick without that op and print where hero 0 is (in cells)
+const HERO = 0;
+function cqCoolPos(Core) {
+  const sc = scenarios.find(s => s.id === "cq-cool");
+  const set = sc.script.find(o => o.op === "ghostSet");
+  const plain = { ...sc, ticks: set.t, script: sc.script.filter(o => o.t < set.t) };
+  const w = runScenario(Core, plain).world;
+  const h = w.heroes[HERO];
+  console.log("cq-cool hero " + HERO + " at tick " + w.tick + ": x " + h.x / w.SCALE + " y " + h.y / w.SCALE);
+}
+
+const PROBES = { "cq-cool-pos": cqCoolPos };
+
+(async () => {
+  const core = CORES[arg("core", "old")];
+  if (!core) throw new Error("golden: unknown --core " + arg("core") + " (old|new)");
+  const Core = await core.load();
+  const probe = arg("probe", null);
+  if (probe === null) return record(Core, core.dir);
+  if (!PROBES[probe]) throw new Error("golden: unknown --probe " + probe);
+  PROBES[probe](Core);
+})();

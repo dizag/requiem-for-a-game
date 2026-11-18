@@ -1,7 +1,8 @@
 // scenarios.cjs — the golden scenario list, shared by the old and new core.
 // Pure data: opts go verbatim to createWorld; script ops run before
-// stepTick() on tick t (see run.cjs). Never change a scenario without
-// re-recording from the OLD core (tools/golden/record.cjs).
+// stepTick() on tick t (see run.cjs). Both cores run this same list: never
+// change a scenario without re-recording golden/old/ (old core) and golden/
+// (new core) with tools/golden/record.cjs.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -24,8 +25,11 @@ const scenarios = [
   // ghost 0 dropped onto hero 0's tick-50 position -> death -> cool (20 ticks)
   // -> reset (attempt 2, state ready) -> start again at t 100.
   // (21, 62.5) is hero 0's position at t 50, taken from a pre-run of this
-  // scenario without the ghostSet. It depends on the driver in run.cjs:
-  // RECOMPUTE it whenever the driver changes, or the forced death is lost.
+  // scenario without the ghostSet. It depends on the driver in run.cjs and
+  // on the core: RECOMPUTE it whenever either changes, or the forced death
+  // is lost (node tools/golden/record.cjs --core new --probe cq-cool-pos).
+  // State machine Task 18: recomputed with the new core, same (21, 62.5) as
+  // the old core (hero 0's path up to t 50 did not change).
   { id: "cq-cool", opts: { seed: 9, mode: "conquest", coolTicks: 20 }, ticks: T,
     script: [...START,
       { t: 50, op: "ghostSet", i: 0, x: 21, y: 62.5, h: 2, rest: 0 },
