@@ -76,9 +76,11 @@ test("an owned world starts with an empty orders layer", () => {
 // the hero's corridor, the idle owner (hero 0, no input) walks into its own
 // ghost, stops behind it (movement onBlock stop) and the ghost, whose roam
 // cell lies behind the hero, turns back and forth (onBlock reverse) and then
-// stands at 25,21: 7 cell changes. That block is older than bombs (the same
-// forced setup freezes without the bombs plugin; seed 9 gives 7 changes
-// without bombs). Seed 4 gives 13 cell changes with and without bombs.
+// stands at 25,21: 7 cell changes. This freeze is a known OPEN bug, not
+// caused by bombs (see the next-session guide, bombs section): the same
+// forced setup freezes without the bombs plugin, and without bombs seeds 7
+// and 9 hit it too. Seed 4 (13 cell changes with and without bombs) steps
+// around it, so the freeze itself is untested here.
 const HOLD_SEED = 4;
 test("give + hold: the ghost walks to the cell, then keeps moving around it", () => {
   const w = ownedWorld(HOLD_SEED);

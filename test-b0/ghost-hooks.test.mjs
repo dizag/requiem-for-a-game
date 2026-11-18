@@ -90,8 +90,9 @@ test("the loader knows neither ghostTags nor ghostSpeed; ghost-patrol exports it
 // then spends twice as many ticks on dot cells, where ghosts.onDot.speed
 // slows it to the same 543 per mille, so its ground fell 14457 -> 13300 and
 // slow/full rose to 0.639. The slow ghost is untouched (8498 both ways, 45
-// milli-cells a tick = 543 per mille of 83). Seed 1 keeps the free ghost off
-// the dots as seed 5 used to: slow/full 8673/15976 = 0.543.
+// milli-cells a tick = 543 per mille of 83). Before bombs seed 5 gave
+// slow/full 8498/14457 = 0.588. Seed 1 keeps the free ghost mostly off the
+// dots: slow/full 8673/15976 = 0.543.
 const SPEED_SEED = 1;
 function groundCovered(kind, ticks){
   const w = ownedWorld(1, SPEED_SEED);
