@@ -47,6 +47,13 @@
 // back through catch-up.
 // Results (net §6.5): sendOutcome(tick, r, h) -> {t:"O", tick, r, h}; the
 // relay's {t:"desync", key} (the seats disagreed) kills the net.
+// Admin page Task 7: opts.admin (the admin password) makes this net an
+// admin watcher. open() sends {t:"admin", pass} first and only after the
+// relay's ok the join (with watch, never an id, no home, no start); a
+// refusal ({t:"admin", ok:false, why}) dies with refused "admin.why.<why>".
+// The password is dropped once sent. {t:"names", names} (the seats' labels,
+// admin watchers only) goes to opts.onNames(names). Without opts.admin
+// nothing changes.
 import { createLock, D } from "./lockstep.js";
 import { t } from "../../lang/index.js";
 import { createRowFeed, splitBundle } from "./catchup.js";
@@ -83,6 +90,11 @@ export function createRelayNet(o) {
   const onStatus = o.onStatus || null;
   const now = o.now || (() => Date.now());
   const keepMs = o.keepMs || 2000;       // pac-loop.js: hidden-tab keepalive
+  // Task 7: the admin password (kept until open() sends it) and the names sink
+  let adminPass = typeof o.admin === "string" && o.admin ? o.admin : null;
+  const isAdmin = adminPass !== null;
+  const onNames = o.onNames || null;
+  let adminJoin = null;                  // the join to send after the admin ok
 
   const S = {
     ws: null, ls: null, feed: null, dead: false, msg: "", seat: -1,
@@ -337,6 +349,17 @@ export function createRelayNet(o) {
       return;
     }
     if (S.dead) return;
+    // Task 7: the admin login's answer (admin nets only) and the seats' names
+    if (m.t === "admin") {
+      if (!isAdmin || !adminJoin) return;
+      const j = adminJoin; adminJoin = null;
+      if (m.ok === true) { sendRaw(j); return; }
+      return refusedBy({ key: "admin.why." + String(m.why || "bad") });
+    }
+    if (m.t === "names") {
+      if (isAdmin && onNames && Array.isArray(m.names)) try { onNames(m.names.slice()); } catch (e) {}
+      return;
+    }
     if (m.t === "welcome") return onWelcome(m);
     // Siege Task 18/19 (spec §7.2): {t:"owned", tick} after my win is this
     // room's; {t:"owned", code} goes to every socket of the new owner, so
@@ -500,6 +523,15 @@ export function createRelayNet(o) {
           note("net.returning", { seat: opts.resumeSeat, room: p.room });
           sendRaw({ t: "resume", room: p.room, seat: opts.resumeSeat, id: id,
                     ...(rulesHex ? { rules: rulesHex } : {}) });
+          return;
+        }
+        // Task 7: an admin watcher logs in first; its join (no id) waits
+        // for the relay's ok (onMessage {t:"admin"})
+        if (isAdmin) {
+          adminJoin = { t: "join", room: p.room, N: p.n, proto: PROTO, watch: true,
+                        ...(rulesHex ? { rules: rulesHex } : {}), ...(S.map ? { map: S.map } : {}) };
+          sendRaw({ t: "admin", pass: adminPass });
+          adminPass = null;
           return;
         }
         if (conquest) sendRaw({ t: "home", id: id });

@@ -8,6 +8,11 @@
 // by the card's paint(canvas) (the controller's whole-map renderer), and
 // the legend's [data-swatch] swatches painted with the theme colour the
 // path names (colourOf: the controller's assets lookup).
+// The rooms section (Task 7): one admRoomTpl row per room (model.js
+// roomRow); a watchable row keeps its [data-x="watch"] and carries the
+// room code, so a click calls cmd.watch({code}); the others lose it. The
+// watch area (#watch) shows the watched room's title, the net's status
+// line and its canvas (the controller draws on watchCanvas()).
 import { t } from "../../lang/index.js";
 
 // a refusal's why -> its text (an unknown why reads as no connection)
@@ -101,6 +106,18 @@ function createView(doc, cmd){
   }
 
 
+  // row: model.js roomRow
+  function roomEl(r){
+    const el = clone("admRoomTpl");
+    for (const f of ["code", "map", "kind", "players", "state", "note"]) setF(el, f, r[f]);
+    el.classList.toggle("can", r.watchable && !r.watching);
+    el.classList.toggle("on", r.watching);
+    el.classList.toggle("off", !r.watchable);
+    if (r.watchable && !r.watching) el.setAttribute("data-code", r.code);
+    else el.removeAttribute("data-x");
+    return el;
+  }
+
   function submit(e){
     e.preventDefault();
     const input = e.target.elements.pass;
@@ -112,7 +129,7 @@ function createView(doc, cmd){
     const b = e.target && e.target.closest ? e.target.closest("[data-x]") : null;
     if (!b) return;
     const x = b.getAttribute("data-x");
-    if (Object.hasOwn(cmd, x)) cmd[x]();
+    if (Object.hasOwn(cmd, x)) cmd[x]({ code: b.getAttribute("data-code") || "" });
   }
   const login = $("login"), main = $("main");
   login.addEventListener("submit", submit);
@@ -154,8 +171,32 @@ function createView(doc, cmd){
       field($("maps"), "cards").replaceChildren(...els);
       paintCards(els, cards);
     },
-    // Task 7 draws the rows; until then the section says how many there are
-    rooms(rows){ setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length })); },
+    // the rooms list (model.js roomRow rows), on every push of the relay
+    rooms(rows){
+      setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length }));
+      $("roomList").replaceChildren(...(rows.length ? rows.map(roomEl) : [clone("admNoRoomsTpl")]));
+    },
+    // the canvas the watched room is drawn on
+    watchCanvas(){ return $("watchCv"); },
+    // a watch starts: its title (code, map) and the area shown; the note
+    // of the last ended watch goes
+    watching(code, map){
+      const w = $("watch");
+      setF(w, "title", t("admin.watch.title", { code, map: map || t("admin.rooms.mapDefault") }));
+      setF(w, "status", t("admin.watch.connecting", { code }));
+      setF($("rooms"), "ended", "");
+      w.hidden = false;
+    },
+    // the net's status line (already a text), while watching
+    watchStatus(text){
+      const el = field($("watch"), "status");
+      if (el.textContent !== text) el.textContent = text;
+    },
+    // the watch ended: the area hides; note = the text key of why ("" = none)
+    watchEnded(note){
+      $("watch").hidden = true;
+      setF($("rooms"), "ended", note ? t(note) : "");
+    },
   };
 }
 

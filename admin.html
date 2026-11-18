@@ -47,8 +47,14 @@
   .sw.box{background:none;border:2px solid var(--c)}
   .sw.dash{background:none;border:2px dashed var(--c)}
   .sw.open{outline:1px solid rgba(207,224,255,.35)}
+  #roomList tr.can{cursor:pointer}
+  #roomList tr.can:hover td{background:rgba(77,242,255,.08)}
+  #roomList tr.on td{background:rgba(95,242,216,.16)}
+  #roomList tr.off td{color:#7f8bb0}
+  #watch{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  #watch .top{width:100%}
   #watchCv{display:block;background:#04070f;border:1px solid rgba(77,242,255,.4);border-radius:10px;
-    max-width:100%}
+    max-width:100%;height:auto}
 </style>
 </head>
 <body>
@@ -60,17 +66,30 @@
 <template id="admRelayTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td></tr></template>
 <!-- #maps: one admMapTpl card per map (src/app/admin/maps.js), its facts
      as admFactTpl rows; the canvas is drawn once (render-canvas2d/whole.js).
-     Task 7 fills #roomList -->
+     #roomList: one admRoomTpl row per room (src/app/admin/model.js roomRow);
+     a watchable row gets class "can" and its [data-x]; #watch holds the
+     watched room's canvas (render-canvas2d/whole.js) -->
 <template id="admMapTpl"><div class="card"><h3><span data-f="name"></span> <span class="tag" data-f="default" data-t="admin.maps.default"></span></h3><canvas width="300" height="420"></canvas><div class="err" data-f="why"></div><table><tbody data-f="facts"></tbody></table><div class="note" data-f="file"></div><div class="note" data-f="aliases"></div></div></template>
 <template id="admMapsLoadingTpl"><p class="note" data-t="admin.maps.loading"></p></template>
 <template id="admFactTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td></tr></template>
-<template id="admRoomTpl"><tr><td data-f="code"></td><td data-f="map"></td><td data-f="kind"></td><td data-f="players"></td><td data-f="state"></td><td data-f="why"></td></tr></template>
+<template id="admRoomTpl"><tr data-x="watch"><td data-f="code"></td><td data-f="map"></td><td data-f="kind"></td><td data-f="players"></td><td data-f="state"></td><td class="note" data-f="note"></td></tr></template>
+<template id="admNoRoomsTpl"><tr><td colspan="6" class="note" data-t="admin.rooms.none"></td></tr></template>
 
 <div class="wrap">
   <h1 data-t="admin.title"></h1>
   <div id="login"></div>
   <div id="main" hidden>
     <div class="top"><span></span><button type="button" class="alt" data-x="logout" data-t="admin.logout"></button></div>
+    <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2>
+      <p class="legend" data-t="admin.rooms.legend"></p>
+      <div class="note" data-f="count"></div>
+      <table><thead><tr><th data-t="admin.rooms.code"></th><th data-t="admin.rooms.map"></th><th data-t="admin.rooms.kind"></th><th data-t="admin.rooms.players"></th><th data-t="admin.rooms.state"></th><th data-t="admin.rooms.watch"></th></tr></thead><tbody id="roomList"></tbody></table>
+      <div class="err" data-f="ended"></div>
+      <div id="watch" hidden>
+        <div class="top"><b data-f="title"></b><button type="button" class="alt" data-x="stopWatch" data-t="admin.watch.stop"></button></div>
+        <div class="note" data-f="status"></div>
+        <canvas id="watchCv" width="720" height="900"></canvas>
+      </div></section>
     <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><p class="legend" data-t="admin.numbers.legend"></p><div data-f="groups"></div></section>
     <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2><table><tbody data-f="rows"></tbody></table></section>
     <section id="maps" class="panel"><h2 data-t="admin.maps.title"></h2>
@@ -94,7 +113,6 @@
         <span><b data-t="admin.maps.key.bombs"></b></span>
       </div>
       <div class="cards" data-f="cards"></div></section>
-    <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2><div data-f="count"></div><table><tbody id="roomList"></tbody></table><canvas id="watchCv" width="460" height="640" hidden></canvas></section>
   </div>
 </div>
 <script type="module" src="src/app/admin/main.js"></script>

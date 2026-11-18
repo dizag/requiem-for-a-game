@@ -1555,6 +1555,9 @@ function startServer(port) {
       refuseC(ws, "refused.admin");
       return;
     }
+    // Task 7: the admin page computes the world too — a page with other
+    // rules (an old, cached page) would drift silently; it is told instead
+    if (m.rules !== r.rules) { refuseC(ws, "refused.rules"); return; }
     const ok = r.sleeping ? watchAsleep(r, ws) : watchRunning(r, ws);
     if (ok) ws.send(namesOut(r));
   }

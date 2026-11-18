@@ -81,4 +81,102 @@ function relayRows(relay){
   return RELAY.map(([f, unit]) => ({ key: "admin.relay." + f, value: relay[f], unit }));
 }
 
-export { numberGroups, relayRows };
+// ---- Task 7: the rooms list and watching one room ----
+// The controller's watch state: view "list" (the rooms table only) or
+// "watch" (one room on the canvas: its code and map); note = the text key
+// of why the last watch ended ("" = none).
+const WATCH0 = Object.freeze({ view: "list", code: "", map: "", note: "" });
+
+/**
+ * What a click on a rooms-list row does: watch the room on its map, or
+ * nothing (a row the relay calls unwatchable, or the room already watched).
+ * @param {{view:string, code:string}} state
+ * @param {{code:string, map:string, watchable:boolean}} row  an adminRow
+ * @returns {{action:"watch"|"none", map:string}}
+ */
+function pickRoom(state, row){
+  const map = String((row && row.map) || "");
+  const already = state.view === "watch" && state.code === row.code;
+  return { action: row && row.watchable === true && !already ? "watch" : "none", map };
+}
+
+// a refusal key the net reports (status().refused) -> the note's key; a
+// watch that ended with no refusal is a room that is gone
+const REFUSED_NOTE = {
+  "": "admin.roomGone",
+  "refused.rules": "admin.refused.rules",
+  "refused.admin": "admin.refused.admin",
+  "refused.noMap": "admin.refused.noMap",
+  "refused.archive": "admin.refused.archive",
+  "admin.why.off": "admin.refused.login",
+  "admin.why.bad": "admin.refused.login",
+  "admin.why.wait": "admin.refused.login",
+  "admin.why.busy": "admin.refused.login",
+};
+const endNote = (status) => {
+  const key = String((status && status.refused) || "");
+  return Object.hasOwn(REFUSED_NOTE, key) ? REFUSED_NOTE[key] : "admin.refused.other";
+};
+
+// the controller's transitions: pick (a row clicked), gone (the watch net
+// died: closed or refused; event.status = its status()), fail (this page
+// could not watch: event.note = the key), stop (logout / stop watching)
+const WATCH_STEP = {
+  pick(s, e){
+    const p = pickRoom(s, e.row);
+    return p.action === "watch" ? { view: "watch", code: e.row.code, map: p.map, note: "" } : s;
+  },
+  gone: (s, e) => ({ ...WATCH0, note: endNote(e.status) }),
+  fail: (s, e) => ({ ...WATCH0, note: String(e.note || "admin.refused.other") }),
+  stop: () => WATCH0,
+};
+/**
+ * @param {{view:string, code:string, map:string, note:string}} state
+ * @param {{k:"pick"|"gone"|"fail"|"stop", row?:Object, status?:Object, note?:string}} ev
+ */
+function watchStep(state, ev){
+  return ev && Object.hasOwn(WATCH_STEP, ev.k) ? WATCH_STEP[ev.k](state, ev) : state;
+}
+
+// one rooms-list row as the table shows it (texts), from an adminRow and
+// the watch state. An asleep room has no live seat: its players cell says
+// so instead of a bare 0.
+const PLAYERS = {
+  asleep: () => t("admin.rooms.playersAsleep"),
+  running: (r) => t("admin.rooms.playersOf", { n: r.players, N: r.N }),
+};
+const known = (table, k) => Object.hasOwn(table, k);
+// the relay's words (adminRows kind / why) -> their lang keys; a word this
+// page does not know shows as it came. The state: running, asleep, and any
+// other (relay-admin.cjs STATES' last row, a room not started) = notStarted
+const KIND_KEY = { room: "admin.rooms.kind.room", maze: "admin.rooms.kind.maze", owned: "admin.rooms.kind.owned" };
+const STATE_KEY = { running: "admin.rooms.state.running", asleep: "admin.rooms.state.asleep" };
+const WHY_KEY = { oldPage: "admin.why.oldPage", testRules: "admin.why.testRules",
+                  notStarted: "admin.why.notStarted" };
+const word = (table, k) => (known(table, k) ? t(table[k]) : String(k || ""));
+/**
+ * @param {{code:string, map:string, kind:string, players:number, N:number, state:string,
+ *          watchable:boolean, why?:string, owner?:string}} r  an adminRow
+ * @param {{view:string, code:string}} state
+ * @returns {{code:string, map:string, kind:string, players:string, state:string, note:string,
+ *            watchable:boolean, watching:boolean}}
+ */
+function roomRow(r, state){
+  const watching = state.view === "watch" && state.code === r.code;
+  const NOTE = {
+    true: () => t(watching ? "admin.rooms.watching" : "admin.rooms.canWatch"),
+    false: () => word(WHY_KEY, r.why || "notStarted"),
+  };
+  return {
+    code: r.code,
+    map: r.map || t("admin.rooms.mapDefault"),
+    kind: word(KIND_KEY, r.kind) + (r.owner ? " · " + t("admin.rooms.owner", { owner: r.owner }) : ""),
+    players: (known(PLAYERS, r.state) ? PLAYERS[r.state] : PLAYERS.running)(r),
+    state: t(known(STATE_KEY, r.state) ? STATE_KEY[r.state] : "admin.rooms.state.notStarted"),
+    note: NOTE[r.watchable === true](),
+    watchable: r.watchable === true,
+    watching,
+  };
+}
+
+export { numberGroups, relayRows, WATCH0, pickRoom, watchStep, roomRow };
