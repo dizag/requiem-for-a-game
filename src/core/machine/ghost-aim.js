@@ -43,9 +43,7 @@ const STAY = -1, ROAM = -2;
 
 const cellAt = (k) => ({ x: (k / CELL_KEY) | 0, y: k % CELL_KEY });
 const mazeOf = (w) => ({ open: w.cell });
-// a check's steering never draws (steerToward takes no null target and
-// draws nothing; the throwing draw keeps it that way)
-const noDraw = () => { throw new Error("ghost-aim: a check drew w.rnd()"); };
+// a check's steering never draws: steerToward takes no rnd at all
 
 // the nearest alive hero to the ghost's cell (Manhattan, mc; tie = the lower
 // index) and its distance; {h: null} = nobody alive
@@ -65,10 +63,10 @@ const turn = (g, d, rest) => { if (d >= 0) { g.h = d; g.rest = rest; } };
 const STAYED = (g) => { g.rest = TICK_MS; return true; };
 const walk = (w, g) => { turn(g, wander(g, mazeOf(w), w.rnd), 0); return false; };
 const depthOf = (w) => w.COLS * w.ROWS;
-const canSteer = (w, g, k) => steerToward(g, cellAt(k), mazeOf(w), noDraw, depthOf(w)) >= 0;
+const canSteer = (w, g, k) => steerToward(g, cellAt(k), mazeOf(w), depthOf(w)) >= 0;
 // k is a cell key here: null never comes this far (AIM_DO / ORDER_DO throw)
 const steerTo = (w, g, k) => {
-  turn(g, steerToward(g, cellAt(k), mazeOf(w), w.rnd, depthOf(w)), 0);
+  turn(g, steerToward(g, cellAt(k), mazeOf(w), depthOf(w)), 0);
   return false;
 };
 

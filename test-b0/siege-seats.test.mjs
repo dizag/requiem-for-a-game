@@ -56,7 +56,7 @@ function corridor(w, len = 7){
 
 function put(w, seat, x, y, h, pow = 0){
   const p = w.heroes[seat];
-  p.alive = true; p.deadTo = "";
+  p.alive = true; p.deadTo = null;
   w.setPos(seat, x, y, h);
   p.pow = pow;
   return p;

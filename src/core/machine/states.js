@@ -83,7 +83,8 @@ const BASE = {
   // this maze is conquered (the state conqueredOwn: the old guard
   // heroConqueredOwn, read with rel "own" on the portal row)
   conquered:    (w) => w.conquered === true,
-  // the siege entry shield of a hero, as sim.js shieldOf reads it ("on")
+  // the siege entry shield of a hero (the states shielded / unshielded,
+  // read by sim.js shieldOf: the key shield "on" / "off")
   shieldOn,
   modeConquest: (w) => w.mode === "conquest",
   // the world's dotSlow knob (createWorld opts, default on): a ghost on a dot

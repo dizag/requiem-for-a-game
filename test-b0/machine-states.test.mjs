@@ -45,8 +45,11 @@ const T15 = new Set(["myRoomNone", "myRoomDone", "myRoomLive"]);
 // the final review added the interaction keys' states (power, sides, the
 // ghost's calm; tested below)
 const TFR = new Set(["graced", "drained", "calm", "sideNone", "sideOwn", "sideForeign"]);
+// the follow-up added the key shield's states (sim.js shieldOf; tested below)
+const TFU = new Set(["shielded", "unshielded"]);
 const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n) &&
-  !T11.has(n) && !T12.has(n) && !T13.has(n) && !T14.has(n) && !T15.has(n) && !TFR.has(n));
+  !T11.has(n) && !T12.has(n) && !T13.has(n) && !T14.has(n) && !T15.has(n) && !TFR.has(n) &&
+  !TFU.has(n));
 const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
 // the STD machine: the check hasOrder reads the plugins' layer ghostOrder
 // through w.machine (ghost-orders' rows: an order slot in the layer state)
@@ -176,4 +179,16 @@ test("states: the interaction keys' dims are exclusive and cover every case", ()
       const w = fakeWorld({ mode, ownerSeat: 0 });
       assert.equal(one(w, { id }, SIDE).length, 1);
     }
+});
+
+// the follow-up: the key shield ("on" / "off") comes from the states
+// shielded / unshielded (the check shieldOn: owned, w.tick < shield[seat])
+test("shielded / unshielded: exactly one holds, from the siege shield's end tick", () => {
+  const checks = registry();
+  const SH = ["shielded", "unshielded"];
+  const owned = (end) => fakeWorld({ mode: "owned", tick: 10, layerState: { siege: { shield: [end] } } });
+  const h = { id: 0, alive: true, pow: 0 };
+  assert.deepEqual(deriveStates(STATES, checks, owned(11), h, SH), ["shielded"]);
+  assert.deepEqual(deriveStates(STATES, checks, owned(10), h, SH), ["unshielded"]);
+  assert.deepEqual(deriveStates(STATES, checks, fakeWorld(), h, SH), ["unshielded"], "no siege: off");
 });

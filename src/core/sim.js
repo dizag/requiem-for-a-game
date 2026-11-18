@@ -419,9 +419,10 @@ function createWorld(opts){
   // else "off"; undefined outside owned or without the siege layer. The
   // core only fills the key: the plugin's rows decide what a shield does.
   // hero x hero: the pair "<a>/<b>" (e.g. "on/off"), undefined likewise.
+  const SHIELD_STATE = { shielded: "on", unshielded: "off" };
   const SHIELD_KEY = {
     false: () => undefined,
-    true:  (h) => (shieldOn(w, h) ? "on" : "off"),
+    true:  (h) => keyOf("shield", SHIELD_STATE, h),
   };
   const shieldOf = (h) => SHIELD_KEY[siegeOf(w) !== null](h);
   function shieldPair(a, b){
@@ -669,11 +670,13 @@ function createWorld(opts){
   // B0 T10: dim gTpl на допира — стойността на шаблона на духа (template
   // gTpl(), напр. "patrol-aggressive"); "none" без шаблон, извън owned и за
   // „очи" (изяден дух не убива). Fright не я сменя (виж слоя ghostBehavior).
+  // (the state orderable = owned and not eaten; a ghost without a template,
+  // or a template without gTpl, reads "none")
+  const TPL_NONE = () => "none";
+  const tplKey = (p) => ((p && TPL.get(p.kind)?.gTpl) || TPL_NONE)(p);
+  const GTPL = { true: (g) => tplKey(w.tpl[g.ci]), false: TPL_NONE };
   function gTplOf(g){
-    if (w.mode !== "owned" || g.eaten) return "none";
-    const p = w.tpl[g.ci];
-    const t = p ? TPL.get(p.kind) : undefined;
-    return t && t.gTpl ? t.gTpl(p) : "none";
+    return GTPL[MACH.states(w, g, ["orderable"]).length === 1](g);
   }
   function killCheck(){
     // убийството е непрекъснато: проверка всеки substep, отрязват се
@@ -1082,7 +1085,7 @@ function createWorld(opts){
   }
   function newHero(i, sp){
     return { id: i, x: sp[0] * SCALE, y: sp[1] * SCALE, h: 0, want: 0,
-             moving: false, rest: 0, alive: true, done: false, deadTo: "",
+             moving: false, rest: 0, alive: true, done: false, deadTo: null,
              score: 0, side: 0, inWall: 0, pow: 0,
              camTarget: 0, lastTurnDir: -1 };
   }

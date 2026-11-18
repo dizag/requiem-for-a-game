@@ -59,7 +59,7 @@ function corridor(w, len = 7){
 
 function put(w, seat, x, y, h, pow = 0){
   const p = w.heroes[seat];
-  p.alive = true; p.deadTo = "";
+  p.alive = true; p.deadTo = null;
   w.setPos(seat, x, y, h);
   p.pow = pow;
   return p;
@@ -111,7 +111,7 @@ test("heads-on block", () => {
   const a = put(w, OWNER, x, y, E), b = put(w, FOE, x + 5, y, W);
   blockedFor(w, a, b, 40, "heads-on");
   assert.ok(met(a, b), "they reached each other");
-  assert.equal(a.deadTo + b.deadTo, "");
+  assert.deepEqual([a.deadTo, b.deadTo], [null, null]);
 });
 
 test("rear block", () => {

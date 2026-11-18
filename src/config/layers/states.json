@@ -28,6 +28,8 @@
   "sideNone":   ["modeClassic"],
   "sideOwn":    ["!modeClassic", "heroOwns"],
   "sideForeign": ["!modeClassic", "!heroOwns"],
+  "shielded":   ["shieldOn"],
+  "unshielded": ["!shieldOn"],
   "resting":    ["restLeft"],
   "reviving":   ["eaten", "!restLeft"],
   "panicOn":    ["!frightHeld", "anyPowered"],

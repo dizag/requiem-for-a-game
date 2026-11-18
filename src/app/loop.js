@@ -339,8 +339,9 @@ export function createLoop(o){
   // ---- one frame ----
   // the banner names the killer through the language file; the core's
   // marker (h.deadTo) is a key with its arguments ({key: "by.ghost"} or
-  // {key: "by.heroPowered", n}), "" while nobody killed the hero
-  const killerName = (by) => (by && by.key ? t(by.key, by) : "");
+  // {key: "by.heroPowered", n}), null while nobody killed the hero
+  const KILLER = { true: (by) => t(by.key, by), false: () => "" };
+  const killerName = (by) => KILLER[!!(by && by.key)](by);
   function deathText(){
     const left = deathAt && netSeat() && !netDead()
       ? Math.ceil((DEATH_EXIT_MS - (now() - deathAt)) / 1000) : 0;
@@ -354,7 +355,7 @@ export function createLoop(o){
   function deathNow(){
     const mh = seat >= 0 ? world.heroes[seat] : null;
     return world.state === "play" && mh && !mh.alive
-      ? { text: deathText(), by: mh.deadTo || "" } : null;
+      ? { text: deathText(), by: mh.deadTo } : null;
   }
   function afterStep(){
     if (net && netDead() && !deadFired){

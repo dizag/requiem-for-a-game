@@ -37,26 +37,26 @@ const fixedRnd = (v) => { const r = () => { r.n++; return v; }; r.n = 0; return 
 
 test("steer: toward picks first BFS step", () => {
   // (5,5): E is 3 steps from it, N and W 5
-  assert.equal(steerToward(ghost(), { x: 5, y: 5 }, maze, noRnd, 49), E);
+  assert.equal(steerToward(ghost(), { x: 5, y: 5 }, maze, 49), E);
   assert.equal(stepToward(ghost(), { x: 5, y: 5 }, maze, 24), E);
   // ties go to the first exit in N E S W order
-  assert.equal(steerToward(ghost(), { x: 3, y: 5 }, maze, noRnd, 49), N);
+  assert.equal(steerToward(ghost(), { x: 3, y: 5 }, maze, 49), N);
   // an adjacent target is taken straight, even the way back; stepToward
   // never turns back
-  assert.equal(steerToward(ghost(), { x: 3, y: 4 }, maze, noRnd, 49), S);
+  assert.equal(steerToward(ghost(), { x: 3, y: 4 }, maze, 49), S);
   assert.equal(stepToward(ghost(), { x: 3, y: 4 }, maze, 24), N);
   // the search stops at depth: E is 3 steps from (5,5)
   assert.equal(stepToward(ghost(), { x: 5, y: 5 }, maze, 2), -1);
   assert.equal(stepToward(ghost(), { x: 5, y: 5 }, maze, 3), E);
   // unreachable (a wall cell with no open side) = -1, no rnd drawn
-  assert.equal(steerToward(ghost(), { x: 0, y: 0 }, maze, noRnd, 49), -1);
+  assert.equal(steerToward(ghost(), { x: 0, y: 0 }, maze, 49), -1);
   assert.equal(stepToward(ghost(), { x: 0, y: 0 }, maze, 24), -1);
   // no target throws (final review: no hidden random walk) and draws nothing
   const r = fixedRnd(0.5);
   assert.throws(() => steerToward(ghost(), null, maze, r, 49), /steerToward: no target/);
   assert.equal(r.n, 0);
   // a ghost with no open side (outside the grid) has nowhere to go
-  assert.equal(steerToward(ghost(N, 10, 10), { x: 5, y: 5 }, maze, noRnd, 49), -1);
+  assert.equal(steerToward(ghost(N, 10, 10), { x: 5, y: 5 }, maze, 49), -1);
 });
 
 test("steer: away picks max-distance, 99 for unreachable", () => {

@@ -68,8 +68,8 @@ export function stepToward(g, target, maze, depth){
 // toward `target`: an adjacent target straight (the way back too); else the
 // nearest candidate within `depth`, else the way back if that is nearer;
 // -1 = unreachable. A target is required (null throws: no hidden random
-// walk, it never draws); `rnd` is kept in the signature and never called.
-export function steerToward(g, target, maze, rnd, depth){
+// walk); it takes no rnd, so it never draws.
+export function steerToward(g, target, maze, depth){
   if (target === null) throw new Error("steerToward: no target");
   const { exits, cand } = around(g, maze);
   const adj = exits.find(o => o[0] === target.x && o[1] === target.y);

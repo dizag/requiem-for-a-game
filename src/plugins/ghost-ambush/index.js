@@ -35,6 +35,7 @@
 // Touch: dim gTpl "ambush" (the general siege rows decide).
 // View: viewData -> the home for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
+import { mergeUnique } from "../../core/machine/util.js";
 import { reachableCell } from "../ghost-patrol/index.js";
 import { KIND, tickAmbush, CHECKS, METHODS } from "./rules.js";
 import tables from "./tables.json" with { type: "json" };
@@ -97,7 +98,7 @@ export default {
   templates: [template],
   hooks: {},
   tables,
-  methods: { ...METHODS, ambushTick },
+  methods: mergeUnique("method", METHODS, { ambushTick }),
   checks: CHECKS,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,

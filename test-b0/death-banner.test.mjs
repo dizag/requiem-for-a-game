@@ -31,6 +31,7 @@ async function pvpKill(){
   assert.equal(loop.seat(), 1);
   assert.equal(w.state, "play");
   assert.equal(loop.deathNow(), null, "alive: no banner");
+  assert.equal(w.heroes[1].deadTo, null, "no killer yet: deadTo is null");
   // the pvp-kill gate's injection: me (hero 1) on top of hero 0, hero 0 powered
   const a = w.heroes[0], v = w.heroes[1];
   v.x = a.x; v.y = a.y; a.pow = 8000;

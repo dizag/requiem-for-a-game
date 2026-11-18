@@ -30,7 +30,7 @@
 // has no layer and hashes as before. Pure: no DOM, no Math.random, no time;
 // ordersPrune and the ghostOrder layer never draw w.rnd().
 import { sumOf } from "../../core/hash.js";
-import { keyXY } from "../../core/machine/util.js";
+import { keyXY, mergeUnique } from "../../core/machine/util.js";
 import { reachableCell } from "../ghost-patrol/index.js";
 import { CHECKS, METHODS, orderAt } from "./acts.js";
 import tables from "./tables.json" with { type: "json" };
@@ -185,9 +185,9 @@ export default {
   templates: [],
   hooks: { onTplSet },
   tables,
-  methods: { ...METHODS, ordersPrune },
+  methods: mergeUnique("method", METHODS, { ordersPrune }),
   // hasOrders: the world has the orders layer (the state ordersClock)
-  checks: { ...CHECKS, hasOrders: w => st(w) !== null },
+  checks: mergeUnique("check", CHECKS, { hasOrders: w => st(w) !== null }),
 };
 
 export { ORDER_ACTS, newEvent, give, orderOf, members, endEvent, events };
