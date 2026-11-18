@@ -23,6 +23,23 @@ const WHY = {
 const field = (el, f) => el.querySelector('[data-f="' + f + '"]');
 const setF = (el, f, text) => { field(el, f).textContent = text; };
 
+// paint each map card (els[i] shows cards[i]) once the cards are in the
+// page: a canvas still in the template's inert document draws no text (the
+// hero labels). A card whose paint throws is blanked and says why; the
+// others still paint.
+function paintCards(els, cards){
+  els.forEach((el, i) => {
+    const c = cards[i];
+    if (!c.paint) return;
+    const cv = el.querySelector("canvas");
+    try { c.paint(cv); }
+    catch (e){
+      cv.hidden = true;
+      setF(el, "why", t("admin.maps.paintFailed", { why: e && e.message }));
+    }
+  });
+}
+
 // fill every [data-t] / [data-t-placeholder] under (and on) root
 function texts(root){
   const all = (sel) => [...(root.matches && root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
@@ -82,11 +99,7 @@ function createView(doc, cmd){
     el.querySelector("canvas").hidden = !c.paint;
     return el;
   }
-  // a card's map is painted once the card is in the page: a canvas still in
-  // the template's inert document draws no text (the hero labels)
-  function paintCard(el, c){
-    if (c.paint) c.paint(el.querySelector("canvas"));
-  }
+
 
   function submit(e){
     e.preventDefault();
@@ -139,11 +152,11 @@ function createView(doc, cmd){
         sw.style.setProperty("--c", colourOf(sw.getAttribute("data-swatch")));
       const els = cards.map(mapCard);
       field($("maps"), "cards").replaceChildren(...els);
-      els.forEach((el, i) => paintCard(el, cards[i]));
+      paintCards(els, cards);
     },
     // Task 7 draws the rows; until then the section says how many there are
     rooms(rows){ setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length })); },
   };
 }
 
-export { createView };
+export { createView, paintCards };

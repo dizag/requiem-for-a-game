@@ -13,11 +13,11 @@
 //
 // Layer order of a frame:
 //   1. background
-//   2. world space (fitted): walls, the marks (ghost nest, start cells,
+//   2. world space (fitted): walls, the portal cells, the marks (ghost nest, start cells,
 //      energizer start cells), dots, energizers, each plugin's draw2d (bombs
 //      and flames among them), the towers (the holder's colour in an owned
 //      maze, neutral otherwise), ghosts, heroes
-//   3. screen space: the hero labels
+//   3. screen space: the hero labels (font sized to the cell, theme `label`)
 
 /** @typedef {import("../../core/view.js").View} View */
 
@@ -26,15 +26,19 @@ import { CELL, font, themeOf, pluginTheme, heroCol, drawWalls, drawDots, drawEne
 
 const HERO_R = 13;            // a hero disc's radius (world-space units, as render.js)
 const MARK_PAD = 2;           // a start / energizer mark's inset in its cell
-const LABEL_PX = 11;          // a hero label's font size (screen pixels)
 const NO_MARKS = Object.freeze({ house: [], starts: [], energ: [], towers: [] });
 
 /**
- * @param {{canvas?:*, assets:Object, views?:Object, t?:function(string, Object=): string}} opts
+ * @param {{canvas?:*, assets:Object, views?:Object, portal?:number,
+ *          t?:function(string, Object=): string}} opts
+ *   portal: the maze value of a portal cell (the core's terrain CELL.PORTAL,
+ *   handed in by the app; this adapter imports nothing from the core)
  */
 function createWholeMap(opts){
   const T = themeOf(opts.assets);
   const M = opts.assets.get("mark");
+  const L = opts.assets.get("label");
+  const PORTAL = Number.isInteger(opts.portal) ? opts.portal : null;
   const views = opts.views || {};
   const t = opts.t || ((key) => key);
   const theme = pluginTheme(T);
@@ -73,6 +77,18 @@ function createWholeMap(opts){
     box(marks.energ, M.energ, [6, 5]);
   }
 
+  // the portal cells: the maze's own value, filled whole
+  function drawPortals(v){
+    if (PORTAL === null) return;
+    const HALF = CELL / 2;
+    let set = false;
+    for (let i = 0; i < v.maze.length; i++){
+      if (v.maze[i] !== PORTAL) continue;
+      if (!set){ ctx.fillStyle = M.portal; set = true; }
+      ctx.fillRect((i % v.cols) * CELL - HALF, Math.floor(i / v.cols) * CELL - HALF, CELL, CELL);
+    }
+  }
+
   // the towers: an owned maze's (with holders) or the map's, neutral; a
   // map tower is ready while it holds its energizer
   function towerList(v){
@@ -96,7 +112,8 @@ function createWholeMap(opts){
   }
 
   function drawLabels(v, g){
-    ctx.font = font(LABEL_PX, true, T.hud.font);
+    const px = Math.max(L.minPx, Math.min(L.maxPx, Math.round(g.cell * L.perCell)));
+    ctx.font = font(px, true, T.hud.font);
     for (let i = 0; i < v.heroes.length; i++){
       const h = v.heroes[i];
       ctx.fillStyle = heroCol(T, v, i);
@@ -115,6 +132,7 @@ function createWholeMap(opts){
     ctx.translate(g.ox + g.cell / 2, g.oy + g.cell / 2);
     ctx.scale(g.cell / CELL, g.cell / CELL);
     drawWalls(ctx, T, v, 0, v.cols - 1, 0, v.rows - 1);
+    drawPortals(v);
     drawMarks();
     drawDots(ctx, T, v, 0, v.cols - 1, 0, v.rows - 1);
     drawEnergizers(ctx, T, v, () => true);

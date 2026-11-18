@@ -144,3 +144,45 @@ test("factRows: the size first, then every count, each with an admin.maps.fact.*
   assert.deepEqual(rows.slice(1).map(r => r.value), [f.towers, f.portals, f.dots, f.energizerCells, f.heroSeats]);
   for (const r of rows) assert.ok(KEYS.includes(r.key), r.key);
 });
+
+// ---- fix round 1 ----
+
+const { PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js");
+const { CELL: TERRAIN } = await import("../src/core/layers/terrain.js");
+
+test("createWholeMap: a portal cell (the core's terrain value) is filled in the theme's portal colour", () => {
+  const w = cardWorld(text("pacman-28x31"));
+  const v0 = buildView(w, 0, { commander: true });
+  const maze = v0.maze.slice();
+  const open = [];
+  for (let i = 0; i < maze.length && open.length < 3; i++) if (maze[i] === TERRAIN.OPEN) open.push(i);
+  for (const i of open) maze[i] = TERRAIN.PORTAL;
+  const v = { ...v0, maze };
+  const log = [];
+  const r = createWholeMap({ canvas: stubCanvas(log, 280, 310), assets: loadAssets(), portal: TERRAIN.PORTAL });
+  r.frame(v, 0);
+  let fill = null, n = 0;
+  for (const e of log){
+    if (e[0] === "=fillStyle") fill = e[1];
+    if (e[0] === "fillRect" && fill === PIXEL_NIGHT.mark.portal) n++;
+  }
+  assert.equal(n, open.length, "one portal fill per portal cell");
+  const none = [];
+  createWholeMap({ canvas: stubCanvas(none, 280, 310), assets: loadAssets(), portal: TERRAIN.PORTAL }).frame(v0, 0);
+  assert.ok(!none.some(e => e[0] === "=fillStyle" && e[1] === PIXEL_NIGHT.mark.portal), "no portal, no portal colour");
+});
+
+test("createWholeMap: the hero label's font scales with the cell, floored, by the theme's numbers", () => {
+  const L = PIXEL_NIGHT.label;
+  const fontOf = (name, W, H) => {
+    const w = cardWorld(text(name));
+    const log = [];
+    createWholeMap({ canvas: stubCanvas(log, W, H), assets: loadAssets() }).frame(buildView(w, 0, { commander: true }), 0);
+    return log.filter(e => e[0] === "=font").map(e => e[1]).pop();
+  };
+  const px = (cell) => Math.max(L.minPx, Math.min(L.maxPx, Math.round(cell * L.perCell)));
+  assert.ok(fontOf("weave-50x70", 280, 392).includes(" " + px(5) + "px "), "cell 5");
+  assert.ok(fontOf("pacman-28x31", 300, 420).includes(" " + px(10) + "px "), "cell 10");
+  assert.equal(px(1), L.minPx, "a floor");
+  assert.ok(px(5) < px(10), "it scales");
+});

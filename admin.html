@@ -46,6 +46,7 @@
   .sw.ring{border-radius:50%;background:none;border:3px solid var(--c)}
   .sw.box{background:none;border:2px solid var(--c)}
   .sw.dash{background:none;border:2px dashed var(--c)}
+  .sw.open{outline:1px solid rgba(207,224,255,.35)}
   #watchCv{display:block;background:#04070f;border:1px solid rgba(77,242,255,.4);border-radius:10px;
     max-width:100%}
 </style>
@@ -78,6 +79,8 @@
            the view paints the swatch with, as the canvas draws that kind -->
       <div class="legend maplegend">
         <span><i class="sw" data-swatch="wall.body"></i><b data-t="admin.maps.key.wall"></b></span>
+        <span><i class="sw open" data-swatch="bg.fill"></i><b data-t="admin.maps.key.open"></b></span>
+        <span><i class="sw" data-swatch="mark.portal"></i><b data-t="admin.maps.key.portal"></b> <em class="note" data-t="admin.maps.key.portalNone"></em></span>
         <span><i class="sw disc" data-swatch="dot.fill"></i><b data-t="admin.maps.key.dot"></b></span>
         <span><i class="sw disc" data-swatch="energizer.core"></i><b data-t="admin.maps.key.energizer"></b></span>
         <span><i class="sw dash" data-swatch="mark.energ"></i><b data-t="admin.maps.key.energStart"></b></span>

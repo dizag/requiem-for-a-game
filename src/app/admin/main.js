@@ -13,6 +13,7 @@ import { createView } from "./view.js";
 import { openAdmin } from "../../adapters/net-relay/admin-socket.js";
 import { STD_PLUGINS, TICK_MS } from "../../core/index.js";
 import { buildView } from "../../core/view.js";
+import { CELL as TERRAIN } from "../../core/layers/terrain.js";
 import { cardWorld, mapFacts, mapMarks, factRows, loadMaps } from "./maps.js";
 import { createWholeMap } from "../../adapters/render-canvas2d/whole.js";
 import { loadAssets } from "../../adapters/assets-pixelnight/theme.js";
@@ -46,7 +47,7 @@ function mapCard(m){
     const v = buildView(w, 0, { commander: true });
     const marks = mapMarks(w);
     const paint = (canvas) => {
-      const r = createWholeMap({ canvas, assets, views, t });
+      const r = createWholeMap({ canvas, assets, views, t, portal: TERRAIN.PORTAL });
       r.setMarks(marks);
       r.frame(v, 0);
       r.dispose();

@@ -19,9 +19,13 @@ const PIXEL_NIGHT = {
           dead: "rgba(155,165,185,.8)", marker: "rgba(120,240,255,.55)",
           mini: "#ffd94a" },
   // the admin page's map cards (render-canvas2d/whole.js): the ghost nest's
-  // cells, the seats' start cells, the cells that start with an energizer
+  // cells, the seats' start cells, the cells that start with an energizer,
+  // the portal cells (terrain PORTAL)
   mark: { house: "rgba(255,59,48,.28)", start: "rgba(255,217,74,.85)",
-          energ: "rgba(255,242,176,.75)" },
+          energ: "rgba(255,242,176,.75)", portal: "#c06bff" },
+  // the whole-map hero labels' font: perCell px per cell pixel, kept
+  // between minPx and maxPx (screen pixels)
+  label: { perCell: 1.1, minPx: 6, maxPx: 11 },
   ghost: { frightA: "#3d5cff", frightB: "#e8eeff", rim: "rgba(2,6,18,.9)",
            eye: "#fff", pupil: "#081018", mini: "#ff4040" },
   palette: {
