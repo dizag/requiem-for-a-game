@@ -1,0 +1,32 @@
+// relay-admin.cjs — Admin page Task 1: pure helpers for the relay's admin
+// login (net-server.js). No state, no I/O.
+"use strict";
+const crypto = require("crypto");
+
+const sha = (s) => crypto.createHash("sha256").update(String(s), "utf8").digest();
+
+// given matches the real password. Off (false) when real is empty; given must
+// be a string. Both sides are hashed first, so timingSafeEqual compares two
+// equal-length digests and the time does not tell how much matched.
+function passOk(given, real) {
+  if (typeof real !== "string" || real === "" || typeof given !== "string") return false;
+  return crypto.timingSafeEqual(sha(given), sha(real));
+}
+
+// the password part of "Basic base64(user:pass)" (the user is ignored);
+// null when the header is absent or malformed
+function basicPass(authHeader) {
+  const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(typeof authHeader === "string" ? authHeader : "");
+  if (!m) return null;
+  const s = Buffer.from(m[1], "base64").toString("utf8");
+  const at = s.indexOf(":");
+  return at < 0 ? null : s.slice(at + 1);
+}
+
+// the relay's own numbers as the admin page shows them
+function relayNumbers(c) {
+  return { attackCoolMs: c.ATTACK_COOL_MS, resumeMs: c.RESUME_MS, awayMs: c.AWAY_MS,
+           lagCut: c.LAG_CUT, xcHoldMs: c.XC_HOLD_MS };
+}
+
+module.exports = { passOk, basicPass, relayNumbers };

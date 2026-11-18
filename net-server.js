@@ -206,6 +206,37 @@ const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS
    RESUME_MS pause on close). */
 const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? DEFAULTS.LAG_CUT : process.env.PAC_LAG_CUT);
 const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
+/* Admin page Task 1: the admin login ({t:"admin", pass}). The password is
+   PAC_ADMIN_PASS, read once here; absent or empty = the admin login is off
+   (every try hears why:"off"), there is no default. A wrong password makes
+   the same socket wait ADMIN_WAIT_MS before its next try (why:"wait"); the
+   ADMIN_MAX_BAD-th wrong one closes it. Protocol limits, not game numbers. */
+const Admin = require("./relay-admin.cjs");
+const ADMIN_PASS = String(process.env.PAC_ADMIN_PASS || "");
+const ADMIN_WAIT_MS = 2000;
+const ADMIN_MAX_BAD = 5;
+// {t:"admin", pass} -> the answer; an admin socket never has a CID. A list
+// of refusals, the first that holds answers.
+function onAdmin(ws, m) {
+  const now = Date.now();
+  const say = (o) => ws.send(JSON.stringify({ t: "admin", ...o }));
+  const no = [
+    [() => !ADMIN_PASS, "off"],
+    [() => now - (ws.adminAt || 0) < ADMIN_WAIT_MS, "wait"],
+    [() => !Admin.passOk(m.pass, ADMIN_PASS), "bad"],
+  ].find(([hit]) => hit());
+  if (!no) {
+    ws.admin = true; ws.cid = ""; ws.adminBad = 0;
+    say({ ok: true, relay: Admin.relayNumbers({ ATTACK_COOL_MS, RESUME_MS, AWAY_MS,
+                                                LAG_CUT, XC_HOLD_MS }) });
+    return;
+  }
+  say({ ok: false, why: no[1] });
+  if (no[1] !== "bad") return;
+  ws.adminAt = now;
+  ws.adminBad = (ws.adminBad || 0) + 1;
+  if (ws.adminBad >= ADMIN_MAX_BAD) ws.close();
+}
 const HOLD_MS = 60000;        // lockstep.js HOLD_MS: the longest common pause
 const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
 // LOBBY_MS: колко време стаята бави старта, за да събере още хора. От
@@ -1784,8 +1815,11 @@ function startServer(port) {
     ws.room = null; ws.idx = -1;
     ws.on("message", (buf) => {
       let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
+      // Admin page Task 1: the admin login comes before the id line, so an
+      // admin message's id never becomes a CID; an admin socket keeps none.
+      if (m.t === "admin") { onAdmin(ws, m); return; }
       // Самоличност per-tab (keepa self in page memory, no disk).
-      if (typeof m.id === "string" && m.id && !ws.cid)
+      if (typeof m.id === "string" && m.id && !ws.cid && !ws.admin)
         ws.cid = m.id.slice(0, 40);
       // Фаза A: {t:"home"} -> {t:"home", seed} — началното семе на този CID.
       if (m.t === "home") {
