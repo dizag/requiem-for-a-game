@@ -2,8 +2,8 @@
 // data goes to every player; what a viewer is shown is decided here, per
 // viewer and per place, by the machine's visibility layer (state machine
 // Task 14): visibility[state][ghost][maze|minimap] in
-// src/config/layers/visibility.json, by the exclusive states owner /
-// stealth / plainSight (no first match, no list order; the methods and
+// src/config/layers/visibility.json, by the exclusive states visOwner /
+// visStealth / visPlain (no first match, no list order; the methods and
 // checks are in src/core/machine/visibility.js). A later "fog of war" is new
 // base rows (states.json, visibility.json) and new named tests, not a change
 // in the renderer. Plugin visibility rows load with the plugin's tables but

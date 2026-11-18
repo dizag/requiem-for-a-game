@@ -2,7 +2,7 @@
 // sees a ghost where.
 //  1. the layer (src/config/layers/visibility.json through
 //     src/core/visibility.js seeGhost, visibility[state][ghost][maze|minimap]
-//     by the exclusive states owner / stealth / plainSight): the owner sees
+//     by the exclusive states visOwner / visStealth / visPlain): the owner sees
 //     everything; a foreign viewer does not see a "stealth" ghost on the
 //     minimap; all else is seen, at both PLACES; only the machine decides
 //     (no old decision engine, state machine Task 16);
@@ -72,7 +72,7 @@ test("visibility: decided by the machine's layer only", () => {
 test("visibility: one row per state and place, no default row", () => {
   const { "//": note, ...rows } = BASE_TABLES.visibility;
   assert.equal(typeof note, "string");
-  assert.deepEqual(Object.keys(rows), ["owner", "stealth", "plainSight"]);
+  assert.deepEqual(Object.keys(rows), ["visOwner", "visStealth", "visPlain"]);
   for (const s of Object.keys(rows)){
     assert.deepEqual(Object.keys(rows[s]), ["ghost"], s);
     assert.deepEqual(Object.keys(rows[s].ghost), PLACES, s);

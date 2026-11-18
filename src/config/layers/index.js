@@ -32,8 +32,8 @@
 // src/core/machine/lifecycle.js; was sim.js decideHero / resumeCheck /
 // takeStart / resetAttempt / enterOwned / makeOwned / applyCmd) and
 // visibility (Task 14: whether a viewer is shown a ghost at a place,
-// visibility[state][ghost][maze|minimap] by the exclusive states owner /
-// stealth / plainSight; read only by the View through
+// visibility[state][ghost][maze|minimap] by the exclusive states visOwner /
+// visStealth / visPlain; read only by the View through
 // src/core/visibility.js, never by the sim; the methods and checks are in
 // src/core/machine/visibility.js; was src/config/decisions/visibility.json)
 // and lobby (Task 15: the state of the lobby's MY ROOM row,

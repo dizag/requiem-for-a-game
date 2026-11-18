@@ -4,8 +4,8 @@
 // visibility[state][ghost][maze|minimap] (src/config/layers/visibility.json):
 // whether a viewer is shown a ghost at a place. The subject is the View's
 // ctx {owner, place, tags} (src/core/visibility.js seeGhost); there is no
-// world. The states owner / stealth / plainSight (states.json) are exclusive
-// and cover every ctx (owner; !owner with the tag; !owner without it), so
+// world. The states visOwner / visStealth / visPlain (states.json) are exclusive
+// and cover every ctx (visOwner; !visOwner with the tag; !visOwner without it), so
 // exactly one leaf runs by construction, no first-match, no list order. The
 // loader refuses a visibility row other than ghost by a place (loader.js).
 // Each method follows the machine's contract fn(acc, env, ...args) -> acc:

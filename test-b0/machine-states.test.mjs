@@ -38,12 +38,15 @@ const T13 = new Set(["queueDue", "turning", "walled", "idle", "resumeTurn", "res
   "resumeAhead", "attemptStart", "ownedStart", "cmdAllowed"]);
 // state machine Task 14 added the visibility layer's states (a View ctx
 // subject, never a hero or a ghost; visibility.test.mjs)
-const T14 = new Set(["owner", "stealth", "plainSight"]);
+const T14 = new Set(["visOwner", "visStealth", "visPlain"]);
 // state machine Task 15 added the lobby layer's states (a lobby subject
 // {S, r}, never a hero or a ghost; lobby-model.test.mjs)
 const T15 = new Set(["myRoomNone", "myRoomDone", "myRoomLive"]);
+// the final review added the interaction keys' states (power, sides, the
+// ghost's calm; tested below)
+const TFR = new Set(["graced", "drained", "calm", "sideNone", "sideOwn", "sideForeign"]);
 const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n) &&
-  !T11.has(n) && !T12.has(n) && !T13.has(n) && !T14.has(n) && !T15.has(n));
+  !T11.has(n) && !T12.has(n) && !T13.has(n) && !T14.has(n) && !T15.has(n) && !TFR.has(n));
 const derive = (checks, w, o) => deriveStates(STATES, checks, w, o, NAMES);
 // the STD machine: the check hasOrder reads the plugins' layer ghostOrder
 // through w.machine (ghost-orders' rows: an order slot in the layer state)
@@ -147,4 +150,30 @@ test("states: unknown check in states.json throws at load", () => {
   assert.throws(load({ ...STATES, eaten: ["alive"] }), /layer states: eaten is both a state and a check/);
   assert.throws(load({ x: ["!y"], y: ["x"] }), /layer states: cycle x -> y -> x/);
   assert.throws(load({ x: "alive" }), /layer states: x must be a list of condition names/);
+});
+
+// final review: the interaction keys come from these states; for every
+// subject exactly one state of each dim holds
+test("states: the interaction keys' dims are exclusive and cover every case", () => {
+  const checks = registry();
+  const one = (w, o, names) => deriveStates(STATES, checks, w, o, names);
+  const POW = ["charged", "graced", "drained"], GHOST = ["eyes", "frightened", "calm"];
+  const SIDE = ["sideNone", "sideOwn", "sideForeign"];
+  for (const mode of ["classic", "conquest", "owned"])
+    for (const pow of [0, 5])
+      for (const held of [false, true]) {
+        const w = fakeWorld({ mode, ownerSeat: 0, powHeld: () => held });
+        const on = one(w, { id: 1, pow, alive: true }, POW);
+        assert.equal(on.length, 1, JSON.stringify({ mode, pow, held }));
+        const want = pow > 0 ? "charged" : (mode === "owned" && held ? "graced" : "drained");
+        assert.deepEqual(on, [want]);
+      }
+  for (const frt of [false, true])
+    for (const eaten of [false, true])
+      assert.equal(one(fakeWorld({ frt }), { eaten }, GHOST).length, 1);
+  for (const mode of ["classic", "conquest", "owned"])
+    for (const id of [0, 1]) {
+      const w = fakeWorld({ mode, ownerSeat: 0 });
+      assert.equal(one(w, { id }, SIDE).length, 1);
+    }
 });

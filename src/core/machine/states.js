@@ -89,6 +89,15 @@ const BASE = {
   // the world's dotSlow knob (createWorld opts, default on): a ghost on a dot
   // cell is slowed only while it is on (state machine Task 5, the onDot row)
   dotSlow:      (w) => !(w.opts && w.opts.dotSlow === false),
+  // the interaction keys' sides and power (final review: the states
+  // sideNone / sideOwn / sideForeign and graced / drained)
+  modeClassic:  (w) => w.mode === "classic",
+  // a hero is the maze owner's seat
+  heroOwns:     (w, h) => h.id === w.ownerSeat,
+  // owned's same-tick grace: the hero had pow at this tick's start
+  // (w.powHeld, read only; sim.js fills it before the substeps). A world
+  // without it (a bare test world) knows no grace.
+  powHeld:      (w, h) => w.powHeld?.(h.id) === true,
 };
 
 export function registerBaseChecks(checks) {

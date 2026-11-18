@@ -376,16 +376,35 @@ function createWorld(opts){
   // (spec §2.2). powAtTick is derived from the serialized pow at the start
   // of every tick (tick()), before any substep reads it.
   let powAtTick = [];
-  function heroPowState(h){
-    return h.pow > 0 || (w.mode === "owned" && powAtTick[h.id] === true)
-      ? "powered" : "plain";
+  w.powHeld = (id) => powAtTick[id] === true;
+  // The interaction keys come from derived states, never computed here
+  // (final review): each dim is a table state -> key, and exactly one of
+  // its states holds for the subject (keyOf throws otherwise; no
+  // first-match, no list order).
+  //   power  charged (pow > 0) | graced (owned, pow ran out this tick) |
+  //          drained (neither) -> powered | powered | plain;
+  //   side   a hero's side: sideNone (classic has no sides) | sideOwn
+  //          (the owner's seat) | sideForeign -> none | own | foreign, the
+  //          rel to a ghost; hero x hero: b relative to a is the pair of
+  //          their sides (PAIR_KEY: the same side "own", else "foreign");
+  //   ghost  eyes | frightened | calm -> eyes | fright | normal;
+  //   hero   dead | powered | plain (aState to a ghost; powered: the old
+  //          guard heroPowered).
+  const POW_KEY   = { charged: "powered", graced: "powered", drained: "plain" };
+  const SIDE_KEY  = { sideNone: "none", sideOwn: "own", sideForeign: "foreign" };
+  const PAIR_KEY  = { "none/none": "none", "own/own": "own", "foreign/foreign": "own",
+                      "own/foreign": "foreign", "foreign/own": "foreign" };
+  const GHOST_KEY = { eyes: "eyes", frightened: "fright", calm: "normal" };
+  const HERO_KEY  = { dead: "dead", powered: "powered", plain: "plain" };
+  const notOne = (dim, on) => { throw new Error("key " + dim + ": " + on.length + " states hold (" + on.join(", ") + ")"); };
+  const ONE = { 1: (table, on) => table[on[0]] };
+  function keyOf(dim, table, subj){
+    const on = MACH.states(w, subj, Object.keys(table));
+    return (ONE[on.length] ?? (() => notOne(dim, on)))(table, on);
   }
-  // b relative to a: same side (the owner, or the attackers) = "own";
-  // classic has no sides ("none", as for hero x ghost)
-  function heroRel(a, b){
-    if (w.mode === "classic") return "none";
-    return (a.id === w.ownerSeat) === (b.id === w.ownerSeat) ? "own" : "foreign";
-  }
+  const heroPowState = (h) => keyOf("power", POW_KEY, h);
+  const sideOf = (h) => keyOf("side", SIDE_KEY, h);
+  const heroRel = (a, b) => PAIR_KEY[sideOf(a) + "/" + sideOf(b)];
   // Siege Task 16 (spec §7.1): the key shield: "on" while the seat's entry
   // shield lasts (w.tick < shield[seat], an end tick in the siege layer),
   // else "off"; undefined outside owned or without the siege layer. The
@@ -401,7 +420,8 @@ function createWorld(opts){
     return sa === undefined ? undefined : sa + "/" + shieldOf(b);
   }
   // collide hero hero (state machine Task 6): aState/bState the power state
-  // of each (heroPowState: owned's same-tick rule), rel b relative to a
+  // of each (states charged/graced/drained: owned's same-tick rule), rel b
+  // relative to a (the pair of their side states)
   function heroKeys(a, b){
     return { mode: w.mode, rel: heroRel(a, b), shield: shieldPair(a, b),
              aState: heroPowState(a), bState: heroPowState(b), subj: { a, b } };
@@ -410,19 +430,10 @@ function createWorld(opts){
     w.fire("collide", "hero", "hero", { ...heroKeys(a, b), out });
   }
   // hero x ghost (event "collide", b "ghost"): the keys, shared by
-  // killCheck and the wall probe below. aState: the hero's one state of the
-  // states layer's dead | powered | plain (powered: the old guard
-  // heroPowered). The three exclude each other (dead: alive false; powered
-  // and plain: alive, with or without pow), so exactly one is active and
-  // no order decides.
-  const HERO_STATES = new Set(["dead", "powered", "plain"]);
-  const HERO_NAMES = [...HERO_STATES];
-  const heroState = (h) => MACH.states(w, h, HERO_NAMES).find(s => HERO_STATES.has(s));
+  // killCheck and the wall probe below, each from its states (keyOf).
   function ghostKeys(h, g){
-    const rel = w.mode === "classic" ? "none"
-              : (h.id === w.ownerSeat ? "own" : "foreign");
-    const bState = g.eaten ? "eyes" : (w.frt ? "fright" : "normal");
-    return { mode: w.mode, rel, shield: shieldOf(h), aState: heroState(h), bState,
+    return { mode: w.mode, rel: sideOf(h), shield: shieldOf(h),
+             aState: keyOf("hero", HERO_KEY, h), bState: keyOf("ghost", GHOST_KEY, g),
              tpl: gTplOf(g), subj: { a: h, b: g } };
   }
   function ghostTouch(h, g, out){
