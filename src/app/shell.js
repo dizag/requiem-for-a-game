@@ -99,4 +99,4 @@ function createShell(opts){
            loadMap, mapOpts, mapErr: () => mapErr, fetchRooms };
 }
 
-export { createShell, readParams };
+export { createShell, readParams, stripBom };

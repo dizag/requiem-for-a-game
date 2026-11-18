@@ -20,38 +20,25 @@
 
 /** @typedef {import("../../core/view.js").View} View */
 
-const CELL = 34;                     // pixels per cell
-const R = 14;                        // cells drawn around my hero
-const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N E S W
+import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
+         drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
+         ghostCol, drawGhost } from "./draw.js";
 
-// the "frightened ghost" look for the viewer at `seat` (siege Task 15, spec
-// §7.1): outside owned, any alive hero on power (the core's w.frt); in owned
-// the ghosts never panic, so only a powered attacker (not the owner) sees
-// them frightened, as they are the ones it can eat
-function frightFor(v, seat){
-  if (v.mode !== "owned") return v.heroes.some(h => h.alive && h.pow > 0);
-  const h = v.heroes[seat];
-  return !!(h && h.alive && h.pow > 0 && v.conquest && seat !== v.conquest.ownerSeat);
-}
+const R = 14;                        // cells drawn around my hero
+
 // siege (Task 20, spec §7.3): the seat's entry shield is on (the core's
 // rule: tick < shield[seat]); outside owned there is no shield
 function shieldedAt(v, seat){
   return !!(v.siege && v.tick < v.siege.shield[seat]);
 }
-const font = (px, bold, fam) => (bold ? "700 " : "") + px + "px " + fam;
 
 /** @type {import("../../ports/render.js").CreateRenderer} */
 function createCanvas2D(opts){
   const A = opts.assets;
   const views = opts.views || {};
   const t = opts.t || ((key) => key);          // no text port: the keys show
-  const T = {
-    bg: A.get("bg"), wall: A.get("wall"), dot: A.get("dot"), en: A.get("energizer"),
-    hero: A.get("hero"), ghost: A.get("ghost"), tower: A.get("tower"),
-    pal: A.get("palette"), hud: A.get("hud"),
-  };
-  const pluginTheme = Object.freeze({ cell: CELL, halo: T.tower.halo, core: T.tower.core,
-                                      ghost: T.pal.ghost, player: T.pal.player });
+  const T = themeOf(A);
+  const pluginTheme = themeForPlugins(T);
   let el = null, ctx = null;
 
   function mount(surface){
@@ -83,110 +70,23 @@ function createCanvas2D(opts){
 
   // walls as one rock mass, dots, energizers (world space, around my hero)
   function drawBase(v, px, py){
-    const HALF = CELL / 2;
     const x0 = Math.floor(px - R), x1 = Math.ceil(px + R);
     const y0 = Math.floor(py - R), y1 = Math.ceil(py + R);
-    const notWall = (x, y) => x < 0 || x >= v.cols || y < 0 || y >= v.rows ||
-                              v.maze[y * v.cols + x] !== 1;
-    const wallC = [], plateC = [], edgeS = [];
-    for (let y = y0; y <= y1; y++)
-      for (let x = x0; x <= x1; x++){
-        if (notWall(x, y)) continue;
-        const cx = x * CELL, cy = y * CELL;
-        wallC.push(cx, cy);
-        if (((x * 73 + y * 151) & 3) === 1) plateC.push(cx, cy);
-        if (notWall(x, y - 1)) edgeS.push(cx - HALF - 1.4, cy - HALF, cx + HALF + 1.4, cy - HALF);
-        if (notWall(x, y + 1)) edgeS.push(cx - HALF - 1.4, cy + HALF, cx + HALF + 1.4, cy + HALF);
-        if (notWall(x - 1, y)) edgeS.push(cx - HALF, cy - HALF - 1.4, cx - HALF, cy + HALF + 1.4);
-        if (notWall(x + 1, y)) edgeS.push(cx + HALF, cy - HALF - 1.4, cx + HALF, cy + HALF + 1.4);
-      }
-    if (wallC.length){
-      const rects = (list, pad) => {
-        ctx.beginPath();
-        for (let i = 0; i < list.length; i += 2)
-          ctx.rect(list[i] - HALF - pad, list[i + 1] - HALF - pad, CELL + 2 * pad, CELL + 2 * pad);
-      };
-      rects(wallC, 3); ctx.fillStyle = T.wall.shade; ctx.fill();
-      rects(wallC, .4); ctx.fillStyle = T.wall.body; ctx.fill();
-      rects(plateC, .4); ctx.fillStyle = T.wall.plate; ctx.fill();
-      if (edgeS.length){
-        ctx.beginPath();
-        for (let i = 0; i < edgeS.length; i += 4){
-          ctx.moveTo(edgeS[i], edgeS[i + 1]);
-          ctx.lineTo(edgeS[i + 2], edgeS[i + 3]);
-        }
-        ctx.strokeStyle = T.wall.seam; ctx.lineWidth = 4; ctx.stroke();
-        ctx.strokeStyle = T.wall.rim; ctx.lineWidth = 1.3; ctx.stroke();
-        ctx.lineWidth = 1;
-      }
-    }
-    ctx.shadowColor = T.dot.glow;
-    ctx.shadowBlur = 5;
-    ctx.fillStyle = T.dot.fill;
-    ctx.beginPath();
-    for (const k of v.dots){
-      const x = (k / 1000) | 0, y = k % 1000;
-      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
-      ctx.moveTo(x * CELL + 3.6, y * CELL);
-      ctx.arc(x * CELL, y * CELL, 3.6, 0, Math.PI * 2);
-    }
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    const epulse = 6.5 + 1.6 * Math.sin(v.simMs / 120);
-    for (const k of v.energ){
-      const ex = (k / 1000) | 0, ey = k % 1000;
-      if (Math.abs(ex - px) > R + 1 || Math.abs(ey - py) > R + 1) continue;
-      ctx.fillStyle = T.en.halo;
-      ctx.beginPath(); ctx.arc(ex * CELL, ey * CELL, epulse + 6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = T.en.core;
-      ctx.beginPath(); ctx.arc(ex * CELL, ey * CELL, epulse, 0, Math.PI * 2); ctx.fill();
-    }
+    drawWalls(ctx, T, v, x0, x1, y0, y1);
+    drawDots(ctx, T, v, x0, x1, y0, y1);
+    drawEnergizers(ctx, T, v, (ex, ey) => !(Math.abs(ex - px) > R + 1 || Math.abs(ey - py) > R + 1));
   }
 
-  function drawPlugins(v){
-    for (const id of Object.keys(v.plugins)){
-      const m = views[id];
-      if (m && typeof m.draw2d === "function") m.draw2d(ctx, v.plugins[id], pluginTheme);
-    }
-  }
+  function drawPlugins(v){ drawPluginsOn(ctx, views, pluginTheme, v); }
 
-  // an owned maze's 8 seats need 8 colours; elsewhere the player palette
-  const seatPal = v => (v.siege && T.pal.seat) || T.pal.player;
-  const heroCol = (v, i) => {
-    const PP = seatPal(v), h = v.heroes[i];
-    return PP[(h && Number.isInteger(h.ci) ? h.ci : i) % PP.length];
-  };
+  const heroCol = (v, i) => colOf(T, v, i);
 
-  // siege towers (Task 20, spec §7.3), world space: a dark plinth ringed in
-  // the holder's colour with its pennant (a neutral tower: a grey ring, no
-  // pennant), and the tower energizer on top only while it is there
+  // siege towers (Task 20, spec §7.3), world space, around my hero
   function drawSiege(v, px, py){
     const sg = v.siege;
     if (!sg) return;
-    const epulse = 6.5 + 1.6 * Math.sin(v.simMs / 120);
-    for (const tw of sg.towers){
-      if (Math.abs(tw.x - px) > R + 1 || Math.abs(tw.y - py) > R + 1) continue;
-      const cx = tw.x * CELL, cy = tw.y * CELL;
-      const col = tw.holder >= 0 ? heroCol(v, tw.holder) : (T.tower.neutral || T.hero.dead);
-      ctx.fillStyle = T.tower.base || T.wall.shade;
-      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(cx, cy, 13.5, 0, Math.PI * 2); ctx.stroke();
-      if (tw.holder >= 0){
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(cx + 9, cy - 6); ctx.lineTo(cx + 9, cy - 26); ctx.stroke();
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(cx + 9, cy - 26); ctx.lineTo(cx + 22, cy - 21.5); ctx.lineTo(cx + 9, cy - 17);
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.lineWidth = 1;
-      if (!tw.ready) continue;
-      ctx.fillStyle = T.tower.halo;
-      ctx.beginPath(); ctx.arc(cx, cy, epulse + 4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = T.tower.core;
-      ctx.beginPath(); ctx.arc(cx, cy, epulse - 1, 0, Math.PI * 2); ctx.fill();
-    }
+    drawTowers(ctx, T, v, sg.towers,
+               (x, y) => !(Math.abs(x - px) > R + 1 || Math.abs(y - py) > R + 1));
   }
 
   function drawMinimap(v, px, py){
@@ -298,7 +198,6 @@ function createCanvas2D(opts){
                                   AY + (wx - px) * CELL * s + (wy - py) * CELL * c];
     const off = p => p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30;
     const anyPow = frightFor(v, v.me);
-    const GP = T.pal.ghost;
     // a shielded hero blinks: dim on every other 64 ms of sim time
     const blink = i => shieldedAt(v, i) && ((v.simMs >> 6) & 1) === 1;
     // ghost modifiers Task 3: a ghost the View does not let this viewer see
@@ -310,30 +209,7 @@ function createCanvas2D(opts){
       const p = toScreen(g.x, g.y);
       if (off(p)) continue;
       drawn.push(String(g.ci));
-      if (!g.eaten){
-        const gcol = anyPow ? (((v.simMs >> 7) & 1) ? T.ghost.frightA : T.ghost.frightB)
-                            : GP[(g.ci || 0) % GP.length];
-        ctx.save();
-        ctx.shadowColor = gcol; ctx.shadowBlur = 11;
-        ctx.fillStyle = gcol;
-        ctx.beginPath(); ctx.arc(p[0], p[1], 12, 0, Math.PI * 2); ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = T.ghost.rim; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(p[0], p[1], 13.2, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-      }
-      const d = DIRS[g.h];
-      const ex = d[0] * c - d[1] * s, ey = d[0] * s + d[1] * c;
-      ctx.fillStyle = T.ghost.eye;
-      ctx.beginPath();
-      ctx.arc(p[0] + ex * 4 - ey * 3.6, p[1] + ey * 4 + ex * 3.6, 3.2, 0, 7);
-      ctx.arc(p[0] + ex * 4 + ey * 3.6, p[1] + ey * 4 - ex * 3.6, 3.2, 0, 7);
-      ctx.fill();
-      ctx.fillStyle = T.ghost.pupil;
-      ctx.beginPath();
-      ctx.arc(p[0] + ex * 6 - ey * 3.6, p[1] + ey * 6 + ex * 3.6, 1.5, 0, 7);
-      ctx.arc(p[0] + ex * 6 + ey * 3.6, p[1] + ey * 6 - ex * 3.6, 1.5, 0, 7);
-      ctx.fill();
+      drawGhost(ctx, T, p[0], p[1], g, ghostCol(T, v, g, anyPow), c, s);
     }
     if (el.dataset) el.dataset.ghosts = drawn.join(",");
     if (v.nHeroes > 1){

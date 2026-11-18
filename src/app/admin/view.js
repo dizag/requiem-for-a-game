@@ -4,6 +4,10 @@
 // [data-f] (a field from the model's rows). The login form's submit reads
 // the password field once, clears it and calls cmd.login({pass}); a click
 // on [data-x] calls cmd[x](). Nothing here keeps the password.
+// The maps section (Task 6): one admMapTpl card per map, its canvas drawn
+// by the card's paint(canvas) (the controller's whole-map renderer), and
+// the legend's [data-swatch] swatches painted with the theme colour the
+// path names (colourOf: the controller's assets lookup).
 import { t } from "../../lang/index.js";
 
 // a refusal's why -> its text (an unknown why reads as no connection)
@@ -58,6 +62,32 @@ function createView(doc, cmd){
     return el;
   }
 
+  function factRow(r){
+    const el = clone("admFactTpl");
+    setF(el, "label", t(r.key));
+    setF(el, "value", String(r.value));
+    return el;
+  }
+  // card: {name, file, aliases, isDefault, rows, why, paint(canvas)};
+  // rows = factRows (none when the map did not load or build), why = its text
+  function mapCard(c){
+    const el = clone("admMapTpl");
+    setF(el, "name", c.name);
+    field(el, "default").hidden = !c.isDefault;
+    setF(el, "file", t("admin.maps.file", { file: c.file }));
+    setF(el, "aliases", c.aliases.length ? t("admin.maps.aliases", { list: c.aliases.join(", ") })
+                                         : t("admin.maps.noAliases"));
+    setF(el, "why", c.why || "");
+    field(el, "facts").replaceChildren(...(c.rows || []).map(factRow));
+    el.querySelector("canvas").hidden = !c.paint;
+    return el;
+  }
+  // a card's map is painted once the card is in the page: a canvas still in
+  // the template's inert document draws no text (the hero labels)
+  function paintCard(el, c){
+    if (c.paint) c.paint(el.querySelector("canvas"));
+  }
+
   function submit(e){
     e.preventDefault();
     const input = e.target.elements.pass;
@@ -91,12 +121,25 @@ function createView(doc, cmd){
       const b = login.querySelector("button");
       if (b){ b.disabled = true; b.textContent = t("admin.login.checking"); }
     },
-    showMain(groups, relay){
+    // tickMs: one tick in ms, for the numbers' legend
+    showMain(groups, relay, { tickMs } = {}){
+      const leg = $("numbers").querySelector('[data-t="admin.numbers.legend"]');
+      leg.textContent = t("admin.numbers.legend", { tickMs });
       field($("numbers"), "groups").replaceChildren(...groups.map(groupEl));
       field($("relay"), "rows").replaceChildren(...relay.map(relayRow));
       login.replaceChildren();
       login.hidden = true;
       main.hidden = false;
+    },
+    // the maps are on their way
+    mapsLoading(){ field($("maps"), "cards").replaceChildren(clone("admMapsLoadingTpl")); },
+    // the map cards (in the order given) and the legend's swatches
+    maps(cards, colourOf){
+      for (const sw of $("maps").querySelectorAll("[data-swatch]"))
+        sw.style.setProperty("--c", colourOf(sw.getAttribute("data-swatch")));
+      const els = cards.map(mapCard);
+      field($("maps"), "cards").replaceChildren(...els);
+      els.forEach((el, i) => paintCard(el, cards[i]));
     },
     // Task 7 draws the rows; until then the section says how many there are
     rooms(rows){ setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length })); },

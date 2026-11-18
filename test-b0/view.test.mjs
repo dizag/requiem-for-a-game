@@ -144,7 +144,11 @@ test("render-canvas2d: no NET or world. anywhere; imports nothing from src/core"
     const src = fs.readFileSync(path.join(RENDER_DIR, f), "utf8");
     const lines = src.split("\n");
     lines.forEach((l, i) => assert.ok(!/NET|world\./.test(l), f + ":" + (i + 1) + ": " + l));
-    assert.ok(!/^\s*import\b/m.test(src), f + ": no runtime import (core typedefs via JSDoc only)");
+    // admin page Task 6: the adapter's own shared helpers (./draw.js) are
+    // the only runtime import; the core stays typedefs via JSDoc only
+    const specs = [...src.matchAll(/^\s*import\b[^"']*["']([^"']+)["']/gm)].map(m => m[1]);
+    for (const sp of specs)
+      assert.match(sp, /^\.\/[\w-]+\.js$/, f + ": imports " + sp + " (only the adapter's own files)");
   }
 });
 

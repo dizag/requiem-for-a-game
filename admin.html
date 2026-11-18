@@ -34,6 +34,18 @@
   td.num{color:#4df2ff;white-space:nowrap}
   td.path,td.note{color:#9fb0e8;font-size:11px}
   .cards{display:flex;flex-wrap:wrap;gap:10px}
+  .card{flex:0 1 300px;display:flex;flex-direction:column;gap:6px}
+  .card h3{margin:0}
+  .card canvas{display:block;width:300px;max-width:100%;background:#04070f;border-radius:8px}
+  .tag{color:#04121a;background:#5ff2d8;border-radius:6px;padding:1px 6px;font-size:10px}
+  .note{color:#9fb0e8;font-size:11px}
+  .maplegend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:10px}
+  .maplegend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{display:inline-block;width:12px;height:12px;box-sizing:border-box;background:var(--c)}
+  .sw.disc{border-radius:50%}
+  .sw.ring{border-radius:50%;background:none;border:3px solid var(--c)}
+  .sw.box{background:none;border:2px solid var(--c)}
+  .sw.dash{background:none;border:2px dashed var(--c)}
   #watchCv{display:block;background:#04070f;border:1px solid rgba(77,242,255,.4);border-radius:10px;
     max-width:100%}
 </style>
@@ -45,8 +57,12 @@
 <template id="admGroupTpl"><div><h3 data-f="group"></h3><table><thead><tr><th data-t="admin.numbers.name"></th><th data-t="admin.numbers.value"></th><th data-t="admin.numbers.internal"></th><th data-t="admin.numbers.range"></th><th data-t="admin.numbers.note"></th></tr></thead><tbody data-f="rows"></tbody></table></div></template>
 <template id="admNumberTpl"><tr><td><div data-f="name"></div><div class="path" data-f="path"></div></td><td class="num" data-f="value"></td><td class="num" data-f="internal"></td><td class="num" data-f="range"></td><td class="note" data-f="note"></td></tr></template>
 <template id="admRelayTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td></tr></template>
-<!-- Task 6 fills #maps with these, Task 7 fills #roomList -->
-<template id="admMapTpl"><div class="panel"><h3 data-f="name"></h3><canvas></canvas><div data-f="facts"></div></div></template>
+<!-- #maps: one admMapTpl card per map (src/app/admin/maps.js), its facts
+     as admFactTpl rows; the canvas is drawn once (render-canvas2d/whole.js).
+     Task 7 fills #roomList -->
+<template id="admMapTpl"><div class="card"><h3><span data-f="name"></span> <span class="tag" data-f="default" data-t="admin.maps.default"></span></h3><canvas width="300" height="420"></canvas><div class="err" data-f="why"></div><table><tbody data-f="facts"></tbody></table><div class="note" data-f="file"></div><div class="note" data-f="aliases"></div></div></template>
+<template id="admMapsLoadingTpl"><p class="note" data-t="admin.maps.loading"></p></template>
+<template id="admFactTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td></tr></template>
 <template id="admRoomTpl"><tr><td data-f="code"></td><td data-f="map"></td><td data-f="kind"></td><td data-f="players"></td><td data-f="state"></td><td data-f="why"></td></tr></template>
 
 <div class="wrap">
@@ -56,7 +72,25 @@
     <div class="top"><span></span><button type="button" class="alt" data-x="logout" data-t="admin.logout"></button></div>
     <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><p class="legend" data-t="admin.numbers.legend"></p><div data-f="groups"></div></section>
     <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2><table><tbody data-f="rows"></tbody></table></section>
-    <section id="maps" class="panel"><h2 data-t="admin.maps.title"></h2><div class="cards" data-f="cards"></div></section>
+    <section id="maps" class="panel"><h2 data-t="admin.maps.title"></h2>
+      <p class="legend" data-t="admin.maps.legend"></p>
+      <!-- the map cards' legend: [data-swatch] = the theme colour (asset.path)
+           the view paints the swatch with, as the canvas draws that kind -->
+      <div class="legend maplegend">
+        <span><i class="sw" data-swatch="wall.body"></i><b data-t="admin.maps.key.wall"></b></span>
+        <span><i class="sw disc" data-swatch="dot.fill"></i><b data-t="admin.maps.key.dot"></b></span>
+        <span><i class="sw disc" data-swatch="energizer.core"></i><b data-t="admin.maps.key.energizer"></b></span>
+        <span><i class="sw dash" data-swatch="mark.energ"></i><b data-t="admin.maps.key.energStart"></b></span>
+        <span><i class="sw ring" data-swatch="tower.neutral"></i><b data-t="admin.maps.key.tower"></b></span>
+        <span><i class="sw ring" data-swatch="palette.seat.1"></i><b data-t="admin.maps.key.towerHeld"></b></span>
+        <span><i class="sw" data-swatch="mark.house"></i><b data-t="admin.maps.key.house"></b></span>
+        <span><i class="sw box" data-swatch="mark.start"></i><b data-t="admin.maps.key.start"></b></span>
+        <span><i class="sw disc" data-swatch="palette.seat.0"></i><b data-t="admin.maps.key.hero"></b></span>
+        <span><i class="sw disc" data-swatch="palette.ghost.0"></i><b data-t="admin.maps.key.ghost"></b></span>
+        <span><i class="sw disc" data-swatch="ghost.frightA"></i><b data-t="admin.maps.key.fright"></b></span>
+        <span><b data-t="admin.maps.key.bombs"></b></span>
+      </div>
+      <div class="cards" data-f="cards"></div></section>
     <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2><div data-f="count"></div><table><tbody id="roomList"></tbody></table><canvas id="watchCv" width="460" height="640" hidden></canvas></section>
   </div>
 </div>
