@@ -6,11 +6,10 @@
 //
 // Bombs Task 6 (Ruling 15), two thumbs: a press on one button emits its
 // turn at once (no added latency); a press on the OTHER button within
-// opts.bothMs (config input.bothThumbs, by the events' timeStamp) emits
+// opts.bothMs (config input.bothThumbs, by the events' timeStamp; the
+// caller passes it, main.js from DEFAULTS.BOTH_THUMBS_MS) emits
 // {k:"drop"} instead of a turn and consumes the pair (a third quick press
 // is a turn again). Two presses of the same side are two turns.
-import { DEFAULTS } from "../../config/numbers.js";
-
 // pair state -> what the press emits: a drop (the pair is consumed) or a turn
 const PRESS = {
   pair: () => ({ it: { k: "drop" }, last: null }),
@@ -19,7 +18,7 @@ const PRESS = {
 
 /** @type {import("../../ports/input.js").CreateInput} */
 function createTouch(target, opts){
-  const bothMs = (opts && opts.bothMs) ?? DEFAULTS.BOTH_THUMBS_MS;
+  const bothMs = opts.bothMs;
   let cb = null;
   let last = null;                 // the previous unpaired button press {s, t}
   const offs = [];

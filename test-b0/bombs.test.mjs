@@ -10,8 +10,8 @@ const { bombsOf, stockOf } = await import("../src/plugins/bombs/index.js");
 const keyXY = (k) => [Math.floor(k / 1000), k % 1000];
 
 // a started world whose first play tick placed the box; ghosts kept away
-function boxWorld(seed){
-  const w = Core.createWorld({ seed });
+function boxWorld(seed, numbers){
+  const w = Core.createWorld({ seed, ...(numbers ? { numbers } : {}) });
   w.start(); w.stepTick();
   for (const g of w.ghosts) g.rest = 1e9;
   w.spawnQueue = [];
@@ -71,6 +71,20 @@ test("a hero with no stock entry has 0; a box gives it give", () => {
   onBox(w);
   w.stepTick();
   assert.equal(stockOf(w, h), w.numbers.BOMB_GIVE);
+});
+
+// final review: after a box is taken the schedule places a new one (state
+// boxRoom = bombsOn and not boxCapped, sim.js runs world.schedule only while
+// w.state is "play"); a small recharge (the numbers override) keeps it short
+test("a taken box comes back after bombs.recharge", () => {
+  const RECHARGE = 20;
+  const w = boxWorld(3, { BOMB_RECHARGE: RECHARGE });
+  assert.equal(w.numbers.BOMB_RECHARGE, RECHARGE);
+  onBox(w);
+  w.stepTick();
+  assert.equal(w.bombBox.size, 0);
+  for (let t = 0; t < RECHARGE + 1; t++) w.stepTick();
+  assert.equal(w.bombBox.size, 1);
 });
 
 test("onReset clears stock, bombs, flames and boxes", () => {

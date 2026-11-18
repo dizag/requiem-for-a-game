@@ -16,8 +16,8 @@ const { t } = await import("../src/lang/index.js");
 const en = (await import("../src/lang/en.js")).default;
 const bg = (await import("../src/lang/bg.js")).default;
 
-const keyXY = (k) => [Math.floor(k / 1000), k % 1000];
-const key = (x, y) => x * 1000 + y;
+// the core's own cell keys (final review: no copy of the key formula here)
+const { keyOf: key, keyXY } = await import("../src/core/machine/util.js");
 
 function world(){
   const w = Core.createWorld({ seed: 3 });

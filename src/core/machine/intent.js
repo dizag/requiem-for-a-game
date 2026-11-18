@@ -4,7 +4,8 @@
 // intent[state][hero][code name] (src/config/layers/intent.json): what a
 // seat's input code does to its hero at the start of a play tick (sim.js
 // tick()). The code is a name through units.js INTENT (index = the code on
-// the wire: none, left, right, back); "none" has no row, so nothing runs.
+// the wire: none, left, right, back, drop); "none" has no row, so nothing
+// runs; "drop" has rows only in the bombs plugin's layer (bombs/tables.json).
 // Each method follows the machine's contract fn(acc, env, ...args) -> acc,
 // the subject the hero:
 //   turnLeft / turnRight  want one heading that way, and remember the

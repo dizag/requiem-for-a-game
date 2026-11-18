@@ -14,8 +14,9 @@
 //   Stock is per hero id, a missing entry = 0 (Ruling 6). Conquest onReset
 //   (a failed attempt) and onOwned clear stock, bombs, flames and boxes.
 // The layer `bombs` {stock: {[heroId]: n}, bombs: [{key, fuse, by}],
-// flames: [{key, left, by}], bombBox: Set (w.bombBox; `box` in the snapshot)} is serialized and in wireHash
-// (checksum); detonate (Task 4) fills the flames.
+// flames: [{key, left, by}], bombBox: Set (w.bombBox; `box` in the
+// snapshot)} is serialized and in wireHash (checksum); detonate (Task 4)
+// fills the flames.
 //   Task 3, intent drop (units.js INTENT code 4, Ruling 7): two exclusive
 // states on the hero, no order between them. dropOk (armed, no bomb on its
 // cell) runs dropBomb: a bomb {key: the hero's cell, fuse: bombs.fuse, by:
@@ -25,11 +26,11 @@
 // drops and the other finds the cell bombed.
 //   Task 4, the fuse and the blast (Rulings 8-11): the timers row world.tick
 // (state bombsOn, play ticks only) runs burnDown, fuseDown, detonate in that
-// sequence (Task 5 appends flameHits). A due bomb burns its cross (blast.js blastCells: own cell + up
-// to bombs.range per ray, stopped before a wall and at the map edge); a
-// bomb on a burning cell of it blows in the same tick (breadth-first in
-// placement order); a cell hit again restarts at bombs.flame and takes the
-// later bomb's by.
+// sequence (Task 5 appends flameHits). A due bomb burns its cross
+// (blast.js blastCells: own cell + up to bombs.range per ray, stopped
+// before a wall and at the map edge); a bomb on a burning cell of it blows
+// in the same tick (breadth-first in placement order); a cell hit again
+// restarts at bombs.flame and takes the later bomb's by.
 //   Task 5, the hits (Rulings 12-14): flameHits, last in world.tick. Ghosts
 // on a burning cell go home as eyes, no score; heroes there die through the
 // core's w.killHeroes with deadTo by.bomb {n: dropper + 1} / by.ownBomb.
@@ -234,8 +235,11 @@ const methods = {
     const burning = new Map(st(w).flames.map(f => [f.key, f]));
     w.ghosts.filter(g => !g.eaten && burning.has(cellKey(g)))
       .forEach(g => w.machine.value("spawn", "ghost", "repel", w, g));
-    const victims = w.heroes.filter(h => h.alive && burning.has(cellKey(h)))
-      .map(h => ({ h, by: markOf(burning.get(cellKey(h)).by, h) }));
+    // the victim's cell key once: its flame, or none
+    const victims = w.heroes.filter(h => h.alive)
+      .map(h => ({ h, f: burning.get(cellKey(h)) }))
+      .filter(v => v.f)
+      .map(({ h, f }) => ({ h, by: markOf(f.by, h) }));
     w.killHeroes(victims, BOMB_COOL);
     return acc;
   },
@@ -250,7 +254,8 @@ function viewData(w){
   const s = st(w);
   if (!s) return null;
   const stock = [];
-  for (const h of (w.heroes || [])) stock[h.id] = s.stock[h.id] ?? NO_STOCK;
+  // a missing entry and a hole between ids both read NO_STOCK (below)
+  for (const h of (w.heroes || [])) stock[h.id] = s.stock[h.id];
   return { bombs: s.bombs.map(b => ({ ...xy(b.key), fuse: b.fuse })),
            flames: s.flames.map(f => xy(f.key)),
            boxes: [...s.bombBox].sort((a, b) => a - b).map(xy),

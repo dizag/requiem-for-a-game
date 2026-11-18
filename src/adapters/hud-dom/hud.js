@@ -15,6 +15,9 @@
 // with a short WebAudio beep once the page had a user gesture.
 import { t } from "../../lang/index.js";
 
+// a seat with no bombs-stock entry (a new seat) carries none
+const NO_STOCK = 0;
+
 /**
  * Who the bar is for: the commander or my seat = the owner seat -> owner;
  * a seat that may act (info.cmd) -> attacker; anyone else -> watch.
@@ -114,7 +117,7 @@ function createHud(root){
     const me = v.heroes[v.me] || v.heroes[0];
     const pct = v.dots0 > 0 ? Math.round(100 * (1 - v.dots.length / v.dots0)) : 0;
     const bs = v.plugins && v.plugins.bombs;
-    const bm = bs ? " · " + t("hud.bombs", { n: bs.stock[v.me] ?? 0 }) : "";
+    const bm = bs ? " · " + t("hud.bombs", { n: bs.stock[v.me] ?? NO_STOCK }) : "";
     put(line1, 0, t("hud.score", { score: me ? me.score : 0, pct }) + bm);
     let cq = "";
     if (v.conquest){

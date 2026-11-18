@@ -27,7 +27,7 @@ function touchRig(){
   const left = fakeEl(), right = fakeEl(), surface = fakeEl(), got = [];
   const t = createTouch({ left, right, surface }, { bothMs: BOTH });
   t.onIntent((it) => got.push(it));
-  return { left, right, got };
+  return { left, right, surface, got };
 }
 
 test("touch: left then right within bothMs -> turn, drop", () => {
@@ -57,6 +57,23 @@ test("touch: a drop consumes the pair (a third quick press is a turn again)", ()
   left.fire("pointerdown", ev(1010));
   right.fire("pointerdown", ev(1020));
   assert.deepEqual(got, [{ k: "turn", s: 1 }, { k: "drop" }, { k: "turn", s: 1 }]);
+});
+
+// final review: an earlier timeStamp than the previous press (out of order)
+// is not a pair; a tap on the maze between the two thumbs does not break it
+test("touch: a press stamped before the previous one is a turn, not a drop", () => {
+  const { left, right, got } = touchRig();
+  left.fire("pointerdown", ev(1000));
+  right.fire("pointerdown", ev(1000 - 1));
+  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "turn", s: 1 }]);
+});
+
+test("touch: a surface tap between the two thumbs still lets the pair drop", () => {
+  const { left, right, surface, got } = touchRig();
+  left.fire("pointerdown", ev(1000));
+  surface.fire("pointerdown", ev(1001));
+  right.fire("pointerdown", ev(1002));
+  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "start" }, { k: "drop" }]);
 });
 
 test("keys: Space -> drop; Enter and R -> start; arrows/A/D -> turn", () => {

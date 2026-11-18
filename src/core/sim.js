@@ -776,7 +776,7 @@ function createWorld(opts){
   }
 
   /* ---------- tick: входът влиза ПЪРВИ, после 10 substep-а -------------
-     frame = масив кодове по герой (0..3); отсъстващ/undefined = 0. */
+     frame = масив кодове по герой (0..4); отсъстващ/undefined = 0. */
   // state machine Task 9: the timers layer's phases, in this fixed order
   // (the note in src/config/layers/timers.json): cool -> world.cool; play ->
   // world.tick (the plugins' timers), world.schedule (the energizer), the

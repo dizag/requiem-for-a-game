@@ -150,7 +150,7 @@ const TABLE = {
   // ---- spawn (state machine Task 10, the spawn layer src/config/layers/spawn.json;
   // were literals in sim.js spawnGhost, spawnEnerg, killCheck and the start)
   ENERG_TRIES:    N("spawn.energizerTries",            "plain",         1,     10000,  "tries", "How many random cells are tried for one random energizer before giving up until the next time."),
-  // bombs (spec 2026-11-18): a dropped bomb's fuse, its blast and flame, the
+  // ---- bombs (spec 2026-11-18): a dropped bomb's fuse, its blast and flame, the
   // stock a box gives and the boxes on the map; the two-thumb drop window
   BOMB_FUSE:      N("bombs.fuse",                      "secTicks",      1,     6000,   "ticks", "How long a dropped bomb burns before it blows up."),
   BOMB_RANGE:     N("bombs.range",                     "cells",         1,     20,     "cells", "How far the blast reaches in each of the four directions (it stops before a wall)."),
@@ -160,6 +160,7 @@ const TABLE = {
   BOMB_RECHARGE:  N("bombs.recharge",                  "secTicks",      20,    72000,  "ticks", "How often a new bomb box appears (if there is room)."),
   BOMB_ON_MAP:    N("bombs.onMap",                     "plain",         0,     10,     "count", "Most bomb boxes on the map at once; 0 = none appear."),
   BOTH_THUMBS_MS: N("input.bothThumbs",                "secMs",         0,     1000,   "ms",    "Touch: pressing the opposite button within this time after the first drops a bomb."),
+  // ---- spawn (continued; the bombs rows above keep their place in the order)
   GHOST_TRIES:    N("spawn.ghostTries",                "plain",         1,     10000,  "tries", "How many random cells are tried for a new or eaten ghost far from the players; none found = no new ghost, the eaten one stays."),
   GSAWN_DIST:     N("spawn.gsawnDist",                 "cells",         0,     50,     "cells", "An eaten ghost goes back to a nest cell no closer than this to a living player (else to any open nest cell)."),
   FAR_DIST:       N("spawn.farDist",                   "cells",         0,     50,     "cells", "A ghost placed at random (an eaten one whose nest has no open way out) appears no closer than this to a living player (steps along the grid)."),
