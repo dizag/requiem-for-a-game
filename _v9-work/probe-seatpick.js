@@ -58,7 +58,7 @@ function buildFromBundle(p, m) {   // същият път като страни�
     }
     const evs = tlR.size ? tlR.get(t) : null;
     if (evs) for (const e of evs) { const hh = w.heroes[e[0]];
-      if (hh) { hh.alive = !!e[2]; hh.moving = false; } }
+      if (hh) { hh.alive = (e[2] === 1 || e[2] === "in" || e[2] === "back"); hh.moving = false; } }
     w.stepTick(f);
     p.hsh.set(t, w.tickHash());
   }

@@ -91,7 +91,7 @@ function buildFromBundle(p, m) {
     if (!process.env.PAC_NOKILL) {
       const evs = tlR.size ? tlR.get(t) : null;
       if (evs) for (const e of evs) { const hh = w.heroes[e[0]];
-        if (hh) { hh.alive = !!e[2]; hh.moving = false; } }
+        if (hh) { hh.alive = (e[2] === 1 || e[2] === "in" || e[2] === "back"); hh.moving = false; } }
       else for (const pr of (m.out || []))
         if (pr[1] === t) { const hh = w.heroes[pr[0]];
           if (hh) { hh.alive = false; hh.moving = false; } }

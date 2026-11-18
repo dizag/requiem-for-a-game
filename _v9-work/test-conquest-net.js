@@ -7,9 +7,15 @@
       до опциите на света на създателя (през pac-world.js + pac-net.js
       netInit във vm); невалиден coolTicks се пренебрегва.
    N3 чужд CID: join/watch/resume/create по кода -> {t:"refused",
-      why:"PRIVATE MAZE"}; след conquered — пак отказ и пак не е в списъка.
-   N4 conquered от създателя -> /debug показва owner/ownedAt; resume от
+      key:"refused.private"}; след победата — пак отказ и пак не е в списъка.
+      (commit 8aefe6e: отказите са ключове от src/lang/en.js, не текст why.)
+   N4 победа от създателя -> /debug показва owner/ownedAt; resume от
       същия CID работи и bundle-ът носи mode + coolTicks.
+      Победата вече е изходът {t:"O", tick, r:{k:"conquered"}, h} (net §6.5,
+      named contract change, net-server.js onOutcome): само седнал сокет,
+      само в стая на новото ядро (r.rules — create с proto:1 + rules), само
+      след старт и в рамките на фронта (вход до тика), единственото живо
+      място се съгласява само със себе си. Старият {t:"conquered"} го няма.
    N5 обикновен create без conquest — както преди (в списъка, N>=2, без mode).
    N6 страницата: стая с друг режим -> банер DIFFERENT RULES.
    Пускане (cwd = проектната папка): node _v9-work/test-conquest-net.js */
@@ -20,6 +26,7 @@ const vm = require("vm");
 const { spawn } = require("child_process");
 const { WebSocket } = require("ws");
 const Core = require("../pacman-core.js");
+let RULES_HEX = "";   // правилата на новото ядро (sessionHash hex) — за стаи, в които O важи
 const ROOT = path.join(__dirname, "..");
 const PORT = 8811;
 const URL = "ws://127.0.0.1:" + PORT + "/room";
@@ -87,6 +94,17 @@ function pageSandbox() {
   check(rlog.indexOf("HOST SERVER") >= 0, "N0 релето тръгна на :" + PORT + " (PID " + relay.pid + ")");
 
   try {
+    {
+      const NC = await import("../src/core/index.js");
+      RULES_HEX = (NC.sessionHash(NC.loadPlugins(NC.STD_PLUGINS)) >>> 0).toString(16).padStart(8, "0");
+    }
+    /* Стая на новото ядро (create с proto + rules) — само в такава релето
+       приема изхода O. Седалката комитва вход за тикове 0..n-1, за да е
+       тикът на O в рамките на фронта (fix round 2/3, I2). */
+    const RULED = { proto: 1, rules: RULES_HEX };
+    const commit = (c, n) => c.send({ t: "I", tick: 0, codes: new Array(n || 10).fill(0) });
+    const winO = (c, tick, h) => c.send({ t: "O", tick: tick, r: { k: "conquered" }, h: h });
+    const isRef = (r, key) => !!r && r.key === key;
     const A = "cid-alpha-0001", B = "cid-bravo-0002", C = "cid-charlie-0003";
 
     /* ---- N1: начално семе per CID ---- */
@@ -143,60 +161,93 @@ function pageSandbox() {
     }
 
     /* ---- N3: чужд CID -> PRIVATE MAZE ---- */
-    const tries = [
-      ["join", { t: "join", room: "CQA", nick: "BOB", id: B }],
-      ["watch", { t: "join", room: "CQA", nick: "BOB", id: B, watch: true }],
-      ["resume", { t: "resume", room: "CQA", seat: 0, id: B }],
-      ["create", { t: "create", room: "CQA", nick: "BOB", id: B }],
-      ["create conquest", { t: "create", room: "CQA", nick: "BOB", id: B, conquest: true }],
+    const tries = (room) => [
+      ["join", { t: "join", room: room, nick: "BOB", id: B }],
+      ["watch", { t: "join", room: room, nick: "BOB", id: B, watch: true }],
+      ["resume", { t: "resume", room: room, seat: 0, id: B }],
+      ["create", { t: "create", room: room, nick: "BOB", id: B }],
+      ["create conquest", { t: "create", room: room, nick: "BOB", id: B, conquest: true }],
     ];
-    const refusedAll = async (tag) => {
-      for (const [k, hello] of tries) {
+    const refusedAll = async (tag, room) => {
+      for (const [k, hello] of tries(room)) {
         const c = await client();
         c.send(hello);
         const r = await waitMsg(c, "refused", 1500);
-        check(!!r && r.why === "PRIVATE MAZE" && !got(c, "welcome") && !got(c, "C"),
-              tag + " чужд " + k + " -> {t:refused, why:PRIVATE MAZE}", JSON.stringify(c.msgs));
+        check(isRef(r, "refused.private") && !got(c, "welcome") && !got(c, "C"),
+              tag + " чужд " + k + " -> {t:refused, key:refused.private}", JSON.stringify(c.msgs));
         c.ws.close();
       }
     };
-    await refusedAll("N31");
+    await refusedAll("N31", "CQA");
     check(!!(await waitMsg(a, "welcome")) && a.ws.readyState === 1 && !got(a, "roomGone"),
           "N32 създателят си играе необезпокояван");
 
-    /* ---- N4: conquered -> owner; resume от същия CID ---- */
+    /* ---- N4: победа -> owner; resume от същия CID ---- */
     // малко вход от създателя, за да има поток за bundle-а при resume
     a.send({ t: "I", tick: 0, codes: new Array(24).fill(0), src: 0 });
     await sleep(80);
-    a.send({ t: "conquered", tick: 123, hash: 456789 });
-    await sleep(150);
-    const d = await debug("CQA");
+    /* CQA е стая на старото ядро (тя носи coolTicks за N23/N25/N45/N46) —
+       в нея релето вече НЕ приема победа: onOutcome иска r.rules (net §6.5,
+       Task 8; {t:"conquered"} го няма — net-server.js, „named contract
+       change"). Затова същият създател печели в своя стая на новото ядро
+       CQW, по сегашния начин: старт, вход до тик 9, O на тик 5. */
+    const aw = await client();
+    aw.send(Object.assign({ t: "create", room: "CQW", nick: "ALICE", id: A, conquest: true,
+                            worldOpts: { mode: "conquest" } }, RULED));
+    aw.send({ t: "start" });
+    const wW = await waitMsg(aw, "welcome");
+    check(!!wW && wW.role === 0 && wW.N === 1 && !wW.owned,
+          "N40 създателят отваря стая на новото ядро (CQW): седалка 0, N===1, не е завладяна",
+          JSON.stringify(wW || aw.msgs));
+    commit(aw, 10);
+    await sleep(80);
+    winO(aw, 5, 456789);
+    const ackW = await waitMsg(aw, "owned", 3000);
+    const d = await debug("CQW");
     const dr = (d.стаи || [])[0] || {};
     const tagA = require("crypto").createHash("sha256").update(A).digest("hex").slice(0, 8);
-    check(dr.owner === tagA && dr.ownedAt === 123,
+    check(!!ackW && ackW.tick === 5 && dr.owner === tagA && dr.ownedAt === 5 && dr.ownerSeat === 0,
           "N41 /debug показва собственик (8-hex етикет на CID), ownedAt = тик",
-          JSON.stringify({ owner: dr.owner, ownedAt: dr.ownedAt, kind: dr.kind, mode: dr.mode }));
+          JSON.stringify({ ack: ackW, owner: dr.owner, ownedAt: dr.ownedAt, ownerSeat: dr.ownerSeat,
+                           kind: dr.kind, mode: dr.mode }));
     // CID-ът е удостоверението: огледът не бива да го издава никъде
     const rawAll = await (await fetch("http://127.0.0.1:" + PORT + "/debug?n=0")).text();
-    const rawOne = await (await fetch("http://127.0.0.1:" + PORT + "/debug?room=CQA&n=0")).text();
+    const rawOne = await (await fetch("http://127.0.0.1:" + PORT + "/debug?room=CQW&n=0")).text();
     check(rawAll.indexOf(A) < 0 && rawOne.indexOf(A) < 0,
-          "N41b /debug (всички стаи и само CQA) не съдържа CID-а на създателя",
+          "N41b /debug (всички стаи и само CQW) не съдържа CID-а на създателя",
           "len=" + rawAll.length + "/" + rawOne.length);
+    // релето записва и отчета O (h на седалката), и решението CONQUERED (hash)
+    const oLog = (dr.последниКадри || []).find((e) => e.t === "O" && e.r === "conquered");
     const cqLog = (dr.последниКадри || []).find((e) => e.t === "CONQUERED");
-    check(!!cqLog && cqLog.hash === 456789, "N41c хешът на conquered е записан като число",
-          JSON.stringify(cqLog || null));
-    await refusedAll("N42 (след conquered)");
+    check(!!oLog && oLog.h === 456789 && !!cqLog && cqLog.hash === 456789 && cqLog.tick === 5,
+          "N41c хешът на победата (O.h) е записан като число (O и CONQUERED)",
+          JSON.stringify({ oLog: oLog || null, cqLog: cqLog || null }));
+    await refusedAll("N42 (след победата)", "CQW");
     L = await rooms();
-    check(!L.some((r) => r.code === "CQA"), "N43 завладяната стая и пак я няма в /rooms");
-    // conquered от чужд CID в собствената му класическа стая не пипа нищо
+    check(!L.some((r) => r.code === "CQW") && !L.some((r) => r.code === "CQA"),
+          "N43 завладяната стая и пак я няма в /rooms");
+    /* победа (O conquered) от чужд CID в собствената му класическа стая не
+       пипа нищо: стая на новото ядро (иначе O се пуска и без това), стартирана,
+       с вход до тика — отпада само защото стаята не е conquest */
+    const cl0 = await client();
+    cl0.send(Object.assign({ t: "create", room: "CLS0", nick: "CARL", id: C, N: 1 }, RULED));
+    cl0.send({ t: "start" });
+    await waitMsg(cl0, "welcome");
+    commit(cl0, 10);
+    await sleep(80);
+    winO(cl0, 5, 1);
+    await sleep(400);
+    const dc = ((await debug("CLS0")).стаи || [])[0] || {};
+    check(!!dc.rules && dc.owner === undefined && !got(cl0, "owned") &&
+          !(dc.последниКадри || []).some((e) => e.t === "CONQUERED"),
+          "N44 победа в класическа стая не прави собственик",
+          JSON.stringify({ rules: dc.rules, owner: dc.owner, msgs: cl0.msgs.map((m) => m.t) }));
+    cl0.send({ t: "leave" });
+    cl0.ws.close();
+    await sleep(100);
     const cl = await client();
     cl.send({ t: "create", room: "CLS1", nick: "CARL", id: C });
     await waitMsg(cl, "welcome");
-    cl.send({ t: "conquered", tick: 5, hash: 1 });
-    await sleep(120);
-    const dc = ((await debug("CLS1")).стаи || [])[0] || {};
-    check(dc.owner === undefined, "N44 conquered в класическа стая не прави собственик",
-          JSON.stringify({ owner: dc.owner }));
     // conquest create по кода на ЖИВА класическа стая -> CODE TAKEN, стаята
     // е непокътната (без чужда мълчаща седалка, същите N и бройка)
     const before = ((await rooms()).find((r) => r.code === "CLS1")) || null;
@@ -204,8 +255,8 @@ function pageSandbox() {
     const cx = await client();
     cx.send({ t: "create", room: "CLS1", nick: "DORA", id: "cid-dora-0007", conquest: true });
     const rx = await waitMsg(cx, "refused", 1500);
-    check(!!rx && rx.why === "CODE TAKEN" && !got(cx, "welcome") && !got(cx, "C"),
-          "N47 conquest create по зает класически код -> {t:refused, why:CODE TAKEN}",
+    check(isRef(rx, "refused.codeTaken") && !got(cx, "welcome") && !got(cx, "C"),
+          "N47 conquest create по зает класически код -> {t:refused, key:refused.codeTaken}",
           JSON.stringify(cx.msgs));
     await sleep(120);
     const after = ((await rooms()).find((r) => r.code === "CLS1")) || null;
@@ -240,9 +291,9 @@ function pageSandbox() {
     const a3 = await client();
     a3.send({ t: "create", room: "CQA", id: A, conquest: true });
     const r3 = await waitMsg(a3, "refused", 1500);
-    check(!!r3 && r3.why === "CODE TAKEN" && !got(a3, "C") && !got(a3, "welcome") &&
+    check(isRef(r3, "refused.codeTaken") && !got(a3, "C") && !got(a3, "welcome") &&
           !got(a2, "roomGone"),
-          "N49 повторен conquest create на създателя по живия му код -> CODE TAKEN, стаята живее",
+          "N49 повторен conquest create на създателя по живия му код -> refused.codeTaken, стаята живее",
           JSON.stringify(a3.msgs));
 
     /* ---- N5: обикновен create — непроменен ---- */
@@ -288,49 +339,66 @@ function pageSandbox() {
       const h0 = await homeOf();
       check(!!h0 && !h0.owned, "N70 преди победа {t:home} не казва owned", JSON.stringify(h0));
       const o1 = await client();
-      o1.send({ t: "create", room: OC, id: O, conquest: true });
+      o1.send(Object.assign({ t: "create", room: OC, id: O, conquest: true,
+                              worldOpts: { mode: "conquest" } }, RULED));
       o1.send({ t: "start" });
       const w1 = await waitMsg(o1, "welcome");
       check(!!w1 && !w1.owned && w1.seed === h0.seed, "N70b първо отваряне: не е завладян",
             JSON.stringify(w1));
-      o1.send({ t: "conquered", tick: 77, hash: 4242 });
-      const ack = await waitMsg(o1, "owned", 1500);
-      check(!!ack && ack.tick === 77, "N71 релето потвърждава conquered с {t:owned}",
+      commit(o1, 10);
+      await sleep(80);
+      winO(o1, 7, 4242);
+      const ack = await waitMsg(o1, "owned", 3000);
+      check(!!ack && ack.tick === 7, "N71 релето потвърждава победата (O conquered) с {t:owned}",
             JSON.stringify(o1.msgs.map((m) => m.t)));
-      // (а) играчът напуска: leave + затваряне -> стаята се изтрива
+      /* (а) играчът напуска: leave + затваряне -> живата стая я няма.
+         БЕЛЕЖКА (променен факт, по замисъл): преди стаята се изтриваше
+         изцяло. Commit 4b3dbc7 (net-server.js restRoom/reviveOwned, „Siege
+         Task 18 (spec §7.2): a conquered maze is never wiped when empty")
+         — празната стая на завладян лабиринт се изтрива и веднага заспива
+         наново, построена от записа си. Затова проверяваме: няма жива стая
+         (тя спи, без нито един жив играч), а не „няма запис в /debug“. */
       o1.send({ t: "leave" });
       await sleep(200);
-      const dGone = ((await debug(OC)).стаи || []).length;
+      const dl = (await debug(OC)).стаи || [];
+      const gone = dl.length === 0 ||
+        (dl.length === 1 && dl[0].sleeping === true && !(dl[0].играчи || []).some((p) => p.готов));
       const h1b = await homeOf();
-      check(dGone === 0 && !!h1b && h1b.owned === true && h1b.seed === h0.seed,
-            "N72 стаята я няма, но {t:home} на същия CID казва owned (същото семе)",
-            JSON.stringify({ rooms: dGone, home: h1b }));
+      check(gone && !!h1b && h1b.owned === true && h1b.seed === h0.seed,
+            "N72 живата стая я няма (спи на записа си), но {t:home} на същия CID казва owned (същото семе)",
+            JSON.stringify({ rooms: dl.map((x) => ({ sleeping: x.sleeping, играчи: x.играчи })), home: h1b }));
       // (б) MY MAZE отново: нова стая, но завладяна — не опит 1 без собственик
       const o2 = await client();
-      o2.send({ t: "create", room: OC, id: O, conquest: true });
+      o2.send(Object.assign({ t: "create", room: OC, id: O, conquest: true,
+                              worldOpts: { mode: "conquest" } }, RULED));
       o2.send({ t: "start" });
       const w2 = await waitMsg(o2, "welcome");
       const d2 = ((await debug(OC)).стаи || [])[0] || {};
       const tagO = require("crypto").createHash("sha256").update(O).digest("hex").slice(0, 8);
       check(!!w2 && w2.owned === true && w2.seed === h0.seed && d2.owner === tagO &&
-            d2.ownedAt === 77,
+            d2.ownedAt === 7,
             "N73 MY MAZE отново (след leave): welcome.owned, /debug owner + ownedAt",
             JSON.stringify({ w2, owner: d2.owner, ownedAt: d2.ownedAt }));
       // (в) прекъсване без leave, после MY MAZE по мъртвия код (resume-прозорец)
       o2.ws.close();
       await sleep(200);
       const o3 = await client();
-      o3.send({ t: "create", room: OC, id: O, conquest: true });
+      o3.send(Object.assign({ t: "create", room: OC, id: O, conquest: true,
+                              worldOpts: { mode: "conquest" } }, RULED));
       o3.send({ t: "start" });
       const w3 = await waitMsg(o3, "welcome");
       check(!!w3 && w3.owned === true && !got(o3, "refused"),
             "N74 след прекъсване MY MAZE отново -> пак owned", JSON.stringify(o3.msgs));
       // повторна победа в притежаван лабиринт: пак потвърждение, собственикът не се сменя
-      o3.send({ t: "conquered", tick: 500, hash: 1 });
-      const ack3 = await waitMsg(o3, "owned", 1500);
+      o3.msgs = o3.msgs.filter((m) => m.t !== "owned");
+      commit(o3, 10);
+      await sleep(80);
+      winO(o3, 8, 1);
+      const ack3 = await waitMsg(o3, "owned", 3000);
       const d3 = ((await debug(OC)).стаи || [])[0] || {};
-      check(!!ack3 && d3.ownedAt === 77, "N75 повторна победа: ack, ownedAt остава първият",
-            JSON.stringify({ ack3, ownedAt: d3.ownedAt }));
+      check(!!ack3 && ack3.tick === 7 && d3.ownedAt === 7 && d3.owner === tagO,
+            "N75 повторна победа: ack, ownedAt остава първият",
+            JSON.stringify({ ack3, ownedAt: d3.ownedAt, owner: d3.owner, msgs: o3.msgs.map((m) => m.t) }));
       o3.ws.close();
       await sleep(60);
     }
@@ -394,8 +462,8 @@ function pageSandbox() {
         const s = await client();
         s.send(hello);
         const r = await waitMsg(s, "refused", 1500);
-        check(!!r && r.why === "PRIVATE MAZE" && !got(s, "welcome"),
-              "N102 чужд " + k + " по освободен MAZE-код -> PRIVATE MAZE", JSON.stringify(s.msgs));
+        check(isRef(r, "refused.private") && !got(s, "welcome"),
+              "N102 чужд " + k + " по освободен MAZE-код -> refused.private", JSON.stringify(s.msgs));
         s.ws.close();
       }
       const v2 = await client();
