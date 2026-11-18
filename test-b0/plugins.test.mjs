@@ -134,6 +134,10 @@ test("sessionHash uint32", () => {
   // the flee too is raised by the nearest ghost (owner 2026-11-18):
   // 48887396 (0x2e9f664) -> 3571496038 (0xd4e0b466)
   assert.notEqual(h, 48887396, "the nearest-ghost flee commander changed the STD sessionHash on purpose");
+  // bombs (spec 2026-11-18: the plugin, intent drop, pickup bomb):
+  // 3571496038 (0xd4e0b466) -> 3967533129 (0xec7bc049): bombs
+  assert.notEqual(h, 3571496038, "bombs: plugin, intent drop, pickup bomb");
+  assert.equal(h, 3967533129, "the STD sessionHash after bombs");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

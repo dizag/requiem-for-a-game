@@ -224,8 +224,17 @@ test("spawn: rnd draws per try unchanged", () => {
   // need the room); their values were measured on 02982b9 with the same
   // maps (a worktree of that commit; also equal on 9df9faa, the commit
   // before maps are data). The pacman case is unchanged.
-  const BEFORE = { classic3: 2, "classic3@400": 63, classic9x4: 4, "classic9x4@400": 8,
-    pacman: 2, "pacman@400": 50, conquest: 2, "conquest@400": 12, owned: 4, "owned@400": 72 };
+  // bombs (2026-11-18): the @400 counts grow. Creation is unchanged (no box
+  // before play); bombs.recharge is 900 ticks, so in 400 ticks the box
+  // schedule runs once, at attempt tick 0 after the energizer (Ruling 5),
+  // 2 draws per try: +12 classic3, +4 classic9x4, +52 pacman, +8 conquest,
+  // +6 owned at tick 1. classic9x4 and conquest keep exactly that offset to
+  // tick 400; in classic3, pacman and owned the shifted values change the
+  // ghosts' wander, so their later counts drift (63 -> 80, 50 -> 101,
+  // 72 -> 73). The same runs without the bombs plugin give the old counts
+  // (63, 8, 50, 12, 72); a failed try still draws only y and x (below).
+  const BEFORE = { classic3: 2, "classic3@400": 80, classic9x4: 4, "classic9x4@400": 12,
+    pacman: 2, "pacman@400": 101, conquest: 2, "conquest@400": 20, owned: 4, "owned@400": 73 };
   const cases = { classic3: { seed: 3, layout: PAC }, classic9x4: { seed: 9, nHeroes: 4, layout: WEAVE },
     pacman: { seed: 5, layout: PAC }, conquest: { seed: 3, mode: "conquest", layout: WEAVE },
     owned: { seed: 4, mode: "conquest", owned: true, nHeroes: 4, layout: WEAVE } };

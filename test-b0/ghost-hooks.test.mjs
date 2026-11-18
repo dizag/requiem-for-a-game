@@ -84,9 +84,17 @@ test("the loader knows neither ghostTags nor ghostSpeed; ghost-patrol exports it
   assert.equal(Patrol.key(3, 7), 3007);
 });
 
-// total ground (milli-cells) ghost 0 covers in `ticks` ticks with template kind
+// total ground (milli-cells) ghost 0 covers in `ticks` ticks with template kind.
+// bombs (2026-11-18): seed 5 -> 1. The bomb box's draws at attempt tick 0
+// (Ruling 5) shift the wander values; on seed 5 the free ghost (test.none)
+// then spends twice as many ticks on dot cells, where ghosts.onDot.speed
+// slows it to the same 543 per mille, so its ground fell 14457 -> 13300 and
+// slow/full rose to 0.639. The slow ghost is untouched (8498 both ways, 45
+// milli-cells a tick = 543 per mille of 83). Seed 1 keeps the free ghost off
+// the dots as seed 5 used to: slow/full 8673/15976 = 0.543.
+const SPEED_SEED = 1;
 function groundCovered(kind, ticks){
-  const w = ownedWorld(1, 5);
+  const w = ownedWorld(1, SPEED_SEED);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind }), true);
   const g = w.ghosts[0];
   let sum = 0;
@@ -229,7 +237,13 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 // (both with opts.layout) and on acb444f. Towers from T (the map's corner
 // o cells are T, findTowers gone): the towers moved, so re-pinned again
 // (was 3715746166); the old trees cannot read T.
-const PATROL_HASH_600 = 767286544;
+// bombs (2026-11-18): 767286544 -> 161780951. The bombs layer runs in owned
+// too (Ruling 1); its box schedule draws at attempt tick 0 after the
+// energizer (Ruling 5: 7 tries here, 14 draws), so every later wander value
+// shifts and the ghosts' paths differ. No hero takes a box, nobody drops (the
+// driver only steers), both heroes live, loopErr empty; the same run without
+// the bombs plugin still gives 767286544.
+const PATROL_HASH_600 = 161780951;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);

@@ -7,7 +7,7 @@
 //       from a run of cq-cool without the ghostSet (the value scenarios.cjs needs)
 //   node tools/golden/record.cjs --core new --probe rnd-trace
 //       writes test-b0/fixtures/rnd-trace-cl-pac-1.json: cl-pac-1's rnd draw
-//       count (serialize().rn) after each of its first 300 ticks (the fixture
+//       count (serialize().rn) after each of its first 400 ticks (the fixture
 //       controllers-steer.test.mjs compares against)
 // Re-running a recording must give no git diff. --core old records the old
 // list (oldScenarios) and --core new the new one (scenarios, maps only).
@@ -54,8 +54,13 @@ function cqCoolPos(Core) {
 }
 
 // cl-pac-1's rnd draw count after each tick, from the test side (a spy on
-// stepTick); the core under test is the one --core loads
-const RND_TICKS = 300;
+// stepTick); the core under test is the one --core loads.
+// bombs (2026-11-18): 300 -> 400 ticks. The bomb box's draws at attempt tick
+// 0 (Ruling 5: after the energizer, 2 draws per try) shift the wander values;
+// cl-pac-1's ghost then meets the hero early and chases / flees (no draws),
+// so 300 ticks held only 9 distinct counts, under the tests' "the fixture
+// has ghost decisions" guard (> 10); 400 ticks hold 15.
+const RND_TICKS = 400;
 const RND_SCENARIO = "cl-pac-1";
 const RND_FILE = path.join(ROOT, "test-b0", "fixtures", "rnd-trace-" + RND_SCENARIO + ".json");
 function rndTrace(Core) {
