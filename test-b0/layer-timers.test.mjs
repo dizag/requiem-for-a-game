@@ -134,7 +134,7 @@ test("timers: the loader keeps field and method names, vets them, skips the note
   const w = Core.createWorld({ seed: 3 }), h = { pow: 100 };
   m.value("probe", "hero", "probe", w, h);
   assert.equal(h.pow, 100 - SUB_MS);
-  assert.throws(() => make({ charged: { hero: { probe: [["countdown", "lives"]] } } }), /unknown number lives/);
+  assert.throws(() => make({ charged: { hero: { probe: [["countdown", "lives"]] } } }), /unknown argument lives/);
   assert.throws(() => make({ default: { world: { probe: [["every", "energizers.recharge", "nope"]] } } }),
-    /unknown number nope/);
+    /unknown argument nope/);
 });

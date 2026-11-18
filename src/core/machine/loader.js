@@ -109,7 +109,9 @@ const KINDS_OF = {
 const kindsOf = (a, ctx) => (KINDS_OF[typeof a] ?? (() => []))(a, ctx);
 const argValue = (a, ctx) => ARG[kindsOf(a, ctx)[0]](a, ctx);
 const ARG_WHY = {
-  0: (a) => "unknown number " + a,
+  // none of the kinds: a number path, a pickup kind, a method ... (review
+  // M5: the message named only "number", also for an unknown pickup)
+  0: (a) => "unknown argument " + a + ": not a number path, pickup kind or other argument name",
   1: () => null,
 };
 

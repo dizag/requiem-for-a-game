@@ -142,5 +142,5 @@ test("goals: winCheck hook gone", () => {
   // a goals row naming an unknown text key does not load
   const bad = { id: "bad", version: 1, tables: { states: { badGoal: ["dotsGone"] },
     goals: { badGoal: { world: { dots: [["win", "no.such.key"]] } } } } };
-  assert.throws(() => loadPlugins([bad]), /unknown number no\.such\.key/);
+  assert.throws(() => loadPlugins([bad]), /unknown argument no\.such\.key/);
 });

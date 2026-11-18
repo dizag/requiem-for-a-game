@@ -214,7 +214,7 @@ test("spawn: a random pickup goes to a valid cell, no distance rule", () => {
   const pick = (kind) => () => loadPlugins([{ id: "p", version: 1,
     tables: { spawn: { energRoom: { world: { x: [["placePickup", kind, "spawn.energizerTries"]] } } } } }]);
   assert.doesNotThrow(pick("energizer"));
-  assert.throws(pick("gem"), /unknown number gem/, "no row of maps.json pickups: a load error");
+  assert.throws(pick("gem"), /unknown argument gem/, "no row of maps.json pickups: a load error");
 });
 
 test("spawn: rnd draws per try unchanged", () => {

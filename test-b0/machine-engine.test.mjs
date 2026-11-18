@@ -34,7 +34,7 @@ test("loader: unknown method is a clear error", () => {
 test("loader: unknown number path is a clear error", () => {
   assert.throws(
     () => loadLayers([{ id: "t", layers: { speed: { default: { ghost: { pace: [["set", "ghosts.speed.nope"]] } } } } }], NUMS, REG),
-    /unknown number ghosts\.speed\.nope/);
+    /unknown argument ghosts\.speed\.nope/);
 });
 
 test("loader: unknown state key is a clear error", () => {
