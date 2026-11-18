@@ -30,7 +30,7 @@ def stat(page):
                          "catch(e){ return null } }")
 
 relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE,
-                         env=dict(os.environ, PORT=PORT, PAC_PORT=PORT,
+                         env=dict(os.environ, PAC_DEBUG_OPEN="1", PORT=PORT, PAC_PORT=PORT,
                                   PAC_RESUME_MS="2000", PAC_LOBBY="6000"),
                          stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 time.sleep(0.4)

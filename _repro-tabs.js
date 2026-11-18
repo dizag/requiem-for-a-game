@@ -10,6 +10,7 @@ const Core = require("./pacman-core.js");
 const LSmod = require("./net-lockstep.js");
 const CatchupMod = require("./net-catchup.js");
 const { startServer } = require("./net-server.js");
+process.env.PAC_DEBUG_OPEN = "1";   // its own relay: /debug and /drop open (read at startServer)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Страничният скрипт е външен (pac-*. модули, 8 ное 2026): четем ги по

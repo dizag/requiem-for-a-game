@@ -537,6 +537,11 @@ function cidTag(cid) {
 
 function startServer(port) {
   const ROOT = __dirname;
+  // Admin Task 2: /debug and /drop need the admin password (Basic auth)
+  // unless PAC_DEBUG_OPEN=1; read here so in-process tests can set it first
+  const DEBUG_OPEN = Admin.debugOpen(process.env);
+  const debugAllowed = (req) =>
+    DEBUG_OPEN || Admin.passOk(Admin.basicPass(req.headers.authorization), ADMIN_PASS);
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url || "/", "http://x");
     let p = decodeURIComponent(u.pathname);
@@ -591,6 +596,13 @@ function startServer(port) {
 
     // ---- наблюдение (преди статичните файлове) ----
     if (p === "/debug" || p === "/drop") {
+      if (!debugAllowed(req)) {
+        res.writeHead(401, { "WWW-Authenticate": 'Basic realm="pac-admin"',
+                             "Content-Type": "application/json; charset=utf-8",
+                             "Cache-Control": "no-store" });
+        res.end('{"error":"unauthorized"}');
+        return;
+      }
       const out = {};
       if (p === "/drop") {
         const code = (u.searchParams.get("room") || "DEFAULT").toUpperCase();

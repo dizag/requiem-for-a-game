@@ -65,7 +65,7 @@ def hist_cmp(pages, seconds):
 
 def main():
     fails = []
-    env = dict(os.environ, PAC_PORT=str(PORT), PAC_RESUME_MS="2000",
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_RESUME_MS="2000",
                PAC_LOBBY="6000")   # бавният влиза с +1.25 s — лобито чака
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

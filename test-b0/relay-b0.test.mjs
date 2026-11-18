@@ -44,7 +44,7 @@ let relay = null;
 const socks = [];
 before(async () => {
   relay = spawn(process.execPath, ["net-server.js"], {
-    cwd: ROOT, env: { ...process.env, PAC_PORT: String(PORT) },
+    cwd: ROOT, env: { ...process.env, PAC_DEBUG_OPEN: "1", PAC_PORT: String(PORT) },
     stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((res, rej) => {
     const to = setTimeout(() => rej(new Error("relay did not start")), 8000);

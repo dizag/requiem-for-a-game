@@ -174,7 +174,7 @@ def panel_patrol(page, onDetect, rng):
     return reg, gi
 
 def main():
-    env = dict(os.environ, PAC_PORT=str(PORT))
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT))
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:

@@ -120,7 +120,7 @@ def relay_log(pid):
 
 relay = None
 if not REMOTE:
-    env = dict(os.environ, PORT=PORT, PAC_PORT=PORT, PAC_RESUME_MS="2000",
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PORT=PORT, PAC_PORT=PORT, PAC_RESUME_MS="2000",
                PAC_LOBBY="6000")
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.DEVNULL,

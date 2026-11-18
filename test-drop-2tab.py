@@ -47,7 +47,7 @@ def hist_cmp(pages, seconds):
 
 def main():
     fails = []
-    env = dict(os.environ, PAC_PORT=str(PORT))
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT))
     relay = subprocess.Popen(
         ["node", "net-server.js", "--relay"], cwd=HERE, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

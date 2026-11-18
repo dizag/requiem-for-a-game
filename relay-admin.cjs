@@ -29,4 +29,10 @@ function relayNumbers(c) {
            lagCut: c.LAG_CUT, xcHoldMs: c.XC_HOLD_MS };
 }
 
-module.exports = { passOk, basicPass, relayNumbers };
+// /debug and /drop open without the admin password (tests and local tools
+// only): exactly PAC_DEBUG_OPEN=1
+function debugOpen(env) {
+  return !!env && env.PAC_DEBUG_OPEN === "1";
+}
+
+module.exports = { passOk, basicPass, relayNumbers, debugOpen };

@@ -217,7 +217,7 @@ def tab(b, nick):
     return ctx, p
 
 def main():
-    env = dict(os.environ, PAC_PORT=str(PORT))
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT))
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:

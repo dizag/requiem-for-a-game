@@ -42,7 +42,7 @@ const X_CUT = 400, X_AWAY = 1500;
 const relays = [];
 function startRelay(port, env) {
   const p = spawn(process.execPath, ["net-server.js"], {
-    cwd: ROOT, env: { ...process.env, PAC_PORT: String(port), ...env },
+    cwd: ROOT, env: { ...process.env, PAC_DEBUG_OPEN: "1", PAC_PORT: String(port), ...env },
     stdio: ["ignore", "pipe", "pipe"] });
   relays.push(p);
   return new Promise((res, rej) => {

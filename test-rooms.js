@@ -13,6 +13,7 @@ const { WebSocket } = require("ws");
 const LS = require("./net-lockstep.js");
 const { createWorld } = require("./pacman-core.js");
 const { startServer } = require("./net-server.js");
+process.env.PAC_DEBUG_OPEN = "1";   // its own relay: /debug and /drop open (read at startServer)
 
 const PORT = Number(process.env.PAC_TEST_PORT || 8798);
 const URL = "ws://127.0.0.1:" + PORT + "/room";

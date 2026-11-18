@@ -3,9 +3,13 @@
 //   node probe.js                  → оглед на всички стаи
 //   node probe.js E2E-H12345       → само тази стая
 //   node probe.js E2E-H12345 --drop 1:8  → пусни едностранна дупка към 1-вия
-// Търси релето на PAC_PORT или 8766.
+// Търси релето на PAC_PORT или 8766. /debug и /drop искат паролата на
+// админа: PAC_ADMIN_PASS=… node probe.js (праща я като Basic auth).
 "use strict";
 const PORT = Number(process.env.PAC_PORT || 8766);
+const PASS = process.env.PAC_ADMIN_PASS || "";
+const HEADERS = PASS ? { Authorization: "Basic " +
+  Buffer.from("admin:" + PASS, "utf8").toString("base64") } : {};
 const args = process.argv.slice(2);
 const room = args.find((a) => !a.startsWith("-"));
 let n = 40;
@@ -14,7 +18,8 @@ if (ni >= 0) n = Number(args[ni + 1]) || 40;
 const di = args.indexOf("--drop");
 
 async function get(path) {
-  const r = await fetch("http://127.0.0.1:" + PORT + path);
+  const r = await fetch("http://127.0.0.1:" + PORT + path, { headers: HEADERS });
+  if (r.status === 401) throw new Error("HTTP 401 — нужна е PAC_ADMIN_PASS (или релето е без парола)");
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }

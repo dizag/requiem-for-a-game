@@ -102,7 +102,7 @@ def dump(st):
 
 def main():
     fails = []
-    env = dict(os.environ, PAC_PORT=str(PORT), PAC_HOT="1",
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_HOT="1",
                PAC_RESUME_MS="2000")
     env.pop("PAC_LOBBY", None)   # тества се подразбирането, не заемано
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,

@@ -8,6 +8,7 @@ const { WebSocket } = require("ws");
 const LS = require("./net-lockstep.js");
 const { createWorld } = require("./pacman-core.js");
 const { startServer } = require("./net-server.js");
+process.env.PAC_DEBUG_OPEN = "1";   // its own relay: /debug and /drop open (read at startServer)
 
 const PORT = 8799;
 const TICK_CAP = 2600;

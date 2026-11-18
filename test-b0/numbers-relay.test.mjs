@@ -36,7 +36,7 @@ const nets = [];
 before(async () => {
   // only the port and the lobby window (so two seats start together at
   // tick 0); every PAC_* number override is removed
-  const env = { ...process.env, PAC_PORT: String(PORT), PAC_LOBBY: "30000" };
+  const env = { ...process.env, PAC_DEBUG_OPEN: "1", PAC_PORT: String(PORT), PAC_LOBBY: "30000" };
   for (const k of ["PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT", "PAC_AWAY_MS", "PAC_XC_HOLD"]) delete env[k];
   relay = spawn(process.execPath, ["net-server.js"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((res, rej) => {

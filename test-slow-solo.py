@@ -114,7 +114,7 @@ def main():
     # канал 2 s е ПО-МАЛКО от един път натам-насам, т.е. краткият прозорец
     # къса връзката по-рано, отколкото тя наистина е скъсана. Мерим с 8 s;
     # PAC_TEST_RESUME=2000 е само за контролата дали той е причината.
-    env = dict(os.environ, PAC_PORT=str(PORT), PAC_HOT="1",
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_HOT="1",
                PAC_RESUME_MS=os.environ.get("PAC_TEST_RESUME", "8000"))
     env.pop("PAC_LOBBY", None)   # МЕРИ СЕ ПОДРАЗБИРАНЕТО: прозорец 0
     # PAC_TEST_LOBBY=N e за контрола: с него се повтаря СЪЩИЯТ сценарий със

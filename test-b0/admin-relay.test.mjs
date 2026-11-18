@@ -6,7 +6,10 @@
 //     then why:"wait" for 2 s; 5 wrong -> the socket is closed.
 //  3. No PAC_ADMIN_PASS -> why:"off".
 //  4. An admin socket never has a CID, even when its admin message carried id.
-// Each relay is its own child process on its own port (8790..8796); only
+//  6. Task 2: /debug and /drop need Basic auth with the admin password unless
+//     PAC_DEBUG_OPEN=1; /rooms stays open.
+// Each relay is its own child process on its own port (8790..8796,
+// 8891..8893); only
 // those children are killed at the end.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -31,7 +34,7 @@ after(() => { for (const r of relays) r.stop(); });
 // a relay child on `port` with the number overrides removed, plus `env`
 function startRelay(port, env) {
   const e = { ...process.env, PAC_PORT: String(port) };
-  for (const k of ["PAC_ADMIN_PASS", "PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT",
+  for (const k of ["PAC_ADMIN_PASS", "PAC_DEBUG_OPEN", "PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT",
                    "PAC_AWAY_MS", "PAC_XC_HOLD"]) delete e[k];
   const proc = spawn(process.execPath, ["net-server.js"], {
     cwd: ROOT, env: { ...e, ...(env || {}) }, stdio: ["ignore", "pipe", "pipe"] });
@@ -174,7 +177,7 @@ test("admin message with id:CID1 -> the socket has no CID (home refused.noId)", 
 /* ---------- 5. a socket in a room is busy ---------- */
 test("a seated player's admin login -> busy; seat and CID stay", async () => {
   const PORT = 8796;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
   await r.ready;
   const c = await client(PORT);
   c.send({ id: "CIDP", t: "create", room: "ADMB", N: 2, proto: 1, rules: RULES_HEX });
@@ -201,4 +204,76 @@ test("no PAC_ADMIN_PASS -> off", async () => {
   assert.deepEqual(await admin(c, { pass: "" }), { t: "admin", ok: false, why: "off" });
   assert.deepEqual(await admin(c, { pass: PASS }), { t: "admin", ok: false, why: "off" });
   c.ws.terminate(); r.stop();
+});
+
+/* ---------- 6. /debug and /drop are locked (Task 2) ---------- */
+const basic = (user, pass) => ({ Authorization: "Basic " + btoa(user + ":" + pass) });
+const get = (port, p, headers) => fetch("http://127.0.0.1:" + port + p, { headers: headers || {} });
+
+test("debugOpen(env) is true only for PAC_DEBUG_OPEN === \"1\"", () => {
+  const { debugOpen } = require("../relay-admin.cjs");
+  assert.equal(debugOpen({ PAC_DEBUG_OPEN: "1" }), true);
+  assert.equal(debugOpen({ PAC_DEBUG_OPEN: "0" }), false);
+  assert.equal(debugOpen({ PAC_DEBUG_OPEN: "true" }), false);
+  assert.equal(debugOpen({}), false);
+});
+
+test("PAC_ADMIN_PASS set, no PAC_DEBUG_OPEN: /debug and /drop need the password", async () => {
+  const PORT = 8891;
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  await r.ready;
+  for (const p of ["/debug", "/drop?room=NOPE&to=1&n=8"]) {
+    const a = await get(PORT, p);
+    assert.equal(a.status, 401, p + " without a header");
+    assert.equal(a.headers.get("www-authenticate"), 'Basic realm="pac-admin"', p);
+    await a.text();
+    const b = await get(PORT, p, basic("x", "wrong"));
+    assert.equal(b.status, 401, p + " with a wrong password");
+    assert.equal(b.headers.get("www-authenticate"), 'Basic realm="pac-admin"', p);
+    await b.text();
+  }
+  const ok = await get(PORT, "/debug", basic("x", PASS));
+  assert.equal(ok.status, 200);
+  assert.ok(Array.isArray((await ok.json()).стаи), "/debug JSON");
+  // /drop behind the gate: past auth it answers as before (404 for no room)
+  const d = await get(PORT, "/drop?room=NOPE&to=1&n=8", basic("x", PASS));
+  assert.equal(d.status, 404);
+  await d.text();
+  const rm = await get(PORT, "/rooms");
+  assert.equal(rm.status, 200);
+  assert.ok(Array.isArray(await rm.json()));
+  r.stop();
+});
+
+test("no PAC_ADMIN_PASS, no PAC_DEBUG_OPEN: /debug and /drop are shut for everyone", async () => {
+  const PORT = 8892;
+  const r = startRelay(PORT, {});
+  await r.ready;
+  for (const h of [undefined, basic("x", ""), basic("x", "anything")]) {
+    for (const p of ["/debug", "/drop?room=NOPE&to=1&n=8"]) {
+      const a = await get(PORT, p, h);
+      assert.equal(a.status, 401, p + " " + JSON.stringify(h));
+      await a.text();
+    }
+  }
+  const rm = await get(PORT, "/rooms");
+  assert.equal(rm.status, 200);
+  await rm.text();
+  r.stop();
+});
+
+test("PAC_DEBUG_OPEN=1: /debug and /drop open without a header", async () => {
+  const PORT = 8893;
+  const r = startRelay(PORT, { PAC_DEBUG_OPEN: "1" });
+  await r.ready;
+  const a = await get(PORT, "/debug");
+  assert.equal(a.status, 200);
+  assert.ok(Array.isArray((await a.json()).стаи));
+  const d = await get(PORT, "/drop?room=NOPE&to=1&n=8");
+  assert.equal(d.status, 404);
+  await d.text();
+  const rm = await get(PORT, "/rooms");
+  assert.equal(rm.status, 200);
+  await rm.text();
+  r.stop();
 });

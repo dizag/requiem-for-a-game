@@ -50,7 +50,7 @@ before(async () => {
   // /debug log keeps every X line (the cap-fix tests compare it with what
   // the sender applied).
   relay = spawn(process.execPath, ["net-server.js"], {
-    cwd: ROOT, env: { ...process.env, PAC_PORT: String(PORT), PAC_LOBBY: "30000",
+    cwd: ROOT, env: { ...process.env, PAC_DEBUG_OPEN: "1", PAC_PORT: String(PORT), PAC_LOBBY: "30000",
                               PAC_RESUME_MS: "1500", PAC_LOG: "100000" },
     stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((res, rej) => {

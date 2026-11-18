@@ -362,7 +362,7 @@ def shot(page, name):
     return path
 
 def main():
-    env = dict(os.environ, PAC_PORT=str(PORT), PAC_TEST_PLUGINS=WIN_MOD)
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_TEST_PLUGINS=WIN_MOD)
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:

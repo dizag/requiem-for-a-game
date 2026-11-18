@@ -141,7 +141,7 @@ def cmp_pair(ha, hb):
     return len(common), bad
 
 def main():
-    env = dict(os.environ, PAC_PORT=str(PORT), PAC_TEST_PLUGINS=PROBE_MOD,
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_TEST_PLUGINS=PROBE_MOD,
                PAC_LAG_CUT="1000", PAC_AWAY_MS="20000")
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
