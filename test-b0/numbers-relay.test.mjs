@@ -121,6 +121,20 @@ async function firstC(c, ms) {
   return null;
 }
 
+// review M9: a create on a map the relay has no file for names the map
+// (refused.noMap {map}), also when it carries worldOpts
+test("a create on a missing map is refused.noMap with the map's name", async () => {
+  const c = await raw();
+  c.send({ t: "create", room: "NOMAP@2", id: "eeeeeeee-0000-4000-8000-000000000001",
+           proto: 1, rules: RULES_HEX, map: "no-such-map",
+           worldOpts: { numbers: { GHOST_PACE: 500 } } });
+  const m = await firstC(c, 3000);
+  assert.ok(m, "an answer");
+  assert.equal(m.refused, true);
+  assert.equal(m.key, "refused.noMap");
+  assert.deepEqual(m.args, { map: "no-such-map" });
+});
+
 test("a create with a bad worldOpts.numbers is refused.worldOpts", async () => {
   const bad = [{ FOO: 1 }, { GHOST_PACE: "604" }, { GHOST_PACE: 604.5 }, { NEED_PCT: 0 }, []];
   let i = 0;

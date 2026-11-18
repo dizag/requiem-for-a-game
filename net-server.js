@@ -1905,6 +1905,15 @@ function startServer(port) {
           } catch (e) { mSet = null; }
           if (!mSet) { rulesMismatch(); return; }
         }
+        // review M9: the declared map first — a map the relay has no file
+        // for is refused by name (refused.noMap), not as a bad worldOpts
+        // (the world check below would fail for the missing layout)
+        const mMap = String(m.map || "").toLowerCase();
+        if (mSet && rulesMapOf(mMap) === null) {
+          refuseC(ws, "refused.noMap", { map: mMap || Maps.MAPS.default });
+          console.log("[stая " + code + "] " + m.t + " с непозната карта " + JSON.stringify(mMap) + " — отказ");
+          return;
+        }
         // Net §6.8: worldOpts — a plain object, at most WORLD_OPTS_MAX bytes
         // of JSON, and one createWorld accepts with this set (the core is
         // the only judge of what is inside)
@@ -1913,7 +1922,7 @@ function startServer(port) {
           let ok = isPlainOpts(wo);
           try {
             ok = ok && Buffer.byteLength(JSON.stringify(wo), "utf8") <= WORLD_OPTS_MAX;
-            if (ok) NewCore.createWorld({ ...wo, ...geoOf(String(m.map || "").toLowerCase()),
+            if (ok) NewCore.createWorld({ ...wo, ...geoOf(mMap),
                                           plugins: mSet, seed: 1, nHeroes: 1 });
           } catch (e) { ok = false; }
           if (!ok) {
