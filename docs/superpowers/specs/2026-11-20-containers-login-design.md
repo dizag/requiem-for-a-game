@@ -135,9 +135,16 @@ The game opens to **everyone** on the internet. Before more game systems
   - *My call:* the server issues the id together with a secret; a tab proves
     an id with its secret, so editing the cookie cannot take over another
     player.
-  - *My call:* what the cookie entry holds is a convenience copy (e.g. the
-    tag, last room); the server's data stays the truth and is never read from
-    the cookie for points, squares or wallet.
+  - **Owner:** the entry may hold anything that comes up about that player,
+    the wallet included.
+  - *My call:* it is a **copy** the server writes for the page (show it fast,
+    offline, after a reload). The server's data stays the truth and is never
+    read back from the browser for points, squares or wallet. In a game open
+    to everyone, a browser-side copy that counts would be edited to cheat.
+  - *My call:* the record lives in the browser's own storage (localStorage),
+    still one JSON record keyed by player id. A cookie is capped at about
+    4 KB and travels with every request, so several players with wallets and
+    ledgers would not fit.
 - **D2 Guest logs in to an account that already has a square:** the account
   wins. Its square stays, the guest's square is freed, the guest's points are
   added to the account's wallet (one ledger entry).
