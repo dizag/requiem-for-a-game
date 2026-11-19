@@ -71,6 +71,11 @@ const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
 
 const enc = new TextEncoder();
 
+/* world-map Task 9 / final review (R14): the owner's transit signals —
+   transit (one passes my maze), transitEnd (it left), transitOff (my
+   truceOff for it landed in a tick) */
+export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
+
 export function createRelayNet(o) {
   o = o || {};
   const WS = o.WebSocket || globalThis.WebSocket;
@@ -131,7 +136,8 @@ export function createRelayNet(o) {
   // (on an entry, on an owner change); {t:"beyond"} answers net.beyond
   const onMap = o.onMap || null;
   // world-map Task 9 (R14): {t:"transit", code, seat, label} and
-  // {t:"transitEnd", code, seat} — a transit through a maze I own
+  // {t:"transitEnd", code, seat} — a transit through a maze I own;
+  // final review: {t:"transitOff", code, seat, tick} — my truceOff landed
   const onTransit = o.onTransit || null;
   let beyondWait = [];
   // {t:"home"} -> S.home; code = this identity's MY MAZE code now (a new
@@ -395,7 +401,7 @@ export function createRelayNet(o) {
     if (m.t === "lost" && m.code === S.room) S.owned = false;
     if (m.t === "alert" || m.t === "lost") { signal(m); return; }
     if (m.t === "map") { if (onMap) try { onMap(m); } catch (e) {} return; }
-    if (m.t === "transit" || m.t === "transitEnd") { if (onTransit) try { onTransit(m); } catch (e) {} return; }
+    if (TRANSIT_T.has(m.t)) { if (onTransit) try { onTransit(m); } catch (e) {} return; }
     if (m.t === "beyond") {
       const i = beyondWait.findIndex((b) => b.side === m.side);
       if (i >= 0) beyondWait.splice(i, 1)[0].res(m.to === undefined ? null : m.to);
@@ -931,7 +937,7 @@ export function createRelayNet(o) {
 function openPresence(o) {
   const WS = o.WebSocket || globalThis.WebSocket;
   const retryMs = o.retryMs == null ? 3000 : o.retryMs;
-  const PASS = new Set(["home", "alert", "lost", "owned", "transit", "transitEnd"]);
+  const PASS = new Set(["home", "alert", "lost", "owned", ...TRANSIT_T]);
   let ws = null, closed = false, timer = 0;
   const hello = () => {
     if (ws && ws.readyState === 1) try { ws.send(JSON.stringify({ t: "home", id: o.id })); } catch (e) {}

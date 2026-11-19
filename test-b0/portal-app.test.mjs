@@ -270,6 +270,25 @@ test("owner notice", () => {
   assert.ok(f.log.includes("unnote:MAZE-MINE0001:2"));
 });
 
+// final review: GHOSTS ATTACK keeps the notice until the truceOff lands in
+// a tick (the relay's transitOff) or the transit ends — a send is no landing
+test("owner notice stays until the truceOff lands", () => {
+  const f = fakes(null);
+  f.ctl.onTransit({ t: "transit", code: "MAZE-MINE0001", seat: 2, label: "bob" });
+  f.ctl.unleash("MAZE-MINE0001", 2);
+  assert.ok(f.log.includes('ownerCmd:MAZE-MINE0001:{"k":"truceOff","seat":2}'), f.log.join(" "));
+  assert.ok(!f.log.some((x) => x.startsWith("unnote:")), "the send alone hid the notice: " + f.log.join(" "));
+  // nothing went out (no socket): the notice stays as well
+  const g = fakes(null);
+  g.net.ownerCmd = () => false;
+  g.ctl.onTransit({ t: "transit", code: "MAZE-MINE0001", seat: 2, label: "bob" });
+  g.ctl.unleash("MAZE-MINE0001", 2);
+  assert.ok(!g.log.some((x) => x.startsWith("unnote:")), "an unsent GHOSTS ATTACK hid the notice");
+  // the relay says it landed: the notice goes
+  f.ctl.onTransit({ t: "transitOff", code: "MAZE-MINE0001", seat: 2, tick: 40 });
+  assert.ok(f.log.includes("unnote:MAZE-MINE0001:2"), f.log.join(" "));
+});
+
 test("death in a foreign square goes home", () => {
   const f = fakes(null);
   f.ctl.frame(frameOf(f.net, { code: "MAZE-FFFFFFFF" }));

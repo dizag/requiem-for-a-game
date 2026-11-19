@@ -387,6 +387,9 @@ test("openPresence: a lobby socket says home with my id and passes the siege sig
   F.rx(ws, { t: "X", tick: 1 });
   F.rx(ws, { t: "home", seed: 1, code: "MAZE-Q" });
   assert.deepEqual(sig.map((m) => m.t), ["alert", "home"]);
+  // world-map (R14, final review): the transit family, transitOff too
+  for (const t of ["transit", "transitEnd", "transitOff"]) F.rx(ws, { t, code: "MAZE-A", seat: 1 });
+  assert.deepEqual(sig.map((m) => m.t), ["alert", "home", "transit", "transitEnd", "transitOff"]);
   p.home();
   assert.deepEqual(ws.sent.at(-1), { t: "home", id: "cid-2" });
   p.close();

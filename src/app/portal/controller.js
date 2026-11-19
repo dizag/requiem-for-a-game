@@ -25,6 +25,8 @@
 // square with the refusal; any other refusal keeps the join's own path.
 // stayEnd(): the stay's points, once per stay (the app calls it on every
 // leave and outcome; the transfer calls it before its close).
+// The owner's notice (R14): transit -> note; transitOff (my truceOff landed)
+// or transitEnd -> unnote; GHOSTS ATTACK only sends the truceOff.
 // died(): a death outside my home square opens the home square (spec
 // "Смърт"); at home -> false (today's path).
 import { portalModel, choiceOf, payOf, noticeOf, noteOf, viaOf } from "./model.js";
@@ -157,14 +159,17 @@ function createPortalController(o){
   const TRANSIT = {
     transit:    (m) => view.note(noteOf(m)),
     transitEnd: (m) => view.unnote(m.code, m.seat),
+    // final review: my truceOff landed in a tick (the relay stamped it)
+    transitOff: (m) => view.unnote(m.code, m.seat),
   };
   function onTransit(m){
     if (m && Object.hasOwn(TRANSIT, m.t)) TRANSIT[m.t](m);
   }
+  // the notice stays until the truceOff lands (transitOff) or the transit
+  // ends (transitEnd): a send that is dropped or never left changes nothing
   function unleash(code, seat){
     const net = app.ownerNet();
     if (net) net.ownerCmd(code, { k: "truceOff", seat });
-    view.unnote(code, seat);
   }
 
   // ---- a death (spec "Смърт"): outside my home square -> home ----

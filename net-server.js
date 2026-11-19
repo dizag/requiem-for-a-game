@@ -41,6 +41,7 @@ const Maps = require("./tools/maps.cjs");
    absent = memory only, no file anywhere. */
 const { openStore } = require("./relay-store.cjs");
 const Wallet = require("./relay-wallet.cjs");
+const Xc = require("./relay-xc.cjs");
 const { createGrid } = require("./relay-world.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
@@ -788,6 +789,13 @@ function startServer(port) {
     for (let i = 0; i < r.N; i++) if (seatLive(r, i)) return r.players[i];
     return null;
   }
+  /* world-map final review: an XC's carrier is the lowest live seat that is
+     not the command's target (e.target, relay-xc.cjs) — a target could hold
+     its own truceOff back unstamped */
+  function carrierFor(r, e) {
+    for (let i = 0; i < r.N; i++) if (i !== e.target && seatLive(r, i)) return r.players[i];
+    return null;
+  }
   /* Fix round 1 (I3): the identity of each seat's last occupant, kept
      after its socket closed — an accepted owner outcome binds r.owner from
      here, so r.owner and r.ownerSeat always move together. */
@@ -823,15 +831,42 @@ function startServer(port) {
      twice). An id past XC_TTL whose carrier died is dropped, not re-handed. */
   function carryXC(r) {
     if (!r.xc || !r.xc.size) return;
-    const cw = carrierOf(r);
     for (const e of Array.from(r.xc.values())) {
       if (holds(r, e)) continue;
       if (e.late) { dropXC(r, e); continue; }
+      const cw = carrierFor(r, e);
+      // final review: the live target is alone — the relay stamps it
+      if (!cw && e.target !== null && seatLive(r, e.target)) {
+        selfStampXC(r, e, revivalTick(r, Date.now(), null).at, true);
+        continue;
+      }
       e.cws = cw;
       armXC(r, e, !!cw);
       holdXC(r, e, !!cw);
       if (cw) cw.send(JSON.stringify({ t: "XR", id: e.id, seat: e.seat, c: e.c, hold: XC_HOLD_MS }));
     }
+  }
+  /* world-map final review: the relay stamps the XC e itself at `tick`, as
+     it stamps a portalIn (relayCmd): archived as the commander's seat's
+     cmd, sent to the room (`send` false: it rides in a bundle built after) */
+  function selfStampXC(r, e, tick, send) {
+    let list = r.cmds.get(tick);
+    if (!list) r.cmds.set(tick, (list = []));
+    list.push([e.seat, e.c]);
+    pushLog(r, { q: ++r.seq, t: "X", от: "релето", tk: tick, за: e.seat, xc: e.id });
+    xcLanded(r, e, tick);
+    if (send) sendX(r, tick, e.seat, e.c, null);
+  }
+  // what a stamped XC tells besides its X (one row per command kind)
+  const XC_LANDED = {
+    truceOff: (r, e, tick) => truceOffAt(r, e.target, tick),
+  };
+  // the XC e is stamped at `tick` (by its carrier or the relay): off the queue
+  function xcLanded(r, e, tick) {
+    clearTimeout(e.timer); clearTimeout(e.hold);
+    r.xc.delete(e.id);
+    const k = e.c && e.c.k;
+    if (typeof k === "string" && Object.hasOwn(XC_LANDED, k)) XC_LANDED[k](r, e, tick);
   }
   /* Task 9 (dispatch ruling): XC_TTL runs only while a seat is live. No
      carrier = the clock stops (the timer is cleared); a carrier again = a
@@ -1363,6 +1398,10 @@ function startServer(port) {
     ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
     // world-map Task 8 (R3): the portalIn at the wake tick (in the bundle)
     relayCmd(r, at, seat, ws);
+    // final review: a queued XC that targets the entrant's seat is never
+    // its to carry — the relay stamps it at the wake tick (in the bundle)
+    if (r.xc) for (const e of Array.from(r.xc.values()))
+      if (!e.late && e.target === seat) selfStampXC(r, e, at, false);
     const b = bundleOf(r, mo);
     if (!b.ok) {
       r.players[seat] = null; ws.room = null; ws.idx = -1;
@@ -1675,7 +1714,16 @@ function startServer(port) {
   // the owner hears the transit on `seat` (seated now, or back on it)
   function tellTransit(r, seat, ws) {
     const t = r.transits.get(seat);
+    if (t.off) return;                // its truce is already off: nothing to unleash
     toCid(t.owner, { t: "transit", code: r.code, seat: seat, label: ws.nick || cidTag(t.cid) });
+  }
+  /* final review: the owner's truceOff for the transit on `seat` is
+     stamped at `tick` — the owner hears it landed (its notice goes) */
+  function truceOffAt(r, seat, tick) {
+    const t = r.transits ? r.transits.get(seat) : null;
+    if (!t) return;
+    t.off = true;
+    toCid(t.owner, { t: "transitOff", code: r.code, seat: seat, tick: tick });
   }
   /* the transit on `seat` is over: it left (leave), went out (its resume
      window or away time ran out), another identity took the seat, or the
@@ -2126,7 +2174,8 @@ function startServer(port) {
       no(); return;
     }
     r.xc = r.xc || new Map();
-    const e = { id: id, seat: r.ownerSeat, c: m.c, cws: null, timer: 0, hold: 0, from: ws, late: false };
+    const e = { id: id, seat: r.ownerSeat, c: m.c, target: Xc.targetOf(m.c),
+                cws: null, timer: 0, hold: 0, from: ws, late: false };
     // (XC_TTL: armXC — it runs only while a seat is live, Task 9)
     armXC(r, e, !!carrierOf(r));
     r.xc.set(id, e);
@@ -3047,7 +3096,7 @@ function startServer(port) {
         if (!list) r.cmds.set(m.tick, (list = []));
         const xs = xe ? xe.seat : ws.idx, xcmd = xe ? xe.c : m.c;
         list.push(xe ? [xs, xcmd, ws.idx] : [xs, xcmd]);
-        if (xe) { clearTimeout(xe.timer); clearTimeout(xe.hold); r.xc.delete(xe.id); }
+        if (xe) xcLanded(r, xe, m.tick);
         const out = JSON.stringify({ t: "X", tick: m.tick, seat: xs, c: xcmd });
         const to = [];
         for (const p of r.players) {

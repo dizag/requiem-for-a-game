@@ -26,7 +26,7 @@ import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
-import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
+import { createRelayNet, openPresence, TRANSIT_T } from "../adapters/net-relay/relay-net.js";
 import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
 import { createBot } from "../adapters/input-bot/bot.js";
 import { createVisitPolicy } from "./dev-visit.js";
@@ -158,7 +158,7 @@ function onSignal(m){
     if (alertBar.code() === m.code) alertBar.hide();
     // my MY MAZE went: the relay has a new starter code for me
     if (m.code === homeCode){ owned = false; homeCode = ""; if (presence) presence.home(); }
-  } else if (m.t === "transit" || m.t === "transitEnd"){
+  } else if (TRANSIT_T.has(m.t)){
     portal.onTransit(m);        // world-map Task 10 (R14): the lobby's socket
     return;
   } else if (m.t === "alert" && m.code){

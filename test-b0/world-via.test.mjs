@@ -597,10 +597,14 @@ test("owner's truceOff with code from outside the room", async () => {
   // seat on the message is not the stamp
   const b = await client("tc-b", PORT);
   b.send({ t: "XC", code: hb.code, seat: sa.seat, c: { k: "truceOff", seat: sa.seat } });
-  const xr = await waitFor(a, (m) => m.t === "XR");
-  assert.ok(xr, "the carrier got no XR for the owner's truceOff");
+  /* final review (fix 2): a is the truceOff's target and the only live
+     seat — it never carries its own truceOff; the relay stamps it itself
+     (as a portalIn), still with the owner's seat */
+  const xr = await waitFor(a, (m) => m.t === "X" && m.c && m.c.k === "truceOff");
+  assert.ok(xr, "the relay did not stamp the owner's truceOff");
   assert.equal(xr.seat, ownerSeat, "the truceOff is not stamped with the owner's seat");
   assert.deepEqual(xr.c, { k: "truceOff", seat: sa.seat });
+  assert.equal(a.msgs.some((m) => m.t === "XR"), false, "the target seat got its own truceOff to carry");
   // anyone else naming the code is refused
   const c = await client("tc-c", PORT);
   c.send({ t: "XC", code: hb.code, c: { k: "truceOff", seat: sa.seat } });

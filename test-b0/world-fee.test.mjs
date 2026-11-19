@@ -10,7 +10,8 @@
 //  7. the wallets outlive a restart (PAC_DATA);
 //  8. feeOf stays in sane bounds for any numbers (an inverted min/max);
 //  9. final review: one stay's earned is capped at WALLET_EARN_MAX, and a
-//     balance never leaves the safe integers.
+//     balance never leaves the safe integers;
+// 10. final review: the target seat of an owner's command never carries it.
 // Every relay test runs its own relay on its own port (8981–8990).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -27,6 +28,7 @@ const SERVER = path.join(ROOT, "net-server.js");
 const { WebSocket } = require("ws");
 const { openStore } = require("../relay-store.cjs");
 const { feeOf, earnOf, createWallets } = require("../relay-wallet.cjs");
+const { targetOf } = require("../relay-xc.cjs");
 const { DEFAULTS, mergeNumbers } = await import("../src/config/numbers.js");
 const Core = await import("./fixtures/core.mjs");
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -367,10 +369,20 @@ test("owner commands from outside", async () => {
   a.send({ t: "I", tick: t0, codes: new Array(30).fill(0) });
   await sleep(100);
   const b = await client("oc-b", PORT);         // in no room
+  b.send({ t: "home" });
+  assert.ok(await waitT(b, "home"));
   b.send({ t: "XC", code: hb.code, c: { k: "truceOff", seat: sa.seat } });
-  const xr = await waitFor(a, (m) => m.t === "XR");
-  assert.ok(xr, "the carrier got no XR for the owner's truceOff");
-  assert.deepEqual(xr.c, { k: "truceOff", seat: sa.seat });
+  /* final review: a is the truceOff's target and the only live seat — it
+     never carries its own truceOff (it could drop it); the relay stamps
+     it itself, as it stamps a portalIn, and tells the owner it landed */
+  const x = await waitFor(a, (m) => m.t === "X" && m.c && m.c.k === "truceOff");
+  assert.ok(x, "the relay did not stamp the owner's truceOff");
+  assert.deepEqual(x.c, { k: "truceOff", seat: sa.seat });
+  assert.notEqual(x.seat, sa.seat, "the truceOff is stamped with the owner's seat");
+  assert.ok(Number.isInteger(x.tick) && x.tick >= t0 + 30, "stamped at " + x.tick + ", not past a's codes");
+  assert.equal(a.msgs.some((m) => m.t === "XR"), false, "the target seat got its own truceOff to carry");
+  const off = await waitT(b, "transitOff");
+  assert.deepEqual(off, { t: "transitOff", code: hb.code, seat: sa.seat, tick: x.tick });
   const c = await client("oc-c", PORT);
   c.send({ t: "XC", code: hb.code, c: { k: "truceOff", seat: sa.seat } });
   const no = await waitFor(c, (m) => m.t === "XC");
@@ -458,4 +470,49 @@ test("earned is capped at WALLET_EARN_MAX on the relay", async () => {
   await sleep(100);
   assert.equal(await wallet("ec-a", PORT), DEFAULTS.WALLET_EARN_MAX);
   await closeC(o);
+});
+
+// final review: with another live seat in the maze, that seat carries the
+// owner's truceOff — never the transit it targets (a lower seat)
+test("the target seat never carries the owner's command", async () => {
+  const PORT = 8993;
+  await startRelay(PORT, {});
+  const ha = await homeOf("tc-a", PORT);
+  const hb = await ownMaze("tc-b", PORT);
+  await homeOf("tc-d", PORT);
+  await fund("tc-a", ha, PORT, 150);
+  const a = await transit("tc-a", ha, hb, PORT, FEE);
+  const sa = await seatOf(a);
+  assert.equal(refusalKey(sa), null);
+  const ta = await firstTick(a, sa);
+  a.send({ t: "I", tick: ta, codes: new Array(30).fill(0) });
+  const d = await client("tc-d", PORT);          // a second player, a plain join
+  d.send({ t: "join", room: hb.code, ...JOIN });
+  const sd = await seatOf(d);
+  assert.equal(refusalKey(sd), null, "d did not get a seat: " + JSON.stringify(sd));
+  assert.ok(sa.seat < sd.seat, "the transit is the lower seat (" + sa.seat + " < " + sd.seat + ")");
+  const td = await firstTick(d, sd);
+  d.send({ t: "I", tick: td, codes: new Array(30).fill(0) });
+  await sleep(150);
+  const b = await client("tc-b", PORT);
+  b.send({ t: "XC", code: hb.code, c: { k: "truceOff", seat: sa.seat } });
+  const xr = await waitFor(d, (m) => m.t === "XR");
+  assert.ok(xr, "the other live seat got no XR");
+  assert.deepEqual(xr.c, { k: "truceOff", seat: sa.seat });
+  assert.equal(a.msgs.some((m) => m.t === "XR"), false, "the target seat got its own truceOff to carry");
+  // d stamps it: the owner hears it landed at that tick
+  const bk = await waitFor(d, (m) => m.t === "BACK" && m.seat === sd.seat, 1000);
+  const tick = Math.max(td + 29, bk ? bk.from - 1 : -1) + 1;    // past d's frontier
+  d.send({ t: "X", tick, ref: xr.id });
+  const off = await waitT(b, "transitOff");
+  assert.deepEqual(off, { t: "transitOff", code: hb.code, seat: sa.seat, tick });
+  for (const x of [a, b, d]) await closeC(x);
+});
+
+test("targetOf: the seat an owner command acts on", () => {
+  assert.equal(targetOf({ k: "truceOff", seat: 2 }), 2);
+  assert.equal(targetOf({ k: "truceOff", seat: 0 }), 0);
+  for (const c of [{ k: "truceOff" }, { k: "truceOff", seat: -1 }, { k: "truceOff", seat: 1.5 },
+                   { k: "truceOff", seat: "2" }, { k: "tpl", seat: 2 }, { k: "toString" }, null, 3, "x"])
+    assert.equal(targetOf(c), null, "no target for " + JSON.stringify(c));
 });
