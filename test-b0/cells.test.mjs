@@ -118,3 +118,20 @@ test("bad terrain codes throw", () => {
     assert.throws(() => compileCells(withTerrain({ ...CELLS.terrain, lava: code }), MAPS.pickupSets),
                   /cells: terrain lava: code .* is not an integer 0\.\.255/, JSON.stringify(code));
 });
+
+test("bad list names throw", () => {
+  // Task 2 review: a list named like parseLayout's own fields would
+  // overwrite them; a list the sim reads must be there
+  const withLists = (lists) => ({ ...CELLS, lists });
+  for (const name of ["maze", "COLS", "ROWS"])
+    assert.throws(() => compileCells(withLists({ ...CELLS.lists, [name]: "key" }), MAPS.pickupSets),
+                  new RegExp("cells: list " + name + ": "), name);
+  for (const name of ["dots", "energ", "towers", "pawns", "gsawns"]){
+    const { [name]: gone, ...rest } = CELLS.lists;
+    // a kind that names the missing list fails first on its own; check the
+    // list itself with kinds that name none
+    const cells = { ...withLists(rest), kinds: { wall: { terrain: "wall" } } };
+    assert.throws(() => compileCells(cells, MAPS.pickupSets),
+                  new RegExp("cells: no list " + name), name);
+  }
+});

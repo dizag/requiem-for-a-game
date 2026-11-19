@@ -32,15 +32,27 @@ const KIND_LISTS = (cells, pickupSets) => [
 const BYTE_MAX = 255;
 const isByte = (code) => Number.isInteger(code) && code >= 0 && code <= BYTE_MAX;
 
+// the parse's own fields (sim.js parseLayout): a list of that name would
+// overwrite them
+const PARSE_FIELDS = Object.freeze(["COLS", "ROWS", "maze"]);
+// the lists the sim reads (sim.js createWorld): each must be in cells.json
+const SIM_LISTS = Object.freeze(["dots", "energ", "towers", "pawns", "gsawns"]);
+
 // cells (cells.json) + pickupSets (maps.json) -> { kinds, terrainName, wallCode,
 // lists, itemOf }; lists: the parse's list names, in cells.json order; itemOf:
 // list -> (x, y) -> its item (by the list's shape). A bad name
-// throws "cells: ..." naming the bad kind or list; a terrain code that is not
+// throws "cells: ..." naming the bad kind or list (a list named like a parse
+// field, or a list the sim reads missing); a terrain code that is not
 // a byte or is given to two terrain kinds throws naming the kind.
 export function compileCells(cells, pickupSets){
-  for (const [list, shape] of entries(cells.lists))
+  for (const [list, shape] of entries(cells.lists)){
+    if (PARSE_FIELDS.includes(list))
+      fail("list " + list + ": the name is the map parse's own field (" + PARSE_FIELDS.join(", ") + ")");
     if (!own.call(ITEM_SHAPE, shape))
       fail("list " + list + ": item shape " + JSON.stringify(shape) + " is neither key nor pair");
+  }
+  for (const list of SIM_LISTS)
+    if (!own.call(cells.lists, list)) fail("no list " + list + " (the sim reads it)");
   const terrainName = [];
   for (const [name, code] of entries(cells.terrain)){
     if (!isByte(code))
@@ -74,9 +86,6 @@ export function compileCells(cells, pickupSets){
 }
 
 export const CELL_KINDS = compileCells(CELLS, MAPS.pickupSets);
-
-// what list `list` holds for the cell at (x, y): a cell key, or the pair [x, y]
-export const listItem = (list, x, y) => CELL_KINDS.itemOf[list](x, y);
 
 // The actors the passage layer has a row for (its objects).
 export const ACTORS = Object.freeze(["hero", "ghost"]);

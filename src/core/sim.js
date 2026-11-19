@@ -33,7 +33,7 @@ import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { NUMBERS, DEFAULTS, mergeNumbers } from "../config/numbers.js";
 import MAPS from "../config/maps.json" with { type: "json" };
-import { CELL_KINDS, passageGrid } from "./cells.js";
+import { CELLS, CELL_KINDS, passageGrid } from "./cells.js";
 import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY, INTENT,
          GHOSTS_MAX, MIN_COLS, MIN_ROWS, MIN_LAYOUT_DOTS,
          SNAP_V, PHASE_STEPS, REST_FOREVER } from "./units.js";
@@ -45,7 +45,7 @@ import { GOAL } from "./machine/goals.js";
 import { SEAT_KINDS } from "./machine/seats.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
-import { cellOf, cellKey, keyOf as cellAt, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
+import { own, cellOf, cellKey, keyOf as cellAt, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
 
 // GHOSTS_MAX (the bound of opts.ghosts, C1) and the map minimums live in
 // units.js. Maps are data (maps-are-data): every world is built from a map
@@ -302,8 +302,11 @@ function createWorld(opts){
   // (src/config/layers/passage.json), asked once per (actor, terrain kind in
   // the maze) here; the terrain is static, so the grid is built once.
   // w.canEnter(who, x, y): hero / ghost; w.cell: open for every actor.
+  // w.openFor.hero / .ghost: the same readers, (x, y) -> boolean, for the
+  // hot paths (ghost-aim's BFS) that ask one actor many times.
   const grid = passageGrid(w.maze, COLS, ROWS, (a, k) => MACH.value("passage", a, k, w, w));
-  w.canEnter = (who, x, y) => grid.open[who](x, y);
+  w.openFor = Object.freeze({ hero: grid.open.hero, ghost: grid.open.ghost });
+  w.canEnter = (who, x, y) => w.openFor[who](x, y);
   w.cell = grid.open.every;
   for (const k of L.dots) w.dots.add(k);
   for (const k of L.energ) w.energ.add(k);
@@ -533,15 +536,15 @@ function createWorld(opts){
     // more specific than the base/towers row; the energizer's power window
     // is by mode too (classic the full one, conquest/owned the short one)
     const at = { mode: w.mode, subj: { a: h }, key };
-    if (w.dots.has(key))
-      w.fire("enterCell", "hero", "dot", at);
+    // cells-as-data Task 3: each [layer, kind] of the cell (w.at, in
+    // cells.json enterOrder: terrain, dot, item) is an enterCell for its
+    // rules; a kind with no row does nothing (the terrain's, today).
     // енерджър-клетка, която добавка е взела (кула) = нейният вид и ред.
     // A cell a plugin claims (kindAt) fires on every pass, energizer or not:
     // its row decides (takeTower is a no-op once the energizer is gone; the
     // siege flag changes hands on every pass).
-    const k = kindAt(key);
-    if (k !== undefined || w.energ.has(key))
-      w.fire("enterCell", "hero", k === undefined ? "energizer" : k, at);
+    const c = cellOf(h);
+    for (const [, kind] of w.at(c.x, c.y)) w.fire("enterCell", "hero", kind, at);
     // Spawn-тригерите са по ОБРАНИ ТОЧКИ (в арената няма „нагоре").
     MACH.value("spawn", "hero", "release", w, h);
     // Победа = ВСИЧКИ точки обрани (goals world.dots: classicCleared;
@@ -864,6 +867,27 @@ function createWorld(opts){
     return (CLAIM[by.length] ?? claimedTwice)(cell, by);
   }
   w.kindAt = kindAt;
+  // cells-as-data Task 3: w.at(x, y) -> [[layer, kind], ...] what the cell
+  // holds, in cells.json enterOrder, a layer that holds nothing left out.
+  // One asker per enterOrder name: (key, x, y) -> its kind | undefined.
+  // item: the kind a plugin claims (kindAt), else the energizer.
+  const AT_ASK = {
+    terrain: (key, x, y) => CELL_KINDS.terrainName[w.maze[y * COLS + x]],
+    dot:     (key) => (w.dots.has(key) ? "dot" : undefined),
+    item:    (key) => kindAt(key) ?? (w.energ.has(key) ? "energizer" : undefined),
+  };
+  const noAsker = CELLS.enterOrder.filter((layer) => !own.call(AT_ASK, layer));
+  if (noAsker.length)
+    throw new Error("createWorld: cells.json enterOrder has no asker for " + noAsker.join(", "));
+  const AT_ORDER = CELLS.enterOrder.map((layer) => [layer, AT_ASK[layer]]);
+  w.at = (x, y) => {
+    const key = cellAt(x, y), out = [];
+    for (const [layer, ask] of AT_ORDER){
+      const kind = ask(key, x, y);
+      if (kind !== undefined) out.push([layer, kind]);
+    }
+    return out;
+  };
   /* ---------- owned (B0 T9) -------------------------------------------
      Спечелен conquest-лабиринт става спокойно място. The lifecycle layer
      (state machine Task 13, machine/lifecycle.js): world.enterOwned is the
