@@ -1,0 +1,17 @@
+{
+  "//": "Cells are data (cells-as-data). terrain: the terrain layer's name -> code in the maze bytes (src/core/layers/terrain.js CELL). lists: each list of the map parse (src/core/sim.js parseLayout) -> the shape of its item: key = the cell key keyOf(x, y) (src/core/machine/util.js), pair = [x, y]. starts: a start kind -> its list; marks: a mark -> its list. kinds: each legend kind (src/config/maps.json legend) -> its terrain and what the cell holds: pickup (its list is maps.json pickupSets[pickup]), start, mark; its lists are taken in that order (pickup, start, mark). enterOrder: the order a body entering the cell meets its layers. src/core/cells.js compileCells checks it: a bad name throws \"cells: ...\".",
+  "terrain": { "floor": 0, "wall": 1, "portal": 2 },
+  "lists": { "dots": "key", "energ": "key", "towers": "key", "pawns": "pair", "gsawns": "pair" },
+  "starts": { "hero": "pawns", "ghost": "gsawns" },
+  "marks": { "tower": "towers" },
+  "kinds": {
+    "wall":       { "terrain": "wall" },
+    "open":       { "terrain": "floor" },
+    "dot":        { "terrain": "floor", "pickup": "dot" },
+    "energizer":  { "terrain": "floor", "pickup": "energizer" },
+    "heroStart":  { "terrain": "floor", "start": "hero" },
+    "ghostStart": { "terrain": "floor", "start": "ghost" },
+    "tower":      { "terrain": "floor", "pickup": "energizer", "mark": "tower" }
+  },
+  "enterOrder": ["terrain", "dot", "item"]
+}
