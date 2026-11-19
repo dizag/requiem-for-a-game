@@ -11,7 +11,9 @@
 //  8. feeOf stays in sane bounds for any numbers (an inverted min/max);
 //  9. final review: one stay's earned is capped at WALLET_EARN_MAX, and a
 //     balance never leaves the safe integers;
-// 10. final review: the target seat of an owner's command never carries it.
+// 10. final review: the target seat of an owner's command never carries it;
+// 11. re-review: a truceOff queued for a transit dies with that transit
+//     (owner: ok:false) — never stamped on the seat's next occupant.
 // Every relay test runs its own relay on its own port (8981–8990).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +30,7 @@ const SERVER = path.join(ROOT, "net-server.js");
 const { WebSocket } = require("ws");
 const { openStore } = require("../relay-store.cjs");
 const { feeOf, earnOf, createWallets } = require("../relay-wallet.cjs");
-const { targetOf } = require("../relay-xc.cjs");
+const { targetOf, aimedAt } = require("../relay-xc.cjs");
 const { DEFAULTS, mergeNumbers } = await import("../src/config/numbers.js");
 const Core = await import("./fixtures/core.mjs");
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -515,4 +517,81 @@ test("targetOf: the seat an owner command acts on", () => {
   for (const c of [{ k: "truceOff" }, { k: "truceOff", seat: -1 }, { k: "truceOff", seat: 1.5 },
                    { k: "truceOff", seat: "2" }, { k: "tpl", seat: 2 }, { k: "toString" }, null, 3, "x"])
     assert.equal(targetOf(c), null, "no target for " + JSON.stringify(c));
+});
+
+test("aimedAt: the queued commands that act on a seat", () => {
+  const q = [{ id: 1, target: 2 }, { id: 2, target: null }, { id: 3, target: 0 }, { id: 4, target: 2 }];
+  assert.deepEqual(aimedAt(q, 2).map((e) => e.id), [1, 4]);
+  assert.deepEqual(aimedAt(q, 0).map((e) => e.id), [3]);
+  assert.deepEqual(aimedAt(q, 5), []);
+  assert.deepEqual(aimedAt(null, 2), []);
+  assert.deepEqual(aimedAt(new Map(q.map((e) => [e.id, e])).values(), 2).map((e) => e.id), [1, 4]);
+});
+
+// re-review: a truceOff queued for a transit dies with that transit — the
+// owner hears ok:false, and whoever takes the seat next keeps its truce.
+// a (transit, lower seat) and d sit in b's maze; d carries the owner's
+// truceOff aimed at a and never stamps it. Returns what the cases need.
+async function staleSetup(tag, port) {
+  const box = await startRelay(port, { PAC_XC_HOLD: "60000" });
+  const ha = await homeOf(tag + "-a", port);
+  const hb = await ownMaze(tag + "-b", port);
+  await homeOf(tag + "-d", port);
+  await fund(tag + "-a", ha, port, 2 * FEE);    // a pays twice: two transits
+  const a = await transit(tag + "-a", ha, hb, port, FEE);
+  const sa = await seatOf(a);
+  assert.equal(refusalKey(sa), null);
+  a.send({ t: "I", tick: await firstTick(a, sa), codes: new Array(30).fill(0) });
+  const d = await client(tag + "-d", port);
+  d.send({ t: "join", room: hb.code, ...JOIN });
+  const sd = await seatOf(d);
+  assert.equal(refusalKey(sd), null, "d did not get a seat: " + JSON.stringify(sd));
+  assert.ok(sa.seat < sd.seat, "the transit is the lower seat");
+  d.send({ t: "I", tick: await firstTick(d, sd), codes: new Array(30).fill(0) });
+  await sleep(150);
+  const b = await client(tag + "-b", port);
+  b.send({ t: "XC", code: hb.code, c: { k: "truceOff", seat: sa.seat } });
+  const xr = await waitFor(d, (m) => m.t === "XR");
+  assert.ok(xr, "d got no XR to carry");
+  // a leaves with the truceOff still queued: the owner hears it dropped
+  a.send({ t: "leave" });
+  await closeC(a);
+  assert.ok(await waitT(b, "transitEnd"), "b heard no transitEnd");
+  const no = await waitFor(b, (m) => m.t === "XC" && m.id === xr.id, 1000);
+  assert.ok(no && no.ok === false, "the owner got no ok:false for the dropped truceOff");
+  return { box, ha, hb, a, sa, d, sd, b, xr };
+}
+
+test("a stale truceOff never reaches the seat's next transit", async () => {
+  const PORT = 8996;
+  const { ha, hb, sa, d, b } = await staleSetup("st", PORT);
+  d.ws.terminate();                              // no carrier left
+  await sleep(150);
+  const e = await transit("st-a", ha, hb, PORT, FEE);    // a new transit, paid again
+  const se = await seatOf(e);
+  assert.equal(refusalKey(se), null, "e got no seat: " + JSON.stringify(se));
+  assert.equal(se.seat, sa.seat, "e takes a's old seat");
+  assert.ok(await waitFor(b, (m) => m.t === "transit" && m.seat === se.seat), "b heard no transit for e");
+  await sleep(300);
+  assert.equal(e.raw.some((s) => s.includes("truceOff")), false, "the stale truceOff reached e");
+  assert.equal(b.msgs.some((m) => m.t === "transitOff"), false, "the owner was told e's truce is off");
+  for (const x of [b, e]) await closeC(x);
+});
+
+test("a stale truceOff never rides a wake to the seat's next transit", async () => {
+  const PORT = 8997;
+  const { box, ha, hb, sa, d, b } = await staleSetup("sw", PORT);
+  d.send({ t: "leave" });
+  await closeC(d);                               // the maze is empty: it sleeps
+  await sleep(250);
+  assert.ok(box.out.includes("спи на снимката"), "the maze did not sleep");
+  const e = await transit("sw-a", ha, hb, PORT, FEE);    // a new transit, paid again: wakes it
+  const se = await seatOf(e);
+  assert.equal(refusalKey(se), null, "e got no seat: " + JSON.stringify(se));
+  assert.equal(se.seat, sa.seat, "e wakes the maze on a's old seat");
+  assert.ok(await waitFor(b, (m) => m.t === "transit" && m.seat === se.seat), "b heard no transit for e");
+  await sleep(300);
+  assert.equal(e.raw.some((s) => s.includes("truceOff")), false, "the stale truceOff rode the wake to e");
+  assert.equal(b.msgs.some((m) => m.t === "transitOff"), false, "the owner was told e's truce is off");
+  for (const x of [b, e]) await closeC(x);
 });

@@ -18,4 +18,13 @@ function targetOf(c) {
   return Number.isInteger(s) && s >= 0 ? s : null;
 }
 
-module.exports = { targetOf };
+// aimedAt(xcs, seat) -> the queued XC entries ({target}) that act on
+// `seat`. When the seat's transit ends, these die with it (net-server.js
+// endTransit): whoever takes the seat next is not their target.
+function aimedAt(xcs, seat) {
+  const out = [];
+  if (xcs) for (const e of xcs) if (e && e.target === seat) out.push(e);
+  return out;
+}
+
+module.exports = { targetOf, aimedAt };

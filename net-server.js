@@ -1741,6 +1741,8 @@ function startServer(port) {
     const t = r.transits ? r.transits.get(seat) : null;
     if (!t) return;
     r.transits.delete(seat);
+    // re-review: a queued command aimed at it dies with it (owner: ok:false)
+    if (r.xc) for (const e of Xc.aimedAt(r.xc.values(), seat)) dropXC(r, e);
     toCid(t.owner, { t: "transitEnd", code: r.code, seat: seat });
   }
   function endTransits(r) {
