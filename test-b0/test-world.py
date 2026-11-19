@@ -413,6 +413,7 @@ def run(b):
     for P in (A, B): P.evaluate(FIRST, aseat_b)
     fa = wait(lambda: A.evaluate("() => window.__FIRST"), 3)
     me = s["heroes"][aseat_b]
+    b_base = me["score"]                                   # A's score as it enters B
     check(abs(me["x"] - B_W_IN[0]) < 0.6 and abs(me["y"] - B_W_IN[1]) < 0.6,
           "W4e A's hero just inside B's W portal %s in A's world" % (B_W_IN,), (me, fa))
     sb = wait(lambda: (lambda x: x if x["heroes"][aseat_b]["alive"] else None)(st(B)), 5)
@@ -462,8 +463,11 @@ def run(b):
     if not s: return
     endn = wait(lambda: B.evaluate(RX, "transitEnd"), 5)
     check(bool(endn) and endn[-1]["seat"] == aseat_b, "W5g B hears transitEnd", endn)
+    gain_b = dead["heroes"][aseat_b]["score"] - b_base     # the stay in B, as W3h/W6d count it
+    w2 = wait(lambda: (lambda v: v if v == pts - FEE + gain_b else None)(wallet(A)), 4, 0.3)
+    check(w2 == pts - FEE + gain_b,
+          "W5h the fee stays spent: the wallet is %s - %d + the stay in B's %s" % (pts, FEE, gain_b), wallet(A))
     w2 = wallet(A)
-    check(w2 is not None and w2 >= pts - FEE, "W5h the fee stays spent (wallet %s)" % w2, w2)
     base = s["heroes"][s["seat"]]["score"]
 
     # ---------------- W6: in again, a dot, back home ----------------
