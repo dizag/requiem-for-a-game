@@ -42,6 +42,7 @@ const Maps = require("./tools/maps.cjs");
 const { openStore } = require("./relay-store.cjs");
 const Wallet = require("./relay-wallet.cjs");
 const Xc = require("./relay-xc.cjs");
+const RoomMap = require("./relay-roommap.cjs");
 const { createGrid } = require("./relay-world.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
@@ -668,6 +669,14 @@ function startServer(port) {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
                            "Cache-Control": "no-store" });
       res.end(JSON.stringify(list));
+      return;
+    }
+
+    // final fix 3: one code's map (an unlisted starter / grey square too)
+    if (p === "/room-map") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
+                           "Cache-Control": "no-store" });
+      res.end(JSON.stringify(RoomMap.roomMapOf(u.searchParams.get("code"), { rooms, grid })));
       return;
     }
 

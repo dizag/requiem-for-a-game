@@ -297,8 +297,9 @@ async function play(pick){
   const sq = pick.kind === "maze" ? await net.home().catch(() => null) : null;
   // (a square reached through a portal: its form, pick.map; world-map Task
   // 12: by code — the lobby, the alert bar, EXIT's watch — the room's own
-  // map from /rooms, so a square's room is not built on the URL's map)
-  const rows = byCode(pick) ? await shell.fetchRooms(fetch.bind(globalThis)) : null;
+  // map from the relay by code — listed in /rooms or not, final fix 3 — so
+  // a square's room is not built on the URL's map)
+  const rows = byCode(pick) ? await shell.fetchRoomMap(fetch.bind(globalThis), pick.code) : null;
   await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : roomMapOf(pick, rows));
   if (pick.kind === "maze")
     room = { code: (sq && sq.code) || homeCode || shell.conquestCode(),

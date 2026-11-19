@@ -60,7 +60,8 @@ function readParams(search){
 
 // world-map Task 12: an entry by code (join / watch: the lobby's rows, the
 // alert bar, EXIT's watch, a BACK link) is built on the room's own map, which
-// /rooms names (a square's room has the square's form); a pick that brings
+// the relay names by code (/room-map, fetchRoomMap: a square's room has the
+// square's form, listed in /rooms or not); a pick that brings
 // its map (a portal's square) or is not by code keeps today's path
 const BY_CODE = Object.freeze({ join: true, watch: true });
 const byCode = (pick) => !!pick && pick.map === undefined && Object.hasOwn(BY_CODE, pick.kind);
@@ -124,8 +125,18 @@ function createShell(opts){
       return Array.isArray(l) ? l : null;
     } catch (e){ return null; }
   }
+  // final fix 3: one code's map from the relay (/room-map) — a starter or a
+  // grey square's room is not in /rooms; the answer is a one-row list for
+  // roomMapOf, or null (no answer: the URL's map)
+  async function fetchRoomMap(fetchFn, code){
+    try {
+      const r = await fetchFn("/room-map?code=" + encodeURIComponent(roomCode(code)), { cache: "no-store" });
+      const row = r.ok ? await r.json() : null;
+      return row && typeof row === "object" ? [row] : null;
+    } catch (e){ return null; }
+  }
   return { params: P, cid: CID, myId, myNick, setNick, conquestCode, createCode,
-           loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms };
+           loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms, fetchRoomMap };
 }
 
 export { createShell, readParams, stripBom, byCode, roomMapOf };

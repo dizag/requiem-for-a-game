@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const Raw = await import("../src/core/index.js");
 const MAPS = JSON.parse(fs.readFileSync(new URL("../src/config/maps.json", import.meta.url), "utf8"));
 const { loadMap, mapName, mapFile, stripBom, oldCoreText } = require("../tools/maps.cjs");
-const { readParams, byCode, roomMapOf } = await import("../src/app/shell.js");
+const { readParams, byCode, roomMapOf, createShell } = await import("../src/app/shell.js");
 const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
 // the map with every `from` symbol on its map lines (not the comments) made `to`
 const swap = (text, from, to) =>
@@ -169,4 +169,24 @@ test("an entry by code takes the room's map from the rooms list", () => {
   assert.equal(roomMapOf({ kind: "join", code: "ROOM-1" }, null), undefined, "no list: the URL's");
   assert.equal(roomMapOf({ kind: "join", code: "ROOM-1", map: "a" }, rows), "a", "a pick's own map wins");
   assert.equal(roomMapOf({ kind: "create", code: "ROOM-1" }, rows), undefined, "a create is not by code");
+});
+
+// Final fix 3: a starter or grey square's room is not in /rooms, so the
+// page asks the relay for that one code's map (/room-map) and roomMapOf
+// reads the answer as a one-row list; a failed request = the URL's map
+test("an entry by code asks the relay for an unlisted room's map", async () => {
+  const shell = createShell({ fnv1a: () => 1, search: "", cid: "c" });
+  const asked = [];
+  const ok = async (url) => { asked.push(url);
+    return { ok: true, json: async () => ({ code: "MAZE-00000001", map: "weave-50x70" }) }; };
+  const pick = { kind: "join", code: "MAZE-00000001@2" };
+  const rows = await shell.fetchRoomMap(ok, pick.code);
+  assert.deepEqual(asked, ["/room-map?code=MAZE-00000001"], "one request, the seat tail dropped");
+  assert.equal(roomMapOf(pick, rows), "weave-50x70", "a starter's form, not the URL's map");
+  const none = async () => ({ ok: true, json: async () => ({ code: "MAZE-00000001" }) });
+  assert.equal(roomMapOf(pick, await shell.fetchRoomMap(none, pick.code)), undefined, "no map: the URL's");
+  const down = async () => { throw new Error("offline"); };
+  assert.equal(await shell.fetchRoomMap(down, pick.code), null, "a failed request: no list");
+  const bad = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  assert.equal(await shell.fetchRoomMap(bad, pick.code), null);
 });

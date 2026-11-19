@@ -668,3 +668,26 @@ test("rooms list carries the room's map", async () => {
   assert.equal(row.kind, "owned");
   assert.equal(row.map, hb.map, "the row does not carry the square's form");
 });
+
+// Final fix 3: a square's room that /rooms does not list (a starter, a
+// grey square, a live conquest room) still names its map by code — one
+// small request, map name only, never a CID; no map for an unknown code
+const roomMap = async (code, port) =>
+  (await fetch("http://127.0.0.1:" + port + "/room-map?code=" + encodeURIComponent(code))).json();
+test("an unlisted square code answers its map", async () => {
+  const PORT = 8994;
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  const ha = await homeOf("um-a", PORT);
+  assert.ok(ha.map, "the home square has no form");
+  assert.equal((await roomsList(PORT)).some((x) => x.code === ha.code), false, "a cold starter is not listed");
+  assert.deepEqual(await roomMap(ha.code, PORT), { code: ha.code, map: ha.map }, "a cold starter");
+  const o = await openStarter("um-a", ha, PORT);
+  assert.ok(await waitT(o, "welcome"));
+  assert.equal((await roomsList(PORT)).some((x) => x.code === ha.code), false, "a conquest room is not listed");
+  const live = await roomMap(ha.code + "@2", PORT);
+  assert.deepEqual(live, { code: ha.code, map: ha.map }, "a live conquest room (the seat tail dropped)");
+  assert.equal(JSON.stringify(live).includes("um-a"), false, "never a CID");
+  assert.deepEqual(await roomMap("MAZE-NOPE0000", PORT), { code: "MAZE-NOPE0000" }, "unknown: no map");
+  assert.deepEqual(await roomMap("", PORT), { code: "" }, "no code: no map");
+  await closeC(o);
+});
