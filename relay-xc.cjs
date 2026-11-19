@@ -27,4 +27,13 @@ function aimedAt(xcs, seat) {
   return out;
 }
 
-module.exports = { targetOf, aimedAt };
+// aimOk(c, transits) -> may the command be queued now? One that names a
+// seat needs a transit on that seat now (transits: the room's Map seat ->
+// record); one that names none always may. Else the owner hears ok:false
+// and nothing waits for whoever takes the seat later.
+function aimOk(c, transits) {
+  const s = targetOf(c);
+  return s === null || (!!transits && typeof transits.has === "function" && transits.has(s));
+}
+
+module.exports = { targetOf, aimedAt, aimOk };

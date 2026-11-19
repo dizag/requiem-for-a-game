@@ -2181,7 +2181,7 @@ function startServer(port) {
     const no = () => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "XC", id: id, ok: false })); };
     if (!(r && rooms.get(r.code) === r && r.cmds && r.owner && ws.cid && ws.cid === r.owner &&
           Number.isInteger(r.ownerSeat) && buf.length <= CMD_MAX && m.c !== undefined &&
-          !relayOnly(m.c))) {
+          !relayOnly(m.c) && Xc.aimOk(m.c, r.transits))) {   // re-review: a live transit
       no(); return;
     }
     r.xc = r.xc || new Map();

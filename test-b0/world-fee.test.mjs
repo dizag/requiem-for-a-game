@@ -13,7 +13,8 @@
 //     balance never leaves the safe integers;
 // 10. final review: the target seat of an owner's command never carries it;
 // 11. re-review: a truceOff queued for a transit dies with that transit
-//     (owner: ok:false) — never stamped on the seat's next occupant.
+//     (owner: ok:false) — never stamped on the seat's next occupant; one
+//     for a seat with no transit now is refused at once.
 // Every relay test runs its own relay on its own port (8981–8990).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +31,7 @@ const SERVER = path.join(ROOT, "net-server.js");
 const { WebSocket } = require("ws");
 const { openStore } = require("../relay-store.cjs");
 const { feeOf, earnOf, createWallets } = require("../relay-wallet.cjs");
-const { targetOf, aimedAt } = require("../relay-xc.cjs");
+const { targetOf, aimedAt, aimOk } = require("../relay-xc.cjs");
 const { DEFAULTS, mergeNumbers } = await import("../src/config/numbers.js");
 const Core = await import("./fixtures/core.mjs");
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -528,6 +529,15 @@ test("aimedAt: the queued commands that act on a seat", () => {
   assert.deepEqual(aimedAt(new Map(q.map((e) => [e.id, e])).values(), 2).map((e) => e.id), [1, 4]);
 });
 
+test("aimOk: a command that names a seat needs a transit there now", () => {
+  const tr = new Map([[1, { cid: "x" }]]);
+  assert.equal(aimOk({ k: "truceOff", seat: 1 }, tr), true);
+  assert.equal(aimOk({ k: "truceOff", seat: 2 }, tr), false);
+  assert.equal(aimOk({ k: "truceOff", seat: 1 }, undefined), false);
+  assert.equal(aimOk({ k: "tpl", seat: 2 }, undefined), true, "a command that names no seat");
+  assert.equal(aimOk({ k: "truceOff" }, tr), true, "no valid seat = names none");
+});
+
 // re-review: a truceOff queued for a transit dies with that transit — the
 // owner hears ok:false, and whoever takes the seat next keeps its truce.
 // a (transit, lower seat) and d sit in b's maze; d carries the owner's
@@ -594,4 +604,30 @@ test("a stale truceOff never rides a wake to the seat's next transit", async () 
   assert.equal(e.raw.some((s) => s.includes("truceOff")), false, "the stale truceOff rode the wake to e");
   assert.equal(b.msgs.some((m) => m.t === "transitOff"), false, "the owner was told e's truce is off");
   for (const x of [b, e]) await closeC(x);
+});
+
+// re-review: a truceOff for a seat that holds no transit now (the maze
+// sleeps) is refused at once — nothing is queued for a later entrant
+test("a truceOff for a seat with no transit is refused", async () => {
+  const PORT = 8998;
+  await startRelay(PORT, { PAC_XC_HOLD: "60000" });
+  const ha = await homeOf("nt-a", PORT);
+  const hb = await ownMaze("nt-b", PORT);          // it sleeps on its record
+  await fund("nt-a", ha, PORT, FEE);
+  const b = await client("nt-b", PORT);
+  b.send({ t: "home" });
+  assert.ok(await waitT(b, "home"));
+  for (let s = 0; s < 4; s++) b.send({ t: "XC", code: hb.code, c: { k: "truceOff", seat: s } });
+  await sleep(200);
+  const answers = b.msgs.filter((m) => m.t === "XC");
+  assert.equal(answers.length, 4, "not every truceOff was answered: " + JSON.stringify(answers));
+  assert.ok(answers.every((m) => m.ok === false), "a truceOff for no transit was taken");
+  const a = await transit("nt-a", ha, hb, PORT, FEE);   // wakes it, paid
+  const sa = await seatOf(a);
+  assert.equal(refusalKey(sa), null, "a got no seat: " + JSON.stringify(sa));
+  assert.ok(await waitFor(b, (m) => m.t === "transit" && m.seat === sa.seat), "b heard no transit for a");
+  await sleep(300);
+  assert.equal(a.raw.some((s) => s.includes("truceOff")), false, "a refused truceOff reached a");
+  assert.equal(b.msgs.some((m) => m.t === "transitOff"), false, "the owner was told a's truce is off");
+  for (const x of [a, b]) await closeC(x);
 });
