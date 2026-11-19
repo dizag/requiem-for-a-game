@@ -60,6 +60,8 @@ const TODAY = {
   TRANSIT_FEE: 100, TRANSIT_FEE_MIN: 10, TRANSIT_FEE_MAX: 1000,
   // world-map Task 11 (a new number): the page's world map, 24 px per square
   WORLDMAP_CELL_PX: 24,
+  // world-map final review (a new number): one stay adds at most 100000 points
+  WALLET_EARN_MAX: 100000,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

@@ -24,6 +24,15 @@ function feeOf(slot, n = DEFAULTS) {
   return Math.min(Math.max(a, b), Math.max(Math.min(a, b), want));
 }
 
+/* final review: earnOf(score, n) -> the points one stay may add: an
+   integer score >= 0 (a page reports its own), cut to n.WALLET_EARN_MAX;
+   null for anything else (no gain). */
+function earnOf(score, n = DEFAULTS) {
+  if (!Number.isSafeInteger(score) || score < 0) return null;
+  const max = num(n.WALLET_EARN_MAX) ?? DEFAULTS.WALLET_EARN_MAX;
+  return Math.min(score, max);
+}
+
 // store = the storage controller; onErr(pid) -> the catch for its addPoints
 function createWallets(store, onErr) {
   const pts = new Map();          // pid -> points (a Map: any pid is a plain key)
@@ -32,7 +41,7 @@ function createWallets(store, onErr) {
   function add(pid, delta, why, ref) {
     if (typeof pid !== "string" || pid === "" || !Number.isSafeInteger(delta)) return false;
     const have = points(pid);
-    if (have + delta < 0) return false;
+    if (have + delta < 0 || !Number.isSafeInteger(have + delta)) return false;
     pts.set(pid, have + delta);
     store.addPoints(pid, delta, why, ref).catch(onErr(pid));
     return true;
@@ -57,4 +66,4 @@ function createWallets(store, onErr) {
   };
 }
 
-module.exports = { feeOf, createWallets };
+module.exports = { feeOf, earnOf, createWallets };

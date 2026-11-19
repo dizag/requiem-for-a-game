@@ -8,7 +8,9 @@
 //  6. the owner hears a transit come and go (no CID), and commands its
 //     ghosts from outside the room (truceOff with code);
 //  7. the wallets outlive a restart (PAC_DATA);
-//  8. feeOf stays in sane bounds for any numbers (an inverted min/max).
+//  8. feeOf stays in sane bounds for any numbers (an inverted min/max);
+//  9. final review: one stay's earned is capped at WALLET_EARN_MAX, and a
+//     balance never leaves the safe integers.
 // Every relay test runs its own relay on its own port (8981–8990).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +26,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER = path.join(ROOT, "net-server.js");
 const { WebSocket } = require("ws");
 const { openStore } = require("../relay-store.cjs");
-const { feeOf } = require("../relay-wallet.cjs");
+const { feeOf, earnOf, createWallets } = require("../relay-wallet.cjs");
 const { DEFAULTS, mergeNumbers } = await import("../src/config/numbers.js");
 const Core = await import("./fixtures/core.mjs");
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -413,4 +415,47 @@ test("feeOf clamps, also for inverted or broken numbers", () => {
   // a broken default (PAC_TRANSIT_FEE=abc) still gives a fee in bounds
   const f = feeOf(null, { ...n, TRANSIT_FEE: NaN });
   assert.ok(Number.isInteger(f) && f >= n.TRANSIT_FEE_MIN && f <= n.TRANSIT_FEE_MAX);
+});
+
+// ---------------------------------------------------------------- caps
+// final review: a page reports its own score — one stay brings at most
+// WALLET_EARN_MAX, and no add may leave the safe integers
+test("earnOf caps one stay at WALLET_EARN_MAX", () => {
+  const n = DEFAULTS, max = n.WALLET_EARN_MAX;
+  assert.ok(Number.isSafeInteger(max) && max > 0, "WALLET_EARN_MAX is a positive integer");
+  assert.equal(earnOf(150, n), 150);
+  assert.equal(earnOf(0, n), 0);
+  assert.equal(earnOf(max, n), max);
+  assert.equal(earnOf(max + 1, n), max);
+  assert.equal(earnOf(Number.MAX_SAFE_INTEGER, n), max);
+  for (const bad of [-5, 1.5, "150", NaN, Infinity, null, undefined, 2 ** 60])
+    assert.equal(earnOf(bad, n), null, "a bad score " + String(bad) + " is no gain");
+  assert.equal(earnOf(500, { ...n, WALLET_EARN_MAX: 200 }), 200, "the cap comes from the numbers");
+});
+
+test("wallet add refuses a balance past the safe integers", () => {
+  const moves = [];
+  const store = { addPoints: (...a) => { moves.push(a); return Promise.resolve(); } };
+  const w = createWallets(store, () => () => {});
+  w.load({ rich: Number.MAX_SAFE_INTEGER - 10 });
+  assert.equal(w.add("rich", 10, "earned", "X"), true, "up to the last safe integer");
+  assert.equal(w.points("rich"), Number.MAX_SAFE_INTEGER);
+  assert.equal(w.add("rich", 1, "earned", "X"), false, "one past the safe integers");
+  assert.equal(w.points("rich"), Number.MAX_SAFE_INTEGER, "the refused add moved nothing");
+  assert.equal(moves.length, 1, "the refused add never reached the store");
+  w.load({ odd: 2 ** 60 });                 // a stored balance already unsafe
+  assert.equal(w.add("odd", 1, "earned", "X"), false);
+  assert.equal(w.points("odd"), 2 ** 60);
+});
+
+test("earned is capped at WALLET_EARN_MAX on the relay", async () => {
+  const PORT = 8992;
+  await startRelay(PORT, {});
+  const ha = await homeOf("ec-a", PORT);
+  const o = await openStarter("ec-a", ha, PORT);
+  assert.ok(await waitT(o, "welcome"));
+  o.send({ t: "earned", code: ha.code, score: DEFAULTS.WALLET_EARN_MAX * 50 });
+  await sleep(100);
+  assert.equal(await wallet("ec-a", PORT), DEFAULTS.WALLET_EARN_MAX);
+  await closeC(o);
 });

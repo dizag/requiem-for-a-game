@@ -33,7 +33,7 @@
                   "shield": 3 },
   "relay":      { "lagCut": 1, "resume": 15, "xcHold": 60 },
   "world":      { "flush": 2 },
-  "wallet":     { "ledgerKeep": 100 },
+  "wallet":     { "ledgerKeep": 100, "earnMax": 100000 },
   "transit":    { "fee": 100, "feeMin": 10, "feeMax": 1000 },
   "worldMap":   { "cell": 24 },
   "commands":   { "route": { "minPoints": 2, "maxPoints": 6 },

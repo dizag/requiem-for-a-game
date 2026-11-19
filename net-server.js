@@ -1690,12 +1690,13 @@ function startServer(port) {
     if (r.transits) for (const seat of Array.from(r.transits.keys())) endTransit(r, seat);
   }
   /* {t:"earned", code, score}: the points of a stay in room `code` (a room
-     this socket sat in, once per stay) go to its CID's wallet */
+     this socket sat in, once per stay) go to its CID's wallet — at most
+     WALLET_EARN_MAX (final review: the score is the page's own word) */
   function onEarned(ws, m) {
-    const code = String(m.code);
-    if (!ws.cid || !ws.stays || !ws.stays.has(code) || !Number.isSafeInteger(m.score) || m.score < 0) return;
+    const code = String(m.code), gain = Wallet.earnOf(m.score);
+    if (!ws.cid || !ws.stays || !ws.stays.has(code) || gain === null) return;
     ws.stays.delete(code);
-    wallets.add(ws.cid, m.score, "earned", code);
+    wallets.add(ws.cid, gain, "earned", code);
   }
   // Siege Task 18 (spec §7.2): a non-owner took a seat in an owned maze
   function alertOwner(r, ws) {
