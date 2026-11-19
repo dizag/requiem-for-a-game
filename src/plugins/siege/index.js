@@ -130,6 +130,21 @@
 //                (towerBack -1), every flag the owner's; on = 0. A
 //                peace tick does nothing, so the owner's dots eaten in
 //                peace come back by dotBack as usual.
+// World map Task 3 (Ruling R1, R6): the paid transit (the portals plugin's
+// w.transit). Its truce is its entry shield held open (portalIn sets
+// shield[seat] to TRUCE_END; it ends by shield[seat] = tick), so today's
+// shield rows already let the ghosts and heroes pass it. Three changes:
+//   siegeFlag    a transit gets the tower's energizer as anyone (POW_MS,
+//                gone until TOWER_BACK) but the flag never moves (PLANT);
+//   truceGhost   collide hero ghost, foreign / on / powered / normal (was
+//                pass): a transit eats the ghost (as eatGhost, score.ghost)
+//                and its truce ends; an attacker in its entry shield passes;
+//   truceHero    collide hero hero, foreign / off/on / powered / plain (a
+//                branch over "*"): the owner's side, unshielded and powered,
+//                eats a plain transit in truce (as killHero "b"); an attacker
+//                in its entry shield passes.
+//   fall         a seat that falls leaves the portals' state (w.portalsLeave:
+//                unparked, out of transit, its truce over).
 // The layer is built in the conquest/owned family (modes ["owned"]: a
 // conquest world becomes owned at runtime through `own`, so it carries the
 // layer from creation) and is reset by onEnterOwned, the one point both
@@ -206,11 +221,15 @@ const siegeLayer = {
   checksum(w){ return sumOf(siegeLayer.serialize(w)); },
 };
 
-// the portals plugin's parked seats (world map Task 2, fix round 1, R2): a
-// hero parked at a portal is off the board but not gone, so it is present
-// for the siege's end; w.parked / w.portalsUnpark are set by that plugin's
-// onCreate (absent without it: nobody is parked)
-const NOT_PARKED = Object.freeze({ parked: () => false, portalsUnpark: () => undefined });
+// the portals plugin's seams (world map Task 2, fix round 1, R2; Task 3,
+// R1), set by that plugin's onCreate (absent without it: nobody is parked,
+// nobody is in transit):
+//   w.parked(seat)       a hero parked at a portal is off the board but not
+//                        gone, so it is present for the siege's end;
+//   w.portalsLeave(seat) the seat fell: no longer parked, no longer in
+//                        transit (its truce over);
+//   w.transit(seat)      the seat came in by paid transit.
+const NOT_PARKED = Object.freeze({ parked: () => false, portalsLeave: () => undefined, transit: () => false });
 const portalsSeam = (w, name) => (typeof w[name] === "function" ? w[name] : NOT_PARKED[name]);
 const present = (w, h) => h.alive || portalsSeam(w, "parked")(h.id);
 
@@ -262,8 +281,8 @@ const SEAT = {
     s.shield[seat] = w.tick + w.numbers.SHIELD_TICKS;
     s.away[seat] = -1;
   },
-  // a parked seat that goes out is gone: no longer parked (fix round 1)
-  out(w, s, seat){ fall(w, s, seat); portalsSeam(w, "portalsUnpark")(seat); },
+  // a parked seat that goes out is gone: fall leaves the portals' state
+  out(w, s, seat){ fall(w, s, seat); },
   away(w, s, seat){
     if (w.heroes[seat].alive && s.away[seat] === -1) s.away[seat] = w.tick;
   },
@@ -288,10 +307,57 @@ function fall(w, s, seat){
   const h = w.heroes[seat];
   h.alive = false; h.moving = false;
   s.away[seat] = -1;
+  portalsSeam(w, "portalsLeave")(seat);
   if (seat === w.ownerSeat) return;
   s.eaten[seat] = 0;
   for (let i = 0; i < s.flags.length; i++) if (s.flags[i] === seat) s.flags[i] = -1;
 }
+
+// siegeFlag's flag by "the hero is a paid transit" (R1): a transit gets the
+// tower's energizer but never its flag
+const PLANT = {
+  true:  () => undefined,
+  false: (s, i, seat) => { s.flags[i] = seat; },
+};
+
+// The transit-aware collide rows (R1), each doing what a core method does
+// (core/machine/methods.js: eatGhost, killHero, pass), since a plugin
+// method cannot call another by name. The walls probe (machine/probe.js)
+// runs these rows on copies of the heroes: a copy is not the world's hero,
+// so it never ends a truce (only the real touch in killCheck does).
+const realHero = (w, h) => w.heroes[h.id] === h;
+// eatGhost(score): ghost b queued to go home once, + score to hero a
+function eatGhost(ctx, score){
+  const r = ctx.out.repelled;
+  if (r.indexOf(ctx.subj.b) < 0){ r.push(ctx.subj.b); ctx.subj.a.score += score; }
+}
+// killHero "b": hero b queued to die once, by a's power (the death marker
+// as the core's BY.b)
+function killHeroB(ctx){
+  const h = ctx.subj.b, v = ctx.out.victims;
+  if (!v.some(q => q.h === h)) v.push({ h, by: { key: "by.heroPowered", n: ctx.subj.a.id + 1 } });
+}
+// truceGhost: a shielded foreign hero, powered, meets a normal ghost. A
+// transit eats it (eatGhost) and its truce ends (shield = now); anyone
+// else (an attacker in his entry shield) passes
+const TRUCE_GHOST = {
+  true: (w, ctx, score) => {
+    eatGhost(ctx, score);
+    END_TRUCE[realHero(w, ctx.subj.a)](w, ctx.subj.a.id);
+  },
+  false: () => undefined,
+};
+const END_TRUCE = {
+  true:  (w, seat) => { st(w).shield[seat] = w.tick; },
+  false: () => undefined,
+};
+// truceHero: an unshielded powered hero of the owner's side meets a plain
+// shielded foreign hero b. A transit b is eaten (killHero "b"); anyone else
+// (an attacker in his entry shield) passes
+const TRUCE_HERO = {
+  true:  (ctx) => killHeroB(ctx),
+  false: () => undefined,
+};
 
 // a foreign hero who has eaten enough and holds every flag takes the maze
 // (spec §7.1 "Победа"): the first such seat by number
@@ -376,11 +442,23 @@ const methods = {
   siegeFlag(acc, { world: w, ctx }, pow, towerBack){
     const s = st(w), i = towerAt(w, ctx.key);
     if (!s || i < 0) return acc;
-    s.flags[i] = ctx.subj.a.id;
+    PLANT[portalsSeam(w, "transit")(ctx.subj.a.id) === true](s, i, ctx.subj.a.id);
     if (s.towerBack[i] === -1){
       ctx.subj.a.pow = pow;
       s.towerBack[i] = w.tick + towerBack;
     }
+    return acc;
+  },
+  // collide hero ghost, owned / foreign / shield on / powered / normal
+  // (R1): truceGhost(score): score.ghost
+  truceGhost(acc, { world: w, ctx }, score){
+    TRUCE_GHOST[portalsSeam(w, "transit")(ctx.subj.a.id) === true](w, ctx, score);
+    return acc;
+  },
+  // collide hero hero, owned / foreign / off/on / powered / plain (R1):
+  // truceHero "b" (the shielded one)
+  truceHero(acc, { world: w, ctx }){
+    TRUCE_HERO[portalsSeam(w, "transit")(ctx.subj.b.id) === true](ctx);
     return acc;
   },
   // siegeDotBack(dotBack): siege.dotBack; after the base eatDot (fired only

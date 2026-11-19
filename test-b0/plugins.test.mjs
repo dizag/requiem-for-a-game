@@ -150,7 +150,10 @@ test("sessionHash uint32", () => {
   // its fix round 1 (the state portalsClock, the timers row portalsTidy):
   // 3044918977 (0xb57dc6c1) -> 1910443984 (0x71df0fd0)
   assert.notEqual(h, 3044918977, "the portals fix round 1 changed the STD sessionHash on purpose");
-  assert.equal(h, 1910443984, "the STD sessionHash after the portals fix round 1");
+  assert.notEqual(h, 1910443984, "the portals fix round 1 STD sessionHash");
+  // world map, Task 3 (the transit: the siege rows truceGhost / truceHero,
+  // the portals command truceOff): 1910443984 (0x71df0fd0) -> 3476256742 (0xcf3377e6)
+  assert.equal(h, 3476256742, "the STD sessionHash after the transit rules");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

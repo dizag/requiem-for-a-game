@@ -69,11 +69,17 @@ const PAIRS = [
   ["ownBlocksGhost", "collide", "hero", "ghost", HG("owned", "own", "off", ALIVE, "normal"), [["block"]]],
   ["ownBlocksGhost powered", "collide", "hero", "ghost", HG("owned", "own", "off", POWERED, "normal"), [["block"]]],
   ["shieldedForeignPassesGhost", "collide", "hero", "ghost", HG("owned", "foreign", "on", ALIVE, "normal"), [["pass"]]],
-  ["shieldedForeignPassesGhost powered", "collide", "hero", "ghost", HG("owned", "foreign", "on", POWERED, "normal"), [["pass"]]],
+  // world map Task 3 (Ruling R1): this pair's row is now truceGhost, which
+  // does what pass did for an attacker in his entry shield (and eats the
+  // ghost only for a paid transit: test-b0/transit.test.mjs)
+  ["shieldedForeignPassesGhost powered", "collide", "hero", "ghost", HG("owned", "foreign", "on", POWERED, "normal"), [["truceGhost", 150]]],
   ["shieldedPassesHero", "collide", "hero", "hero", { mode: "owned", rel: "foreign", shield: "on/off",
     aState: "powered", bState: "plain" }, [["pass"]]],
+  // world map Task 3 (Ruling R1): powered meets plain in this pair is now
+  // truceHero "b", which does what pass did unless b is a paid transit
+  // (then killHero "b": test-b0/transit.test.mjs)
   ["passesShieldedHero", "collide", "hero", "hero", { mode: "owned", rel: "foreign", shield: "off/on",
-    aState: "powered", bState: "plain" }, [["pass"]]],
+    aState: "powered", bState: "plain" }, [["truceHero", "b"]]],
   ["shieldedPassShielded", "collide", "hero", "hero", { mode: "owned", rel: "own", shield: "on/on",
     aState: "plain", bState: "plain" }, [["pass"]]],
   ["no shield: powered eats in owned", "collide", "hero", "hero", { mode: "owned", rel: "foreign", shield: "off/off",

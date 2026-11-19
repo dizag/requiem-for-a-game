@@ -21,7 +21,16 @@
 //                           neighbour of portal (x, y), heading away,
 //                           standing; how is own / enter / transit / attack;
 //                           the seat is in `transit` exactly when how is
-//                           transit (the truce itself is Task 3).
+//                           transit, and then its siege shield is held
+//                           open: shield[seat] = TRUCE_END (Task 3, R1:
+//                           the truce; a seat already in transit leaves
+//                           first). Task 8 must gate this to the seat's
+//                           own "in" tick with the relay's how: the
+//                           plugin trusts both.
+//     truceOff {seat}       (Task 3, R14) the room owner's seat ends the
+//                           truce of a transit seat whose truce is on:
+//                           shield[seat] = w.tick. It stays a transit (no
+//                           flags), now open to the ghosts.
 //     portalOut {}          a parked seat leaves: the seat event "out"
 //                           (w.applySys, as core-cmds' exit); unparked and
 //                           out of transit.
@@ -31,9 +40,11 @@
 //   portalIn unpark; a parked seat whose hero is alive again (its seat came
 //   in or back, by any leaf) is unparked on the next tick (the timers row
 //   portalsTidy under the state portalsClock: some seat parked); the
-//   siege's own out leaf unparks through w.portalsUnpark (fix round 1). A
-//   core out / away for a parked seat outside the siege stays parked until
-//   that seat's next in / back / portalOut.
+//   siege's fall (its out leaf, a death by the rows, away past deadMs)
+//   calls w.portalsLeave: unparked, out of transit, truce over (fix round 1;
+//   Task 3). A core out / away for a parked seat outside the siege stays
+//   parked (and in transit) until that seat's next in / back / portalIn /
+//   portalOut; outside owned a transit has no truce or flag to matter.
 //   The siege (fix round 1, R2): a parked seat counts as present for the
 //   siege's end (siegeOn reads w.parked), so park + portalBack leaves the
 //   siege on; portalOut ends it the normal leave way.
@@ -43,8 +54,9 @@
 //   goals' world.dots runs right after at the same centre, so when the
 //   standard win fires, finisher is the seat whose move fulfilled it.
 //   w.transit(seat) (set onCreate, the powHeld pattern): the seat came in
-//   by transit (Ruling R1 reads it in the siege plugin, Task 3);
-//   w.parked(seat): the seat is parked; w.portalsUnpark(seat): unpark it.
+//   by transit (Ruling R1 reads it in the siege plugin: siegeFlag's guard,
+//   the rows truceGhost / truceHero); w.parked(seat): the seat is parked;
+//   w.portalsLeave(seat): the seat fell, unpark it and end its transit.
 // The layer `portals` {parked: {seat: side}, finisher: seat | -1, transit:
 // sorted seats} is serialized and in wireHash (checksum).
 // Pure: no DOM, no time, no w.rnd().
@@ -59,7 +71,10 @@ import tables from "./tables.json" with { type: "json" };
 
 const SIDES = Object.freeze(Object.keys(WORLD.sides));
 const HOWS = Object.freeze(["own", "enter", "transit", "attack"]);
-const TRANSIT = "transit";
+// the truce's end tick (Ruling R1): the siege's entry shield held open. A
+// sentinel, not a balance number (the truce ends by an event, never by
+// time): the largest integer the siege layer's restore accepts.
+const TRUCE_END = Number.MAX_SAFE_INTEGER;
 const NOBODY = -1;
 const PORTAL = "portal", FLOOR = "floor", TERRAIN = "terrain";
 
@@ -128,11 +143,40 @@ function placeInside(h, c, scale){
 const isParked = (w, seat) => Object.hasOwn(st(w).parked, seat);
 const unpark = (w, seat) => { delete st(w).parked[seat]; };
 const inTransit = (w, seat) => st(w).transit.includes(seat);
-// the seat in or out of the transit list (kept sorted, once)
-const TRANSIT_SET = {
-  true:  (w, seat) => { st(w).transit = [...new Set([...st(w).transit, seat])].sort((a, b) => a - b); },
-  false: (w, seat) => { st(w).transit = st(w).transit.filter(s => s !== seat); },
+// the siege layer's shield per seat (Ruling R1: the truce is that shield);
+// null without the layer (no owned maze: no truce to hold)
+const shields = w => w.layerState.siege?.shield ?? null;
+const truceOn = (w, seat) => { const sh = shields(w); return sh !== null && w.tick < sh[seat]; };
+// set seat's shield end, when the siege layer is there
+const SHIELD_SET = {
+  true:  () => undefined,
+  false: (sh, seat, end) => { sh[seat] = end; },
 };
+const setShield = (w, seat, end) => { const sh = shields(w); SHIELD_SET[sh === null](sh, seat, end); };
+// the truce is still held open: end it (shield = now); a shield already
+// ended or newly set by an "in" (tick + SHIELD_TICKS) is left as it is
+const truceHeld = (w, seat) => { const sh = shields(w); return sh !== null && sh[seat] === TRUCE_END; };
+const END_HELD = {
+  true:  (w, seat) => setShield(w, seat, w.tick),
+  false: () => undefined,
+};
+// a transit seat is no longer one (it left, died or came in again): out of
+// the list, a held truce over; any other seat: nothing
+const TRANSIT_LEAVE = {
+  true:  (w, seat) => {
+    st(w).transit = st(w).transit.filter(s => s !== seat);
+    END_HELD[truceHeld(w, seat)](w, seat);
+  },
+  false: () => undefined,
+};
+const leaveTransit = (w, seat) => TRANSIT_LEAVE[inTransit(w, seat)](w, seat);
+// portalIn by `how`: transit joins the list (kept sorted, once) and holds
+// its shield open (the truce); own / enter / attack: nothing more
+const joinTransit = (w, seat) => {
+  st(w).transit = [...st(w).transit, seat].sort((a, b) => a - b);
+  setShield(w, seat, TRUCE_END);
+};
+const HOW_IN = { own: () => undefined, enter: () => undefined, transit: joinTransit, attack: () => undefined };
 const alive = (w, seat) => !!w.heroes[seat] && w.heroes[seat].alive === true;
 const isCell = c => !!c && isInt(c.x) && isInt(c.y);
 
@@ -154,7 +198,8 @@ const cmds = {
     apply(w, seat, c){
       placeInside(w.heroes[seat], insideOf(w, c), w.SCALE);
       unpark(w, seat);
-      TRANSIT_SET[c.how === TRANSIT](w, seat);
+      leaveTransit(w, seat);
+      HOW_IN[c.how](w, seat);
     },
   },
   portalOut: {
@@ -162,8 +207,15 @@ const cmds = {
     apply(w, seat){
       w.applySys(seat, { k: "out" });
       unpark(w, seat);
-      TRANSIT_SET.false(w, seat);
+      leaveTransit(w, seat);
     },
+  },
+  // R14: the room owner ends a transit's truce; c.seat is the transit
+  truceOff: {
+    check(w, seat, c){
+      return seat === w.ownerSeat && isSeat(c?.seat) && inTransit(w, c.seat) && truceOn(w, c.seat);
+    },
+    apply(w, seat, c){ setShield(w, c.seat, w.tick); },
   },
 };
 
@@ -201,7 +253,8 @@ const hooks = {
   onCreate(w){
     w.transit = (seat) => inTransit(w, seat);
     w.parked = (seat) => isParked(w, seat);
-    w.portalsUnpark = (seat) => unpark(w, seat);
+    // the siege's fall (out, eaten, away past deadMs): the seat is gone
+    w.portalsLeave = (seat) => { unpark(w, seat); leaveTransit(w, seat); };
   },
 };
 
@@ -216,3 +269,5 @@ export default {
   hooks,
   cmds,
 };
+
+export { TRUCE_END };

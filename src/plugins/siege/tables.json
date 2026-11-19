@@ -26,16 +26,21 @@
           "*":  { "plain":   { "normal": { "*": [["killHero", "a"]] } },
                   "powered": { "normal": { "*": [["eatGhost", "score.ghost"]] } } },
           "on": { "plain":   { "normal": { "*": [["pass"]] } },
-                  "powered": { "normal": { "*": [["pass"]] } } }
+                  "powered": { "normal": { "*": [["truceGhost", "score.ghost"]] } } }
         },
         "own": { "*": { "plain":   { "normal": { "*": [["block"]] } },
                         "powered": { "normal": { "*": [["block"]] } } } }
       } },
-      "hero": { "owned": { "*": {
-        "on/off": { "*": { "*": { "*": [["pass"]] } } },
-        "off/on": { "*": { "*": { "*": [["pass"]] } } },
-        "on/on":  { "*": { "*": { "*": [["pass"]] } } }
-      } } }
+      "hero": { "owned": {
+        "foreign": {
+          "off/on": { "powered": { "plain": { "*": [["truceHero", "b"]] } } }
+        },
+        "*": {
+          "on/off": { "*": { "*": { "*": [["pass"]] } } },
+          "off/on": { "*": { "*": { "*": [["pass"]] } } },
+          "on/on":  { "*": { "*": { "*": [["pass"]] } } }
+        }
+      } }
     } }
   }
 }
