@@ -158,7 +158,11 @@ test("sessionHash uint32", () => {
   // WALLET_LEDGER_KEEP, TRANSIT_FEE, TRANSIT_FEE_MIN, TRANSIT_FEE_MAX; the
   // numbers' hash is part of the session hash):
   // 3476256742 (0xcf3377e6) -> 1372790348 (0x51d31e4c)
-  assert.equal(h, 1372790348, "the STD sessionHash after the store and wallet numbers");
+  assert.notEqual(h, 1372790348, "the store and wallet numbers STD sessionHash");
+  // world map, Task 11 (a new number in DEFAULTS: WORLDMAP_CELL_PX, the
+  // page's world map cell; the numbers' hash is part of the session hash):
+  // 1372790348 (0x51d31e4c) -> 418319070 (0x18ef0ade)
+  assert.equal(h, 418319070, "the STD sessionHash after the world map cell number");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

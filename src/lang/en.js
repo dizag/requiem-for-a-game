@@ -126,6 +126,10 @@ export default {
   "portal.cancel": "BACK",
   "transit.note": "{name} is passing through your maze",
   "transit.unleash": "GHOSTS ATTACK",
+  // world-map Task 11: the page's world map
+  "map.title": "World map",
+  "map.here": "You are here",
+  "map.toggle": "MAP",
   // net status lines (relay-net note/die; the HUD and the lobby show them)
   "net.refused": "{why} — pick another room or open your own maze",
   "net.diffRules": "DIFFERENT RULES: room plays \"{room}\", you have \"{mine}\"",

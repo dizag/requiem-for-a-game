@@ -38,6 +38,8 @@ import { createShell } from "./shell.js";
 import { setLang, t } from "../lang/index.js";
 import { createPortalController } from "./portal/controller.js";
 import { createPortalView } from "./portal/view.js";
+import { createWorldMapController } from "./worldmap/controller.js";
+import { createWorldMapView } from "./worldmap/view.js";
 import WORLD from "../config/world.json" with { type: "json" };
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
@@ -288,6 +290,7 @@ async function play(pick){
     isLive: () => !!(loop && loop.live()),
     onSignal,
     onTransit: (m) => portal.onTransit(m),
+    onMap: (m) => worldMap.onMap(m),   // world-map Task 11: my world map
   });
   /* world-map Task 6: MY MAZE is the home square — its code, and its form
      loaded before the world is built; any other room uses the URL's map */
@@ -359,6 +362,14 @@ const portal = createPortalController({
     home: () => { lobby.close(); return play({ kind: "maze" }); },
     ownerNet: () => (cur && cur.net) || presence,
   },
+});
+// world-map Task 11: the world map (read-only) and its MAP button; the
+// relay pushes {t:"map"} on an entry and an owner change, opening asks again
+const worldMapView = createWorldMapView({ root: $("worldMap"), toggle: $("mapBtn") },
+  { cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
+    onToggle: () => worldMap.toggle() });
+const worldMap = createWorldMapController({
+  view: worldMapView, ask: () => !!(cur && cur.net) && cur.net.map(),
 });
 lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
   // the list says the alerted maze has no attackers left: the alert is over

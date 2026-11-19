@@ -199,6 +199,8 @@ const TABLE = {
   TRANSIT_FEE:    N("transit.fee",                     "plain",         0,     100000, "points", "Default points a transit pays to enter another player's maze."),
   TRANSIT_FEE_MIN: N("transit.feeMin",                 "plain",         0,     100000, "points", "The lowest transit fee a maze may ask."),
   TRANSIT_FEE_MAX: N("transit.feeMax",                 "plain",         0,     100000, "points", "The highest transit fee a maze may ask."),
+  // world-map Task 11: the page's world map, screen pixels per square
+  WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
   // ---- owner command limits (ghost-route / ghost-patrol {k:"tpl"} checks)
   ROUTE_MIN:      N("commands.route.minPoints",        "plain",         2,     100,    "points", "A PATROL route has at least this many points."),
   ROUTE_MAX:      N("commands.route.maxPoints",        "plain",         2,     100,    "points", "A PATROL route has at most this many points."),

@@ -35,6 +35,7 @@
   "world":      { "flush": 2 },
   "wallet":     { "ledgerKeep": 100 },
   "transit":    { "fee": 100, "feeMin": 10, "feeMax": 1000 },
+  "worldMap":   { "cell": 24 },
   "commands":   { "route": { "minPoints": 2, "maxPoints": 6 },
                   "range": { "min": 1, "max": 8 } }
 }

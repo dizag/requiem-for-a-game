@@ -58,6 +58,8 @@ const TODAY = {
   // ledger entries per player; transit fee 100, clamped to 10..1000
   WORLD_FLUSH_MS: 2000, WALLET_LEDGER_KEEP: 100,
   TRANSIT_FEE: 100, TRANSIT_FEE_MIN: 10, TRANSIT_FEE_MAX: 1000,
+  // world-map Task 11 (a new number): the page's world map, 24 px per square
+  WORLDMAP_CELL_PX: 24,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

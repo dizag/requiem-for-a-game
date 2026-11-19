@@ -1,0 +1,45 @@
+// render-canvas2d/world-map.js — world-map Task 11: the world map painter on
+// a 2D canvas. Simple shapes: a filled square per known square (mine, an
+// owner's colour by ownerIdx, or empty), an outline per fog cell (a
+// neighbour I do not know), a dot on the square I am in. No colour of its
+// own: palette is the theme's "worldmap" (src/adapters/assets-pixelnight);
+// cellPx is the config's WORLDMAP_CELL_PX. The map's top-left cell is its
+// model's bounds corner (x0, y0); y grows to the south, as on the grid.
+
+const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
+const HERE_R = 0.25;     // the here dot's radius, as a part of the square
+
+// a cell's fill -> how it is drawn
+const PAINT = {
+  mine:    (ctx, P, c, r) => square(ctx, P.mine, r),
+  foreign: (ctx, P, c, r) => square(ctx, P.owners[c.ownerIdx % P.owners.length], r),
+  empty:   (ctx, P, c, r) => square(ctx, P.empty, r),
+  fog:     (ctx, P, c, r) => outline(ctx, P.fog, r),
+};
+function square(ctx, colour, r){ ctx.fillStyle = colour; ctx.fillRect(r.x, r.y, r.s, r.s); }
+function outline(ctx, colour, r){ ctx.strokeStyle = colour; ctx.lineWidth = 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.s - 1, r.s - 1); }
+function dot(ctx, colour, r){
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.arc(r.x + r.s / 2, r.y + r.s / 2, r.s * HERE_R, 0, Math.PI * 2);
+  ctx.fill();
+}
+const HERE = { true: dot, false: () => undefined };
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{cells:Array, bounds:{x0:number,y0:number,x1:number,y1:number}}} model  mapModel's
+ * @param {{cellPx:number, palette:Object}} o
+ */
+function paintWorldMap(ctx, model, o){
+  const P = o.palette, px = o.cellPx, b = model.bounds;
+  const inset = Math.round(px * GAP);
+  ctx.clearRect(0, 0, (b.x1 - b.x0 + 1) * px, (b.y1 - b.y0 + 1) * px);
+  for (const c of model.cells){
+    const r = { x: (c.x - b.x0) * px + inset, y: (c.y - b.y0) * px + inset, s: px - 2 * inset };
+    (Object.hasOwn(PAINT, c.fill) ? PAINT[c.fill] : PAINT.empty)(ctx, P, c, r);
+    HERE[c.here === true](ctx, P.here, r);
+  }
+}
+
+export { paintWorldMap };

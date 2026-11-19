@@ -35,6 +35,12 @@ const PIXEL_NIGHT = {
            "#ff8a3d", "#b48cff"],
     ghost: ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8", "#ff9d2e", "#d0d8e8"],
   },
+  // the page's world map (render-canvas2d/world-map.js): my squares, an
+  // owner's squares by its ownerIdx (owners, round), a nobody's square, the
+  // fog outline of an unknown neighbour, the dot on the square I am in
+  worldmap: { mine: "#ffd94a", empty: "#3a4658", fog: "rgba(150,214,246,.45)",
+              here: "#ffffff",
+              owners: ["#ff5ad9", "#7dff5a", "#ff8a3d", "#b48cff", "#ff3b30", "#2f6bff"] },
   hud: { text: "#cfe0ff", sub: "#9fb0e8", win: "#5dff8f", lose: "#ff5a5a",
          queued: "#7dfcff", wallWarn: "rgba(255,90,90,.95)",
          miniBg: "rgba(3,7,20,.85)", miniRim: "rgba(77,242,255,.4)",

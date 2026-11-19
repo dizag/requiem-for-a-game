@@ -1,0 +1,130 @@
+// worldmap.test.mjs — world-map Task 11: the page's read-only world map
+// (spec "Общата карта на страницата"). No DOM, no relay:
+//  * src/app/worldmap/model.js mapModel(msg): the relay's {t:"map", here,
+//    squares, fog} -> cells {x, y, fill, ownerIdx, here, label} + bounds;
+//    one ownerIdx per distinct label (the colour), only the label is kept
+//    (never a CID);
+//  * src/adapters/render-canvas2d/world-map.js paintWorldMap: a square per
+//    known cell (fillRect), an outline per fog cell (strokeRect), a mark
+//    on mine-is-here, every colour from the theme;
+//  * src/app/worldmap/controller.js: a map message goes to the view as its
+//    model; the toggle opens and closes it and asks for a fresh map.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mapModel } from "../src/app/worldmap/model.js";
+import { createWorldMapController } from "../src/app/worldmap/controller.js";
+import { paintWorldMap } from "../src/adapters/render-canvas2d/world-map.js";
+import { loadAssets } from "../src/adapters/assets-pixelnight/theme.js";
+import { DEFAULTS } from "../src/config/numbers.js";
+
+const MSG = {
+  t: "map",
+  here: { x: 1, y: 0 },
+  squares: [
+    { x: 0, y: 0, whose: "mine", label: "ana" },
+    { x: 1, y: 0, whose: "foreign", label: "bob" },
+  ],
+  fog: [{ x: -1, y: 0 }, { x: 0, y: 1 }, { x: 2, y: -1 }],
+};
+
+test("model from message: 5 cells, their fills, here on one, bounds over all", () => {
+  const m = mapModel(MSG);
+  assert.equal(m.cells.length, 5);
+  const at = (x, y) => m.cells.find((c) => c.x === x && c.y === y);
+  assert.equal(at(0, 0).fill, "mine");
+  assert.equal(at(1, 0).fill, "foreign");
+  assert.equal(at(-1, 0).fill, "fog");
+  assert.equal(at(0, 1).fill, "fog");
+  assert.equal(at(2, -1).fill, "fog");
+  assert.deepEqual(m.cells.filter((c) => c.here).map((c) => [c.x, c.y]), [[1, 0]]);
+  assert.deepEqual(m.bounds, { x0: -1, y0: -1, x1: 2, y1: 1 });
+});
+
+test("model: an empty square, an unknown whose reads empty, no message is no cells", () => {
+  const m = mapModel({ t: "map", here: null, squares: [
+    { x: 0, y: 0, whose: "empty", label: "" }, { x: 1, y: 0, whose: "???", label: "" }], fog: [] });
+  assert.deepEqual(m.cells.map((c) => c.fill), ["empty", "empty"]);
+  assert.ok(m.cells.every((c) => c.here === false && c.ownerIdx === null));
+  assert.deepEqual(mapModel(null).cells, []);
+  assert.deepEqual(mapModel({ t: "map" }).cells, []);
+});
+
+test("same owner same colour: one ownerIdx per distinct label", () => {
+  const m = mapModel({ t: "map", here: null, fog: [], squares: [
+    { x: 0, y: 0, whose: "foreign", label: "bob" },
+    { x: 1, y: 0, whose: "foreign", label: "cid-less carol" },
+    { x: 2, y: 0, whose: "foreign", label: "bob" },
+    { x: 3, y: 0, whose: "mine", label: "ana" },
+  ] });
+  const [b1, c, b2, mine] = m.cells;
+  assert.equal(b1.ownerIdx, b2.ownerIdx);
+  assert.notEqual(b1.ownerIdx, c.ownerIdx);
+  assert.ok(Number.isInteger(b1.ownerIdx) && Number.isInteger(c.ownerIdx));
+  assert.equal(mine.ownerIdx, null, "my squares have their own colour");
+});
+
+test("no CID in the model: a cell keeps only the label", () => {
+  const cid = "c-0123456789abcdef";
+  const m = mapModel({ t: "map", here: { x: 0, y: 0 }, fog: [{ x: 1, y: 0, owner: cid }], squares: [
+    { x: 0, y: 0, whose: "foreign", label: "bob", owner: cid, cid } ] });
+  for (const c of m.cells)
+    assert.deepEqual(Object.keys(c).sort(), ["fill", "here", "label", "ownerIdx", "x", "y"]);
+  assert.equal(m.cells[0].label, "bob");
+  assert.equal(m.cells[1].label, "");
+  assert.ok(!JSON.stringify(m).includes(cid));
+});
+
+// a recording 2D context
+function fakeCtx(){
+  const calls = [];
+  const rec = (name) => (...a) => calls.push([name, ...a]);
+  return { calls, fillStyle: "", strokeStyle: "", lineWidth: 1,
+           fillRect: rec("fillRect"), strokeRect: rec("strokeRect"), clearRect: rec("clearRect"),
+           beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke") };
+}
+
+test("painter draws each cell: a square per known cell, an outline per fog cell, a here mark", () => {
+  const palette = loadAssets().get("worldmap");
+  const ctx = fakeCtx();
+  const m = mapModel(MSG);
+  paintWorldMap(ctx, m, { cellPx: 20, palette });
+  const n = (name) => ctx.calls.filter((c) => c[0] === name).length;
+  assert.equal(n("fillRect"), 2, "one square per non-fog cell");
+  assert.equal(n("strokeRect"), 3, "one outline per fog cell");
+  assert.equal(n("arc"), 1, "one mark for here");
+  // positions from the bounds' corner: (0,0) is one cell right, one down
+  assert.ok(ctx.calls.some((c) => c[0] === "fillRect" && c[1] >= 20 && c[1] < 40 && c[2] >= 20 && c[2] < 40));
+});
+
+test("painter colours come from the theme, owners by ownerIdx", () => {
+  const palette = loadAssets().get("worldmap");
+  const seen = [];
+  const ctx = fakeCtx();
+  ctx.fillRect = (...a) => seen.push(ctx.fillStyle);
+  paintWorldMap(ctx, mapModel(MSG), { cellPx: 20, palette });
+  assert.deepEqual(seen, [palette.mine, palette.owners[0]]);
+  for (const k of ["mine", "empty", "fog", "here"]) assert.equal(typeof palette[k], "string", k);
+  assert.ok(Array.isArray(palette.owners) && palette.owners.length >= 2);
+});
+
+test("the map's cell size is a config number", () => {
+  assert.ok(Number.isInteger(DEFAULTS.WORLDMAP_CELL_PX) && DEFAULTS.WORLDMAP_CELL_PX > 0);
+});
+
+test("controller: a map message reaches the view; the toggle opens, asks, closes", () => {
+  const shown = [], asked = [];
+  let open = null;
+  const view = { render(m){ shown.push(m); }, show(on){ open = on; } };
+  const c = createWorldMapController({ view, ask: () => asked.push(1) });
+  c.onMap(MSG);
+  assert.equal(shown.length, 1);
+  assert.deepEqual(shown[0], mapModel(MSG));
+  c.toggle();
+  assert.equal(open, true);
+  assert.equal(asked.length, 1, "opening asks the relay for a fresh map");
+  c.toggle();
+  assert.equal(open, false);
+  assert.equal(asked.length, 1);
+  c.onMap({ t: "other" });
+  assert.equal(shown.length, 1, "only map messages");
+});

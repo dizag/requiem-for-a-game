@@ -91,6 +91,13 @@
   .transit-note{display:flex;gap:10px;align-items:center;width:min(92vw,460px);font-size:13px;
     background:rgba(7,11,30,.96);border:1px solid rgba(255,210,122,.6);border-radius:12px;padding:8px 10px}
   .transit-note .portal-who{flex:2;color:#ffd27a;text-align:left}
+  /* world-map Task 11: the world map (under the buttons; read-only) */
+  #worldMap{width:460px;max-width:96vw}
+  .worldmap{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;
+    background:rgba(7,11,30,.94);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:10px}
+  .worldmap h3{margin:0;font-size:13px;letter-spacing:1px;color:#4df2ff}
+  .worldmap canvas{max-height:40vh;box-shadow:none;border-radius:6px}
+  .worldmap-key{color:#9fb0e8;font-size:11px}
 </style>
 </head>
 <body>
@@ -112,6 +119,8 @@
 <template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
+<!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
+<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><canvas width="1" height="1"></canvas><div class="worldmap-key" data-t="map.here"></div></div></template>
 <div id="transitNotes" hidden></div>
 <div class="wrap">
   <div id="stage"><canvas id="cv" width="460" height="640"></canvas></div>
@@ -121,7 +130,8 @@
     <button id="bl">&#9680; TURN LEFT</button>
     <button id="br">TURN RIGHT &#9681;</button>
   </div>
-  <div class="btns"><button id="exit" class="small">EXIT GAME (menu)</button></div>
+  <div class="btns"><button id="exit" class="small">EXIT GAME (menu)</button><button id="mapBtn" type="button" class="small"></button></div>
+  <div id="worldMap" hidden></div>
 </div>
 <script type="module" src="src/app/main.js"></script>
 <script type="module" src="src/harness/pac.js"></script>
