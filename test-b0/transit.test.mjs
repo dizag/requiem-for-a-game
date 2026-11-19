@@ -6,7 +6,8 @@
 // (siege row truceGhost) or when the seat leaves or dies (portalsLeave).
 // The owner's powered pacman may eat a transit in truce (siege row
 // truceHero). A tower gives the transit its energizer but never its flag
-// (siegeFlag's guard). Attackers keep today's rows. Heroes and ghosts move
+// (siegeFlag's guard), and a transit never takes the maze (win's guard,
+// even by dots alone on a map with no towers). Attackers keep today's rows. Heroes and ghosts move
 // through the real sim (stepTick -> advance -> killCheck).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -315,4 +316,48 @@ test("rows: the two transit-aware siege rows", () => {
   assert.deepEqual(I.ghost.owned.foreign.on.plain.normal["*"], [["pass"]]);
   assert.deepEqual(I.hero.owned.foreign["off/on"].powered.plain["*"], [["truceHero", "b"]]);
   assert.deepEqual(I.hero.owned["*"]["off/on"], { "*": { "*": { "*": [["pass"]] } } });
+});
+
+// ---- fix round 1: a transit never takes the maze (owner's ruling) ---------
+
+// weave with every T made a plain dot: no towers, so win() needs the dots only
+const TOWERLESS = Weave.MAP.split("\n").map(r => (r.startsWith(";") ? r : r.replace(/T/g, "."))).join("\n");
+function ownedTowerless(){
+  const G = Weave.createWorld({ seed: 9, mode: "conquest", layout: TOWERLESS }).cq.start.n0;
+  const w = Weave.createWorld({ seed: 9, mode: "conquest", owned: true, layout: TOWERLESS, nHeroes: SIEGE_SEATS, ghosts: G });
+  for (const h of w.heroes) h.alive = false;
+  w.heroes[OWNER].alive = true; w.heroes[OWNER].moving = false;
+  for (const g of w.ghosts) g.rest = 1e9;
+  return w;
+}
+// seat visits every start dot still there and away from the ghosts and the
+// owner, then one more tick (win runs at the start of a play tick)
+function eatAll(w, seat){
+  const near = (k, x, y) => Math.abs(x - ((k / 1000) | 0)) + Math.abs(y - (k % 1000)) <= 3;
+  const clear = k => w.ghosts.every(g => !near(k, g.x / w.SCALE, g.y / w.SCALE)) &&
+    !near(k, w.heroes[OWNER].x / w.SCALE, w.heroes[OWNER].y / w.SCALE);
+  for (const k of w.cq.start.dots) if (w.dots.has(k) && clear(k)) visit(w, seat, k);
+  w.stepTick();
+}
+
+test("a transit that eats every dot on a tower-less owned map does not take it; an attacker still does", () => {
+  const w = ownedTowerless();
+  assert.equal(w.towerCells.length ?? w.towerCells.size, 0);
+  assert.deepEqual(sg(w).flags, []);
+  enter(w, TRANSIT, "transit");
+  eatAll(w, TRANSIT);
+  assert.ok(w.heroes[TRANSIT].alive, "the transit lived");
+  assert.equal(w.ownerSeat, OWNER, "a transit took the maze");
+  assert.ok(sg(w).eaten[TRANSIT] >= sg(w).need, "the transit ate enough dots");
+  steps(w, 3);
+  assert.equal(w.ownerSeat, OWNER, "a transit took the maze");
+  assert.notEqual(w.msg, "siege.mazeTaken");
+  assert.deepEqual((w.out || []).filter(e => e.k === "owner"), []);
+
+  const a = ownedTowerless();
+  enter(a, OTHER, "attack");
+  eatAll(a, OTHER);
+  assert.ok(a.heroes[OTHER].alive, "the attacker lived");
+  assert.equal(a.ownerSeat, OTHER, "the attacker took the maze as today");
+  assert.equal(a.msg, "siege.mazeTaken");
 });

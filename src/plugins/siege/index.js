@@ -118,7 +118,8 @@
 // and deadMs), in this order (siegeWin, then siegeEnd):
 //   win          the first seat (by number) with an alive foreign hero,
 //                eaten[seat] >= need and every flag its own (one per tower of the
-//                map; a map with no T needs the dots only) takes the
+//                map; a map with no T needs the dots only; never a seat
+//                in transit, world map Task 3) takes the
 //                maze: ownerSeat = seat, every ghost template null, every
 //                eaten 0, w.msg "siege.mazeTaken", w.out {k:"owner", seat}.
 //                need stays: it is the maze's (cq.start.dots), not the
@@ -365,6 +366,9 @@ function win(w, s){
   for (let seat = 0; seat < w.heroes.length; seat++){
     const h = w.heroes[seat];
     if (!h.alive || seat === w.ownerSeat || s.eaten[seat] < s.need) continue;
+    // a transit never takes the maze, not even by dots alone on a map with
+    // no towers (world map Task 3, owner's ruling): the portals seam
+    if (portalsSeam(w, "transit")(seat) === true) continue;
     if (!s.flags.every(f => f === seat)) continue;
     w.ownerSeat = seat;
     // the new owner starts with no orders: each template cleared through
