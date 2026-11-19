@@ -1,0 +1,110 @@
+// session-opener.test.mjs — SOLID split Task 16: SessionOpener, the page's
+// open / leave of a session (moved from main.js play / leave / soloNow).
+// Fakes only: no DOM, no relay.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { PageState } from "../src/app/session/page-state.js";
+import { SessionOpener } from "../src/app/session/session-opener.js";
+
+function rig(o){
+  const log = [];
+  const state = new PageState();
+  const shell = {
+    cid: "CID-1", params: {},
+    loadMap: async (f, name) => { log.push("loadMap:" + name); },
+    fetchRoomMap: async (f, code) => { log.push("fetchRoomMap:" + code); return (o && o.rows) || []; },
+    conquestCode: () => "MAZE-NEW",
+    myNick: () => "ana",
+    mapFile: () => "",
+  };
+  const lobby = { setRefused(m){ log.push("refused:" + m); }, open(){ log.push("open"); }, close(){} };
+  const alertBar = { code: () => "", hide(){ log.push("hide"); } };
+  const nets = [], loops = [];
+  const opener = new SessionOpener({
+    state, shell, lobby, alertBar,
+    core: {}, render: {}, huds: {}, inputs: () => ["keys"], makeWorld: () => null,
+    replay: () => null, fetch: () => null,
+    relay: { url: "ws://x/room", rulesHex: "abcd", plugins: ["p"] },
+    createRelayNet(opts){
+      const net = {
+        opts,
+        home: async () => (o && o.home) || null,
+        status: () => ({ owned: false }),
+        close: async (a) => { log.push("close"); },
+      };
+      nets.push(net);
+      return net;
+    },
+    createLoop(opts){
+      const loop = {
+        opts,
+        start: async () => { log.push("start"); },
+        saveOwned: () => { log.push("saveOwned"); return false; },
+        stop: () => { log.push("stop"); },
+        deadMs: () => null,
+      };
+      loops.push(loop);
+      return loop;
+    },
+    hooksFor: (net) => ({ net }),
+    stayEnd: () => { log.push("stayEnd"); },
+    onSignal(){}, onTransit(){}, onMap(){},
+  });
+  return { log, state, opener, nets, loops };
+}
+
+test("maze pick opens the home square on its own map", async () => {
+  const { log, state, opener, nets, loops } = rig({ home: { code: "MAZE-H", map: "sq-3.json" } });
+  await opener.play({ kind: "maze" });
+  assert.equal(nets.length, 1);
+  assert.equal(nets[0].opts.url, "ws://x/room");
+  assert.equal(nets[0].opts.id, "CID-1");
+  assert.ok(log.includes("loadMap:sq-3.json"));
+  assert.ok(!log.some((l) => l.startsWith("fetchRoomMap")));
+  const room = loops[0].opts.room;
+  assert.equal(room.code, "MAZE-H");
+  assert.deepEqual(room.opts, { create: true, mode: "conquest", worldOpts: { mode: "conquest" }, nick: "ana" });
+  assert.equal(state.curCode, "MAZE-H");
+  assert.equal(state.cur.net, nets[0]);
+});
+
+test("a pick by code loads the room's map from the relay", async () => {
+  const { log, opener, loops } = rig({ rows: [{ code: "MAZE-X", map: "sq-7.json" }] });
+  await opener.play({ kind: "join", code: "MAZE-X" });
+  assert.deepEqual(log.filter((l) => l.startsWith("fetchRoomMap") || l.startsWith("loadMap")),
+                   ["fetchRoomMap:MAZE-X", "loadMap:sq-7.json"]);
+  assert.equal(loops[0].opts.room.code, "MAZE-X");
+  assert.equal(loops[0].opts.room.opts.create, false);
+});
+
+test("leave reports the stay before closing", async () => {
+  const { log, state, opener } = rig();
+  const net = { status: () => ({ owned: true }), close: async () => { log.push("close"); } };
+  state.cur = {
+    loop: { saveOwned: () => { log.push("saveOwned"); return false; }, stop: () => { log.push("stop"); },
+            deadMs: () => null },
+    net,
+  };
+  state.curCode = "MAZE-A";
+  await opener.leave();
+  assert.deepEqual(log, ["stayEnd", "saveOwned", "stop", "close"]);
+  assert.equal(state.cur, null);
+  assert.equal(state.curCode, "");
+  assert.equal(state.owned, true);
+  // nothing open: no stay, nothing to close
+  log.length = 0;
+  await opener.leave();
+  assert.deepEqual(log, []);
+});
+
+test("solo starts without a relay", async () => {
+  const { log, state, opener, nets, loops } = rig();
+  await opener.play({ kind: "solo", seed: 5 });
+  assert.equal(nets.length, 0);
+  assert.equal(loops.length, 1);
+  assert.equal(loops[0].opts.net, null);
+  assert.equal(loops[0].opts.seed, 5);
+  assert.deepEqual(loops[0].opts.hooks, { net: null });
+  assert.deepEqual(log, ["refused:", "loadMap:undefined", "start"]);
+  assert.equal(state.cur.net, null);
+});

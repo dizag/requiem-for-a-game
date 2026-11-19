@@ -1,0 +1,57 @@
+// src/app/portal/wiring.js — SOLID split Task 16: the portal's view and
+// controller, built as main.js built them (world-map Task 10: the portal's
+// panels and the owner's transit notices), and the session readout the
+// controller is fed once per frame.
+//   o.state: PageState; o.roots: {panel, notes} (the view's DOM places);
+//   o.world: src/config/world.json; o.lobby: close();
+//   o.leave() -> Promise (the session's leave); o.play(pick) -> Promise;
+//   o.createView / o.createController: the view and controller factories
+//   (portal/view.js, portal/controller.js unless a test hands fakes).
+import { createPortalController } from "./controller.js";
+import { createPortalView } from "./view.js";
+
+// world-map Task 10: what the portal controller reads of the session
+function portalReadout(state, net){
+  const cur = state.cur;
+  const w = cur.loop.world(), seat = cur.loop.seat(), st = net.status();
+  const ps = w && w.layerState && w.layerState.portals;
+  const h = w && seat >= 0 ? w.heroes[seat] : null;
+  return { net, code: state.curCode, home: state.homeCode, seat, opened: cur.loop.opened(),
+           parked: (ps && ps.parked) || {}, score: h ? h.score | 0 : 0, dead: !!st.dead };
+}
+
+export class PortalWiring {
+  #state;
+
+  constructor({ state, roots, world, lobby, leave, play,
+                createView = createPortalView, createController = createPortalController }){
+    this.#state = state;
+    let portal = null;
+    const view = createView(roots,
+      { pick: (id) => portal.pick(id), unleash: (code, seat) => portal.unleash(code, seat) });
+    portal = createController({
+      view, world,
+      app: {
+        cmd: (c) => !!state.cur && state.cur.loop.cmd(c),
+        close: () => leave(),
+        // the neighbour square through the portal (via: R2/R3); a refusal
+        // comes back as its key. The old session dies with its seat out
+        // (portalOut) and its onDead opens the list: the new room closes it,
+        // as home does (Task 12's gate)
+        async join(to, via){
+          lobby.close();
+          await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
+          const st = state.cur && state.cur.net ? state.cur.net.status() : null;
+          return { refused: st && st.dead ? st.refused : "" };
+        },
+        home: () => { lobby.close(); return play({ kind: "maze" }); },
+        ownerNet: () => (state.cur && state.cur.net) || state.presence,
+      },
+    });
+    this.controller = portal;
+  }
+
+  readout(net){ return portalReadout(this.#state, net); }
+}
+
+export { portalReadout };

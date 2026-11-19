@@ -4,6 +4,7 @@
 //   o.state: PageState; o.portal: stayEnd() / died() / frame(r) / away();
 //   o.lobby: setOwned / open / setRefused; o.panel: isOpen();
 //   o.doc: {hidden}; o.play(pick); o.exitRoom(); o.exitPick (loop.js)
+import { portalReadout } from "../portal/wiring.js";
 export class SessionHooks {
   #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick;
 
@@ -57,12 +58,6 @@ export class SessionHooks {
   }
 
   // world-map Task 10: what the portal controller reads of the session
-  readout(net){
-    const s = this.#state, cur = s.cur;
-    const w = cur.loop.world(), seat = cur.loop.seat(), st = net.status();
-    const ps = w && w.layerState && w.layerState.portals;
-    const h = w && seat >= 0 ? w.heroes[seat] : null;
-    return { net, code: s.curCode, home: s.homeCode, seat, opened: cur.loop.opened(),
-             parked: (ps && ps.parked) || {}, score: h ? h.score | 0 : 0, dead: !!st.dead };
-  }
+  // (portal/wiring.js portalReadout, SOLID split Task 16)
+  readout(net){ return portalReadout(this.#state, net); }
 }

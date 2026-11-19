@@ -1,23 +1,9 @@
-// src/app/main.js — the new page's wiring (B0 T14). The only place that
-// picks the adapters: Pixel Night assets, the Canvas2D renderer (with the
-// plugins' view modules), the DOM HUD, keys + touch input, and the relay
-// Net for rooms. One session at a time: SOLO (a local world), MY MAZE
-// (this tab's private conquest room), MY ROOM / JOIN / WATCH (classic
-// rooms), or ?room=CODE straight from the link. Leaving a session closes
-// its socket and its loop before the next one opens.
-//
-// Kept in the net adapter (not here): reconnect, BACK, the held seat, the
-// leave message on close and the hidden-tab keepalive (setHidden).
-// B0 T16: the owner's command panel (COMMAND on a won maze I own, then the
-// patrol panel), the owned maze's snapshots (the loop) and ?dev=visit — a
-// local 2-hero conquest world, no relay, hero 1 walked by a bot once owned.
-// Siege Task 19 (spec §7.2/§7.3): the mazes this tab owns (`mine`, from
-// the relay's home / owned / lost) and its MY MAZE code (home.code: a new
-// one after a loss); a lobby socket (openPresence) once it owns one, so the
-// relay's alert reaches the lobby too; the alert bar (DEFEND = enter with
-// the hero, WATCH = the commander outside); the commander = a watcher of a
-// maze in `mine` (hooks.commander); an owner eaten in its maze leaves the
-// seat (the relay's ATTACK_COOL starts) and watches it as commander.
+// src/app/main.js — the page's composition root (B0 T14; SOLID split
+// Tasks 15-16): picks the adapters (Pixel Night assets, Canvas2D, DOM HUD,
+// keys + touch, the relay Net), builds PageState, SessionOpener, the portal
+// and world-map wirings, SignalRouter and SessionHooks, wires them, then
+// opens ?dev=visit, the ?room= link or the lobby. Reconnect, BACK, the held
+// seat and the hidden-tab keepalive stay in the net adapter.
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
 import { DEFAULTS } from "../config/numbers.js";
@@ -34,51 +20,40 @@ import { replayBundle } from "../adapters/net-relay/catchup.js";
 import { createLoop, defendPick, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
-import { createShell, byCode, roomMapOf } from "./shell.js";
+import { createShell } from "./shell.js";
 import { setLang, t } from "../lang/index.js";
-import { createPortalController } from "./portal/controller.js";
-import { createPortalView } from "./portal/view.js";
-import { createWorldMapController } from "./worldmap/controller.js";
-import { createWorldMapView } from "./worldmap/view.js";
+import { PortalWiring } from "./portal/wiring.js";
+import { WorldMapWiring } from "./worldmap/wiring.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
 import { SessionHooks } from "./session/session-hooks.js";
+import { SessionOpener } from "./session/session-opener.js";
+import { appHooks } from "./app-hooks.js";
+import { testPluginIds, rulesHexOf, worldMaker } from "./rules.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
 // set before any adapter builds its labels. Nothing is kept on disk.
 setLang(new URLSearchParams(location.search).get("lang"));
 
 const STD_IDS = Core.STD_PLUGINS.map((p) => p.id);
-// Test config only (net §8.1): ?plugins=<id,...> adds test plugins (ids of
-// TEST_PLUGINS, others ignored) after the standard set, for the rooms this
-// page creates and joins. Without it the set is STD_PLUGINS, as before.
-const TEST_IDS = (new URLSearchParams(location.search).get("plugins") || "").split(",")
-  .filter((id, i, a) => Object.hasOwn(TEST_PLUGINS, id) && a.indexOf(id) === i);
+const TEST_IDS = testPluginIds(location.search, TEST_PLUGINS);      // ?plugins= (rules.js)
 const PLUGIN_REG = TEST_IDS.length
   ? registryWith(await Promise.all(TEST_IDS.map((id) =>
       import("../../" + TEST_PLUGINS[id]).then((m) => m.default))))
   : Core.REGISTRY;
 const PLUGIN_IDS = [...STD_IDS, ...TEST_IDS];          // the set behind RULES_HEX
-// state machine Task 17: the world's numbers are in the rules id; the page
-// and the relay (net-server.js rulesHexOf) both hash config.json's DEFAULTS
-const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.pluginsFor(PLUGIN_IDS, PLUGIN_REG)), DEFAULTS) >>> 0)
-  .toString(16).padStart(8, "0");
+const RULES_HEX = rulesHexOf(Core, PLUGIN_IDS, PLUGIN_REG, DEFAULTS);
 const $ = (id) => document.getElementById(id);
 
 const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
 
-// A ?room= link's relay socket is already connecting: index.html opened
-// it (window.__PAC_WARM = {url, ws, open}) before the module graph ran, as
-// the old page's classic scripts connected before load. Without it the
-// seat landed ~10-20 ms later, and a gate polling on a 0.5 s grid saw a
-// world 10 ticks further on. The first room open adopts it (relay-net
-// opts.warm: same url only, its handshake starts once); a page with no
-// room (or a blank one, or ?dev=visit) closes it.
+// A ?room= link's socket is already connecting: index.html opened it
+// (window.__PAC_WARM = {url, ws, open}) before the module graph ran, so the
+// seat lands as early as the old page's. The first room open adopts it
+// (relay-net opts.warm); a page with no room (or ?dev=visit) closes it.
 const ROOM_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
-// The page's session variables live in one PageState (SOLID split Task 15):
-// the session, owned, the last snap, my mazes and codes, the lobby socket,
-// the lobby and the warm socket.
+// the page's session variables (SOLID split Task 15)
 const state = new PageState({ warm: window.__PAC_WARM || null });
 window.__PAC_WARM = null;
 // (?dev=visit wins over ?room=: no room is opened, so the socket closes too)
@@ -124,194 +99,40 @@ const keys = createKeys(window, { enabled: () => !(state.lobby && state.lobby.is
 const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") },
                           { bothMs: DEFAULTS.BOTH_THUMBS_MS });
 
-// world options: the room's rules (its worldOpts and plugin ids as they
-// are, net §6.8), then the URL's map and the room's facts; a missing or
-// broken map throws (maps-are-data: no generator to fall back to)
-function makeWorld(seed, n, r){
-  const opts = { ...(r || {}), seed: seed >>> 0, ...shell.mapOpts() };
-  if (n > 1) opts.nHeroes = n;
-  // the room's plugin ids, from this page's registry (a test plugin too)
-  if (Array.isArray(opts.plugins) && opts.plugins.every((p) => typeof p === "string"))
-    opts.plugins = Core.pluginsFor(opts.plugins, PLUGIN_REG);
-  return Core.createWorld(opts);
-}
+const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
-// a session closing: the last seat's steward sends its exit and snap first
-function saveOwned(c){
-  if (c.loop.saveOwned()) state.lastSnap = c.loop.snaps().last;
-}
-
-async function leave(){
-  if (state.cur) portal.stayEnd();    // R12: the stay's points before the close
-  const c = state.cur; state.cur = null;
-  if (!c) return;
-  saveOwned(c);
-  c.loop.stop();
-  state.curCode = "";
-  if (c.net){
-    state.owned = state.owned || !!c.net.status().owned;
-    // siege В4: dead after my hero died, so the relay's cool counts from it
-    const dead = c.loop.deadMs();
-    await c.net.close(dead === null ? undefined : { dead });
-  }
-}
-
-// leaving a room drops ?room= / ?seat= from the address (the old netExit's
-// history.replaceState): a reload opens the list, not the room again
-function forgetRoomUrl(){
-  try {
-    const u = new URL(location.href);
-    if (!u.searchParams.has("room") && !u.searchParams.has("seat")) return;
-    u.searchParams.delete("room"); u.searchParams.delete("seat");
-    history.replaceState(null, "", u.pathname + u.search + u.hash);
-  } catch (e){}
-}
-function exitRoom(){
-  forgetRoomUrl();
-  return leave().then(() => lobby.open());
-}
-
-function soloSeed(){
-  const a = new Uint32Array(1);
-  crypto.getRandomValues(a);
-  return a[0];
-}
-
-// a solo session at once (no await: the harness's init/start need the
-// world in the same call); a room still open is closed in the background
-function soloNow(seed){
-  if (state.cur){ const c = state.cur; state.cur = null; saveOwned(c); c.loop.stop(); if (c.net) c.net.close(); }
-  const loop = createLoop({ core: Core, net: null, render, hud: huds, inputs: [keys, touch, panel],
-                            seed: seed != null ? seed >>> 0 : soloSeed(),
-                            makeWorld, hooks: hooks.for(null) });
-  state.cur = { loop, net: null };
-  return loop;
-}
-
-// pick: {kind: "solo"|"maze"|"create"|"join"|"watch", code?, seed? (solo),
-// map?/via? (a square through a portal, world-map Task 10),
-// url? (the relay; default this host), resumeSeat? (a BACK link),
-// mode?/coolTicks? (a conquest room by code), worldOpts? (test harness
-// only: extra world options of a room this page creates)}
-async function play(pick){
-  await leave();
-  lobby.setRefused("");
-  if (pick.kind === "solo"){
-    await shell.loadMap(fetch.bind(globalThis));   // the URL's map (not a square's)
-    await soloNow(pick.seed).start();
-    return;
-  }
-  let room;
-  // the page's world options for a room it creates (net §6.8: an envelope
-  // the relay returns unchanged; createWorld checks and clamps them)
-  const conquestOpts = (cool) => ({ mode: "conquest", ...(cool ? { coolTicks: cool } : {}) });
-  let loop = null;
-  const net = createRelayNet({
-    url: pick.url || ROOM_URL,
-    id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: state.takeWarm(),
-    isLive: () => !!(loop && loop.live()),
-    onSignal: (m) => signals.onSignal(m),
-    onTransit: (m) => portal.onTransit(m),
-    onMap: (m) => worldMap.onMap(m),   // world-map Task 11: my world map
-  });
-  /* world-map Task 6: MY MAZE is the home square — its code, and its form
-     loaded before the world is built; any other room uses the URL's map */
-  const sq = pick.kind === "maze" ? await net.home().catch(() => null) : null;
-  // (a square reached through a portal: its form, pick.map; world-map Task
-  // 12: by code — the lobby, the alert bar, EXIT's watch — the room's own
-  // map from the relay by code — listed in /rooms or not, final fix 3 — so
-  // a square's room is not built on the URL's map)
-  const rows = byCode(pick) ? await shell.fetchRoomMap(fetch.bind(globalThis), pick.code) : null;
-  await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : roomMapOf(pick, rows));
-  if (pick.kind === "maze")
-    room = { code: (sq && sq.code) || state.homeCode || shell.conquestCode(),
-             opts: { create: true, mode: "conquest",
-                     worldOpts: conquestOpts(shell.params.cool) } };
-  else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
-                ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
-                worldOpts: { ...(pick.worldOpts || {}),
-                             ...(pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {}) },
-                ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}),
-                ...(pick.via ? { via: pick.via } : {}) } };
-  room.opts.nick = shell.myNick();
-  state.curCode = String(room.code).split("@")[0];
-  if (alertBar.code() === state.curCode) alertBar.hide();
-  if (shell.mapFile()) room.opts.map = shell.mapFile();
-
-  loop = createLoop({ core: Core, net, render, hud: huds, inputs: [keys, touch, panel], room,
-                      makeWorld, replay: replayBundle, hooks: hooks.for(net) });
-  state.cur = { loop, net };
-  try { await loop.start(); }
-  catch (e){
-    if (state.cur && state.cur.net === net){ lobby.setRefused(String(e.message || e)); lobby.open(); }
-  }
-}
-
-// ?dev=visit: my maze with a foreign visitor, all local. A conquest world
-// with 2 heroes (the win comes from play or a check); after own, hero 1 is
-// foreign and the visit bot walks it toward the patrols.
-function devVisit(){
-  const seed = soloSeed();
-  const loop = createLoop({
-    core: Core, net: null, render, hud: huds, seed,
-    inputs: [keys, touch, panel, createBot({ policy: createVisitPolicy({ seed }) })],
-    makeWorld: (s) => makeWorld(s, 2, { mode: "conquest" }),
-    hooks: hooks.for(null),
-  });
-  state.cur = { loop, net: null };
-  loop.start();
-  loop.begin();
-  return loop;
-}
-
+// the opener's two calls the other parts make (bound late: it is built last)
+const play = (pick) => opener.play(pick);
+const exitRoom = () => opener.exitRoom();
 // the alert bar (every screen, over the lobby too): DEFEND enters with the
 // hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
 const alertBar = createAlertBar(document, {
   onDefend(code){ lobby.close(); play(defendPick(code, state.homeCode)); },
   onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
 });
-// world-map Task 10: the portal's panels and the owner's transit notices
-const portalView = createPortalView({ panel: $("portal"), notes: $("transitNotes") },
-  { pick: (id) => portal.pick(id), unleash: (code, seat) => portal.unleash(code, seat) });
-const portal = createPortalController({
-  view: portalView, world: WORLD,
-  app: {
-    cmd: (c) => !!state.cur && state.cur.loop.cmd(c),
-    close: () => leave(),
-    // the neighbour square through the portal (via: R2/R3); a refusal
-    // comes back as its key. The old session dies with its seat out
-    // (portalOut) and its onDead opens the list: the new room closes it,
-    // as home does (Task 12's gate)
-    async join(to, via){
-      lobby.close();
-      await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
-      const st = state.cur && state.cur.net ? state.cur.net.status() : null;
-      return { refused: st && st.dead ? st.refused : "" };
-    },
-    home: () => { lobby.close(); return play({ kind: "maze" }); },
-    ownerNet: () => (state.cur && state.cur.net) || state.presence,
-  },
-});
-// world-map Task 11: the world map (read-only) and its MAP button; the
-// relay pushes {t:"map"} on an entry and an owner change, opening asks again
-const worldMapView = createWorldMapView({ root: $("worldMap"), toggle: $("mapBtn") },
-  { cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
-    onToggle: () => worldMap.toggle() });
-const worldMap = createWorldMapController({
-  view: worldMapView, ask: () => !!(state.cur && state.cur.net) && state.cur.net.map(),
-});
+const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
+  world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
+const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
+  cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap") });
 const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
   // the list says the alerted maze has no attackers left: the alert is over
   onRooms(l){
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);
     if (r && r.kind === "owned" && !(r.attackers > 0)) alertBar.hide();
   } });
-// the relay's word on my mazes (any socket: a room's or the lobby's) and
-// the hooks each session's loop calls (SOLID split Task 15)
+// the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
   openPresence: (onMsg) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg }) });
-const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document,
-                                 play, exitRoom, exitPick });
+const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
+const opener = new SessionOpener({
+  state, shell, lobby, alertBar, core: Core, render, huds, makeWorld, replay: replayBundle,
+  inputs: () => [keys, touch, panel], fetch: fetch.bind(globalThis),
+  relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS },
+  createRelayNet, createLoop, createBot, createVisitPolicy,
+  hooksFor: (net) => hooks.for(net), stayEnd: () => portal.stayEnd(),
+  onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
+  onMap: (m) => worldMap.onMap(m), location, history,
+});
 // a hidden tab is a pause, not a drop: the net keeps its peers on hold
 // (keepalive) and the loop stops advancing (hooks.hidden)
 document.addEventListener("visibilitychange", () => {
@@ -322,26 +143,10 @@ $("exit").addEventListener("click", () => { exitRoom(); });
 // on the still-open socket ("one send on close"; best effort)
 bindPageClose(window, () => state.cur, (c) => { state.lastSnap = c.loop.snaps().last; });
 
-// the hooks the browser checks read (no game state is kept outside cur);
-// loop() / netApi() / exit() are for the test harness (src/harness/pac.js)
-window.__PAC_APP = { world: () => state.cur && state.cur.loop.world(), seat: () => state.cur && state.cur.loop.seat(),
-                     net: () => state.cur && state.cur.net && state.cur.net.status(), play, lobby,
-                     loop: () => state.cur && state.cur.loop, netApi: () => state.cur && state.cur.net,
-                     exit: exitRoom,
-                     // a world point (cells) -> client px on the canvas
-                     screenOf(wx, wy){
-                       const v = state.cur && state.cur.loop.view(), cv = $("cv");
-                       if (!v || !render.toScreen) return null;
-                       const p = render.toScreen(v, wx, wy), r = cv.getBoundingClientRect();
-                       if (!p) return null;
-                       return [r.left + p[0] * r.width / cv.width, r.top + p[1] * r.height / cv.height];
-                     },
-                     lastSnap: () => state.lastSnap,
-                     siege: () => ({ mine: [...state.mine], home: state.homeCode, cur: state.curCode,
-                                     alert: alertBar.code(), presence: !!state.presence }),
-                     solo: (seed) => { lobby.close(); const l = soloNow(seed); l.start(); return l; } };
+// the hooks the browser checks and the test harness read (app-hooks.js)
+window.__PAC_APP = appHooks({ state, opener, play, exitRoom, lobby, alertBar, render, canvas: () => $("cv") });
 
-if (shell.params.dev === "visit") devVisit();
+if (shell.params.dev === "visit") opener.devVisit();
 else if (shell.params.room)
   play({ kind: "join", code: shell.params.room,
          ...(shell.params.seat >= 0 ? { resumeSeat: shell.params.seat } : {}) });
