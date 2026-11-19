@@ -123,13 +123,21 @@ The game opens to **everyone** on the internet. Before more game systems
   - It sets the https headers and limits request rates.
 
 ## Decisions (owner, after the builder check)
-- **D1 Every player has an id, guests too.** On the first visit the page gets
-  a player id, kept in one cookie record keyed by that id, so the same
-  browser is recognised after a reload. Firebase keeps its login in the
-  browser as usual. *My reading of "зад id_to": the cookie holds the id (and
-  nothing about the game); the owner may correct.* A guest is still a guest:
-  the world-map vacating rule for guest squares is unchanged; the id only
-  recognises the browser (resume after reload).
+- **D1 Every player has an id, guests too; the server gives it.** The cookie
+  holds one JSON record with an entry per player id:
+  `{"<id>": {…that player's traits…}, "<id2>": {…}}`. So one browser can hold
+  several players: two tabs can be two different guests, even locally and not
+  logged in. Firebase keeps its login in the browser as usual. A guest is
+  still a guest: the world-map vacating rule for guest squares is unchanged.
+  - *My call:* each tab remembers which entry is its own (per-tab memory that
+    survives a reload of that tab); a new tab asks the server for a new id
+    unless the player picks an existing one.
+  - *My call:* the server issues the id together with a secret; a tab proves
+    an id with its secret, so editing the cookie cannot take over another
+    player.
+  - *My call:* what the cookie entry holds is a convenience copy (e.g. the
+    tag, last room); the server's data stays the truth and is never read from
+    the cookie for points, squares or wallet.
 - **D2 Guest logs in to an account that already has a square:** the account
   wins. Its square stays, the guest's square is freed, the guest's points are
   added to the account's wallet (one ledger entry).
@@ -140,8 +148,8 @@ The game opens to **everyone** on the internet. Before more game systems
 ## My calls (from the builder check; the owner may override)
 - **C1 Same account live in two tabs/devices:** the newer connection takes
   over the seat (like a reload); the older one gets an English notice and goes
-  to the lobby. For local testing a dev switch (off in production) keeps a
-  separate id per tab, as today.
+  to the lobby. (Two guests in two tabs need no switch: D1 gives each its
+  own id.)
 - **C2 Keys:** Firebase's public web config is served to the page (it is
   public by design). The server's service-account credential lives only in a
   container secret. The browser never talks to Firestore: all data goes
