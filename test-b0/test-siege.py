@@ -259,6 +259,11 @@ STOP = "() => { window.__WALK_STOP = true; return true; }"
 # cell, and no hero stands in a portal (it would leave the maze), so B waits
 # on the bottom row's (21,69): (21,68) is open above it, the border below
 PARK = (21, 69)
+# Setup, world-map Task 12: the owner A, left idle after DEFEND, runs from
+# P (25,46) straight up column 25; on weave it stood at the top border, on
+# weave-50x70-portals (25,0) is the N portal and A would leave its maze. So
+# A waits on the top row's (21,0) instead: (21,1) open below, the border above
+PARK_A = (21, 0)
 PARKED = """() => { const a = window.__PAC_APP, w = a.world(), h = w && w.heroes[a.seat()], S = w && w.SCALE;
   return !!h && h.alive && !h.moving && h.x === %d * S && h.y === %d * S; }""" % PARK
 
@@ -606,6 +611,7 @@ def run(b):
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] == 0
                       and x["net"] and not x["net"]["watch"] and x["alive"][0] else None)(st(A)), 10)
     check(bool(s), "S5e DEFEND: A's hero is in its maze (seat 0)", st(A))
+    A.evaluate(WALK, "cell:%d,%d" % PARK_A)      # setup: A waits off the N portal's column
     for P in (A, B, C): P.evaluate(HREC)
     # C to the nearest tower whose flag is not its own
     C.evaluate(WALK, "tower")
@@ -639,6 +645,11 @@ def run(b):
     if not dead: return
     sB = wait(lambda: (lambda x: x if x["flags"][ti] == -1 and not x["alive"][cseat] else None)(st(B)), 5)
     check(bool(sB), "S5k on B too: C's flag is gone (-1)", st(B))
+    # setup (world-map spec, line 147): C's page leaves the siege maze for its
+    # own maze, a new world, and the hash recorder starts over there; so C's
+    # siege-maze hashes are read now, while C's page still shows that maze
+    # (before, C left to the lobby, which kept them until S6a)
+    hC_siege = C.evaluate(HGET)
     # the grey tower (C's flag gone) on whichever canvas shows it: first C's
     # own (its camera stays where it died, often by the tower), before its
     # page leaves; later B's and A's
@@ -647,8 +658,19 @@ def run(b):
         hit = [t for t in (px_ or {}).get("towers", []) if t["i"] == ti and not t["near"] and t["holder"] == -1]
         return (P, px_) if hit else None
     grey = wait(lambda: not C.evaluate(LOBBY) and grey_on(C), 3, 0.1) or None
-    back = wait(lambda: C.evaluate(LOBBY), 14)
-    check(bool(back), "S5m C's page leaves 8 s after the death: the lobby")
+    # world-map spec (line 147, "Смърт → ... в своя лабиринт, на началното
+    # място"): a death outside the home square opens the home square, so C's
+    # page goes to its own maze, not to the lobby; C then opens the lobby the
+    # way a player does, by EXIT (a real click on #exit)
+    def at_home():
+        g, x = C.evaluate(SG), st(C)
+        return (g, x) if (g["cur"] and g["cur"] != code and g["cur"] == g["home"] and x and x["opened"]
+                          and not C.evaluate(LOBBY)) else None
+    back = wait(at_home, 14)
+    check(bool(back), "S5m C's page leaves after the death: its own maze (the spec's death rule)",
+          (C.evaluate(SG), st(C)))
+    leave(C)
+    check(bool(wait(lambda: C.evaluate(LOBBY), 5)), "S5m' C's EXIT from its own maze: the lobby")
     t_out = time.time()
     C.__rx.clear()
     C.evaluate("() => { window.__REFUSED.length = 0; }")
@@ -665,6 +687,7 @@ def run(b):
           "S5n ATTACK again: refused.cool (%s ms left, ~%d by the clock from the death)" % (m and m.get("args"), want), m)
     err = wait(lambda: C.evaluate(LOBBY) and C.inner_text("#menu .err"), 5)
     check(bool(err) and COOL_TEXT in err, "S5o the lobby shows the refusal", err)
+    A.evaluate(STOP); time.sleep(0.1)            # (A's wait ends: it stands at PARK_A)
     for P in (B, A):
         if grey: break
         grey = grey_on(P)
@@ -689,7 +712,7 @@ def run(b):
                "pix": A.evaluate(TPIX)})
 
     # ---------------- S6: B wins ----------------
-    hA, hB, hC = A.evaluate(HGET), B.evaluate(HGET), C.evaluate(HGET)
+    hA, hB, hC = A.evaluate(HGET), B.evaluate(HGET), hC_siege
     for x, y, hx, hy in (("A", "B", hA, hB), ("A", "C", hA, hC), ("B", "C", hB, hC)):
         n, bad = cmp_hashes(hx, hy)
         check(n >= 40 and not bad, "S6a wireHash %s/%s equal at %d common ticks" % (x, y, n), bad[:3])
