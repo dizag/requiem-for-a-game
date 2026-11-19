@@ -47,6 +47,8 @@ const RelayNumbers = require("./src/config/relay-numbers.cjs");
 const { RelayEvents } = require("./server/events.cjs");
 const { RoomRegistry } = require("./server/rooms/room-registry.cjs");
 const { ArchiveRing } = require("./server/rooms/archive-ring.cjs");
+const { RoomTimeline } = require("./server/rooms/room-timeline.cjs");
+const { RoomMaps } = require("./server/rooms/room-maps.cjs");
 const { createGrid } = require("./relay-world.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
@@ -349,38 +351,11 @@ function notePos(ws, m) {
   else if (ex === ws.pos) ws.posAt = Date.now();  // същият фронт = живо, но стои
 }
 
-/* Общият тик на възкресение, измерен. `skip` = таблицето, което поема
-   седалката: то е ОТЗАД (току-що наваксва), не е мярка за светa.
-   Долният ред дава ГОРНА граница на това къде може да е живото табло в
-   МИГА, в който обявяването ще кацне у него: точната позиция от кадъра
-   + времето, което кадърът е пътувал натам, + времето до таблото, + 1. */
-function revivalTick(r, now, skip) {
-  let est = r.maxT, unknown = 0;
-  for (const p of r.players) {
-    if (p === null || p === skip || p.readyState !== 1) continue;
-    if (p.pos === undefined || now - p.posAt > STALE_MS) { unknown++; continue; }
-    const e = p.pos + (now - p.posAt) / TICK_MS;   // максимална възможна скорост
-    if (e > est) est = e;
-  }
-  const measured = Math.ceil(est) + MARGIN;  // резервът Е двата пътя + 1
-  const guess = r.maxT + 25;     // старото число: остава като долна граница
-  return { at: Math.max(measured, guess), measured: measured,
-           guess: guess, unknown: unknown };
-}
-
-function pushLog(r, e) {
-  r.log.push(e);
-  if (r.log.length > LOG_MAX) r.log.splice(0, 100);
-}
-
-/* Поддържана обща пауза: LS на чакащите държи "held" до 60 s, стига
-   keepalive-ът да идва. Без него изчакването се яде от 10-секундния
-   drop-бюджет (репро B: двамата чакат и умират на 10.5 s). */
-function pauseSend(r, seat, on) {
-  const msg = JSON.stringify({ t: "p", on: on ? 1 : 0, src: seat });
-  for (const p of r.players) if (p !== null && p.readyState === 1) p.send(msg);
-  for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(msg);
-}
+/* SOLID split Task 2: the scene's time line of the seats (holes, X
+   frontier), the room log, the common pause and the revival tick —
+   server/rooms/room-timeline.cjs. No state of its own: one instance. */
+const timeline = new RoomTimeline({ logMax: LOG_MAX, staleMs: STALE_MS,
+                                    tickMs: TICK_MS, margin: MARGIN });
 
 /* Стар V-път (MECH §2): дупка + правило. Потокът на мъртвия до края на
    покритието C, после "0 от C+1" — заедно, не на сляпо. Служи и на
@@ -397,10 +372,10 @@ function releaseSeat(r, seat, kind) {
   // Net §6.7: in a rules room the seat's committed frontier says it
   // exactly (a seat cut at round start before any code: from 0).
   let from = cov >= 0 ? cov + 1 : r.maxT + 1;
-  if (cov < 0 && cutOn(r)) from = Math.max(0, topOf(r, seat) + 1);
+  if (cov < 0 && timeline.cutOn(r)) from = Math.max(0, timeline.topOf(r, seat) + 1);
   // a seat back from a hole is its own from its BACK tick (seedTop), not
   // from its last archived code: the hole opens at its frontier
-  else if (cutOn(r)) from = Math.max(from, topOf(r, seat) + 1);
+  else if (timeline.cutOn(r)) from = Math.max(from, timeline.topOf(r, seat) + 1);
   const codes = [];
   const last = cov >= 0 ? from - 1 : cov;   // codes are [from - len .. from - 1]
   const start = Math.max(0, last - 255);
@@ -409,97 +384,19 @@ function releaseSeat(r, seat, kind) {
   for (let t = start; t <= last; t++) codes.push((a && a.get(t)) || 0);
   r.free = r.free || new Set();
   r.free.add(seat);
-  spanOpen(r, seat, from, kind);      // напускането отваря нов интервал
+  timeline.spanOpen(r, seat, from, kind);      // напускането отваря нов интервал
   const msg = JSON.stringify({ t: "V", seat: seat, from: from, codes: codes, kind: kind });
   const self = r.players[seat];       // a cut seat hears {t:"cut"} instead
   for (const p of r.players)
     if (p !== null && p.readyState === 1 && !(kind === "away" && p === self)) p.send(msg);
   for (const wt of (r.watch || []))
     if (wt.readyState === 1) wt.send(msg);
-  pushLog(r, { q: ++r.seq, t: "V+STREAM", от: "релето", седалка: seat,
+  timeline.pushLog(r, { q: ++r.seq, t: "V+STREAM", от: "релето", седалка: seat,
                отТик: from, поток: codes.length });
   console.log("[stая " + r.code + "] място " + seat +
               " е свободно от тик " + from + " (поток " + codes.length +
               " кода) — играта продължава");
   return from;
-}
-
-/* ВРЕМЕВА ЛИНИЯ НА СЦЕНАТА. r.vac: седалка -> списък [от, до] интервали,
-   в които мястото е било дупка (героят не стъпва на сцената); до = null
-   значи дупката е все още отворена.
-   Защо не се вади от архива: архивът помни КАКВИ кодове са минали, но не и
-   ДАЛИ героят е бил на сцената, когато са минали. Единичното „from =
-   последен запис + 1“ описва само ПОСЛЕДНАТА вакантност, а при повторно
-   поет стол мястото е било дупка и ОТ нулата. Доказано от
-   _v9-work/probe-scope.js: 178 от 420 общи тика с различен модел
-   жив/мъртъв, първият от тик 0, при едни и същи входове. Затова списъкът
-   се трума там, където вакантността реално се променя, и се предава
-   целия (net-catchup.js го чете). */
-// net §6.7: a span is [from, to, kindOut, kindIn, mid]: the kinds of its
-// two ends (default out/in) and mid = [[tick, kind]] inside the hole
-function spanOpen(r, seat, at, kind) {
-  r.vac = r.vac || new Map();
-  let list = r.vac.get(seat);
-  if (!list) r.vac.set(seat, (list = []));
-  if (list.length && list[list.length - 1][1] === null)
-    return false;                     // дупката вече е отворена — не се удвоява
-  list.push(kind && kind !== "out" ? [at, null, kind] : [at, null]);
-  return true;
-}
-/* B0 T11: X-фронтът на седалка (r.top). -1 преди всичко. seedTop само го
-   вдига — при предаване на седалка новият държач не може да праща X за
-   тикове, които живите табла вече са стъпили. */
-/* Net §6.7 (ruling): the LAG_CUT clock, cut and AWAY belong to a room made
-   with proto >= 1 (rules or not). A legacy room (no proto) keeps the
-   RESUME_MS pause: its clients do not know {t:"cut"}. */
-const cutOn = (r) => (r.proto | 0) >= 1;
-function topOf(r, seat) {
-  r.top = r.top || new Map();
-  return r.top.has(seat) ? r.top.get(seat) : -1;
-}
-function seedTop(r, seat, t) {
-  if (!(r.cmds || cutOn(r)) || !Number.isInteger(t)) return;
-  if (t > topOf(r, seat)) r.top.set(seat, t);
-}
-
-function spanClose(r, seat, at, kind) {
-  const list = r.vac && r.vac.get(seat);
-  if (!list || !list.length) return false;
-  const last = list[list.length - 1];
-  if (last[1] !== null) return false; // няма открита дупка за затваряне
-  last[1] = at;
-  if (kind && kind !== "in") { last[2] = last[2] || "out"; last[3] = kind; }
-  return true;
-}
-// net §6.7: BACK after away is "back"; after out (or an away that became
-// out at AWAY_MS) it is "in"
-function backKind(r, seat) {
-  const list = r.vac && r.vac.get(seat);
-  const sp = list && list.length ? list[list.length - 1] : null;
-  return sp && sp[1] === null && sp[2] === "away" && !(sp[4] && sp[4].length) ? "back" : "in";
-}
-/* Net §6.7: the code in ANY hole — closed [от, до) or still open [от, ...)
-   — is 0 for everyone (a cut seat's socket may still send late codes).
-   Правило 0 в ЗАТВОРЕНА дупка [от, до): там кодът на мястото Е 0 за ВСИЧКИ.
-   Поемателят (нов или върнат) започва от C < до и праща свои кодове за
-   тиковете преди общото възкресение. Таблата не чакат дупката (outAt) и
-   прилагат кода само ако е кацнал ПРЕДИ тяхната стъпка — едно табло вижда
-   кода, друго вижда 0 (_v9-work/probe-reseat.js, ~1 от 4: тик 326
-   P0=0,0,2,0 ≠ P1=0,0,0,0). Героят е мъртъв, светът не се разцепва, но
-   кадърът е различен. Релето е единственият път на входа и на архива, затова
-   нулира тук: живите и опашката на бандъла получават една и съща нула. */
-function zeroInHole(r, seat, m) {
-  const list = r.vac && r.vac.get(seat);
-  if (!list || !list.length) return;
-  const inHole = (t) => {
-    for (const sp of list)
-      if (t >= sp[0] && (sp[1] === null || t < sp[1])) return true;
-    return false;
-  };
-  if (m.t === "I" && Array.isArray(m.codes)) {
-    for (let i = 0; i < m.codes.length; i++)
-      if (m.codes[i] && inHole(m.tick + i)) m.codes[i] = 0;
-  } else if (m.t === "F" && m.code && inHole(m.tick)) m.code = 0;
 }
 
 /* World-map Task 8 (R3): the relay's own command for a seat — the
@@ -515,7 +412,7 @@ function relayCmd(r, tick, seat, ws) {
   let list = r.cmds.get(tick);
   if (!list) r.cmds.set(tick, (list = []));
   list.push([seat, c]);
-  pushLog(r, { q: ++r.seq, t: "PORTAL", seat: seat, tk: tick, how: c.how });
+  timeline.pushLog(r, { q: ++r.seq, t: "PORTAL", seat: seat, tk: tick, how: c.how });
   return c;
 }
 
@@ -550,7 +447,7 @@ function doStart(r) {
     if (p && p.readyState === 1) continue;
     r.players[s] = null;
     r.free.add(s);
-    spanOpen(r, s, 0);                // горещо объявена дупка: от самото начало
+    timeline.spanOpen(r, s, 0);                // горещо объявена дупка: от самото начало
     holes.push(s);
   }
   const outs = r.players.filter(Boolean);
@@ -574,7 +471,7 @@ function doStart(r) {
     for (const q of outs) q.send(msg);
     for (const wt of (r.watch || []))
       if (wt.readyState === 1) wt.send(msg);
-    pushLog(r, { q: ++r.seq, t: "V+DECL", seat: s });
+    timeline.pushLog(r, { q: ++r.seq, t: "V+DECL", seat: s });
   }
   console.log("[staya " + r.code + "] starta s " + outs.length + "/" + r.N +
               (r.hot ? " na kartata (hot, dupki ot 0)" : " na kartata"));
@@ -831,7 +728,7 @@ function startServer(port) {
   function dropXC(r, e) {
     clearTimeout(e.timer); clearTimeout(e.hold);
     r.xc.delete(e.id);
-    pushLog(r, { q: ++r.seq, t: "XC-", xc: e.id });
+    timeline.pushLog(r, { q: ++r.seq, t: "XC-", xc: e.id });
     if (e.from.readyState === 1) e.from.send(JSON.stringify({ t: "XC", id: e.id, ok: false }));
   }
   /* (re)hand every XC whose carrier is gone. Fix round 1 (I1): one carrier
@@ -846,7 +743,7 @@ function startServer(port) {
       const cw = carrierFor(r, e);
       // final review: the live target is alone — the relay stamps it
       if (!cw && e.target !== null && seatLive(r, e.target)) {
-        selfStampXC(r, e, revivalTick(r, Date.now(), null).at, true);
+        selfStampXC(r, e, timeline.revivalTick(r, Date.now(), null).at, true);
         continue;
       }
       e.cws = cw;
@@ -862,7 +759,7 @@ function startServer(port) {
     let list = r.cmds.get(tick);
     if (!list) r.cmds.set(tick, (list = []));
     list.push([e.seat, e.c]);
-    pushLog(r, { q: ++r.seq, t: "X", от: "релето", tk: tick, за: e.seat, xc: e.id });
+    timeline.pushLog(r, { q: ++r.seq, t: "X", от: "релето", tk: tick, за: e.seat, xc: e.id });
     xcLanded(r, e, tick);
     if (send) sendX(r, tick, e.seat, e.c, null);
   }
@@ -924,7 +821,7 @@ function startServer(port) {
         r.stewardSeat = seat; r.stewardLive = live;
         for (const p of r.players) if (p && p.readyState === 1) p.send(msg);
         for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(msg);
-        pushLog(r, { q: ++r.seq, t: "STEWARD", seat: seat, live: live });
+        timeline.pushLog(r, { q: ++r.seq, t: "STEWARD", seat: seat, live: live });
       } else if (newWs && newWs.readyState === 1) newWs.send(msg);
     }
     carryXC(r);
@@ -966,54 +863,10 @@ function startServer(port) {
     reviveOwned(r);
   };
 
-  const MAZES = __dirname + "/mazes";
-  // Сензор за карта: стаята декларира картата при create/join. Bundle-ът
-  // строи референтния свят ВЪРХУ нея — без това snapshot-ите на фиксирани
-  // карти се смятаха срещу default генератор (грешен свят по жиците).
-  // Липсващ файл = отказ с причина, не гадане (фалшивият свят е по-лош
-  // от менюто). Празна декларация = генератор (старото поведение).
-  // maps-are-data: a room with rules (the new core) is always on a map — an
-  // empty declaration is the default map (src/config/maps.json), a WxH
-  // declaration (the generator, gone) is refused like a missing file.
-  const rulesMapOf = (mp) => {
-    // review M7: the page's name rule (src/config/maps.json names) is
-    // tools/maps.cjs's — a name the page loads, the relay loads
-    try { return { layout: Maps.loadMap(mp || Maps.MAPS.default) }; }
-    catch (e) { return null; }
-  };
-  const geoOf = (mp) => rulesMapOf(mp) || {};
-  const oldMapOf = (r) => {
-    const mp = r.map || "";
-    if (!mp) return {};
-    const d = /^(\d{1,3})x(\d{1,3})$/.exec(mp);
-    if (d) return { cols: +d[1], rows: +d[2] };
-    if (!/^[a-z0-9][a-z0-9._-]{0,31}$/.test(mp)) return {};
-    const file = (/\.(txt|lay)$/.test(mp)) ? mp : mp + ".txt";
-    // the old core knows no T: the map's towers go to it as o (tools/maps.cjs)
-    try { return { layout: Maps.oldCoreText(Maps.stripBom(fs.readFileSync(MAZES + "/" + file, "utf8"))) }; }
-    catch (e) { return null; }
-  };
-  const mapOnlyOf = (r) => (r.rules ? rulesMapOf(r.map) : oldMapOf(r));
-  // Фаза A (спец §3.7): режимът пътува със стаята като картата — и coolTicks
-  // с него. Само когато са зададени: класическата стая дава СЪЩИТЕ опции.
-  // Net §6.8: that is the old page's room only. A room with rules carries
-  // worldOpts and plugin ids on r (buildBundle reads the envelope there);
-  // here it adds only the plugin objects of its set (pluginSet).
-  const mapOptsOf = (r) => {
-    const mo = mapOnlyOf(r);
-    if (mo === null) return null;
-    if (r.rules) { mo.pluginSet = r.pluginSet; return mo; }
-    if (r.mode) mo.mode = r.mode;
-    if (r.coolTicks) mo.coolTicks = r.coolTicks;
-    return mo;
-  };
-  // the catch-up bundle; a rules room's bundle also carries the room kind
-  // (mode, as its welcome does) next to the envelope
-  const bundleOf = (r, mo) => {
-    const b = Catchup.buildBundle(r, coreOf(r), mo);
-    if (b.ok && r.rules && r.mode) b.msg.mode = r.mode;
-    return b;
-  };
+  // SOLID split Task 2: the map a room declares, its options and its
+  // catch-up bundle (server/rooms/room-maps.cjs)
+  const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
+                                  catchup: Catchup, coreOf });
 
   /* Task 9 (was B0 final fix 2a + 3, from the owner's ownedSnap): an
      accepted steward snap {at, wtick, h, data} becomes the room's base AT
@@ -1039,7 +892,7 @@ function startServer(port) {
     r.baseAt = s.at;
     r.baseTick = s.wtick;
     for (const t of Array.from(r.cmds.keys())) if (t < s.at) r.cmds.delete(t);
-    pushLog(r, { q: ++r.seq, t: "BASE", tick: s.wtick, hash: s.h >>> 0, at: s.at });
+    timeline.pushLog(r, { q: ++r.seq, t: "BASE", tick: s.wtick, hash: s.h >>> 0, at: s.at });
     return true;
   }
   // Task 9: a seat's hash for a tick (H, or O.h) — what a snap is checked against
@@ -1080,14 +933,14 @@ function startServer(port) {
     else refuseSnap(r, sw.ws, verdict, sw.tick);
   }
   function refuseSnap(r, ws, why, tick) {
-    if (r) pushLog(r, { q: ++r.seq, t: "SNAP-", tick: tick, why: why });
+    if (r) timeline.pushLog(r, { q: ++r.seq, t: "SNAP-", tick: tick, why: why });
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "snapRefused", why: why }));
   }
   function acceptSnap(r, sw) {
     const s = { tick: sw.tick, at: sw.tick + 1, wtick: sw.wtick, h: sw.h, data: sw.data };
     if (!moveBase(r, s)) { refuseSnap(r, sw.ws, "base", sw.tick); return; }
     r.snap = s;
-    pushLog(r, { q: ++r.seq, t: "SNAP", tick: s.tick, hash: s.h, wtick: s.wtick });
+    timeline.pushLog(r, { q: ++r.seq, t: "SNAP", tick: s.tick, hash: s.h, wtick: s.wtick });
     // the private maze's owner keeps it for the next MY MAZE (spec §3.6):
     // only an owned world, the page restores it as one (loop.js fromSnap)
     const own = ownedRec(r);
@@ -1134,7 +987,7 @@ function startServer(port) {
     ws.room = null; ws.idx = -1;
     registry.set(r.code, nr);
     registry.clearEnded(r.code);
-    pushLog(r, { q: ++r.seq, t: "SIEGE", at: nr.snap.at });
+    timeline.pushLog(r, { q: ++r.seq, t: "SIEGE", at: nr.snap.at });
     wakeRoom(nr, ws, ws.nick);
     if (ws.room !== nr) return;
     ws.swapFrom = nr.snap.at;
@@ -1159,7 +1012,7 @@ function startServer(port) {
     if (!Number.isInteger(m.tick) || m.tick < 0 || typeof m.h !== "number" ||
         m.data === null || typeof m.data !== "object") return;
     if (JSON.stringify(m.data).length > SNAP_MAX) { refuseSnap(r, ws, "too big", m.tick); return; }
-    const mo = mapOptsOf(r);
+    const mo = roomMaps.mapOptsOf(r);
     let w = null;
     if (mo !== null) try {
       // spread, as catch-up and the page merge worldOpts (net §6.8)
@@ -1195,7 +1048,7 @@ function startServer(port) {
     r.sleeping = true;
     r.sleptAt = Date.now();
     seatsChanged(r);                  // steward -1; the XC clocks stop
-    pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at });
+    timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at });
     console.log("[stая " + r.code + "] празна → спи на снимката (тик " + r.snap.at + ")");
     // (a conquered maze is not evicted: it lives on its record, spec §7.2)
     const sleepers = Array.from(registry.values()).filter((q) => q.sleeping && !ownedRec(q));
@@ -1250,7 +1103,7 @@ function startServer(port) {
     pd.timer = setTimeout(pd.release, AWAY_MS);
     r.pending.set(s, pd);
     seatsChanged(r);
-    pushLog(r, { q: ++r.seq, t: "CUT", seat: s, from: from, ms: AWAY_MS });
+    timeline.pushLog(r, { q: ++r.seq, t: "CUT", seat: s, from: from, ms: AWAY_MS });
     console.log("[stая " + r.code + "] седалка " + s + " изостана — cut от тик " +
                 from + " (away " + (AWAY_MS / 1000) + " s)");
   }
@@ -1260,7 +1113,7 @@ function startServer(port) {
     r.pending.delete(s);
     clearInterval(pd.iv);
     clearTimeout(pd.timer);
-    const at = revivalTick(r, Date.now()).at;
+    const at = timeline.revivalTick(r, Date.now()).at;
     const list = r.vac && r.vac.get(s);
     const sp = list && list.length ? list[list.length - 1] : null;
     if (sp && sp[1] === null) {
@@ -1288,7 +1141,7 @@ function startServer(port) {
     // is cooled as died, as a plain leave with dead is
     coolSeat(r, pd.cid, dead === null ? Date.now() : Date.now() - dead,
              dead !== null || !!attackersIn(r), s);
-    pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
+    timeline.pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
     if (allGone(r) && r.pending.size === 0) restRoom(r);
   }
@@ -1299,7 +1152,7 @@ function startServer(port) {
      its seating and its last peer pause, a hidden tab being paused up to
      HOLD_MS) it is cut. */
   function lagSweep(r, now) {
-    if (!cutOn(r) || !r.started || r.sleeping || LAG_CUT <= 0) return;
+    if (!timeline.cutOn(r) || !r.started || r.sleeping || LAG_CUT <= 0) return;
     const S = [];
     // (a taker waiting for its first input is not a seat yet: its top is
     // a seed, and its code is 0 by rule until BACK)
@@ -1308,10 +1161,10 @@ function startServer(port) {
     if (S.length < 2) return;
     let lead = -Infinity, low = Infinity;
     for (const x of S) {
-      let e = topOf(r, x);
-      for (const y of S) if (y !== x) e = Math.min(e, topOf(r, y) + DLY);
+      let e = timeline.topOf(r, x);
+      for (const y of S) if (y !== x) e = Math.min(e, timeline.topOf(r, y) + DLY);
       if (e > lead) lead = e;
-      if (topOf(r, x) + DLY < low) low = topOf(r, x) + DLY;
+      if (timeline.topOf(r, x) + DLY < low) low = timeline.topOf(r, x) + DLY;
     }
     r.leadAt = r.leadAt || new Map();
     for (const k of Array.from(r.leadAt.keys())) if (k > lead || k < low) r.leadAt.delete(k);
@@ -1321,7 +1174,7 @@ function startServer(port) {
     for (const s of S) {
       const p = r.players[s];
       if (!p || p.readyState !== 1 || (r.pending && r.pending.has(s))) continue;
-      const at = r.leadAt.get(topOf(r, s) + DLY);
+      const at = r.leadAt.get(timeline.topOf(r, s) + DLY);
       if (at === undefined) continue;
       if ((p.pausedUntil || 0) > now && now - (p.pauseSince || now) < HOLD_MS) continue;
       if (now - Math.max(at, p.seatAt || 0, p.pausedUntil || 0) >= LAG_CUT) cutSeat(r, s);
@@ -1374,7 +1227,7 @@ function startServer(port) {
                    arch: new Map(), free: new Set(), cmds: new Map(), vac: new Map() };
     shim.vac.set(0, [[0, at]]);
     for (let i = 1; i < r.N; i++) shim.free.add(i);
-    const b = bundleOf(shim, mo);
+    const b = roomMaps.bundleOf(shim, mo);
     if (!b.ok) return b;
     b.msg.tail = b.msg.tail.map(() => []);
     b.msg.out = []; b.msg.tl = []; b.msg.hs = []; b.msg.cmds = [];
@@ -1388,7 +1241,7 @@ function startServer(port) {
     if (Number.isInteger(r.ownerSeat) && r.owner && ws.cid === r.owner) seat = r.ownerSeat;
     else for (let i = 0; i < r.N; i++) if (!reserved(r, i, ws)) { seat = i; break; }
     if (seat < 0) { ws.send(JSON.stringify({ t: "full", runд: false })); return; }
-    const mo = mapOptsOf(r);
+    const mo = roomMaps.mapOptsOf(r);
     if (mo === null) { refuseC(ws, "refused.noMap", { map: r.map }); return; }
     r.arch = new Map(); r.vac = new Map(); r.cmds = new Map(); r.top = new Map();
     r.takers = new Map(); r.pending = new Map(); r.oRep = new Map(); r.oDone = new Map();
@@ -1409,18 +1262,18 @@ function startServer(port) {
     // its to carry — the relay stamps it at the wake tick (in the bundle)
     if (r.xc) for (const e of Array.from(r.xc.values()))
       if (!e.late && e.target === seat) selfStampXC(r, e, at, false);
-    const b = bundleOf(r, mo);
+    const b = roomMaps.bundleOf(r, mo);
     if (!b.ok) {
       r.players[seat] = null; ws.room = null; ws.idx = -1;
       r.free.add(seat); r.vac.set(seat, [[at, null]]);
-      pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
       console.log("[stая " + r.code + "] събуждане: отказ — " + b.why);
       refuseC(ws, "refused.archive");
       return;
     }
     r.sleeping = false;
     noteSeatCid(r, seat, ws);
-    seedTop(r, seat, at - 1);
+    timeline.seedTop(r, seat, at - 1);
     noteFrom(r, ws, at);
     const wm = JSON.stringify(b.msg);
     b.msg.seat = seat; b.msg.resumeAt = at; b.msg.fresh = 1;
@@ -1442,7 +1295,7 @@ function startServer(port) {
     for (let s = 0; s < r.N; s++)
       if (s !== seat) ws.send(JSON.stringify({ t: "V", seat: s, from: at, codes: [] }));
     for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(wm);
-    pushLog(r, { q: ++r.seq, t: "WAKE", seat: seat, at: at, wtick: sn.wtick });
+    timeline.pushLog(r, { q: ++r.seq, t: "WAKE", seat: seat, at: at, wtick: sn.wtick });
     console.log("[stая " + r.code + "] събуждане: седалка " + seat + " от снимката (тик " + at + ")");
     seatsChanged(r, ws);
   }
@@ -1610,7 +1463,7 @@ function startServer(port) {
   function pinGhosts(r) {
     const wo = Object.assign({}, r.worldOpts);
     delete wo.owned; delete wo.ghosts; delete wo.nHeroes;
-    const cw = NewCore.createWorld({ ...wo, ...geoOf(r.map), plugins: r.pluginSet,
+    const cw = NewCore.createWorld({ ...wo, ...roomMaps.geoOf(r.map), plugins: r.pluginSet,
                                      seed: r.seed >>> 0, mode: "conquest" });
     r.worldOpts = Object.assign({}, r.worldOpts, { ghosts: cw.cq.start.n0 });
   }
@@ -1760,7 +1613,7 @@ function startServer(port) {
     if (ws.idx >= 0 && !seatAttacks(r, ws.idx)) return;
     const n = attackersIn(r);
     toCid(r.owner, { t: "alert", code: r.code, n: n });
-    pushLog(r, { q: ++r.seq, t: "ALERT", n: n });
+    timeline.pushLog(r, { q: ++r.seq, t: "ALERT", n: n });
   }
   /* Siege Task 18 (spec §2.2): ATTACK_COOL. A seat that went out of an
      owned maze (left, or away past AWAY_MS — the relay sees a death as
@@ -1779,7 +1632,7 @@ function startServer(port) {
     const now = Date.now();
     for (const [k, v] of cools) if (v <= now) cools.delete(k);
     cools.set(cid + "|" + r.code, (at || now) + ATTACK_COOL_MS);
-    pushLog(r, { q: ++r.seq, t: "COOL", ms: ATTACK_COOL_MS });
+    timeline.pushLog(r, { q: ++r.seq, t: "COOL", ms: ATTACK_COOL_MS });
   }
   const coolLeft = (r, cid) => {
     const u = cid ? cools.get(cid + "|" + r.code) : undefined;
@@ -1797,7 +1650,7 @@ function startServer(port) {
      clock kept, a snap at the live net tick (siegeNow wakes it there). */
   function buildOwnedRoom(rec, live) {
     const wo = { ...rec.baseOpts, ghosts: rec.ghosts };
-    const mo = rulesMapOf(rec.map);
+    const mo = roomMaps.rulesMapOf(rec.map);
     if (mo === null) return null;
     const geo = { ...(mo.layout ? { layout: mo.layout } : {}),
                   ...(mo.cols ? { cols: mo.cols, rows: mo.rows } : {}) };
@@ -1834,7 +1687,7 @@ function startServer(port) {
     // world-map Task 6: the sleeping maze is on its record's square
     const sq = onSquare(rec) && grid ? grid.at(rec.x, rec.y) : null;
     if (sq) r.sq = { x: sq.x, y: sq.y, gen: sq.gen };
-    pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at, от: live ? "победа" : "запис" });
+    timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at, от: live ? "победа" : "запис" });
     return r;
   }
   // the room of a record is gone (wiped, killed): it sleeps again
@@ -1877,10 +1730,10 @@ function startServer(port) {
      commander panel), then the steward line that says the maze is empty.
      The room sleeps on. true = the socket now watches. */
   function watchAsleep(r, ws) {
-    const mo = mapOptsOf(r);
+    const mo = roomMaps.mapOptsOf(r);
     const b = mo === null ? { ok: false, why: "карта " + r.map } : sleepBundleOf(r, mo);
     if (!b.ok) {
-      pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
       console.log("[stая " + r.code + "] наблюдател на празен лабиринт: отказ — " + b.why);
       refuseC(ws, mo === null ? "refused.noMap" : "refused.archive", mo === null ? { map: r.map } : undefined);
       return false;
@@ -1896,16 +1749,16 @@ function startServer(port) {
      full coverage. A hole or too short an archive = a refusal, never a
      patch of zeros. true = the socket now watches. */
   function watchRunning(r, ws) {
-    const mo = mapOptsOf(r);
+    const mo = roomMaps.mapOptsOf(r);
     if (mo === null) {
-      pushLog(r, { q: ++r.seq, t: "C", refused: "карта " + r.map });
+      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: "карта " + r.map });
       refuseC(ws, "refused.noMap", { map: r.map });
       console.log("[stая " + r.code + "] late join: отказ — карта " + r.map);
       return false;
     }
-    const b = bundleOf(r, mo);
+    const b = roomMaps.bundleOf(r, mo);
     if (!b.ok) {
-      pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
+      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
       console.log("[staya " + r.code + "] late join: отказ — " + b.why);
       refuseC(ws, "refused.archive");
       return false;
@@ -1913,7 +1766,7 @@ function startServer(port) {
     ws.watch = true; ws.room = r;
     (r.watch = r.watch || []).push(ws);
     const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
-    pushLog(r, { q: ++r.seq, t: "C", надб: kb + "KB T0=" + b.T0 +
+    timeline.pushLog(r, { q: ++r.seq, t: "C", надб: kb + "KB T0=" + b.T0 +
                   " tail=" + (b.C - b.T0) });
     console.log("[stая " + r.code + "] late join: bundle " + kb +
                 "KB (T0=" + b.T0 + ", опашка " + (b.C - b.T0) +
@@ -2040,13 +1893,13 @@ function startServer(port) {
   }
   function giveSeat(r, ws, seat, pd, back) {
     endSwap(ws);                          // final review m1: a new lock
-    const mo = mapOptsOf(r);
+    const mo = roomMaps.mapOptsOf(r);
     if (mo === null) {
       if (pd) pd.release();
       refuseC(ws, "refused.noMap", { map: r.map });
       return false;
     }
-    const b = bundleOf(r, mo);
+    const b = roomMaps.bundleOf(r, mo);
     if (!b.ok) {
       // дупка или отровен архив: отказваме, играта не замира заради отказ
       if (pd) pd.release();
@@ -2058,7 +1911,7 @@ function startServer(port) {
       r.pending.delete(seat);
       clearInterval(pd.iv);
       clearTimeout(pd.timer);
-      if (!pd.quiet) pauseSend(r, seat, 0);   // паузата пада — играта тръгва
+      if (!pd.quiet) timeline.pauseSend(r, seat, 0);   // паузата пада — играта тръгва
     }
     const old = r.players[seat];
     // net §6.7: a cut seat comes back on its own socket — not terminated
@@ -2075,13 +1928,13 @@ function startServer(port) {
       if (r.free) r.free.delete(seat);
       // Дупката се затваря от общ тик: нулите спират, входът ПAKI се чака.
       // Тикът НЕ е гадане: той е измерената граница на живите табла + резерв.
-      const rev = revivalTick(r, Date.now(), ws);
+      const rev = timeline.revivalTick(r, Date.now(), ws);
       const backAt = rev.at;
       seed = Math.max(seed, backAt - 1);
       const hadStream = r.arch.has(seat) && r.arch.get(seat).size > 0;
       if (hadStream) {
-        const kind = backKind(r, seat);   // net §6.7: back after away, else in
-        spanClose(r, seat, backAt, kind);   // дупката свършва на общия тик
+        const kind = timeline.backKind(r, seat);   // net §6.7: back after away, else in
+        timeline.spanClose(r, seat, backAt, kind);   // дупката свършва на общия тик
         // world-map Task 8 (R3): the portalIn on the in tick, before BACK
         const pc = relayCmd(r, backAt, seat, ws);
         if (pc) {
@@ -2099,7 +1952,7 @@ function startServer(port) {
           if (w.readyState === 1) w.send(backMsg);
         b.msg.resumeAt = backAt;    // страницата подравнява возобновяването
         b.msg.resumeKind = kind;
-        pushLog(r, { q: ++r.seq, t: "BACK", seat: seat, from: backAt,
+        timeline.pushLog(r, { q: ++r.seq, t: "BACK", seat: seat, from: backAt,
                      мерен: rev.measured, граница: rev.guess,
                      бездоказ: rev.unknown });
       } else {
@@ -2112,13 +1965,13 @@ function startServer(port) {
         // всички останали (zeroInHole) — иначе кадърът му зависи от това
         // кога е кацнал BACK-ът.
         b.msg.backPending = 1;
-        pushLog(r, { q: ++r.seq, t: "TAKE", seat: seat, at: backAt });
+        timeline.pushLog(r, { q: ++r.seq, t: "TAKE", seat: seat, at: backAt });
       }
     }
-    seedTop(r, seat, seed);
+    timeline.seedTop(r, seat, seed);
     noteFrom(r, ws, seed + 1);      // fix round 2 (I2): the seat is its own from here
     const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
-    pushLog(r, { q: ++r.seq, t: "RESUME", seat: seat,
+    timeline.pushLog(r, { q: ++r.seq, t: "RESUME", seat: seat,
                  надб: kb + "KB T0=" + b.T0 + " tail=" + (b.C - b.T0) });
     // Фразата „се възстановява" е част от договора с .py гейта: той чака
     // точно нея (wait_log), за да разбере, че resume-бандълът е тръгнал.
@@ -2159,7 +2012,7 @@ function startServer(port) {
     if (stillFree.length) {
       for (const s of stillFree)
         ws.send(JSON.stringify({ t: "V", seat: s, from: b.C, codes: [] }));
-      pushLog(r, { q: ++r.seq, t: "V+FORJOIN", seat: seat,
+      timeline.pushLog(r, { q: ++r.seq, t: "V+FORJOIN", seat: seat,
                    дупки: stillFree.join(",") + "@" + b.C });
     }
     return true;
@@ -2186,7 +2039,7 @@ function startServer(port) {
     // (XC_TTL: armXC — it runs only while a seat is live, Task 9)
     armXC(r, e, !!carrierOf(r));
     r.xc.set(id, e);
-    pushLog(r, { q: ++r.seq, t: "XC", xc: id, за: e.seat });
+    timeline.pushLog(r, { q: ++r.seq, t: "XC", xc: id, за: e.seat });
     carryXC(r);
   }
 
@@ -2215,12 +2068,12 @@ function startServer(port) {
      live seat agrees with itself. */
   function oFrontier(r) {
     let f = -1;
-    for (let i = 0; i < r.N; i++) if (seatLive(r, i) && topOf(r, i) > f) f = topOf(r, i);
+    for (let i = 0; i < r.N; i++) if (seatLive(r, i) && timeline.topOf(r, i) > f) f = timeline.topOf(r, i);
     return f;
   }
   function oLowest(r) {
     let f = Infinity;
-    for (let i = 0; i < r.N; i++) if (seatLive(r, i) && topOf(r, i) < f) f = topOf(r, i);
+    for (let i = 0; i < r.N; i++) if (seatLive(r, i) && timeline.topOf(r, i) < f) f = timeline.topOf(r, i);
     return f === Infinity ? -1 : f;
   }
   const stalled = (p, now) => now - (p.topAt || 0) >= O_WAIT;
@@ -2232,7 +2085,7 @@ function startServer(port) {
       if (!seatLive(r, i) || rep.by.has(i)) continue;
       const p = r.players[i];
       if (Number.isInteger(p.oFrom) && p.oFrom > T) continue;   // seated after T
-      if (topOf(r, i) > T + O_LAG) return "dissent";
+      if (timeline.topOf(r, i) > T + O_LAG) return "dissent";
       if (stalled(p, now)) continue;                            // not counted
       open = true;
     }
@@ -2272,7 +2125,7 @@ function startServer(port) {
     const key = m.tick + "|" + m.r.k;
     r.oDone = r.oDone || new Map();
     if (!r.oDone.has(key) && m.tick > oLowest(r) + O_AHEAD) {   // fix round 3 (I2)
-      pushLog(r, { q: ++r.seq, t: "O-FAR", от: ws.idx, tk: m.tick, фронт: oLowest(r) });
+      timeline.pushLog(r, { q: ++r.seq, t: "O-FAR", от: ws.idx, tk: m.tick, фронт: oLowest(r) });
       return;
     }
     if (r.oDone.has(key)) {
@@ -2296,7 +2149,7 @@ function startServer(port) {
     }
     rep.by.set(ws.idx, canon + "#" + (m.h >>> 0));
     noteH(r, ws.idx, m.tick, m.h);    // Task 9: O.h checks a snap too
-    pushLog(r, { q: ++r.seq, t: "O", от: ws.idx, tk: m.tick, r: canon, h: m.h >>> 0 });
+    timeline.pushLog(r, { q: ++r.seq, t: "O", от: ws.idx, tk: m.tick, r: canon, h: m.h >>> 0 });
     if (oState(r, key, rep) !== "open") settleO(r, key);
   }
   function settleO(r, key) {
@@ -2306,7 +2159,7 @@ function startServer(port) {
     r.oRep.delete(key);
     const vals = new Set(rep.by.values());
     if (vals.size !== 1 || oState(r, key, rep) === "dissent") {
-      pushLog(r, { q: ++r.seq, t: "O-DESYNC", k: key, стойности: Array.from(vals).join(" / ") });
+      timeline.pushLog(r, { q: ++r.seq, t: "O-DESYNC", k: key, стойности: Array.from(vals).join(" / ") });
       const out = JSON.stringify({ t: "desync", key: "outcome.mismatch" });
       for (const p of r.players) if (p && p.readyState === 1) p.send(out);
       for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(out);
@@ -2330,7 +2183,7 @@ function startServer(port) {
       const fSeat = fs === undefined ? null : Number(fs);
       const winner = fSeat === null ? r.creator : (r.seatCid && r.seatCid[fSeat]);
       if (!r.owner && !winner) {
-        pushLog(r, { q: ++r.seq, t: "CONQUERED-", seat: fSeat, tick: tick, защо: "no identity" });
+        timeline.pushLog(r, { q: ++r.seq, t: "CONQUERED-", seat: fSeat, tick: tick, защо: "no identity" });
         return;
       }
       if (!r.owner) {
@@ -2338,7 +2191,7 @@ function startServer(port) {
         if (fSeat !== null) r.ownerSeat = fSeat;
         r.ownedAt = tick;
         r.ownedHash = h;
-        pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: tick, hash: h });
+        timeline.pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: tick, hash: h });
         console.log("[stая " + r.code + "] завладяна на тик " + tick);
       }
       /* I1: собствеността оцелява закриването на стаята. Siege Task 18:
@@ -2364,7 +2217,7 @@ function startServer(port) {
         let ghosts;
         if (r.rules) try {
           ghosts = (r.worldOpts && r.worldOpts.ghosts !== undefined) ? r.worldOpts.ghosts
-            : NewCore.createWorld({ ...baseOpts, ...geoOf(r.map), plugins: r.pluginSet,
+            : NewCore.createWorld({ ...baseOpts, ...roomMaps.geoOf(r.map), plugins: r.pluginSet,
                                     seed: r.seed >>> 0, mode: "conquest" }).cq.start.n0;
         } catch (e) { ghosts = undefined; }
         putRec({ code: r.code, cid: r.owner, ownerSeat: r.ownerSeat, seed: r.seed,
@@ -2380,7 +2233,7 @@ function startServer(port) {
           toCid(was, { t: "lost", code: r.code });
           if (grid.ownedBy(was).length === 0) {
             const ns = placeHome(was);
-            pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
+            timeline.pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
           }
           console.log("[stая " + r.code + "] чужд спечели сивия лабиринт (седалка " + r.ownerSeat + ")");
         }
@@ -2394,7 +2247,7 @@ function startServer(port) {
     const seat = Number(v.slice("owner:".length).split("#")[0]);
     const cid = r.seatCid && r.seatCid[seat];
     if (!cid) {
-      pushLog(r, { q: ++r.seq, t: "OWNER-", seat: seat, tick: tick, защо: "no identity" });
+      timeline.pushLog(r, { q: ++r.seq, t: "OWNER-", seat: seat, tick: tick, защо: "no identity" });
       return;
     }
     /* World-map Task 7: a grey maze on a square has no owner to move (a
@@ -2403,14 +2256,14 @@ function startServer(port) {
     const ownerGate = (r.sq && !ownedRec(r)) ? "grey" :
                       (r.seatHow && r.seatHow[seat] === "transit") ? "transit" : "";
     if (ownerGate) {
-      pushLog(r, { q: ++r.seq, t: "OWNER-", seat: seat, tick: tick, защо: ownerGate });
+      timeline.pushLog(r, { q: ++r.seq, t: "OWNER-", seat: seat, tick: tick, защо: ownerGate });
       return;
     }
     const was = r.owner, rec = ownedRec(r);
     if (r.owner !== cid) r.ownedAt = tick;
     r.ownerSeat = seat;
     r.owner = cid;
-    pushLog(r, { q: ++r.seq, t: "OWNER", seat: seat, tick: tick });
+    timeline.pushLog(r, { q: ++r.seq, t: "OWNER", seat: seat, tick: tick });
     /* Siege Task 18 (spec §7.2): the maze changes hands with the room —
        its record moves with r.owner/r.ownerSeat (one step). */
     if (rec) {
@@ -2437,7 +2290,7 @@ function startServer(port) {
        its own seed and code; phase A again) */
     if (rec && was && grid.ownedBy(was).length === 0) {
       const ns = placeHome(was);
-      pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
+      timeline.pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
     }
     console.log("[stая " + r.code + "] лабиринтът смени собственика (седалка " + seat + ")");
   }
@@ -2635,7 +2488,7 @@ function startServer(port) {
           // for is refused by name (refused.noMap), not as a bad worldOpts
           // (the world check below would fail for the missing layout)
           const mMap = String(coldSq ? sqc.form : (m.map || "")).toLowerCase();
-          if (mSet && rulesMapOf(mMap) === null) {
+          if (mSet && roomMaps.rulesMapOf(mMap) === null) {
             refuseC(ws, "refused.noMap", { map: mMap || Maps.MAPS.default });
             console.log("[stая " + code + "] " + m.t + " с непозната карта " + JSON.stringify(mMap) + " — отказ");
             return;
@@ -2648,7 +2501,7 @@ function startServer(port) {
             let ok = isPlainOpts(wo);
             try {
               ok = ok && Buffer.byteLength(JSON.stringify(wo), "utf8") <= WORLD_OPTS_MAX;
-              if (ok) NewCore.createWorld({ ...wo, ...geoOf(mMap),
+              if (ok) NewCore.createWorld({ ...wo, ...roomMaps.geoOf(mMap),
                                             plugins: mSet, seed: 1, nHeroes: 1 });
             } catch (e) { ok = false; }
             if (!ok) {
@@ -2814,7 +2667,7 @@ function startServer(port) {
                 r.owner = ws.cid;
                 r.ownedAt = own.ownedAt;
                 r.ownedHash = own.ownedHash;
-                pushLog(r, { q: ++r.seq, t: "OWNED", tick: own.ownedAt });
+                timeline.pushLog(r, { q: ++r.seq, t: "OWNED", tick: own.ownedAt });
                 // B0 T11: снимката на лабиринта е началото на новия свят
                 // (само за новото ядро: старото не я чете)
                 /* Siege Task 12: the owned world keeps the ghost count of
@@ -2830,7 +2683,7 @@ function startServer(port) {
                 }
                 if (own.snap && r.rules) {
                   r.base = own.snap.data;
-                  pushLog(r, { q: ++r.seq, t: "BASE", tick: own.snap.tick,
+                  timeline.pushLog(r, { q: ++r.seq, t: "BASE", tick: own.snap.tick,
                                hash: own.snap.hash });
                   /* Fix round 1 (I1, net §6.8): the close snap holds the
                      owner's exit, so its hero is out in the base. MY MAZE
@@ -3055,7 +2908,7 @@ function startServer(port) {
               r.pending.delete(seat);
               clearInterval(pd.iv);
               clearTimeout(pd.timer);
-              if (!pd.quiet) pauseSend(r, seat, 0);
+              if (!pd.quiet) timeline.pauseSend(r, seat, 0);
             }
             releaseSeat(r, seat, "out");   // net §6.7: leave after exit = out
             // Siege Task 18: out of an owned maze; В4: from the death when
@@ -3094,7 +2947,7 @@ function startServer(port) {
         if (m.ref !== undefined && !(xe && xe.cws === ws)) return;
         if (!xe && m.c === undefined) return;
         if (!xe && relayOnly(m.c)) return;   // world-map Task 8: the relay's alone
-        const top = topOf(r, ws.idx);
+        const top = timeline.topOf(r, ws.idx);
         if (m.tick <= top || m.tick > top + X_HORIZON) return;
         let list = r.cmds.get(m.tick);
         // the per-tick cap counts what this socket's seat sent (a carried X
@@ -3115,7 +2968,7 @@ function startServer(port) {
         }
         for (const wt of (r.watch || []))
           if (wt.readyState === 1) wt.send(out);
-        pushLog(r, { q: ++r.seq, t: "X", от: ws.idx, към: to, tk: m.tick,
+        timeline.pushLog(r, { q: ++r.seq, t: "X", от: ws.idx, към: to, tk: m.tick,
                      ...(xe ? { за: xs, xc: xe.id } : {}) });
         return;
       }
@@ -3154,7 +3007,7 @@ function startServer(port) {
           if (tk && tk.ws === ws) {
             // Първият вход на поемателя: дупката се затваря от общ тик,
             // СМЯТАН от измерените позиции на живите, а не от 25 на око.
-            const rev = revivalTick(r, Date.now(), ws);
+            const rev = timeline.revivalTick(r, Date.now(), ws);
             const at = Math.max(tk.at, rev.at);
             console.log("[stая " + r.code + "] BACK за седалка " + ws.idx +
                         " от тик " + at + " · измерено " + rev.measured +
@@ -3162,10 +3015,10 @@ function startServer(port) {
                         " · табла без доказателство: " + rev.unknown);
             r.takers.delete(ws.idx);
             r.free.delete(ws.idx);
-            seedTop(r, ws.idx, at - 1);   // B0 T11 fix 2: общият тик на BACK
+            timeline.seedTop(r, ws.idx, at - 1);   // B0 T11 fix 2: общият тик на BACK
             noteFrom(r, ws, at);          // fix round 2 (I2): seated from BACK
-            const kind = backKind(r, ws.idx);   // net §6.7: back | in
-            spanClose(r, ws.idx, at, kind);  // поемателят проговори: дупката свърши
+            const kind = timeline.backKind(r, ws.idx);   // net §6.7: back | in
+            timeline.spanClose(r, ws.idx, at, kind);  // поемателят проговори: дупката свърши
             // world-map Task 8 (R3): the portalIn on its in tick, to all
             // (the taker too: its own in comes from this BACK), before BACK
             const pc = relayCmd(r, at, ws.idx, ws);
@@ -3178,7 +3031,7 @@ function startServer(port) {
               if (p !== null && p.readyState === 1) p.send(backMsg);
             for (const w of (r.watch || []))
               if (w.readyState === 1) w.send(backMsg);
-            pushLog(r, { q: ++r.seq, t: "BACK", seat: ws.idx, from: at,
+            timeline.pushLog(r, { q: ++r.seq, t: "BACK", seat: ws.idx, from: at,
                          мерен: rev.measured, граница: rev.guess,
                          бездоказ: rev.unknown });
           }
@@ -3186,7 +3039,7 @@ function startServer(port) {
         // Архив на входовете: всичко, което мина през релето, е и това,
         // което останалите са МОГЛИ да получат (входовете пътуват само
         // през релето). При напускане този архив става потокът на мъртвия.
-        if (m.t === "I" || m.t === "F") zeroInHole(r, ws.idx, m);
+        if (m.t === "I" || m.t === "F") timeline.zeroInHole(r, ws.idx, m);
         if ((m.t === "I" || m.t === "F") && r.arch && !zomb) {
           let a = r.arch.get(ws.idx);
           if (!a) { a = new Map(); r.arch.set(ws.idx, a); }
@@ -3197,8 +3050,8 @@ function startServer(port) {
           // на новото ядро — старата стая не носи r.top)
           // fix 2: само цял тик >= текущия фронт, и скок не над TOP_JUMP —
           // дробен тик или огромен скок не местят фронта
-          if ((r.cmds || cutOn(r)) && Number.isInteger(m.tick)) {
-            const top = topOf(r, ws.idx);
+          if ((r.cmds || timeline.cutOn(r)) && Number.isInteger(m.tick)) {
+            const top = timeline.topOf(r, ws.idx);
             const hi = m.t === "I" && Array.isArray(m.codes)
               ? m.tick + m.codes.length - 1 : m.tick;
             // (началото на batch-а нормално е ПОД фронта — той носи опашка
@@ -3220,7 +3073,7 @@ function startServer(port) {
               // по нормалния път)
           if (r.dropLeft > 0 && p.__idx === r.dropTo) {
             r.dropLeft--; p.dropFor = (p.dropFor || 0) + 1;
-            pushLog(r, { q: ++r.seq, t: "DROP", от: ws.idx, към: p.__idx,
+            timeline.pushLog(r, { q: ++r.seq, t: "DROP", от: ws.idx, към: p.__idx,
                          tk: m.tick, м: m.t });
             continue;
           }
@@ -3235,7 +3088,7 @@ function startServer(port) {
           wt.send(JSON.stringify(m));
           wt.tx = (wt.tx || 0) + 1;
         }
-        pushLog(r, { q: ++r.seq, t: m.t, от: ws.idx, към: to, tk: m.tick });
+        timeline.pushLog(r, { q: ++r.seq, t: m.t, от: ws.idx, към: to, tk: m.tick });
       }
     });
     ws.on("close", () => cidMaybeGone(ws.cid));   // world-map Task 6: vacating
@@ -3281,7 +3134,7 @@ function startServer(port) {
         if (allGone(r)) rest();
         return;
       }
-      if (cutOn(r) && LAG_CUT > 0) {
+      if (timeline.cutOn(r) && LAG_CUT > 0) {
         /* Net §6.7: a proto room does not pause for a closed socket. The
            seat has LAG_CUT to resume (the others stall at most that long),
            then it is cut — away, its hole from its frontier. */
@@ -3297,7 +3150,7 @@ function startServer(port) {
           };
           pd.timer = setTimeout(pd.release, LAG_CUT);
           r.pending.set(seat, pd);
-          pushLog(r, { q: ++r.seq, t: "PEND", seat: seat, ms: LAG_CUT });
+          timeline.pushLog(r, { q: ++r.seq, t: "PEND", seat: seat, ms: LAG_CUT });
         }
         return;
       }
@@ -3317,7 +3170,7 @@ function startServer(port) {
           r.pending.delete(seat);
           clearInterval(pd.iv);
           clearTimeout(pd.timer);
-          pauseSend(r, seat, 0);
+          timeline.pauseSend(r, seat, 0);
           releaseSeat(r, seat, "away");   // net §6.7: a closed socket is away
           endTransit(r, seat);            // world-map Task 9: the window ran out
           seatsChanged(r);
@@ -3326,9 +3179,9 @@ function startServer(port) {
         pd.release = release;
         pd.timer = setTimeout(release, RESUME_MS);
         r.pending.set(seat, pd);
-        pauseSend(r, seat, 1);
-        pd.iv = setInterval(() => pauseSend(r, seat, 1), PAUSE_KEEP_MS);
-        pushLog(r, { q: ++r.seq, t: "PEND", seat: seat, ms: RESUME_MS });
+        timeline.pauseSend(r, seat, 1);
+        pd.iv = setInterval(() => timeline.pauseSend(r, seat, 1), PAUSE_KEEP_MS);
+        timeline.pushLog(r, { q: ++r.seq, t: "PEND", seat: seat, ms: RESUME_MS });
         console.log("[stая " + r.code + "] седалка " + seat + " увисна — " +
                     "resume прозорец " + (RESUME_MS / 1000) + " s (обща " +
                     "пауза); после дупка");
