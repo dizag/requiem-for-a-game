@@ -54,6 +54,10 @@ const TODAY = {
   // flame 0.5 s, give 3, max 3, recharge 45 s, onMap 1; input.bothThumbs 0.15 s
   BOMB_FUSE: 40, BOMB_RANGE: 3, BOMB_FLAME: 10, BOMB_GIVE: 3, BOMB_MAX: 3,
   BOMB_RECHARGE: 900, BOMB_ON_MAP: 1, BOTH_THUMBS_MS: 150,
+  // world-map Task 4 (new numbers): the store writes every 2 s, keeps 100
+  // ledger entries per player; transit fee 100, clamped to 10..1000
+  WORLD_FLUSH_MS: 2000, WALLET_LEDGER_KEEP: 100,
+  TRANSIT_FEE: 100, TRANSIT_FEE_MIN: 10, TRANSIT_FEE_MAX: 1000,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

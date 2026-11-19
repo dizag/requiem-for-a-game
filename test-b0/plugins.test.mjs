@@ -153,7 +153,12 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 1910443984, "the portals fix round 1 STD sessionHash");
   // world map, Task 3 (the transit: the siege rows truceGhost / truceHero,
   // the portals command truceOff): 1910443984 (0x71df0fd0) -> 3476256742 (0xcf3377e6)
-  assert.equal(h, 3476256742, "the STD sessionHash after the transit rules");
+  assert.notEqual(h, 3476256742, "the transit rules STD sessionHash");
+  // world map, Task 4 (new numbers in DEFAULTS: WORLD_FLUSH_MS,
+  // WALLET_LEDGER_KEEP, TRANSIT_FEE, TRANSIT_FEE_MIN, TRANSIT_FEE_MAX; the
+  // numbers' hash is part of the session hash):
+  // 3476256742 (0xcf3377e6) -> 1372790348 (0x51d31e4c)
+  assert.equal(h, 1372790348, "the STD sessionHash after the store and wallet numbers");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
