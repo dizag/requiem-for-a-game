@@ -33,7 +33,8 @@
 //                           flags), now open to the ghosts.
 //     portalOut {}          a parked seat leaves: the seat event "out"
 //                           (w.applySys, as core-cmds' exit); unparked and
-//                           out of transit.
+//                           out of transit; the hero waits at its entry
+//                           spot, standing (Task 12: never on the portal).
 //   The seat events: the seats layer runs exactly one leaf per event (the
 //   siege's or the core's seatFree), so a portals seat row would replace
 //   theirs; no plugin hook sees a seat event. So: portalBack, portalOut and
@@ -140,6 +141,18 @@ function placeInside(h, c, scale){
   h.want = c.h; h.moving = false;
 }
 
+// world-map Task 12: a seat gone out by a portal waits at its entry spot
+// (w.entrySpot: its start spot or the nearest free cell), standing, off the
+// scene — a later entry with no portalIn (the owner's MY MAZE, home after a
+// death or a refused join) keeps the hero where it is, and it must not be
+// the portal (spec "В портала не се стои"; "Смърт → на началното място")
+function atEntry(w, seat){
+  const h = w.heroes[seat], [x, y] = w.entrySpot(seat);
+  h.x = x * w.SCALE; h.y = y * w.SCALE;
+  rotateCamTo(h, 0);
+  h.want = 0; h.moving = false;
+}
+
 const isParked = (w, seat) => Object.hasOwn(st(w).parked, seat);
 const unpark = (w, seat) => { delete st(w).parked[seat]; };
 const inTransit = (w, seat) => st(w).transit.includes(seat);
@@ -208,6 +221,7 @@ const cmds = {
       w.applySys(seat, { k: "out" });
       unpark(w, seat);
       leaveTransit(w, seat);
+      atEntry(w, seat);
     },
   },
   // R14: the room owner ends a transit's truce; c.seat is the transit

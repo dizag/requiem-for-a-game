@@ -141,6 +141,33 @@ test("portalOut takes the parked seat out", () => {
   assert.equal(w.applyCmd(0, { k: "portalBack" }), false, "out, not parked");
 });
 
+// world-map Task 12 (the browser gate): a seat that went out by a portal
+// must not come back standing on it (spec "В портала не се стои"; "Смърт →
+// своя квадрат, на началното място"). The owner's later entry with no
+// portalIn (MY MAZE again, home after a death or a refused join: the
+// relay's out+in leaves the hero where the snapshot has it) found it alive
+// on the portal centre, never parked again. portalOut sets it at its entry
+// spot, standing, off the scene.
+test("portalOut leaves the hero at its entry spot, not on the portal", () => {
+  for (const [side, p] of Object.entries(WEAVE)){
+    const w = ownedWeave();
+    w.applySys(0, { k: "in" });
+    walkIn(w, 0, p);
+    const spot = w.entrySpot(0);
+    assert.equal(w.applyCmd(0, { k: "portalOut" }), true, side);
+    const h = w.heroes[0];
+    assert.equal(h.alive, false, side + ": out");
+    assert.ok(at(h, spot), side + ": at the entry spot " + spot + ", not " + [h.x / Weave.SCALE, h.y / Weave.SCALE]);
+    assert.equal(h.moving, false, side);
+    w.applySys(0, { k: "out" });            // the relay's tick-0 out+in (a fresh room)
+    w.applySys(0, { k: "in" });
+    assert.equal(h.alive, true, side);
+    assert.ok(!at(h, p), side + ": not on the portal again");
+    w.stepTick();
+    assert.deepEqual(P(w).parked, {}, side + ": not parked");
+  }
+});
+
 test("portalIn places the hero just inside on the same tick as in", () => {
   for (const [side, p] of Object.entries(WEAVE)){
     const w = ownedWeave();
