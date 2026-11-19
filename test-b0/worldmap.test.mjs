@@ -128,3 +128,13 @@ test("controller: a map message reaches the view; the toggle opens, asks, closes
   c.onMap({ t: "other" });
   assert.equal(shown.length, 1, "only map messages");
 });
+
+// final fix 4: the map's canvas fits a small screen — CSS only (index.html)
+test("the world-map canvas shrinks to its box (CSS)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const rule = page.match(/\.worldmap canvas\{([^}]*)\}/);
+  assert.ok(rule, "no .worldmap canvas rule");
+  assert.match(rule[1], /max-width:100%/);
+  assert.match(rule[1], /height:auto/);
+});
