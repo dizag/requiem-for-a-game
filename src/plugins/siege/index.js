@@ -206,9 +206,18 @@ const siegeLayer = {
   checksum(w){ return sumOf(siegeLayer.serialize(w)); },
 };
 
-// true when someone other than the owner is in the owned maze
+// the portals plugin's parked seats (world map Task 2, fix round 1, R2): a
+// hero parked at a portal is off the board but not gone, so it is present
+// for the siege's end; w.parked / w.portalsUnpark are set by that plugin's
+// onCreate (absent without it: nobody is parked)
+const NOT_PARKED = Object.freeze({ parked: () => false, portalsUnpark: () => undefined });
+const portalsSeam = (w, name) => (typeof w[name] === "function" ? w[name] : NOT_PARKED[name]);
+const present = (w, h) => h.alive || portalsSeam(w, "parked")(h.id);
+
+// true when someone other than the owner is in the owned maze (alive, or
+// parked at a portal)
 function siegeOn(w){
-  return w.mode === "owned" && w.heroes.some(h => h.alive && h.id !== w.ownerSeat);
+  return w.mode === "owned" && w.heroes.some(h => present(w, h) && h.id !== w.ownerSeat);
 }
 
 // the siege layer when this world is owned, else null
@@ -253,7 +262,8 @@ const SEAT = {
     s.shield[seat] = w.tick + w.numbers.SHIELD_TICKS;
     s.away[seat] = -1;
   },
-  out(w, s, seat){ fall(w, s, seat); },
+  // a parked seat that goes out is gone: no longer parked (fix round 1)
+  out(w, s, seat){ fall(w, s, seat); portalsSeam(w, "portalsUnpark")(seat); },
   away(w, s, seat){
     if (w.heroes[seat].alive && s.away[seat] === -1) s.away[seat] = w.tick;
   },

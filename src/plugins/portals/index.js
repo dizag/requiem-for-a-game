@@ -25,16 +25,26 @@
 //     portalOut {}          a parked seat leaves: the seat event "out"
 //                           (w.applySys, as core-cmds' exit); unparked and
 //                           out of transit.
-//   The seat events out / away do not unpark: the seats layer runs exactly
-//   one leaf per event (the siege's or the core's seatFree), so a portals
-//   seat row would replace theirs; portalBack and portalOut unpark.
+//   The seat events: the seats layer runs exactly one leaf per event (the
+//   siege's or the core's seatFree), so a portals seat row would replace
+//   theirs; no plugin hook sees a seat event. So: portalBack, portalOut and
+//   portalIn unpark; a parked seat whose hero is alive again (its seat came
+//   in or back, by any leaf) is unparked on the next tick (the timers row
+//   portalsTidy under the state portalsClock: some seat parked); the
+//   siege's own out leaf unparks through w.portalsUnpark (fix round 1). A
+//   core out / away for a parked seat outside the siege stays parked until
+//   that seat's next in / back / portalOut.
+//   The siege (fix round 1, R2): a parked seat counts as present for the
+//   siege's end (siegeOn reads w.parked), so park + portalBack leaves the
+//   siege on; portalOut ends it the normal leave way.
 //   Finisher (R5): in conquest the dot and tower rows are this plugin's
 //   (mode conquest, more specific than the base/towers "*"): the same calls
 //   as today, then portalsMark notes the hero's seat as `finisher`. The
 //   goals' world.dots runs right after at the same centre, so when the
 //   standard win fires, finisher is the seat whose move fulfilled it.
 //   w.transit(seat) (set onCreate, the powHeld pattern): the seat came in
-//   by transit (Ruling R1 reads it in the siege plugin, Task 3).
+//   by transit (Ruling R1 reads it in the siege plugin, Task 3);
+//   w.parked(seat): the seat is parked; w.portalsUnpark(seat): unpark it.
 // The layer `portals` {parked: {seat: side}, finisher: seat | -1, transit:
 // sorted seats} is serialized and in wireHash (checksum).
 // Pure: no DOM, no time, no w.rnd().
@@ -43,8 +53,8 @@ import { keyXY } from "../../core/machine/util.js";
 import { rotateCamTo } from "../../core/machine/lifecycle.js";
 import { DIRS } from "../../core/units.js";
 import WORLD from "../../config/world.json" with { type: "json" };
-// the interaction rows enterCell hero portal -> portalPark, and the conquest
-// dot / tower rows with portalsMark
+// the interaction rows enterCell hero portal -> portalPark, the conquest
+// dot / tower rows with portalsMark, the timers row portalsTidy
 import tables from "./tables.json" with { type: "json" };
 
 const SIDES = Object.freeze(Object.keys(WORLD.sides));
@@ -143,6 +153,7 @@ const cmds = {
     },
     apply(w, seat, c){
       placeInside(w.heroes[seat], insideOf(w, c), w.SCALE);
+      unpark(w, seat);
       TRANSIT_SET[c.how === TRANSIT](w, seat);
     },
   },
@@ -172,10 +183,26 @@ const methods = {
     st(w).finisher = ctx.subj.a.id;
     return acc;
   },
+  // timers world.tick (state portalsClock): a parked seat whose hero is
+  // alive again came in or back by a seat event: no longer parked
+  portalsTidy(acc, { world: w }){
+    for (const seat of Object.keys(st(w).parked).map(Number))
+      if (alive(w, seat)) unpark(w, seat);
+    return acc;
+  },
+};
+
+// the check the state portalsClock names: some seat is parked
+const checks = {
+  portalsAnyParked: w => !!st(w) && Object.keys(st(w).parked).length > 0,
 };
 
 const hooks = {
-  onCreate(w){ w.transit = (seat) => inTransit(w, seat); },
+  onCreate(w){
+    w.transit = (seat) => inTransit(w, seat);
+    w.parked = (seat) => isParked(w, seat);
+    w.portalsUnpark = (seat) => unpark(w, seat);
+  },
 };
 
 export default {
@@ -184,7 +211,7 @@ export default {
   kinds: [],
   tables,
   methods,
-  checks: {},
+  checks,
   templates: [],
   hooks,
   cmds,

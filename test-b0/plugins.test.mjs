@@ -145,9 +145,12 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 2434149093, "the portal data changed the STD sessionHash on purpose");
   // world map, Task 2 (the portals plugin: its rows enterCell hero portal ->
   // portalPark, the conquest dot / tower rows + portalsMark, its commands):
-  // 3920285679 (0xe9aacfef) -> 3044918977 (0xb57de6c1)
+  // 3920285679 (0xe9aacfef) -> 3044918977 (0xb57dc6c1)
   assert.notEqual(h, 3920285679, "the portals plugin changed the STD sessionHash on purpose");
-  assert.equal(h, 3044918977, "the STD sessionHash after the portals plugin");
+  // its fix round 1 (the state portalsClock, the timers row portalsTidy):
+  // 3044918977 (0xb57dc6c1) -> 1910443984 (0x71df0fd0)
+  assert.notEqual(h, 3044918977, "the portals fix round 1 changed the STD sessionHash on purpose");
+  assert.equal(h, 1910443984, "the STD sessionHash after the portals fix round 1");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

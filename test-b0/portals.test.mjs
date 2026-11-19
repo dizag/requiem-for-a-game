@@ -247,3 +247,72 @@ test("layer in the hash and the snapshot", () => {
   bad.layers.portals = { parked: {}, finisher: -1, transit: [2, 1] };
   assert.throws(() => c.restore(JSON.stringify(bad)), /invalid layer portals/);
 });
+
+// fix round 1 (coordinator ruling on R2): a parked attacker is still in the
+// siege; portalBack finds it on, portalOut ends it the normal leave way
+function siegeParked(){
+  const o = ownedWeave();
+  o.heroes[0].alive = true;
+  o.applySys(1, { k: "in" });
+  walkIn(o, 1, WEAVE.E);
+  assert.equal(sg(o).on, 1, "the attack is on");
+  assert.ok(sg(o).dotBack.length > 0, "it ate on the way");
+  return o;
+}
+const startDots = o => o.cq.start.dots.length ?? o.cq.start.dots.size;
+
+test("a parked attacker keeps the siege on; portalBack finds it there", () => {
+  const o = siegeParked();
+  const flags = sg(o).flags.slice(), eaten = sg(o).eaten[1];
+  for (let t = 0; t < 3; t++) o.stepTick();
+  assert.equal(sg(o).on, 1, "still on while parked");
+  assert.ok(sg(o).dotBack.length > 0, "the eaten dots are not all back");
+  assert.ok(o.dots.size < startDots(o), "the maze is not reset whole");
+  assert.deepEqual(sg(o).flags, flags, "flags unchanged");
+  assert.equal(o.applyCmd(1, { k: "portalBack" }), true);
+  o.stepTick();
+  assert.equal(sg(o).on, 1, "on after portalBack");
+  assert.equal(sg(o).eaten[1], eaten);
+  assert.deepEqual(sg(o).flags, flags);
+});
+
+test("a parked attacker's portalOut ends the siege the normal leave way", () => {
+  const o = siegeParked();
+  assert.equal(o.applyCmd(1, { k: "portalOut" }), true);
+  assert.deepEqual(P(o).parked, {});
+  assert.equal(sg(o).eaten[1], 0, "fall: the counter gone");
+  o.stepTick();
+  assert.equal(sg(o).on, 0, "the siege is over");
+  assert.equal(o.dots.size, startDots(o), "the maze back whole");
+  assert.ok(sg(o).flags.every(f => f === o.ownerSeat), "every flag the owner's");
+});
+
+// fix round 1: a parked seat's next seat event clears the stale entry
+test("stale parked: in / back clear it, portalIn at once, the siege's out at once", () => {
+  // core leaves (conquest): out keeps it, the next in clears it on the next tick
+  const w = conquest({ nHeroes: 2 });
+  walkIn(w, 1, PAC.N);
+  w.applySys(1, { k: "out" });
+  assert.deepEqual(P(w).parked, { 1: "N" }, "the core's out does not see it");
+  w.applySys(1, { k: "in" });
+  w.stepTick();
+  assert.deepEqual(P(w).parked, {}, "in: cleared");
+  // away / back
+  walkIn(w, 1, PAC.N);
+  w.applySys(1, { k: "away" });
+  w.applySys(1, { k: "back" });
+  w.stepTick();
+  assert.deepEqual(P(w).parked, {}, "back: cleared");
+  // in, then portalIn on the same tick: cleared at once
+  walkIn(w, 1, PAC.N);
+  w.applySys(1, { k: "out" });
+  w.applySys(1, { k: "in" });
+  assert.equal(w.applyCmd(1, { k: "portalIn", x: PAC.S[0], y: PAC.S[1], how: "enter" }), true);
+  assert.deepEqual(P(w).parked, {}, "portalIn: cleared");
+  // owned: the siege's out leaf clears it at once
+  const o = siegeParked();
+  o.applySys(1, { k: "out" });
+  assert.deepEqual(P(o).parked, {}, "the siege's out: cleared");
+  o.stepTick();
+  assert.equal(sg(o).on, 0);
+});

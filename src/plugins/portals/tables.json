@@ -1,4 +1,6 @@
 {
+  "states": { "portalsClock": ["portalsAnyParked"] },
+  "timers": { "portalsClock": { "world": { "tick": [["portalsTidy"]] } } },
   "interaction": {
     "enterCell": { "hero": {
       "portal": {
