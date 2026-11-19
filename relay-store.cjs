@@ -6,40 +6,24 @@
 //     dirty, a timer writes at most once per flushMs (.tmp, fsync, rename).
 // Only this file knows the storage is JSON. It holds the points wallets too
 // (rulings R12): getWallet / addPoints / getLedger are the only way to a balance.
+// The port itself is server/store/store-port.cjs; the data shape and its
+// checks are server/store/store-data.cjs (containers-login Task 1).
 //
 // File format (v 1):
 //   {v: 1, squares: {"x,y": sq}, records: {code: rec},
-//    known: {pid: ["x,y", ...]}, wallets: {pid: {points, ledger: [entry, ...]}}}
+//    known: {pid: ["x,y", ...]}, wallets: {pid: {points, ledger: [entry, ...]}},
+//    profiles?: {pid: Profile}}
 // A square carries its fee slot (null = the config default). A ledger entry
-// is {delta, why, ref, at}.
+// is {delta, why, ref, at}. profiles is optional: absent = none, and it is
+// written only when there is at least one (a file without profiles is
+// byte-for-byte what it was before them).
 "use strict";
 const nodeFs = require("node:fs");
 const { DEFAULTS } = require("./src/config/numbers.js");
+const RelayNumbers = require("./src/config/relay-numbers.cjs");
+const { VERSION, checkData, table, emptyData } = require("./server/store/store-data.cjs");
+const { makeStore } = require("./server/store/store-port.cjs");
 
-const VERSION = 1;
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const copy = (v) => structuredClone(v);
-const cellKey = (sq) => sq.x + "," + sq.y;
-const fail = (why) => Promise.reject(new Error("store: " + why));
-
-// The keyed sections are null-prototype objects: a player id or a code comes
-// from the client, and "__proto__" / "constructor" must be plain keys there,
-// never a way to Object.prototype.
-const table = (entries = []) => {
-  const t = Object.create(null);
-  for (const [k, v] of entries) t[k] = v;
-  return t;
-};
-// a null-prototype table as an ordinary object for a caller; defineProperty
-// keeps a "__proto__" key an own data property
-const plain = (t) => {
-  const o = {};
-  for (const k of Object.keys(t)) Object.defineProperty(o, k, { value: copy(t[k]), enumerable: true,
-                                                                writable: true, configurable: true });
-  return o;
-};
-const SECTIONS = ["squares", "records", "known", "wallets"];
-const emptyData = () => ({ v: VERSION, squares: table(), records: table(), known: table(), wallets: table() });
 // file data -> the in-memory shape (fresh null-prototype tables; wallets rebuilt)
 const fromFile = (d) => ({
   v: VERSION,
@@ -47,101 +31,16 @@ const fromFile = (d) => ({
   records: table(Object.entries(d.records)),
   known: table(Object.entries(d.known)),
   wallets: table(Object.entries(d.wallets).map(([k, w]) => [k, { points: w.points, ledger: w.ledger }])),
+  profiles: table(Object.entries(d.profiles || {})),
 });
+// the in-memory shape -> what the file holds (no profiles key when empty)
+const toFile = ({ profiles, ...rest }) =>
+  Object.keys(profiles).length ? { ...rest, profiles } : rest;
 
-// Each check: data -> why|null; the first why wins (a file we cannot read
-// exactly is refused, never repaired or overwritten).
-const DATA_CHECKS = [
-  (d) => isObj(d) ? null : "not an object",
-  (d) => d.v === VERSION ? null : "version " + JSON.stringify(d.v) + " is not " + VERSION,
-  (d) => SECTIONS.find((k) => !isObj(d[k])) === undefined
-    ? null : "a section is missing or not an object",
-  (d) => Object.values(d.known).every((l) => Array.isArray(l) && l.every((c) => typeof c === "string"))
-    ? null : "known lists must hold strings",
-  (d) => Object.values(d.wallets).every((w) => isObj(w) && Number.isInteger(w.points) && w.points >= 0
-                                               && Array.isArray(w.ledger))
-    ? null : "a wallet is malformed",
-];
-
-function checkData(d) {
-  for (const check of DATA_CHECKS) {
-    const why = check(d);
-    if (why !== null) return why;
-  }
-  return null;
-}
-
-// The port over one in-memory data object. onChange() is called after every
-// put (the file adapter marks itself dirty there); persist() is the adapter's
-// flush; broken = an Error every method rejects with (a refused file).
-function makeStore(data, { ledgerKeep, onChange, persist, stop, broken }) {
-  // async: every method returns a Promise, and any throw (a bad argument, a
-  // value structuredClone cannot copy) becomes a rejection
-  const guard = (fn) => async (...a) => {
-    if (broken) throw broken;
-    return fn(...a);
-  };
-  const pidOk = (fn) => (pid, ...a) =>
-    typeof pid === "string" && pid !== "" ? fn(pid, ...a) : fail("a player id must be a non-empty string");
-  const changed = (v) => { onChange(); return Promise.resolve(v); };
-
-  const wallet = (pid) => data.wallets[pid] || (data.wallets[pid] = { points: 0, ledger: [] });
-
-  return {
-    loadAll: guard(async () => ({
-      squares: Object.values(data.squares).map(copy),
-      records: Object.values(data.records).map(copy),
-      known: plain(data.known),
-      // world-map Task 9: {pid: points} — the relay holds the balances in
-      // memory from here (relay-wallet.cjs) and moves them by addPoints
-      wallets: plain(table(Object.keys(data.wallets).map((k) => [k, data.wallets[k].points]))),
-    })),
-    putSquare: guard((sq) => {
-      if (!isObj(sq) || !Number.isInteger(sq.x) || !Number.isInteger(sq.y))
-        return fail("a square needs integer x and y");
-      data.squares[cellKey(sq)] = { ...copy(sq), fee: sq.fee === undefined ? null : sq.fee };
-      return changed();
-    }),
-    putRecord: guard((rec) => {
-      if (!isObj(rec) || typeof rec.code !== "string") return fail("a record needs a string code");
-      data.records[rec.code] = copy(rec);
-      return changed();
-    }),
-    dropRecord: guard((code) => {
-      if (!Object.prototype.hasOwnProperty.call(data.records, code)) return Promise.resolve();
-      delete data.records[code];
-      return changed();
-    }),
-    getKnown: guard(pidOk(async (pid) => copy(data.known[pid] || []))),
-    putKnown: guard(pidOk((pid, cells) => {
-      if (!Array.isArray(cells) || !cells.every((c) => typeof c === "string"))
-        return fail("known cells must be \"x,y\" strings");
-      data.known[pid] = cells.slice();
-      return changed();
-    })),
-    getWallet: guard(pidOk(async (pid) => ({ points: data.wallets[pid] ? data.wallets[pid].points : 0 }))),
-    // R12: refuses a delta that would take the balance below 0; keeps the
-    // last ledgerKeep entries per pid.
-    addPoints: guard(pidOk((pid, delta, why, ref) => {
-      if (!Number.isInteger(delta)) return fail("delta must be an integer");
-      const have = data.wallets[pid] ? data.wallets[pid].points : 0;
-      if (have + delta < 0) return fail("not enough points (" + have + ", delta " + delta + ")");
-      const w = wallet(pid);
-      w.points = have + delta;
-      w.ledger.push({ delta, why, ref: ref === undefined ? null : ref, at: Date.now() });
-      if (w.ledger.length > ledgerKeep) w.ledger.splice(0, w.ledger.length - ledgerKeep);
-      return changed(w.points);
-    })),
-    getLedger: guard(pidOk(async (pid) => copy(data.wallets[pid] ? data.wallets[pid].ledger : []))),
-    flush: guard(() => persist()),
-    close: async () => { stop(); if (!broken) await persist(); },
-  };
-}
-
-function memoryStore(ledgerKeep) {
+function memoryStore(keeps) {
   const none = () => {};
   return makeStore(emptyData(), {
-    ledgerKeep, onChange: none, persist: () => Promise.resolve(), stop: none, broken: null,
+    ...keeps, onChange: none, persist: () => Promise.resolve(), stop: none, broken: null,
   });
 }
 
@@ -171,7 +70,7 @@ async function writeFile(fs, path, data) {
   const tmp = path + ".tmp";
   const h = await fs.promises.open(tmp, "w");
   try {
-    await h.writeFile(JSON.stringify(data));
+    await h.writeFile(JSON.stringify(toFile(data)));
     await h.sync();
   } finally {
     await h.close();
@@ -179,7 +78,7 @@ async function writeFile(fs, path, data) {
   await fs.promises.rename(tmp, path);
 }
 
-function fileStore(path, flushMs, ledgerKeep, fs) {
+function fileStore(path, flushMs, keeps, fs) {
   const [data, broken] = readFile(fs, path);
   let dirty = false, timer = null, writing = null, stopped = false;
 
@@ -213,7 +112,7 @@ function fileStore(path, flushMs, ledgerKeep, fs) {
   }
 
   return makeStore(data || emptyData(), {
-    ledgerKeep, broken,
+    ...keeps, broken,
     onChange: () => { dirty = true; schedule(); },
     persist,
     stop: () => { stopped = true; if (timer) clearTimeout(timer); timer = null; },
@@ -221,10 +120,14 @@ function fileStore(path, flushMs, ledgerKeep, fs) {
 }
 
 // path = the data file (PAC_DATA); none = the memory adapter. fs is
-// injectable for the tests; the memory adapter never touches it.
+// injectable for the tests; the memory adapter never touches it. The keeps
+// (ledger, profile history, achievements) and the export page cap default to
+// the config.
 function openStore({ path, flushMs = DEFAULTS.WORLD_FLUSH_MS, ledgerKeep = DEFAULTS.WALLET_LEDGER_KEEP,
-                     fs = nodeFs } = {}) {
-  return path ? fileStore(path, flushMs, ledgerKeep, fs) : memoryStore(ledgerKeep);
+                     historyKeep = RelayNumbers.HISTORY_KEEP, achievementsKeep = RelayNumbers.ACHIEVEMENTS_KEEP,
+                     exportMax = RelayNumbers.EXPORT_PAGE_MAX, fs = nodeFs } = {}) {
+  const keeps = { ledgerKeep, historyKeep, achievementsKeep, exportMax };
+  return path ? fileStore(path, flushMs, keeps, fs) : memoryStore(keeps);
 }
 
 module.exports = { openStore };

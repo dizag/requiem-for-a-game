@@ -10,6 +10,9 @@ const N = Object.freeze({
   SWEEP_MAX_MS: 1000,  // ... and never less often than this (ms)
   COOL_MIN: 20,        // an old-page room's coolTicks from the client: at least (ticks, 1 s)
   COOL_MAX: 6000,      // ... and at most (ticks, 5 min)
+  HISTORY_KEEP: 200,       // a profile keeps its newest N history entries (store)
+  ACHIEVEMENTS_KEEP: 500,  // ... and its newest N achievements
+  EXPORT_PAGE_MAX: 1000,   // the most items one exportPage returns
 });
 
 // the period of the world sweep for a resume window of resumeMs
