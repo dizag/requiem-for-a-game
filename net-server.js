@@ -52,6 +52,7 @@ const { RoomMaps } = require("./server/rooms/room-maps.cjs");
 const { MazeRecords, trimRecords, onSquare } = require("./server/world/maze-records.cjs");
 const { HomeSquares, cellOf } = require("./server/world/home-squares.cjs");
 const { MapKnowledge } = require("./server/world/map-knowledge.cjs");
+const { Vacancy } = require("./server/world/vacancy.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
 for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boolean)) {
@@ -1311,75 +1312,13 @@ function startServer(port) {
   // a placed home square becomes known (HomeSquares emits, MapKnowledge
   // listens: no cycle); subscribed before load and listen, so before any placeHome
   events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
-  /* VACATING (world-map Task 6, R13). A room on a square carries r.sq =
-     {x, y, gen}; it is "live" while a seat of it has an open socket.
-     - a square whose room was live and is quiet RESUME_MS: grey (no record)
-       -> freed, even if its player is online elsewhere (R13);
-     - a CID with no open socket RESUME_MS is gone: its squares are freed,
-       each only once its room is quiet RESUME_MS (records dropped).
-     One sweep timer looks; nothing here touches the game path. */
-  const quiet = new Map();    // "x,y" -> since when its seen room is quiet
-  const seenRoom = new Set(); // "x,y#gen" — a room on it has been opened
-  const offSince = new Map(); // CID -> since when it has no open socket
-  const sqOfRoom = (r, sq) => !!r.sq && r.sq.x === sq.x && r.sq.y === sq.y && r.sq.gen === sq.gen;
-  const roomLive = (r) => r.players.some((p) => p && p.readyState === 1);
-  const markRoom = (r, sq) => {
-    r.sq = { x: sq.x, y: sq.y, gen: sq.gen };
-    seenRoom.add(cellOf(sq.x, sq.y) + "#" + sq.gen);
-    quiet.delete(cellOf(sq.x, sq.y));
-  };
-  const cidOnline = (cid) => {
-    for (const c of wss.clients) if (c.cid === cid && c.readyState === 1) return true;
-    return false;
-  };
-  function freeSquare(sq, why) {
-    const rec = records.recAt(sq);
-    if (rec) {
-      const r = registry.get(rec.code);
-      if (r && records.ownedRec(r) === rec) dropRoom(r);
-      records.dropRec(rec);
-    }
-    for (const r of [...registry.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) dropRoom(r);
-    homes.grid.vacateAt(sq.x, sq.y);
-    homes.saveGrid();
-    const knew = knowledge.knowersOf(sq.x, sq.y);     // world-map Task 8: their map changes
-    knowledge.forgetCell(sq.x, sq.y);
-    for (const cid of knew) knowledge.pushMap(cid);
-    quiet.delete(cellOf(sq.x, sq.y));
-    seenRoom.delete(cellOf(sq.x, sq.y) + "#" + sq.gen);
-    console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " освободен (" + why + ")" +
-                (rec ? " — записът " + rec.code + " отпадна" : ""));
-  }
-  function sweepWorld() {
-    if (!homes.grid) return;
-    const now = Date.now();
-    for (const c of wss.clients) if (c.cid && c.readyState === 1) offSince.delete(c.cid);
-    const live = new Set();
-    for (const r of registry.values())
-      if (r.sq && roomLive(r)) live.add(cellOf(r.sq.x, r.sq.y) + "#" + r.sq.gen);
-    for (const sq of homes.grid.all()) {
-      if (sq.owner === null) continue;
-      const k = cellOf(sq.x, sq.y);
-      if (live.has(k + "#" + sq.gen)) { quiet.delete(k); continue; }
-      const gone = offSince.has(sq.owner) && now - offSince.get(sq.owner) >= RESUME_MS;
-      const seen = seenRoom.has(k + "#" + sq.gen);
-      if (!seen && !gone) continue;
-      if (!quiet.has(k)) quiet.set(k, now);
-      if (now - quiet.get(k) < RESUME_MS) continue;
-      if (gone) freeSquare(sq, "собственикът " + cidTag(sq.owner) + " го няма");
-      else if (!records.recAt(sq)) freeSquare(sq, "сив, стаята му е празна");
-    }
-    for (const [cid, t] of offSince)
-      if (now - t >= RESUME_MS && homes.grid.ownedBy(cid).length === 0) offSince.delete(cid);
-  }
-  // a socket of `cid` closed: with none left it is offline from now
-  const cidMaybeGone = (cid) => {
-    if (!cid || !homes.grid || cidOnline(cid) || offSince.has(cid)) return;
-    if (homes.grid.ownedBy(cid).length) offSince.set(cid, Date.now());
-  };
-  const SWEEP_MS = RelayNumbers.sweepMs(RESUME_MS);
-  const sweepTimer = setInterval(sweepWorld, SWEEP_MS);
-  sweepTimer.unref();
+  /* VACATING (world-map Task 6, R13): Vacancy frees abandoned squares
+     (SOLID split Task 5); its sweep timer starts here, as before. dropRoom
+     is still a closure function (passed in until it moves). */
+  const vacancy = new Vacancy({ rooms: registry, homes, records, knowledge, clock,
+                                resumeMs: RESUME_MS, dropRoom: (r) => dropRoom(r), tagOf: cidTag,
+                                clients: () => wss.clients });
+  vacancy.start();
   /* Siege Task 12 / world-map Task 7 (R4): a conquest room of SIEGE_SEATS
      seats keeps the ghost count of the 1-seat world of its rules and seed;
      it travels in worldOpts, so the page and every catch-up build the same
@@ -2316,7 +2255,7 @@ function startServer(port) {
              square is another's, or its open room is played in now (never a
              new world over the seats inside, never refused.codeTaken). */
           if (isCreate && sqc && !rec &&
-              (sqc.owner !== ws.cid || (r && r.open && roomLive(r)))) isCreate = false;
+              (sqc.owner !== ws.cid || (r && r.open && vacancy.roomLive(r)))) isCreate = false;
           // a join on a square code with no room and no record builds it (cold)
           const coldSq = !!(sqc && !r && !rec && !isCreate && mRules !== undefined);
           // Фаза A (спец §3.5): стаята на завладяването е частна. Чужд CID —
@@ -2513,7 +2452,7 @@ function startServer(port) {
               r.ownerSeat = 0;
               r.seed = sqc.seed;
               r.map = sqc.form;
-              markRoom(r, sqc);
+              vacancy.markRoom(r, sqc);
               r.worldOpts = { mode: "conquest" };
             }
             if (conquest) {
@@ -2527,7 +2466,7 @@ function startServer(port) {
               r.ownerSeat = 0;   // net §6.3а: the maze's one seat is its owner's
               // world-map Task 6: the room is on the creator's home square
               const hs = openSq ? sqc : homes.placeHome(ws.cid);
-              markRoom(r, hs);
+              vacancy.markRoom(r, hs);
               r.seed = hs.seed;
               if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
                 r.coolTicks = Math.max(RelayNumbers.COOL_MIN, Math.min(RelayNumbers.COOL_MAX, m.coolTicks));
@@ -2962,7 +2901,7 @@ function startServer(port) {
         timeline.pushLog(r, { q: ++r.seq, t: m.t, от: ws.idx, към: to, tk: m.tick });
       }
     });
-    ws.on("close", () => cidMaybeGone(ws.cid));   // world-map Task 6: vacating
+    ws.on("close", () => vacancy.cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     ws.on("close", () => {
       endSwap(ws);                      // final review m1
       const r = ws.room; if (!r) return;
@@ -3074,8 +3013,7 @@ function startServer(port) {
     knowledge.load(d.known);
     wallets.load(d.wallets);       // world-map Task 9
     // every owner is offline at the start: back within RESUME_MS or vacated
-    const now = Date.now();
-    for (const sq of homes.grid.all()) if (sq.owner !== null) offSince.set(sq.owner, now);
+    vacancy.ownersOfflineFrom(Date.now());
     console.log("[свят] " + (DATA_PATH ? "файл " + DATA_PATH : "само в паметта") + ": " +
                 d.squares.length + " квадрата, " + d.records.length + " записа");
     return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));
