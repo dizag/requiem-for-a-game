@@ -64,6 +64,10 @@ const CMD_MAX = 1024;      // net-server.js: bytes of the X message
 const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
 const SNAP_MAX = 65536;    // net-server.js: JSON of snap.data (Task 9)
 const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
+// net-server.js RELAY_ONLY (world-map Task 8): commands only the relay
+// stamps — the entrant's portalIn; a page never sends one
+const RELAY_ONLY = new Set(["portalIn"]);
+const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
 
 const enc = new TextEncoder();
 
@@ -123,6 +127,10 @@ export function createRelayNet(o) {
   // goes to the app as it is (an owned without code gets this room's)
   const onSignal = o.onSignal || null;
   function signal(m) { if (onSignal) try { onSignal(m); } catch (e) {} }
+  // world-map Task 8: {t:"map", here, squares, fog} as the relay pushes it
+  // (on an entry, on an owner change); {t:"beyond"} answers net.beyond
+  const onMap = o.onMap || null;
+  let beyondWait = [];
   // {t:"home"} -> S.home; code = this identity's MY MAZE code now (a new
   // one after a loss, Task 18). World-map Task 6: the home is a square of
   // the world grid — map = its form (a map name), x, y = its cell.
@@ -142,6 +150,8 @@ export function createRelayNet(o) {
     S.dead = true; note(key, args);
     const m = S.msg;
     if (openRej) { const r = openRej; openRes = openRej = null; r(new Error(m)); }
+    const bw = beyondWait; beyondWait = [];   // world-map Task 8: no answer comes
+    for (const b of bw) b.res(null);
   }
   function log(e) {
     const w = S.wire;
@@ -224,6 +234,9 @@ export function createRelayNet(o) {
     if (m.owned) S.owned = true;
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.role;
     S.relTop = -1; S.backPending = false; S.pending = new Map(); S.mine = new Map();
+    // world-map Task 8 (R3): the relay's tick-0 cmds (an entrant's portalIn)
+    for (const e of (Array.isArray(m.cmds) ? m.cmds : []))
+      if (Array.isArray(e) && Number.isInteger(e[0])) addPending(e[0], e[1], e[2]);
     S.topSure = true;            // a fresh room: the relay's top starts at -1
     S.ls = createLock({ me: m.role, N: m.N, send: netSend });
     S.ls.preload();
@@ -378,6 +391,12 @@ export function createRelayNet(o) {
     }
     if (m.t === "lost" && m.code === S.room) S.owned = false;
     if (m.t === "alert" || m.t === "lost") { signal(m); return; }
+    if (m.t === "map") { if (onMap) try { onMap(m); } catch (e) {} return; }
+    if (m.t === "beyond") {
+      const i = beyondWait.findIndex((b) => b.side === m.side);
+      if (i >= 0) beyondWait.splice(i, 1)[0].res(m.to === undefined ? null : m.to);
+      return;
+    }
     // Task 9 (net §6.6): the steward (the lowest live seat) and the live count
     if (m.t === "steward") {
       S.steward = Number.isInteger(m.seat) ? m.seat : -1;
@@ -550,6 +569,7 @@ export function createRelayNet(o) {
                   ...(rulesHex && opts.create ? { worldOpts: opts.worldOpts || {} } : {}),
                   ...(opts.watch ? { watch: true } : {}),
                   ...(conquest && opts.create ? { conquest: true } : {}),
+                  ...(opts.via ? { via: opts.via } : {}),     // world-map Task 8
                   ...(S.map ? { map: S.map } : {}) });
         sendRaw({ t: "start" });
         if (S.jump && !S.jumpSent) { S.jumpSent = true; sendRaw({ t: "start", now: 1 }); }
@@ -584,7 +604,7 @@ export function createRelayNet(o) {
   // nothing is applied here — the carried X comes back from the relay as
   // {t:"X", tick, seat, c} at the tick the carrier stamped.
   net.sendCmd = function (c) {
-    if (S.dead || !rulesHex || c === undefined) return false;
+    if (S.dead || !rulesHex || c === undefined || relayOnly(c)) return false;
     if (S.watch) {
       let txt;
       try { txt = JSON.stringify({ t: "XC", c: c }); } catch (e) { return false; }
@@ -605,7 +625,7 @@ export function createRelayNet(o) {
   // here exactly as the relay checks them; (seat, c) is delivered here at
   // the stamped tick
   function stamp(seat, c, body) {
-    if (!S.ls || S.seat < 0) return false;
+    if (!S.ls || S.seat < 0 || relayOnly(c)) return false;
     if (S.backPending || !S.topSure) return false;
     const tick = S.relTop + 1;
     if (tick < S.ls.execTick) return false;
@@ -650,6 +670,22 @@ export function createRelayNet(o) {
     S.carry = keep;
   }
 
+  /* world-map Task 8: what is past the portal on `side` of my room's
+     square -> Promise of null or {code, map, x, y, whose, label, fee?, you?};
+     null too when the socket is not open. net.map() asks for my map again
+     (it comes to o.onMap). */
+  net.beyond = function (side) {
+    return new Promise((res) => {
+      if (S.dead || !S.ws || S.ws.readyState !== 1) { res(null); return; }
+      beyondWait.push({ side: String(side), res: res });
+      sendRaw({ t: "beyond", side: String(side) });
+    });
+  };
+  net.map = function () {
+    if (S.dead || !S.ws || S.ws.readyState !== 1) return false;
+    sendRaw({ t: "map" });
+    return true;
+  };
   net.onTick = function (cb) { tickCb = cb; };
   net.onResume = function (cb) { resumeCb = cb; };
   net.onCarry = function (cb) { carryCb = cb; tryCarry(); };

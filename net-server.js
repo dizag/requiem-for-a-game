@@ -74,6 +74,14 @@ const DEAD_MAX_MS = 10000;
    PAC_XC_HOLD overrides it for the tests. */
 const XC_HOLD_MS = Number(process.env.PAC_XC_HOLD == null ? DEFAULTS.XC_HOLD
                           : process.env.PAC_XC_HOLD);
+/* World-map Task 8 (R12): the fee a transit pays to cross a maze —
+   feeOf(sq) = clamp(sq.fee ?? TRANSIT_FEE, TRANSIT_FEE_MIN, TRANSIT_FEE_MAX).
+   PAC_TRANSIT_FEE overrides the default for the tests (the clamp still
+   holds: a default under the floor is the floor). Payment is Task 9. */
+const TRANSIT_FEE = Number(process.env.PAC_TRANSIT_FEE == null ? DEFAULTS.TRANSIT_FEE
+                           : process.env.PAC_TRANSIT_FEE);
+const feeOf = (sq) => Math.min(DEFAULTS.TRANSIT_FEE_MAX,
+  Math.max(DEFAULTS.TRANSIT_FEE_MIN, (sq && sq.fee != null) ? Number(sq.fee) : TRANSIT_FEE));
 // dead -> ms since the death, or null when it is not a usable number
 // (a finite number >= 0; a list of checks, each must hold)
 const DEAD_CHECKS = [(v) => typeof v === "number", Number.isFinite, (v) => v >= 0];
@@ -486,6 +494,28 @@ function zeroInHole(r, seat, m) {
   } else if (m.t === "F" && m.code && inHole(m.tick)) m.code = 0;
 }
 
+/* World-map Task 8 (R3): the relay's own command for a seat — the
+   entrant's portalIn (ws.portal, set at its join from the via the relay
+   checked), archived at `tick` and taken off the socket: it goes in once.
+   A client never sends one (RELAY_ONLY below). */
+const RELAY_ONLY = new Set(["portalIn"]);
+const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
+function relayCmd(r, tick, seat, ws) {
+  const c = ws.portal;
+  delete ws.portal;
+  if (!c || !r.cmds) return null;
+  let list = r.cmds.get(tick);
+  if (!list) r.cmds.set(tick, (list = []));
+  list.push([seat, c]);
+  pushLog(r, { q: ++r.seq, t: "PORTAL", seat: seat, tk: tick, how: c.how });
+  return c;
+}
+
+/* World-map Task 8: the entry modes that are no attack — no alert, not
+   counted, no ATTACK_COOL (in or out). A seat with no mode is an attack,
+   as before the modes. */
+const NOT_ATTACK = new Set(["transit", "enter", "own"]);
+
 function doStart(r) {
   if (r.lobbyTimer) { clearTimeout(r.lobbyTimer); r.lobbyTimer = null; }
   if (r.started) return;
@@ -516,6 +546,11 @@ function doStart(r) {
     holes.push(s);
   }
   const outs = r.players.filter(Boolean);
+  /* World-map Task 8 (R3): an entrant that came by a portal is placed
+     inside it by the relay's portalIn on its in tick — here tick 0 of a
+     fresh room; the welcome carries the tick-0 cmds to every seat. */
+  for (const pl of outs) if (pl.portal) relayCmd(r, 0, pl.__idx, pl);
+  const cmds0 = (r.cmds && r.cmds.get(0)) ? r.cmds.get(0).map((e) => [0, e[0], e[1]]) : undefined;
   outs.forEach((pl) =>
     pl.send(JSON.stringify({ t: "welcome", role: pl.__idx, seed: r.seed,
                              N: r.N, map: r.map || undefined,
@@ -524,7 +559,8 @@ function doStart(r) {
                              worldOpts: r.worldOpts,              // net §6.8
                              plugins: r.plugins,
                              owned: r.owner ? true : undefined,  // I1: CID-owned maze
-                             nick: pl.nick || "" })));
+                             nick: pl.nick || "",
+                             cmds: cmds0 })));
   for (const s of holes) {
     const msg = JSON.stringify({ t: "V", seat: s, from: 0, codes: [] });
     for (const q of outs) q.send(msg);
@@ -749,7 +785,7 @@ function startServer(port) {
     /* world-map Task 7: how the seat came in (ws.how, validated at its
        join); a new identity on the seat brings its own (none = unknown) */
     r.seatHow = r.seatHow || [];
-    if (ws && (ws.how !== undefined || r.seatCid[seat] !== ws.cid)) r.seatHow[seat] = ws.how;
+    if (ws && (ws.viaJoin || r.seatCid[seat] !== ws.cid)) r.seatHow[seat] = ws.how;
     if (ws && ws.cid) r.seatCid[seat] = ws.cid;
     // Siege Task 18: the seat's label, the owned maze's owner label if it wins
     r.seatNick = r.seatNick || [];
@@ -1189,7 +1225,7 @@ function startServer(port) {
     // leaves with dead (its page saw the death) counts from the death and
     // is cooled as died, as a plain leave with dead is
     coolSeat(r, pd.cid, dead === null ? Date.now() : Date.now() - dead,
-             dead !== null || !!attackersIn(r));
+             dead !== null || !!attackersIn(r), s);
     pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
     if (allGone(r) && r.pending.size === 0) restRoom(r);
@@ -1305,6 +1341,8 @@ function startServer(port) {
     r.players[seat] = ws;
     ws.nick = nick; ws.room = r; ws.idx = seat; ws.__idx = seat;
     ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
+    // world-map Task 8 (R3): the portalIn at the wake tick (in the bundle)
+    relayCmd(r, at, seat, ws);
     const b = bundleOf(r, mo);
     if (!b.ok) {
       r.players[seat] = null; ws.room = null; ws.idx = -1;
@@ -1462,7 +1500,9 @@ function startServer(port) {
     for (const r of [...rooms.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) dropRoom(r);
     grid.vacateAt(sq.x, sq.y);
     saveGrid();
+    const knew = knowersOf(sq.x, sq.y);     // world-map Task 8: their map changes
     forgetCell(sq.x, sq.y);
+    for (const cid of knew) pushMap(cid);
     quiet.delete(cellOf(sq.x, sq.y));
     seenRoom.delete(cellOf(sq.x, sq.y) + "#" + sq.gen);
     console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " освободен (" + why + ")" +
@@ -1515,11 +1555,13 @@ function startServer(port) {
     const rec = mazes.get(r.code);
     return rec && rec.rules && rec.cid === r.owner ? rec : null;
   };
-  // the live seats of a room that are not its owner's identity
+  // the live seats of a room that are not its owner's identity, and came
+  // in as an attack (world-map Task 8: a transit, enter or own seat is not)
+  const seatAttacks = (r, i) => !NOT_ATTACK.has((r.seatHow || [])[i]);
   const attackersIn = (r) => {
     let n = 0;
     for (let i = 0; i < r.N; i++)
-      if (seatLive(r, i) && r.players[i].cid !== r.owner) n++;
+      if (seatLive(r, i) && r.players[i].cid !== r.owner && seatAttacks(r, i)) n++;
     return n;
   };
   // every socket of an identity: the lobby, any room, watching or seated
@@ -1528,9 +1570,75 @@ function startServer(port) {
     const out = JSON.stringify(msg);
     for (const c of wss.clients) if (c.cid === cid && c.readyState === 1) c.send(out);
   };
+  /* World-map Task 8: THE PLAYER'S MAP. {t:"map", here, squares, fog} —
+     here: the square of the room this socket plays in (or null); squares:
+     the CID's known squares as it sees them {x, y, whose, label}; fog: the
+     existing squares next to them that it does not know, only {x, y}.
+     Never a CID (labels are owner labels). Pushed to every socket of the
+     CID when it enters a square (it becomes known) and when a known square
+     changes owner or is freed. */
+  function mapOf(cid, sock) {
+    const r = sock && sock.room;
+    const here = (r && sock.idx >= 0 && r.sq) ? { x: r.sq.x, y: r.sq.y } : null;
+    const cells = known.get(cid) || [];
+    const squares = [], fog = [], seen = new Set(cells);
+    for (const c of cells) {
+      const [x, y] = c.split(",").map(Number);
+      const sq = grid.at(x, y);
+      if (!sq) continue;
+      squares.push({ x: x, y: y, whose: whoseOf(sq, cid), label: labelOf(sq) });
+      for (const side of Object.keys(WORLD.sides)) {
+        const nb = grid.neighbour(x, y, side);
+        if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;
+        seen.add(cellOf(nb.x, nb.y));
+        fog.push({ x: nb.x, y: nb.y });
+      }
+    }
+    return { t: "map", here: here, squares: squares, fog: fog };
+  }
+  function pushMap(cid) {
+    if (!cid || !grid) return;
+    for (const c of wss.clients)
+      if (c.cid === cid && c.readyState === 1) c.send(JSON.stringify(mapOf(cid, c)));
+  }
+  const knowersOf = (x, y) => {
+    const c = cellOf(x, y), out = [];
+    for (const [cid, l] of known) if (l.includes(c)) out.push(cid);
+    return out;
+  };
+  const pushKnowers = (x, y) => { for (const cid of knowersOf(x, y)) pushMap(cid); };
+  // a seat entered a room by a join: the owner's alert (an attack), and
+  // the square becomes known — the CID's map is pushed
+  function entered(r, ws) {
+    alertOwner(r, ws);
+    if (ws.room !== r || ws.idx < 0 || !r.sq || !ws.cid || !grid) return;
+    addKnown(ws.cid, r.sq.x, r.sq.y);
+    pushMap(ws.cid);
+  }
+  /* {t:"beyond", side}: what is past the portal on `side` of the square
+     this seated socket plays in — {t:"beyond", side, to: null} or to
+     {code, map, x, y, whose, label} (+ fee and the CID's balance `you`
+     for another's maze, R12). Nothing is learned (known) by asking. */
+  async function onBeyond(ws, m) {
+    const side = String(m.side);
+    const r = ws.room;
+    const here = (r && ws.idx >= 0 && r.sq && grid) ? grid.at(r.sq.x, r.sq.y) : null;
+    const nb = (here && here.gen === r.sq.gen) ? grid.neighbour(here.x, here.y, side) : null;
+    if (!nb) { ws.send(JSON.stringify({ t: "beyond", side: side, to: null })); return; }
+    const whose = whoseOf(nb, ws.cid);
+    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: labelOf(nb) };
+    if (whose === "foreign") {
+      to.fee = feeOf(nb);
+      let w = null;
+      try { w = await store.getWallet(ws.cid); } catch (e) { w = null; }
+      to.you = (w && Number.isFinite(w.points)) ? w.points : 0;
+    }
+    if (ws.readyState === 1) ws.send(JSON.stringify({ t: "beyond", side: side, to: to }));
+  }
   // Siege Task 18 (spec §7.2): a non-owner took a seat in an owned maze
   function alertOwner(r, ws) {
     if (!ownedRec(r) || ws.room !== r || ws.cid === r.owner) return;
+    if (ws.idx >= 0 && !seatAttacks(r, ws.idx)) return;
     const n = attackersIn(r);
     toCid(r.owner, { t: "alert", code: r.code, n: n });
     pushLog(r, { q: ++r.seq, t: "ALERT", n: n });
@@ -1545,8 +1653,9 @@ function startServer(port) {
      kill the owner (siege ownBlocksGhost); a rule change there would widen
      the owner's cool to ghost deaths too. */
   const cools = new Map();    // CID|code -> until (ms)
-  function coolSeat(r, cid, at, died) {
+  function coolSeat(r, cid, at, died, seat) {
     if (!cid || !ownedRec(r)) return;
+    if (Number.isInteger(seat) && !seatAttacks(r, seat)) return;   // Task 8
     if (cid === r.owner && !died && !attackersIn(r)) return;
     const now = Date.now();
     for (const [k, v] of cools) if (v <= now) cools.delete(k);
@@ -1744,6 +1853,42 @@ function startServer(port) {
   };
   // world-map Task 7: the entry modes a join may name (via.how)
   const VIA_HOWS = new Set(["own", "enter", "transit", "attack"]);
+  /* World-map Task 8: a square as one CID sees it — its own ("mine"),
+     another's maze ("foreign": a record of another CID), or nobody's
+     ("empty": grey, even if placed as another's starter). The label is
+     the record's owner label, never a CID. */
+  const whoseOf = (sq, cid) => {
+    const rec = recAt(sq);
+    if (rec) return rec.cid === cid ? "mine" : "foreign";
+    return (cid && sq.owner === cid) ? "mine" : "empty";
+  };
+  const labelOf = (sq) => { const rec = recAt(sq); return rec ? String(rec.label || "") : ""; };
+  // which squares each mode may enter (by whose, and the record)
+  const VIA_FITS = {
+    own: (whose) => whose === "mine",
+    enter: (whose, rec) => !rec,
+    transit: (whose) => whose === "foreign",
+    attack: (whose) => whose === "foreign",
+  };
+  // via {from, side, how, fee?} on a join to square sq -> {ok, why, portal}
+  // (fee is taken and not used here: payment is Task 9)
+  function viaCheck(via, sq, cid) {
+    if (!via || typeof via !== "object") return { ok: false, why: "via" };
+    if (!sq) return { ok: false, why: "не е квадрат" };
+    const how = via.how;
+    if (!VIA_HOWS.has(how)) return { ok: false, why: "режим " + String(how) };
+    const rec = recAt(sq);
+    if (!VIA_FITS[how](whoseOf(sq, cid), rec)) return { ok: false, why: "режимът не пасва" };
+    const hasFrom = via.from !== undefined, hasSide = via.side !== undefined;
+    if (hasFrom !== hasSide) return { ok: false, why: "from без side" };
+    if (!hasSide) return { ok: true, portal: null };
+    const nb = grid.neighbour(sq.x, sq.y, String(via.side));
+    if (!nb || nb.code !== via.from) return { ok: false, why: "не е съсед" };
+    const form = WORLD.forms.find((f) => f.map === sq.form);
+    const p = form && form.portals && Object.hasOwn(form.portals, via.side) ? form.portals[via.side] : null;
+    if (!p) return { ok: false, why: "няма портал" };
+    return { ok: true, portal: { k: "portalIn", x: p[0], y: p[1], how: how } };
+  }
   // Частна стая: всеки CID освен създателя е чужд (и празният CID).
   // Siege Task 18 (spec §7.2): a conquered maze of SIEGE_SEATS seats is
   // public — attackers come in; the 1-seat maze stays private.
@@ -1760,6 +1905,18 @@ function startServer(port) {
      изчаква ПЪРВИЯ ѝ вход (r.takers). Няма „аз влязох
      сега, а вие ме чакайте": часовник на влизането няма. Отказът е истинска
      причина в {t:"C"} — никога кърпа с нули (фалшив свят е по-лош от менюто). */
+  // world-map Task 8: the relay's own X to the seated pages (as a page's X
+  // goes: not to a free seat that is no taker) and the watchers; `but` is
+  // the socket that has it already (in its bundle), or null
+  function sendX(r, tick, seat, c, but) {
+    const out = JSON.stringify({ t: "X", tick: tick, seat: seat, c: c });
+    for (const p of r.players) {
+      if (!p || p === but || p.readyState !== 1) continue;
+      if (r.free && r.free.has(p.__idx) && !(r.takers && r.takers.has(p.__idx))) continue;
+      p.send(out);
+    }
+    for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(out);
+  }
   function giveSeat(r, ws, seat, pd, back) {
     endSwap(ws);                          // final review m1: a new lock
     const mo = mapOptsOf(r);
@@ -1804,6 +1961,16 @@ function startServer(port) {
       if (hadStream) {
         const kind = backKind(r, seat);   // net §6.7: back after away, else in
         spanClose(r, seat, backAt, kind);   // дупката свършва на общия тик
+        // world-map Task 8 (R3): the portalIn on the in tick, before BACK
+        const pc = relayCmd(r, backAt, seat, ws);
+        if (pc) {
+          if (b.msg.cmds) {          // in tick order, as buildBundle lists them
+            let i = b.msg.cmds.length;
+            while (i > 0 && b.msg.cmds[i - 1][0] > backAt) i--;
+            b.msg.cmds.splice(i, 0, [backAt, seat, pc]);
+          }
+          sendX(r, backAt, seat, pc, ws);
+        }
         const backMsg = JSON.stringify({ t: "BACK", seat: seat, from: backAt, kind: kind });
         for (const p of r.players)
           if (p !== null && p !== ws && p.readyState === 1) p.send(backMsg);
@@ -1818,7 +1985,7 @@ function startServer(port) {
         // Нов поемател: BACK-ът изчаква ПЪРВИЯ вход, за да кацнат всички на
         // един и същи тик ( reviveAt = backAt и при него).
         r.takers = r.takers || new Map();
-        r.takers.set(seat, { ws: ws, at: backAt });
+        r.takers.set(seat, { ws: ws, at: backAt });   // ws.portal waits for its BACK
         // Поемателят научава тика си чак от BACK (1 RTT). Дотогава той е
         // „възкресение предстои": собственият му код е 0, както го виждат
         // всички останали (zeroInHole) — иначе кадърът му зависи от това
@@ -1882,10 +2049,14 @@ function startServer(port) {
      (no room, no rules, no owner, another identity, too big, no c) is
      answered {t:"XC", id, ok:false} and goes nowhere. */
   function onXC(ws, m, buf) {
-    const r = ws.room, id = ++xcSeq;
+    /* world-map Task 8 (R14): {t:"XC", code, c} names the room — the
+       owner's truceOff from outside it (its lobby, another maze); the
+       owner check below holds the same, the stamp is r.ownerSeat */
+    const r = m.code !== undefined ? rooms.get(String(m.code).toUpperCase()) : ws.room, id = ++xcSeq;
     const no = () => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "XC", id: id, ok: false })); };
     if (!(r && rooms.get(r.code) === r && r.cmds && r.owner && ws.cid && ws.cid === r.owner &&
-          Number.isInteger(r.ownerSeat) && buf.length <= CMD_MAX && m.c !== undefined)) {
+          Number.isInteger(r.ownerSeat) && buf.length <= CMD_MAX && m.c !== undefined &&
+          !relayOnly(m.c))) {
       no(); return;
     }
     r.xc = r.xc || new Map();
@@ -2081,6 +2252,7 @@ function startServer(port) {
                  ghosts: ghosts, map: r.map || "",
                  label: r.host || cidTag(r.owner), x: sq.x, y: sq.y });
         addKnown(r.owner, sq.x, sq.y);
+        pushKnowers(sq.x, sq.y);          // world-map Task 8: the map changed
         console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
         if (was && was !== r.owner) {
           toCid(was, { t: "lost", code: r.code });
@@ -2131,6 +2303,7 @@ function startServer(port) {
         addKnown(cid, rec.x, rec.y);
       }
       saveRec(rec);
+      if (onSquare(rec) && was !== cid) pushKnowers(rec.x, rec.y);   // Task 8
     }
     if (was === cid) { owned(cid); return; }
     // every tab of the old identity hears it lost the maze; the new one
@@ -2189,6 +2362,9 @@ function startServer(port) {
          the win is the outcome {t:"O", tick, r:{k:"conquered"}, h}. */
       if (m.t === "O") { onOutcome(ws, m, buf); return; }
       if (m.t === "XC") { onXC(ws, m, buf); return; }
+      // world-map Task 8: what is past a portal; the player's map
+      if (m.t === "beyond") { onBeyond(ws, m); return; }
+      if (m.t === "map") { if (ws.cid && grid) ws.send(JSON.stringify(mapOf(ws.cid, ws))); return; }
       if (m.t === "join" || m.t === "create") {
         if (ws.room) return;
         // Лоби v1 (план A.2): 'create' е отделно съобщение — не се бърка с
@@ -2226,13 +2402,30 @@ function startServer(port) {
           const nr = buildOwnedRoom(rec);
           if (nr) { rooms.set(code, nr); r = nr; ended.delete(code); }
         }
+        /* World-map Task 8: the via is checked before anything else — the
+           mode must fit the target (own / enter / transit / attack) and a
+           portal entry (from + side) must come from the target's grid
+           neighbour on that side. The seat keeps the mode (noteSeatCid);
+           a portal entry is placed by the relay's portalIn (relayCmd). */
+        ws.viaJoin = true;
+        delete ws.portal;
+        if (m.via !== undefined && !m.watch) {
+          const v = viaCheck(m.via, sqc, ws.cid);
+          if (!v.ok) {
+            refuse(ws, "refused.via");
+            console.log("[stая " + code + "] вход през портал: отказ (" + v.why + ")");
+            return;
+          }
+          if (v.portal) ws.portal = v.portal;
+        }
         /* Siege Task 18 (spec §2.2): a seat entry into an owned maze while
            this identity's ATTACK_COOL runs is refused (watching is not) —
            before anything else touches the room */
         if (r && !m.watch && ownedRec(r)) {
           // final review m3: the cool is keyed by CID — no id, no seat
           if (!ws.cid) { refuse(ws, "refused.noId"); return; }
-          const left = coolLeft(r, ws.cid);
+          // world-map Task 8: ATTACK_COOL gates an attack only
+          const left = NOT_ATTACK.has(ws.how) ? 0 : coolLeft(r, ws.cid);
           if (left > 0) {
             refuse(ws, "refused.cool", { ms: left });
             console.log("[stая " + code + "] вход в ATTACK_COOL — отказ (" +
@@ -2520,7 +2713,7 @@ function startServer(port) {
         if (r.sleeping) {
           if (m.watch) { watchAsleep(r, ws); return; }
           wakeRoom(r, ws, nick0);
-          alertOwner(r, ws);           // Siege Task 18
+          entered(r, ws);              // Siege Task 18; world-map Task 8
           return;
         }
         if (r.started) {
@@ -2544,7 +2737,7 @@ function startServer(port) {
               if (occ && occ.readyState === 1) continue;
               if (!ws.nick) ws.nick = nick0;   // the seat's label (siege Task 18)
               if (giveSeat(r, ws, sIdx, null, true)) {
-                alertOwner(r, ws);       // Siege Task 18
+                entered(r, ws);          // Siege Task 18; world-map Task 8
                 console.log("[stая " + code + "] late join: " +
                   (nick0 || "гост") + " поема седалка " + sIdx +
                   " (hot · насред рунд · тик " + r.maxT + ")");
@@ -2603,7 +2796,7 @@ function startServer(port) {
         // maze did; the other seats are holes from tick 0 (doStart)
         // world-map Task 7: an open square starts with its first seat
         if (r.hot && (nLive === r.N || (r.sieged && seat === r.ownerSeat) || r.open)) doStart(r);
-        alertOwner(r, ws);             // Siege Task 18
+        entered(r, ws);                // Siege Task 18; world-map Task 8
         return;
       }
       // 'start' = "пусни с каквито има". Без него стаята с 6 места чака
@@ -2721,7 +2914,7 @@ function startServer(port) {
             // Siege Task 18: out of an owned maze; В4: from the death when
             // the page says it died (dead ms ago), else from now
             const dead = deadOf(m.dead);
-            coolSeat(r, ws.cid, dead === null ? 0 : Date.now() - dead, dead !== null);
+            coolSeat(r, ws.cid, dead === null ? 0 : Date.now() - dead, dead !== null, seat);
           }
           try { ws.close(); } catch (e) {}
           seatsChanged(r);              // Task 9: the steward; the XC queue
@@ -2753,6 +2946,7 @@ function startServer(port) {
         const xe = m.ref !== undefined ? (r.xc && r.xc.get(m.ref)) : null;
         if (m.ref !== undefined && !(xe && xe.cws === ws)) return;
         if (!xe && m.c === undefined) return;
+        if (!xe && relayOnly(m.c)) return;   // world-map Task 8: the relay's alone
         const top = topOf(r, ws.idx);
         if (m.tick <= top || m.tick > top + X_HORIZON) return;
         let list = r.cmds.get(m.tick);
@@ -2825,6 +3019,10 @@ function startServer(port) {
             noteFrom(r, ws, at);          // fix round 2 (I2): seated from BACK
             const kind = backKind(r, ws.idx);   // net §6.7: back | in
             spanClose(r, ws.idx, at, kind);  // поемателят проговори: дупката свърши
+            // world-map Task 8 (R3): the portalIn on its in tick, to all
+            // (the taker too: its own in comes from this BACK), before BACK
+            const pc = relayCmd(r, at, ws.idx, ws);
+            if (pc) sendX(r, at, ws.idx, pc, null);
             const backMsg = JSON.stringify({ t: "BACK", seat: ws.idx, from: at, kind: kind });
             // BACK-ът отива и към поемателя: на неговата страница няма
             // ls.out за СВОЯТА седалка (тя е в replay-а), затова revive-ът
