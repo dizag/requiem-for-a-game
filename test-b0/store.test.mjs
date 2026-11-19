@@ -171,3 +171,70 @@ test("no PAC_DATA, no disk", async () => {
   await s.close();
   assert.equal((await s.loadAll()).squares.length, 1);
 });
+
+// fix round 1: a player id or a code comes from the client; "__proto__" and
+// "constructor" are plain keys, never a way to Object.prototype
+const EVIL = ["__proto__", "constructor", "hasOwnProperty", "toString"];
+
+test("client-chosen keys stay plain keys (memory)", async () => {
+  const s = openStore({});
+  for (const pid of EVIL) {
+    assert.deepEqual(await s.getWallet(pid), { points: 0 }, pid + " unknown wallet");
+    assert.deepEqual(await s.getKnown(pid), [], pid + " unknown known");
+    assert.deepEqual(await s.getLedger(pid), [], pid + " unknown ledger");
+    assert.equal(await s.addPoints(pid, 5, "earned", null), 5, pid);
+    await s.putKnown(pid, ["1,2"]);
+    assert.deepEqual(await s.getKnown(pid), ["1,2"], pid);
+    await s.putRecord({ code: pid, owner: pid });
+  }
+  assert.equal(({}).points, undefined, "Object.prototype untouched");
+  assert.equal(Object.prototype.hasOwnProperty.call(Object.prototype, "points"), false);
+  const all = await s.loadAll();
+  assert.deepEqual(Object.keys(all.known).sort(), [...EVIL].sort());
+  assert.ok(Object.prototype.hasOwnProperty.call(all.known, "__proto__"));
+  assert.deepEqual(all.known["__proto__"], ["1,2"]);
+  assert.equal(Object.getPrototypeOf(all.known), Object.prototype);
+  assert.deepEqual(all.records.map((r) => r.code).sort(), [...EVIL].sort());
+  await s.dropRecord("__proto__");
+  assert.equal((await s.loadAll()).records.length, EVIL.length - 1);
+});
+
+test("client-chosen keys survive a reopen; a file cannot reach Object.prototype", async () => {
+  const p = tmpFile();
+  const a = openStore({ path: p, flushMs: 10 });
+  await a.addPoints("__proto__", 7, "earned", null);
+  await a.putKnown("__proto__", ["0,0"]);
+  await a.close();
+  const b = openStore({ path: p });
+  assert.deepEqual(await b.getWallet("__proto__"), { points: 7 });
+  assert.deepEqual(await b.getKnown("__proto__"), ["0,0"]);
+  await b.close();
+  // a hand-written file with "__proto__" / "constructor" keys in every section
+  const q = tmpFile();
+  fs.writeFileSync(q, '{"v":1,"squares":{"__proto__":{"x":0,"y":0,"fee":null}},' +
+    '"records":{"constructor":{"code":"constructor"}},"known":{"__proto__":["0,0"]},' +
+    '"wallets":{"__proto__":{"points":3,"ledger":[]},"constructor":{"points":4,"ledger":[]}}}');
+  const c = openStore({ path: q });
+  assert.deepEqual(await c.getWallet("__proto__"), { points: 3 });
+  assert.deepEqual(await c.getWallet("constructor"), { points: 4 });
+  assert.deepEqual(await c.getKnown("__proto__"), ["0,0"]);
+  assert.equal(await c.addPoints("__proto__", 1, "earned", null), 4);
+  assert.deepEqual((await c.loadAll()).records, [{ code: "constructor" }]);
+  assert.equal(({}).points, undefined, "Object.prototype untouched");
+  await c.close();
+});
+
+test("every method returns a Promise; a throw inside becomes a rejection", async () => {
+  const s = openStore({});
+  const bad = { x: 0, y: 0, f: () => {} };   // structuredClone cannot copy a function
+  const r = s.putSquare(bad);
+  assert.ok(r instanceof Promise);
+  await assert.rejects(r, Error);
+  for (const call of [() => s.putRecord({ code: "c", f: () => {} }), () => s.addPoints(null, 1, "earned", null),
+                      () => s.getWallet(""), () => s.putKnown(42, []), () => s.getLedger(undefined)]) {
+    const q = call();
+    assert.ok(q instanceof Promise);
+    await assert.rejects(q, Error);
+  }
+  assert.ok(s.close() instanceof Promise);
+});
