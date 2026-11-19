@@ -609,17 +609,20 @@ export function createRelayNet(o) {
   // {t:"X", tick, seat, c} at the tick the carrier stamped.
   net.sendCmd = function (c) {
     if (S.dead || !rulesHex || c === undefined || relayOnly(c)) return false;
-    if (S.watch) {
-      let txt;
-      try { txt = JSON.stringify({ t: "XC", c: c }); } catch (e) { return false; }
-      if (enc.encode(txt).length > CMD_MAX) return false;
-      if (!S.ws || S.ws.readyState !== 1 || S.drop) return false;
-      try { S.ws.send(txt); } catch (e) { return false; }
-      log({ d: "tx", t: "XC" });
-      return true;
-    }
+    if (S.watch) return sendXC({ t: "XC", c: c });
     return stamp(S.seat, c, { c: c });
   };
+  // the one XC path (a watcher's sendCmd, an owner's ownerCmd): the size
+  // and the socket are checked here as the relay checks them
+  function sendXC(m) {
+    let txt;
+    try { txt = JSON.stringify(m); } catch (e) { return false; }
+    if (enc.encode(txt).length > CMD_MAX) return false;
+    if (!S.ws || S.ws.readyState !== 1 || S.drop) return false;
+    try { S.ws.send(txt); } catch (e) { return false; }
+    log({ d: "tx", t: "XC" });
+    return true;
+  }
   // net §6.2: the carrier stamps the commander's request ref for seat
   net.sendCmdAs = function (seat, c, ref) {
     if (S.dead || S.watch || !rulesHex || ref === undefined || c === undefined) return false;
@@ -702,13 +705,7 @@ export function createRelayNet(o) {
      a watcher's XC. -> true when it left. */
   net.ownerCmd = function (code, c) {
     if (S.dead || c === undefined || relayOnly(c)) return false;
-    let txt;
-    try { txt = JSON.stringify({ t: "XC", code: String(code), c: c }); } catch (e) { return false; }
-    if (enc.encode(txt).length > CMD_MAX) return false;
-    if (!S.ws || S.ws.readyState !== 1 || S.drop) return false;
-    try { S.ws.send(txt); } catch (e) { return false; }
-    log({ d: "tx", t: "XC" });
-    return true;
+    return sendXC({ t: "XC", code: String(code), c: c });
   };
   net.onTick = function (cb) { tickCb = cb; };
   net.onResume = function (cb) { resumeCb = cb; };

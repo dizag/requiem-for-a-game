@@ -765,6 +765,7 @@ function startServer(port) {
   /* Task 8: the XC requests and the open O reports of a room hold timers;
      they die with the room (killRoom, wipe). */
   function clearRoomTimers(r) {
+    endTransits(r);                   // world-map Task 9: the room ends (R14)
     if (r.xc) { for (const e of r.xc.values()) { clearTimeout(e.timer); clearTimeout(e.hold); } r.xc.clear(); }
     if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
     if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
@@ -798,6 +799,11 @@ function startServer(port) {
     if (ws) r.seatNick[seat] = ws.nick || "";
     // world-map Task 9: a room this socket sat in may report its points once
     if (ws) (ws.stays || (ws.stays = new Set())).add(r.code);
+    // world-map Task 9 (R14): a transit's seat taken by another identity
+    // ends it; its own identity back on it (resume, BACK) is told again
+    const t = (ws && r.transits) ? r.transits.get(seat) : null;
+    if (t && t.cid !== ws.cid) endTransit(r, seat);
+    else if (t) tellTransit(r, seat, ws);
   }
   // the carrier still holds the XC: its socket is the live seat it took it on
   const holds = (r, e) => !!e.cws && r.players[e.cws.__idx] === e.cws && seatLive(r, e.cws.__idx);
@@ -1138,6 +1144,7 @@ function startServer(port) {
       for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
       r.pending = new Map();
     }
+    endTransits(r);                   // world-map Task 9 (R14)
     r.sleeping = true;
     r.sleptAt = Date.now();
     seatsChanged(r);                  // steward -1; the XC clocks stop
@@ -1225,6 +1232,7 @@ function startServer(port) {
     for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(msg);
     const z = r.players[s];
     r.players[s] = null;
+    endTransit(r, s);                 // world-map Task 9: out, the transit left
     if (z) { try { z.terminate(); } catch (e) {} }
     seatsChanged(r);
     // Siege Task 18: out = dead; В4: the hero dies now (the seat
@@ -1657,16 +1665,25 @@ function startServer(port) {
       return;
     }
     r.transits = r.transits || new Map();
-    r.transits.set(ws.idx, { ws: ws, owner: p.to });
-    toCid(p.to, { t: "transit", code: r.code, seat: ws.idx, label: ws.nick || cidTag(ws.cid) });
+    r.transits.set(ws.idx, { cid: ws.cid, owner: p.to });
+    tellTransit(r, ws.idx, ws);
   }
-  // the transit on this socket's seat is over (it left, or its socket closed)
-  function endTransit(ws) {
-    const r = ws.room;
-    const t = (r && r.transits) ? r.transits.get(ws.idx) : null;
-    if (!t || t.ws !== ws) return;
-    r.transits.delete(ws.idx);
-    toCid(t.owner, { t: "transitEnd", code: r.code, seat: ws.idx });
+  // the owner hears the transit on `seat` (seated now, or back on it)
+  function tellTransit(r, seat, ws) {
+    const t = r.transits.get(seat);
+    toCid(t.owner, { t: "transit", code: r.code, seat: seat, label: ws.nick || cidTag(t.cid) });
+  }
+  /* the transit on `seat` is over: it left (leave), went out (its resume
+     window or away time ran out), another identity took the seat, or the
+     room ended. A dropped socket is none of these — its seat waits. */
+  function endTransit(r, seat) {
+    const t = r.transits ? r.transits.get(seat) : null;
+    if (!t) return;
+    r.transits.delete(seat);
+    toCid(t.owner, { t: "transitEnd", code: r.code, seat: seat });
+  }
+  function endTransits(r) {
+    if (r.transits) for (const seat of Array.from(r.transits.keys())) endTransit(r, seat);
   }
   /* {t:"earned", code, score}: the points of a stay in room `code` (a room
      this socket sat in, once per stay) go to its CID's wallet */
@@ -2961,10 +2978,10 @@ function startServer(port) {
       }
       if (m.t === "leave" && ws.room && ws.idx >= 0) {
         endSwap(ws);                    // final review m1
-        endTransit(ws);                 // world-map Task 9 (R14)
         const r = ws.room, seat = ws.idx;
         if (r.players[seat] === ws) {
           ws.left = true;
+          endTransit(r, seat);          // world-map Task 9 (R14): it leaves
           if (r.takers && r.takers.get(seat) && r.takers.get(seat).ws === ws) {
             r.takers.delete(seat);
             r.players[seat] = null;
@@ -3163,7 +3180,6 @@ function startServer(port) {
     ws.on("close", () => cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     ws.on("close", () => {
       endSwap(ws);                      // final review m1
-      if (!ws.watch) endTransit(ws);    // world-map Task 9 (R14)
       const r = ws.room; if (!r) return;
       if (ws.watch) {
         // наблюдател: няма седалка, няма V-правило — просто си отива
@@ -3187,6 +3203,7 @@ function startServer(port) {
         r.takers.delete(seat);
         r.players[seat] = null;
         if (r.free) r.free.add(seat);
+        endTransit(r, seat);            // world-map Task 9: the seat is freed
         if (allGone(r)) rest();
         return;
       }
@@ -3199,6 +3216,7 @@ function startServer(port) {
         // Стара схема: веднага дупка + правило (MECH §2). До старт няма
         // какво да чака; PAC_RESUME_MS=0 я връща за регресионните тествания.
         releaseSeat(r, seat, "out");
+        endTransit(r, seat);            // world-map Task 9: out at once
         if (allGone(r)) rest();
         return;
       }
@@ -3240,6 +3258,7 @@ function startServer(port) {
           clearTimeout(pd.timer);
           pauseSend(r, seat, 0);
           releaseSeat(r, seat, "away");   // net §6.7: a closed socket is away
+          endTransit(r, seat);            // world-map Task 9: the window ran out
           seatsChanged(r);
           if (gone()) rest();
         };

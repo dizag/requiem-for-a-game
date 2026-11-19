@@ -314,6 +314,43 @@ test("owner hears the transit", async () => {
   await closeC(lobby);
 });
 
+// fix round (review I1, R14): a drop is not a leave — the seat waits for
+// its resume and the transit plays on; transitEnd comes only on the leave
+test("transit notice survives a socket drop and resume", async () => {
+  const PORT = 8991;
+  const A = "od-a", B = "od-b";
+  await startRelay(PORT, {});
+  const ha = await homeOf(A, PORT);
+  const hb = await ownMaze(B, PORT);
+  const lobby = await client(B, PORT);
+  lobby.send({ t: "home" });
+  assert.ok(await waitT(lobby, "home"));
+  await fund(A, ha, PORT, FEE);
+  const a = await transit(A, ha, hb, PORT, FEE);
+  const s = await seatOf(a);
+  assert.equal(refusalKey(s), null);
+  const t0 = await firstTick(a, s);
+  a.send({ t: "I", tick: t0, codes: new Array(10).fill(0) });
+  assert.ok(await waitT(lobby, "transit"), "b heard no transit");
+  await sleep(150);
+  lobby.msgs.length = 0;
+  a.ws.terminate();                              // a drop, no leave
+  await sleep(300);
+  const a2 = await client(A, PORT);
+  a2.send({ t: "resume", room: hb.code, seat: s.seat, rules: RULES_HEX });
+  const back = await waitFor(a2, (m) => (m.t === "C" && m.seat === s.seat) || m.t === "refused", 3000);
+  assert.ok(back && back.t === "C" && !back.refused, "a did not resume: " + JSON.stringify(a2.msgs.slice(-2)));
+  const again = await waitT(lobby, "transit", 1000);
+  assert.ok(again, "b was not told the transit is (still) there after the resume");
+  assert.deepEqual([again.code, again.seat], [hb.code, s.seat]);
+  assert.equal(lobby.msgs.some((m) => m.t === "transitEnd"), false, "a drop ended the transit");
+  a2.send({ t: "leave" });
+  await closeC(a2);
+  const te = await waitT(lobby, "transitEnd");
+  assert.deepEqual(te, { t: "transitEnd", code: hb.code, seat: s.seat });
+  await closeC(lobby);
+});
+
 test("owner commands from outside", async () => {
   const PORT = 8988;
   await startRelay(PORT, {});
