@@ -78,8 +78,9 @@ The game opens to **everyone** on the internet. Before more game systems
 - **Maps come only from data.**
 - **The admin password** lives only in `PAC_ADMIN_PASS` /
   `~/.pacman-admin-pass`, or a container secret in production.
-- **The page stores nothing in localStorage, sessionStorage or cookies.** See
-  Open question 1: this collides with how Firebase keeps a login.
+- **Browser storage (owner, 2026-11-20).** The old "nothing in localStorage /
+  sessionStorage / cookies" rule existed for local testing of two tabs in one
+  browser. It is lifted for identity: see Decisions D1.
 - **Tests.** Unit tests by default. The full check
   (`PAC_DEBUG_OPEN=1 zsh _v9-work/checkall.sh`) runs only for big breaking
   changes. Existing tests are never edited without the owner's yes.
