@@ -51,6 +51,8 @@ test("cells.json matches today's layout", () => {
     heroStart:  { terrain: "floor", code: 0, lists: ["pawns"] },
     ghostStart: { terrain: "floor", code: 0, lists: ["gsawns"] },
     tower:      { terrain: "floor", code: 0, lists: ["energ", "towers"] },
+    // world map, Task 1: the portal kind (legend "@")
+    portal:     { terrain: "portal", code: 2, lists: ["portals"] },
   };
   for (const k of new Set(Object.values(MAPS.legend)))
     assert.deepEqual(CELL_KINDS.kinds[k], want[k], k);
@@ -102,12 +104,12 @@ test("a new list gets its own array in the parse", () => {
                   marks: { ...CELLS.marks, flag: "flags" },
                   kinds: { ...CELLS.kinds, flag: { terrain: "floor", mark: "flag" } } };
   const kinds = compileCells(cells, MAPS.pickupSets);
-  assert.deepEqual(kinds.lists, ["dots", "energ", "towers", "pawns", "gsawns", "flags"]);
+  assert.deepEqual(kinds.lists, ["dots", "energ", "towers", "pawns", "gsawns", "portals", "flags"]);
   const text = PAC.replace(/^(\S*?)\./m, "$1F");
   const L = parseLayout(text, { ...MAPS.legend, F: "flag" }, kinds);
   assert.equal(L.flags.length, 1);
   const ref = parseLayout(PAC);
-  assert.deepEqual(Object.keys(ref), ["COLS", "ROWS", "maze", "dots", "energ", "towers", "pawns", "gsawns"]);
+  assert.deepEqual(Object.keys(ref), ["COLS", "ROWS", "maze", "dots", "energ", "towers", "pawns", "gsawns", "portals"]);
 });
 
 test("bad terrain codes throw", () => {

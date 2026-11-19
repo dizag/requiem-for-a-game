@@ -21,7 +21,7 @@ const swap = (text, from, to) =>
 test("maps.json: the default map, the aliases and the legend", () => {
   assert.equal(MAPS.default, "pacman-28x31");
   assert.deepEqual(MAPS.legend, { "#": "wall", ".": "dot", "o": "energizer", "-": "open",
-    "P": "heroStart", "G": "ghostStart", "T": "tower" });
+    "P": "heroStart", "G": "ghostStart", "T": "tower", "@": "portal" });
   for (const n of Object.values(MAPS.aliases))
     assert.ok(fs.existsSync(new URL("../mazes/" + n + ".txt", import.meta.url)), n);
 });

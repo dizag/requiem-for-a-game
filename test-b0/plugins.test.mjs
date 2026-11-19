@@ -140,7 +140,10 @@ test("sessionHash uint32", () => {
   // cells as data, Task 2 (the base layer passage: who may enter which
   // terrain): 3967533129 (0xec7bc049) -> 2434149093 (0x91162ae5)
   assert.notEqual(h, 3967533129, "the passage layer changed the STD sessionHash on purpose");
-  assert.equal(h, 2434149093, "the STD sessionHash after the passage layer");
+  // world map, Task 1 (passage hero portal -> open; the dead row enterCell
+  // hero portal -> enterMaze removed): 2434149093 (0x91162ae5) -> 3920285679 (0xe9aacfef)
+  assert.notEqual(h, 2434149093, "the portal data changed the STD sessionHash on purpose");
+  assert.equal(h, 3920285679, "the STD sessionHash after the portal data");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

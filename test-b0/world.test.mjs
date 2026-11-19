@@ -114,14 +114,14 @@ test("terrain reserves the cell kind PORTAL; no layout carries one", () => {
 });
 
 // state machine Task 6: the guard heroConqueredOwn is the state conqueredOwn
-// (check conquered); the portal row is an interaction leaf under aState
-// conqueredOwn and rel own
-test("portal row: state conqueredOwn is off unconquered, on conquered (lookup only)", () => {
+// (check conquered). World map, Task 1: the base portal row (enterCell hero
+// portal -> enterMaze) is gone; the portals plugin owns that row. The state
+// still holds; the base layers call nothing for a portal, conquered or not.
+test("portal row: state conqueredOwn is off unconquered, on conquered; no base portal row", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   const M = createMachine(b.machine, DEFAULTS);
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   const h = w.heroes[0];
-  // aState: conqueredOwn while the state holds (the portal row's one key)
   const aState = () => (M.states(w, h).includes("conqueredOwn") ? "conqueredOwn" : "plain");
   const calls = (rel) => M.calls("enterCell", "hero", "portal", { mode: w.mode, rel, aState: aState() });
   assert.equal(w.conquered, false);
@@ -129,14 +129,13 @@ test("portal row: state conqueredOwn is off unconquered, on conquered (lookup on
   assert.deepEqual(calls("own"), []);
   w.conquered = true;
   assert.equal(M.states(w, h).includes("conqueredOwn"), true);
-  assert.deepEqual(calls("own"), [["enterMaze"]]);
-  // another player's maze: no row, conquered or not
+  assert.deepEqual(calls("own"), []);
   assert.deepEqual(calls("other"), []);
 });
 
-test("enterMaze is not built in B0", () => {
+test("no base row calls enterMaze (the seam is not reached)", () => {
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   w.conquered = true;
-  assert.throws(() => w.fire("enterCell", "hero", "portal", { mode: w.mode, rel: "own",
-    aState: "conqueredOwn", subj: { a: w.heroes[0] }, key: 0 }), { message: "enterMaze: not built in B0" });
+  assert.deepEqual(w.fire("enterCell", "hero", "portal", { mode: w.mode, rel: "own",
+    aState: "conqueredOwn", subj: { a: w.heroes[0] }, key: 0 }), []);
 });

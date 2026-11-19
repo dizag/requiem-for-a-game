@@ -1,7 +1,7 @@
 {
-  "//": "passage.default[hero|ghost][terrain] (cells-as-data, Task 2): whether an actor may enter a cell of a terrain kind (src/config/cells.json terrain). open = yes, shut = no; a later phase gives a portal its row. Only the default state, only hero and ghost, only terrain kinds of cells.json (the loader refuses anything else). src/core/cells.js passageGrid asks it once per (actor, terrain kind in the maze) when the world is built; the world reads the grid as w.canEnter(who, x, y) and w.cell (open for every actor). The methods open/shut are in src/core/machine/methods.js.",
+  "//": "passage.default[hero|ghost][terrain] (cells-as-data, Task 2): whether an actor may enter a cell of a terrain kind (src/config/cells.json terrain). open = yes, shut = no. portal (world map, Task 1): the hero steps on it (the portals plugin takes him off the board there), a ghost never does. Only the default state, only hero and ghost, only terrain kinds of cells.json (the loader refuses anything else). src/core/cells.js passageGrid asks it once per (actor, terrain kind in the maze) when the world is built; the world reads the grid as w.canEnter(who, x, y) and w.cell (open for every actor). The methods open/shut are in src/core/machine/methods.js.",
   "default": {
-    "hero":  { "floor": [["open"]], "wall": [["shut"]], "portal": [["shut"]] },
+    "hero":  { "floor": [["open"]], "wall": [["shut"]], "portal": [["open"]] },
     "ghost": { "floor": [["open"]], "wall": [["shut"]], "portal": [["shut"]] }
   }
 }

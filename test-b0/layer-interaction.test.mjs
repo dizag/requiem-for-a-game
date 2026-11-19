@@ -54,7 +54,8 @@ const PAIRS = [
     [["block"]]],
   ["heroBlocks powered/powered", "collide", "hero", "hero", { mode: "owned", rel: "foreign", shield: "off/off",
     aState: "powered", bState: "powered" }, [["block"]]],
-  ["enterPortal", "enterCell", "hero", "portal", { rel: "own", aState: "conqueredOwn" }, [["enterMaze"]]],
+  // world map, Task 1: the dead row enterCell hero portal -> enterMaze is gone (the portals plugin owns it)
+  ["enterPortal (no base row)", "enterCell", "hero", "portal", { rel: "own", aState: "conqueredOwn" }, []],
   ["enterPortal unconquered (no row)", "enterCell", "hero", "portal", { rel: "own", aState: "plain" }, []],
   ["enterPortal foreign (no row)", "enterCell", "hero", "portal", { rel: "foreign", aState: "conqueredOwn" }, []],
   // siege / towers

@@ -6,8 +6,7 @@
         "*":        { "*": { "*": { "*": { "*": { "*": [["eatEnergizer", "energizers.power", "score.energizer"]] } } } } },
         "conquest": { "*": { "*": { "*": { "*": { "*": [["eatEnergizer", "energizers.shortPower", "score.energizer"]] } } } } },
         "owned":    { "*": { "*": { "*": { "*": { "*": [["eatEnergizer", "energizers.shortPower", "score.energizer"]] } } } } }
-      },
-      "portal": { "*": { "own": { "*": { "conqueredOwn": { "*": { "*": [["enterMaze"]] } } } } } }
+      }
     }
   },
   "collide": {

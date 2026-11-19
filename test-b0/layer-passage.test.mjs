@@ -14,16 +14,19 @@ const { createMachine } = await import("../src/core/machine/machine.js");
 const { ACTORS, passageGrid } = await import("../src/core/cells.js");
 
 const TODAY = { floor: [["open"]], wall: [["shut"]], portal: [["shut"]] };
+// world map, Task 1: the hero steps on a portal; a ghost never does
+const HERO = { ...TODAY, portal: [["open"]] };
+const ROWS = { hero: HERO, ghost: TODAY };
 
 test("passage table is today's", () => {
   const { "//": note, ...rows } = BASE_TABLES.passage;
-  assert.deepEqual(rows, { default: { hero: TODAY, ghost: TODAY } });
+  assert.deepEqual(rows, { default: ROWS });
   assert.deepEqual(ACTORS, ["hero", "ghost"]);
   // the loaded layer holds the same calls (open/shut take no arguments)
   const w = Core.createWorld({ seed: 1 });
   for (const who of ACTORS)
     for (const kind of Object.keys(TODAY))
-      assert.equal(w.machine.value("passage", who, kind, w, w), kind === "floor", who + " " + kind);
+      assert.equal(w.machine.value("passage", who, kind, w, w), ROWS[who][kind][0][0] === "open", who + " " + kind);
 });
 
 test("grid answers today's maze", () => {
