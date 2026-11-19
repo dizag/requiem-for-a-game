@@ -353,8 +353,11 @@ const portal = createPortalController({
     cmd: (c) => !!cur && cur.loop.cmd(c),
     close: () => leave(),
     // the neighbour square through the portal (via: R2/R3); a refusal
-    // comes back as its key
+    // comes back as its key. The old session dies with its seat out
+    // (portalOut) and its onDead opens the list: the new room closes it,
+    // as home does (Task 12's gate)
     async join(to, via){
+      lobby.close();
       await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
       const st = cur && cur.net ? cur.net.status() : null;
       return { refused: st && st.dead ? st.refused : "" };
