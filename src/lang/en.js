@@ -115,6 +115,17 @@ export default {
   "refused.via": "Entry refused: you cannot come in this way",
   "refused.fee": "The fee has changed.",
   "refused.funds": "Not enough points.",
+  // world-map Task 10: the portal's choice and pay panels, the owner's transit notice
+  "portal.whose": "{name}'s maze",
+  "portal.empty": "Empty maze",
+  "portal.mine": "Your maze",
+  "portal.attack": "ATTACK",
+  "portal.transit": "TRANSIT",
+  "portal.fee": "Transit costs {fee} points. You have {you}.",
+  "portal.pay": "PAY",
+  "portal.cancel": "BACK",
+  "transit.note": "{name} is passing through your maze",
+  "transit.unleash": "GHOSTS ATTACK",
   // net status lines (relay-net note/die; the HUD and the lobby show them)
   "net.refused": "{why} — pick another room or open your own maze",
   "net.diffRules": "DIFFERENT RULES: room plays \"{room}\", you have \"{mine}\"",

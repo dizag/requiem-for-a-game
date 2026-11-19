@@ -1,0 +1,186 @@
+// src/app/portal/controller.js — world-map Task 10: the page side of a
+// portal (spec "Минаването"; Rulings R2, R3, R6, R7, R12, R14).
+//
+// Driven by frame(r) once per drawn frame, r = {net, code, home, seat,
+// opened, parked, score, dead}: the session's net, the room's square code,
+// my home square's code, my seat, the portals layer's parked map, my
+// hero's score, the net's death. No DOM, no time: the view and the app are
+// injected (hexagonal ports).
+//   o.view: choice(m) / pay(m) / notice(m) / hide() / note(m) / unnote(code, seat)
+//   o.app:  cmd(c) -> truthy when it went out; close() -> Promise (the
+//           session's leave); join(to, via) -> Promise of {refused?: key};
+//           home() -> Promise (open my home square); ownerNet() -> a net
+//           with ownerCmd (the room's or the lobby's socket)
+//   o.world: src/config/world.json
+//
+// A parking (my seat parked at a side) asks net.beyond(side) once; the
+// answer is dispatched on to.whose: closed (to null) -> portalBack at once,
+// no panel (R7); mine -> own; empty -> enter; foreign -> the choice:
+// ATTACK, TRANSIT (the pay panel: PAY only with you >= fee, then a transit
+// with via.fee) or BACK (portalBack).
+// The transfer: portalOut (resent until it goes out), the seat out (a
+// frame with my seat no longer parked), the stay's points (net.earned,
+// R12) before the close, then the join of to.code with via {from, side:
+// opposite, how, fee?}. A refused.fee / refused.funds answer opens my home
+// square with the refusal; any other refusal keeps the join's own path.
+// stayEnd(): the stay's points, once per stay (the app calls it on every
+// leave and outcome; the transfer calls it before its close).
+// died(): a death outside my home square opens the home square (spec
+// "Смърт"); at home -> false (today's path).
+import { portalModel, choiceOf, payOf, noticeOf, noteOf, viaOf } from "./model.js";
+
+function createPortalController(o){
+  const view = o.view, app = o.app, world = o.world;
+  let phase = "idle";
+  let last = null;          // the last frame's readout
+  let answer = null;        // {code, side, to} for the current parking
+  let ask = 0;              // the parking's number (a late answer is dropped)
+  let want = null;          // a command still to go out: {c, sent}
+  let move = null;          // the transfer under way: {side, to, how, from}
+  let stay = null;          // {net, code, base, score, done}
+
+  // ---- the stay (R12): my score gained between entry and leave ----
+  function trackStay(r){
+    if (!r.net || !r.opened || !(r.seat >= 0) || !r.code) return;
+    if (stay && stay.net === r.net && stay.code === r.code){
+      if (!stay.done) stay.score = r.score | 0;
+      return;
+    }
+    stay = { net: r.net, code: r.code, base: r.score | 0, score: r.score | 0, done: false };
+  }
+  function stayEnd(){
+    if (!stay || stay.done) return;
+    stay.done = true;
+    stay.net.earned(stay.code, Math.max(0, stay.score - stay.base));
+  }
+
+  // ---- commands that must go out (the lock may refuse one for a tick) ----
+  function send(c){ want = { c, sent: false }; flush(); }
+  function flush(){
+    if (want && !want.sent) want.sent = !!app.cmd(want.c);
+  }
+
+  function back(){
+    view.hide();
+    phase = "back";
+    send({ k: "portalBack" });
+  }
+  function transfer(side, to, how){
+    view.hide();
+    move = { side, to, how, from: last.code };
+    phase = "out";
+    send({ k: "portalOut" });
+  }
+  // the seat is out: points, close, the neighbour
+  async function onward(){
+    const m = move;
+    phase = "moving"; want = null;
+    stayEnd();
+    try {
+      await app.close();
+      const res = (await app.join(m.to, viaOf(world, m.from, m.side, m.to, m.how))) || {};
+      await REFUSED[Object.hasOwn(REFUSED, res.refused) ? res.refused : "other"](res.refused);
+    } finally {
+      if (phase === "moving") phase = "idle";
+      move = null; answer = null;
+    }
+  }
+  // a refusal of the transfer's join (R12): a fee or funds one goes home
+  const home = async (key) => { await app.home(); phase = "idle"; view.notice(noticeOf(key)); };
+  const REFUSED = { "refused.fee": home, "refused.funds": home, other: () => undefined };
+
+  // the dispatch on to.whose (closed: no neighbour)
+  const WHOSE = {
+    closed:  () => back(),
+    mine:    (side, to) => transfer(side, to, "own"),
+    empty:   (side, to) => transfer(side, to, "enter"),
+    foreign: (side, to) => { phase = "choice"; view.choice(choiceOf(to)); },
+  };
+  const whoseOf = (to) => to === null || to === undefined ? "closed"
+    : Object.hasOwn(WHOSE, to.whose) ? to.whose : "closed";
+
+  function model(){
+    return portalModel({ seat: last.seat, parked: last.parked, answer }, { code: last.code }, world);
+  }
+  function onAnswer(n, code, side, to){
+    if (n !== ask || phase !== "ask" || !last) return;
+    answer = { code, side, to: to === undefined ? null : to };
+    const m = model();
+    if (!m.offer) return;
+    WHOSE[whoseOf(m.offer.to)](m.offer.side, m.offer.to);
+  }
+  function askFor(side){
+    phase = "ask"; answer = null;
+    const n = ++ask, code = last.code;
+    const net = last.net;
+    Promise.resolve(net && net.beyond ? net.beyond(side) : null)
+      .then((to) => onAnswer(n, code, side, to), () => onAnswer(n, code, side, null));
+  }
+
+  // ---- per frame, by phase ----
+  const unparked = () => { view.hide(); phase = "idle"; answer = null; want = null; };
+  const FRAME = {
+    idle:   (m) => { if (m.at !== null) askFor(m.at); },
+    ask:    (m) => { if (m.at === null){ phase = "idle"; answer = null; } },
+    choice: (m) => { if (m.at === null) unparked(); },
+    pay:    (m) => { if (m.at === null) unparked(); },
+    back:   (m) => { if (m.at === null){ phase = "idle"; answer = null; want = null; } else flush(); },
+    out:    (m, r) => { if (m.at === null || r.dead) onward(); else flush(); },
+    moving: () => undefined,
+  };
+  function frame(r){
+    if (!r) return;
+    last = r;
+    trackStay(r);
+    FRAME[phase](model(), r);
+  }
+
+  // ---- the panels' buttons ----
+  const PICK = {
+    idle:    { cancel: () => view.hide() },
+    choice:  {
+      attack:  () => transfer(answer.side, answer.to, "attack"),
+      transit: () => { phase = "pay"; view.pay(payOf(answer.to)); },
+      cancel:  () => back(),
+    },
+    pay:     {
+      pay:     () => { if (payOf(answer.to).canPay) transfer(answer.side, answer.to, "transit"); },
+      cancel:  () => back(),
+    },
+  };
+  function pick(id){
+    const p = PICK[phase];
+    if (p && Object.hasOwn(p, id)) p[id]();
+  }
+
+  // ---- the owner (R14): a transit through my maze, GHOSTS ATTACK ----
+  const TRANSIT = {
+    transit:    (m) => view.note(noteOf(m)),
+    transitEnd: (m) => view.unnote(m.code, m.seat),
+  };
+  function onTransit(m){
+    if (m && Object.hasOwn(TRANSIT, m.t)) TRANSIT[m.t](m);
+  }
+  function unleash(code, seat){
+    const net = app.ownerNet();
+    if (net) net.ownerCmd(code, { k: "truceOff", seat });
+    view.unnote(code, seat);
+  }
+
+  // ---- a death (spec "Смърт"): outside my home square -> home ----
+  const DIED = {
+    true:  () => { app.home(); return true; },
+    false: () => false,
+  };
+  function died(){
+    return DIED[!!last && !!last.code && last.code !== last.home]();
+  }
+
+  // my hero is off the board for the portal (parked, or on the way out):
+  // not a death for the loop
+  const away = () => phase === "out" || phase === "moving" || (!!last && model().at !== null);
+
+  return { frame, pick, stayEnd, onTransit, unleash, died, away };
+}
+
+export { createPortalController };

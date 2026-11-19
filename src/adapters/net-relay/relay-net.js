@@ -923,12 +923,15 @@ export function createRelayNet(o) {
  * socket gets them too). It reconnects after a drop while not closed.
  * @param {{url:string, id:string, WebSocket?:Function, onMsg:function(Object),
  *          retryMs?:number}} o
- * @returns {{home:function(), close:function()}}
+ * World-map Task 10 (R14): it passes the owner's {t:"transit"} /
+ * {t:"transitEnd"} on too, and ownerCmd(code, c) sends the owner's
+ * {t:"XC", code, c} on it (GHOSTS ATTACK from the lobby).
+ * @returns {{home:function(), ownerCmd:function(string, Object):boolean, close:function()}}
  */
 function openPresence(o) {
   const WS = o.WebSocket || globalThis.WebSocket;
   const retryMs = o.retryMs == null ? 3000 : o.retryMs;
-  const PASS = new Set(["home", "alert", "lost", "owned"]);
+  const PASS = new Set(["home", "alert", "lost", "owned", "transit", "transitEnd"]);
   let ws = null, closed = false, timer = 0;
   const hello = () => {
     if (ws && ws.readyState === 1) try { ws.send(JSON.stringify({ t: "home", id: o.id })); } catch (e) {}
@@ -951,6 +954,10 @@ function openPresence(o) {
   connect();
   return {
     home: hello,
+    ownerCmd(code, c) {
+      if (!ws || ws.readyState !== 1 || c === undefined || relayOnly(c)) return false;
+      try { ws.send(JSON.stringify({ t: "XC", code: String(code), c: c })); return true; } catch (e) { return false; }
+    },
     close() {
       closed = true;
       if (timer) { clearTimeout(timer); timer = 0; }

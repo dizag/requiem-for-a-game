@@ -36,6 +36,9 @@ import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
 import { setLang, t } from "../lang/index.js";
+import { createPortalController } from "./portal/controller.js";
+import { createPortalView } from "./portal/view.js";
+import WORLD from "../config/world.json" with { type: "json" };
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
 // set before any adapter builds its labels. Nothing is kept on disk.
@@ -153,6 +156,9 @@ function onSignal(m){
     if (alertBar.code() === m.code) alertBar.hide();
     // my MY MAZE went: the relay has a new starter code for me
     if (m.code === homeCode){ owned = false; homeCode = ""; if (presence) presence.home(); }
+  } else if (m.t === "transit" || m.t === "transitEnd"){
+    portal.onTransit(m);        // world-map Task 10 (R14): the lobby's socket
+    return;
   } else if (m.t === "alert" && m.code){
     mine.add(m.code);
     if (!(cur && cur.net && curCode === m.code)) alertBar.show(m.code, m.n | 0);
@@ -167,6 +173,7 @@ function saveOwned(c){
 }
 
 async function leave(){
+  if (cur) portal.stayEnd();    // R12: the stay's points before the close
   const c = cur; cur = null;
   if (!c) return;
   saveOwned(c);
@@ -204,6 +211,7 @@ function soloSeed(){
 function hooks(net){
   return {
     onEnd(){
+      portal.stayEnd();         // R12: every outcome reports the stay
       // a live room keeps the tab (the old openEndMenu); a dead one, a
       // won maze or a solo round goes back to the list
       const st = net ? net.status() : null;
@@ -221,6 +229,8 @@ function hooks(net){
       const c = cur;
       const pick = c ? exitPick(net, c.loop.world(), c.loop.seat(), curCode) : null;
       if (pick){ play(pick); return; }
+      // world-map Task 10 (spec "Смърт"): dead outside my home square -> home
+      if (portal.died()) return;
       exitRoom();
     },
     commander: () => !!net && !!curCode && mine.has(curCode),
@@ -228,7 +238,19 @@ function hooks(net){
     owned: () => owned,
     panelOpen: () => panel.isOpen(),
     hidden: () => document.hidden,
+    // world-map Task 10: the portal controller's readout, once per frame
+    frame: () => { if (net && cur && cur.net === net) portal.frame(portalReadout(net)); },
+    away: () => !!net && portal.away(),
   };
+}
+
+// world-map Task 10: what the portal controller reads of the session
+function portalReadout(net){
+  const w = cur.loop.world(), seat = cur.loop.seat(), st = net.status();
+  const ps = w && w.layerState && w.layerState.portals;
+  const h = w && seat >= 0 ? w.heroes[seat] : null;
+  return { net, code: curCode, home: homeCode, seat, opened: cur.loop.opened(),
+           parked: (ps && ps.parked) || {}, score: h ? h.score | 0 : 0, dead: !!st.dead };
 }
 
 // a solo session at once (no await: the harness's init/start need the
@@ -243,6 +265,7 @@ function soloNow(seed){
 }
 
 // pick: {kind: "solo"|"maze"|"create"|"join"|"watch", code?, seed? (solo),
+// map?/via? (a square through a portal, world-map Task 10),
 // url? (the relay; default this host), resumeSeat? (a BACK link),
 // mode?/coolTicks? (a conquest room by code), worldOpts? (test harness
 // only: extra world options of a room this page creates)}
@@ -264,11 +287,13 @@ async function play(pick){
     id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: takeWarm(),
     isLive: () => !!(loop && loop.live()),
     onSignal,
+    onTransit: (m) => portal.onTransit(m),
   });
   /* world-map Task 6: MY MAZE is the home square — its code, and its form
      loaded before the world is built; any other room uses the URL's map */
   const sq = pick.kind === "maze" ? await net.home().catch(() => null) : null;
-  await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : undefined);
+  // (a square reached through a portal: its form, pick.map)
+  await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : pick.map);
   if (pick.kind === "maze")
     room = { code: (sq && sq.code) || homeCode || shell.conquestCode(),
              opts: { create: true, mode: "conquest",
@@ -277,7 +302,8 @@ async function play(pick){
                 ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
                 worldOpts: { ...(pick.worldOpts || {}),
                              ...(pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {}) },
-                ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}) } };
+                ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}),
+                ...(pick.via ? { via: pick.via } : {}) } };
   room.opts.nick = shell.myNick();
   curCode = String(room.code).split("@")[0];
   if (alertBar.code() === curCode) alertBar.hide();
@@ -314,6 +340,25 @@ function devVisit(){
 const alertBar = createAlertBar(document, {
   onDefend(code){ lobby.close(); play(defendPick(code, homeCode)); },
   onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
+});
+// world-map Task 10: the portal's panels and the owner's transit notices
+const portalView = createPortalView({ panel: $("portal"), notes: $("transitNotes") },
+  { pick: (id) => portal.pick(id), unleash: (code, seat) => portal.unleash(code, seat) });
+const portal = createPortalController({
+  view: portalView, world: WORLD,
+  app: {
+    cmd: (c) => !!cur && cur.loop.cmd(c),
+    close: () => leave(),
+    // the neighbour square through the portal (via: R2/R3); a refusal
+    // comes back as its key
+    async join(to, via){
+      await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
+      const st = cur && cur.net ? cur.net.status() : null;
+      return { refused: st && st.dead ? st.refused : "" };
+    },
+    home: () => { lobby.close(); return play({ kind: "maze" }); },
+    ownerNet: () => (cur && cur.net) || presence,
+  },
 });
 lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
   // the list says the alerted maze has no attackers left: the alert is over

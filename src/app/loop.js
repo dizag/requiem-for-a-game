@@ -91,9 +91,13 @@ export function easeCam(camA, target, dt){
  * @param {function(Object, Object): {ok:boolean, why?:string}} [o.replay]
  * @param {function(): number} [o.now]   wall clock ms (death/win timers)
  * @param {{onEnd?:Function, onExit?:Function, onDead?:Function,
- *          owned?:Function, hidden?:Function}} [o.hooks]
+ *          owned?:Function, hidden?:Function, away?:Function,
+ *          frame?:Function}} [o.hooks]
  *        onEnd: the round is over (once per end); onExit: a net seat's
- *        8 s after death; onDead(msg): the net died (once)
+ *        8 s after death; onDead(msg): the net died (once); away(): my
+ *        hero is off the board at a portal (world-map Task 10: parked or
+ *        on the way out), not a death; frame(): once per drawn frame,
+ *        after the step (the portal controller's readout)
  */
 export function createLoop(o){
   const core = o.core, net = o.net || null, render = o.render, hud = o.hud;
@@ -389,13 +393,14 @@ export function createLoop(o){
       if (hooks.onDead) hooks.onDead(net.status().msg);
     }
     const mh = seat >= 0 ? world.heroes[seat] : null;
-    if (world.state === "play" && mh && !mh.alive){
+    const away = !!(hooks.away && hooks.away());
+    if (world.state === "play" && mh && !mh.alive && !away){
       if (!deathAt) deathAt = now();
       else if (!exited && netSeat() && !netDead() && now() - deathAt > DEATH_EXIT_MS){
         exited = true;
         if (hooks.onExit) hooks.onExit();
       }
-    } else if (mh && mh.alive) deathAt = 0;
+    } else if ((mh && mh.alive) || away) deathAt = 0;
     if (!opened) return;
     if (otherWin(world, seat)) cqWinAt = 0;
     else if (world.cq && world.state === "win"){
@@ -416,6 +421,7 @@ export function createLoop(o){
     try {
       if (net) runNet(dt); else runSolo(dt);
       afterStep();
+      if (hooks.frame) hooks.frame();
       const st = net ? net.status() : null;
       const me = world.heroes[seat] || world.heroes[0];
       if (me) camA = easeCam(camA, me.camTarget, dt);
