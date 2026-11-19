@@ -1,0 +1,45 @@
+// message-table.cjs — messageTable: the composition root's builder of the
+// socket message handlers MessageRouter takes (before, guard, table).
+/* SOLID split Task 14: one handler per message type, each a call into the
+   part that owns it; MessageRouter keeps the order. home is handled before
+   the swap guard (SnapJudge.swapDrops); every other type after it, as
+   before. O, XC and X take the raw message (buf). */
+"use strict";
+
+function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
+                        joinFlow, lockstep, frameRelay }) {
+  return {
+    // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
+    before: { home: (ws) => worldQueries.onHome(ws) },
+    // Siege Task 18 fix round 1: the old lock's frames after siegeNow
+    guard: (ws, m) => snapJudge.swapDrops(ws, m),
+    table: {
+      snap: (ws, m) => snapJudge.onSnap(ws, m),
+      // Task 8 (net §6.5): the win is the outcome {t:"O", tick, r:{k:"conquered"}, h}
+      O: (ws, m, buf) => outcomes.onOutcome(ws, m, buf),
+      XC: (ws, m, buf) => ownerCommands.onXC(ws, m, buf),
+      // world-map Task 8: what is past a portal; the player's map
+      beyond: (ws, m) => portal.onBeyond(ws, m),
+      map: (ws) => worldQueries.onMap(ws),
+      // world-map Task 9: the wallet — points of a stay in, the balance out
+      earned: (ws, m) => transits.onEarned(ws, m),
+      wallet: (ws) => worldQueries.onWallet(ws),
+      // SOLID split Task 13: join and create (JoinFlow, a chain of steps)
+      join: (ws, m) => joinFlow.onJoin(ws, m),
+      create: (ws, m) => joinFlow.onCreate(ws, m),
+      // SOLID split Task 10: start, resume, leave (Lockstep); X and the
+      // input frames I, N, F, H, p (FrameRelay)
+      start: (ws, m) => lockstep.onStart(ws, m),
+      resume: (ws, m) => lockstep.onResume(ws, m),
+      leave: (ws, m) => lockstep.onLeave(ws, m),
+      X: (ws, m, buf) => frameRelay.onX(ws, m, buf),
+      I: (ws, m) => frameRelay.onI(ws, m),
+      N: (ws, m) => frameRelay.onN(ws, m),
+      F: (ws, m) => frameRelay.onF(ws, m),
+      H: (ws, m) => frameRelay.onH(ws, m),
+      p: (ws, m) => frameRelay.onP(ws, m),
+    },
+  };
+}
+
+module.exports = { messageTable };

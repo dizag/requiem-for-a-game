@@ -1,0 +1,81 @@
+// world-side.cjs — buildWorldSide: the composition root's builder of the
+// world-map side of one relay — the home squares, the records of the
+// conquered mazes, who knows which squares, who plays now (SeatQueries),
+// the change of hands (Conquest), the transits, the owner's commands, the
+// cooldowns and the checks of a way in (PortalEntry).
+/* SOLID split Task 14: this block of startServer moved here as it was,
+   in the same order, so net-server.js stays a short composition root. It
+   is called once per relay, from startServer, at the same point; each
+   RelayEvents subscription follows the instance it targets, before any
+   emit (nothing here emits while building). It reads no environment: the
+   values come in `cfg`. */
+"use strict";
+const crypto = require("crypto");
+const NewCore = require("../../src/core/index.js");
+const RelayNumbers = require("../../src/config/relay-numbers.cjs");
+const { cidTag, storeErr } = require("../util.cjs");
+const { sendX } = require("../protocol/wire.cjs");
+const { isRelayOnly } = require("../rooms/lockstep.cjs");
+const { SeatQueries } = require("../rooms/seat-queries.cjs");
+const { MazeRecords } = require("../world/maze-records.cjs");
+const { HomeSquares } = require("../world/home-squares.cjs");
+const { Conquest } = require("../world/conquest.cjs");
+const { MapKnowledge } = require("../world/map-knowledge.cjs");
+const { Cooldowns } = require("../transit/cooldowns.cjs");
+const { Transits } = require("../transit/transits.cjs");
+const { PortalEntry } = require("../portal/portal-entry.cjs");
+const { OwnerCommands } = require("../owner/owner-commands.cjs");
+
+// cfg: { world, notAttack, relayOnly, xcTtl, cmdMax, xcHoldMs, coolMs, feeOf }
+function buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps, clients, cfg }) {
+  let xcSeq = 0;             // XC ids, unique per relay
+  /* World-map Task 6: НАЧАЛНИЯТ ЛАБИРИНТ е квадрат от световната мрежа
+     (relay-world.cjs). {t:"home"} поставя CID-а (grid.place: същият
+     квадрат, докато го държи); семето, кодът и формата са на квадрата.
+     Мрежата, записите и познатите квадрати минават през контролера
+     (relay-store.cjs): всяка промяна се праща без чакане (играта никога
+     не чака диска); при старт всичко се зарежда преди listen. */
+  const homes = new HomeSquares({ store, world: cfg.world, rnd: () => crypto.randomInt(2 ** 31),
+                                  onStoreErr: storeErr,
+                                  addKnown: (cid, x, y) => events.emit("homeKnown", cid, x, y) });
+  const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr: storeErr,
+                                    homeSq: (cid) => homes.homeSq(cid) });
+  const knowledge = new MapKnowledge({ homes, records, store, world: cfg.world, onStoreErr: storeErr,
+                                       tagOf: cidTag,
+                                       socketsOf: (cid) => [...clients()].filter((c) => c.cid === cid) });
+  // a placed home square becomes known (HomeSquares emits, MapKnowledge
+  // listens: no cycle); subscribed before load and listen, so before any placeHome
+  events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
+  // who plays now: no state and no collaborators, so it is built first
+  const seatQueries = new SeatQueries();
+  // a maze changes hands; its lost/owned notices go out as "tellCid", which
+  // goes to transits.toCid (Transits, built after it, is the higher one)
+  const conquests = new Conquest({ records, homes, knowledge, timeline, events,
+                                   seatLive: (r, i) => seatQueries.seatLive(r, i),
+                                   notAttack: cfg.notAttack, tagOf: cidTag, roomMaps,
+                                   createWorld: NewCore.createWorld });
+  const transits = new Transits({ wallets, records, homes, knowledge, events, timeline,
+                                  seatAttacks: (r, i) => conquests.seatAttacks(r, i),
+                                  attackersIn: (r) => conquests.attackersIn(r), tagOf: cidTag,
+                                  clients });
+  events.on("tellCid", (cid, msg) => transits.toCid(cid, msg));
+  // the owner's commands (XC); its constructor subscribes "transitEnded"
+  // (a queued command aimed at an ended transit dies with it)
+  const ownerCommands = new OwnerCommands({ transits, events, clock, xcHoldMs: cfg.xcHoldMs,
+                                            xcTtl: cfg.xcTtl, cmdMax: cfg.cmdMax,
+                                            seatLive: (r, i) => seatQueries.seatLive(r, i),
+                                            reserved: (r, s, ws) => seatQueries.reserved(r, s, ws),
+                                            timeline, registry, sendX,
+                                            relayOnly: (c) => isRelayOnly(cfg.relayOnly, c),
+                                            nextXcId: () => ++xcSeq });
+  const cooldowns = new Cooldowns({ clock, min: RelayNumbers.COOL_MIN, max: RelayNumbers.COOL_MAX,
+                                    coolMs: cfg.coolMs, records, timeline,
+                                    seatAttacks: (r, i) => conquests.seatAttacks(r, i),
+                                    attackersIn: (r) => conquests.attackersIn(r) });
+  const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf: cfg.feeOf,
+                                   world: cfg.world, notAttack: cfg.notAttack });
+  return { homes, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
+           portal };
+}
+
+module.exports = { buildWorldSide };

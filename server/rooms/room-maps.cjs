@@ -3,6 +3,13 @@
 // state; the map loader, the files, the catch-up and the core of a room come
 // in through the constructor.
 "use strict";
+const PacCore = require("../../pacman-core.js");
+const NewCore = require("../../src/core/index.js");
+
+// the core of a room: a room with rules runs on the new core (src/core),
+// one without is the old page's (pacman-core.js), as before (Task 14: was
+// net-server.js's)
+const coreOf = (r) => (r.rules ? NewCore : PacCore);
 
 // Сензор за карта: стаята декларира картата при create/join. Bundle-ът
 // строи референтния свят ВЪРХУ нея — без това snapshot-ите на фиксирани
@@ -63,4 +70,4 @@ class RoomMaps {
   }
 }
 
-module.exports = { RoomMaps };
+module.exports = { RoomMaps, coreOf };

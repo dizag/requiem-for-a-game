@@ -3,7 +3,7 @@
 // judgeSnap), refused or accepted (refuseSnap, acceptSnap), and an
 // accepted one becomes the room's base (moveBase). The owner's win snap
 // turns its live room into the owned maze (siegeNow), with a swap guard on
-// its socket (endSwap).
+// its socket (swapDrops, endSwap).
 /* SOLID split Task 9. Built after Seats (siegeNow clears the room's
    timers with seats.clearRoomTimers); who plays now is SeatQueries. The
    relay numbers come in through the constructor. buildOwnedRoom
@@ -11,9 +11,12 @@
    which RoomWake, built later, takes: Task 11) come in as functions. */
 "use strict";
 
+// Siege Task 18 fix round 1: the messages the swap guard holds back
+const SWAP_T = new Set(["I", "F", "H", "N", "p", "X", "XC", "O", "snap"]);
+
 class SnapJudge {
   constructor({ registry, timeline, clock, queries, records, ownerCommands, roomMaps, createWorld,
-                seats, buildOwnedRoom, wakeRoom, snapMax, oWait, hrecMax, swapMs, siegeSeats }) {
+                seats, buildOwnedRoom, wakeRoom, snapMax, oWait, hrecMax, swapMs, siegeSeats, dly }) {
     this.registry = registry;       // RoomRegistry (get, set, clearEnded)
     this.timeline = timeline;       // RoomTimeline (pushLog)
     this.clock = clock;             // { now, setTimeout, clearTimeout }
@@ -30,6 +33,7 @@ class SnapJudge {
     this.hrecMax = hrecMax;         // HREC_MAX: ticks of hashes kept per room
     this.swapMs = swapMs;           // SWAP_MS: the swap guard's longest life
     this.siegeSeats = siegeSeats;   // SIEGE_SEATS: the seats of an owned maze
+    this.dly = dly;                 // DLY: the codes of the new lock's preload I
   }
 
   /* Task 9 (was B0 final fix 2a + 3, from the owner's ownedSnap): an
@@ -135,6 +139,22 @@ class SnapJudge {
   // final review m1 (M-new-2): the swap guard lives only until this
   // socket's next seat bundle, its leave or its close
   endSwap(ws) { delete ws.swapFrom; delete ws.swapUntil; }
+  /* Siege Task 18 fix round 1 (the router's guard, Task 14): after siegeNow
+     the old lock's frames still in flight belong to the 1-seat room —
+     dropped (true) until the new lock's preload I at the wake tick (or
+     swapMs). Final review I1: the preload is D codes at the wake tick; the
+     old lock's batch {tick: T-B+1, codes: B+D} can start at that tick too
+     (400 ms on) and does not end the swap. */
+  swapDrops(ws, m) {
+    if (ws.swapFrom === undefined || !SWAP_T.has(m.t)) return false;
+    if (this.clock.now() > ws.swapUntil ||
+        (m.t === "I" && m.tick === ws.swapFrom &&
+         Array.isArray(m.codes) && m.codes.length === this.dly)) {
+      this.endSwap(ws);
+      return false;
+    }
+    return true;
+  }
   siegeNow(r, rec, s, ws) {
     const nr = this.buildOwnedRoom(rec, s);
     if (!nr) return;

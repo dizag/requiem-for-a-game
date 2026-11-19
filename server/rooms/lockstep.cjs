@@ -7,14 +7,23 @@
 /* SOLID split Task 10. Built after Seats/SnapJudge/Outcomes. refuse and
    refuseC come from server/protocol/wire.cjs, passed in; giveSeat is
    SeatHandover's, asked for through the "giveSeat" event (Task 13);
-   deadOf is a module helper of net-server.js (Task 14). RELAY_ONLY stays
-   a constant of net-server.js: it comes in as relayOnlyKinds, and
+   deadOf comes in too (Task 14: the composition root passes this module's
+   deadCut(DEAD_MAX_MS)). RELAY_ONLY is a constant of the relay's limits
+   (server/config/relay-limits.cjs): it comes in as relayOnlyKinds, and
    isRelayOnly (below) is the stateless check that OwnerCommands (built
    before this class) uses too. */
 "use strict";
 
 // a command only the relay may stamp (its kind is in `kinds`)
 const isRelayOnly = (kinds, c) => !!c && typeof c === "object" && kinds.has(c.k);
+/* Siege answers В4: a page that leaves after its hero died says how long
+   ago ({t:"leave", dead: ms}); the cool counts from that death. dead is
+   cut to `max` (net-server.js DEAD_MAX_MS), so a page cannot shorten the
+   wait by more than that. deadCut(max) -> dead -> ms since the death, or
+   null when it is not a usable number (a finite number >= 0; a list of
+   checks, each must hold). */
+const DEAD_CHECKS = [(v) => typeof v === "number", Number.isFinite, (v) => v >= 0];
+const deadCut = (max) => (v) => (DEAD_CHECKS.every((ok) => ok(v)) ? Math.min(v, max) : null);
 
 class Lockstep {
   constructor({ registry, timeline, clock, queries, portal, records, cooldowns, transits, seats,
@@ -262,4 +271,4 @@ class Lockstep {
   }
 }
 
-module.exports = { Lockstep, isRelayOnly };
+module.exports = { Lockstep, isRelayOnly, deadCut };
