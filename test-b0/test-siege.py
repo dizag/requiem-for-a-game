@@ -744,9 +744,14 @@ def run(b):
     s = wait(lambda: (lambda x: x if x and x["mode"] == "conquest" and x["opened"] else None)(st(A)), 10)
     wels = frames_of(A.__rx, "welcome")
     wl = wels[-1] if wels else None
-    check(bool(s) and s["heroes"] == 1 and bool(wl) and wl.get("N") == 1 and not wl.get("owned")
+    # world-map plan R4 (Task 7): a starter room has SIEGE_SEATS seats from
+    # creation (the free ones are holes from tick 0), its ghosts pinned to
+    # the 1-seat count; S6k predates R4 and expected 1 seat
+    check(bool(s) and s["heroes"] == SIEGE_SEATS and bool(wl) and wl.get("N") == SIEGE_SEATS and not wl.get("owned")
           and A.evaluate(SG)["cur"] == newhome and newhome != code,
-          "S6k A's MY MAZE: a new 1-seat conquest (the starter)", (s, wl, newhome))
+          "S6k A's MY MAZE: a new SIEGE_SEATS-seat conquest (the starter, plan R4)", (s, wl, newhome))
+    check(bool(wl) and (wl.get("worldOpts") or {}).get("ghosts") == 1,
+          "S6k' the new starter's ghosts stay at the 1-seat count (worldOpts.ghosts 1)", wl and wl.get("worldOpts"))
     leave(A)
     wait(lambda: A.evaluate(LOBBY), 5)
 
