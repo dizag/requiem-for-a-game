@@ -58,6 +58,21 @@ function readParams(search){
   };
 }
 
+// world-map Task 12: an entry by code (join / watch: the lobby's rows, the
+// alert bar, EXIT's watch, a BACK link) is built on the room's own map, which
+// /rooms names (a square's room has the square's form); a pick that brings
+// its map (a portal's square) or is not by code keeps today's path
+const BY_CODE = Object.freeze({ join: true, watch: true });
+const byCode = (pick) => !!pick && pick.map === undefined && Object.hasOwn(BY_CODE, pick.kind);
+const roomCode = (code) => String(code || "").split("@")[0];
+/** The map a pick is built on: its own, the listed room's, or undefined (the URL's). */
+function roomMapOf(pick, rows){
+  if (!byCode(pick)) return pick ? pick.map : undefined;
+  const code = roomCode(pick.code);
+  const r = Array.isArray(rows) ? rows.find((x) => x && x.code === code) : null;
+  return r && r.map ? r.map : undefined;
+}
+
 function createShell(opts){
   const fnv1a = opts.fnv1a;
   const P = readParams(opts.search);
@@ -113,4 +128,4 @@ function createShell(opts){
            loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms };
 }
 
-export { createShell, readParams, stripBom };
+export { createShell, readParams, stripBom, byCode, roomMapOf };

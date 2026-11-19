@@ -34,7 +34,7 @@ import { replayBundle } from "../adapters/net-relay/catchup.js";
 import { createLoop, defendPick, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
-import { createShell } from "./shell.js";
+import { createShell, byCode, roomMapOf } from "./shell.js";
 import { setLang, t } from "../lang/index.js";
 import { createPortalController } from "./portal/controller.js";
 import { createPortalView } from "./portal/view.js";
@@ -295,8 +295,11 @@ async function play(pick){
   /* world-map Task 6: MY MAZE is the home square — its code, and its form
      loaded before the world is built; any other room uses the URL's map */
   const sq = pick.kind === "maze" ? await net.home().catch(() => null) : null;
-  // (a square reached through a portal: its form, pick.map)
-  await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : pick.map);
+  // (a square reached through a portal: its form, pick.map; world-map Task
+  // 12: by code — the lobby, the alert bar, EXIT's watch — the room's own
+  // map from /rooms, so a square's room is not built on the URL's map)
+  const rows = byCode(pick) ? await shell.fetchRooms(fetch.bind(globalThis)) : null;
+  await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : roomMapOf(pick, rows));
   if (pick.kind === "maze")
     room = { code: (sq && sq.code) || homeCode || shell.conquestCode(),
              opts: { create: true, mode: "conquest",

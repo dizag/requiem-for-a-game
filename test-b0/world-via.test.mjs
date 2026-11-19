@@ -649,3 +649,18 @@ test("no self-granted transit: a non-attack via without a portal is refused", as
   assert.equal(lobby.msgs.filter((m) => m.t === "alert").length, alerts, "a refused via raised an alert");
   await closeC(lobby);
 });
+
+// Task 12 (fix of concern 1): a square's room is built on the square's
+// form, so /rooms names that form — the page enters or watches it by code
+// on the room's map, not on the URL's (spec: by code "като днес")
+test("rooms list carries the room's map", async () => {
+  const PORT = 8973;
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await homeOf("rm-a", PORT);
+  const hb = await ownMaze("rm-b", PORT);
+  assert.ok(hb.map, "the home square has no form");
+  const row = (await roomsList(PORT)).find((x) => x.code === hb.code);
+  assert.ok(row, "the owned maze is not listed");
+  assert.equal(row.kind, "owned");
+  assert.equal(row.map, hb.map, "the row does not carry the square's form");
+});

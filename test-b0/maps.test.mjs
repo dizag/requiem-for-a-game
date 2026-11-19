@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const Raw = await import("../src/core/index.js");
 const MAPS = JSON.parse(fs.readFileSync(new URL("../src/config/maps.json", import.meta.url), "utf8"));
 const { loadMap, mapName, mapFile, stripBom, oldCoreText } = require("../tools/maps.cjs");
-const { readParams } = await import("../src/app/shell.js");
+const { readParams, byCode, roomMapOf } = await import("../src/app/shell.js");
 const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
 // the map with every `from` symbol on its map lines (not the comments) made `to`
 const swap = (text, from, to) =>
@@ -149,4 +149,24 @@ test("tools/maps.cjs oldCoreText: the old core gets T as o, comments kept", () =
   const OldCore = require("../pacman-core.js");
   assert.equal(OldCore.createWorld({ seed: 5, layout: old }).energ.size, 4, "the 4 corner energizers");
   assert.equal(OldCore.createWorld({ seed: 5, layout: PAC }).energ.size, 0, "raw T: walls to the old core");
+});
+
+// world-map Task 12 (fix of concern 1): an entry by code (join / watch) is
+// built on the room's own map, which /rooms names; any other pick keeps its
+// map (a portal's square form, MY MAZE's home form, solo's URL map)
+test("an entry by code takes the room's map from the rooms list", () => {
+  const rows = [{ code: "MAZE-AAAA0000", kind: "owned", map: "pacman-28x31-portals" },
+                { code: "ROOM-1", name: "x", players: 1, N: 4, map: "weave-50x70.txt" },
+                { code: "ROOM-2", name: "y", players: 1, N: 4 }];
+  assert.equal(byCode({ kind: "join", code: "X" }), true);
+  assert.equal(byCode({ kind: "watch", code: "X" }), true);
+  for (const kind of ["maze", "solo", "create"]) assert.equal(byCode({ kind, code: "X" }), false, kind);
+  assert.equal(byCode({ kind: "join", code: "X", map: "weave" }), false, "a portal's join has its map");
+  assert.equal(roomMapOf({ kind: "watch", code: "MAZE-AAAA0000", mode: "conquest" }, rows), "pacman-28x31-portals");
+  assert.equal(roomMapOf({ kind: "join", code: "ROOM-1@4" }, rows), "weave-50x70.txt", "the code's seat tail");
+  assert.equal(roomMapOf({ kind: "join", code: "ROOM-2" }, rows), undefined, "no map: the URL's");
+  assert.equal(roomMapOf({ kind: "join", code: "NOPE" }, rows), undefined, "not listed: the URL's");
+  assert.equal(roomMapOf({ kind: "join", code: "ROOM-1" }, null), undefined, "no list: the URL's");
+  assert.equal(roomMapOf({ kind: "join", code: "ROOM-1", map: "a" }, rows), "a", "a pick's own map wins");
+  assert.equal(roomMapOf({ kind: "create", code: "ROOM-1" }, rows), undefined, "a create is not by code");
 });

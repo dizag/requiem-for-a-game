@@ -4,7 +4,7 @@
 //
 // Наблюдение (заменi игрока/агентa, който диагностикува):
 //   GET /rooms            — списък за лобито: [{code,name,host,players,N,
-//                           state: „чака“|„тече“, age}] — само !started за join
+//                           state: „чака“|„тече“, age, map?}] (map: картата на стаята) — само !started за join
 //   GET /debug            — всички стаи: бройки + последни кадри
 //   GET /debug?room=CODE  — само една стая
 //   GET /drop?room=CODE&to=IDX&n=8  — ЕДНОСТРАННА дупка: следващите 8 кадъра
@@ -625,9 +625,13 @@ function startServer(port) {
         /* Siege Task 18 (spec §7.2): a conquered maze of SIEGE_SEATS seats is
            public — listed awake or asleep, with its owner's label and the
            live seats that are not the owner's (the attackers) */
+        /* world-map Task 12: every row names the room's map (a square's room
+           is built on the square's form), so a page that enters or watches
+           by code loads that map, not its URL's; none = the default */
+        const mapOf = r.map ? { map: r.map } : {};
         if (r.sieged && ownedRec(r)) {
           list.push({ code: r.code, kind: "owned", owner: ownedRec(r).label,
-                      attackers: r.sleeping ? 0 : attackersIn(r) });
+                      attackers: r.sleeping ? 0 : attackersIn(r), ...mapOf });
           continue;
         }
         if (r.kind === "conquest") continue;   // частна: само за създателя (спец §3.5)
@@ -635,7 +639,7 @@ function startServer(port) {
         if (!live) continue;
         const e = { code: r.code, name: r.name || r.code, host: r.host || "",
                     hid: r.hid || "",
-                    players: live, N: r.N,
+                    players: live, N: r.N, ...mapOf,
                     state: r.started ? "тече" : "чака",
                     age: Math.round((Date.now() - (r.born || 0)) / 100) / 10 };
         if (r.started) {
