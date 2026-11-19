@@ -26,7 +26,7 @@ import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
-import { createRelayNet, openPresence, TRANSIT_T } from "../adapters/net-relay/relay-net.js";
+import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
 import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
 import { createBot } from "../adapters/input-bot/bot.js";
 import { createVisitPolicy } from "./dev-visit.js";
@@ -41,6 +41,9 @@ import { createPortalView } from "./portal/view.js";
 import { createWorldMapController } from "./worldmap/controller.js";
 import { createWorldMapView } from "./worldmap/view.js";
 import WORLD from "../config/world.json" with { type: "json" };
+import { PageState } from "./session/page-state.js";
+import { SignalRouter } from "./signals.js";
+import { SessionHooks } from "./session/session-hooks.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
 // set before any adapter builds its labels. Nothing is kept on disk.
@@ -73,14 +76,16 @@ const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
 // opts.warm: same url only, its handshake starts once); a page with no
 // room (or a blank one, or ?dev=visit) closes it.
 const ROOM_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
-let warm = window.__PAC_WARM || null;
+// The page's session variables live in one PageState (SOLID split Task 15):
+// the session, owned, the last snap, my mazes and codes, the lobby socket,
+// the lobby and the warm socket.
+const state = new PageState({ warm: window.__PAC_WARM || null });
 window.__PAC_WARM = null;
 // (?dev=visit wins over ?room=: no room is opened, so the socket closes too)
-if (warm && (!shell.params.room || shell.params.dev === "visit")){
-  try { warm.ws.close(); } catch (e){}
-  warm = null;
+if (state.warm && (!shell.params.room || shell.params.dev === "visit")){
+  try { state.warm.ws.close(); } catch (e){}
+  state.warm = null;
 }
-function takeWarm(){ const w = warm; warm = null; return w; }
 
 // Maps are data (maps-are-data): the page waits for its map file (the
 // ?maze= one, else the default of src/config/maps.json) before any world
@@ -105,7 +110,7 @@ function canvasPx(cx, cy){
 const panel = createCommandPanel({
   root: $("cmd"), surface: $("cv"),
   toWorld(cx, cy){
-    const v = cur && cur.loop.view(), p = canvasPx(cx, cy);
+    const v = state.cur && state.cur.loop.view(), p = canvasPx(cx, cy);
     return v && p ? render.toWorld(v, p[0], p[1]) : null;
   },
 });
@@ -115,8 +120,7 @@ const huds = {
   dispose(){},
 };
 
-let lobby = null;
-const keys = createKeys(window, { enabled: () => !(lobby && lobby.isOpen()) });
+const keys = createKeys(window, { enabled: () => !(state.lobby && state.lobby.isOpen()) });
 const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") },
                           { bothMs: DEFAULTS.BOTH_THUMBS_MS });
 
@@ -132,57 +136,20 @@ function makeWorld(seed, n, r){
   return Core.createWorld(opts);
 }
 
-let cur = null;            // {loop, net}
-let owned = false;
-let lastSnap = null;       // the last steward snap sent, {tick, hash} (for the checks)
-// Siege Task 19: what the relay said this identity owns, its MY MAZE code,
-// the room this session is in, the lobby socket
-const mine = new Set();
-let homeCode = "", curCode = "", presence = null;
-
-function ensurePresence(){
-  if (presence || !mine.size) return;
-  presence = openPresence({ url: ROOM_URL, id: shell.cid, onMsg: onSignal });
-}
-// the relay's word on my mazes (any socket: a room's or the lobby's)
-function onSignal(m){
-  if (!m) return;
-  if (m.t === "home"){
-    if (typeof m.code === "string" && m.code) homeCode = m.code;
-    if (m.owned && homeCode){ mine.add(homeCode); owned = true; }
-  } else if (m.t === "owned" && m.code){
-    mine.add(m.code);
-    if (m.code === homeCode) owned = true;
-  } else if (m.t === "lost" && m.code){
-    mine.delete(m.code);
-    if (alertBar.code() === m.code) alertBar.hide();
-    // my MY MAZE went: the relay has a new starter code for me
-    if (m.code === homeCode){ owned = false; homeCode = ""; if (presence) presence.home(); }
-  } else if (TRANSIT_T.has(m.t)){
-    portal.onTransit(m);        // world-map Task 10 (R14): the lobby's socket
-    return;
-  } else if (m.t === "alert" && m.code){
-    mine.add(m.code);
-    if (!(cur && cur.net && curCode === m.code)) alertBar.show(m.code, m.n | 0);
-  } else return;
-  ensurePresence();
-  if (lobby){ lobby.setMine(mine, homeCode); lobby.setOwned(owned); }
-}
-
 // a session closing: the last seat's steward sends its exit and snap first
 function saveOwned(c){
-  if (c.loop.saveOwned()) lastSnap = c.loop.snaps().last;
+  if (c.loop.saveOwned()) state.lastSnap = c.loop.snaps().last;
 }
 
 async function leave(){
-  if (cur) portal.stayEnd();    // R12: the stay's points before the close
-  const c = cur; cur = null;
+  if (state.cur) portal.stayEnd();    // R12: the stay's points before the close
+  const c = state.cur; state.cur = null;
   if (!c) return;
   saveOwned(c);
   c.loop.stop();
-  curCode = "";
+  state.curCode = "";
   if (c.net){
-    owned = owned || !!c.net.status().owned;
+    state.owned = state.owned || !!c.net.status().owned;
     // siege В4: dead after my hero died, so the relay's cool counts from it
     const dead = c.loop.deadMs();
     await c.net.close(dead === null ? undefined : { dead });
@@ -210,59 +177,14 @@ function soloSeed(){
   return a[0];
 }
 
-function hooks(net){
-  return {
-    onEnd(){
-      portal.stayEnd();         // R12: every outcome reports the stay
-      // a live room keeps the tab (the old openEndMenu); a dead one, a
-      // won maze or a solo round goes back to the list
-      const st = net ? net.status() : null;
-      const w = cur && cur.loop.world();
-      // my won maze stays on its win screen: COMMAND (the panel) is there
-      if (w && w.cq && w.state === "win" && w.conquered && cur.loop.seat() === w.ownerSeat &&
-          (!net || (!st.dead && !st.watch))) return;
-      if (net && !st.dead && !(w && w.cq && w.state === "win") && cur && cur.loop.live()) return;
-      lobby.setOwned(owned || !!(st && st.owned));
-      lobby.open();
-    },
-    onExit(){
-      // the owner eaten in its maze: off the seat (the relay cools it),
-      // on as the commander outside; anyone else back to the list
-      const c = cur;
-      const pick = c ? exitPick(net, c.loop.world(), c.loop.seat(), curCode) : null;
-      if (pick){ play(pick); return; }
-      // world-map Task 10 (spec "Смърт"): dead outside my home square -> home
-      if (portal.died()) return;
-      exitRoom();
-    },
-    commander: () => !!net && !!curCode && mine.has(curCode),
-    onDead(msg){ lobby.setRefused(msg); lobby.open(); },
-    owned: () => owned,
-    panelOpen: () => panel.isOpen(),
-    hidden: () => document.hidden,
-    // world-map Task 10: the portal controller's readout, once per frame
-    frame: () => { if (net && cur && cur.net === net) portal.frame(portalReadout(net)); },
-    away: () => !!net && portal.away(),
-  };
-}
-
-// world-map Task 10: what the portal controller reads of the session
-function portalReadout(net){
-  const w = cur.loop.world(), seat = cur.loop.seat(), st = net.status();
-  const ps = w && w.layerState && w.layerState.portals;
-  const h = w && seat >= 0 ? w.heroes[seat] : null;
-  return { net, code: curCode, home: homeCode, seat, opened: cur.loop.opened(),
-           parked: (ps && ps.parked) || {}, score: h ? h.score | 0 : 0, dead: !!st.dead };
-}
-
 // a solo session at once (no await: the harness's init/start need the
 // world in the same call); a room still open is closed in the background
 function soloNow(seed){
-  if (cur){ const c = cur; cur = null; saveOwned(c); c.loop.stop(); if (c.net) c.net.close(); }
+  if (state.cur){ const c = state.cur; state.cur = null; saveOwned(c); c.loop.stop(); if (c.net) c.net.close(); }
   const loop = createLoop({ core: Core, net: null, render, hud: huds, inputs: [keys, touch, panel],
                             seed: seed != null ? seed >>> 0 : soloSeed(),
-                            makeWorld, hooks: hooks(null) });
-  cur = { loop, net: null };
+                            makeWorld, hooks: hooks.for(null) });
+  state.cur = { loop, net: null };
   return loop;
 }
 
@@ -286,9 +208,9 @@ async function play(pick){
   let loop = null;
   const net = createRelayNet({
     url: pick.url || ROOM_URL,
-    id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: takeWarm(),
+    id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: state.takeWarm(),
     isLive: () => !!(loop && loop.live()),
-    onSignal,
+    onSignal: (m) => signals.onSignal(m),
     onTransit: (m) => portal.onTransit(m),
     onMap: (m) => worldMap.onMap(m),   // world-map Task 11: my world map
   });
@@ -302,7 +224,7 @@ async function play(pick){
   const rows = byCode(pick) ? await shell.fetchRoomMap(fetch.bind(globalThis), pick.code) : null;
   await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : roomMapOf(pick, rows));
   if (pick.kind === "maze")
-    room = { code: (sq && sq.code) || homeCode || shell.conquestCode(),
+    room = { code: (sq && sq.code) || state.homeCode || shell.conquestCode(),
              opts: { create: true, mode: "conquest",
                      worldOpts: conquestOpts(shell.params.cool) } };
   else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
@@ -312,16 +234,16 @@ async function play(pick){
                 ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}),
                 ...(pick.via ? { via: pick.via } : {}) } };
   room.opts.nick = shell.myNick();
-  curCode = String(room.code).split("@")[0];
-  if (alertBar.code() === curCode) alertBar.hide();
+  state.curCode = String(room.code).split("@")[0];
+  if (alertBar.code() === state.curCode) alertBar.hide();
   if (shell.mapFile()) room.opts.map = shell.mapFile();
 
   loop = createLoop({ core: Core, net, render, hud: huds, inputs: [keys, touch, panel], room,
-                      makeWorld, replay: replayBundle, hooks: hooks(net) });
-  cur = { loop, net };
+                      makeWorld, replay: replayBundle, hooks: hooks.for(net) });
+  state.cur = { loop, net };
   try { await loop.start(); }
   catch (e){
-    if (cur && cur.net === net){ lobby.setRefused(String(e.message || e)); lobby.open(); }
+    if (state.cur && state.cur.net === net){ lobby.setRefused(String(e.message || e)); lobby.open(); }
   }
 }
 
@@ -334,9 +256,9 @@ function devVisit(){
     core: Core, net: null, render, hud: huds, seed,
     inputs: [keys, touch, panel, createBot({ policy: createVisitPolicy({ seed }) })],
     makeWorld: (s) => makeWorld(s, 2, { mode: "conquest" }),
-    hooks: hooks(null),
+    hooks: hooks.for(null),
   });
-  cur = { loop, net: null };
+  state.cur = { loop, net: null };
   loop.start();
   loop.begin();
   return loop;
@@ -345,7 +267,7 @@ function devVisit(){
 // the alert bar (every screen, over the lobby too): DEFEND enters with the
 // hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
 const alertBar = createAlertBar(document, {
-  onDefend(code){ lobby.close(); play(defendPick(code, homeCode)); },
+  onDefend(code){ lobby.close(); play(defendPick(code, state.homeCode)); },
   onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
 });
 // world-map Task 10: the portal's panels and the owner's transit notices
@@ -354,7 +276,7 @@ const portalView = createPortalView({ panel: $("portal"), notes: $("transitNotes
 const portal = createPortalController({
   view: portalView, world: WORLD,
   app: {
-    cmd: (c) => !!cur && cur.loop.cmd(c),
+    cmd: (c) => !!state.cur && state.cur.loop.cmd(c),
     close: () => leave(),
     // the neighbour square through the portal (via: R2/R3); a refusal
     // comes back as its key. The old session dies with its seat out
@@ -363,11 +285,11 @@ const portal = createPortalController({
     async join(to, via){
       lobby.close();
       await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
-      const st = cur && cur.net ? cur.net.status() : null;
+      const st = state.cur && state.cur.net ? state.cur.net.status() : null;
       return { refused: st && st.dead ? st.refused : "" };
     },
     home: () => { lobby.close(); return play({ kind: "maze" }); },
-    ownerNet: () => (cur && cur.net) || presence,
+    ownerNet: () => (state.cur && state.cur.net) || state.presence,
   },
 });
 // world-map Task 11: the world map (read-only) and its MAP button; the
@@ -376,41 +298,47 @@ const worldMapView = createWorldMapView({ root: $("worldMap"), toggle: $("mapBtn
   { cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
     onToggle: () => worldMap.toggle() });
 const worldMap = createWorldMapController({
-  view: worldMapView, ask: () => !!(cur && cur.net) && cur.net.map(),
+  view: worldMapView, ask: () => !!(state.cur && state.cur.net) && state.cur.net.map(),
 });
-lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
+const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
   // the list says the alerted maze has no attackers left: the alert is over
   onRooms(l){
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);
     if (r && r.kind === "owned" && !(r.attackers > 0)) alertBar.hide();
   } });
+// the relay's word on my mazes (any socket: a room's or the lobby's) and
+// the hooks each session's loop calls (SOLID split Task 15)
+const signals = new SignalRouter({ state, alertBar, portal, lobby,
+  openPresence: (onMsg) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg }) });
+const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document,
+                                 play, exitRoom, exitPick });
 // a hidden tab is a pause, not a drop: the net keeps its peers on hold
 // (keepalive) and the loop stops advancing (hooks.hidden)
 document.addEventListener("visibilitychange", () => {
-  if (cur && cur.net) cur.net.setHidden(document.hidden);
+  if (state.cur && state.cur.net) state.cur.net.setHidden(document.hidden);
 });
 $("exit").addEventListener("click", () => { exitRoom(); });
 // a tab close / reload / navigation: my owned maze sends its last snapshot
 // on the still-open socket ("one send on close"; best effort)
-bindPageClose(window, () => cur, (c) => { lastSnap = c.loop.snaps().last; });
+bindPageClose(window, () => state.cur, (c) => { state.lastSnap = c.loop.snaps().last; });
 
 // the hooks the browser checks read (no game state is kept outside cur);
 // loop() / netApi() / exit() are for the test harness (src/harness/pac.js)
-window.__PAC_APP = { world: () => cur && cur.loop.world(), seat: () => cur && cur.loop.seat(),
-                     net: () => cur && cur.net && cur.net.status(), play, lobby,
-                     loop: () => cur && cur.loop, netApi: () => cur && cur.net,
+window.__PAC_APP = { world: () => state.cur && state.cur.loop.world(), seat: () => state.cur && state.cur.loop.seat(),
+                     net: () => state.cur && state.cur.net && state.cur.net.status(), play, lobby,
+                     loop: () => state.cur && state.cur.loop, netApi: () => state.cur && state.cur.net,
                      exit: exitRoom,
                      // a world point (cells) -> client px on the canvas
                      screenOf(wx, wy){
-                       const v = cur && cur.loop.view(), cv = $("cv");
+                       const v = state.cur && state.cur.loop.view(), cv = $("cv");
                        if (!v || !render.toScreen) return null;
                        const p = render.toScreen(v, wx, wy), r = cv.getBoundingClientRect();
                        if (!p) return null;
                        return [r.left + p[0] * r.width / cv.width, r.top + p[1] * r.height / cv.height];
                      },
-                     lastSnap: () => lastSnap,
-                     siege: () => ({ mine: [...mine], home: homeCode, cur: curCode,
-                                     alert: alertBar.code(), presence: !!presence }),
+                     lastSnap: () => state.lastSnap,
+                     siege: () => ({ mine: [...state.mine], home: state.homeCode, cur: state.curCode,
+                                     alert: alertBar.code(), presence: !!state.presence }),
                      solo: (seed) => { lobby.close(); const l = soloNow(seed); l.start(); return l; } };
 
 if (shell.params.dev === "visit") devVisit();
