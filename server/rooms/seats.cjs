@@ -7,8 +7,9 @@
    OwnerCommands and Conquest); this class is built after OwnerCommands,
    Transits, Cooldowns and Conquest and takes them. The relay numbers come
    in through the constructor (module constants of net-server.js, read at
-   load as before). restRoom and allGone are still closure functions of
-   the relay (Task 11: RoomSleep), passed in; so is sendNames (Task 12).
+   load as before). restRoom (the root emits "roomEmpty", which RoomSleep
+   takes: Task 11) and allGone (RoomSleep's stateless helper) come in as
+   functions; so does sendNames, a closure of the relay (Task 12).
    The close handler (the resume window) is split off into ResumeWindow
    to keep this file small; it takes this class. */
 "use strict";

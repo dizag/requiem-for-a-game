@@ -6,9 +6,9 @@
 // its socket (endSwap).
 /* SOLID split Task 9. Built after Seats (siegeNow clears the room's
    timers with seats.clearRoomTimers); who plays now is SeatQueries. The
-   relay numbers come in through the constructor. buildOwnedRoom and
-   wakeRoom are still closure functions of the relay (Task 11: RoomSleep),
-   passed in. */
+   relay numbers come in through the constructor. buildOwnedRoom
+   (RoomSleep's, built before) and wakeRoom (the root emits "wakeRoom",
+   which RoomWake, built later, takes: Task 11) come in as functions. */
 "use strict";
 
 class SnapJudge {

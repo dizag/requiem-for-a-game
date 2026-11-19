@@ -6,8 +6,9 @@
 /* SOLID split Task 9: the socket's close handler body (onClose), split off
    Seats to keep each file small. It takes Seats (releaseSeat, cutSeat,
    seatsChanged) and SnapJudge (endSwap: the swap guard ends at the
-   close) — both built before it. restRoom and allGone are still closure
-   functions of the relay (Task 11: RoomSleep), passed in. */
+   close) — both built before it. restRoom (the root emits "roomEmpty",
+   which RoomSleep takes: Task 11) and allGone (RoomSleep's stateless
+   helper) come in as functions. */
 "use strict";
 
 class ResumeWindow {

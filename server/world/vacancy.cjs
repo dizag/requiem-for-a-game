@@ -6,7 +6,7 @@
    - a CID with no open socket RESUME_MS is gone: its squares are freed,
      each only once its room is quiet RESUME_MS (records dropped).
    One sweep timer looks; nothing here touches the game path.
-   dropRoom comes in as a function dependency (the room's sleep/drop is not
+   dropRoom comes in as a function dependency (RoomSleep.dropRoom; it is not
    here); clients() is the relay's open sockets (wss.clients). */
 "use strict";
 const { cellOf } = require("./home-squares.cjs");

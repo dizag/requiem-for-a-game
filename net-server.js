@@ -55,7 +55,9 @@ const { ResumeWindow } = require("./server/rooms/resume-window.cjs");
 const { Outcomes } = require("./server/rooms/outcomes.cjs");
 const { Lockstep, isRelayOnly } = require("./server/rooms/lockstep.cjs");
 const { FrameRelay } = require("./server/rooms/frame-relay.cjs");
-const { MazeRecords, trimRecords, onSquare } = require("./server/world/maze-records.cjs");
+const { RoomSleep, allGone } = require("./server/rooms/room-sleep.cjs");
+const { RoomWake } = require("./server/rooms/room-wake.cjs");
+const { MazeRecords, trimRecords } = require("./server/world/maze-records.cjs");
 const { HomeSquares } = require("./server/world/home-squares.cjs");
 const { Conquest } = require("./server/world/conquest.cjs");
 const { MapKnowledge } = require("./server/world/map-knowledge.cjs");
@@ -518,100 +520,12 @@ function startServer(port) {
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове (PAC_ARCH,
   // PAC_ARCH_BYTES, четени горе във файла)
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
-  const killRoom = (r, why) => {
-    seats.clearRoomTimers(r);
-    // resume-прозорците угасват заедно със стаята — иначе таймерите биха
-    // дръпнали keepalive/V към мъртва стая
-    if (r.pending) {
-      for (const pd of r.pending.values()) {
-        clearInterval(pd.iv);
-        clearTimeout(pd.timer);
-      }
-      r.pending = new Map();
-    }
-    registry.delete(r.code);
-    registry.markEnded(r.code, { seed: r.seed });
-    registry.dropRoomNicks(r.code);
-    const doomed = r.players.slice();
-    r.players = [];
-    for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
-    r.watch = [];
-    for (const p of doomed) {
-      if (!p) continue;           // HOT стая: празните седалки са null (иначе релето пада)
-      p.room = null;              // close handler-ът да не пипа затворена стая
-      if (p.readyState === 1) {
-        try { p.send(JSON.stringify({ t: "roomGone", room: r.code, why: why })); }
-        catch (e) {}
-        try { p.close(); } catch (e) {}
-      }
-    }
-    archive.push({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
-               затворена: true, причина: why,
-               кадри: r.log.slice(-120) });
-    console.log("[staya " + r.code + "] закрита: " + why);
-    // Siege Task 18: a conquered maze is never gone — it sleeps again on
-    // its record (the players heard roomGone; the maze stays the owner's)
-    reviveOwned(r);
-  };
 
   // SOLID split Task 2: the map a room declares, its options and its
   // catch-up bundle (server/rooms/room-maps.cjs)
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
 
-  /* Task 9 (net §6.8): the empty maze. A rules room (not a private
-     conquest maze) whose last seat left sleeps on its last accepted snap;
-     without one it is forgotten as before. */
-  const canSleep = (r) => !!(r.rules && r.hot && r.started && r.snap &&
-                             (r.kind !== "conquest" || (r.sieged && r.N === SIEGE_SEATS && records.ownedRec(r) && r.snapMode === "owned")));
-  function sleepRoom(r) {
-    if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
-    if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
-    if (r.pending) {
-      for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
-      r.pending = new Map();
-    }
-    transits.endTransits(r);          // world-map Task 9 (R14)
-    r.sleeping = true;
-    r.sleptAt = Date.now();
-    seats.seatsChanged(r);                  // steward -1; the XC clocks stop
-    timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at });
-    console.log("[stая " + r.code + "] празна → спи на снимката (тик " + r.snap.at + ")");
-    // (a conquered maze is not evicted: it lives on its record, spec §7.2)
-    const sleepers = Array.from(registry.values()).filter((q) => q.sleeping && !records.ownedRec(q));
-    if (sleepers.length > SLEEP_MAX) {
-      sleepers.sort((x, y) => x.sleptAt - y.sleptAt);
-      killRoom(sleepers[0], "твърде много празни лабиринти");
-    }
-  }
-  /* Net §6.7: room helpers shared by close, leave and the AWAY_MS expiry. */
-  const allGone = (r) => r.players.every((p) => !p || p.readyState !== 1);
-  function wipeRoom(r) {
-    seats.clearRoomTimers(r);
-    if (r.pending) {
-      for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
-      r.pending = new Map();
-    }
-    registry.delete(r.code);
-    registry.markEnded(r.code, { seed: r.seed });
-    for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
-    r.watch = [];
-    registry.dropRoomNicks(r.code);
-    // Запаметяваме огледа: иначе след като затворя браузерите, няма какво
-    // да чета, а точно тогава ми трябва (кое отиде и кое не).
-    archive.push({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
-               затворена: true, кадри: r.log.slice(-120) });
-    console.log("[staya " + r.code + "] prazna → zabravena");
-  }
-  // Task 9: the last seat gone: a room with a snap sleeps, else forgotten
-  /* Siege Task 18 (spec §7.2): a conquered maze is never wiped when empty.
-     A room of SIEGE_SEATS seats with a snap sleeps on it as any maze; any
-     other (the 1-seat room of the win, no snap yet) is wiped and sleeps
-     again built from its record. */
-  const restRoom = (r) => {
-    if (canSleep(r)) sleepRoom(r);
-    else { wipeRoom(r); reviveOwned(r); }
-  };
   /* Task 3: the admin room list — one timer per relay over the admin
      sockets that have not joined a room; cleared when the server closes */
   const adminH = { std: STD_RULES_HEX,
@@ -621,103 +535,6 @@ function startServer(port) {
     rooms: Array.from(registry.values()).map((r) => Admin.adminRow(r, adminH)) });
   const adminListening = (c) => c.admin && !c.room && c.readyState === 1;
   const adminSend = (c, out) => { if (adminListening(c)) c.send(out || adminListOut()); };
-  /* Task 9 (net §6.8): the first entry into a sleeping room. A fresh
-     archive starts at the snap's next tick `at`: the entrant's hole is
-     [0, at) (its hero comes in at at), every other seat is a hole from at;
-     the bundle is the snap itself (T0 = C = at, fresh: the relay's top is
-     at - 1). The owner gets its seat back; anybody else the lowest seat
-     that is not reserved. Then the steward and the XC queue (in arrival
-     order) go to the entrant. */
-  /* Task 19 fix round 1 (net §6.4.5, §6.8; siege §7.3): the watcher of an
-     empty maze (the commander from the lobby's WATCH) sees it standing on
-     its snap. The bundle is the snap itself: T0 = C = at, no tail, no open
-     seat, no line, no cmds — the watcher's feed has nothing to run, so its
-     world stands still, and the room stays asleep (nothing here touches
-     its archive, clock or queue). It is built on a shim room (the woken
-     entrant's shape: a hole [0, at), the same base) so the world, map and
-     plugin envelope come out exactly as the wake bundle's; then the
-     entrant's parts are dropped. The wake later sends the watchers the
-     wake bundle as before, and the page restarts from it. */
-  function sleepBundleOf(r, mo) {
-    const sn = r.snap, at = sn && sn.at;
-    if (!Number.isInteger(at) || at < 1) return { ok: false, why: "без снимка" };
-    const shim = { seed: r.seed, N: r.N, worldOpts: r.worldOpts, plugins: r.plugins,
-                   rules: r.rules, mode: r.mode, base: sn.data, baseAt: at, baseTick: sn.wtick,
-                   arch: new Map(), free: new Set(), cmds: new Map(), vac: new Map() };
-    shim.vac.set(0, [[0, at]]);
-    for (let i = 1; i < r.N; i++) shim.free.add(i);
-    const b = roomMaps.bundleOf(shim, mo);
-    if (!b.ok) return b;
-    b.msg.tail = b.msg.tail.map(() => []);
-    b.msg.out = []; b.msg.tl = []; b.msg.hs = []; b.msg.cmds = [];
-    b.msg.asleep = 1;
-    return b;
-  }
-  function wakeRoom(r, ws, nick) {
-    snapJudge.endSwap(ws);                          // final review m1: a new lock
-    const sn = r.snap, at = sn.at;
-    let seat = -1;
-    if (Number.isInteger(r.ownerSeat) && r.owner && ws.cid === r.owner) seat = r.ownerSeat;
-    else for (let i = 0; i < r.N; i++) if (!seatQueries.reserved(r, i, ws)) { seat = i; break; }
-    if (seat < 0) { ws.send(JSON.stringify({ t: "full", runд: false })); return; }
-    const mo = roomMaps.mapOptsOf(r);
-    if (mo === null) { refuseC(ws, "refused.noMap", { map: r.map }); return; }
-    r.arch = new Map(); r.vac = new Map(); r.cmds = new Map(); r.top = new Map();
-    r.takers = new Map(); r.pending = new Map(); r.oRep = new Map(); r.oDone = new Map();
-    r.hrec = new Map(); r.free = new Set(); r.players = new Array(r.N).fill(null);
-    r.leadAt = new Map(); r.lead = undefined;      // net §6.7: a fresh clock
-    for (let i = 0; i < r.N; i++) {
-      if (i === seat) { r.vac.set(i, [[0, at]]); continue; }
-      r.free.add(i);
-      r.vac.set(i, [[at, null]]);
-    }
-    r.maxT = at; r.base = sn.data; r.baseAt = at; r.baseTick = sn.wtick;
-    r.players[seat] = ws;
-    ws.nick = nick; ws.room = r; ws.idx = seat; ws.__idx = seat;
-    ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
-    // world-map Task 8 (R3): the portalIn at the wake tick (in the bundle)
-    lockstep.relayCmd(r, at, seat, ws);
-    // final review: a queued XC that targets the entrant's seat is never
-    // its to carry — the relay stamps it at the wake tick (in the bundle)
-    if (r.xc) for (const e of Array.from(r.xc.values()))
-      if (!e.late && e.target === seat) ownerCommands.selfStampXC(r, e, at, false);
-    const b = roomMaps.bundleOf(r, mo);
-    if (!b.ok) {
-      r.players[seat] = null; ws.room = null; ws.idx = -1;
-      r.free.add(seat); r.vac.set(seat, [[at, null]]);
-      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
-      console.log("[stая " + r.code + "] събуждане: отказ — " + b.why);
-      refuseC(ws, "refused.archive");
-      return;
-    }
-    r.sleeping = false;
-    ownerCommands.noteSeatCid(r, seat, ws);
-    timeline.seedTop(r, seat, at - 1);
-    outcomes.noteFrom(r, ws, at);
-    const wm = JSON.stringify(b.msg);
-    b.msg.seat = seat; b.msg.resumeAt = at; b.msg.fresh = 1;
-    /* Fix round 1 (net §6.4.5): the queued XC ride in the wake bundle as
-       carry [{id, seat, c}] in arrival order, handed to the entrant here.
-       It stamps them at `at` before its first I frame; an XR after the
-       bundle would reach it behind that frame and land at at + D. */
-    const carry = [];
-    if (r.xc) for (const e of r.xc.values()) {
-      if (e.late || ownerCommands.holds(r, e)) continue;   // late: carryXC drops it below
-      e.cws = ws;
-      ownerCommands.armXC(r, e, true);
-      ownerCommands.holdXC(r, e, true);
-      carry.push({ id: e.id, seat: e.seat, c: e.c, hold: XC_HOLD_MS });
-    }
-    if (carry.length) b.msg.carry = carry;
-    ws.send(JSON.stringify(b.msg));
-    if (r.owner && ws.cid === r.owner) ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
-    for (let s = 0; s < r.N; s++)
-      if (s !== seat) ws.send(JSON.stringify({ t: "V", seat: s, from: at, codes: [] }));
-    for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(wm);
-    timeline.pushLog(r, { q: ++r.seq, t: "WAKE", seat: seat, at: at, wtick: sn.wtick });
-    console.log("[stая " + r.code + "] събуждане: седалка " + seat + " от снимката (тик " + at + ")");
-    seats.seatsChanged(r, ws);
-  }
 
   /* World-map Task 6: НАЧАЛНИЯТ ЛАБИРИНТ е квадрат от световната мрежа
      (relay-world.cjs). {t:"home"} поставя CID-а (grid.place: същият
@@ -741,13 +558,6 @@ function startServer(port) {
   // a placed home square becomes known (HomeSquares emits, MapKnowledge
   // listens: no cycle); subscribed before load and listen, so before any placeHome
   events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
-  /* VACATING (world-map Task 6, R13): Vacancy frees abandoned squares
-     (SOLID split Task 5); its sweep timer starts below, after the LAG_CUT
-     and admin timers (their order as before). dropRoom is still a closure
-     function (passed in until it moves). */
-  const vacancy = new Vacancy({ rooms: registry, homes, records, knowledge, clock,
-                                resumeMs: RESUME_MS, dropRoom: (r) => dropRoom(r), tagOf: cidTag,
-                                clients: () => wss.clients });
   /* SOLID split Task 9: who plays now (SeatQueries: seatLive, reserved,
      liveCount). No state and no collaborators, so it is built first:
      Conquest and OwnerCommands read it, and Seats (built after them) too. */
@@ -795,17 +605,40 @@ function startServer(port) {
      (SnapJudge) and a closed seat socket (ResumeWindow). Built in that
      order, each after what it takes: Seats takes OwnerCommands, Transits,
      Cooldowns and Conquest; SnapJudge takes Seats; ResumeWindow takes both.
-     restRoom/allGone/sendNames/buildOwnedRoom/wakeRoom are still closure
-     functions here (Tasks 11, 12). */
+     sendNames is still a closure function here (Task 12). Task 11: the
+     last seat gone goes out of Seats and ResumeWindow as the "roomEmpty"
+     event (RoomSleep, built after Seats, is the higher one); allGone is
+     RoomSleep's stateless helper. */
   const seats = new Seats({ registry, timeline, clock, queries: seatQueries, ownerCommands, transits,
-                            cooldowns, conquests, sendNames, restRoom, allGone,
+                            cooldowns, conquests, sendNames,
+                            restRoom: (r) => events.emit("roomEmpty", r), allGone,
                             awayMs: AWAY_MS, lagCut: LAG_CUT, dly: DLY, tail: TAIL, holdMs: HOLD_MS });
+  /* SOLID split Task 11: a room's end (RoomSleep: sleep, wipe, kill, drop,
+     the owned maze's sleeping room). It takes Seats; "roomEmpty" is
+     subscribed here, before the LAG_CUT timer and any socket, so before
+     the first emit. */
+  const roomSleep = new RoomSleep({ registry, timeline, clock, records, homes, roomMaps, archive,
+                                    transits, seats, createWorld: NewCore.createWorld,
+                                    siegeSeats: SIEGE_SEATS, sleepMax: SLEEP_MAX, proto: PROTO });
+  events.on("roomEmpty", (r) => roomSleep.restRoom(r));
+  /* VACATING (world-map Task 6, R13): Vacancy frees abandoned squares
+     (SOLID split Task 5); its sweep timer starts below, after the LAG_CUT
+     and admin timers (their order as before). It drops a room through
+     RoomSleep (built before it). */
+  const vacancy = new Vacancy({ rooms: registry, homes, records, knowledge, clock,
+                                resumeMs: RESUME_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
+                                clients: () => wss.clients });
+  /* SnapJudge's siegeNow wakes the owned maze through the "wakeRoom" event
+     (RoomWake, built after Lockstep and Outcomes below, is the higher one). */
   const snapJudge = new SnapJudge({ registry, timeline, clock, queries: seatQueries, records,
                                     ownerCommands, roomMaps, createWorld: NewCore.createWorld, seats,
-                                    buildOwnedRoom, wakeRoom, snapMax: SNAP_MAX, oWait: O_WAIT,
+                                    buildOwnedRoom: (rec, live) => roomSleep.buildOwnedRoom(rec, live),
+                                    wakeRoom: (r, ws, nick) => events.emit("wakeRoom", r, ws, nick),
+                                    snapMax: SNAP_MAX, oWait: O_WAIT,
                                     hrecMax: HREC_MAX, swapMs: SWAP_MS, siegeSeats: SIEGE_SEATS });
   const resumeWindow = new ResumeWindow({ seats, snapJudge, registry, timeline, clock, transits,
-                                          restRoom, allGone, resumeMs: RESUME_MS, lagCut: LAG_CUT,
+                                          restRoom: (r) => events.emit("roomEmpty", r), allGone,
+                                          resumeMs: RESUME_MS, lagCut: LAG_CUT,
                                           pauseKeepMs: PAUSE_KEEP_MS });
   // the relay's timers, in their order of old: the LAG_CUT sweep, the
   // admin room list (Task 3), the vacating sweep
@@ -819,81 +652,6 @@ function startServer(port) {
   if (adminIv.unref) adminIv.unref();
   srv.on("close", () => clearInterval(adminIv));
   vacancy.start();
-  /* Siege Task 18 (net §6.8, spec §7.2): the sleeping room of a record.
-     SIEGE_SEATS seats (task 12), the record's last snap (or, with none,
-     the clean owned maze of its seed) restored and rebased the way the page
-     does it (loop.js fromSnap), as a snap at net tick 1 of a fresh archive:
-     its first entrant wakes it like any empty maze (wakeRoom). Task 17:
-     only the entrant's hero comes in — every other seat, the owner's too,
-     is a hole from the wake. */
-  /* Fix round 1 (I1): with `live` (an accepted snap of the won 1-seat
-     room) the world is that snap grown to SIEGE_SEATS heroes with its
-     clock kept, a snap at the live net tick (siegeNow wakes it there). */
-  function buildOwnedRoom(rec, live) {
-    const wo = { ...rec.baseOpts, ghosts: rec.ghosts };
-    const mo = roomMaps.rulesMapOf(rec.map);
-    if (mo === null) return null;
-    const geo = { ...(mo.layout ? { layout: mo.layout } : {}),
-                  ...(mo.cols ? { cols: mo.cols, rows: mo.rows } : {}) };
-    let w;
-    try {
-      const one = live ? live.data : rec.snap ? rec.snap.data : JSON.parse(NewCore.createWorld({
-        ...wo, ...geo, owned: true, plugins: rec.pluginSet, seed: rec.seed >>> 0,
-        nHeroes: 1 }).serialize());
-      w = NewCore.createWorld({ ...wo, ...geo, plugins: rec.pluginSet,
-                                seed: rec.seed >>> 0, nHeroes: SIEGE_SEATS });
-      w.restore(one);
-      if (live) w.grow(); else w.rebase();
-    } catch (e) {
-      console.log("[stая " + rec.code + "] запис: светът не се построи — " + e.message);
-      return null;
-    }
-    const r = {
-      code: rec.code, seed: rec.seed, N: SIEGE_SEATS, hot: true,
-      players: new Array(SIEGE_SEATS).fill(null),
-      log: [], seq: 0, dropTo: -1, dropLeft: 0, maxT: 0, started: true,
-      born: Date.now(), lobbyTimer: null, proto: PROTO,
-      arch: new Map(), vac: new Map(), name: rec.label + " maze", host: rec.label,
-      hid: "", map: rec.map || "",
-      rules: rec.rules, cmds: new Map(), plugins: rec.plugins, pluginSet: rec.pluginSet,
-      worldOpts: wo, kind: "conquest", mode: "conquest", creator: rec.cid,
-      owner: rec.cid, ownerSeat: rec.ownerSeat, ownedAt: rec.ownedAt,
-      ownedHash: rec.ownedHash, sieged: true, watch: [],
-      snap: { tick: live ? live.tick : 0, at: live ? live.at : 1, wtick: w.tick,
-              h: w.wireHash() >>> 0, data: JSON.parse(w.serialize()) },
-      snapMode: w.mode,
-      sleeping: true, sleptAt: Date.now(),
-    };
-    r.afterStart = () => seats.seatsChanged(r);
-    // world-map Task 6: the sleeping maze is on its record's square
-    const sq = onSquare(rec) && homes.grid ? homes.grid.at(rec.x, rec.y) : null;
-    if (sq) r.sq = { x: sq.x, y: sq.y, gen: sq.gen };
-    timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at, от: live ? "победа" : "запис" });
-    return r;
-  }
-  // the room of a record is gone (wiped, killed): it sleeps again
-  function reviveOwned(r) {
-    const rec = records.ownedRec(r);
-    if (!rec || registry.has(r.code)) return;
-    const nr = buildOwnedRoom(rec);
-    if (!nr) return;
-    registry.set(r.code, nr);
-    registry.clearEnded(r.code);
-    console.log("[stая " + r.code + "] завладян лабиринт → спи на записа си");
-  }
-  // a room dropped without a trace (the owner opens its MY MAZE again)
-  function dropRoom(r) {
-    seats.clearRoomTimers(r);
-    if (r.pending) {
-      for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
-      r.pending = new Map();
-    }
-    registry.delete(r.code);
-    for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
-    r.watch = [];
-    for (const p of r.players) if (p) { p.room = null; try { p.terminate(); } catch (e) {} }
-    r.players = [];
-  }
   // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min).
   // Net §6.8: only the old page's room (no rules); a rules room's coolTicks
   // is inside worldOpts and createWorld clamps it.
@@ -909,11 +667,12 @@ function startServer(port) {
   /* SOLID split Task 10: the outcome {t:"O"} (Outcomes), the round and a
      seat's way in and out of it (Lockstep) and the frames of the running
      round (FrameRelay). Built here, after refuse/refuseC (their consts);
-     killRoom is Task 11's, giveSeat/sendX/refuse/refuseC Task 13's —
-     closure functions passed in. Nothing calls them before a socket or a
-     request does. */
+     killRoom is RoomSleep's (built before); giveSeat/sendX/refuse/refuseC
+     are Task 13's — closure functions passed in. Nothing calls them before
+     a socket or a request does. */
   const outcomes = new Outcomes({ registry, timeline, clock, queries: seatQueries, snapJudge, records,
-                                  conquests, killRoom, oWait: O_WAIT, oLag: O_LAG, oAhead: O_AHEAD,
+                                  conquests, killRoom: (r, why) => roomSleep.killRoom(r, why),
+                                  oWait: O_WAIT, oLag: O_LAG, oAhead: O_AHEAD,
                                   oPoll: O_POLL, cmdMax: CMD_MAX });
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, giveSeat, refuse, refuseC,
@@ -922,6 +681,13 @@ function startServer(port) {
                                       snapJudge, ownerCommands, sendX, cmdMax: CMD_MAX,
                                       xHorizon: X_HORIZON, xPerTick: X_PER_TICK, topJump: TOP_JUMP,
                                       peerPauseMs: PEER_PAUSE_MS });
+  /* SOLID split Task 11: the wake of a sleeping room and the watchers'
+     bundles (RoomWake). It takes SnapJudge, Lockstep and Outcomes, built
+     above; "wakeRoom" (SnapJudge's siegeNow) is subscribed here, before
+     any socket, so before the first emit. */
+  const roomWake = new RoomWake({ snapJudge, queries: seatQueries, roomMaps, lockstep, ownerCommands,
+                                  timeline, outcomes, seats, refuseC, xcHoldMs: XC_HOLD_MS });
+  events.on("wakeRoom", (r, ws, nick) => roomWake.wakeRoom(r, ws, nick));
   // the socket messages of the round, one handler each
   const LOCKSTEP_MSG = {
     start: (ws, m) => lockstep.onStart(ws, m),
@@ -934,55 +700,6 @@ function startServer(port) {
     H: (ws, m) => frameRelay.onH(ws, m),
     p: (ws, m) => frameRelay.onP(ws, m),
   };
-  /* Task 19 fix round 1: the watcher of an empty (asleep) maze — the
-     frozen snap bundle first (the page builds the standing maze and the
-     commander panel), then the steward line that says the maze is empty.
-     The room sleeps on. true = the socket now watches. */
-  function watchAsleep(r, ws) {
-    const mo = roomMaps.mapOptsOf(r);
-    const b = mo === null ? { ok: false, why: "карта " + r.map } : sleepBundleOf(r, mo);
-    if (!b.ok) {
-      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
-      console.log("[stая " + r.code + "] наблюдател на празен лабиринт: отказ — " + b.why);
-      refuseC(ws, mo === null ? "refused.noMap" : "refused.archive", mo === null ? { map: r.map } : undefined);
-      return false;
-    }
-    ws.watch = true; ws.room = r;
-    (r.watch = r.watch || []).push(ws);
-    ws.send(JSON.stringify(b.msg));
-    ws.send(JSON.stringify({ t: "steward", seat: -1, live: 0 }));
-    return true;
-  }
-  /* late-join v1 (MECH §2, P3-lite): the watcher of a running room. The
-     bundle comes FROM THE ARCHIVE: snapshot at T0 + the tail to the last
-     full coverage. A hole or too short an archive = a refusal, never a
-     patch of zeros. true = the socket now watches. */
-  function watchRunning(r, ws) {
-    const mo = roomMaps.mapOptsOf(r);
-    if (mo === null) {
-      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: "карта " + r.map });
-      refuseC(ws, "refused.noMap", { map: r.map });
-      console.log("[stая " + r.code + "] late join: отказ — карта " + r.map);
-      return false;
-    }
-    const b = roomMaps.bundleOf(r, mo);
-    if (!b.ok) {
-      timeline.pushLog(r, { q: ++r.seq, t: "C", refused: b.why });
-      console.log("[staya " + r.code + "] late join: отказ — " + b.why);
-      refuseC(ws, "refused.archive");
-      return false;
-    }
-    ws.watch = true; ws.room = r;
-    (r.watch = r.watch || []).push(ws);
-    const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
-    timeline.pushLog(r, { q: ++r.seq, t: "C", надб: kb + "KB T0=" + b.T0 +
-                  " tail=" + (b.C - b.T0) });
-    console.log("[stая " + r.code + "] late join: bundle " + kb +
-                "KB (T0=" + b.T0 + ", опашка " + (b.C - b.T0) +
-                " кода) — наблюдател без седалка");
-    ws.send(JSON.stringify(b.msg));
-    return true;
-  }
   /* Admin page Task 4: an admin socket only watches — a join with
      watch:true to a room the admin list calls watchable (Admin.adminRow,
      the same rule), through the watcher path above, then {t:"names"}.
@@ -1001,7 +718,7 @@ function startServer(port) {
     // Task 7: the admin page computes the world too — a page with other
     // rules (an old, cached page) would drift silently; it is told instead
     if (m.rules !== r.rules) { refuseC(ws, "refused.rules"); return; }
-    const ok = r.sleeping ? watchAsleep(r, ws) : watchRunning(r, ws);
+    const ok = r.sleeping ? roomWake.watchAsleep(r, ws) : roomWake.watchRunning(r, ws);
     if (ok) ws.send(namesOut(r));
   }
   /* {t:"names", names}: one label per seat — the live seat socket's nick
@@ -1265,7 +982,7 @@ function startServer(port) {
              sleeping maze is an entry too — it wakes it, never kills it. */
           const rec = records.get(code);
           if (!r && rec && rec.rules) {
-            const nr = buildOwnedRoom(rec);
+            const nr = roomSleep.buildOwnedRoom(rec);
             if (nr) { registry.set(code, nr); r = nr; registry.clearEnded(code); }
           }
           /* World-map Task 8: the via is checked before anything else — the
@@ -1319,7 +1036,7 @@ function startServer(port) {
             const mine = m.conquest === true && !!ws.cid && ws.cid === r.owner &&
                          !!records.ownedBy(ws.cid) && records.ownedBy(ws.cid).code === code;
             if (mine && (r.sleeping || !r.players.some((q) => q && q.readyState === 1))) {
-              dropRoom(r);
+              roomSleep.dropRoom(r);
               r = null;
             } else if (r.sieged) isCreate = false;
             // (the live 1-seat maze of the win: its owner's repeat create is
@@ -1412,7 +1129,7 @@ function startServer(port) {
             // ражда „различни лабиринти“ между прозорците. Стаята се закрива
             // и се маркира като приключила — последвал join получава честен
             // отказ, а не тиха замръзнала карта.
-            killRoom(r, "нов мазе по същия код");
+            roomSleep.killRoom(r, "нов мазе по същия код");
             r = null;
           }
           // Завладяването никога не сяда в чужда (жива) стая по същия код:
@@ -1436,7 +1153,7 @@ function startServer(port) {
                 refuse(ws, "refused.codeTaken");
                 return;
               }
-              if (old) dropRoom(old);
+              if (old) roomSleep.dropRoom(old);
               records.dropRec(own);
               own.code = code;
               records.putRec(own);
@@ -1466,7 +1183,7 @@ function startServer(port) {
             // old test protocol (S3/S4) keys exactly as before.
             if (who && registry.nickRoom(who) && registry.nickRoom(who) !== code) {
               const old = registry.get(registry.nickRoom(who));
-              if (old) killRoom(old, "собственикът направи нова стая");
+              if (old) roomSleep.killRoom(old, "собственикът направи нова стая");
             }
             if (who) registry.setNickRoom(who, code);
             // Броя играчи го КАЗВА първият, който отваря картата (код "ЛАБ@4"
@@ -1593,8 +1310,8 @@ function startServer(port) {
              snap. Task 19 fix round 1: a watcher gets the frozen snap bundle
              (sleepBundleOf) and the room sleeps on — nothing runs. */
           if (r.sleeping) {
-            if (m.watch) { watchAsleep(r, ws); return; }
-            wakeRoom(r, ws, nick0);
+            if (m.watch) { roomWake.watchAsleep(r, ws); return; }
+            roomWake.wakeRoom(r, ws, nick0);
             transits.entered(r, ws);     // Siege Task 18; world-map Task 8
             return;
           }
@@ -1631,7 +1348,7 @@ function startServer(port) {
             // закъснелият Е наблюдател без седалка. Bundle-ът се сглобява ОТ
             // АРХИВА: snapshot на T0 + опашка до последно пълно покритие.
             // Дупка или твърде къс архив = ОТКАЗ, никога кърпа с нули.
-            watchRunning(r, ws);
+            roomWake.watchRunning(r, ws);
             return;
           }
           let seat;
@@ -1702,7 +1419,7 @@ function startServer(port) {
     homes.load(d.squares);
     records.load(d.records, (ids) => NewCore.pluginsFor(ids, PLUGIN_REG), (rec) => {
       if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
-        const nr = buildOwnedRoom(rec);
+        const nr = roomSleep.buildOwnedRoom(rec);
         if (nr) registry.set(rec.code, nr);
       }
     });

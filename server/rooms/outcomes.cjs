@@ -4,8 +4,8 @@
 // a frontier that moved (noteTop), the report itself (onOutcome) and its
 // settlement (settleO): one value goes to Conquest, more is a desync.
 /* SOLID split Task 10. Built after Seats/SnapJudge (it takes SnapJudge
-   for noteH and Conquest for the two wins). killRoom is still a closure
-   function of the relay (Task 11: RoomSleep), passed in. The numbers come
+   for noteH and Conquest for the two wins). killRoom is RoomSleep's
+   (Task 11, built before it), passed in as a function. The numbers come
    in through the constructor (module constants of net-server.js). */
 "use strict";
 
