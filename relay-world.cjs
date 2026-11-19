@@ -4,15 +4,18 @@
 // injected (the relay passes crypto.randomInt).
 //
 // Squares sit on a square spiral around (0,0) (y grows to the south). A square
-// record is plain JSON: {x, y, code, form, owner, seed, gen, idx}, with
-//   code = "MAZE-" + fnv1a("sq:" + x + "," + y + "#" + gen), 8 upper hex digits.
+// record is plain JSON: {x, y, code, form, owner, seed, gen, idx, placed}, with
+//   code = "MAZE-" + fnv1a("sq:" + x + "," + y + "#" + gen), 8 upper hex digits;
+//   placed = the pid place() gave this square to, while he still owns it, else
+//   null (so ruling R8's home survives a restart: it is rebuilt from squares).
 // The grid never creates a `fee` slot: the store adds it (null = default).
 // Fields a restored square carries beyond these (such as `fee`) are kept.
 //
 // A new player takes the vacated square with the lowest idx, else the next
 // spiral square, so the squares always fill spiral 0..n-1 and stay connected.
 // Home (ruling R8): the square the player was placed on while he still owns
-// it, else his owned square with the lowest idx, else none.
+// it, else his owned square with the lowest idx, else none. A square is freed
+// per player (vacate) or one at a time (vacateAt, ruling R13).
 const PacCore = require("./pacman-core.js");
 
 const hex8 = (n) => n.toString(16).padStart(8, "0").toUpperCase();
@@ -57,7 +60,6 @@ function createGrid({ world, squares = [], rnd }) {
 
   const byCell = new Map();     // "x,y" -> sq (the grid's own records)
   const byCodeMap = new Map();  // code -> sq
-  const placed = new Map();     // pid -> idx of the square place() gave him
   const touched = new Set();    // cell keys changed since changed()
   let nextIdx = 0;
 
@@ -74,9 +76,8 @@ function createGrid({ world, squares = [], rnd }) {
   const owned = (pid) => [...byCell.values()].filter((s) => s.owner === pid).sort((a, b) => a.idx - b.idx);
 
   function home(pid) {
-    const idx = placed.get(pid);
     const mine = owned(pid);
-    return mine.find((s) => s.idx === idx) || mine[0] || null;
+    return mine.find((s) => s.placed === pid) || mine[0] || null;
   }
 
   function lowestFree() {
@@ -88,7 +89,7 @@ function createGrid({ world, squares = [], rnd }) {
   function fresh() {
     const idx = nextIdx;
     const [x, y] = spiralAt(idx);
-    const sq = { x, y, code: squareCode(x, y, 0), form: pick(world.forms, idx), owner: null, seed: rnd(), gen: 0, idx };
+    const sq = { x, y, code: squareCode(x, y, 0), form: pick(world.forms, idx), owner: null, seed: rnd(), gen: 0, idx, placed: null };
     index(sq);
     return sq;
   }
@@ -98,7 +99,7 @@ function createGrid({ world, squares = [], rnd }) {
     if (have) return out(have);
     const sq = lowestFree() || fresh();
     sq.owner = pid;
-    placed.set(pid, sq.idx);
+    sq.placed = pid;
     touch(sq);
     return out(sq);
   }
@@ -107,22 +108,29 @@ function createGrid({ world, squares = [], rnd }) {
     const sq = find(x, y);
     if (!sq) return null;
     sq.owner = pid;
+    sq.placed = sq.placed === pid ? pid : null;   // given away: no longer anyone's placed home
     touch(sq);
     return out(sq);
   }
 
-  function vacate(pid) {
-    placed.delete(pid);
-    return owned(pid).map((sq) => {
-      byCodeMap.delete(sq.code);
-      sq.owner = null;
-      sq.gen += 1;
-      sq.code = squareCode(sq.x, sq.y, sq.gen);
-      sq.seed = rnd();
-      byCodeMap.set(sq.code, sq);
-      touch(sq);
-      return out(sq);
-    });
+  // owner null, gen+1, a new code and a new seed; the old code no longer resolves
+  function free(sq) {
+    byCodeMap.delete(sq.code);
+    sq.owner = null;
+    sq.placed = null;
+    sq.gen += 1;
+    sq.code = squareCode(sq.x, sq.y, sq.gen);
+    sq.seed = rnd();
+    byCodeMap.set(sq.code, sq);
+    touch(sq);
+    return out(sq);
+  }
+
+  const vacate = (pid) => owned(pid).map(free);
+
+  function vacateAt(x, y) {
+    const sq = find(x, y);
+    return sq ? free(sq) : null;
   }
 
   function neighbour(x, y, side) {
@@ -145,6 +153,7 @@ function createGrid({ world, squares = [], rnd }) {
     neighbour,
     give,
     vacate,
+    vacateAt,
     changed,
     all: () => [...byCell.values()].sort((a, b) => a.idx - b.idx).map(copy),
   };

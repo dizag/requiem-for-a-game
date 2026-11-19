@@ -158,7 +158,8 @@ test("changed lists the touched squares once, then clears", () => {
 test("records are plain JSON copies", () => {
   const g = grid();
   const a = g.place("a");
-  assert.deepEqual(Object.keys(a).sort(), ["code", "form", "gen", "idx", "owner", "seed", "x", "y"]);
+  assert.deepEqual(Object.keys(a).sort(), ["code", "form", "gen", "idx", "owner", "placed", "seed", "x", "y"]);
+  assert.equal(a.placed, "a");
   assert.ok(Number.isInteger(a.seed) && a.seed >= 0 && a.seed < 2 ** 31);
   assert.deepEqual(JSON.parse(JSON.stringify(a)), a);
   a.owner = "hacked";
@@ -193,4 +194,55 @@ test("restore from squares", () => {
   const hn = h.place("n"), gn = g.place("n");
   assert.deepEqual([hn.idx, hn.x, hn.y, hn.code], [gn.idx, gn.x, gn.y, gn.code]);
   assert.equal(h.at(hf.x, hf.y).fee, null, "fields the store adds are kept");
+});
+
+test("placed field: set by place, cleared by give away and vacate", () => {
+  const g = grid();
+  g.place("x"); g.place("y"); g.place("a");
+  assert.equal(g.at(1, 1).placed, "a");
+  g.give(1, 0, "a");
+  assert.equal(g.at(1, 0).placed, null, "a given square is not a placed one");
+  g.give(1, 1, "a");
+  assert.equal(g.at(1, 1).placed, "a", "giving to the same owner keeps it");
+  g.give(1, 1, "b");
+  assert.equal(g.at(1, 1).placed, null, "given away");
+  g.vacate("x");
+  assert.equal(g.at(0, 0).placed, null);
+});
+
+test("home survives a restore (R8)", () => {
+  const g = grid();
+  g.place("x"); g.place("y"); g.place("a");   // a placed at idx 2
+  g.give(1, 0, "a");                         // a also owns idx 1
+  assert.equal(g.homeOf("a").idx, 2);
+  const h = grid(g.all());
+  assert.equal(h.homeOf("a").idx, 2, "still the placed square, not the lowest idx");
+  assert.equal(h.place("a").idx, 2);
+  h.give(1, 1, "b");
+  assert.equal(h.homeOf("a").idx, 1, "then the fallback");
+});
+
+test("vacateAt frees one square (R13)", () => {
+  const g = grid();
+  g.place("a"); g.place("b");
+  g.give(1, 0, "a");                         // a owns idx 0 (placed) and idx 1
+  g.changed();
+  const before = g.at(1, 0);
+  const sq = g.vacateAt(1, 0);
+  assert.equal(sq.owner, null);
+  assert.equal(sq.placed, null);
+  assert.equal(sq.gen, before.gen + 1);
+  assert.equal(sq.code, squareCode(1, 0, before.gen + 1));
+  assert.notEqual(sq.seed, before.seed);
+  assert.equal(g.byCode(before.code), null);
+  assert.deepEqual(g.byCode(sq.code), sq);
+  assert.deepEqual(g.changed(), [sq]);
+  assert.deepEqual(g.ownedBy("a").map((s) => s.idx), [0], "the other square stays his");
+  assert.equal(g.homeOf("a").idx, 0);
+  assert.equal(g.vacateAt(5, 5), null, "an empty spot");
+  assert.deepEqual(g.changed(), []);
+  assert.equal(g.place("c").idx, 1, "the freed square is reused first");
+  const v = g.vacateAt(0, 0);
+  assert.equal(v.placed, null);
+  assert.equal(g.homeOf("a"), null);
 });
