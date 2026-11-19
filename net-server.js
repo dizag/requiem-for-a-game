@@ -49,7 +49,8 @@ const { RoomRegistry } = require("./server/rooms/room-registry.cjs");
 const { ArchiveRing } = require("./server/rooms/archive-ring.cjs");
 const { RoomTimeline } = require("./server/rooms/room-timeline.cjs");
 const { RoomMaps } = require("./server/rooms/room-maps.cjs");
-const { createGrid } = require("./relay-world.cjs");
+const { MazeRecords, trimRecords, onSquare } = require("./server/world/maze-records.cjs");
+const { HomeSquares, cellOf } = require("./server/world/home-squares.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
 for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boolean)) {
@@ -225,21 +226,8 @@ const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? DEFAULTS.RESUME_MS
 const DATA_PATH = String(process.env.PAC_DATA || "");
 const WORLD_FLUSH_MS = Number(process.env.PAC_WORLD_FLUSH_MS == null ? DEFAULTS.WORLD_FLUSH_MS
                                    : process.env.PAC_WORLD_FLUSH_MS);
-/* World-map Task 6: the HOME_MAX cap of the records (code -> record, the
-   oldest first). Only a record with no square goes: the record of a square
-   (integer x and y) is never evicted. Returns the dropped records. */
-const onSquare = (rec) => !!rec && Number.isInteger(rec.x) && Number.isInteger(rec.y);
-function trimRecords(recs, max) {
-  const gone = [];
-  if (recs.size <= max) return gone;
-  for (const [k, rec] of recs) {
-    if (recs.size <= max) break;
-    if (onSquare(rec)) continue;
-    recs.delete(k);
-    gone.push(rec);
-  }
-  return gone;
-}
+/* World-map Task 6: the HOME_MAX cap of the records — trimRecords lives
+   in server/world/maze-records.cjs (re-exported below, as before). */
 const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS чака 60 s)
 /* Net §6.7 (siege Task 10): the clock deadline. In a rules room a seat
    whose codes hold the others back LAG_CUT ms on the relay's clock is cut:
@@ -532,8 +520,8 @@ function startServer(port) {
            is built on the square's form), so a page that enters or watches
            by code loads that map, not its URL's; none = the default */
         const mapOf = r.map ? { map: r.map } : {};
-        if (r.sieged && ownedRec(r)) {
-          list.push({ code: r.code, kind: "owned", owner: ownedRec(r).label,
+        if (r.sieged && records.ownedRec(r)) {
+          list.push({ code: r.code, kind: "owned", owner: records.ownedRec(r).label,
                       attackers: r.sleeping ? 0 : attackersIn(r), ...mapOf });
           continue;
         }
@@ -577,7 +565,7 @@ function startServer(port) {
     if (p === "/room-map") {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
                            "Cache-Control": "no-store" });
-      res.end(JSON.stringify(RoomMap.roomMapOf(u.searchParams.get("code"), { rooms: registry.rooms, grid })));
+      res.end(JSON.stringify(RoomMap.roomMapOf(u.searchParams.get("code"), { rooms: registry.rooms, grid: homes.grid })));
       return;
     }
 
@@ -943,10 +931,10 @@ function startServer(port) {
     timeline.pushLog(r, { q: ++r.seq, t: "SNAP", tick: s.tick, hash: s.h, wtick: s.wtick });
     // the private maze's owner keeps it for the next MY MAZE (spec §3.6):
     // only an owned world, the page restores it as one (loop.js fromSnap)
-    const own = ownedRec(r);
+    const own = records.ownedRec(r);
     if (own && own.seed === r.seed && sw.mode === "owned") {
       own.snap = { tick: s.wtick, hash: s.h, data: s.data };
-      saveRec(own);   // world-map Task 6: the record goes to the store
+      records.saveRec(own);   // world-map Task 6: the record goes to the store
     }
     r.snapMode = sw.mode;
     /* Siege Task 18 fix round 1 (I1): the owner's win snap turns its live
@@ -1036,7 +1024,7 @@ function startServer(port) {
      conquest maze) whose last seat left sleeps on its last accepted snap;
      without one it is forgotten as before. */
   const canSleep = (r) => !!(r.rules && r.hot && r.started && r.snap &&
-                             (r.kind !== "conquest" || (r.sieged && r.N === SIEGE_SEATS && ownedRec(r) && r.snapMode === "owned")));
+                             (r.kind !== "conquest" || (r.sieged && r.N === SIEGE_SEATS && records.ownedRec(r) && r.snapMode === "owned")));
   function sleepRoom(r) {
     if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
     if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
@@ -1051,7 +1039,7 @@ function startServer(port) {
     timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at });
     console.log("[stая " + r.code + "] празна → спи на снимката (тик " + r.snap.at + ")");
     // (a conquered maze is not evicted: it lives on its record, spec §7.2)
-    const sleepers = Array.from(registry.values()).filter((q) => q.sleeping && !ownedRec(q));
+    const sleepers = Array.from(registry.values()).filter((q) => q.sleeping && !records.ownedRec(q));
     if (sleepers.length > SLEEP_MAX) {
       sleepers.sort((x, y) => x.sleptAt - y.sleptAt);
       killRoom(sleepers[0], "твърде много празни лабиринти");
@@ -1189,7 +1177,7 @@ function startServer(port) {
      sockets that have not joined a room; cleared when the server closes */
   const adminH = { std: STD_RULES_HEX,
                    live: (r) => r.players.filter((q) => q && q.readyState === 1).length,
-                   ownedLabel: (r) => (r.sieged && ownedRec(r) ? ownedRec(r).label : null) };
+                   ownedLabel: (r) => (r.sieged && records.ownedRec(r) ? records.ownedRec(r).label : null) };
   const adminListOut = () => JSON.stringify({ t: "adminRooms",
     rooms: Array.from(registry.values()).map((r) => Admin.adminRow(r, adminH)) });
   const adminListening = (c) => c.admin && !c.room && c.readyState === 1;
@@ -1306,15 +1294,8 @@ function startServer(port) {
      Мрежата, записите и познатите квадрати минават през контролера
      (relay-store.cjs): всяка промяна се праща без чакане (играта никога
      не чака диска); при старт всичко се зарежда преди listen. */
-  const cellOf = (x, y) => x + "," + y;
-  let grid = null;            // set before listen (startup below)
-  const homeSq = (cid) => cid ? grid.homeOf(cid) : null;
   const storeErr = (what) => (e) =>
     console.log("[свят] запис в хранилището (" + what + ") не мина — " + e.message);
-  // every grid change goes to putSquare
-  const saveGrid = () => {
-    for (const sq of grid.changed()) store.putSquare(sq).catch(storeErr("квадрат " + cellOf(sq.x, sq.y)));
-  };
   /* Known squares: CID -> ["x,y", ...] (the map's lit cells), kept in the
      store; a freed square leaves every list (R13). */
   const known = new Map();
@@ -1334,59 +1315,12 @@ function startServer(port) {
       store.putKnown(cid, l.slice()).catch(storeErr("познати на " + cidTag(cid)));
     }
   };
-  // the CID's home square (placed now when it has none), saved and known
-  const placeHome = (cid) => {
-    const sq = grid.place(cid);
-    saveGrid();
-    addKnown(cid, sq.x, sq.y);
-    return sq;
-  };
-  /* СОБСТВЕНОСТ (спец §3.6, final review I1; siege Task 18, spec §7.2).
-     Ownership is by MAZE: mazes = code -> record of the conquered maze
-     {code, cid, ownerSeat, seed, ownedAt, ownedHash, snap, rules, plugins,
-     pluginSet, baseOpts, ghosts, map, label, x, y}. World-map Task 6: a
-     record sits on its square (x, y; recCell = cell -> its code); one CID
-     may own many squares (it takes them by an owner outcome). The CID's MY
-     MAZE is the record on its home square. The record outlives every room
-     of its code: an empty owned maze sleeps on it. */
-  const mazes = new Map();    // code -> record
-  const recCell = new Map();  // "x,y" -> code of the record on that square
-  const recAt = (sq) => sq ? mazes.get(recCell.get(cellOf(sq.x, sq.y))) || null : null;
-  const ownedBy = (cid) => {
-    const rec = recAt(homeSq(cid));
-    return rec && rec.cid === cid ? rec : null;
-  };
-  // the stored copy of a record: pluginSet holds functions (rebuilt on load)
-  const recToStore = (rec) => {
-    const o = Object.assign({}, rec);
-    delete o.pluginSet;
-    return o;
-  };
-  const saveRec = (rec) => store.putRecord(recToStore(rec)).catch(storeErr("запис " + rec.code));
-  const putRec = (rec) => {
-    mazes.set(rec.code, rec);
-    if (onSquare(rec)) recCell.set(cellOf(rec.x, rec.y), rec.code);
-    saveRec(rec);
-    for (const old of trimRecords(mazes, RelayNumbers.HOME_MAX))
-      store.dropRecord(old.code).catch(storeErr("изтриване " + old.code));
-  };
-  const dropRec = (rec) => {
-    if (mazes.get(rec.code) === rec) mazes.delete(rec.code);
-    if (onSquare(rec) && recCell.get(cellOf(rec.x, rec.y)) === rec.code)
-      recCell.delete(cellOf(rec.x, rec.y));
-    store.dropRecord(rec.code).catch(storeErr("изтриване " + rec.code));
-  };
-  /* Кодът MAZE-xxxxxxxx (fnv1a на CID-а) е старият код на MY MAZE (същата
-     сметка като pac-rooms.js conquestCode()). World-map Task 6: кодът на
-     началния лабиринт е кодът на квадрата; старият се приема още само за
-     conquest create на същия CID (на неговия квадрат). Чужд CID не може да
-     заеме нито един от двата. */
-  const mazeCodeOf = (cid) =>
-    "MAZE-" + PacCore.fnv1a(String(cid || "")).toString(16).padStart(8, "0").toUpperCase();
-  const starterOk = (cid, code) => {
-    const sq = homeSq(cid);
-    return code === mazeCodeOf(cid) || (!!sq && code === sq.code);
-  };
+  // the grid of the home squares (homes.grid: set by homes.load before
+  // listen) and the records of the conquered mazes (SOLID split Task 3)
+  const homes = new HomeSquares({ store, world: WORLD, rnd: () => crypto.randomInt(2 ** 31),
+                                  onStoreErr: storeErr, addKnown });
+  const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr: storeErr,
+                                    homeSq: (cid) => homes.homeSq(cid) });
   /* VACATING (world-map Task 6, R13). A room on a square carries r.sq =
      {x, y, gen}; it is "live" while a seat of it has an open socket.
      - a square whose room was live and is quiet RESUME_MS: grey (no record)
@@ -1409,15 +1343,15 @@ function startServer(port) {
     return false;
   };
   function freeSquare(sq, why) {
-    const rec = recAt(sq);
+    const rec = records.recAt(sq);
     if (rec) {
       const r = registry.get(rec.code);
-      if (r && ownedRec(r) === rec) dropRoom(r);
-      dropRec(rec);
+      if (r && records.ownedRec(r) === rec) dropRoom(r);
+      records.dropRec(rec);
     }
     for (const r of [...registry.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) dropRoom(r);
-    grid.vacateAt(sq.x, sq.y);
-    saveGrid();
+    homes.grid.vacateAt(sq.x, sq.y);
+    homes.saveGrid();
     const knew = knowersOf(sq.x, sq.y);     // world-map Task 8: their map changes
     forgetCell(sq.x, sq.y);
     for (const cid of knew) pushMap(cid);
@@ -1427,13 +1361,13 @@ function startServer(port) {
                 (rec ? " — записът " + rec.code + " отпадна" : ""));
   }
   function sweepWorld() {
-    if (!grid) return;
+    if (!homes.grid) return;
     const now = Date.now();
     for (const c of wss.clients) if (c.cid && c.readyState === 1) offSince.delete(c.cid);
     const live = new Set();
     for (const r of registry.values())
       if (r.sq && roomLive(r)) live.add(cellOf(r.sq.x, r.sq.y) + "#" + r.sq.gen);
-    for (const sq of grid.all()) {
+    for (const sq of homes.grid.all()) {
       if (sq.owner === null) continue;
       const k = cellOf(sq.x, sq.y);
       if (live.has(k + "#" + sq.gen)) { quiet.delete(k); continue; }
@@ -1443,15 +1377,15 @@ function startServer(port) {
       if (!quiet.has(k)) quiet.set(k, now);
       if (now - quiet.get(k) < RESUME_MS) continue;
       if (gone) freeSquare(sq, "собственикът " + cidTag(sq.owner) + " го няма");
-      else if (!recAt(sq)) freeSquare(sq, "сив, стаята му е празна");
+      else if (!records.recAt(sq)) freeSquare(sq, "сив, стаята му е празна");
     }
     for (const [cid, t] of offSince)
-      if (now - t >= RESUME_MS && grid.ownedBy(cid).length === 0) offSince.delete(cid);
+      if (now - t >= RESUME_MS && homes.grid.ownedBy(cid).length === 0) offSince.delete(cid);
   }
   // a socket of `cid` closed: with none left it is offline from now
   const cidMaybeGone = (cid) => {
-    if (!cid || !grid || cidOnline(cid) || offSince.has(cid)) return;
-    if (grid.ownedBy(cid).length) offSince.set(cid, Date.now());
+    if (!cid || !homes.grid || cidOnline(cid) || offSince.has(cid)) return;
+    if (homes.grid.ownedBy(cid).length) offSince.set(cid, Date.now());
   };
   const SWEEP_MS = RelayNumbers.sweepMs(RESUME_MS);
   const sweepTimer = setInterval(sweepWorld, SWEEP_MS);
@@ -1467,12 +1401,6 @@ function startServer(port) {
                                      seed: r.seed >>> 0, mode: "conquest" });
     r.worldOpts = Object.assign({}, r.worldOpts, { ghosts: cw.cq.start.n0 });
   }
-  // the record of the conquered maze this room is (its owner owns it), or null
-  const ownedRec = (r) => {
-    if (!r || r.kind !== "conquest" || !r.rules || !r.owner) return null;
-    const rec = mazes.get(r.code);
-    return rec && rec.rules && rec.cid === r.owner ? rec : null;
-  };
   // the live seats of a room that are not its owner's identity, and came
   // in as an attack (world-map Task 8: a transit, enter or own seat is not)
   const seatAttacks = (r, i) => !NOT_ATTACK.has((r.seatHow || [])[i]);
@@ -1502,11 +1430,11 @@ function startServer(port) {
     const squares = [], fog = [], seen = new Set(cells);
     for (const c of cells) {
       const [x, y] = c.split(",").map(Number);
-      const sq = grid.at(x, y);
+      const sq = homes.grid.at(x, y);
       if (!sq) continue;
       squares.push({ x: x, y: y, whose: whoseOf(sq, cid), label: labelOf(sq) });
       for (const side of Object.keys(WORLD.sides)) {
-        const nb = grid.neighbour(x, y, side);
+        const nb = homes.grid.neighbour(x, y, side);
         if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;
         seen.add(cellOf(nb.x, nb.y));
         fog.push({ x: nb.x, y: nb.y });
@@ -1515,7 +1443,7 @@ function startServer(port) {
     return { t: "map", here: here, squares: squares, fog: fog };
   }
   function pushMap(cid) {
-    if (!cid || !grid) return;
+    if (!cid || !homes.grid) return;
     for (const c of wss.clients)
       if (c.cid === cid && c.readyState === 1) c.send(JSON.stringify(mapOf(cid, c)));
   }
@@ -1529,7 +1457,7 @@ function startServer(port) {
   // the square becomes known — the CID's map is pushed
   function entered(r, ws) {
     alertOwner(r, ws);
-    if (ws.room !== r || ws.idx < 0 || !r.sq || !ws.cid || !grid) return;
+    if (ws.room !== r || ws.idx < 0 || !r.sq || !ws.cid || !homes.grid) return;
     addKnown(ws.cid, r.sq.x, r.sq.y);
     pushMap(ws.cid);
   }
@@ -1540,8 +1468,8 @@ function startServer(port) {
   function onBeyond(ws, m) {
     const side = String(m.side);
     const r = ws.room;
-    const here = (r && ws.idx >= 0 && r.sq && grid) ? grid.at(r.sq.x, r.sq.y) : null;
-    const nb = (here && here.gen === r.sq.gen) ? grid.neighbour(here.x, here.y, side) : null;
+    const here = (r && ws.idx >= 0 && r.sq && homes.grid) ? homes.grid.at(r.sq.x, r.sq.y) : null;
+    const nb = (here && here.gen === r.sq.gen) ? homes.grid.neighbour(here.x, here.y, side) : null;
     if (!nb) { ws.send(JSON.stringify({ t: "beyond", side: side, to: null })); return; }
     const whose = whoseOf(nb, ws.cid);
     const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: labelOf(nb) };
@@ -1609,7 +1537,7 @@ function startServer(port) {
   }
   // Siege Task 18 (spec §7.2): a non-owner took a seat in an owned maze
   function alertOwner(r, ws) {
-    if (!ownedRec(r) || ws.room !== r || ws.cid === r.owner) return;
+    if (!records.ownedRec(r) || ws.room !== r || ws.cid === r.owner) return;
     if (ws.idx >= 0 && !seatAttacks(r, ws.idx)) return;
     const n = attackersIn(r);
     toCid(r.owner, { t: "alert", code: r.code, n: n });
@@ -1626,7 +1554,7 @@ function startServer(port) {
      the owner's cool to ghost deaths too. */
   const cools = new Map();    // CID|code -> until (ms)
   function coolSeat(r, cid, at, died, seat) {
-    if (!cid || !ownedRec(r)) return;
+    if (!cid || !records.ownedRec(r)) return;
     if (Number.isInteger(seat) && !seatAttacks(r, seat)) return;   // Task 8
     if (cid === r.owner && !died && !attackersIn(r)) return;
     const now = Date.now();
@@ -1685,14 +1613,14 @@ function startServer(port) {
     };
     r.afterStart = () => seatsChanged(r);
     // world-map Task 6: the sleeping maze is on its record's square
-    const sq = onSquare(rec) && grid ? grid.at(rec.x, rec.y) : null;
+    const sq = onSquare(rec) && homes.grid ? homes.grid.at(rec.x, rec.y) : null;
     if (sq) r.sq = { x: sq.x, y: sq.y, gen: sq.gen };
     timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at, от: live ? "победа" : "запис" });
     return r;
   }
   // the room of a record is gone (wiped, killed): it sleeps again
   function reviveOwned(r) {
-    const rec = ownedRec(r);
+    const rec = records.ownedRec(r);
     if (!rec || registry.has(r.code)) return;
     const nr = buildOwnedRoom(rec);
     if (!nr) return;
@@ -1829,11 +1757,11 @@ function startServer(port) {
      ("empty": grey, even if placed as another's starter). The label is
      the record's owner label, never a CID. */
   const whoseOf = (sq, cid) => {
-    const rec = recAt(sq);
+    const rec = records.recAt(sq);
     if (rec) return rec.cid === cid ? "mine" : "foreign";
     return (cid && sq.owner === cid) ? "mine" : "empty";
   };
-  const labelOf = (sq) => { const rec = recAt(sq); return rec ? String(rec.label || "") : ""; };
+  const labelOf = (sq) => { const rec = records.recAt(sq); return rec ? String(rec.label || "") : ""; };
   // which squares each mode may enter (by whose, and the record)
   const VIA_FITS = {
     own: (whose) => whose === "mine",
@@ -1848,7 +1776,7 @@ function startServer(port) {
     if (!sq) return { ok: false, why: "не е квадрат" };
     const how = via.how;
     if (!VIA_HOWS.has(how)) return { ok: false, why: "режим " + String(how) };
-    const rec = recAt(sq);
+    const rec = records.recAt(sq);
     if (!VIA_FITS[how](whoseOf(sq, cid), rec)) return { ok: false, why: "режимът не пасва" };
     const hasFrom = via.from !== undefined, hasSide = via.side !== undefined;
     if (hasFrom !== hasSide) return { ok: false, why: "from без side" };
@@ -1856,7 +1784,7 @@ function startServer(port) {
     // seat's mode on the relay is then always the mode the world gets in
     // portalIn (no self-granted transit for a cooled attacker)
     if (!hasSide) return NOT_ATTACK.has(how) ? { ok: false, why: "без портал" } : { ok: true, portal: null };
-    const nb = grid.neighbour(sq.x, sq.y, String(via.side));
+    const nb = homes.grid.neighbour(sq.x, sq.y, String(via.side));
     if (!nb || nb.code !== via.from) return { ok: false, why: "не е съсед" };
     const form = WORLD.forms.find((f) => f.map === sq.form);
     const p = form && form.portals && Object.hasOwn(form.portals, via.side) ? form.portals[via.side] : null;
@@ -2198,15 +2126,15 @@ function startServer(port) {
          it is the maze's record (by code). World-map Task 6: the record sits
          on the room's square (this generation of it, still the owner's,
          with no record yet) and goes to the store. */
-      const sq = r.sq ? grid.at(r.sq.x, r.sq.y) : null;
-      if (r.owner && sq && sq.gen === r.sq.gen && !recAt(sq) && !mazes.has(r.code)) {
+      const sq = r.sq ? homes.grid.at(r.sq.x, r.sq.y) : null;
+      if (r.owner && sq && sq.gen === r.sq.gen && !records.recAt(sq) && !records.has(r.code)) {
         /* World-map Task 7 (R5): anyone may win a grey maze — the square
            goes to the winner; its player hears lost and, with no square
            left, gets a new starter (the lost-maze path below) */
         const was = sq.owner;
         if (was !== r.owner) {
-          grid.give(sq.x, sq.y, r.owner);
-          saveGrid();
+          homes.grid.give(sq.x, sq.y, r.owner);
+          homes.saveGrid();
           if (r.creator !== r.owner) {
             const nk = r.seatNick && r.seatNick[r.ownerSeat];
             r.host = nk || cidTag(r.owner); r.name = r.host + " maze";
@@ -2220,7 +2148,7 @@ function startServer(port) {
             : NewCore.createWorld({ ...baseOpts, ...roomMaps.geoOf(r.map), plugins: r.pluginSet,
                                     seed: r.seed >>> 0, mode: "conquest" }).cq.start.n0;
         } catch (e) { ghosts = undefined; }
-        putRec({ code: r.code, cid: r.owner, ownerSeat: r.ownerSeat, seed: r.seed,
+        records.putRec({ code: r.code, cid: r.owner, ownerSeat: r.ownerSeat, seed: r.seed,
                  ownedAt: r.ownedAt, ownedHash: r.ownedHash, snap: null,
                  rules: ghosts === undefined ? undefined : r.rules,
                  plugins: r.plugins, pluginSet: r.pluginSet, baseOpts: baseOpts,
@@ -2231,8 +2159,8 @@ function startServer(port) {
         console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
         if (was && was !== r.owner) {
           toCid(was, { t: "lost", code: r.code });
-          if (grid.ownedBy(was).length === 0) {
-            const ns = placeHome(was);
+          if (homes.grid.ownedBy(was).length === 0) {
+            const ns = homes.placeHome(was);
             timeline.pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
           }
           console.log("[stая " + r.code + "] чужд спечели сивия лабиринт (седалка " + r.ownerSeat + ")");
@@ -2253,13 +2181,13 @@ function startServer(port) {
     /* World-map Task 7: a grey maze on a square has no owner to move (a
        stranger's death there changes nothing), and a seat that came in
        transit never takes the maze it passes through */
-    const ownerGate = (r.sq && !ownedRec(r)) ? "grey" :
+    const ownerGate = (r.sq && !records.ownedRec(r)) ? "grey" :
                       (r.seatHow && r.seatHow[seat] === "transit") ? "transit" : "";
     if (ownerGate) {
       timeline.pushLog(r, { q: ++r.seq, t: "OWNER-", seat: seat, tick: tick, защо: ownerGate });
       return;
     }
-    const was = r.owner, rec = ownedRec(r);
+    const was = r.owner, rec = records.ownedRec(r);
     if (r.owner !== cid) r.ownedAt = tick;
     r.ownerSeat = seat;
     r.owner = cid;
@@ -2273,11 +2201,11 @@ function startServer(port) {
       r.host = rec.label; r.name = rec.label + " maze";
       // World-map Task 6: the square goes with its record
       if (onSquare(rec)) {
-        grid.give(rec.x, rec.y, cid);
-        saveGrid();
+        homes.grid.give(rec.x, rec.y, cid);
+        homes.saveGrid();
         addKnown(cid, rec.x, rec.y);
       }
-      saveRec(rec);
+      records.saveRec(rec);
       if (onSquare(rec) && was !== cid) pushKnowers(rec.x, rec.y);   // Task 8
     }
     if (was === cid) { owned(cid); return; }
@@ -2288,8 +2216,8 @@ function startServer(port) {
     /* the old owner with no square left gets a new starter (world-map
        Task 6: first vacated, then a new spot — grid.place: a new square,
        its own seed and code; phase A again) */
-    if (rec && was && grid.ownedBy(was).length === 0) {
-      const ns = placeHome(was);
+    if (rec && was && homes.grid.ownedBy(was).length === 0) {
+      const ns = homes.placeHome(was);
       timeline.pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
     }
     console.log("[stая " + r.code + "] лабиринтът смени собственика (седалка " + seat + ")");
@@ -2311,8 +2239,8 @@ function startServer(port) {
       if (m.t === "home") {
         if (!ws.cid) { refuse(ws, "refused.noId"); return; }
         // world-map Task 6: the home square — its seed, code, form, cell
-        const sq = placeHome(ws.cid);
-        const own = ownedBy(ws.cid);
+        const sq = homes.placeHome(ws.cid);
+        const own = records.ownedBy(ws.cid);
         ws.send(JSON.stringify({ t: "home", seed: sq.seed, code: sq.code, map: sq.form,
                                  x: sq.x, y: sq.y,
                                  ...(own ? { owned: true } : {}),
@@ -2339,7 +2267,7 @@ function startServer(port) {
       if (m.t === "XC") { onXC(ws, m, buf); return; }
       // world-map Task 8: what is past a portal; the player's map
       if (m.t === "beyond") { onBeyond(ws, m); return; }
-      if (m.t === "map") { if (ws.cid && grid) ws.send(JSON.stringify(mapOf(ws.cid, ws))); return; }
+      if (m.t === "map") { if (ws.cid && homes.grid) ws.send(JSON.stringify(mapOf(ws.cid, ws))); return; }
       // world-map Task 9: the wallet — points of a stay in, the balance out
       if (m.t === "earned") { onEarned(ws, m); return; }
       if (m.t === "wallet") { ws.send(JSON.stringify({ t: "wallet", points: wallets.points(ws.cid) })); return; }
@@ -2369,7 +2297,7 @@ function startServer(port) {
           /* World-map Task 7: the square this code is now (null for any other
              code, an old generation's or the legacy fnv1a one) and how the
              seat comes in — the value kept for it, never a later claim. */
-          const sqc = (grid && /^MAZE-/.test(code)) ? grid.byCode(code) : null;
+          const sqc = (homes.grid && /^MAZE-/.test(code)) ? homes.grid.byCode(code) : null;
           ws.how = (m.via && VIA_HOWS.has(m.via.how)) ? m.via.how : undefined;
           /* Siege Task 18 (spec §7.2): a conquered maze always has its room —
              sleeping on its record if nothing else (a relay that dropped it).
@@ -2379,7 +2307,7 @@ function startServer(port) {
              other create on an owned code is an entry (an attack, or the
              owner into its live maze). Net §6.8 (Task 9 M2): a create on a
              sleeping maze is an entry too — it wakes it, never kills it. */
-          const rec = mazes.get(code);
+          const rec = records.get(code);
           if (!r && rec && rec.rules) {
             const nr = buildOwnedRoom(rec);
             if (nr) { registry.set(code, nr); r = nr; registry.clearEnded(code); }
@@ -2403,7 +2331,7 @@ function startServer(port) {
           /* Siege Task 18 (spec §2.2): a seat entry into an owned maze while
              this identity's ATTACK_COOL runs is refused (watching is not) —
              before anything else touches the room */
-          if (r && !m.watch && ownedRec(r)) {
+          if (r && !m.watch && records.ownedRec(r)) {
             // final review m3: the cool is keyed by CID — no id, no seat
             if (!ws.cid) { refuse(ws, "refused.noId"); return; }
             // world-map Task 8: ATTACK_COOL gates an attack only
@@ -2421,7 +2349,7 @@ function startServer(port) {
              (via.fee); a fee that changed since is refused. */
           delete ws.paid;
           if (ws.portal && ws.how === "transit" && !m.watch) {
-            const fee = feeOf(sqc), to = recAt(sqc).cid;
+            const fee = feeOf(sqc), to = records.recAt(sqc).cid;
             const key = (m.via.fee !== fee) ? "refused.fee" : wallets.pay(ws.cid, to, fee, code);
             if (key) {
               refuse(ws, key);
@@ -2431,9 +2359,9 @@ function startServer(port) {
             ws.paid = { fee: fee, to: to, code: code };
             console.log("[stая " + code + "] транзит: платени " + fee + " т. на собственика");
           }
-          if (r && isCreate && ownedRec(r)) {
+          if (r && isCreate && records.ownedRec(r)) {
             const mine = m.conquest === true && !!ws.cid && ws.cid === r.owner &&
-                         !!ownedBy(ws.cid) && ownedBy(ws.cid).code === code;
+                         !!records.ownedBy(ws.cid) && records.ownedBy(ws.cid).code === code;
             if (mine && (r.sleeping || !r.players.some((q) => q && q.readyState === 1))) {
               dropRoom(r);
               r = null;
@@ -2514,8 +2442,8 @@ function startServer(port) {
           if (conquest && !ws.cid) { refuse(ws, "refused.noId"); return; }
           // MAZE-код: само собственият CID и само за MY MAZE (няма заемане на
           // освободен чужд код, няма и класическа стая с частно име)
-          if (/^MAZE-/.test(code) && !(r && ownedRec(r) && r.sieged) &&
-              !(conquest && starterOk(ws.cid, code)) &&
+          if (/^MAZE-/.test(code) && !(r && records.ownedRec(r) && r.sieged) &&
+              !(conquest && records.starterOk(ws.cid, code)) &&
               !(sqc && mRules !== undefined)) {   // world-map Task 7: squares are open
             refuse(ws, "refused.private");
             console.log("[stая " + code + "] " + m.t + " по чужд MAZE-код — отказ");
@@ -2545,17 +2473,17 @@ function startServer(port) {
              record of a win at a code that was not MAZE-): the record moves
              with it when its old room is not played in. */
           if (conquest && !r && mRules !== undefined) {
-            const own = ownedBy(ws.cid);
-            if (own && own.code !== code && !mazes.has(code)) {
+            const own = records.ownedBy(ws.cid);
+            if (own && own.code !== code && !records.has(code)) {
               const old = registry.get(own.code);
               if (old && old.players.some((q) => q && q.readyState === 1)) {
                 refuse(ws, "refused.codeTaken");
                 return;
               }
               if (old) dropRoom(old);
-              dropRec(own);
+              records.dropRec(own);
               own.code = code;
-              putRec(own);
+              records.putRec(own);
             }
           }
           if (!r && !isCreate && !coldSq) {
@@ -2591,7 +2519,7 @@ function startServer(port) {
             // = an owned maze with SIEGE_SEATS seats (the base below)
             // (siege Task 18, the task 12 ruling: with no snap too — the clean
             // owned maze of the seed, made by worldOpts owned below)
-            const ownBase = conquest && mRules !== undefined && ownedBy(ws.cid);
+            const ownBase = conquest && mRules !== undefined && records.ownedBy(ws.cid);
             const sieged = !!(ownBase && ownBase.rules);
             /* World-map Task 7 (R4): a room on a square code is open — the
                owner's starter, or a cold square anyone enters — with
@@ -2655,14 +2583,14 @@ function startServer(port) {
               r.creator = ws.cid;
               r.ownerSeat = 0;   // net §6.3а: the maze's one seat is its owner's
               // world-map Task 6: the room is on the creator's home square
-              const hs = openSq ? sqc : placeHome(ws.cid);
+              const hs = openSq ? sqc : homes.placeHome(ws.cid);
               markRoom(r, hs);
               r.seed = hs.seed;
               if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
                 r.coolTicks = Math.max(RelayNumbers.COOL_MIN, Math.min(RelayNumbers.COOL_MAX, m.coolTicks));
               // I1: табът вече притежава лабиринта си — новата стая е завладяна
               // от самото начало (не опит 1 без собственик)
-              const own = ownedBy(ws.cid);
+              const own = records.ownedBy(ws.cid);
               if (own) {
                 r.owner = ws.cid;
                 r.ownedAt = own.ownedAt;
@@ -2877,7 +2805,7 @@ function startServer(port) {
         /* Final review I2 (spec §2.2): a BACK onto a seat that went out of
            an owned maze is a new entry — ATTACK_COOL holds here as on
            join/create (an away seat, pd.cut above, has not gone out) */
-        if (back && ownedRec(r)) {
+        if (back && records.ownedRec(r)) {
           if (!ws.cid) { refuse(ws, "refused.noId"); return; }   // final review m3
           const left = coolLeft(r, ws.cid);
           if (left > 0) {
@@ -3193,24 +3121,18 @@ function startServer(port) {
      squares, the records (their sleeping mazes) and the known lists. A data
      file the store refuses rejects here: the relay does not start (R10). */
   return store.loadAll().then((d) => {
-    grid = createGrid({ world: WORLD, squares: d.squares, rnd: () => crypto.randomInt(2 ** 31) });
-    for (const rec of d.records) {
-      if (Array.isArray(rec.plugins)) {
-        try { rec.pluginSet = NewCore.pluginsFor(rec.plugins, PLUGIN_REG); }
-        catch (e) { console.log("[свят] запис " + rec.code + ": добавките не се намериха — " + e.message); }
-      }
-      mazes.set(rec.code, rec);
-      if (onSquare(rec)) recCell.set(cellOf(rec.x, rec.y), rec.code);
+    homes.load(d.squares);
+    records.load(d.records, (ids) => NewCore.pluginsFor(ids, PLUGIN_REG), (rec) => {
       if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
         const nr = buildOwnedRoom(rec);
         if (nr) registry.set(rec.code, nr);
       }
-    }
+    });
     for (const [cid, l] of Object.entries(d.known)) known.set(cid, l.slice());
     wallets.load(d.wallets);       // world-map Task 9
     // every owner is offline at the start: back within RESUME_MS or vacated
     const now = Date.now();
-    for (const sq of grid.all()) if (sq.owner !== null) offSince.set(sq.owner, now);
+    for (const sq of homes.grid.all()) if (sq.owner !== null) offSince.set(sq.owner, now);
     console.log("[свят] " + (DATA_PATH ? "файл " + DATA_PATH : "само в паметта") + ": " +
                 d.squares.length + " квадрата, " + d.records.length + " записа");
     return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));
