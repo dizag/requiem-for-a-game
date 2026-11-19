@@ -21,6 +21,9 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import os from "node:os";
+import crypto from "node:crypto";
 import { createLoop } from "../src/app/loop.js";
 
 const require = createRequire(import.meta.url);
@@ -282,7 +285,9 @@ test("vacated square is open", async () => {
 
 test("stranger takes a grey starter; owner conquers as today", async () => {
   const PORT = 8954;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000" });
+  // the store's file shows the square's and the record's owner directly
+  const DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pac-open-")), "world.json");
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_DATA: DATA, PAC_WORLD_FLUSH_MS: "100" });
   const ha = await homeOf("tk-a", PORT);
   const hb = await homeOf("tk-b", PORT);
   const lobby = await client("tk-a", PORT);     // a, online elsewhere
@@ -307,17 +312,19 @@ test("stranger takes a grey starter; owner conquers as today", async () => {
   assert.deepEqual(await waitT(lobby, "lost"), { t: "lost", code: ha.code }, "a got no lost");
   const d = await debugRoom(ha.code, PORT);
   assert.equal(d.ownerSeat, 1, "the room's owner seat is not the finisher's");
-  // the record and the square are b's; a has a new home
+  // the maze's record and the square go to b (R5), not to a
+  const tag = (cid) => crypto.createHash("sha256").update(cid).digest("hex").slice(0, 8);
+  assert.equal(d.owner, tag("tk-b"), "the room's owner is not b");
+  await sleep(400);   // past the store flush
+  const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
+  assert.equal(data.squares[ha.x + "," + ha.y].owner, "tk-b", "the square is not b's");
+  assert.equal(data.records[ha.code] && data.records[ha.code].cid, "tk-b", "the record is not b's");
+  // a has a new home
   const a2 = await homeOf("tk-a", PORT);
   assert.ok(!(a2.x === ha.x && a2.y === ha.y), "a still has its old square");
   assert.equal(a2.owned, undefined);
   const b2 = await homeOf("tk-b", PORT);
   assert.deepEqual([b2.x, b2.y], [hb.x, hb.y], "b's home moved");
-  const bo = await client("tk-b", PORT);
-  bo.send({ t: "join", room: ha.code, ...JOIN });
-  assert.ok(await waitFor(bo, (m) => (m.t === "owned") ||
-                                     (m.t === "C" && !m.refused && m.owned === true)) ||
-            (await debugRoom(ha.code, PORT)).owner, "the maze has no owner");
   // the owner's own win on its own square: no seat, then seat 0
   const hc = await homeOf("tk-c", PORT);
   const c = await openStarter("tk-c", hc, PORT);
@@ -337,7 +344,7 @@ test("stranger takes a grey starter; owner conquers as today", async () => {
   const hd2 = await homeOf("tk-d", PORT);
   assert.equal(hd2.owned, true);
   assert.equal(hd2.code, hd.code);
-  for (const x of [lobby, b, bo, c, dd]) await closeC(x);
+  for (const x of [lobby, b, c, dd]) await closeC(x);
 });
 
 test("stranger death changes nothing", async () => {
