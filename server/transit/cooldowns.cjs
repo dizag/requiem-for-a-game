@@ -9,8 +9,8 @@
    the owner "died" means eaten by an attacker only because ghosts cannot
    kill the owner (siege ownBlocksGhost); a rule change there would widen
    the owner's cool to ghost deaths too.
-   seatAttacks/attackersIn are still closure functions of the relay
-   (they need seatLive); they come in as function dependencies. */
+   seatAttacks/attackersIn are Conquest's (Task 8); they come in as
+   function dependencies. */
 "use strict";
 
 class Cooldowns {

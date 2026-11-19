@@ -49,7 +49,8 @@ const { ArchiveRing } = require("./server/rooms/archive-ring.cjs");
 const { RoomTimeline } = require("./server/rooms/room-timeline.cjs");
 const { RoomMaps } = require("./server/rooms/room-maps.cjs");
 const { MazeRecords, trimRecords, onSquare } = require("./server/world/maze-records.cjs");
-const { HomeSquares, cellOf } = require("./server/world/home-squares.cjs");
+const { HomeSquares } = require("./server/world/home-squares.cjs");
+const { Conquest } = require("./server/world/conquest.cjs");
 const { MapKnowledge } = require("./server/world/map-knowledge.cjs");
 const { Vacancy } = require("./server/world/vacancy.cjs");
 const { Cooldowns } = require("./server/transit/cooldowns.cjs");
@@ -527,7 +528,7 @@ function startServer(port) {
         const mapOf = r.map ? { map: r.map } : {};
         if (r.sieged && records.ownedRec(r)) {
           list.push({ code: r.code, kind: "owned", owner: records.ownedRec(r).label,
-                      attackers: r.sleeping ? 0 : attackersIn(r), ...mapOf });
+                      attackers: r.sleeping ? 0 : conquests.attackersIn(r), ...mapOf });
           continue;
         }
         if (r.kind === "conquest") continue;   // частна: само за създателя (спец §3.5)
@@ -1021,7 +1022,7 @@ function startServer(port) {
     // leaves with dead (its page saw the death) counts from the death and
     // is cooled as died, as a plain leave with dead is
     cooldowns.coolSeat(r, pd.cid, dead === null ? Date.now() : Date.now() - dead,
-             dead !== null || !!attackersIn(r), s);
+             dead !== null || !!conquests.attackersIn(r), s);
     timeline.pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
     if (allGone(r) && r.pending.size === 0) restRoom(r);
@@ -1210,33 +1211,26 @@ function startServer(port) {
                                 resumeMs: RESUME_MS, dropRoom: (r) => dropRoom(r), tagOf: cidTag,
                                 clients: () => wss.clients });
   vacancy.start();
-  /* Siege Task 12 / world-map Task 7 (R4): a conquest room of SIEGE_SEATS
-     seats keeps the ghost count of the 1-seat world of its rules and seed;
-     it travels in worldOpts, so the page and every catch-up build the same
-     world. */
-  function pinGhosts(r) {
-    const wo = Object.assign({}, r.worldOpts);
-    delete wo.owned; delete wo.ghosts; delete wo.nHeroes;
-    const cw = NewCore.createWorld({ ...wo, ...roomMaps.geoOf(r.map), plugins: r.pluginSet,
-                                     seed: r.seed >>> 0, mode: "conquest" });
-    r.worldOpts = Object.assign({}, r.worldOpts, { ghosts: cw.cq.start.n0 });
-  }
-  // the live seats of a room that are not its owner's identity, and came
-  // in as an attack (world-map Task 8: a transit, enter or own seat is not)
-  const seatAttacks = (r, i) => !NOT_ATTACK.has((r.seatHow || [])[i]);
-  const attackersIn = (r) => {
-    let n = 0;
-    for (let i = 0; i < r.N; i++)
-      if (seatLive(r, i) && r.players[i].cid !== r.owner && seatAttacks(r, i)) n++;
-    return n;
-  };
+  /* SOLID split Task 8: a maze changes hands (Conquest) — pinGhosts, the
+     seats that came in as an attack, the two win paths and the loser's
+     starter. Built before Transits/Cooldowns, which take its seatAttacks/
+     attackersIn; its lost/owned notices go out as "tellCid", which the root
+     hands to transits.toCid below (Transits is the higher one). seatLive is
+     still a closure function here (Task 9: Seats). */
+  const conquests = new Conquest({ records, homes, knowledge, timeline, events, seatLive,
+                                   notAttack: NOT_ATTACK, tagOf: cidTag, roomMaps,
+                                   createWorld: NewCore.createWorld });
   /* SOLID split Task 6: the owner's notices of the seats that came in and
      the transit's settlement (Transits), ATTACK_COOL (Cooldowns), and the
      checks of a way in — via, the private room, beyond (PortalEntry).
-     seatAttacks/attackersIn are still closure functions here. */
+     seatAttacks/attackersIn are Conquest's (Task 8). */
   const transits = new Transits({ wallets, records, homes, knowledge, events, timeline,
-                                  seatAttacks, attackersIn, tagOf: cidTag,
+                                  seatAttacks: (r, i) => conquests.seatAttacks(r, i),
+                                  attackersIn: (r) => conquests.attackersIn(r), tagOf: cidTag,
                                   clients: () => wss.clients });
+  // Conquest's lost/owned notices reach every socket of the identity
+  // (subscribed before listen, so before any win)
+  events.on("tellCid", (cid, msg) => transits.toCid(cid, msg));
   /* SOLID split Task 7: the owner's commands (XC) and each seat's last
      occupant. Its constructor subscribes "transitEnded" (a queued command
      aimed at an ended transit dies with it, owner: ok:false) — built before
@@ -1248,7 +1242,8 @@ function startServer(port) {
                                             nextXcId: () => ++xcSeq });
   const cooldowns = new Cooldowns({ clock, min: RelayNumbers.COOL_MIN, max: RelayNumbers.COOL_MAX,
                                     coolMs: ATTACK_COOL_MS, records, timeline,
-                                    seatAttacks, attackersIn });
+                                    seatAttacks: (r, i) => conquests.seatAttacks(r, i),
+                                    attackersIn: (r) => conquests.attackersIn(r) });
   const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf, world: WORLD,
                                    notAttack: NOT_ATTACK });
   /* Siege Task 18 (net §6.8, spec §7.2): the sleeping room of a record.
@@ -1711,11 +1706,6 @@ function startServer(port) {
     const v = vals.values().next().value;
     const tick = Number(key.split("|")[0]);
     const h = Number(v.split("#")[1]);
-    const owned = (cid) => {
-      for (const p of r.players)
-        if (p && p.readyState === 1 && p.cid && p.cid === cid)
-          p.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
-    };
     if (v.startsWith("conquered")) {
       /* World-map Task 7 (R5): the winner is the finisher's seat identity
          (r.seatCid), or with no seat the creator, as before */
@@ -1726,59 +1716,7 @@ function startServer(port) {
         timeline.pushLog(r, { q: ++r.seq, t: "CONQUERED-", seat: fSeat, tick: tick, защо: "no identity" });
         return;
       }
-      if (!r.owner) {
-        r.owner = winner;
-        if (fSeat !== null) r.ownerSeat = fSeat;
-        r.ownedAt = tick;
-        r.ownedHash = h;
-        timeline.pushLog(r, { q: ++r.seq, t: "CONQUERED", tick: tick, hash: h });
-        console.log("[stая " + r.code + "] завладяна на тик " + tick);
-      }
-      /* I1: собствеността оцелява закриването на стаята. Siege Task 18:
-         it is the maze's record (by code). World-map Task 6: the record sits
-         on the room's square (this generation of it, still the owner's,
-         with no record yet) and goes to the store. */
-      const sq = r.sq ? homes.grid.at(r.sq.x, r.sq.y) : null;
-      if (r.owner && sq && sq.gen === r.sq.gen && !records.recAt(sq) && !records.has(r.code)) {
-        /* World-map Task 7 (R5): anyone may win a grey maze — the square
-           goes to the winner; its player hears lost and, with no square
-           left, gets a new starter (the lost-maze path below) */
-        const was = sq.owner;
-        if (was !== r.owner) {
-          homes.grid.give(sq.x, sq.y, r.owner);
-          homes.saveGrid();
-          if (r.creator !== r.owner) {
-            const nk = r.seatNick && r.seatNick[r.ownerSeat];
-            r.host = nk || cidTag(r.owner); r.name = r.host + " maze";
-          }
-        }
-        const baseOpts = Object.assign({}, r.worldOpts || {});
-        delete baseOpts.owned; delete baseOpts.ghosts; delete baseOpts.nHeroes;
-        let ghosts;
-        if (r.rules) try {
-          ghosts = (r.worldOpts && r.worldOpts.ghosts !== undefined) ? r.worldOpts.ghosts
-            : NewCore.createWorld({ ...baseOpts, ...roomMaps.geoOf(r.map), plugins: r.pluginSet,
-                                    seed: r.seed >>> 0, mode: "conquest" }).cq.start.n0;
-        } catch (e) { ghosts = undefined; }
-        records.putRec({ code: r.code, cid: r.owner, ownerSeat: r.ownerSeat, seed: r.seed,
-                 ownedAt: r.ownedAt, ownedHash: r.ownedHash, snap: null,
-                 rules: ghosts === undefined ? undefined : r.rules,
-                 plugins: r.plugins, pluginSet: r.pluginSet, baseOpts: baseOpts,
-                 ghosts: ghosts, map: r.map || "",
-                 label: r.host || cidTag(r.owner), x: sq.x, y: sq.y });
-        knowledge.addKnown(r.owner, sq.x, sq.y);
-        knowledge.pushKnowers(sq.x, sq.y);          // world-map Task 8: the map changed
-        console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
-        if (was && was !== r.owner) {
-          transits.toCid(was, { t: "lost", code: r.code });
-          if (homes.grid.ownedBy(was).length === 0) {
-            const ns = homes.placeHome(was);
-            timeline.pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
-          }
-          console.log("[stая " + r.code + "] чужд спечели сивия лабиринт (седалка " + r.ownerSeat + ")");
-        }
-      }
-      owned(r.owner);
+      conquests.winGrey(r, fSeat, tick, h, winner);   // Task 8: Conquest
       return;
     }
     /* Fix round 1 (I3): r.ownerSeat and r.owner move together or not at
@@ -1799,40 +1737,7 @@ function startServer(port) {
       timeline.pushLog(r, { q: ++r.seq, t: "OWNER-", seat: seat, tick: tick, защо: ownerGate });
       return;
     }
-    const was = r.owner, rec = records.ownedRec(r);
-    if (r.owner !== cid) r.ownedAt = tick;
-    r.ownerSeat = seat;
-    r.owner = cid;
-    timeline.pushLog(r, { q: ++r.seq, t: "OWNER", seat: seat, tick: tick });
-    /* Siege Task 18 (spec §7.2): the maze changes hands with the room —
-       its record moves with r.owner/r.ownerSeat (one step). */
-    if (rec) {
-      rec.cid = cid; rec.ownerSeat = seat; rec.ownedAt = r.ownedAt;
-      const nk = r.seatNick && r.seatNick[seat];
-      rec.label = nk || cidTag(cid);
-      r.host = rec.label; r.name = rec.label + " maze";
-      // World-map Task 6: the square goes with its record
-      if (onSquare(rec)) {
-        homes.grid.give(rec.x, rec.y, cid);
-        homes.saveGrid();
-        knowledge.addKnown(cid, rec.x, rec.y);
-      }
-      records.saveRec(rec);
-      if (onSquare(rec) && was !== cid) knowledge.pushKnowers(rec.x, rec.y);   // Task 8
-    }
-    if (was === cid) { owned(cid); return; }
-    // every tab of the old identity hears it lost the maze; the new one
-    // hears it owns it, wherever it is (lobby, this room, another room)
-    if (was) transits.toCid(was, { t: "lost", code: r.code });
-    transits.toCid(cid, { t: "owned", tick: r.ownedAt, code: r.code });
-    /* the old owner with no square left gets a new starter (world-map
-       Task 6: first vacated, then a new spot — grid.place: a new square,
-       its own seed and code; phase A again) */
-    if (rec && was && homes.grid.ownedBy(was).length === 0) {
-      const ns = homes.placeHome(was);
-      timeline.pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
-    }
-    console.log("[stая " + r.code + "] лабиринтът смени собственика (седалка " + seat + ")");
+    conquests.winOwned(r, seat, tick, cid);           // Task 8: Conquest
   }
 
   wss.on("connection", (ws) => {
@@ -2216,7 +2121,7 @@ function startServer(port) {
                    and every catch-up build the same world. */
                 if (sieged) {
                   r.sieged = true;
-                  pinGhosts(r);
+                  conquests.pinGhosts(r);
                   /* Siege Task 18: no snap yet (it never reached the relay) =
                      the clean owned maze of the seed, built so by worldOpts */
                   if (!own.snap) r.worldOpts.owned = true;
@@ -2235,7 +2140,7 @@ function startServer(port) {
                 }
               }
             }
-            if (openSq) { r.open = true; pinGhosts(r); }
+            if (openSq) { r.open = true; conquests.pinGhosts(r); }
             registry.set(code, r);
             r.afterStart = () => seatsChanged(r);   // Task 9: doStart's steward
             // нов свят по същия код = нов живот: старият белег „приключила“

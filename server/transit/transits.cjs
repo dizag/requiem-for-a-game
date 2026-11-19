@@ -8,7 +8,7 @@
    endTransit emits "transitEnded" (r, seat) at the spot where the queued
    commands aimed at the seat die (the composition root drops them), so
    this class never refers to the XC code. seatAttacks/attackersIn are
-   still closure functions of the relay, passed in. */
+   Conquest's (Task 8), passed in as functions. */
 "use strict";
 const Wallet = require("../../relay-wallet.cjs");
 
