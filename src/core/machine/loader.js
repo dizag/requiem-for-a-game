@@ -46,7 +46,11 @@
 //             VIS_ROW_ODD);
 //   lobby   — a state layer whose rows are only room[prop], prop one of
 //             lobby.js LOBBY_PROPS (Task 15; anything else is an error,
-//             LOBBY_ROW_ODD).
+//             LOBBY_ROW_ODD);
+//   passage — a layer whose only state is default and whose rows are only
+//             hero|ghost[terrain], terrain a key of cells.json terrain
+//             (cells-as-data Task 2; anything else is an error,
+//             PASSAGE_ROW_ODD).
 "use strict";
 
 import { NUMBERS, DEFAULTS } from "../../config/numbers.js";
@@ -58,6 +62,7 @@ import { MESSAGES } from "./goals.js";
 import { SEAT_KINDS, SEAT_OBJ } from "./seats.js";
 import { PLACES, VIS_OBJ } from "./visibility.js";
 import { LOBBY_OBJ, LOBBY_PROPS } from "./lobby.js";
+import { ACTORS, CELLS } from "../cells.js";
 import MAPS from "../../config/maps.json" with { type: "json" };
 
 const STATES = "states";
@@ -133,6 +138,9 @@ const CHECKS = {
   visRow: (entry) => VIS_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   // a lobby row (Task 15): only room, only by mine (LOBBY_ROW_ODD)
   lobbyRow: (entry) => LOBBY_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
+  // a passage row (cells-as-data Task 2): only default, only an actor, only
+  // by a terrain kind (PASSAGE_ROW_ODD)
+  passageRow: (entry) => PASSAGE_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   cycle:  (rows) => {
     const done = new Set();
     const found = Object.keys(rows).reduce((f, s) => f ?? cycleFrom(rows, s, [], done), null);
@@ -155,6 +163,19 @@ const SEAT_ROW_ODD = rowOdd(SEAT_OBJ, SEAT_KINDS, "a seat kind");
 const VIS_ROW_ODD = rowOdd(VIS_OBJ, PLACES, "a place");
 // A lobby row: only room by mine (Task 15).
 const LOBBY_ROW_ODD = rowOdd(LOBBY_OBJ, LOBBY_PROPS, "a lobby room");
+
+// A passage row: only the default state, only hero or ghost (cells.js
+// ACTORS), each only by a terrain kind of cells.json (cells-as-data Task 2:
+// who may enter is the same in every state, so the grid is built once).
+const TERRAIN_KINDS = Object.keys(CELLS.terrain).filter((k) => k !== NOTE);
+const PASSAGE_ROW_ODD = [
+  ([state]) => (state === DEFAULT ? [] : [state + " is not " + DEFAULT + " (passage has one state)"]),
+  ([state, row]) => Object.keys(row).filter((o) => !ACTORS.includes(o))
+    .map((o) => state + " has " + o + ", not " + ACTORS.join(" or ")),
+  ([state, row]) => ACTORS.flatMap((o) => Object.keys(row[o] ?? {})
+    .filter((k) => !TERRAIN_KINDS.includes(k))
+    .map((k) => state + "." + o + " has " + k + ", not a terrain kind")),
+];
 
 // A condition name by "is a state/is a check".
 const NAME_WHY = {
@@ -236,7 +257,7 @@ function resolveCall(call, ctx) {
   return [method, ...args.map((a) => argValue(a, ctx))];
 }
 
-const KIND = { [STATES]: "states", interaction: "event", seats: "seats", visibility: "visibility", lobby: "lobby" };
+const KIND = { [STATES]: "states", interaction: "event", seats: "seats", visibility: "visibility", lobby: "lobby", passage: "passage" };
 const BY_KIND = {
   states: (table, ctx) => checkStates(table, ctx),
   event:  (table, ctx) => resolve(table, ctx),
@@ -254,6 +275,10 @@ const BY_KIND = {
   },
   lobby: (table, ctx) => {
     Object.entries(table).forEach((entry) => check("lobbyRow", entry, ctx));
+    return BY_KIND.state(table, ctx);
+  },
+  passage: (table, ctx) => {
+    Object.entries(table).forEach((entry) => check("passageRow", entry, ctx));
     return BY_KIND.state(table, ctx);
   },
 };

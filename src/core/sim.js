@@ -15,8 +15,8 @@
 
    Инварианти (наследени от v2, НЕЧУПЛИВИ):
    - Движение само по оси, сегментите завършват в център на клетка;
-     всяка стъпка проверява cellOpen и на двете клетките -> фазенето
-     през стени е невъзможно по конструкция.
+     всяка стъпка проверява w.canEnter (слоят passage) и на двете
+     клетки -> фазенето през стени е невъзможно по конструкция.
    - Завои само на център; спреният герой потегля по want или h (слоят
      lifecycle, hero.resume, state machine Task 13).
    - Решението на духа (слоят ghostBehavior, machine/ghost-aim.js:
@@ -33,7 +33,7 @@ import { loadPlugins } from "./plugins.js";
 import { STD_PLUGINS, pluginsFor } from "../plugins/index.js";
 import { NUMBERS, DEFAULTS, mergeNumbers } from "../config/numbers.js";
 import MAPS from "../config/maps.json" with { type: "json" };
-import { CELL_KINDS, listItem } from "./cells.js";
+import { CELL_KINDS, passageGrid } from "./cells.js";
 import { SCALE, TICK_MS, SUB_MS, DIRS, PERMILLE, CELL_KEY, INTENT,
          GHOSTS_MAX, MIN_COLS, MIN_ROWS, MIN_LAYOUT_DOTS,
          SNAP_V, PHASE_STEPS, REST_FOREVER } from "./units.js";
@@ -106,21 +106,21 @@ function mulberry32(a){
    src/config/cells.json says what each kind is (compiled by cells.js into
    CELL_KINDS): its terrain (the code in the maze bytes) and the lists of the
    parse that take the cell — its pickup's list (maps.json pickupSets), its
-   start's, its mark's, in that order; cells.json lists gives each list's item
-   shape (listItem). A tower cell also holds an energizer (lists energ and
-   towers): in classic it is an energizer; in conquest the towers plugin's
+   start's, its mark's, in that order; the parse has one list per cells.json
+   lists key, whose value gives the list's item shape (compileCells itemOf).
+   A tower cell also holds an energizer (lists energ and towers): in classic it is an energizer; in conquest the towers plugin's
    layer claims it (the spawn row cell.kind) and the interaction row takeTower
    takes it. A row shorter than the widest is wall to its end (wallCode). Same
    text + same code = a bit-identical world everywhere; only the seed travels
    the net, the map is a shared file. A bad map throws (no fallback: generated
    mazes are gone). */
-const layoutKind = (legend, c, x, y) => {
+const layoutKind = (legend, c, x, y, kinds) => {
   const name = Object.hasOwn(legend, c) ? legend[c] : undefined;
   if (name === undefined)
     throw new Error("map: unknown symbol " + JSON.stringify(c) + " at (" + x + ", " + y + ")");
-  if (!Object.hasOwn(CELL_KINDS.kinds, name))
+  if (!Object.hasOwn(kinds.kinds, name))
     throw new Error("map: legend kind " + JSON.stringify(name) + " of " + JSON.stringify(c) + " is unknown");
-  return CELL_KINDS.kinds[name];
+  return kinds.kinds[name];
 };
 // the parse's checks: [failed?, why]; every failed one goes in the error
 const LAYOUT_CHECKS = [
@@ -133,21 +133,24 @@ const LAYOUT_CHECKS = [
   [(L) => L.gsawns.length === 0, "map: no ghost start"],
   [(L) => L.dots.length < MIN_LAYOUT_DOTS, "map: fewer than " + MIN_LAYOUT_DOTS + " dots"],
 ];
-// text -> {COLS, ROWS, maze, dots, energ, towers, pawns, gsawns}; throws on a
-// bad map. legend: symbol -> kind (default: the config's)
-function parseLayout(text, legend = MAPS.legend){
+// text -> {COLS, ROWS, maze, ...one list per cells.json lists key} (today:
+// dots, energ, towers, pawns, gsawns); throws on a bad map. legend: symbol ->
+// kind (default: the config's); kinds: the compiled cells (cells.js
+// compileCells, default CELL_KINDS)
+function parseLayout(text, legend = MAPS.legend, kinds = CELL_KINDS){
   if (typeof text !== "string") throw new Error("map: the layout must be text");
   const rows = text.split("\n").map(r => r.replace(/\r$/, ""))
                   .filter(r => r.trim() !== "" && r[0] !== ";");
   const ROWS = rows.length;
   const COLS = rows.reduce((m, r) => Math.max(m, r.length), 0);
-  const maze = new Uint8Array(COLS * ROWS).fill(CELL_KINDS.wallCode);
-  const L = { COLS, ROWS, maze, dots: [], energ: [], towers: [], pawns: [], gsawns: [] };
+  const maze = new Uint8Array(COLS * ROWS).fill(kinds.wallCode);
+  const L = { COLS, ROWS, maze };
+  for (const list of kinds.lists) L[list] = [];
   for (let y = 0; y < ROWS; y++)
     for (let x = 0; x < rows[y].length; x++){
-      const k = layoutKind(legend, rows[y][x], x, y);
+      const k = layoutKind(legend, rows[y][x], x, y, kinds);
       maze[y * COLS + x] = k.code;
-      for (const list of k.lists) L[list].push(listItem(list, x, y));
+      for (const list of k.lists) L[list].push(kinds.itemOf[list](x, y));
     }
   const whys = LAYOUT_CHECKS.filter(([failed]) => failed(L)).map(([, why]) => why);
   if (whys.length) throw new Error(whys.join("; "));
@@ -295,22 +298,24 @@ function createWorld(opts){
   // walls, dots and energizers from the map. The dots go in a fixed order
   // (row by row) => the same tickHash everywhere.
   w.maze.set(L.maze);
+  // cells-as-data Task 2: who may enter which cell is the passage layer's
+  // (src/config/layers/passage.json), asked once per (actor, terrain kind in
+  // the maze) here; the terrain is static, so the grid is built once.
+  // w.canEnter(who, x, y): hero / ghost; w.cell: open for every actor.
+  const grid = passageGrid(w.maze, COLS, ROWS, (a, k) => MACH.value("passage", a, k, w, w));
+  w.canEnter = (who, x, y) => grid.open[who](x, y);
+  w.cell = grid.open.every;
   for (const k of L.dots) w.dots.add(k);
   for (const k of L.energ) w.energ.add(k);
   w.gsawns = L.gsawns.slice();    // the nest: ghosts are born and come back here
 
-  function cellOpen(cx, cy){
-    if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) return false;
-    return w.maze[cy * COLS + cx] === 0;
-  }
-  w.cell = cellOpen;
   // w.fire(event, a, b, ctx): the machine's interaction row for the pair
   // (state machine Task 6, src/config/layers/interaction.json) runs on this
   // world; returns its calls ([] = no row, nothing happens). ctx: the keys
   // (mode rel shield aState bState tpl) and what the methods act on (subj
   // {a, b}, key, out).
   w.fire = (event, a, b, ctx) => MACH.fire(event, a, b, w, ctx);
-  const openNeighbors = (x, y) => openAround(cellOpen, x, y);
+  const openNeighbors = (x, y) => openAround(w.cell, x, y);
 
   function reachFrom(sx, sy){
     // BFS през отворените клетки: точки и духове само в достъпната зона —
@@ -321,7 +326,7 @@ function createWorld(opts){
       const [x, y] = q.pop();
       for (const [dx, dy] of DIRS){
         const nx = x + dx, ny = y + dy, k = ny * COLS + nx;
-        if (!cellOpen(nx, ny) || set.has(k)) continue;
+        if (!w.cell(nx, ny) || set.has(k)) continue;
         set.add(k); q.push([nx, ny]);
       }
     }
@@ -490,7 +495,9 @@ function createWorld(opts){
      emit atCenter / enterCell / hitWall; the decisions are these listeners
      (state machine Task 3, until the layers take them). A body with rest
      spends it and does not move. */
-  const MAZE = { open: cellOpen, get trace(){ return w.trace; } };
+  // the maze each mover sees: its own actor's passage grid (cells-as-data Task 2)
+  const HERO_MAZE = { open: grid.open.hero, get trace(){ return w.trace; } };
+  const GHOST_MAZE = { open: grid.open.ghost, get trace(){ return w.trace; } };
   const HERO_ON = {
     atCenter:  (p) => { heroAtCenter(p.m); },
     enterCell: () => undefined,
@@ -568,7 +575,7 @@ function createWorld(opts){
   // (ключ x*1000+y), null = няма накъде. Бягството (scatterMode "flee"):
   // кандидатът с най-голямо BFS разстояние от героя, до SEARCH_DEPTH.
   w.fleeCell = function(g, h){
-    const d = steerAway(g, cellOf(h), MAZE, NUM.SEARCH_DEPTH);
+    const d = steerAway(g, cellOf(h), GHOST_MAZE, NUM.SEARCH_DEPTH);
     if (d < 0) return null;
     const c = cellOf(g);
     return (c.x + DIRS[d][0]) * CELL_KEY + c.y + DIRS[d][1];
@@ -726,7 +733,7 @@ function createWorld(opts){
     return mc;
   }
   // the phase detector's question: is the body's cell open
-  const inOpenCell = (m) => { const c = cellOf(m); return cellOpen(c.x, c.y); };
+  const inOpenCell = (m) => { const c = cellOf(m); return w.cell(c.x, c.y); };
   function substep(){
     let lead = null;
     for (const h of w.heroes) if (h.alive){ lead = h; break; }
@@ -742,7 +749,7 @@ function createWorld(opts){
     for (const h of w.heroes){
       if (!h.alive || !h.moving) continue;
       const hbud = carry(h, heroBudgetMil(speedOf("hero", h)));
-      if (hbud > 0) moveHero(h, hbud, MAZE, heroEmit);
+      if (hbud > 0) moveHero(h, hbud, HERO_MAZE, heroEmit);
     }
     if (w.state !== "play") return;
     // state machine Task 9, timers.world.substep: the panic w.frt (while one
@@ -757,7 +764,7 @@ function createWorld(opts){
       if (!g.moving) continue;
       if (MACH.value("timers", "ghost", "substep", w, g) === TIMER.wait) continue;
       const gb = carry(g, ghostBudgetMil(speedOf("ghost", g)));
-      if (gb > 0) moveGhost(g, gb, MAZE, ghostEmit);
+      if (gb > 0) moveGhost(g, gb, GHOST_MAZE, ghostEmit);
     }
     killCheck();
     // ФАЗА-детектор:>= 3 последователни стъпки в стена = летене
@@ -1028,7 +1035,7 @@ function createWorld(opts){
         for (let dx = -r; dx <= r && out.length < n; dx++){
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const gx = sx + dx, gy = sy + dy;
-          if (!cellOpen(Math.round(gx), Math.round(gy))) continue;
+          if (!w.cell(Math.round(gx), Math.round(gy))) continue;
           if (out.some(q => ((q[0] - gx) * (q[0] - gx) + (q[1] - gy) * (q[1] - gy)) * SCALE * SCALE < GAP2)) continue;
           out.push([gx, gy]);
         }

@@ -94,3 +94,27 @@ test("bad cells data throws", () => {
 test("unknown legend kind still throws", () => {
   assert.throws(() => parseLayout("P", { P: "nope" }), /legend kind "nope"/);
 });
+
+test("a new list gets its own array in the parse", () => {
+  // Task 1 review: a list compileCells accepts (cells.json lists) is a list
+  // of the parse too, with its item shape — no raw TypeError
+  const cells = { ...CELLS, lists: { ...CELLS.lists, flags: "pair" },
+                  marks: { ...CELLS.marks, flag: "flags" },
+                  kinds: { ...CELLS.kinds, flag: { terrain: "floor", mark: "flag" } } };
+  const kinds = compileCells(cells, MAPS.pickupSets);
+  assert.deepEqual(kinds.lists, ["dots", "energ", "towers", "pawns", "gsawns", "flags"]);
+  const text = PAC.replace(/^(\S*?)\./m, "$1F");
+  const L = parseLayout(text, { ...MAPS.legend, F: "flag" }, kinds);
+  assert.equal(L.flags.length, 1);
+  const ref = parseLayout(PAC);
+  assert.deepEqual(Object.keys(ref), ["COLS", "ROWS", "maze", "dots", "energ", "towers", "pawns", "gsawns"]);
+});
+
+test("bad terrain codes throw", () => {
+  const withTerrain = (terrain) => ({ ...CELLS, terrain });
+  assert.throws(() => compileCells(withTerrain({ ...CELLS.terrain, lava: 1 }), MAPS.pickupSets),
+                /cells: terrain lava: code 1 is wall's too/);
+  for (const code of [-1, 256, 1.5, "3", null])
+    assert.throws(() => compileCells(withTerrain({ ...CELLS.terrain, lava: code }), MAPS.pickupSets),
+                  /cells: terrain lava: code .* is not an integer 0\.\.255/, JSON.stringify(code));
+});

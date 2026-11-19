@@ -113,6 +113,15 @@ const MOVEMENT = {
   reverse: () => MOVE.reverse,
 };
 
+// The passage layer's methods (cells-as-data Task 2): whether an actor may
+// enter a terrain kind. Each sets the answer, takes no arguments:
+//   open  yes;
+//   shut  no.
+const PASSAGE = {
+  open: () => true,
+  shut: () => false,
+};
+
 // The timers layer's methods (state machine Task 9) are in timers.js:
 // countdown, wait, reviveAfter, raise, lower, scatter, every, spawnEnergizer,
 // startOver (every runs another method of this registry by name).
@@ -125,5 +134,5 @@ const MOVEMENT = {
 // The lobby layer's (Task 15) are in lobby.js: asRoomNone, asRoomDone,
 // asRoomLive.
 export function registerBaseMethods(methods) {
-  Object.entries(mergeUnique("method", BASE, INTERACTION, MOVEMENT, GHOST_AIM_METHODS, SPAWN_METHODS, GOAL_METHODS, SEAT_METHODS, LIFECYCLE_METHODS, VISIBILITY_METHODS, LOBBY_METHODS, INTENT_METHODS, timerMethods(methods))).forEach(([name, fn]) => methods.register(name, fn));
+  Object.entries(mergeUnique("method", BASE, INTERACTION, MOVEMENT, PASSAGE, GHOST_AIM_METHODS, SPAWN_METHODS, GOAL_METHODS, SEAT_METHODS, LIFECYCLE_METHODS, VISIBILITY_METHODS, LOBBY_METHODS, INTENT_METHODS, timerMethods(methods))).forEach(([name, fn]) => methods.register(name, fn));
 }

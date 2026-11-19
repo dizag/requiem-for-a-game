@@ -21,6 +21,8 @@
 //                      chance (ghosts.default.wanderChance) to walk on at
 //                      once, else a random exit and a rest (per mille of
 //                      the ghost's own pace, ghosts.default.wanderRest)
+// A ghost steers on its own passage grid, w.canEnter("ghost", x, y)
+// (cells-as-data Task 2: the passage layer says which terrain it may enter).
 // The checks are pure: they read the world and never draw w.rnd() (the
 // steering they try gets a draw that throws). Every draw is in a method, in
 // the order the old decideGhost drew: the chance, the exit, the rest.
@@ -42,11 +44,15 @@ import { steerToward, stepToward, steerAway, wander } from "../controllers/ghost
 const STAY = -1, ROAM = -2;
 
 const cellAt = (k) => ({ x: (k / CELL_KEY) | 0, y: k % CELL_KEY });
-const mazeOf = (w) => ({ open: w.cell });
+// the maze a ghost steers on: the ghost's passage grid (cells-as-data Task 2,
+// w.canEnter("ghost", ...), the same for every ghost)
+const ghostOpen = (w) => (x, y) => w.canEnter("ghost", x, y);
+const mazeOf = (w) => ({ open: ghostOpen(w) });
 // the waves of one tick, shared by every ghost that steers on the plain maze
-// (w.cell) to the same cell: walls never move, so a wave is the same for all
-// of them. Kept per world and dropped when the tick changes (memory stays
-// small); never in the world's state, so hashes and snapshots don't see it.
+// (the ghost's passage grid) to the same cell: walls never move and every
+// ghost has the same grid, so a wave is the same for all of them. Kept per
+// world and dropped when the tick changes (memory stays small); never in
+// the world's state, so hashes and snapshots don't see it.
 const WAVES = new WeakMap();
 function wavesOf(w){
   let e = WAVES.get(w);
@@ -75,7 +81,7 @@ const walk = (w, g) => { turn(g, wander(g, mazeOf(w), w.rnd), 0); return false; 
 const depthOf = (w) => w.COLS * w.ROWS;
 // steering to an order's or a template's cell: a hero that blocks the ghost
 // is a wall too (w.blocksGhost), so the way goes around it
-const pathOf = (w, g) => ({ open: (x, y) => w.cell(x, y) && !w.blocksGhost(g, x, y) });
+const pathOf = (w, g) => ({ open: (x, y) => w.canEnter("ghost", x, y) && !w.blocksGhost(g, x, y) });
 const canSteer = (w, g, k) => steerToward(g, cellAt(k), pathOf(w, g), depthOf(w)) >= 0;
 // k is a cell key here: null never comes this far (AIM_DO / ORDER_DO throw)
 const steerTo = (w, g, k) => {

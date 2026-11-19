@@ -123,7 +123,7 @@ const cellOf = (o) => { const c = cellAt(o); return [c.x, c.y]; };
 const openToward = (w, o, d) => {
   const step = DIRS[d];
   const [cx, cy] = cellOf(o);
-  return step !== undefined && w.cell(cx + step[0], cy + step[1]);
+  return step !== undefined && w.canEnter("hero", cx + step[0], cy + step[1]);
 };
 // the command's entry in w.cmds, or undefined (not a command, unknown k)
 const isCmd = (c) => c !== null && typeof c === "object" && typeof c.k === "string";
@@ -152,7 +152,7 @@ const CHECKS = {
   aheadFree: (w, o) => {
     const [cx, cy] = cellOf(o);
     const [tx, ty] = AHEAD[o.h](o, cx, cy);
-    return w.cell(cx, cy) && w.cell(tx, ty);
+    return w.canEnter("hero", cx, cy) && w.canEnter("hero", tx, ty);
   },
   ownedOpt:  (w) => w.opts.owned === true,
   cmdKnown:  (w, s) => cmdOf(w, s) !== undefined,

@@ -44,7 +44,13 @@
 // what a seat's input code does to its hero at a play tick's start,
 // intent[state][hero][none|left|right|back], the code read as a name
 // through units.js INTENT; the methods are in src/core/machine/intent.js;
-// was sim.js tick()'s chain on the code).
+// was sim.js tick()'s chain on the code) and passage (cells-as-data Task 2:
+// which terrain kinds (src/config/cells.json terrain) an actor may enter,
+// passage.default[hero|ghost][terrain] -> open | shut, only the default
+// state; asked once per (actor, terrain kind in the maze) by
+// src/core/cells.js passageGrid when the world is built, read as
+// w.canEnter(who, x, y) and w.cell; the methods are in
+// src/core/machine/methods.js).
 // Plugins add rows of their own through their `tables` key
 // (plugins.js bundle.machine): ghost-hunt the "hunt" state and its speed row,
 // ghost-mods the "rush" state and its row; ghost-orders the layer ghostOrder
@@ -65,5 +71,6 @@ import lifecycle from "./lifecycle.json" with { type: "json" };
 import visibility from "./visibility.json" with { type: "json" };
 import lobby from "./lobby.json" with { type: "json" };
 import intent from "./intent.json" with { type: "json" };
+import passage from "./passage.json" with { type: "json" };
 
-export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals, seats, lifecycle, visibility, lobby, intent });
+export const BASE_TABLES = Object.freeze({ states, speed, interaction, movement, ghostBehavior, timers, spawn, goals, seats, lifecycle, visibility, lobby, intent, passage });

@@ -137,7 +137,10 @@ test("sessionHash uint32", () => {
   // bombs (spec 2026-11-18: the plugin, intent drop, pickup bomb):
   // 3571496038 (0xd4e0b466) -> 3967533129 (0xec7bc049): bombs
   assert.notEqual(h, 3571496038, "bombs: plugin, intent drop, pickup bomb");
-  assert.equal(h, 3967533129, "the STD sessionHash after bombs");
+  // cells as data, Task 2 (the base layer passage: who may enter which
+  // terrain): 3967533129 (0xec7bc049) -> 2434149093 (0x91162ae5)
+  assert.notEqual(h, 3967533129, "the passage layer changed the STD sessionHash on purpose");
+  assert.equal(h, 2434149093, "the STD sessionHash after the passage layer");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
