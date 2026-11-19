@@ -27,6 +27,7 @@ const { DEFAULTS } = await import("../src/config/numbers.js");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PASS = "s3cret";
 const Core = await import("./fixtures/core.mjs");
+const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");   // world-map R4
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
   .toString(16).padStart(8, "0");
 
@@ -495,12 +496,15 @@ test("admin watches a private 1-seat conquest maze by its MAZE- code; a stranger
   const s = await client(PORT);
   s.send({ id: "CID-AW2-S", t: "join", room: code, watch: true, proto: 1, rules: RULES_HEX });
   const sr = await waitFor(s, (m) => m.t === "refused" || m.t === "C");
-  assert.deepEqual(sr, { t: "refused", key: "refused.private" });
+  // spec (world-map): „Днешният отказ `refused.private` за стартов лабиринт на квадрат отпада“
+  assert.ok(sr && sr.key !== "refused.private", "a stranger was refused as private: " + JSON.stringify(sr));
   const a = await adminSock(PORT);
   watchJoin(a, code);
   const c = await firstC(a);
   assert.ok(c && !c.refused, "no bundle: " + JSON.stringify(c));
-  assert.ok(await namesBe(a, [""]), "names: " + JSON.stringify(lastNames(a)));
+  // world-map R4 (rulings.md): a starter room has SIEGE_SEATS seats from creation
+  assert.ok(await namesBe(a, ["", ...new Array(SIEGE_SEATS - 1).fill(null)]),
+            "names: " + JSON.stringify(lastNames(a)));
   a.ws.terminate(); s.ws.terminate(); p.ws.terminate(); r.stop();
 });
 

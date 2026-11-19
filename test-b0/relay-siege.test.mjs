@@ -265,7 +265,8 @@ test("handover moves ownership, loser gets starter", async () => {
   n.send({ t: "create", room: after.code, conquest: true, ...JOIN, worldOpts: CQ });
   const wn = await waitT(n, "welcome");
   assert.ok(wn, "the new starter did not open");
-  assert.equal(wn.N, 1);
+  // world-map R4 (rulings.md): a starter room has SIEGE_SEATS seats from creation
+  assert.equal(wn.N, SIEGE_SEATS);
   assert.equal(wn.owned, undefined);
   await closeC(n);
   // G owns two mazes now: its own MY MAZE is still owned

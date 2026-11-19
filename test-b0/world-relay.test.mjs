@@ -28,6 +28,7 @@ const { openStore } = require("../relay-store.cjs");
 const WORLD = require("../src/config/world.json");
 const { spiralAt } = require("../relay-world.cjs");
 const Core = await import("./fixtures/core.mjs");
+const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");   // world-map R4
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
   .toString(16).padStart(8, "0");
 const JOIN = { proto: 1, rules: RULES_HEX };
@@ -151,15 +152,17 @@ test("own conquest create on the square code is accepted, a foreign one refused"
   const o = await openStarter("cr-a", ha, PORT);
   const w = await waitT(o, "welcome");
   assert.ok(w, "the own create on the square code was refused");
-  assert.equal(w.N, 1);
+  // world-map R4 (rulings.md): a starter room has SIEGE_SEATS seats from creation
+  assert.equal(w.N, SIEGE_SEATS);
   assert.equal(w.seed >>> 0, ha.seed >>> 0, "the starter room is not seeded by the square");
   await closeC(o);
   await sleep(100);
   const f = await client("cr-b", PORT);
   f.send({ t: "create", room: ha.code, conquest: true, map: ha.map, ...JOIN, worldOpts: CQ });
-  const ref = await waitFor(f, (m) => m.t === "refused" || (m.t === "C" && m.refused));
-  assert.ok(ref, "a foreign CID opened another's square");
-  assert.equal(ref.key, "refused.private");
+  // spec (world-map): „Днешният отказ `refused.private` за стартов лабиринт на квадрат отпада“
+  const ref = await waitFor(f, (m) => m.t === "refused" || m.t === "C" || m.t === "welcome");
+  assert.ok(ref, "no answer to the foreign create");
+  assert.notEqual(ref.key, "refused.private");
 });
 
 test("a conquered square and a plain home survive a restart", async () => {

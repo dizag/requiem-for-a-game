@@ -213,10 +213,19 @@ export function createLoop(o){
   // a bundle (open / resume) that replayed the win: the relay may not have
   // the seat's O (it was lost with the old socket) — report it again until
   // the relay says owned; a repeat is answered, never counted twice
+  // world-map Task 7 (R5): a win names the seat that finished it (the
+  // portals layer's finisher); none known = the owner's win, as before
+  const finisherOf = (w) => {
+    const f = w.layerState && w.layerState.portals ? w.layerState.portals.finisher : -1;
+    return Number.isInteger(f) && f >= 0 ? f : -1;
+  };
+  const withSeat = (w, e) => (e && e.k === "conquered" && finisherOf(w) >= 0
+                              ? { ...e, seat: finisherOf(w) } : e);
   function reportWon(){
+    const by = finisherOf(world) >= 0 ? finisherOf(world) : world.ownerSeat;
     if (net && world.cq && world.state === "win" && world.conquered && netSeat() &&
-        seat === world.ownerSeat && !net.status().owned)
-      net.sendOutcome(world.tick - 1, { k: "conquered" }, world.wireHash());
+        seat === by && !net.status().owned)
+      net.sendOutcome(world.tick - 1, withSeat(world, { k: "conquered" }), world.wireHash());
   }
   function onTick(tick, codes, cmds, stage, needHash){
     const w = world;
@@ -229,7 +238,7 @@ export function createLoop(o){
     // without O for T as a dissent (Task 8 fix round 2, I2)
     if (w.out.length){
       const oh = w.wireHash();
-      for (const e of w.out) net.sendOutcome(tick, e, oh);
+      for (const e of w.out) net.sendOutcome(tick, withSeat(w, e), oh);
     }
     const h = needHash ? w.wireHash() : undefined;       // net §6.3
     // Task 9 (net §6.6): the steward snaps every SNAP_TICKS net ticks and at
