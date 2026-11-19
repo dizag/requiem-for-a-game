@@ -1,0 +1,45 @@
+// account-sessions.cjs — AccountSessions: the newest tab of an id wins.
+// claim(id, tab, ws) closes every open socket of id from another tab
+// ({t:"ident", k:"elsewhere"}, then closeCode); one tab's sockets (its room
+// socket and its lobby socket) stay together.
+/* containers-login Task 3. The map is per instance: id -> {tab, sockets}.
+   Evicted sockets leave the map before they are closed, so their close
+   (release) later never touches the new tab (review focus 3). A socket the
+   gate never claimed (today's raw m.id) is in no set: release ignores it.
+   The seat of an evicted socket goes the way of any close: ResumeWindow
+   holds it, and the newer tab resumes it as after a reload. */
+"use strict";
+
+const ELSEWHERE = Object.freeze({ t: "ident", k: "elsewhere" });
+
+class AccountSessions {
+  constructor({ send, closeCode }) {
+    this.send = send;            // (ws, msg) -> the relay's JSON send
+    this.closeCode = closeCode;  // the close code of an evicted socket
+    this.byId = new Map();       // id -> { tab, sockets: Set<ws> }
+  }
+
+  claim(id, tab, ws) {
+    const held = this.byId.get(id);
+    if (held && held.tab === tab) { held.sockets.add(ws); return; }
+    this.byId.set(id, { tab, sockets: new Set([ws]) });
+    if (held) for (const old of held.sockets) this.evict(old);
+  }
+  evict(ws) {
+    this.send(ws, ELSEWHERE);
+    ws.close(this.closeCode);
+  }
+
+  release(ws) {
+    const held = ws && this.byId.get(ws.cid);
+    if (!held || !held.sockets.delete(ws)) return;
+    if (held.sockets.size === 0) this.byId.delete(ws.cid);
+  }
+
+  tabOf(id) {
+    const held = this.byId.get(id);
+    return held ? held.tab : null;
+  }
+}
+
+module.exports = { AccountSessions };

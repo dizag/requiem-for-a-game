@@ -254,6 +254,7 @@ function startServer(port) {
     ws.on("close", () => vacancy.cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     // the swap guard ends, then the seat's resume window
     ws.on("close", () => resumeWindow.onClose(ws));
+    ws.on("close", () => account.sessions.release(ws));   // containers-login Task 3
   });
   /* World-map Task 6: load the world before listening — the grid from its
      squares, the records (their sleeping mazes) and the known lists. A data

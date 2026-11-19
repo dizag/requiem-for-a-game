@@ -18,6 +18,7 @@ const N = Object.freeze({
   TAB_MAX: 64,                 // the longest tab token of {t:"ident"}
   KEY_MAX: 200,                // the longest id ticket of {t:"ident"}
   IDENT_PER_MIN: 30,           // POST /ident per remote address per minute
+  CLOSE_ELSEWHERE: 4001,       // the close code of a socket whose id opened in a newer tab
 });
 
 // the period of the world sweep for a resume window of resumeMs
