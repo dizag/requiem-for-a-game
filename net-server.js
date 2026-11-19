@@ -58,6 +58,10 @@ const { RoomSleep, allGone } = require("./server/rooms/room-sleep.cjs");
 const { RoomWake } = require("./server/rooms/room-wake.cjs");
 const { AdminFeed } = require("./server/admin/admin-feed.cjs");
 const { HttpRoutes } = require("./server/http/routes.cjs");
+const { refuse, refuseC, sendX } = require("./server/protocol/wire.cjs");
+const { SeatHandover } = require("./server/rooms/seat-handover.cjs");
+const { JoinFlow } = require("./server/join/join-flow.cjs");
+const { STEPS } = require("./server/join/steps.cjs");
 const { MazeRecords, trimRecords } = require("./server/world/maze-records.cjs");
 const { HomeSquares } = require("./server/world/home-squares.cjs");
 const { Conquest } = require("./server/world/conquest.cjs");
@@ -128,29 +132,7 @@ const PROTO = 1;
    reads and checks it (an invalid one = refused.worldOpts at create). */
 const WORLD_OPTS_MAX = 1024;
 
-/* Net §6.8 (Task 7 fix I1): worldOpts must be plain JSON data — a plain
-   object at the top, then only plain objects, arrays, strings, finite
-   numbers, booleans and null, and no own key "__proto__", "constructor" or
-   "prototype" at any depth. Shape only: the relay stays blind to what the
-   options mean. Such keys would make a merge depend on its style. */
-const BAD_OPT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-function isPlainOpts(v) {
-  const plainObj = (o) => o !== null && typeof o === "object" && !Array.isArray(o) &&
-    Object.getPrototypeOf(o) === Object.prototype;
-  const walk = (x, depth) => {
-    if (depth > 32) return false;
-    if (x === null || typeof x === "string" || typeof x === "boolean") return true;
-    if (typeof x === "number") return Number.isFinite(x);
-    if (Array.isArray(x)) return x.every((e) => walk(e, depth + 1));
-    if (!plainObj(x)) return false;
-    for (const k of Object.keys(x)) {
-      if (BAD_OPT_KEYS.has(k)) return false;
-      if (!walk(x[k], depth + 1)) return false;
-    }
-    return Object.getOwnPropertyNames(x).every((k) => !BAD_OPT_KEYS.has(k));
-  };
-  return plainObj(v) && walk(v, 0);
-}
+// worldOpts' shape (isPlainOpts): server/join/steps-envelope.cjs (Task 13)
 const CMD_MAX = 1024;      // {t:"X"}: по-голямо съобщение се хвърля мълчком
 /* X-прозорец (B0 T11 fix): фронтът F на седалката = най-високият тик, който
    тя вече е пратила като I/F (r.top; -1 преди първия). Приема се само
@@ -486,32 +468,32 @@ function startServer(port) {
   // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min).
   // Net §6.8: only the old page's room (no rules); a rules room's coolTicks
   // is inside worldOpts and createWorld clamps it.
-  /* Отказите са ключове на езиковия файл (src/lang/en.js, Lang T3): релето
-     не носи текст за играча, страницата превежда t(key, args). {t:"refused"}
-     е отказ преди стаята; {t:"C", refused:true} — отказ на мястото на
-     бундъла (клиентите гледат m.refused, за да не го вземат за свят). */
-  const keyed = (key, args) => (args ? { key: key, args: args } : { key: key });
-  const refuse = (ws, key, args) =>
-    ws.send(JSON.stringify({ t: "refused", ...keyed(key, args) }));
-  const refuseC = (ws, key, args) =>
-    ws.send(JSON.stringify({ t: "C", refused: true, ...keyed(key, args) }));
+  // the refusals {t:"refused"} / {t:"C", refused} and the relay's own X:
+  // server/protocol/wire.cjs (Task 13)
   /* SOLID split Task 10: the outcome {t:"O"} (Outcomes), the round and a
      seat's way in and out of it (Lockstep) and the frames of the running
-     round (FrameRelay). Built here, after refuse/refuseC (their consts);
-     killRoom is RoomSleep's (built before); giveSeat/sendX/refuse/refuseC
-     are Task 13's — closure functions passed in. Nothing calls them before
-     a socket or a request does. */
+     round (FrameRelay). killRoom is RoomSleep's (built before); refuse,
+     refuseC and sendX are wire.cjs's (Task 13); Lockstep's giveSeat is the
+     "giveSeat" event, which SeatHandover (built right after it) takes.
+     Nothing calls them before a socket or a request does. */
   const outcomes = new Outcomes({ registry, timeline, clock, queries: seatQueries, snapJudge, records,
                                   conquests, killRoom: (r, why) => roomSleep.killRoom(r, why),
                                   oWait: O_WAIT, oLag: O_LAG, oAhead: O_AHEAD,
                                   oPoll: O_POLL, cmdMax: CMD_MAX });
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
-                                  cooldowns, transits, seats, snapJudge, giveSeat, refuse, refuseC,
+                                  cooldowns, transits, seats, snapJudge, refuse, refuseC,
+                                  giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),
                                   deadOf, relayOnlyKinds: RELAY_ONLY, lobbyMs: LOBBY_MS });
   const frameRelay = new FrameRelay({ timeline, clock, queries: seatQueries, lockstep, outcomes, seats,
                                       snapJudge, ownerCommands, sendX, cmdMax: CMD_MAX,
                                       xHorizon: X_HORIZON, xPerTick: X_PER_TICK, topJump: TOP_JUMP,
                                       peerPauseMs: PEER_PAUSE_MS });
+  /* SOLID split Task 13: a seat taken in the middle of the round
+     (SeatHandover.giveSeat). Lockstep, lower, asks for it by the
+     "giveSeat" event, subscribed here, before any socket. */
+  const handover = new SeatHandover({ snapJudge, roomMaps, timeline, ownerCommands, outcomes, seats,
+                                      queries: seatQueries, lockstep, clock, refuseC, sendX });
+  events.on("giveSeat", (r, ws, seat, pd, back) => handover.giveSeat(r, ws, seat, pd, back));
   /* SOLID split Task 11: the wake of a sleeping room and the watchers'
      bundles (RoomWake). It takes SnapJudge, Lockstep and Outcomes, built
      above; "wakeRoom" (SnapJudge's siegeNow) is subscribed here, before
@@ -519,6 +501,20 @@ function startServer(port) {
   const roomWake = new RoomWake({ snapJudge, queries: seatQueries, roomMaps, lockstep, ownerCommands,
                                   timeline, outcomes, seats, refuseC, xcHoldMs: XC_HOLD_MS });
   events.on("wakeRoom", (r, ws, nick) => roomWake.wakeRoom(r, ws, nick));
+  /* SOLID split Task 13: join and create as a chain of steps (JoinFlow,
+     server/join/steps.cjs). It takes RoomWake and SeatHandover, built above;
+     it starts nothing. PAC_HOT and the new room's random seed stay here. */
+  const joinFlow = new JoinFlow({ steps: STEPS, registry, records, homes, portal, cooldowns, wallets,
+                                  transits, roomSleep, roomWake, vacancy, conquests, seats,
+                                  queries: seatQueries, handover, ownerCommands, outcomes, lockstep,
+                                  timeline, clock, refuse, refuseC, feeOf, viaHows: VIA_HOWS,
+                                  notAttack: NOT_ATTACK, proto: PROTO, stdIds: STD_IDS,
+                                  pluginsOf: (ids) => NewCore.pluginsFor(ids, PLUGIN_REG),
+                                  rulesHexOf, createWorld: NewCore.createWorld, roomMaps, maps: Maps,
+                                  worldOptsMax: WORLD_OPTS_MAX, siegeSeats: SIEGE_SEATS, maxN: MAXN,
+                                  hotDefault: () => (process.env.PAC_HOT === undefined ? true
+                                                     : Number(process.env.PAC_HOT) !== 0),
+                                  randomSeed: () => crypto.randomBytes(4).readUInt32BE(0) });
   /* SOLID split Task 12: the admin socket (AdminFeed: the login, the room
      list, the watch, the seat labels, its room messages). It takes RoomWake
      and refuseC, built above; "sendNames" (Seats) is subscribed here, before
@@ -558,153 +554,6 @@ function startServer(port) {
     H: (ws, m) => frameRelay.onH(ws, m),
     p: (ws, m) => frameRelay.onP(ws, m),
   };
-
-  /* Поемане на седалка насред рунда (v9): ЕДИН път и за ВРЪЩАНЕ (собствен
-     стол след пауза), и за НОВО поемане (запознал се играч поема обявена
-     дупка). Светът идва от архива (snapshot + опашка), а възкресението е на
-     ОБЩ тик: при седалка със записан поток BACK-ът тръга веднага от
-     измерената граница на живите (revivalTick), при безпоточна седалка
-     изчаква ПЪРВИЯ ѝ вход (r.takers). Няма „аз влязох
-     сега, а вие ме чакайте": часовник на влизането няма. Отказът е истинска
-     причина в {t:"C"} — никога кърпа с нули (фалшив свят е по-лош от менюто). */
-  // world-map Task 8: the relay's own X to the seated pages (as a page's X
-  // goes: not to a free seat that is no taker) and the watchers; `but` is
-  // the socket that has it already (in its bundle), or null
-  function sendX(r, tick, seat, c, but) {
-    const out = JSON.stringify({ t: "X", tick: tick, seat: seat, c: c });
-    for (const p of r.players) {
-      if (!p || p === but || p.readyState !== 1) continue;
-      if (r.free && r.free.has(p.__idx) && !(r.takers && r.takers.has(p.__idx))) continue;
-      p.send(out);
-    }
-    for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(out);
-  }
-  function giveSeat(r, ws, seat, pd, back) {
-    snapJudge.endSwap(ws);                          // final review m1: a new lock
-    const mo = roomMaps.mapOptsOf(r);
-    if (mo === null) {
-      if (pd) pd.release();
-      refuseC(ws, "refused.noMap", { map: r.map });
-      return false;
-    }
-    const b = roomMaps.bundleOf(r, mo);
-    if (!b.ok) {
-      // дупка или отровен архив: отказваме, играта не замира заради отказ
-      if (pd) pd.release();
-      console.log("[staya " + r.code + "] поемане: отказ — " + b.why);
-      refuseC(ws, "refused.archive");
-      return false;
-    }
-    if (pd) {
-      r.pending.delete(seat);
-      clearInterval(pd.iv);
-      clearTimeout(pd.timer);
-      if (!pd.quiet) timeline.pauseSend(r, seat, 0);   // паузата пада — играта тръгва
-    }
-    const old = r.players[seat];
-    // net §6.7: a cut seat comes back on its own socket — not terminated
-    if (old && old !== ws) { try { old.terminate(); } catch (e) {} }
-    r.players[seat] = ws;
-    ownerCommands.noteSeatCid(r, seat, ws);
-    ws.room = r; ws.idx = seat; ws.__idx = seat;
-    ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
-    b.msg.seat = seat;              // маркер: поемане на седалка, не наблюдение
-    // B0 T11 fix 2: новият собственик не наследява стария X-фронт — живите
-    // табла вече са стъпили до C-1 (бандълът), а при BACK и до backAt-1.
-    let seed = b.C - 1;
-    if (back) {
-      if (r.free) r.free.delete(seat);
-      // Дупката се затваря от общ тик: нулите спират, входът ПAKI се чака.
-      // Тикът НЕ е гадане: той е измерената граница на живите табла + резерв.
-      const rev = timeline.revivalTick(r, Date.now(), ws);
-      const backAt = rev.at;
-      seed = Math.max(seed, backAt - 1);
-      const hadStream = r.arch.has(seat) && r.arch.get(seat).size > 0;
-      if (hadStream) {
-        const kind = timeline.backKind(r, seat);   // net §6.7: back after away, else in
-        timeline.spanClose(r, seat, backAt, kind);   // дупката свършва на общия тик
-        // world-map Task 8 (R3): the portalIn on the in tick, before BACK
-        const pc = lockstep.relayCmd(r, backAt, seat, ws);
-        if (pc) {
-          if (b.msg.cmds) {          // in tick order, as buildBundle lists them
-            let i = b.msg.cmds.length;
-            while (i > 0 && b.msg.cmds[i - 1][0] > backAt) i--;
-            b.msg.cmds.splice(i, 0, [backAt, seat, pc]);
-          }
-          sendX(r, backAt, seat, pc, ws);
-        }
-        const backMsg = JSON.stringify({ t: "BACK", seat: seat, from: backAt, kind: kind });
-        for (const p of r.players)
-          if (p !== null && p !== ws && p.readyState === 1) p.send(backMsg);
-        for (const w of (r.watch || []))
-          if (w.readyState === 1) w.send(backMsg);
-        b.msg.resumeAt = backAt;    // страницата подравнява возобновяването
-        b.msg.resumeKind = kind;
-        timeline.pushLog(r, { q: ++r.seq, t: "BACK", seat: seat, from: backAt,
-                     мерен: rev.measured, граница: rev.guess,
-                     бездоказ: rev.unknown });
-      } else {
-        // Нов поемател: BACK-ът изчаква ПЪРВИЯ вход, за да кацнат всички на
-        // един и същи тик ( reviveAt = backAt и при него).
-        r.takers = r.takers || new Map();
-        r.takers.set(seat, { ws: ws, at: backAt });   // ws.portal waits for its BACK
-        // Поемателят научава тика си чак от BACK (1 RTT). Дотогава той е
-        // „възкресение предстои": собственият му код е 0, както го виждат
-        // всички останали (zeroInHole) — иначе кадърът му зависи от това
-        // кога е кацнал BACK-ът.
-        b.msg.backPending = 1;
-        timeline.pushLog(r, { q: ++r.seq, t: "TAKE", seat: seat, at: backAt });
-      }
-    }
-    timeline.seedTop(r, seat, seed);
-    outcomes.noteFrom(r, ws, seed + 1);      // fix round 2 (I2): the seat is its own from here
-    const kb = (JSON.stringify(b.msg).length / 1024).toFixed(1);
-    timeline.pushLog(r, { q: ++r.seq, t: "RESUME", seat: seat,
-                 надб: kb + "KB T0=" + b.T0 + " tail=" + (b.C - b.T0) });
-    // Фразата „се възстановява" е част от договора с .py гейта: той чака
-    // точно нея (wait_log), за да разбере, че resume-бандълът е тръгнал.
-    // Премахната беше при въвеждането на етикета поемане/resume, и четирите
-    // rejoin-гейта останаха червени по тази причина, а не защото входът не
-    // е кацнал.
-    console.log("[stая " + r.code + "] " + (back ? "поемане" : "resume") +
-                ": седалка " + seat + " се възстановява (" + kb + "KB, T0=" +
-                b.T0 + ", опашка " + (b.C - b.T0) + " кода) — паузата пада");
-    ws.send(JSON.stringify(b.msg));
-    /* The owner identity's seat bundle is followed by {t:"owned", tick}
-       (new-core rooms only — the old page never gets it from here), so a
-       page that resumed learns its room is owned (it stops re-sending the
-       win as O). */
-    if (r.rules && r.owner && ws.cid === r.owner)
-      ws.send(JSON.stringify({ t: "owned", tick: r.ownedAt }));
-    seats.seatsChanged(r, ws);            // Task 9: the steward; the XC queue
-    /* Закъснелият трябва да получи и ПРАВИЛОТО за останалите вакантни места.
-       Без тях той чака вход от седалка, която никога няма да проговори:
-       10 s мълчание = мъртъв свят, а заедно с него умират и останалите,
-       защото чакат него (хванато от _v9-work/probe-take-seat.js: късият
-       паникьосва на stall:3, двойката на stall:2). Пращат се СЛЕД C, не
-       преди него — LS на клиента ражда чак при C, преди него V-тата се
-       изгубват. from = b.C, не 0: отговореният минал поток идва в tail-а
-       на bundle-а, а here от C напред мястото дава 0 по правило. */
-    const stillFree = [];
-    for (let s = 0; s < r.N; s++) {
-      if (s === seat) continue;
-      if (seatQueries.seatLive(r, s)) continue;     // net §6.7: a cut seat's socket is not live
-      const a = r.arch && r.arch.get(s);
-      // Седалка СЪС записан поток бандълът го обявява сам през {t:"out"}
-      // (страницата :280-284 го слага в ls.out/retiring от тика на напускане).
-      // Втори V за него е излишен и би преименувап „retiring" от C — затова
-      // тук минават само местата, за които НИКОЙ друг не знае правилото.
-      if (a && a.size) continue;
-      stillFree.push(s);
-    }
-    if (stillFree.length) {
-      for (const s of stillFree)
-        ws.send(JSON.stringify({ t: "V", seat: s, from: b.C, codes: [] }));
-      timeline.pushLog(r, { q: ++r.seq, t: "V+FORJOIN", seat: seat,
-                   дупки: stillFree.join(",") + "@" + b.C });
-    }
-    return true;
-  }
 
   wss.on("connection", (ws) => {
     ws.room = null; ws.idx = -1;
@@ -753,461 +602,9 @@ function startServer(port) {
       // world-map Task 9: the wallet — points of a stay in, the balance out
       if (m.t === "earned") { transits.onEarned(ws, m); return; }
       if (m.t === "wallet") { ws.send(JSON.stringify({ t: "wallet", points: wallets.points(ws.cid) })); return; }
-      if (m.t === "join" || m.t === "create") {
-        /* World-map Task 9: the whole join is one synchronous turn; a transit
-           paid in it (ws.paid) is settled on every way out — seated, or the
-           fee goes back (settleTransit). */
-        try {
-          if (ws.room) return;
-          // Лоби v1 (план A.2): 'create' е отделно съобщение — не се бърка с
-          // join към съществуващ код. Никът идва от профила на клиента; без
-          // ник стаята е анонимна КАКТО ПРЕДИ (test-net/test-resume го правят).
-          let isCreate = m.t === "create";
-          // B0 T11: правилата на страницата (sessionHash hex). Липсващи = старата
-          // страница. Дадени, но различни от релето = отказ още тук.
-          const mRules = (m.rules === undefined || m.rules === null) ? undefined : m.rules;
-          const rulesMismatch = () => {
-            refuseC(ws, "refused.rules");
-            console.log("[stая " + code + "] " + m.t + " с други правила — отказ");
-          };
-          const nick0 = String(m.nick || "").trim().slice(0, 20);
-          const code = String(m.room || (isCreate && nick0
-                             ? nick0.toUpperCase() + "МАЗЕ" : "DEFAULT"))
-                         .slice(0, 16).toUpperCase();
-          const nk = nick0.toLowerCase();
-          let r = registry.get(code);
-          /* World-map Task 7: the square this code is now (null for any other
-             code, an old generation's or the legacy fnv1a one) and how the
-             seat comes in — the value kept for it, never a later claim. */
-          const sqc = (homes.grid && /^MAZE-/.test(code)) ? homes.grid.byCode(code) : null;
-          ws.how = (m.via && VIA_HOWS.has(m.via.how)) ? m.via.how : undefined;
-          /* Siege Task 18 (spec §7.2): a conquered maze always has its room —
-             sleeping on its record if nothing else (a relay that dropped it).
-             Its owner's MY MAZE (a conquest create on the code of its home
-             record) opens it again when no seat plays there: the sleeping
-             room is dropped and the owned maze is made below as before. Any
-             other create on an owned code is an entry (an attack, or the
-             owner into its live maze). Net §6.8 (Task 9 M2): a create on a
-             sleeping maze is an entry too — it wakes it, never kills it. */
-          const rec = records.get(code);
-          if (!r && rec && rec.rules) {
-            const nr = roomSleep.buildOwnedRoom(rec);
-            if (nr) { registry.set(code, nr); r = nr; registry.clearEnded(code); }
-          }
-          /* World-map Task 8: the via is checked before anything else — the
-             mode must fit the target (own / enter / transit / attack) and a
-             portal entry (from + side) must come from the target's grid
-             neighbour on that side. The seat keeps the mode (noteSeatCid);
-             a portal entry is placed by the relay's portalIn (relayCmd). */
-          ws.viaJoin = true;
-          delete ws.portal;
-          if (m.via !== undefined && !m.watch) {
-            const v = portal.viaCheck(m.via, sqc, ws.cid);
-            if (!v.ok) {
-              refuse(ws, "refused.via");
-              console.log("[stая " + code + "] вход през портал: отказ (" + v.why + ")");
-              return;
-            }
-            if (v.portal) ws.portal = v.portal;
-          }
-          /* Siege Task 18 (spec §2.2): a seat entry into an owned maze while
-             this identity's ATTACK_COOL runs is refused (watching is not) —
-             before anything else touches the room */
-          if (r && !m.watch && records.ownedRec(r)) {
-            // final review m3: the cool is keyed by CID — no id, no seat
-            if (!ws.cid) { refuse(ws, "refused.noId"); return; }
-            // world-map Task 8: ATTACK_COOL gates an attack only
-            const left = NOT_ATTACK.has(ws.how) ? 0 : cooldowns.coolLeft(r, ws.cid);
-            if (left > 0) {
-              refuse(ws, "refused.cool", { ms: left });
-              console.log("[stая " + code + "] вход в ATTACK_COOL — отказ (" +
-                          Math.ceil(left / 1000) + " s)");
-              return;
-            }
-          }
-          /* World-map Task 9 (R12): a transit pays its fee to the maze's owner
-             here, in the same turn as the seat below (settleTransit refunds it
-             when no seat came of it). The entrant confirms the fee it saw
-             (via.fee); a fee that changed since is refused. */
-          delete ws.paid;
-          if (ws.portal && ws.how === "transit" && !m.watch) {
-            const fee = feeOf(sqc), to = records.recAt(sqc).cid;
-            const key = (m.via.fee !== fee) ? "refused.fee" : wallets.pay(ws.cid, to, fee, code);
-            if (key) {
-              refuse(ws, key);
-              console.log("[stая " + code + "] транзит: отказ (" + key + ")");
-              return;
-            }
-            ws.paid = { fee: fee, to: to, code: code };
-            console.log("[stая " + code + "] транзит: платени " + fee + " т. на собственика");
-          }
-          if (r && isCreate && records.ownedRec(r)) {
-            const mine = m.conquest === true && !!ws.cid && ws.cid === r.owner &&
-                         !!records.ownedBy(ws.cid) && records.ownedBy(ws.cid).code === code;
-            if (mine && (r.sleeping || !r.players.some((q) => q && q.readyState === 1))) {
-              roomSleep.dropRoom(r);
-              r = null;
-            } else if (r.sieged) isCreate = false;
-            // (the live 1-seat maze of the win: its owner's repeat create is
-            // refused.codeTaken below, as before)
-          } else if (r && isCreate && r.sleeping) isCreate = false;
-          /* World-map Task 7: on a square code a create is an entry when the
-             square is another's, or its open room is played in now (never a
-             new world over the seats inside, never refused.codeTaken). */
-          if (isCreate && sqc && !rec &&
-              (sqc.owner !== ws.cid || (r && r.open && vacancy.roomLive(r)))) isCreate = false;
-          // a join on a square code with no room and no record builds it (cold)
-          const coldSq = !!(sqc && !r && !rec && !isCreate && mRules !== undefined);
-          // Фаза A (спец §3.5): стаята на завладяването е частна. Чужд CID —
-          // join, watch или create по кода — получава отказ, преди всичко
-          // друго (и преди „create по мъртъв код“, който иначе би я закрил
-          // докато създателят е в resume-прозореца).
-          if (r && portal.foreign(r, ws)) {
-            refuse(ws, "refused.private");
-            console.log("[stая " + code + "] чужд " + m.t + " към частна стая — отказ");
-            return;
-          }
-          // Net §6.9 (controller ruling on a missing proto): a room with a
-          // plugin set needs proto; without one only the classic wire passes
-          const envelope = m.plugins !== undefined || m.worldOpts !== undefined;
-          if (m.proto !== undefined && m.proto !== PROTO) {
-            refuseC(ws, "refused.proto");
-            console.log("[stая " + code + "] " + m.t + " с друг proto — отказ");
-            return;
-          }
-          if (m.proto === undefined && (mRules !== undefined || envelope || (r && (r.rules || r.proto)))) {
-            refuseC(ws, "refused.proto");
-            console.log("[stая " + code + "] " + m.t + " без proto към стая с правила — отказ");
-            return;
-          }
-          if (envelope && mRules === undefined) { rulesMismatch(); return; }
-          // Net §6.0: the set of a room this message makes (a create, or a
-          // join to a code with no room): ids from the registry (unknown =
-          // refused.rules), and the page's rules must be that set's hash. A
-          // join to a live room only compares rules with the room's (below).
-          let mSet = null;
-          if (mRules !== undefined && (isCreate || !r)) {
-            const ids = m.plugins === undefined ? STD_IDS : m.plugins;
-            try {
-              mSet = NewCore.pluginsFor(ids, PLUGIN_REG);
-              if (rulesHexOf(mSet) !== mRules) mSet = null;
-            } catch (e) { mSet = null; }
-            if (!mSet) { rulesMismatch(); return; }
-          }
-          // review M9: the declared map first — a map the relay has no file
-          // for is refused by name (refused.noMap), not as a bad worldOpts
-          // (the world check below would fail for the missing layout)
-          const mMap = String(coldSq ? sqc.form : (m.map || "")).toLowerCase();
-          if (mSet && roomMaps.rulesMapOf(mMap) === null) {
-            refuseC(ws, "refused.noMap", { map: mMap || Maps.MAPS.default });
-            console.log("[stая " + code + "] " + m.t + " с непозната карта " + JSON.stringify(mMap) + " — отказ");
-            return;
-          }
-          // Net §6.8: worldOpts — a plain object, at most WORLD_OPTS_MAX bytes
-          // of JSON, and one createWorld accepts with this set (the core is
-          // the only judge of what is inside)
-          if (mSet && m.worldOpts !== undefined) {
-            const wo = m.worldOpts;
-            let ok = isPlainOpts(wo);
-            try {
-              ok = ok && Buffer.byteLength(JSON.stringify(wo), "utf8") <= WORLD_OPTS_MAX;
-              if (ok) NewCore.createWorld({ ...wo, ...roomMaps.geoOf(mMap),
-                                            plugins: mSet, seed: 1, nHeroes: 1 });
-            } catch (e) { ok = false; }
-            if (!ok) {
-              refuseC(ws, "refused.worldOpts");
-              console.log("[stая " + code + "] " + m.t + " с невалиден worldOpts — отказ");
-              return;
-            }
-          }
-          const conquest = isCreate && m.conquest === true;
-          if (conquest && !ws.cid) { refuse(ws, "refused.noId"); return; }
-          // MAZE-код: само собственият CID и само за MY MAZE (няма заемане на
-          // освободен чужд код, няма и класическа стая с частно име)
-          if (/^MAZE-/.test(code) && !(r && records.ownedRec(r) && r.sieged) &&
-              !(conquest && records.starterOk(ws.cid, code)) &&
-              !(sqc && mRules !== undefined)) {   // world-map Task 7: squares are open
-            refuse(ws, "refused.private");
-            console.log("[stая " + code + "] " + m.t + " по чужд MAZE-код — отказ");
-            return;
-          }
-          if (isCreate && r &&
-              !r.players.some((q) => q && q.readyState === 1)) {
-            // 'create' по мъртъв код = НОВ свят, не настаняване в гробището:
-            // без живи сокет-и там няма срещу кого да се играе, а старият seed
-            // ражда „различни лабиринти“ между прозорците. Стаята се закрива
-            // и се маркира като приключила — последвал join получава честен
-            // отказ, а не тиха замръзнала карта.
-            roomSleep.killRoom(r, "нов мазе по същия код");
-            r = null;
-          }
-          // Завладяването никога не сяда в чужда (жива) стая по същия код:
-          // иначе държи истинска седалка, която не праща вход, и чуждата игра
-          // засяда. Същото и за собствената жива стая — нова не се прави отгоре.
-          // нова страница в стара стая или обратното: отказ, никога разминаване
-          if (r && r.rules !== mRules) { rulesMismatch(); return; }
-          if (conquest && r) {
-            refuse(ws, "refused.codeTaken");
-            console.log("[stая " + code + "] conquest create по зает код — отказ");
-            return;
-          }
-          /* Siege Task 18: MY MAZE at another code than its record's (the
-             record of a win at a code that was not MAZE-): the record moves
-             with it when its old room is not played in. */
-          if (conquest && !r && mRules !== undefined) {
-            const own = records.ownedBy(ws.cid);
-            if (own && own.code !== code && !records.has(code)) {
-              const old = registry.get(own.code);
-              if (old && old.players.some((q) => q && q.readyState === 1)) {
-                refuse(ws, "refused.codeTaken");
-                return;
-              }
-              if (old) roomSleep.dropRoom(old);
-              records.dropRec(own);
-              own.code = code;
-              records.putRec(own);
-            }
-          }
-          if (!r && !isCreate && !coldSq) {
-            const en = registry.endedInfo(code);
-            if (en) {
-              // Линкът е за СВЪРШИЛА стая — честен отказ, не нов свят с нов
-              // seed, който прилича на поемане на чуждия лабиринт.
-              refuseC(ws, "refused.ended", { code: code });
-              console.log("[stая " + code + "] join към приключила стая — отказ (" +
-                          Math.round((Date.now() - en.at) / 1000) + " s след края)");
-              return;
-            }
-          }
-          if (!r) {
-            // Една стая на играч (Adit): новата стая на НОСИТЕЛЯ замества
-            // старата му — старата се закрива (ws-овете ѝ чуват "roomGone").
-            // При join към ЧУЖДА стая той е гост — не пипаме неговата собствена.
-            // MY MAZE стои ВЪН от правилото „една стая на играч“ в двете
-            // посоки (final review I1): частната стая не закрива класическата
-            // стая на същия CID (там може да седят приятели), и обратно.
-            const who = (conquest || coldSq) ? "" : (ws.cid || nk || "").toLowerCase();
-            // v3 identity rule: a player is his auto CID (typed name is only
-            // a label). Raw clients without id fall back to the nick, so the
-            // old test protocol (S3/S4) keys exactly as before.
-            if (who && registry.nickRoom(who) && registry.nickRoom(who) !== code) {
-              const old = registry.get(registry.nickRoom(who));
-              if (old) roomSleep.killRoom(old, "собственикът направи нова стая");
-            }
-            if (who) registry.setNickRoom(who, code);
-            // Броя играчи го КАЗВА първият, който отваря картата (код "ЛАБ@4"
-            // или --n=4). По-рано беше резба 2..4 — трима+ клиенти нямаха шанс.
-            // Siege Task 12: MY MAZE of a new-core page whose owner has a snap
-            // = an owned maze with SIEGE_SEATS seats (the base below)
-            // (siege Task 18, the task 12 ruling: with no snap too — the clean
-            // owned maze of the seed, made by worldOpts owned below)
-            const ownBase = conquest && mRules !== undefined && records.ownedBy(ws.cid);
-            const sieged = !!(ownBase && ownBase.rules);
-            /* World-map Task 7 (R4): a room on a square code is open — the
-               owner's starter, or a cold square anyone enters — with
-               SIEGE_SEATS seats, the ghosts pinned to the 1-seat count */
-            const openSq = !sieged && mRules !== undefined && !!sqc &&
-                           (coldSq || (conquest && sqc.owner === ws.cid));
-            const nSeat = (sieged || openSq) ? SIEGE_SEATS : conquest ? 1 :
-                          Math.max(2, Math.min(MAXN || 9999, Math.round(Number(m.N) || 2)));
-            // HOT по подразбиране (v9): местата на картата НЕ се свиват до
-            // дошлите — непостъпилите са обявени дупки от тик 0 и се поемат
-            // и насред рунда. PAC_HOT=0 връща старото поведение за регресиите.
-            // (an owned maze is always hot: its free seats are holes from 0)
-            const hotOn = (sieged || openSq) ? true : (m.hot != null) ? !!m.hot
-                          : (process.env.PAC_HOT === undefined ? true
-                             : Number(process.env.PAC_HOT) !== 0);
-            r = {
-              code: code,
-              seed: (m.seed >>> 0) || crypto.randomBytes(4).readUInt32BE(0),
-              N: nSeat,
-              hot: hotOn,
-              players: hotOn ? new Array(nSeat).fill(null) : [],
-              log: [], seq: 0, dropTo: -1, dropLeft: 0,
-              maxT: 0, started: false, born: Date.now(), lobbyTimer: null,
-              proto: m.proto === PROTO ? PROTO : 0,   // net §6.7: cut on/off
-              arch: new Map(),   // седалка -> Map(тик -> код): архивът на
-                                 // мъртвия се излъчва при напускане
-              vac: new Map(),    // седалка -> интервали без герой (виж spanOpen)
-              name: nick0 ? nick0 + " maze" : code,   // план A.4 (UI is EN)
-              host: nick0,
-              hid: (String(ws.cid || "").replace(/[^0-9a-f]/gi, "")
-                    .slice(0, 6).toUpperCase() || "GUEST"),
-              map: String(m.map || "").slice(0, 40).toLowerCase(),
-            };
-            // B0 T11: стая на новото ядро — правила + архив на командите
-            if (mRules !== undefined) {
-              r.rules = mRules; r.cmds = new Map();
-              // net §6.0/§6.8: the envelope, stored and returned unchanged
-              r.plugins = mSet.map((p) => p.id);
-              r.pluginSet = mSet;
-              r.worldOpts = (isCreate && m.worldOpts !== undefined) ? m.worldOpts : {};
-            }
-            if (coldSq) {
-              /* World-map Task 7: a cold square — its own seed and form, its
-                 player (if any) the creator; nobody owns it until it is won */
-              r.kind = "conquest";
-              r.mode = "conquest";
-              r.creator = sqc.owner;
-              r.ownerSeat = 0;
-              r.seed = sqc.seed;
-              r.map = sqc.form;
-              vacancy.markRoom(r, sqc);
-              r.worldOpts = { mode: "conquest" };
-            }
-            if (conquest) {
-              // Едно място, лабиринтът от началното семе на създателя, режимът
-              // и coolTicks пътуват със стаята (welcome, bundle, mapOptsOf).
-              // Невалиден coolTicks (не положително цяло) се ПРЕНЕБРЕГВА:
-              // ядрото взима своя COOLDOWN_TICKS, всички страни — същото.
-              r.kind = "conquest";
-              r.mode = "conquest";
-              r.creator = ws.cid;
-              r.ownerSeat = 0;   // net §6.3а: the maze's one seat is its owner's
-              // world-map Task 6: the room is on the creator's home square
-              const hs = openSq ? sqc : homes.placeHome(ws.cid);
-              vacancy.markRoom(r, hs);
-              r.seed = hs.seed;
-              if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
-                r.coolTicks = cooldowns.coolTicksOf(m.coolTicks);
-              // I1: табът вече притежава лабиринта си — новата стая е завладяна
-              // от самото начало (не опит 1 без собственик)
-              const own = records.ownedBy(ws.cid);
-              if (own) {
-                r.owner = ws.cid;
-                r.ownedAt = own.ownedAt;
-                r.ownedHash = own.ownedHash;
-                timeline.pushLog(r, { q: ++r.seq, t: "OWNED", tick: own.ownedAt });
-                // B0 T11: снимката на лабиринта е началото на новия свят
-                // (само за новото ядро: старото не я чете)
-                /* Siege Task 12: the owned world keeps the ghost count of
-                   the conquest (the 1-seat world of these rules and seed),
-                   whatever its seats: it travels in worldOpts, so the page
-                   and every catch-up build the same world. */
-                if (sieged) {
-                  r.sieged = true;
-                  conquests.pinGhosts(r);
-                  /* Siege Task 18: no snap yet (it never reached the relay) =
-                     the clean owned maze of the seed, built so by worldOpts */
-                  if (!own.snap) r.worldOpts.owned = true;
-                }
-                if (own.snap && r.rules) {
-                  r.base = own.snap.data;
-                  timeline.pushLog(r, { q: ++r.seq, t: "BASE", tick: own.snap.tick,
-                               hash: own.snap.hash });
-                  /* Fix round 1 (I1, net §6.8): the close snap holds the
-                     owner's exit, so its hero is out in the base. MY MAZE
-                     brings it in at tick 0 the way the wake brings its
-                     entrant in: a hole [0, 0) that closes at once = "out"
-                     then "in" at tick 0 in every catch-up; the owner's page
-                     stages the same "in" at tick 0 (relay-net onWelcome). */
-                  r.vac.set(r.ownerSeat, [[0, 0]]);
-                }
-              }
-            }
-            if (openSq) { r.open = true; conquests.pinGhosts(r); }
-            registry.set(code, r);
-            r.afterStart = () => seats.seatsChanged(r);   // Task 9: doStart's steward
-            // нов свят по същия код = нов живот: старият белег „приключила“
-            // не бива да виси над жива стая (marker-ът важи само когато стаята
-            // я няма — тук я има)
-            registry.clearEnded(code);
-            console.log("[staya " + code + "] nova, seed=" + r.seed + ", N=" + r.N +
-                        (nick0 ? " · стопанин " + nick0 : ""));
-          }
-          /* Task 9 (net §6.8): the empty maze. A player wakes it from the
-             snap. Task 19 fix round 1: a watcher gets the frozen snap bundle
-             (sleepBundleOf) and the room sleeps on — nothing runs. */
-          if (r.sleeping) {
-            if (m.watch) { roomWake.watchAsleep(r, ws); return; }
-            roomWake.wakeRoom(r, ws, nick0);
-            transits.entered(r, ws);     // Siege Task 18; world-map Task 8
-            return;
-          }
-          if (r.started) {
-            /* v9 (G2): в HOT стаята местата остават ОТВОРЕНИ и насред рунда.
-               Който казва „искам да играя", поема обявена дупка през СЪЩИя път
-               като resume-а (giveSeat → BACK/takers, общ тик на възкресение),
-               вместо да се свива до наблюдател. m.watch = изрично „само
-               гледам" и заобикаля поемането. Няма свободна седалка или архивът
-               е дупка = отказ с причина, после наблюдение — без кърпа. */
-            if (r.hot && !m.watch) {
-              // the owner first gets its own seat back; nobody else gets it
-              const order = [];
-              if (Number.isInteger(r.ownerSeat) && r.owner && ws.cid === r.owner)
-                order.push(r.ownerSeat);
-              for (let sIdx = 0; sIdx < r.N; sIdx++) if (!order.includes(sIdx)) order.push(sIdx);
-              for (const sIdx of order) {
-                if (!r.free || !r.free.has(sIdx)) continue;
-                if (seatQueries.reserved(r, sIdx, ws)) continue;
-                if (r.pending && r.pending.has(sIdx)) continue;   // §6.7: away, kept for its holder
-                const occ = r.players[sIdx];
-                if (occ && occ.readyState === 1) continue;
-                if (!ws.nick) ws.nick = nick0;   // the seat's label (siege Task 18)
-                if (giveSeat(r, ws, sIdx, null, true)) {
-                  transits.entered(r, ws); // Siege Task 18; world-map Task 8
-                  console.log("[stая " + code + "] late join: " +
-                    (nick0 || "гост") + " поема седалка " + sIdx +
-                    " (hot · насред рунд · тик " + r.maxT + ")");
-                }
-                return;
-              }
-            }
-            // late-join v1 (MECH §2, P3-lite): ако няма какво да се поеме,
-            // закъснелият Е наблюдател без седалка. Bundle-ът се сглобява ОТ
-            // АРХИВА: snapshot на T0 + опашка до последно пълно покритие.
-            // Дупка или твърде къс архив = ОТКАЗ, никога кърпа с нули.
-            roomWake.watchRunning(r, ws);
-            return;
-          }
-          let seat;
-          if (r.hot) {
-            seat = -1;
-            for (let sIdx = 0; sIdx < r.N; sIdx++) {
-              const p = r.players[sIdx];
-              if (seatQueries.reserved(r, sIdx, ws)) continue;
-              if (!p || p.readyState !== 1) { seat = sIdx; break; }
-            }
-          } else {
-            seat = r.players.length;
-            if (seat >= r.N || seatQueries.reserved(r, seat, ws)) seat = -1;
-          }
-          if (seat < 0) {
-            ws.send(JSON.stringify({ t: "full", runд: false }));
-            return;
-          }
-          // Уникалност на ника в стаята (план A.2): сблъсък -> авто-суфикс
-          // "#k" + сигнал {t:"nick"} към клиента (уникалността е задължителна,
-          // суфиксът е уговореният избор).
-          let nick = nick0;
-          if (nick) {
-            const taken = new Set();
-            for (const p of r.players) if (p && p.nick) taken.add(p.nick.toLowerCase());
-            if (taken.has(nick.toLowerCase())) {
-              let k = 2;
-              while (taken.has(nick0.toLowerCase() + "#" + k)) k++;
-              nick = nick0 + "#" + k;
-              ws.send(JSON.stringify({ t: "nick", taken: nick0, use: nick }));
-            }
-          }
-          ws.nick = nick;
-          ws.room = r; ws.idx = seat; ws.__idx = seat;
-          ws.rx = 0; ws.tx = 0; ws.dropFor = 0;
-          if (r.hot) r.players[seat] = ws;
-          else r.players.push(ws);
-          ownerCommands.noteSeatCid(r, seat, ws);
-          if (r.cmds) outcomes.noteFrom(r, ws, outcomes.oFrontier(r) + 1);   // fix round 2 (I2)
-          const nLive = r.players.filter((p) => p && p.readyState === 1).length;
-          console.log("[staya " + code + "] +1 (" + nLive + "/" + r.N + ")");
-          if (!r.hot && r.players.length === r.N) lockstep.doStart(r);
-          // Siege Task 12: an owned maze starts with its owner, as the 1-seat
-          // maze did; the other seats are holes from tick 0 (doStart)
-          // world-map Task 7: an open square starts with its first seat
-          if (r.hot && (nLive === r.N || (r.sieged && seat === r.ownerSeat) || r.open)) lockstep.doStart(r);
-          transits.entered(r, ws);       // Siege Task 18; world-map Task 8
-          return;
-        } finally { transits.settleTransit(ws); }
-      }
+      // SOLID split Task 13: join and create (JoinFlow, a chain of steps)
+      if (m.t === "join") { joinFlow.onJoin(ws, m); return; }
+      if (m.t === "create") { joinFlow.onCreate(ws, m); return; }
       // SOLID split Task 10: start, resume, leave (Lockstep); X and the
       // input frames I, N, F, H, p (FrameRelay)
       // (only a string t: the old `m.t === "X"` chain matched nothing else)

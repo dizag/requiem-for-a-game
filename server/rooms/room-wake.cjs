@@ -7,7 +7,7 @@
    (noteFrom), OwnerCommands, Seats and RoomMaps, all built before it.
    SnapJudge's siegeNow wakes the owned maze through the "wakeRoom" event
    on RelayEvents, which the composition root hands to this.wakeRoom.
-   refuseC is still a closure function of the relay (Task 13), passed in. */
+   refuseC comes from server/protocol/wire.cjs (Task 13), passed in. */
 "use strict";
 
 class RoomWake {

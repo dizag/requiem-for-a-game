@@ -5,7 +5,7 @@
 // other seats and the watchers.
 /* SOLID split Task 10: split off Lockstep (lockstep.cjs) to keep each file
    small; it takes Lockstep (relayCmd, relayOnly) and Outcomes (noteFrom,
-   noteTop). sendX is still a closure function of the relay (Task 13),
+   noteTop). sendX comes from server/protocol/wire.cjs (Task 13),
    passed in. */
 "use strict";
 

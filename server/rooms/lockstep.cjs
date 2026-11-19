@@ -4,12 +4,13 @@
 // (joinFeasible), a seat's return (onResume) and its leave (onLeave). The
 // frames of the running round (X, I, N, F, H, p) are FrameRelay's
 // (frame-relay.cjs), which takes this class.
-/* SOLID split Task 10. Built after Seats/SnapJudge/Outcomes. giveSeat,
-   refuse and refuseC are still closure functions of the relay (Task 13:
-   JoinFlow), passed in; deadOf is a module helper of net-server.js (Task
-   14). RELAY_ONLY stays a constant of net-server.js: it comes in as
-   relayOnlyKinds, and isRelayOnly (below) is the stateless check that
-   OwnerCommands (built before this class) uses too. */
+/* SOLID split Task 10. Built after Seats/SnapJudge/Outcomes. refuse and
+   refuseC come from server/protocol/wire.cjs, passed in; giveSeat is
+   SeatHandover's, asked for through the "giveSeat" event (Task 13);
+   deadOf is a module helper of net-server.js (Task 14). RELAY_ONLY stays
+   a constant of net-server.js: it comes in as relayOnlyKinds, and
+   isRelayOnly (below) is the stateless check that OwnerCommands (built
+   before this class) uses too. */
 "use strict";
 
 // a command only the relay may stamp (its kind is in `kinds`)
