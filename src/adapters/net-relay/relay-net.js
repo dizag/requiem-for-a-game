@@ -124,9 +124,12 @@ export function createRelayNet(o) {
   const onSignal = o.onSignal || null;
   function signal(m) { if (onSignal) try { onSignal(m); } catch (e) {} }
   // {t:"home"} -> S.home; code = this identity's MY MAZE code now (a new
-  // one after a loss, Task 18)
+  // one after a loss, Task 18). World-map Task 6: the home is a square of
+  // the world grid — map = its form (a map name), x, y = its cell.
   const homeOf = (m) => ({ seed: m.seed >>> 0, owned: !!m.owned, snap: m.snap,
-                           ...(typeof m.code === "string" ? { code: m.code } : {}) });
+                           ...(typeof m.code === "string" ? { code: m.code } : {}),
+                           ...(typeof m.map === "string" ? { map: m.map } : {}),
+                           ...(Number.isInteger(m.x) && Number.isInteger(m.y) ? { x: m.x, y: m.y } : {}) });
   let openRes = null, openRej = null, homeWait = [];
 
   // status lines are lang keys (src/lang/en.js); S.msg holds the text

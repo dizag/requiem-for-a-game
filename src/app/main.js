@@ -250,6 +250,7 @@ async function play(pick){
   await leave();
   lobby.setRefused("");
   if (pick.kind === "solo"){
+    await shell.loadMap(fetch.bind(globalThis));   // the URL's map (not a square's)
     await soloNow(pick.seed).start();
     return;
   }
@@ -257,9 +258,21 @@ async function play(pick){
   // the page's world options for a room it creates (net §6.8: an envelope
   // the relay returns unchanged; createWorld checks and clamps them)
   const conquestOpts = (cool) => ({ mode: "conquest", ...(cool ? { coolTicks: cool } : {}) });
+  let loop = null;
+  const net = createRelayNet({
+    url: pick.url || ROOM_URL,
+    id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: takeWarm(),
+    isLive: () => !!(loop && loop.live()),
+    onSignal,
+  });
+  /* world-map Task 6: MY MAZE is the home square — its code, and its form
+     loaded before the world is built; any other room uses the URL's map */
+  const sq = pick.kind === "maze" ? await net.home().catch(() => null) : null;
+  await shell.loadMap(fetch.bind(globalThis), sq && sq.map ? sq.map : undefined);
   if (pick.kind === "maze")
-    room = { code: homeCode || shell.conquestCode(), opts: { create: true, mode: "conquest",
-             worldOpts: conquestOpts(shell.params.cool) } };
+    room = { code: (sq && sq.code) || homeCode || shell.conquestCode(),
+             opts: { create: true, mode: "conquest",
+                     worldOpts: conquestOpts(shell.params.cool) } };
   else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
                 ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
                 worldOpts: { ...(pick.worldOpts || {}),
@@ -268,15 +281,8 @@ async function play(pick){
   room.opts.nick = shell.myNick();
   curCode = String(room.code).split("@")[0];
   if (alertBar.code() === curCode) alertBar.hide();
-  if (shell.params.map) room.opts.map = shell.params.map;
+  if (shell.mapFile()) room.opts.map = shell.mapFile();
 
-  let loop = null;
-  const net = createRelayNet({
-    url: pick.url || ROOM_URL,
-    id: shell.cid, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, warm: takeWarm(),
-    isLive: () => !!(loop && loop.live()),
-    onSignal,
-  });
   loop = createLoop({ core: Core, net, render, hud: huds, inputs: [keys, touch, panel], room,
                       makeWorld, replay: replayBundle, hooks: hooks(net) });
   cur = { loop, net };

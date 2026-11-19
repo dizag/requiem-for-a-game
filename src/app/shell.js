@@ -35,17 +35,20 @@ function makeCid(){
   return Date.now().toString(16) + "-" + String(Math.random()).slice(2, 12);
 }
 
+// a map name -> its file under mazes/ ("" = not a valid map name)
+function mapFileOf(raw){
+  const mz = String(raw || "").trim().toLowerCase();
+  if (!NAMES.valid.test(mz) || NAMES.gone.test(mz)) return "";
+  const name = Object.hasOwn(MAPS.aliases, mz) ? MAPS.aliases[mz] : mz;
+  return NAMES.hasExt.test(name) ? name : name + MAPS.names.ext;
+}
+
 function readParams(search){
   const q = new URLSearchParams(search || "");
   const cool = q.get("cool") || "";
   const room = (q.get("room") || "").trim().toUpperCase();
   const mz = (q.get("maze") || "").trim().toLowerCase() || MAPS.default;
-  let map = "", file = "";
-  if (NAMES.valid.test(mz) && !NAMES.gone.test(mz)){
-    const name = Object.hasOwn(MAPS.aliases, mz) ? MAPS.aliases[mz] : mz;
-    file = NAMES.hasExt.test(name) ? name : name + MAPS.names.ext;
-    map = file;
-  }
+  const file = mapFileOf(mz), map = file;
   const st = q.get("seat");                // a BACK link (pac-loop.js URL_NET)
   const seat = /^\d{1,2}$/.test(st || "") && +st < 16 ? +st : -1;
   return {
@@ -61,6 +64,10 @@ function createShell(opts){
   const CID = opts.cid || makeCid();
   let nick = "";
   let layout = null, mapErr = "";
+  // world-map Task 6: the map in use (the URL's, or the home square's
+  // form) and the texts already fetched, by file
+  let curFile = P.file;
+  const layouts = new Map();
 
   const myId = () => String(CID).replace(/[^0-9a-f]/gi, "").slice(0, 6).toUpperCase() || "GUEST";
   const myNick = () => (nick || "").trim().slice(0, 20);
@@ -75,14 +82,21 @@ function createShell(opts){
       code = base + "-" + (k++);
     return code + "@4";
   }
-  async function loadMap(fetchFn){
-    if (!P.file){ mapErr = "no map"; return; }
+  // the URL's map, or (world-map Task 6) the map named `name`: the home
+  // square's form
+  async function loadMap(fetchFn, name){
+    const file = name === undefined ? P.file : mapFileOf(name);
+    curFile = file;
+    if (!file){ layout = null; mapErr = "no map"; return; }
+    if (layouts.has(file)){ layout = layouts.get(file); mapErr = ""; return; }
+    layout = null; mapErr = "";
     try {
-      const r = await fetchFn("mazes/" + P.file, { cache: "no-store" });
-      if (r.ok) layout = stripBom(await r.text());
-      else mapErr = "\"" + P.file + "\" not loaded (" + r.status + ")";
-    } catch (e){ mapErr = "\"" + P.file + "\" not loaded"; }
+      const r = await fetchFn("mazes/" + file, { cache: "no-store" });
+      if (r.ok){ layout = stripBom(await r.text()); layouts.set(file, layout); }
+      else mapErr = "\"" + file + "\" not loaded (" + r.status + ")";
+    } catch (e){ mapErr = "\"" + file + "\" not loaded"; }
   }
+  const mapFile = () => curFile;
   // the world options the URL asks for (the same link for everyone): the
   // map's text (none loaded = none: createWorld then refuses the world)
   function mapOpts(){
@@ -96,7 +110,7 @@ function createShell(opts){
     } catch (e){ return null; }
   }
   return { params: P, cid: CID, myId, myNick, setNick, conquestCode, createCode,
-           loadMap, mapOpts, mapErr: () => mapErr, fetchRooms };
+           loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms };
 }
 
 export { createShell, readParams, stripBom };

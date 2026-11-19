@@ -34,6 +34,14 @@ const Maps = require("./tools/maps.cjs");
    is the standard set. Test config only: PAC_TEST_PLUGINS = comma-separated
    module paths (from the repo root) whose default export joins this relay's
    registry; never set in play. */
+/* World-map Task 6: a player's home is a square of the world grid
+   (relay-world.cjs, pure); the squares, the records of the conquered ones
+   and each player's known squares go through the storage controller
+   (relay-store.cjs) — only it touches the data file. PAC_DATA = that file;
+   absent = memory only, no file anywhere. */
+const { openStore } = require("./relay-store.cjs");
+const { createGrid } = require("./relay-world.cjs");
+const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
 for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boolean)) {
   const mod = require(path.resolve(__dirname, f));
@@ -194,6 +202,26 @@ const MAXN = Number(process.env.PAC_N || 16);  // макс. места на ка
    регресията; 15 s стигат за F5 + replay (мерено 0.4–1.5 s). */
 const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? DEFAULTS.RESUME_MS
                               : process.env.PAC_RESUME_MS);
+// World-map Task 6: the data file (PAC_DATA; none = memory only) and how
+// often the store writes it
+const DATA_PATH = String(process.env.PAC_DATA || "");
+const WORLD_FLUSH_MS = Number(process.env.PAC_WORLD_FLUSH_MS == null ? DEFAULTS.WORLD_FLUSH_MS
+                                   : process.env.PAC_WORLD_FLUSH_MS);
+/* World-map Task 6: the HOME_MAX cap of the records (code -> record, the
+   oldest first). Only a record with no square goes: the record of a square
+   (integer x and y) is never evicted. Returns the dropped records. */
+const onSquare = (rec) => !!rec && Number.isInteger(rec.x) && Number.isInteger(rec.y);
+function trimRecords(recs, max) {
+  const gone = [];
+  if (recs.size <= max) return gone;
+  for (const [k, rec] of recs) {
+    if (recs.size <= max) break;
+    if (onSquare(rec)) continue;
+    recs.delete(k);
+    gone.push(rec);
+  }
+  return gone;
+}
 const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS чака 60 s)
 /* Net §6.7 (siege Task 10): the clock deadline. In a rules room a seat
    whose codes hold the others back LAG_CUT ms on the relay's clock is cut:
@@ -665,6 +693,8 @@ function startServer(port) {
   });
   const wss = new WebSocketServer({ server: srv, path: "/room" });
   const rooms = new Map();
+  // World-map Task 6: the storage controller (PAC_DATA; none = memory only)
+  const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS });
   const ARCH = [];
   let archBytes = 0;
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове. Смята се
@@ -960,8 +990,10 @@ function startServer(port) {
     // the private maze's owner keeps it for the next MY MAZE (spec §3.6):
     // only an owned world, the page restores it as one (loop.js fromSnap)
     const own = ownedRec(r);
-    if (own && own.seed === r.seed && sw.mode === "owned")
+    if (own && own.seed === r.seed && sw.mode === "owned") {
       own.snap = { tick: s.wtick, hash: s.h, data: s.data };
+      saveRec(own);   // world-map Task 6: the record goes to the store
+    }
     r.snapMode = sw.mode;
     /* Siege Task 18 fix round 1 (I1): the owner's win snap turns its live
        1-seat room into the maze's owned room at once (siegeNow). */
@@ -1307,57 +1339,161 @@ function startServer(port) {
     seatsChanged(r, ws);
   }
 
-  /* НАЧАЛНО СЕМЕ (спец §3.5–3.6): едно на CID, само в паметта на релето —
-     „нищо на диска“. Живее колкото живее табът (CID-ът е в паметта на
-     страницата); презареждане = нов CID = нов начален лабиринт. Таван
-     HOME_MAX записа, най-старият пада (Map пази реда на вмъкване). */
+  /* World-map Task 6: НАЧАЛНИЯТ ЛАБИРИНТ е квадрат от световната мрежа
+     (relay-world.cjs). {t:"home"} поставя CID-а (grid.place: същият
+     квадрат, докато го държи); семето, кодът и формата са на квадрата.
+     Мрежата, записите и познатите квадрати минават през контролера
+     (relay-store.cjs): всяка промяна се праща без чакане (играта никога
+     не чака диска); при старт всичко се зарежда преди listen. */
   const HOME_MAX = 1024;
-  const homes = new Map();   // CID -> seed
-  const homeSeed = (cid) => {
-    let s = homes.get(cid);
-    if (s === undefined) {
-      s = crypto.randomInt(2 ** 31);
-      homes.set(cid, s);
-      while (homes.size > HOME_MAX) homes.delete(homes.keys().next().value);
+  const cellOf = (x, y) => x + "," + y;
+  let grid = null;            // set before listen (startup below)
+  const homeSq = (cid) => cid ? grid.homeOf(cid) : null;
+  const storeErr = (what) => (e) =>
+    console.log("[свят] запис в хранилището (" + what + ") не мина — " + e.message);
+  // every grid change goes to putSquare
+  const saveGrid = () => {
+    for (const sq of grid.changed()) store.putSquare(sq).catch(storeErr("квадрат " + cellOf(sq.x, sq.y)));
+  };
+  /* Known squares: CID -> ["x,y", ...] (the map's lit cells), kept in the
+     store; a freed square leaves every list (R13). */
+  const known = new Map();
+  const addKnown = (cid, x, y) => {
+    const l = known.get(cid) || [], c = cellOf(x, y);
+    if (l.includes(c)) return;
+    l.push(c);
+    known.set(cid, l);
+    store.putKnown(cid, l.slice()).catch(storeErr("познати на " + cidTag(cid)));
+  };
+  const forgetCell = (x, y) => {
+    const c = cellOf(x, y);
+    for (const [cid, l] of known) {
+      const i = l.indexOf(c);
+      if (i < 0) continue;
+      l.splice(i, 1);
+      store.putKnown(cid, l.slice()).catch(storeErr("познати на " + cidTag(cid)));
     }
-    return s;
+  };
+  // the CID's home square (placed now when it has none), saved and known
+  const placeHome = (cid) => {
+    const sq = grid.place(cid);
+    saveGrid();
+    addKnown(cid, sq.x, sq.y);
+    return sq;
   };
   /* СОБСТВЕНОСТ (спец §3.6, final review I1; siege Task 18, spec §7.2).
      Ownership is by MAZE: mazes = code -> record of the conquered maze
      {code, cid, ownerSeat, seed, ownedAt, ownedHash, snap, rules, plugins,
-     pluginSet, baseOpts, ghosts, map, label}. One CID may own many mazes
-     (it takes them by an owner outcome); homeRec = CID -> the code of the
-     maze it conquered from its own starter seed (its MY MAZE). The record
-     outlives every room of its code: an empty owned maze sleeps on it. A
-     CID whose starter seed was replaced (homes evicted it, or it lost its
-     maze) no longer owns that MY MAZE. Same cap HOME_MAX. */
+     pluginSet, baseOpts, ghosts, map, label, x, y}. World-map Task 6: a
+     record sits on its square (x, y; recCell = cell -> its code); one CID
+     may own many squares (it takes them by an owner outcome). The CID's MY
+     MAZE is the record on its home square. The record outlives every room
+     of its code: an empty owned maze sleeps on it. */
   const mazes = new Map();    // code -> record
-  const homeRec = new Map();  // CID -> code of its MY MAZE record
-  const gens = new Map();     // CID -> how many starters it lost (its code)
+  const recCell = new Map();  // "x,y" -> code of the record on that square
+  const recAt = (sq) => sq ? mazes.get(recCell.get(cellOf(sq.x, sq.y))) || null : null;
   const ownedBy = (cid) => {
-    const rec = cid ? mazes.get(homeRec.get(cid)) : null;
-    return rec && rec.cid === cid && homes.get(cid) === rec.seed ? rec : null;
+    const rec = recAt(homeSq(cid));
+    return rec && rec.cid === cid ? rec : null;
   };
+  // the stored copy of a record: pluginSet holds functions (rebuilt on load)
+  const recToStore = (rec) => {
+    const o = Object.assign({}, rec);
+    delete o.pluginSet;
+    return o;
+  };
+  const saveRec = (rec) => store.putRecord(recToStore(rec)).catch(storeErr("запис " + rec.code));
   const putRec = (rec) => {
     mazes.set(rec.code, rec);
-    while (mazes.size > HOME_MAX) {
-      const k = mazes.keys().next().value, old = mazes.get(k);
-      mazes.delete(k);
-      if (homeRec.get(old.cid) === k) homeRec.delete(old.cid);
-    }
+    if (onSquare(rec)) recCell.set(cellOf(rec.x, rec.y), rec.code);
+    saveRec(rec);
+    for (const old of trimRecords(mazes, HOME_MAX))
+      store.dropRecord(old.code).catch(storeErr("изтриване " + old.code));
   };
-  /* Кодът MAZE-xxxxxxxx е запазен за таба, чийто CID дава този хеш (същата
-     сметка като pac-rooms.js conquestCode()). Чужд не може да го заеме,
-     след като стаята на собственика е закрита (final review, minor 2).
-     Siege Task 18: a CID that lost its maze gets a new starter — a new
-     seed and a new code (its generation), told by {t:"home", code}. */
+  const dropRec = (rec) => {
+    if (mazes.get(rec.code) === rec) mazes.delete(rec.code);
+    if (onSquare(rec) && recCell.get(cellOf(rec.x, rec.y)) === rec.code)
+      recCell.delete(cellOf(rec.x, rec.y));
+    store.dropRecord(rec.code).catch(storeErr("изтриване " + rec.code));
+  };
+  /* Кодът MAZE-xxxxxxxx (fnv1a на CID-а) е старият код на MY MAZE (същата
+     сметка като pac-rooms.js conquestCode()). World-map Task 6: кодът на
+     началния лабиринт е кодът на квадрата; старият се приема още само за
+     conquest create на същия CID (на неговия квадрат). Чужд CID не може да
+     заеме нито един от двата. */
   const mazeCodeOf = (cid) =>
     "MAZE-" + PacCore.fnv1a(String(cid || "")).toString(16).padStart(8, "0").toUpperCase();
-  const starterCode = (cid) => {
-    const g = gens.get(cid) | 0;
-    return g ? "MAZE-" + PacCore.fnv1a(String(cid) + "#" + g).toString(16)
-                 .padStart(8, "0").toUpperCase() : mazeCodeOf(cid);
+  const starterOk = (cid, code) => {
+    const sq = homeSq(cid);
+    return code === mazeCodeOf(cid) || (!!sq && code === sq.code);
   };
+  /* VACATING (world-map Task 6, R13). A room on a square carries r.sq =
+     {x, y, gen}; it is "live" while a seat of it has an open socket.
+     - a square whose room was live and is quiet RESUME_MS: grey (no record)
+       -> freed, even if its player is online elsewhere (R13);
+     - a CID with no open socket RESUME_MS is gone: its squares are freed,
+       each only once its room is quiet RESUME_MS (records dropped).
+     One sweep timer looks; nothing here touches the game path. */
+  const quiet = new Map();    // "x,y" -> since when its seen room is quiet
+  const seenRoom = new Set(); // "x,y#gen" — a room on it has been opened
+  const offSince = new Map(); // CID -> since when it has no open socket
+  const sqOfRoom = (r, sq) => !!r.sq && r.sq.x === sq.x && r.sq.y === sq.y && r.sq.gen === sq.gen;
+  const roomLive = (r) => r.players.some((p) => p && p.readyState === 1);
+  const markRoom = (r, sq) => {
+    r.sq = { x: sq.x, y: sq.y, gen: sq.gen };
+    seenRoom.add(cellOf(sq.x, sq.y) + "#" + sq.gen);
+    quiet.delete(cellOf(sq.x, sq.y));
+  };
+  const cidOnline = (cid) => {
+    for (const c of wss.clients) if (c.cid === cid && c.readyState === 1) return true;
+    return false;
+  };
+  function freeSquare(sq, why) {
+    const rec = recAt(sq);
+    if (rec) {
+      const r = rooms.get(rec.code);
+      if (r && ownedRec(r) === rec) dropRoom(r);
+      dropRec(rec);
+    }
+    for (const r of [...rooms.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) dropRoom(r);
+    grid.vacateAt(sq.x, sq.y);
+    saveGrid();
+    forgetCell(sq.x, sq.y);
+    quiet.delete(cellOf(sq.x, sq.y));
+    seenRoom.delete(cellOf(sq.x, sq.y) + "#" + sq.gen);
+    console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " освободен (" + why + ")" +
+                (rec ? " — записът " + rec.code + " отпадна" : ""));
+  }
+  function sweepWorld() {
+    if (!grid) return;
+    const now = Date.now();
+    for (const c of wss.clients) if (c.cid && c.readyState === 1) offSince.delete(c.cid);
+    const live = new Set();
+    for (const r of rooms.values())
+      if (r.sq && roomLive(r)) live.add(cellOf(r.sq.x, r.sq.y) + "#" + r.sq.gen);
+    for (const sq of grid.all()) {
+      if (sq.owner === null) continue;
+      const k = cellOf(sq.x, sq.y);
+      if (live.has(k + "#" + sq.gen)) { quiet.delete(k); continue; }
+      const gone = offSince.has(sq.owner) && now - offSince.get(sq.owner) >= RESUME_MS;
+      const seen = seenRoom.has(k + "#" + sq.gen);
+      if (!seen && !gone) continue;
+      if (!quiet.has(k)) quiet.set(k, now);
+      if (now - quiet.get(k) < RESUME_MS) continue;
+      if (gone) freeSquare(sq, "собственикът " + cidTag(sq.owner) + " го няма");
+      else if (!recAt(sq)) freeSquare(sq, "сив, стаята му е празна");
+    }
+    for (const [cid, t] of offSince)
+      if (now - t >= RESUME_MS && grid.ownedBy(cid).length === 0) offSince.delete(cid);
+  }
+  // a socket of `cid` closed: with none left it is offline from now
+  const cidMaybeGone = (cid) => {
+    if (!cid || !grid || cidOnline(cid) || offSince.has(cid)) return;
+    if (grid.ownedBy(cid).length) offSince.set(cid, Date.now());
+  };
+  const SWEEP_MS = Math.max(50, Math.min(1000, Math.round(RESUME_MS / 3)));
+  const sweepTimer = setInterval(sweepWorld, SWEEP_MS);
+  sweepTimer.unref();
   // the record of the conquered maze this room is (its owner owns it), or null
   const ownedRec = (r) => {
     if (!r || r.kind !== "conquest" || !r.rules || !r.owner) return null;
@@ -1452,6 +1588,9 @@ function startServer(port) {
       sleeping: true, sleptAt: Date.now(),
     };
     r.afterStart = () => seatsChanged(r);
+    // world-map Task 6: the sleeping maze is on its record's square
+    const sq = onSquare(rec) && grid ? grid.at(rec.x, rec.y) : null;
+    if (sq) r.sq = { x: sq.x, y: sq.y, gen: sq.gen };
     pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at, от: live ? "победа" : "запис" });
     return r;
   }
@@ -1878,10 +2017,12 @@ function startServer(port) {
         console.log("[stая " + r.code + "] завладяна на тик " + tick);
       }
       /* I1: собствеността оцелява закриването на стаята. Siege Task 18:
-         it is the maze's record (by code), the CID's MY MAZE (homeRec). */
-      if (r.owner && !ownedBy(r.owner) && homes.get(r.owner) === r.seed) {
-        const stale = mazes.get(homeRec.get(r.owner));
-        if (stale && stale.cid === r.owner) mazes.delete(stale.code);
+         it is the maze's record (by code). World-map Task 6: the record sits
+         on the room's square (this generation of it, still the owner's,
+         with no record yet) and goes to the store. */
+      const sq = r.sq ? grid.at(r.sq.x, r.sq.y) : null;
+      if (r.owner && sq && sq.gen === r.sq.gen && sq.owner === r.owner && !recAt(sq) &&
+          !mazes.has(r.code)) {
         const baseOpts = Object.assign({}, r.worldOpts || {});
         delete baseOpts.owned; delete baseOpts.ghosts; delete baseOpts.nHeroes;
         let ghosts;
@@ -1895,8 +2036,9 @@ function startServer(port) {
                  rules: ghosts === undefined ? undefined : r.rules,
                  plugins: r.plugins, pluginSet: r.pluginSet, baseOpts: baseOpts,
                  ghosts: ghosts, map: r.map || "",
-                 label: r.host || cidTag(r.owner) });
-        homeRec.set(r.owner, r.code);
+                 label: r.host || cidTag(r.owner), x: sq.x, y: sq.y });
+        addKnown(r.owner, sq.x, sq.y);
+        console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
       }
       owned(r.owner);
       return;
@@ -1922,26 +2064,25 @@ function startServer(port) {
       const nk = r.seatNick && r.seatNick[seat];
       rec.label = nk || cidTag(cid);
       r.host = rec.label; r.name = rec.label + " maze";
+      // World-map Task 6: the square goes with its record
+      if (onSquare(rec)) {
+        grid.give(rec.x, rec.y, cid);
+        saveGrid();
+        addKnown(cid, rec.x, rec.y);
+      }
+      saveRec(rec);
     }
     if (was === cid) { owned(cid); return; }
     // every tab of the old identity hears it lost the maze; the new one
     // hears it owns it, wherever it is (lobby, this room, another room)
     if (was) toCid(was, { t: "lost", code: r.code });
     toCid(cid, { t: "owned", tick: r.ownedAt, code: r.code });
-    /* the old owner with no maze left gets a new starter: a new seed and a
-       new code (phase A again) */
-    if (rec && was) {
-      let any = false;
-      for (const x of mazes.values()) if (x.cid === was) { any = true; break; }
-      if (!any) {
-        homeRec.delete(was);
-        gens.set(was, (gens.get(was) | 0) + 1);
-        const old = homes.get(was);
-        let s2;
-        do s2 = crypto.randomInt(2 ** 31); while (s2 === old);
-        homes.set(was, s2);
-        pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was) });
-      }
+    /* the old owner with no square left gets a new starter (world-map
+       Task 6: first vacated, then a new spot — grid.place: a new square,
+       its own seed and code; phase A again) */
+    if (rec && was && grid.ownedBy(was).length === 0) {
+      const ns = placeHome(was);
+      pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
     }
     console.log("[stая " + r.code + "] лабиринтът смени собственика (седалка " + seat + ")");
   }
@@ -1961,9 +2102,11 @@ function startServer(port) {
       // Фаза A: {t:"home"} -> {t:"home", seed} — началното семе на този CID.
       if (m.t === "home") {
         if (!ws.cid) { refuse(ws, "refused.noId"); return; }
-        const seed = homeSeed(ws.cid);
+        // world-map Task 6: the home square — its seed, code, form, cell
+        const sq = placeHome(ws.cid);
         const own = ownedBy(ws.cid);
-        ws.send(JSON.stringify({ t: "home", seed: seed, code: starterCode(ws.cid),
+        ws.send(JSON.stringify({ t: "home", seed: sq.seed, code: sq.code, map: sq.form,
+                                 x: sq.x, y: sq.y,
                                  ...(own ? { owned: true } : {}),
                                  ...(own && own.snap ? { snap: own.snap } : {}) }));
         return;
@@ -2034,7 +2177,7 @@ function startServer(port) {
         }
         if (r && isCreate && ownedRec(r)) {
           const mine = m.conquest === true && !!ws.cid && ws.cid === r.owner &&
-                       homeRec.get(ws.cid) === code;
+                       !!ownedBy(ws.cid) && ownedBy(ws.cid).code === code;
           if (mine && (r.sleeping || !r.players.some((q) => q && q.readyState === 1))) {
             dropRoom(r);
             r = null;
@@ -2109,7 +2252,7 @@ function startServer(port) {
         // MAZE-код: само собственият CID и само за MY MAZE (няма заемане на
         // освободен чужд код, няма и класическа стая с частно име)
         if (/^MAZE-/.test(code) && !(r && ownedRec(r) && r.sieged) &&
-            !(conquest && code === starterCode(ws.cid))) {
+            !(conquest && starterOk(ws.cid, code))) {
           refuse(ws, "refused.private");
           console.log("[stая " + code + "] " + m.t + " по чужд MAZE-код — отказ");
           return;
@@ -2146,10 +2289,9 @@ function startServer(port) {
               return;
             }
             if (old) dropRoom(old);
-            mazes.delete(own.code);
+            dropRec(own);
             own.code = code;
             putRec(own);
-            homeRec.set(ws.cid, code);
           }
         }
         if (!r && !isCreate && ENDED_MS > 0) {
@@ -2231,7 +2373,10 @@ function startServer(port) {
             r.mode = "conquest";
             r.creator = ws.cid;
             r.ownerSeat = 0;   // net §6.3а: the maze's one seat is its owner's
-            r.seed = homeSeed(ws.cid);
+            // world-map Task 6: the room is on the creator's home square
+            const hs = placeHome(ws.cid);
+            markRoom(r, hs);
+            r.seed = hs.seed;
             if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
               r.coolTicks = Math.max(COOL_MIN, Math.min(COOL_MAX, m.coolTicks));
             // I1: табът вече притежава лабиринта си — новата стая е завладяна
@@ -2660,6 +2805,7 @@ function startServer(port) {
         pushLog(r, { q: ++r.seq, t: m.t, от: ws.idx, към: to, tk: m.tick });
       }
     });
+    ws.on("close", () => cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     ws.on("close", () => {
       endSwap(ws);                      // final review m1
       const r = ws.room; if (!r) return;
@@ -2754,7 +2900,31 @@ function startServer(port) {
       if (gone()) rest();
     });
   });
-  return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));
+  /* World-map Task 6: load the world before listening — the grid from its
+     squares, the records (their sleeping mazes) and the known lists. A data
+     file the store refuses rejects here: the relay does not start (R10). */
+  return store.loadAll().then((d) => {
+    grid = createGrid({ world: WORLD, squares: d.squares, rnd: () => crypto.randomInt(2 ** 31) });
+    for (const rec of d.records) {
+      if (Array.isArray(rec.plugins)) {
+        try { rec.pluginSet = NewCore.pluginsFor(rec.plugins, PLUGIN_REG); }
+        catch (e) { console.log("[свят] запис " + rec.code + ": добавките не се намериха — " + e.message); }
+      }
+      mazes.set(rec.code, rec);
+      if (onSquare(rec)) recCell.set(cellOf(rec.x, rec.y), rec.code);
+      if (rec.rules && rec.pluginSet && !rooms.has(rec.code)) {
+        const nr = buildOwnedRoom(rec);
+        if (nr) rooms.set(rec.code, nr);
+      }
+    }
+    for (const [cid, l] of Object.entries(d.known)) known.set(cid, l.slice());
+    // every owner is offline at the start: back within RESUME_MS or vacated
+    const now = Date.now();
+    for (const sq of grid.all()) if (sq.owner !== null) offSince.set(sq.owner, now);
+    console.log("[свят] " + (DATA_PATH ? "файл " + DATA_PATH : "само в паметта") + ": " +
+                d.squares.length + " квадрата, " + d.records.length + " записа");
+    return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));
+  });
 }
 
 if (require.main === module) {
@@ -2763,6 +2933,11 @@ if (require.main === module) {
     console.log("HOST SERVER : http://0.0.0.0:" + PORT +
       " — другата машина отваря http://<IP-na-hosta>:" + PORT);
     console.log("оглед: curl http://127.0.0.1:" + PORT + "/debug  ·  дупка: /drop?room=X&to=1&n=8");
+  }, (e) => {
+    // R10: an unreadable data file stops the relay; the file stays as it is
+    console.error("[свят] релето НЕ тръгва: файлът с данни " + DATA_PATH +
+                  " не се чете — " + e.message);
+    process.exit(1);
   });
 }
-module.exports = { startServer };
+module.exports = { startServer, trimRecords };
