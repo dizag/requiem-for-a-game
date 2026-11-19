@@ -1,0 +1,135 @@
+// admin-feed.cjs — AdminFeed: the relay's admin socket. The login
+// ({t:"admin", pass}: onAdmin), the room list ({t:"adminRooms"}: adminSend,
+// right after login and every listMs: start/stop), the watch of a room
+// (adminWatch), the seat labels of the admin watchers ({t:"names"}:
+// sendNames) and the room messages of an admin socket (handles/handle).
+/* SOLID split Task 12. Built after RoomWake (watchAsleep, watchRunning).
+   Seats (lower, built before it) asks for the seat labels through the
+   "sendNames" event on RelayEvents; the composition root hands it to
+   this.sendNames. The password comes in through the constructor (the
+   module constant ADMIN_PASS of net-server.js); it is never logged. */
+"use strict";
+const Admin = require("../../relay-admin.cjs");
+
+/* Admin page Task 4: an admin socket's room messages. join goes to
+   adminWatch (a second join while watching is dropped, as for any socket
+   in a room); create and resume are answered refused.admin; start, leave,
+   X, XC, O and snap are dropped — an admin is never a seat and never acts
+   in a room. Anything else goes on as before (home is refused.noId; a
+   watcher's I/F/H/p/N are dropped there). The lookup is Object.hasOwn as
+   before (its key coercion included). */
+const ADMIN_MSG = Object.freeze({
+  join: (feed, ws, m) => { if (!ws.room) feed.adminWatch(ws, m); },
+  create: (feed, ws) => feed.refuseC(ws, "refused.admin"),
+  resume: (feed, ws) => feed.refuseC(ws, "refused.admin"),
+  start: () => {}, leave: () => {}, X: () => {}, XC: () => {}, O: () => {}, snap: () => {},
+});
+
+class AdminFeed {
+  constructor({ pass, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
+                refuseC, clients, clock }) {
+    this.pass = pass;               // ADMIN_PASS ("" = the login is off)
+    this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong password
+    this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
+    this.listMs = listMs;           // ADMIN_LIST_MS: the room list period
+    this.relayNums = relayNums;     // the constants Admin.relayNumbers shows
+    this.registry = registry;       // RoomRegistry (get, values)
+    this.queries = queries;         // SeatQueries (seatLive)
+    this.roomWake = roomWake;       // RoomWake (watchAsleep, watchRunning)
+    this.refuseC = refuseC;         // (ws, key, args) -> {t:"C", refused}
+    this.clients = clients;         // () -> the relay's sockets
+    this.clock = clock;             // { now, setInterval, clearInterval, ... }
+    this.iv = 0;
+    // what Admin.adminRow takes: the standard rules hex, live seats, the owned label
+    this.h = { std,
+               live: (r) => r.players.filter((q) => q && q.readyState === 1).length,
+               ownedLabel: (r) => (r.sieged && records.ownedRec(r) ? records.ownedRec(r).label : null) };
+  }
+
+  // {t:"admin", pass} -> the answer; an admin socket never has a CID. A list
+  // of refusals, the first that holds answers. A socket already in a room
+  // (a player or a watcher) is "busy": it stays as it was, CID and seat.
+  onAdmin(ws, m) {
+    const now = this.clock.now();
+    const say = (o) => ws.send(JSON.stringify({ t: "admin", ...o }));
+    const no = [
+      [() => !this.pass, "off"],
+      [() => !!ws.room || ws.idx >= 0, "busy"],
+      [() => now - (ws.adminAt || 0) < this.waitMs, "wait"],
+      [() => !Admin.passOk(m.pass, this.pass), "bad"],
+    ].find(([hit]) => hit());
+    if (!no) {
+      ws.admin = true; ws.cid = ""; ws.adminBad = 0;
+      say({ ok: true, relay: Admin.relayNumbers(this.relayNums) });
+      this.adminSend(ws);           // Task 3: the list right after login
+      return;
+    }
+    say({ ok: false, why: no[1] });
+    if (no[1] !== "bad") return;
+    ws.adminAt = now;
+    ws.adminBad = (ws.adminBad || 0) + 1;
+    if (ws.adminBad >= this.tries) ws.close();
+  }
+
+  /* Task 3: a logged-in admin socket outside a room hears {t:"adminRooms"}
+     right after login and every listMs */
+  adminListOut() {
+    return JSON.stringify({ t: "adminRooms",
+      rooms: Array.from(this.registry.values()).map((r) => Admin.adminRow(r, this.h)) });
+  }
+  adminListening(c) { return c.admin && !c.room && c.readyState === 1; }
+  adminSend(c, out) { if (this.adminListening(c)) c.send(out || this.adminListOut()); }
+
+  /* Admin page Task 4: an admin socket only watches — a join with
+     watch:true to a room the admin list calls watchable (Admin.adminRow,
+     the same rule), through the watcher path, then {t:"names"}. Nothing
+     else a join/create could do runs for it. The private checks (foreign,
+     the MAZE- code) are not on this path, so the admin sees private mazes
+     too. */
+  adminWatch(ws, m) {
+    const code = String(m.room || "").slice(0, 16).toUpperCase();
+    const r = this.registry.get(code);
+    if (m.t !== "join" || m.watch !== true || !r || !Admin.adminRow(r, this.h).watchable) {
+      this.refuseC(ws, "refused.admin");
+      return;
+    }
+    // Task 7: the admin page computes the world too — a page with other
+    // rules (an old, cached page) would drift silently; it is told instead
+    if (m.rules !== r.rules) { this.refuseC(ws, "refused.rules"); return; }
+    const ok = r.sleeping ? this.roomWake.watchAsleep(r, ws) : this.roomWake.watchRunning(r, ws);
+    if (ok) ws.send(this.namesOut(r));
+  }
+  /* {t:"names", names}: one label per seat — the live seat socket's nick
+     (else the seat's last label), null for a seat nobody plays. Only admin
+     watchers hear it: players and page watchers never do. */
+  namesOut(r) {
+    const names = [];
+    for (let i = 0; i < r.N; i++)
+      names.push(this.queries.seatLive(r, i) ? (r.players[i].nick || (r.seatNick && r.seatNick[i]) || "") : null);
+    return JSON.stringify({ t: "names", names: names });
+  }
+  sendNames(r) {
+    const to = (r.watch || []).filter((wt) => wt.admin && wt.readyState === 1);
+    if (!to.length) return;
+    const out = this.namesOut(r);
+    for (const wt of to) wt.send(out);
+  }
+
+  handles(t) { return Object.hasOwn(ADMIN_MSG, t); }
+  handle(ws, m) { ADMIN_MSG[m.t](this, ws, m); }
+
+  // one timer per relay over the admin sockets that have not joined a room
+  start() {
+    this.iv = this.clock.setInterval(() => {
+      const listening = Array.from(this.clients()).filter((c) => this.adminListening(c));
+      if (!listening.length) return;
+      const out = this.adminListOut();
+      for (const c of listening) this.adminSend(c, out);
+    }, this.listMs);
+    if (this.iv.unref) this.iv.unref();
+  }
+  // the server closed: the list timer ends
+  stop() { this.clock.clearInterval(this.iv); }
+}
+
+module.exports = { AdminFeed };

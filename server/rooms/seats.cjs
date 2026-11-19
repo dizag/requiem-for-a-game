@@ -9,7 +9,8 @@
    in through the constructor (module constants of net-server.js, read at
    load as before). restRoom (the root emits "roomEmpty", which RoomSleep
    takes: Task 11) and allGone (RoomSleep's stateless helper) come in as
-   functions; so does sendNames, a closure of the relay (Task 12).
+   functions; so does sendNames (the root emits "sendNames", which
+   AdminFeed takes: Task 12).
    The close handler (the resume window) is split off into ResumeWindow
    to keep this file small; it takes this class. */
 "use strict";

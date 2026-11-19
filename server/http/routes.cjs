@@ -1,0 +1,179 @@
+// routes.cjs — HttpRoutes: the relay's HTTP side. /rooms (the lobby's
+// list), /room-map (one code's map), /debug and /drop (the inspection,
+// behind the admin password unless debugOpen) and the static files.
+/* SOLID split Task 12. A {path: handler} table; a path not in it goes to
+   the static files ("/" is the page). Built last of the relay's parts
+   (it reads Lockstep, Conquest, the records and the archive); the server's
+   "request" listener calls handle. The password comes in through the
+   constructor (ADMIN_PASS of net-server.js) and is never logged. */
+"use strict";
+const path = require("path");
+const Admin = require("../../relay-admin.cjs");
+const RoomMap = require("../../relay-roommap.cjs");
+
+const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+
+class HttpRoutes {
+  constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
+                mime, fs, clock }) {
+    this.root = root;               // the directory of the static files
+    this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
+    this.pass = pass;               // ADMIN_PASS (Basic auth of /debug and /drop)
+    this.rooms = rooms;             // RoomRegistry (values, get, rooms)
+    this.records = records;         // MazeRecords (ownedRec)
+    this.conquests = conquests;     // Conquest (attackersIn)
+    this.lockstep = lockstep;       // Lockstep (joinFeasible)
+    this.homes = homes;             // HomeSquares (grid, set at load)
+    this.archive = archive;         // ArchiveRing (list)
+    this.tagOf = tagOf;             // cid -> its irreversible label
+    this.mime = mime;               // extension -> Content-Type
+    this.fs = fs;                   // node:fs (existsSync, statSync, createReadStream)
+    this.clock = clock;             // { now, ... }
+    this.table = {
+      "/rooms": (req, res) => this.roomsList(res),
+      "/room-map": (req, res, u) => this.roomMap(res, u),
+      "/debug": (req, res, u, p) => this.inspect(req, res, u, p),
+      "/drop": (req, res, u, p) => this.inspect(req, res, u, p),
+    };
+  }
+
+  handle(req, res) {
+    const u = new URL(req.url || "/", "http://x");
+    const p = decodeURIComponent(u.pathname);
+    if (Object.hasOwn(this.table, p)) { this.table[p](req, res, u, p); return; }
+    this.staticFile(res, p);
+  }
+
+  // Admin Task 2: /debug and /drop need the admin password (Basic auth)
+  // unless debugOpen
+  debugAllowed(req) {
+    return this.debugOpen || Admin.passOk(Admin.basicPass(req.headers.authorization), this.pass);
+  }
+
+  // ---- лоби: списък на стаите (read-only; план A.1) ----
+  roomsList(res) {
+    const list = [];
+    for (const r of this.rooms.values()) {
+      /* Siege Task 18 (spec §7.2): a conquered maze of SIEGE_SEATS seats is
+         public — listed awake or asleep, with its owner's label and the
+         live seats that are not the owner's (the attackers) */
+      /* world-map Task 12: every row names the room's map (a square's room
+         is built on the square's form), so a page that enters or watches
+         by code loads that map, not its URL's; none = the default */
+      const mapOf = r.map ? { map: r.map } : {};
+      if (r.sieged && this.records.ownedRec(r)) {
+        list.push({ code: r.code, kind: "owned", owner: this.records.ownedRec(r).label,
+                    attackers: r.sleeping ? 0 : this.conquests.attackersIn(r), ...mapOf });
+        continue;
+      }
+      if (r.kind === "conquest") continue;   // частна: само за създателя (спец §3.5)
+      const live = r.players.filter((q) => q && q.readyState === 1).length;
+      if (!live) continue;
+      const e = { code: r.code, name: r.name || r.code, host: r.host || "",
+                  hid: r.hid || "",
+                  players: live, N: r.N, ...mapOf,
+                  state: r.started ? "тече" : "чака",
+                  age: Math.round((this.clock.now() - (r.born || 0)) / 100) / 10 };
+      if (r.started) {
+        if (!this.lockstep.joinFeasible(r)) { e.join = false; list.push(e); continue; }
+        e.join = true;
+        if (r.hot) {
+          const holes = this.holesOf(r);
+          if (holes.length) e.holes = holes;
+        }
+      }
+      list.push(e);
+    }
+    res.writeHead(200, JSON_HEAD);
+    res.end(JSON.stringify(list));
+  }
+  /* G2: в горещата стая лобито трябва да вижда КОИ места са свободни
+     (обявените дупки от r.free), не само че липсват играчи — иначе
+     изборът на стол насред рунда е сляп пад върху първата дупка.
+     Седалка с пауза-прозорец (pending) не се предлага: тя още
+     „принадлежи" на загиналия; заета от жив socket също не. */
+  holesOf(r) {
+    const holes = [];
+    for (let s = 0; s < r.N; s++) {
+      if (!r.free || !r.free.has(s)) continue;
+      if (r.pending && r.pending.has(s)) continue;
+      const q = r.players[s];
+      if (q && q.readyState === 1) continue;
+      holes.push(s);
+    }
+    return holes;
+  }
+
+  // final fix 3: one code's map (an unlisted starter / grey square too)
+  roomMap(res, u) {
+    res.writeHead(200, JSON_HEAD);
+    res.end(JSON.stringify(RoomMap.roomMapOf(u.searchParams.get("code"),
+                                             { rooms: this.rooms.rooms, grid: this.homes.grid })));
+  }
+
+  // ---- наблюдение (преди статичните файлове) ----
+  inspect(req, res, u, p) {
+    if (!this.debugAllowed(req)) {
+      res.writeHead(401, { "WWW-Authenticate": 'Basic realm="pac-admin"', ...JSON_HEAD });
+      res.end('{"error":"unauthorized"}');
+      return;
+    }
+    const out = {};
+    if (p === "/drop") {
+      const code = (u.searchParams.get("room") || "DEFAULT").toUpperCase();
+      const r = this.rooms.get(code);
+      if (!r) { res.writeHead(404); res.end('{"error":"няма такава стая"}'); return; }
+      r.dropTo = Number(u.searchParams.get("to"));
+      r.dropLeft = Math.max(0, Number(u.searchParams.get("n") || 0));
+      out.ok = true; out.staya = code; out.dropTo = r.dropTo;
+      out.dropLeft = r.dropLeft;
+    } else {
+      const only = u.searchParams.get("room");
+      out.стаи = Array.from(this.rooms.values())
+        .filter((r) => !only || r.code === only.toUpperCase()).map((r) => this.dump(r, u));
+      out.архив = this.archive.list();      // затворени стаи — за оглед ПОСЛЕ
+    }
+    res.writeHead(200, JSON_HEAD);
+    res.end(JSON.stringify(out));
+  }
+  dump(r, u) {
+    return {
+      // the private maze's seed is not shown (spec §1.1: others do not see it)
+      стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed, N: r.N,
+      // CID-ът е единственото удостоверение (foreign()), затова огледът
+      // НЕ го показва: само етикет — 8 hex от sha256, необратим.
+      kind: r.kind, mode: r.mode, rules: r.rules,
+      owner: r.owner ? this.tagOf(r.owner) : undefined, ownedAt: r.ownedAt,
+      ownerSeat: r.ownerSeat,
+      дупка: { към: r.dropTo, остава: r.dropLeft },
+      играчи: r.players.filter(Boolean).map((ws) => ({
+        idx: ws.__idx, ник: ws.nick || "", готов: ws.readyState === 1,
+        приети: ws.rx || 0, препратени: ws.tx || 0,
+        изхвърлени_за_него: ws.dropFor || 0,
+      })),
+      // fix 2: the X archive (new-core rooms only)
+      cmds: r.cmds ? { ticks: r.cmds.size, baseAt: r.baseAt } : undefined,
+      // Task 9: the steward, the last accepted snap, the empty maze
+      steward: r.rules ? r.stewardSeat : undefined,
+      snap: r.snap ? { tick: r.snap.tick, at: r.snap.at, h: r.snap.h } : undefined,
+      sleeping: r.rules ? !!r.sleeping : undefined,
+      последниКадри: r.log.slice(-(Number(u.searchParams.get("n") || 40))),
+    };
+  }
+
+  staticFile(res, p0) {
+    const p = p0 === "/" ? "/pacman-scroll-maze.html" : p0;
+    const root = this.root;
+    const f = path.normalize(path.join(root, p.replace(/^\/+/, "")));
+    if (!f.startsWith(root + path.sep) || !this.fs.existsSync(f) || !this.fs.statSync(f).isFile()) {
+      res.writeHead(404); res.end("404"); return;
+    }
+    res.writeHead(200, {
+      "Content-Type": this.mime[path.extname(f)] || "application/octet-stream",
+      "Cache-Control": "no-store",
+    });
+    this.fs.createReadStream(f).pipe(res);
+  }
+}
+
+module.exports = { HttpRoutes };

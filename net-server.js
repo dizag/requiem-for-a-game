@@ -41,7 +41,6 @@ const Maps = require("./tools/maps.cjs");
    absent = memory only, no file anywhere. */
 const { openStore } = require("./relay-store.cjs");
 const Wallet = require("./relay-wallet.cjs");
-const RoomMap = require("./relay-roommap.cjs");
 const RelayNumbers = require("./src/config/relay-numbers.cjs");
 const { RelayEvents } = require("./server/events.cjs");
 const { RoomRegistry } = require("./server/rooms/room-registry.cjs");
@@ -57,6 +56,8 @@ const { Lockstep, isRelayOnly } = require("./server/rooms/lockstep.cjs");
 const { FrameRelay } = require("./server/rooms/frame-relay.cjs");
 const { RoomSleep, allGone } = require("./server/rooms/room-sleep.cjs");
 const { RoomWake } = require("./server/rooms/room-wake.cjs");
+const { AdminFeed } = require("./server/admin/admin-feed.cjs");
+const { HttpRoutes } = require("./server/http/routes.cjs");
 const { MazeRecords, trimRecords } = require("./server/world/maze-records.cjs");
 const { HomeSquares } = require("./server/world/home-squares.cjs");
 const { Conquest } = require("./server/world/conquest.cjs");
@@ -269,31 +270,6 @@ const ADMIN_TRIES = 5;
    rules hex: the same hash a create's rules are checked against (STD set). */
 const ADMIN_LIST_MS = 1000;
 const STD_RULES_HEX = rulesHexOf(NewCore.pluginsFor(STD_IDS, PLUGIN_REG));
-// {t:"admin", pass} -> the answer; an admin socket never has a CID. A list
-// of refusals, the first that holds answers. A socket already in a room
-// (a player or a watcher) is "busy": it stays as it was, CID and seat.
-function onAdmin(ws, m) {
-  const now = Date.now();
-  const say = (o) => ws.send(JSON.stringify({ t: "admin", ...o }));
-  const no = [
-    [() => !ADMIN_PASS, "off"],
-    [() => !!ws.room || ws.idx >= 0, "busy"],
-    [() => now - (ws.adminAt || 0) < ADMIN_WAIT_MS, "wait"],
-    [() => !Admin.passOk(m.pass, ADMIN_PASS), "bad"],
-  ].find(([hit]) => hit());
-  if (!no) {
-    ws.admin = true; ws.cid = ""; ws.adminBad = 0;
-    say({ ok: true, relay: Admin.relayNumbers({ ATTACK_COOL_MS, RESUME_MS, AWAY_MS,
-                                                LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS }) });
-    if (ws.adminList) ws.adminList(ws);
-    return;
-  }
-  say({ ok: false, why: no[1] });
-  if (no[1] !== "bad") return;
-  ws.adminAt = now;
-  ws.adminBad = (ws.adminBad || 0) + 1;
-  if (ws.adminBad >= ADMIN_TRIES) ws.close();
-}
 const HOLD_MS = 60000;        // lockstep.js HOLD_MS: the longest common pause
 const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
 // LOBBY_MS: колко време стаята бави старта, за да събере още хора. От
@@ -362,135 +338,9 @@ function startServer(port) {
   // Admin Task 2: /debug and /drop need the admin password (Basic auth)
   // unless PAC_DEBUG_OPEN=1; read here so in-process tests can set it first
   const DEBUG_OPEN = Admin.debugOpen(process.env);
-  const debugAllowed = (req) =>
-    DEBUG_OPEN || Admin.passOk(Admin.basicPass(req.headers.authorization), ADMIN_PASS);
-  const srv = http.createServer((req, res) => {
-    const u = new URL(req.url || "/", "http://x");
-    let p = decodeURIComponent(u.pathname);
-
-    // ---- лоби: списък на стаите (read-only; план A.1) ----
-    if (p === "/rooms") {
-      const list = [];
-      for (const r of registry.values()) {
-        /* Siege Task 18 (spec §7.2): a conquered maze of SIEGE_SEATS seats is
-           public — listed awake or asleep, with its owner's label and the
-           live seats that are not the owner's (the attackers) */
-        /* world-map Task 12: every row names the room's map (a square's room
-           is built on the square's form), so a page that enters or watches
-           by code loads that map, not its URL's; none = the default */
-        const mapOf = r.map ? { map: r.map } : {};
-        if (r.sieged && records.ownedRec(r)) {
-          list.push({ code: r.code, kind: "owned", owner: records.ownedRec(r).label,
-                      attackers: r.sleeping ? 0 : conquests.attackersIn(r), ...mapOf });
-          continue;
-        }
-        if (r.kind === "conquest") continue;   // частна: само за създателя (спец §3.5)
-        const live = r.players.filter((q) => q && q.readyState === 1).length;
-        if (!live) continue;
-        const e = { code: r.code, name: r.name || r.code, host: r.host || "",
-                    hid: r.hid || "",
-                    players: live, N: r.N, ...mapOf,
-                    state: r.started ? "тече" : "чака",
-                    age: Math.round((Date.now() - (r.born || 0)) / 100) / 10 };
-        if (r.started) {
-          if (!lockstep.joinFeasible(r)) { e.join = false; list.push(e); continue; }
-          e.join = true;
-          if (r.hot) {
-            /* G2: в горещата стая лобито трябва да вижда КОИ места са свободни
-               (обявените дупки от r.free), не само че липсват играчи — иначе
-               изборът на стол насред рунда е сляп пад върху първата дупка.
-               Седалка с пауза-прозорец (pending) не се предлага: тя още
-               „принадлежи" на загиналия; заета от жив socket също не. */
-            const holes = [];
-            for (let s = 0; s < r.N; s++) {
-              if (!r.free || !r.free.has(s)) continue;
-              if (r.pending && r.pending.has(s)) continue;
-              const q = r.players[s];
-              if (q && q.readyState === 1) continue;
-              holes.push(s);
-            }
-            if (holes.length) e.holes = holes;
-          }
-        }
-        list.push(e);
-      }
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
-                           "Cache-Control": "no-store" });
-      res.end(JSON.stringify(list));
-      return;
-    }
-
-    // final fix 3: one code's map (an unlisted starter / grey square too)
-    if (p === "/room-map") {
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
-                           "Cache-Control": "no-store" });
-      res.end(JSON.stringify(RoomMap.roomMapOf(u.searchParams.get("code"), { rooms: registry.rooms, grid: homes.grid })));
-      return;
-    }
-
-    // ---- наблюдение (преди статичните файлове) ----
-    if (p === "/debug" || p === "/drop") {
-      if (!debugAllowed(req)) {
-        res.writeHead(401, { "WWW-Authenticate": 'Basic realm="pac-admin"',
-                             "Content-Type": "application/json; charset=utf-8",
-                             "Cache-Control": "no-store" });
-        res.end('{"error":"unauthorized"}');
-        return;
-      }
-      const out = {};
-      if (p === "/drop") {
-        const code = (u.searchParams.get("room") || "DEFAULT").toUpperCase();
-        const r = registry.get(code);
-        if (!r) { res.writeHead(404); res.end('{"error":"няма такава стая"}'); return; }
-        r.dropTo = Number(u.searchParams.get("to"));
-        r.dropLeft = Math.max(0, Number(u.searchParams.get("n") || 0));
-        out.ok = true; out.staya = code; out.dropTo = r.dropTo;
-        out.dropLeft = r.dropLeft;
-      } else {
-        const only = u.searchParams.get("room");
-        const dump = (r) => ({
-          // the private maze's seed is not shown (spec §1.1: others do not see it)
-          стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed, N: r.N,
-          // CID-ът е единственото удостоверение (foreign()), затова огледът
-          // НЕ го показва: само етикет — 8 hex от sha256, необратим.
-          kind: r.kind, mode: r.mode, rules: r.rules,
-          owner: r.owner ? cidTag(r.owner) : undefined, ownedAt: r.ownedAt,
-          ownerSeat: r.ownerSeat,
-          дупка: { към: r.dropTo, остава: r.dropLeft },
-          играчи: r.players.filter(Boolean).map((ws) => ({
-            idx: ws.__idx, ник: ws.nick || "", готов: ws.readyState === 1,
-            приети: ws.rx || 0, препратени: ws.tx || 0,
-            изхвърлени_за_него: ws.dropFor || 0,
-          })),
-          // fix 2: the X archive (new-core rooms only)
-          cmds: r.cmds ? { ticks: r.cmds.size, baseAt: r.baseAt } : undefined,
-          // Task 9: the steward, the last accepted snap, the empty maze
-          steward: r.rules ? r.stewardSeat : undefined,
-          snap: r.snap ? { tick: r.snap.tick, at: r.snap.at, h: r.snap.h } : undefined,
-          sleeping: r.rules ? !!r.sleeping : undefined,
-          последниКадри: r.log.slice(-(Number(u.searchParams.get("n") || 40))),
-        });
-        out.стаи = Array.from(registry.values())
-          .filter((r) => !only || r.code === only.toUpperCase()).map(dump);
-        out.архив = archive.list();      // затворени стаи — за оглед ПОСЛЕ
-      }
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
-                           "Cache-Control": "no-store" });
-      res.end(JSON.stringify(out));
-      return;
-    }
-
-    if (p === "/") p = "/pacman-scroll-maze.html";
-    const f = path.normalize(path.join(ROOT, p.replace(/^\/+/, "")));
-    if (!f.startsWith(ROOT + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) {
-      res.writeHead(404); res.end("404"); return;
-    }
-    res.writeHead(200, {
-      "Content-Type": MIME[path.extname(f)] || "application/octet-stream",
-      "Cache-Control": "no-store",
-    });
-    fs.createReadStream(f).pipe(res);
-  });
+  // SOLID split Task 12: the routes (HttpRoutes) are the "request"
+  // listener, added below once every part they read is built
+  const srv = http.createServer();
   const wss = new WebSocketServer({ server: srv, path: "/room" });
   // SOLID split Task 1: the real clock and the event bus of this relay
   const clock = {
@@ -526,15 +376,6 @@ function startServer(port) {
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
 
-  /* Task 3: the admin room list — one timer per relay over the admin
-     sockets that have not joined a room; cleared when the server closes */
-  const adminH = { std: STD_RULES_HEX,
-                   live: (r) => r.players.filter((q) => q && q.readyState === 1).length,
-                   ownedLabel: (r) => (r.sieged && records.ownedRec(r) ? records.ownedRec(r).label : null) };
-  const adminListOut = () => JSON.stringify({ t: "adminRooms",
-    rooms: Array.from(registry.values()).map((r) => Admin.adminRow(r, adminH)) });
-  const adminListening = (c) => c.admin && !c.room && c.readyState === 1;
-  const adminSend = (c, out) => { if (adminListening(c)) c.send(out || adminListOut()); };
 
   /* World-map Task 6: НАЧАЛНИЯТ ЛАБИРИНТ е квадрат от световната мрежа
      (relay-world.cjs). {t:"home"} поставя CID-а (grid.place: същият
@@ -605,12 +446,14 @@ function startServer(port) {
      (SnapJudge) and a closed seat socket (ResumeWindow). Built in that
      order, each after what it takes: Seats takes OwnerCommands, Transits,
      Cooldowns and Conquest; SnapJudge takes Seats; ResumeWindow takes both.
-     sendNames is still a closure function here (Task 12). Task 11: the
+     The admin watchers' seat labels go out of Seats as the "sendNames"
+     event (AdminFeed, built after RoomWake, is the higher one: Task 12). Task 11: the
      last seat gone goes out of Seats and ResumeWindow as the "roomEmpty"
      event (RoomSleep, built after Seats, is the higher one); allGone is
      RoomSleep's stateless helper. */
   const seats = new Seats({ registry, timeline, clock, queries: seatQueries, ownerCommands, transits,
-                            cooldowns, conquests, sendNames,
+                            cooldowns, conquests,
+                            sendNames: (r) => events.emit("sendNames", r),
                             restRoom: (r) => events.emit("roomEmpty", r), allGone,
                             awayMs: AWAY_MS, lagCut: LAG_CUT, dly: DLY, tail: TAIL, holdMs: HOLD_MS });
   /* SOLID split Task 11: a room's end (RoomSleep: sleep, wipe, kill, drop,
@@ -640,18 +483,6 @@ function startServer(port) {
                                           restRoom: (r) => events.emit("roomEmpty", r), allGone,
                                           resumeMs: RESUME_MS, lagCut: LAG_CUT,
                                           pauseKeepMs: PAUSE_KEEP_MS });
-  // the relay's timers, in their order of old: the LAG_CUT sweep, the
-  // admin room list (Task 3), the vacating sweep
-  seats.start();
-  const adminIv = setInterval(() => {
-    const listening = Array.from(wss.clients).filter(adminListening);
-    if (!listening.length) return;
-    const out = adminListOut();
-    for (const c of listening) adminSend(c, out);
-  }, ADMIN_LIST_MS);
-  if (adminIv.unref) adminIv.unref();
-  srv.on("close", () => clearInterval(adminIv));
-  vacancy.start();
   // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min).
   // Net §6.8: only the old page's room (no rules); a rules room's coolTicks
   // is inside worldOpts and createWorld clamps it.
@@ -688,6 +519,33 @@ function startServer(port) {
   const roomWake = new RoomWake({ snapJudge, queries: seatQueries, roomMaps, lockstep, ownerCommands,
                                   timeline, outcomes, seats, refuseC, xcHoldMs: XC_HOLD_MS });
   events.on("wakeRoom", (r, ws, nick) => roomWake.wakeRoom(r, ws, nick));
+  /* SOLID split Task 12: the admin socket (AdminFeed: the login, the room
+     list, the watch, the seat labels, its room messages). It takes RoomWake
+     and refuseC, built above; "sendNames" (Seats) is subscribed here, before
+     the timers and any socket, so before the first emit. */
+  const adminFeed = new AdminFeed({ pass: ADMIN_PASS, waitMs: ADMIN_WAIT_MS, tries: ADMIN_TRIES,
+                                    listMs: ADMIN_LIST_MS,
+                                    relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT,
+                                                 XC_HOLD_MS, ADMIN_LIST_MS },
+                                    std: STD_RULES_HEX, registry, records, queries: seatQueries,
+                                    roomWake, refuseC, clients: () => wss.clients, clock });
+  events.on("sendNames", (r) => adminFeed.sendNames(r));
+  // the relay's timers, in their order of old: the LAG_CUT sweep, the
+  // admin room list (Task 3; cleared when the server closes), the vacating
+  // sweep. Task 12: started here, after AdminFeed (the constructors above
+  // them start nothing), so their order among themselves is as before.
+  seats.start();
+  adminFeed.start();
+  srv.on("close", () => adminFeed.stop());
+  vacancy.start();
+  /* SOLID split Task 12: the HTTP side (HttpRoutes) — /rooms, /room-map,
+     /debug, /drop and the static files; the server's "request" listener
+     (http.createServer(handler) adds the same). Nothing reaches it before
+     listen. */
+  const routes = new HttpRoutes({ root: ROOT, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
+                                  rooms: registry, records, conquests, lockstep, homes, archive,
+                                  tagOf: cidTag, mime: MIME, fs, clock });
+  srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages of the round, one handler each
   const LOCKSTEP_MSG = {
     start: (ws, m) => lockstep.onStart(ws, m),
@@ -699,54 +557,6 @@ function startServer(port) {
     F: (ws, m) => frameRelay.onF(ws, m),
     H: (ws, m) => frameRelay.onH(ws, m),
     p: (ws, m) => frameRelay.onP(ws, m),
-  };
-  /* Admin page Task 4: an admin socket only watches — a join with
-     watch:true to a room the admin list calls watchable (Admin.adminRow,
-     the same rule), through the watcher path above, then {t:"names"}.
-     Everything else a join/create could do (a seat, a new room, a wake,
-     the cool, alertOwner, seatsChanged) never runs for it: it does not
-     go down the player's join path at all. The private checks (foreign,
-     the MAZE- code) are not on this path, so the admin sees private
-     mazes too. */
-  function adminWatch(ws, m) {
-    const code = String(m.room || "").slice(0, 16).toUpperCase();
-    const r = registry.get(code);
-    if (m.t !== "join" || m.watch !== true || !r || !Admin.adminRow(r, adminH).watchable) {
-      refuseC(ws, "refused.admin");
-      return;
-    }
-    // Task 7: the admin page computes the world too — a page with other
-    // rules (an old, cached page) would drift silently; it is told instead
-    if (m.rules !== r.rules) { refuseC(ws, "refused.rules"); return; }
-    const ok = r.sleeping ? roomWake.watchAsleep(r, ws) : roomWake.watchRunning(r, ws);
-    if (ok) ws.send(namesOut(r));
-  }
-  /* {t:"names", names}: one label per seat — the live seat socket's nick
-     (else the seat's last label), null for a seat nobody plays. Only admin
-     watchers hear it: players and page watchers never do. */
-  const namesOut = (r) => {
-    const names = [];
-    for (let i = 0; i < r.N; i++)
-      names.push(seatQueries.seatLive(r, i) ? (r.players[i].nick || (r.seatNick && r.seatNick[i]) || "") : null);
-    return JSON.stringify({ t: "names", names: names });
-  };
-  function sendNames(r) {
-    const to = (r.watch || []).filter((wt) => wt.admin && wt.readyState === 1);
-    if (!to.length) return;
-    const out = namesOut(r);
-    for (const wt of to) wt.send(out);
-  }
-  /* Admin page Task 4: an admin socket's room messages. join goes to
-     adminWatch (a second join while watching is dropped, as for any
-     socket in a room); create and resume are answered refused.admin;
-     start, leave, X, XC, O and snap are dropped — an admin is never a
-     seat and never acts in a room. Anything else goes on as before (home
-     is refused.noId; a watcher's I/F/H/p/N are dropped there). */
-  const ADMIN_MSG = {
-    join: (ws, m) => { if (!ws.room) adminWatch(ws, m); },
-    create: (ws) => refuseC(ws, "refused.admin"),
-    resume: (ws) => refuseC(ws, "refused.admin"),
-    start: () => {}, leave: () => {}, X: () => {}, XC: () => {}, O: () => {}, snap: () => {},
   };
 
   /* Поемане на седалка насред рунда (v9): ЕДИН път и за ВРЪЩАНЕ (собствен
@@ -898,13 +708,12 @@ function startServer(port) {
 
   wss.on("connection", (ws) => {
     ws.room = null; ws.idx = -1;
-    ws.adminList = (c) => adminSend(c);   // Task 3: the list right after login
     ws.on("message", (buf) => {
       let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
       // Admin page Task 1: the admin login comes before the id line, so an
       // admin message's id never becomes a CID; an admin socket keeps none.
-      if (m.t === "admin") { onAdmin(ws, m); return; }
-      if (ws.admin && Object.hasOwn(ADMIN_MSG, m.t)) { ADMIN_MSG[m.t](ws, m); return; }   // Task 4
+      if (m.t === "admin") { adminFeed.onAdmin(ws, m); return; }
+      if (ws.admin && adminFeed.handles(m.t)) { adminFeed.handle(ws, m); return; }   // Task 4
       // Самоличност per-tab (keepa self in page memory, no disk).
       if (typeof m.id === "string" && m.id && !ws.cid && !ws.admin)
         ws.cid = m.id.slice(0, 40);
