@@ -253,9 +253,12 @@ ROUTE = """(ti) => { const a = window.__PAC_APP, w = a.world(), S = w.SCALE, C =
     dist[ny * C + nx] = dist[q[i + 1] * C + q[i]] + 1; q.push(nx, ny); }
   return { cells: dist[Math.round(h.y / S) * C + Math.round(h.x / S)], ct: w.ct }; }"""
 STOP = "() => { window.__WALK_STOP = true; return true; }"
-# where B waits (weave: under P (25,46), on the bottom row); PARKED: my hero
-# stands there, still
-PARK = (25, 69)
+# where B waits (weave: on the bottom row, near the column under P (25,46));
+# PARKED: my hero stands there, still. Setup, world-map Task 12: the square
+# form weave-50x70-portals has its S portal on (25,69), the old waiting
+# cell, and no hero stands in a portal (it would leave the maze), so B waits
+# on the bottom row's (21,69): (21,68) is open above it, the border below
+PARK = (21, 69)
 PARKED = """() => { const a = window.__PAC_APP, w = a.world(), h = w && w.heroes[a.seat()], S = w && w.SCALE;
   return !!h && h.alive && !h.moving && h.x === %d * S && h.y === %d * S; }""" % PARK
 
@@ -382,7 +385,23 @@ def main():
     print("\nGREEN: owner A, attackers B and C on one relay: alert, DEFEND/WATCH, "
           "the commander's tpl, death and cool, the win hands the maze over")
 
+# Setup, world-map Task 12: MY MAZE is the player's square, whose form the
+# world gives by order (src/config/world.json: square 0 pacman-28x31-portals,
+# square 1 weave-50x70-portals). A filler CID takes square 0 before A, so
+# A's maze is weave, the map this gate was written on (see BASE)
+FILLER = """(url) => new Promise((res) => { const ws = new WebSocket(url);
+  ws.onopen = () => ws.send(JSON.stringify({ id: "siege-filler", t: "home" }));
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === "home"){ ws.close(); res(m); } };
+  setTimeout(() => res(null), 5000); })"""
+def take_first_square(b):
+    ctx = b.new_context(); p = ctx.new_page()
+    m = p.evaluate(FILLER, "ws://127.0.0.1:%d/room" % PORT)
+    ctx.close()
+    if not m or [m.get("x"), m.get("y")] != [0, 0]:
+        raise RuntimeError("setup: the filler did not take square (0,0): %s" % (m,))
+
 def run(b):
+    take_first_square(b)
     cA, A = tab(b, "alpha", "A")
     cB, B = tab(b, "bravo", "B")
     cC, C = tab(b, "charlie", "C")
