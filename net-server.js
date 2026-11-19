@@ -1302,12 +1302,15 @@ function startServer(port) {
   // who knows which squares and the player's map (Task 4)
   const homes = new HomeSquares({ store, world: WORLD, rnd: () => crypto.randomInt(2 ** 31),
                                   onStoreErr: storeErr,
-                                  addKnown: (cid, x, y) => knowledge.addKnown(cid, x, y) });
+                                  addKnown: (cid, x, y) => events.emit("homeKnown", cid, x, y) });
   const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr: storeErr,
                                     homeSq: (cid) => homes.homeSq(cid) });
   const knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr: storeErr,
                                        tagOf: cidTag,
                                        socketsOf: (cid) => [...wss.clients].filter((c) => c.cid === cid) });
+  // a placed home square becomes known (HomeSquares emits, MapKnowledge
+  // listens: no cycle); subscribed before load and listen, so before any placeHome
+  events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
   /* VACATING (world-map Task 6, R13). A room on a square carries r.sq =
      {x, y, gen}; it is "live" while a seat of it has an open socket.
      - a square whose room was live and is quiet RESUME_MS: grey (no record)

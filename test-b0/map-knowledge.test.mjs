@@ -11,6 +11,7 @@ const { HomeSquares, cellOf } = require("../server/world/home-squares.cjs");
 const { MazeRecords } = require("../server/world/maze-records.cjs");
 const RelayNumbers = require("../src/config/relay-numbers.cjs");
 const WORLD = require("../src/config/world.json");
+const { RelayEvents } = require("../server/events.cjs");
 
 const fakeStore = (calls) => ({
   putKnown: (cid, l) => { calls.push(["putKnown", cid, l]); return Promise.resolve(); },
@@ -26,14 +27,15 @@ const sock = (cid, readyState = 1) => {
 const make = (calls = [], sockets = []) => {
   const store = fakeStore(calls);
   const onStoreErr = (what) => () => calls.push(["err", what]);
-  let knowledge = null;
+  const events = new RelayEvents();
   const homes = new HomeSquares({ store, world: WORLD, rnd: () => 7, onStoreErr,
-                                  addKnown: (cid, x, y) => knowledge.addKnown(cid, x, y) });
+                                  addKnown: (cid, x, y) => events.emit("homeKnown", cid, x, y) });
   const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr,
                                     homeSq: (cid) => homes.homeSq(cid) });
-  knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr,
+  const knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr,
                                  tagOf: (cid) => "tag-" + cid,
                                  socketsOf: (cid) => sockets.filter((s) => s.cid === cid) });
+  events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
   return { homes, records, knowledge };
 };
 // today's scan of the known lists (the answer before the index)
@@ -118,4 +120,22 @@ test("pushMap sends one map message to each live socket of the CID", () => {
   k.addKnown("cid-B", sq.x, sq.y);
   k.pushKnowers(sq.x, sq.y);
   assert.deepEqual(sockets.map((s) => s.sent.length), [2, 1, 0, 2]);
+});
+
+test("a loaded duplicate cell: forgetCell removes only the first copy, the CID stays a knower", () => {
+  const calls = [];
+  const { knowledge: k } = make(calls);
+  k.load({ "cid-A": ["1,0", "2,0", "1,0"], "cid-B": ["1,0"] });
+  k.forgetCell(1, 0);
+  assert.deepEqual(k.known.get("cid-A"), ["2,0", "1,0"]);
+  assert.deepEqual(k.known.get("cid-B"), []);
+  assert.deepEqual(k.knowersOf(1, 0), ["cid-A"]);
+  assert.deepEqual(k.knowersOf(1, 0), scan(k.known, 1, 0));
+  assert.deepEqual(calls, [["putKnown", "cid-A", ["2,0", "1,0"]], ["putKnown", "cid-B", []]]);
+});
+
+test("load runs once, before any addKnown", () => {
+  const { knowledge: k } = make();
+  k.addKnown("cid-A", 0, 0);
+  assert.throws(() => k.load({ "cid-B": ["0,0"] }));
 });

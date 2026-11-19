@@ -3,8 +3,9 @@
 // World-map Task 6: НАЧАЛНИЯТ ЛАБИРИНТ е квадрат от световната мрежа;
 // {t:"home"} поставя CID-а (grid.place: същият квадрат, докато го държи).
 // Every grid change goes to the store without waiting (the game never waits
-// for the disk). The known lists are not here yet: addKnown comes in as a
-// function dependency.
+// for the disk). The known lists live in MapKnowledge: addKnown comes in as a
+// function dependency, and the root wires it to an event ("homeKnown") that
+// MapKnowledge listens to, so HomeSquares never refers to MapKnowledge.
 "use strict";
 const { createGrid } = require("../../relay-world.cjs");
 

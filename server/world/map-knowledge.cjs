@@ -33,8 +33,11 @@ class MapKnowledge {
   saveList(cid, l) {
     this.store.putKnown(cid, l.slice()).catch(this.onStoreErr("познати на " + this.tagOf(cid)));
   }
-  // the known lists from the store (before listen)
+  // the known lists from the store: runs ONCE at startup, before listen and
+  // before any addKnown (it only adds to the lists and the index, so a second
+  // load over existing lists would leave stale index entries)
   load(known) {
+    if (this.known.size) throw new Error("MapKnowledge.load runs once, before any addKnown");
     for (const [cid, l] of Object.entries(known)) {
       this.setList(cid, l.slice());
       for (const c of l) this.index(cid, c);
