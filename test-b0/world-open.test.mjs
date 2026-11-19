@@ -96,8 +96,13 @@ async function homeOf(cid, port) {
   h.send({ t: "home" });
   const m = await waitT(h, "home");
   await closeC(h);
+  if (m && m.code) seen.set(port + ":" + m.x + "," + m.y, m);
   return m;
 }
+// every square a homeOf has shown, by cell: a non-attack entry needs a
+// portal (Task 8 fix round 1), so enter() comes from a known neighbour
+const seen = new Map();
+const SIDES = JSON.parse(fs.readFileSync(path.join(ROOT, "src/config/world.json"), "utf8")).sides;
 const debugRoom = async (code, port) => {
   const d = await (await fetch("http://127.0.0.1:" + port + "/debug?room=" + code + "&n=0")).json();
   return d.стаи[0];
@@ -107,10 +112,21 @@ async function openStarter(cid, home, port) {
   o.send({ t: "create", room: home.code, conquest: true, map: home.map, ...JOIN, worldOpts: CQ });
   return o;
 }
-// a join on a square code, with the entry mode the relay keeps for the seat
+// a join on a square code, with the entry mode the relay keeps for the seat;
+// a non-attack mode comes through the portal of a known neighbour
+function viaOf(code, how, port) {
+  if (!how || how === "attack") return how ? { how } : null;
+  const to = [...seen.entries()].filter(([k]) => k.startsWith(port + ":")).map(([, q]) => q).find((q) => q.code === code);
+  for (const side of Object.keys(SIDES)) {
+    const nb = to && seen.get(port + ":" + (to.x + SIDES[side][0]) + "," + (to.y + SIDES[side][1]));
+    if (nb && nb.code !== code) return { from: nb.code, side, how };
+  }
+  throw new Error("no known neighbour of " + code + " to enter by");
+}
 async function enter(cid, code, port, how, extra) {
   const c = await client(cid, port);
-  c.send({ t: "join", room: code, ...JOIN, ...(how ? { via: { how } } : {}), ...(extra || {}) });
+  const via = viaOf(code, how, port);
+  c.send({ t: "join", room: code, ...JOIN, ...(via ? { via } : {}), ...(extra || {}) });
   return c;
 }
 // the seat's first own tick: a fresh room's 0, a late seat's BACK tick
@@ -274,8 +290,10 @@ test("vacated square is open", async () => {
   }
   assert.ok(sq, "a's square was never vacated");
   assert.notEqual(sq.code, ha.code);
-  // the square's new holder never opened it: b enters it cold
-  const b = await enter("vc-b", sq.code, PORT, "enter");
+  // the square's new holder never opened it: b enters it cold (a plain
+  // join by code — every neighbour here is an offline, freed square, and a
+  // non-attack mode needs a live portal neighbour since Task 8 fix round 1)
+  const b = await enter("vc-b", sq.code, PORT, null);
   const w = await seatOf(b);
   assert.ok(w && w.t === "welcome", "the vacated square did not open: " + JSON.stringify(w));
   assert.equal(w.seed >>> 0, sq.seed >>> 0, "the room is not on the new seed");
@@ -395,7 +413,9 @@ test("transit cannot take an owned maze; an attack can", async () => {
   o.send({ t: "leave" });
   await closeC(o);
   await sleep(300);
-  // a transit seat's owner outcome changes nothing
+  // a transit seat's owner outcome changes nothing (t comes from its own
+  // square, a neighbour of c's: a transit needs a portal)
+  await homeOf("tr-t", PORT);
   const t = await enter("tr-t", hc.code, PORT, "transit");
   const bt = await bundleOf(t);
   assert.ok(bt, "the transit got no seat: " + JSON.stringify(t.msgs.slice(-2)));

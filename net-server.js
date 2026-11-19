@@ -1881,7 +1881,10 @@ function startServer(port) {
     if (!VIA_FITS[how](whoseOf(sq, cid), rec)) return { ok: false, why: "режимът не пасва" };
     const hasFrom = via.from !== undefined, hasSide = via.side !== undefined;
     if (hasFrom !== hasSide) return { ok: false, why: "from без side" };
-    if (!hasSide) return { ok: true, portal: null };
+    // fix round 1: a non-attack mode comes only through a portal — the
+    // seat's mode on the relay is then always the mode the world gets in
+    // portalIn (no self-granted transit for a cooled attacker)
+    if (!hasSide) return NOT_ATTACK.has(how) ? { ok: false, why: "без портал" } : { ok: true, portal: null };
     const nb = grid.neighbour(sq.x, sq.y, String(via.side));
     if (!nb || nb.code !== via.from) return { ok: false, why: "не е съсед" };
     const form = WORLD.forms.find((f) => f.map === sq.form);

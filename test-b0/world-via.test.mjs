@@ -5,7 +5,8 @@
 //  2. a transit is no attack: no alert, no attacker count, no ATTACK_COOL;
 //     the same entry as an attack raises them as today;
 //  3. a transit enters a sieged maze;
-//  4. a mode that does not fit the target, or a bad via, is refused.via;
+//  4. a mode that does not fit the target, or a bad via (a non-attack mode
+//     with no portal too), is refused.via;
 //  5. R3: the entrant's hero is first seen on the floor cell just inside
 //     the portal it came by, on every peer (a running room, a woken one);
 //  6. portalIn is the relay's: a client's portalIn (X or XC) is dropped,
@@ -585,4 +586,42 @@ test("owner's truceOff with code from outside the room", async () => {
   nx.send({ t: "XC", code: "MAZE-NOPE", c: { k: "truceOff", seat: 1 } });
   assert.equal((await waitFor(nx, (m) => m.t === "XC")).ok, false, "an XC for no room was taken");
   for (const x of [a, b, c, nx]) await closeC(x);
+});
+
+// fix round 1: a non-attack mode needs a portal — a client cannot grant
+// itself transit (the relay's mode is always the world's portalIn mode)
+test("no self-granted transit: a non-attack via without a portal is refused", async () => {
+  const PORT = 8972;
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  const ha = await homeOf("sg-a", PORT);
+  const hb = await ownMaze("sg-b", PORT);
+  const lobby = await client("sg-b", PORT);     // b, online in the lobby
+  lobby.send({ t: "home" });
+  assert.ok(await waitT(lobby, "home"));
+  // a attacks and leaves: its cool runs
+  const k = await enter("sg-a", hb.code, PORT, { from: ha.code, side: "W", how: "attack" });
+  assert.equal(refusalKey(await seatOf(k)), null);
+  assert.ok(await waitT(lobby, "alert"));
+  k.send({ t: "leave" });
+  await closeC(k);
+  await sleep(250);
+  assert.equal(refusalKey(await seatOf(await enter("sg-a", hb.code, PORT, { how: "attack" }))),
+               "refused.cool", "the attack started no cool");
+  const alerts = lobby.msgs.filter((m) => m.t === "alert").length;
+  // the cooled attacker claims a non-attack mode with no portal
+  for (const via of [{ how: "transit" }, { how: "transit", fee: 0 }, { how: "enter" }, { how: "own" }]) {
+    const c = await enter("sg-a", hb.code, PORT, via);
+    const s = await seatOf(c);
+    assert.equal(refusalKey(s), "refused.via", JSON.stringify(via) + " was not refused.via: " + JSON.stringify(s));
+    await sleep(100);
+    const d = await debugRoom(hb.code, PORT);
+    assert.equal(d.играчи.filter((q) => q.готов).length, 0, "a refused via got a seat: " + JSON.stringify(d.играчи));
+    await closeC(c);
+  }
+  // b into its own maze without a portal: refused the same way
+  const o = await enter("sg-b", hb.code, PORT, { how: "own" });
+  assert.equal(refusalKey(await seatOf(o)), "refused.via", "a portal-less own was not refused.via");
+  await closeC(o);
+  assert.equal(lobby.msgs.filter((m) => m.t === "alert").length, alerts, "a refused via raised an alert");
+  await closeC(lobby);
 });
