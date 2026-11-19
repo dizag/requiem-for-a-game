@@ -18,8 +18,17 @@ The game opens to **everyone** on the internet. Before more game systems
    **Firebase Authentication**.
 2. **No-login play stays, as today.** A guest plays without anything. The
    guest's square is freed when they leave, as the world-map spec says.
-3. **A logged-in player keeps their square, wallet and known map** across
-   relay restarts, tabs and devices.
+3. **The server keeps everything about a logged-in player** (owner,
+   2026-11-20), across relay restarts, tabs and devices, in a player profile
+   in the database:
+   - their home square, wallet with its ledger, and known map;
+   - **every maze they conquered** (and lost), with when;
+   - **their record:** games played, wins, deaths, conquests, sieges
+     defended, transits paid and earned;
+   - **achievements:** a list in the profile from the start. *My call:* this
+     step stores and shows what is earned. Which achievements exist and when
+     they are earned are decided in a later step, with the economy.
+   - "last seen" (see C4).
 4. **A guest who logs in mid-session keeps the square and points they hold
    at that moment** (owner-approved proposal).
 5. **The game data lives in Firebase Firestore**, behind the existing
