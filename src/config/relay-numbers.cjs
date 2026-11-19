@@ -1,0 +1,19 @@
+// relay-numbers.cjs — the relay's own numbers (net-server.js). Not part of
+// the game rules: kept out of numbers.js, whose every key enters DEFAULTS and
+// so the rules hash (sessionHash). Change them here.
+"use strict";
+
+const N = Object.freeze({
+  HOME_MAX: 1024,      // records kept (code -> record); a square's record is never dropped
+  SWEEP_DIV: 3,        // the world sweep runs every RESUME_MS / SWEEP_DIV ...
+  SWEEP_MIN_MS: 50,    // ... but never more often than this (ms) ...
+  SWEEP_MAX_MS: 1000,  // ... and never less often than this (ms)
+  COOL_MIN: 20,        // an old-page room's coolTicks from the client: at least (ticks, 1 s)
+  COOL_MAX: 6000,      // ... and at most (ticks, 5 min)
+});
+
+// the period of the world sweep for a resume window of resumeMs
+const sweepMs = (resumeMs) =>
+  Math.max(N.SWEEP_MIN_MS, Math.min(N.SWEEP_MAX_MS, Math.round(resumeMs / N.SWEEP_DIV)));
+
+module.exports = Object.freeze({ ...N, sweepMs });

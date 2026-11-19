@@ -43,6 +43,10 @@ const { openStore } = require("./relay-store.cjs");
 const Wallet = require("./relay-wallet.cjs");
 const Xc = require("./relay-xc.cjs");
 const RoomMap = require("./relay-roommap.cjs");
+const RelayNumbers = require("./src/config/relay-numbers.cjs");
+const { RelayEvents } = require("./server/events.cjs");
+const { RoomRegistry } = require("./server/rooms/room-registry.cjs");
+const { ArchiveRing } = require("./server/rooms/archive-ring.cjs");
 const { createGrid } = require("./relay-world.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
@@ -623,7 +627,7 @@ function startServer(port) {
     // ---- лоби: списък на стаите (read-only; план A.1) ----
     if (p === "/rooms") {
       const list = [];
-      for (const r of rooms.values()) {
+      for (const r of registry.values()) {
         /* Siege Task 18 (spec §7.2): a conquered maze of SIEGE_SEATS seats is
            public — listed awake or asleep, with its owner's label and the
            live seats that are not the owner's (the attackers) */
@@ -676,7 +680,7 @@ function startServer(port) {
     if (p === "/room-map") {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
                            "Cache-Control": "no-store" });
-      res.end(JSON.stringify(RoomMap.roomMapOf(u.searchParams.get("code"), { rooms, grid })));
+      res.end(JSON.stringify(RoomMap.roomMapOf(u.searchParams.get("code"), { rooms: registry.rooms, grid })));
       return;
     }
 
@@ -692,7 +696,7 @@ function startServer(port) {
       const out = {};
       if (p === "/drop") {
         const code = (u.searchParams.get("room") || "DEFAULT").toUpperCase();
-        const r = rooms.get(code);
+        const r = registry.get(code);
         if (!r) { res.writeHead(404); res.end('{"error":"няма такава стая"}'); return; }
         r.dropTo = Number(u.searchParams.get("to"));
         r.dropLeft = Math.max(0, Number(u.searchParams.get("n") || 0));
@@ -722,9 +726,9 @@ function startServer(port) {
           sleeping: r.rules ? !!r.sleeping : undefined,
           последниКадри: r.log.slice(-(Number(u.searchParams.get("n") || 40))),
         });
-        out.стаи = Array.from(rooms.values())
+        out.стаи = Array.from(registry.values())
           .filter((r) => !only || r.code === only.toUpperCase()).map(dump);
-        out.архив = ARCH.slice(-ARCH_MAX);      // затворени стаи — за оглед ПОСЛЕ
+        out.архив = archive.list();      // затворени стаи — за оглед ПОСЛЕ
       }
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
                            "Cache-Control": "no-store" });
@@ -744,25 +748,13 @@ function startServer(port) {
     fs.createReadStream(f).pipe(res);
   });
   const wss = new WebSocketServer({ server: srv, path: "/room" });
-  const rooms = new Map();
-  // World-map Task 6: the storage controller (PAC_DATA; none = memory only)
-  const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS });
-  /* World-map Task 9 (R12): the balances live here, in memory, and move
-     synchronously; the store gets each move without waiting (the ledger) */
-  const wallets = Wallet.createWallets(store, (pid) => (e) =>
-    console.log("[свят] портфейл " + cidTag(pid) + ": записът не мина — " + e.message));
-  const ARCH = [];
-  let archBytes = 0;
-  // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове. Смята се
-  // точно, без гадаве: влизането добавя своите байтове, излизането ги вади.
-  const archPush = (entry) => {
-    const n = JSON.stringify(entry).length;
-    ARCH.push(entry); archBytes += n;
-    while (ARCH.length > ARCH_MAX ||
-           (archBytes > ARCH_BYTES && ARCH.length > 1)) {
-      archBytes -= JSON.stringify(ARCH.shift()).length;
-    }
+  // SOLID split Task 1: the real clock and the event bus of this relay
+  const clock = {
+    now: () => Date.now(),
+    setTimeout: (...a) => setTimeout(...a), clearTimeout: (t) => clearTimeout(t),
+    setInterval: (...a) => setInterval(...a), clearInterval: (t) => clearInterval(t),
   };
+  const events = new RelayEvents();
   // G4 (v9): регистри на ЗАКРИТИТЕ стаи (wipe/killRoom). Стар линк не трябва
   // мълчаливо да вдига НОВ свят върху освободения код: играчът по линка очаква
   // чуждия (завършил) лабиринт и без регистра би играл на нов seed, мислейки
@@ -770,12 +762,20 @@ function startServer(port) {
   // отказ с причина; `create` със същия код прави нова стая както преди
   // (собственикът Я иска — това не е погрешен линк). PAC_ENDED_MS=0 връща
   // старото поведение за регресионните пускания.
-  const ended = new Map();   // код -> {at, seed}
   const ENDED_MS = Number(process.env.PAC_ENDED_MS == null ? 60000
                              : process.env.PAC_ENDED_MS);
-  // Лоби v1: една стая на играч (Adit). Map: ник (малки букви) -> неговата
-  // стая. Nova стая ОТ същия ник изтрива старата (ovъррайт, не отказ).
-  const nickRooms = new Map();
+  // the rooms by code, the closed ones (ENDED_MS) and Lobby v1's one room
+  // per nick (a nick's new room closes its old one — overwrite, not refusal)
+  const registry = new RoomRegistry({ endedMs: ENDED_MS, clock });
+  // World-map Task 6: the storage controller (PAC_DATA; none = memory only)
+  const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS });
+  /* World-map Task 9 (R12): the balances live here, in memory, and move
+     synchronously; the store gets each move without waiting (the ledger) */
+  const wallets = Wallet.createWallets(store, (pid) => (e) =>
+    console.log("[свят] портфейл " + cidTag(pid) + ": записът не мина — " + e.message));
+  // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове (PAC_ARCH,
+  // PAC_ARCH_BYTES, четени горе във файла)
+  const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   /* Task 8: the XC requests and the open O reports of a room hold timers;
      they die with the room (killRoom, wipe). */
   function clearRoomTimers(r) {
@@ -915,7 +915,7 @@ function startServer(port) {
      wake): a new steward or live count goes to the room; a new seat's
      socket (newWs) hears it in any case; then the XC queue is re-handed. */
   function seatsChanged(r, newWs) {
-    if (rooms.get(r.code) !== r) return;
+    if (registry.get(r.code) !== r) return;
     if (r.rules) {
       const c = carrierOf(r);
       const seat = c ? c.__idx : -1, live = liveCount(r);
@@ -941,10 +941,9 @@ function startServer(port) {
       }
       r.pending = new Map();
     }
-    rooms.delete(r.code);
-    ended.set(r.code, { at: Date.now(), seed: r.seed });
-    if (ended.size > 64) ended.delete(ended.keys().next().value);
-    for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
+    registry.delete(r.code);
+    registry.markEnded(r.code, { seed: r.seed });
+    registry.dropRoomNicks(r.code);
     const doomed = r.players.slice();
     r.players = [];
     for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
@@ -958,7 +957,7 @@ function startServer(port) {
         try { p.close(); } catch (e) {}
       }
     }
-    archPush({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
+    archive.push({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
                затворена: true, причина: why,
                кадри: r.log.slice(-120) });
     console.log("[staya " + r.code + "] закрита: " + why);
@@ -1059,7 +1058,7 @@ function startServer(port) {
   // O_WAIT passed: a seat still silent no longer holds it back
   function judgeSnap(r, final) {
     const sw = r.snapWait;
-    if (!sw || rooms.get(r.code) !== r) return;
+    if (!sw || registry.get(r.code) !== r) return;
     const e = r.hrec && r.hrec.get(sw.tick);
     let others = 0, heard = 0, agree = false, differ = false;
     for (let i = 0; i < r.N; i++) {
@@ -1133,8 +1132,8 @@ function startServer(port) {
     r.watch = [];
     r.players[ws.idx] = null;
     ws.room = null; ws.idx = -1;
-    rooms.set(r.code, nr);
-    ended.delete(r.code);
+    registry.set(r.code, nr);
+    registry.clearEnded(r.code);
     pushLog(r, { q: ++r.seq, t: "SIEGE", at: nr.snap.at });
     wakeRoom(nr, ws, ws.nick);
     if (ws.room !== nr) return;
@@ -1152,9 +1151,9 @@ function startServer(port) {
      waiting one. */
   function onSnap(ws, m) {
     const r = ws.room;
-    if (!(r && rooms.get(r.code) === r && r.rules && r.started && !r.sleeping &&
+    if (!(r && registry.get(r.code) === r && r.rules && r.started && !r.sleeping &&
           !ws.watch && ws.idx >= 0 && r.players[ws.idx] === ws && carrierOf(r) === ws)) {
-      refuseSnap(r && rooms.get(r.code) === r ? r : null, ws, "not steward", m && m.tick);
+      refuseSnap(r && registry.get(r.code) === r ? r : null, ws, "not steward", m && m.tick);
       return;
     }
     if (!Number.isInteger(m.tick) || m.tick < 0 || typeof m.h !== "number" ||
@@ -1199,7 +1198,7 @@ function startServer(port) {
     pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at });
     console.log("[stая " + r.code + "] празна → спи на снимката (тик " + r.snap.at + ")");
     // (a conquered maze is not evicted: it lives on its record, spec §7.2)
-    const sleepers = Array.from(rooms.values()).filter((q) => q.sleeping && !ownedRec(q));
+    const sleepers = Array.from(registry.values()).filter((q) => q.sleeping && !ownedRec(q));
     if (sleepers.length > SLEEP_MAX) {
       sleepers.sort((x, y) => x.sleptAt - y.sleptAt);
       killRoom(sleepers[0], "твърде много празни лабиринти");
@@ -1213,15 +1212,14 @@ function startServer(port) {
       for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
       r.pending = new Map();
     }
-    rooms.delete(r.code);
-    ended.set(r.code, { at: Date.now(), seed: r.seed });
-    if (ended.size > 64) ended.delete(ended.keys().next().value);
+    registry.delete(r.code);
+    registry.markEnded(r.code, { seed: r.seed });
     for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
     r.watch = [];
-    for (const [k, v] of nickRooms) if (v === r.code) nickRooms.delete(k);
+    registry.dropRoomNicks(r.code);
     // Запаметяваме огледа: иначе след като затворя браузерите, няма какво
     // да чета, а точно тогава ми трябва (кое отиде и кое не).
-    archPush({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
+    archive.push({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
                затворена: true, кадри: r.log.slice(-120) });
     console.log("[staya " + r.code + "] prazna → zabravena");
   }
@@ -1258,7 +1256,7 @@ function startServer(port) {
   }
   // Net §6.7: an away seat that did not come back is out at a common tick
   function expireAway(r, s, pd, dead = null) {
-    if (rooms.get(r.code) !== r || !r.pending || r.pending.get(s) !== pd) return;
+    if (registry.get(r.code) !== r || !r.pending || r.pending.get(s) !== pd) return;
     r.pending.delete(s);
     clearInterval(pd.iv);
     clearTimeout(pd.timer);
@@ -1331,7 +1329,7 @@ function startServer(port) {
   }
   const lagIv = setInterval(() => {
     const now = Date.now();
-    for (const r of rooms.values()) lagSweep(r, now);
+    for (const r of registry.values()) lagSweep(r, now);
   }, 10);
   if (lagIv.unref) lagIv.unref();
   /* Task 3: the admin room list — one timer per relay over the admin
@@ -1340,7 +1338,7 @@ function startServer(port) {
                    live: (r) => r.players.filter((q) => q && q.readyState === 1).length,
                    ownedLabel: (r) => (r.sieged && ownedRec(r) ? ownedRec(r).label : null) };
   const adminListOut = () => JSON.stringify({ t: "adminRooms",
-    rooms: Array.from(rooms.values()).map((r) => Admin.adminRow(r, adminH)) });
+    rooms: Array.from(registry.values()).map((r) => Admin.adminRow(r, adminH)) });
   const adminListening = (c) => c.admin && !c.room && c.readyState === 1;
   const adminSend = (c, out) => { if (adminListening(c)) c.send(out || adminListOut()); };
   const adminIv = setInterval(() => {
@@ -1455,7 +1453,6 @@ function startServer(port) {
      Мрежата, записите и познатите квадрати минават през контролера
      (relay-store.cjs): всяка промяна се праща без чакане (играта никога
      не чака диска); при старт всичко се зарежда преди listen. */
-  const HOME_MAX = 1024;
   const cellOf = (x, y) => x + "," + y;
   let grid = null;            // set before listen (startup below)
   const homeSq = (cid) => cid ? grid.homeOf(cid) : null;
@@ -1517,7 +1514,7 @@ function startServer(port) {
     mazes.set(rec.code, rec);
     if (onSquare(rec)) recCell.set(cellOf(rec.x, rec.y), rec.code);
     saveRec(rec);
-    for (const old of trimRecords(mazes, HOME_MAX))
+    for (const old of trimRecords(mazes, RelayNumbers.HOME_MAX))
       store.dropRecord(old.code).catch(storeErr("изтриване " + old.code));
   };
   const dropRec = (rec) => {
@@ -1561,11 +1558,11 @@ function startServer(port) {
   function freeSquare(sq, why) {
     const rec = recAt(sq);
     if (rec) {
-      const r = rooms.get(rec.code);
+      const r = registry.get(rec.code);
       if (r && ownedRec(r) === rec) dropRoom(r);
       dropRec(rec);
     }
-    for (const r of [...rooms.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) dropRoom(r);
+    for (const r of [...registry.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) dropRoom(r);
     grid.vacateAt(sq.x, sq.y);
     saveGrid();
     const knew = knowersOf(sq.x, sq.y);     // world-map Task 8: their map changes
@@ -1581,7 +1578,7 @@ function startServer(port) {
     const now = Date.now();
     for (const c of wss.clients) if (c.cid && c.readyState === 1) offSince.delete(c.cid);
     const live = new Set();
-    for (const r of rooms.values())
+    for (const r of registry.values())
       if (r.sq && roomLive(r)) live.add(cellOf(r.sq.x, r.sq.y) + "#" + r.sq.gen);
     for (const sq of grid.all()) {
       if (sq.owner === null) continue;
@@ -1603,7 +1600,7 @@ function startServer(port) {
     if (!cid || !grid || cidOnline(cid) || offSince.has(cid)) return;
     if (grid.ownedBy(cid).length) offSince.set(cid, Date.now());
   };
-  const SWEEP_MS = Math.max(50, Math.min(1000, Math.round(RESUME_MS / 3)));
+  const SWEEP_MS = RelayNumbers.sweepMs(RESUME_MS);
   const sweepTimer = setInterval(sweepWorld, SWEEP_MS);
   sweepTimer.unref();
   /* Siege Task 12 / world-map Task 7 (R4): a conquest room of SIEGE_SEATS
@@ -1843,11 +1840,11 @@ function startServer(port) {
   // the room of a record is gone (wiped, killed): it sleeps again
   function reviveOwned(r) {
     const rec = ownedRec(r);
-    if (!rec || rooms.has(r.code)) return;
+    if (!rec || registry.has(r.code)) return;
     const nr = buildOwnedRoom(rec);
     if (!nr) return;
-    rooms.set(r.code, nr);
-    ended.delete(r.code);
+    registry.set(r.code, nr);
+    registry.clearEnded(r.code);
     console.log("[stая " + r.code + "] завладян лабиринт → спи на записа си");
   }
   // a room dropped without a trace (the owner opens its MY MAZE again)
@@ -1857,7 +1854,7 @@ function startServer(port) {
       for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
       r.pending = new Map();
     }
-    rooms.delete(r.code);
+    registry.delete(r.code);
     for (const wt of (r.watch || [])) { try { wt.close(); } catch (e) {} }
     r.watch = [];
     for (const p of r.players) if (p) { p.room = null; try { p.terminate(); } catch (e) {} }
@@ -1866,7 +1863,6 @@ function startServer(port) {
   // coolTicks идва от клиента: само в разумни граници (1 s .. 5 min).
   // Net §6.8: only the old page's room (no rules); a rules room's coolTicks
   // is inside worldOpts and createWorld clamps it.
-  const COOL_MIN = 20, COOL_MAX = 6000;
   /* Отказите са ключове на езиковия файл (src/lang/en.js, Lang T3): релето
      не носи текст за играча, страницата превежда t(key, args). {t:"refused"}
      е отказ преди стаята; {t:"C", refused:true} — отказ на мястото на
@@ -1935,7 +1931,7 @@ function startServer(port) {
      mazes too. */
   function adminWatch(ws, m) {
     const code = String(m.room || "").slice(0, 16).toUpperCase();
-    const r = rooms.get(code);
+    const r = registry.get(code);
     if (m.t !== "join" || m.watch !== true || !r || !Admin.adminRow(r, adminH).watchable) {
       refuseC(ws, "refused.admin");
       return;
@@ -2177,9 +2173,9 @@ function startServer(port) {
     /* world-map Task 8 (R14): {t:"XC", code, c} names the room — the
        owner's truceOff from outside it (its lobby, another maze); the
        owner check below holds the same, the stamp is r.ownerSeat */
-    const r = m.code !== undefined ? rooms.get(String(m.code).toUpperCase()) : ws.room, id = ++xcSeq;
+    const r = m.code !== undefined ? registry.get(String(m.code).toUpperCase()) : ws.room, id = ++xcSeq;
     const no = () => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "XC", id: id, ok: false })); };
-    if (!(r && rooms.get(r.code) === r && r.cmds && r.owner && ws.cid && ws.cid === r.owner &&
+    if (!(r && registry.get(r.code) === r && r.cmds && r.owner && ws.cid && ws.cid === r.owner &&
           Number.isInteger(r.ownerSeat) && buf.length <= CMD_MAX && m.c !== undefined &&
           !relayOnly(m.c) && Xc.aimOk(m.c, r.transits))) {   // re-review: a live transit
       no(); return;
@@ -2260,7 +2256,7 @@ function startServer(port) {
   }
   function onOutcome(ws, m, buf) {
     const r = ws.room;
-    if (!r || rooms.get(r.code) !== r || !r.rules || ws.watch || ws.idx < 0 ||
+    if (!r || registry.get(r.code) !== r || !r.rules || ws.watch || ws.idx < 0 ||
         r.players[ws.idx] !== ws || !seatLive(r, ws.idx)) return;   // §6.7: not a cut seat
     if (!r.started) return;     // fix round 4 (I2): no outcome before the round
     if (buf.length > CMD_MAX || !Number.isInteger(m.tick) || m.tick < 0 ||
@@ -2291,7 +2287,7 @@ function startServer(port) {
       // fix round 3: no deadline — re-checked until every counted seat
       // reported, passed T + O_LAG, or stalled
       const poll = () => {
-        if (rooms.get(r.code) !== r || !r.oRep || r.oRep.get(key) !== rep) return;
+        if (registry.get(r.code) !== r || !r.oRep || r.oRep.get(key) !== rep) return;
         if (oState(r, key, rep) !== "open") settleO(r, key);
         else rep.timer = setTimeout(poll, O_POLL);
       };
@@ -2305,7 +2301,7 @@ function startServer(port) {
   }
   function settleO(r, key) {
     const rep = r.oRep && r.oRep.get(key);
-    if (!rep || rooms.get(r.code) !== r) return;
+    if (!rep || registry.get(r.code) !== r) return;
     clearTimeout(rep.timer);
     r.oRep.delete(key);
     const vals = new Set(rep.by.values());
@@ -2516,7 +2512,7 @@ function startServer(port) {
                              ? nick0.toUpperCase() + "МАЗЕ" : "DEFAULT"))
                          .slice(0, 16).toUpperCase();
           const nk = nick0.toLowerCase();
-          let r = rooms.get(code);
+          let r = registry.get(code);
           /* World-map Task 7: the square this code is now (null for any other
              code, an old generation's or the legacy fnv1a one) and how the
              seat comes in — the value kept for it, never a later claim. */
@@ -2533,7 +2529,7 @@ function startServer(port) {
           const rec = mazes.get(code);
           if (!r && rec && rec.rules) {
             const nr = buildOwnedRoom(rec);
-            if (nr) { rooms.set(code, nr); r = nr; ended.delete(code); }
+            if (nr) { registry.set(code, nr); r = nr; registry.clearEnded(code); }
           }
           /* World-map Task 8: the via is checked before anything else — the
              mode must fit the target (own / enter / transit / attack) and a
@@ -2698,7 +2694,7 @@ function startServer(port) {
           if (conquest && !r && mRules !== undefined) {
             const own = ownedBy(ws.cid);
             if (own && own.code !== code && !mazes.has(code)) {
-              const old = rooms.get(own.code);
+              const old = registry.get(own.code);
               if (old && old.players.some((q) => q && q.readyState === 1)) {
                 refuse(ws, "refused.codeTaken");
                 return;
@@ -2709,9 +2705,9 @@ function startServer(port) {
               putRec(own);
             }
           }
-          if (!r && !isCreate && ENDED_MS > 0 && !coldSq) {
-            const en = ended.get(code);
-            if (en && Date.now() - en.at < ENDED_MS) {
+          if (!r && !isCreate && !coldSq) {
+            const en = registry.endedInfo(code);
+            if (en) {
               // Линкът е за СВЪРШИЛА стая — честен отказ, не нов свят с нов
               // seed, който прилича на поемане на чуждия лабиринт.
               refuseC(ws, "refused.ended", { code: code });
@@ -2731,11 +2727,11 @@ function startServer(port) {
             // v3 identity rule: a player is his auto CID (typed name is only
             // a label). Raw clients without id fall back to the nick, so the
             // old test protocol (S3/S4) keys exactly as before.
-            if (who && nickRooms.get(who) && nickRooms.get(who) !== code) {
-              const old = rooms.get(nickRooms.get(who));
+            if (who && registry.nickRoom(who) && registry.nickRoom(who) !== code) {
+              const old = registry.get(registry.nickRoom(who));
               if (old) killRoom(old, "собственикът направи нова стая");
             }
-            if (who) nickRooms.set(who, code);
+            if (who) registry.setNickRoom(who, code);
             // Броя играчи го КАЗВА първият, който отваря картата (код "ЛАБ@4"
             // или --n=4). По-рано беше резба 2..4 — трима+ клиенти нямаха шанс.
             // Siege Task 12: MY MAZE of a new-core page whose owner has a snap
@@ -2810,7 +2806,7 @@ function startServer(port) {
               markRoom(r, hs);
               r.seed = hs.seed;
               if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
-                r.coolTicks = Math.max(COOL_MIN, Math.min(COOL_MAX, m.coolTicks));
+                r.coolTicks = Math.max(RelayNumbers.COOL_MIN, Math.min(RelayNumbers.COOL_MAX, m.coolTicks));
               // I1: табът вече притежава лабиринта си — новата стая е завладяна
               // от самото начало (не опит 1 без собственик)
               const own = ownedBy(ws.cid);
@@ -2847,12 +2843,12 @@ function startServer(port) {
               }
             }
             if (openSq) { r.open = true; pinGhosts(r); }
-            rooms.set(code, r);
+            registry.set(code, r);
             r.afterStart = () => seatsChanged(r);   // Task 9: doStart's steward
             // нов свят по същия код = нов живот: старият белег „приключила“
             // не бива да виси над жива стая (marker-ът важи само когато стаята
             // я няма — тук я има)
-            ended.delete(code);
+            registry.clearEnded(code);
             console.log("[staya " + code + "] nova, seed=" + r.seed + ", N=" + r.N +
                         (nick0 ? " · стопанин " + nick0 : ""));
           }
@@ -2986,7 +2982,7 @@ function startServer(port) {
          фалшивият свят е по-лош от менюто (урок 0.2516). */
       if (m.t === "resume") {
         const code = String(m.room || "DEFAULT").toUpperCase();
-        const r = rooms.get(code);
+        const r = registry.get(code);
         const seat = Math.round(Number(m.seat));
         if (r && foreign(r, ws)) { refuse(ws, "refused.private"); return; }
         if (!r || !r.started || r.sleeping) {   // Task 9: no seat to resume
@@ -3255,7 +3251,7 @@ function startServer(port) {
       const seat = ws.idx;
       if (r.players[seat] !== ws) return;   // заменен socket (resume-замяна)
       seatsChanged(r);                      // Task 8/9: the next seat carries
-      const rest = () => { if (rooms.get(r.code) === r && !r.sleeping) restRoom(r); };
+      const rest = () => { if (registry.get(r.code) === r && !r.sleeping) restRoom(r); };
       const gone = () => allGone(r) && (!r.pending || r.pending.size === 0);
       if (ws.left) {
         if (allGone(r)) rest();
@@ -3294,7 +3290,7 @@ function startServer(port) {
           const pd = { cut: false, quiet: true, iv: 0, timer: 0, release: null,
                        cid: ws.cid || "" };
           pd.release = () => {
-            if (rooms.get(r.code) !== r || r.pending.get(seat) !== pd) return;
+            if (registry.get(r.code) !== r || r.pending.get(seat) !== pd) return;
             r.pending.delete(seat);
             clearTimeout(pd.timer);
             cutSeat(r, seat);
@@ -3316,7 +3312,7 @@ function startServer(port) {
         const pd = { iv: 0, timer: 0, release: null,
                          cid: ws.cid || "" };
         const release = () => {
-          if (rooms.get(r.code) !== r) return;      // стаята вече я няма
+          if (registry.get(r.code) !== r) return;      // стаята вече я няма
           if (!r.pending.has(seat)) return;         // вече освободена
           r.pending.delete(seat);
           clearInterval(pd.iv);
@@ -3352,9 +3348,9 @@ function startServer(port) {
       }
       mazes.set(rec.code, rec);
       if (onSquare(rec)) recCell.set(cellOf(rec.x, rec.y), rec.code);
-      if (rec.rules && rec.pluginSet && !rooms.has(rec.code)) {
+      if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
         const nr = buildOwnedRoom(rec);
-        if (nr) rooms.set(rec.code, nr);
+        if (nr) registry.set(rec.code, nr);
       }
     }
     for (const [cid, l] of Object.entries(d.known)) known.set(cid, l.slice());
