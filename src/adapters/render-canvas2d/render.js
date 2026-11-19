@@ -20,6 +20,7 @@
 
 /** @typedef {import("../../core/view.js").View} View */
 
+import { heroDown } from "./down.js";
 import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost } from "./draw.js";
@@ -144,8 +145,8 @@ function createCanvas2D(opts){
     }
   }
 
-  /** @param {View} v @param {number} alpha */
-  function frame(v, alpha){                 // alpha: drawn as is (see the port)
+  /** @param {View} v @param {number} alpha @param {{away?:boolean}} [ex] */
+  function frame(v, alpha, ex){             // alpha: drawn as is (see the port)
     if (!ctx || !v) return;
     const W = el.width, H = el.height;
     const AX = W / 2, AY = H - 140;         // the anchor: my hero on screen
@@ -241,12 +242,13 @@ function createCanvas2D(opts){
     ctx.save();
     ctx.translate(AX, AY);
     ctx.rotate(-Math.PI / 2);
-    if (!hero.alive){
+    const down = heroDown(hero, ex);        // parked at a portal: not down
+    if (down){
       ctx.fillStyle = T.hero.dead;
       ctx.beginPath();
       ctx.arc(0, 0, 14, 0.5, Math.PI * 2 - 0.5);
       ctx.closePath(); ctx.fill();
-    } else {
+    } else if (hero.alive){                 // (parked: off the board, not drawn)
       if (blink(v.me)) ctx.globalAlpha = 0.3;
       ctx.shadowColor = T.hero.glow; ctx.shadowBlur = 14;
       ctx.fillStyle = hero.pow > 0 ? T.hero.power : heroCol(v, v.me);
@@ -308,7 +310,7 @@ function createCanvas2D(opts){
       ? (net && net.dead ? msg : t("start.prompt"))
       : msg;
     // a watcher has no seat: hero is the view's fallback, never "my" death
-    if (!hero.alive && !(net && net.watch)) txt = v.deathText || t("death.banner");
+    if (down && !(net && net.watch)) txt = v.deathText || t("death.banner");
     let sub = v.state !== "ready" ? t("banner.newGame") : "";
     const cq = v.conquest;
     if (cq){
@@ -322,7 +324,7 @@ function createCanvas2D(opts){
     if (el.dataset) el.dataset.msg = txt || "";      // what the banner shows (gates)
     if (txt)
       banner(W, H, txt, sub, v.state === "win" ? T.hud.win
-        : (!hero.alive || v.state === "over" || v.state === "cool") ? T.hud.lose : T.hud.text);
+        : (down || v.state === "over" || v.state === "cool") ? T.hud.lose : T.hud.text);
   }
 
   // The camera's mapping between a View's world (cells) and the surface's

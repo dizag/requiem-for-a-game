@@ -37,9 +37,12 @@
  * @typedef {Object} Renderer
  * @property {function(*): void} mount       el = the drawing surface
  *           (a canvas for the 2D adapter)
- * @property {function(View, number): void} frame  draw one View; alpha in
- *           [0, 1] is the sub-tick fraction (the 2D canvas draws the tick
- *           state as is, as the old page did)
+ * @property {function(View, number, {away?:boolean}=): void} frame  draw
+ *           one View; alpha in [0, 1] is the sub-tick fraction (the 2D
+ *           canvas draws the tick state as is, as the old page did); the
+ *           optional extras: away = my hero is parked at a portal (alive
+ *           false, but no death: no dead glyph, no death banner; world-map
+ *           Task 10)
  * @property {function(): void} dispose     drop the surface; later frames
  *           draw nothing
  * @property {function(View, number, number): (number[]|null)} [toScreen]

@@ -96,8 +96,10 @@ export function easeCam(camA, target, dt){
  *        onEnd: the round is over (once per end); onExit: a net seat's
  *        8 s after death; onDead(msg): the net died (once); away(): my
  *        hero is off the board at a portal (world-map Task 10: parked or
- *        on the way out), not a death; frame(): once per drawn frame,
- *        after the step (the portal controller's readout)
+ *        on the way out), not a death: no exit timer, no death text,
+ *        render.frame gets {away: true}; frame(): once per drawn frame,
+ *        after the step and before the death checks (the portal
+ *        controller's readout)
  */
 export function createLoop(o){
   const core = o.core, net = o.net || null, render = o.render, hud = o.hud;
@@ -373,6 +375,7 @@ export function createLoop(o){
   const KILLER = { true: (by) => t(by.key, by), false: () => "" };
   const killerName = (by) => KILLER[!!(by && by.key)](by);
   function deathText(){
+    if (isAway()) return "";        // parked at a portal: no death (Task 10 I1)
     const left = deathAt && netSeat() && !netDead()
       ? Math.ceil((DEATH_EXIT_MS - (now() - deathAt)) / 1000) : 0;
     const mh = seat >= 0 ? world.heroes[seat] : null;
@@ -384,16 +387,18 @@ export function createLoop(o){
   // harness's DEATH_TXT), by: the core's killer marker}; else null
   function deathNow(){
     const mh = seat >= 0 ? world.heroes[seat] : null;
-    return world.state === "play" && mh && !mh.alive
+    return world.state === "play" && mh && !mh.alive && !isAway()
       ? { text: deathText(), by: mh.deadTo } : null;
   }
+  // world-map Task 10: my hero is parked at a portal (the app's word)
+  const isAway = () => !!(hooks.away && hooks.away());
   function afterStep(){
     if (net && netDead() && !deadFired){
       deadFired = true;
       if (hooks.onDead) hooks.onDead(net.status().msg);
     }
     const mh = seat >= 0 ? world.heroes[seat] : null;
-    const away = !!(hooks.away && hooks.away());
+    const away = isAway();
     if (world.state === "play" && mh && !mh.alive && !away){
       if (!deathAt) deathAt = now();
       else if (!exited && netSeat() && !netDead() && now() - deathAt > DEATH_EXIT_MS){
@@ -420,8 +425,8 @@ export function createLoop(o){
     dt = Math.min(250, Math.max(0, dt));
     try {
       if (net) runNet(dt); else runSolo(dt);
+      if (hooks.frame) hooks.frame();     // before afterStep: away() is this frame's
       afterStep();
-      if (hooks.frame) hooks.frame();
       const st = net ? net.status() : null;
       const me = world.heroes[seat] || world.heroes[0];
       if (me) camA = easeCam(camA, me.camTarget, dt);
@@ -439,7 +444,7 @@ export function createLoop(o){
         commander,
       });
       lastView = v;
-      render.frame(v, 0);
+      render.frame(v, 0, { away: isAway() });
       const sg = world.mode === "owned" && world.layerState && world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       net: st ? st.msg : t("hud.solo"),
