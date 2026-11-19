@@ -1,0 +1,117 @@
+// transits.test.mjs — SOLID split Task 6: Transits (the owner's notices,
+// the transit's settlement, earned points). Real wallets and RelayEvents;
+// fake store, sockets, records and timeline.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { Transits } = require("../server/transit/transits.cjs");
+const { RelayEvents } = require("../server/events.cjs");
+const Wallet = require("../relay-wallet.cjs");
+const { DEFAULTS } = require("../src/config/numbers.js");
+
+const sock = (cid, extra = {}) => {
+  const s = { cid, readyState: 1, sent: [], room: null, idx: -1, ...extra };
+  s.send = (m) => s.sent.push(JSON.parse(m));
+  return s;
+};
+const make = () => {
+  const store = { addPoints: () => Promise.resolve() };
+  const wallets = Wallet.createWallets(store, () => () => {});
+  const events = new RelayEvents();
+  const sockets = [];
+  const transits = new Transits({
+    wallets, events, records: { ownedRec: () => null }, homes: { grid: null },
+    knowledge: {}, timeline: { pushLog: () => {} },
+    seatAttacks: () => true, attackersIn: () => 0,
+    tagOf: (cid) => "tag-" + cid, clients: () => sockets,
+  });
+  return { transits, wallets, events, sockets };
+};
+// a join's turn as the relay runs it: the fee paid, then the seat
+const payAndSeat = ({ wallets }, ws, r, fee) => {
+  wallets.pay(ws.cid, "cid-O", fee, r.code);
+  ws.paid = { fee, to: "cid-O", code: r.code };
+  ws.room = r; ws.idx = 1; r.players[1] = ws;
+};
+
+test("settle pays the owner the fee", () => {
+  const t = make();
+  const owner = sock("cid-O");
+  t.sockets.push(owner);
+  t.wallets.load({ "cid-T": 50 });
+  const r = { code: "MZ1", players: [null, null] };
+  const ws = sock("cid-T", { nick: "Tom" });
+  payAndSeat(t, ws, r, 20);
+  t.transits.settleTransit(ws);
+  assert.equal(t.wallets.points("cid-O"), 20);
+  assert.equal(t.wallets.points("cid-T"), 30);
+  assert.equal(ws.paid, undefined);
+  assert.deepEqual(r.transits.get(1), { cid: "cid-T", owner: "cid-O" });
+  assert.deepEqual(owner.sent, [{ t: "transit", code: "MZ1", seat: 1, label: "Tom" }]);
+});
+
+test("a transit with no seat gets its fee back", () => {
+  const t = make();
+  t.wallets.load({ "cid-T": 50 });
+  const r = { code: "MZ1", players: [null, null] };
+  const ws = sock("cid-T");
+  t.wallets.pay("cid-T", "cid-O", 20, "MZ1");
+  ws.paid = { fee: 20, to: "cid-O", code: "MZ1" };
+  t.transits.settleTransit(ws);
+  assert.equal(t.wallets.points("cid-O"), 0);
+  assert.equal(t.wallets.points("cid-T"), 50);
+  assert.equal(r.transits, undefined);
+});
+
+test("endTransit emits transitEnded with the room and seat", () => {
+  const t = make();
+  const owner = sock("cid-O");
+  t.sockets.push(owner);
+  const order = [];
+  t.events.on("transitEnded", (r, seat) => order.push(["ended", r.code, seat, owner.sent.length]));
+  const r = { code: "MZ1", transits: new Map([[1, { cid: "cid-T", owner: "cid-O" }],
+                                                [2, { cid: "cid-U", owner: "cid-O" }]]) };
+  t.transits.endTransit(r, 1);
+  assert.deepEqual(order, [["ended", "MZ1", 1, 0]]);      // before the owner's notice
+  assert.deepEqual(owner.sent, [{ t: "transitEnd", code: "MZ1", seat: 1 }]);
+  t.transits.endTransit(r, 1);                           // gone: nothing again
+  assert.equal(order.length, 1);
+  t.transits.endTransits(r);
+  assert.deepEqual(order[1], ["ended", "MZ1", 2, 1]);
+  assert.equal(r.transits.size, 0);
+});
+
+test("earned is capped by WALLET_EARN_MAX", () => {
+  const t = make();
+  const ws = sock("cid-A", { stays: new Set(["R1", "R2"]) });
+  t.transits.onEarned(ws, { code: "R1", score: DEFAULTS.WALLET_EARN_MAX + 5 });
+  assert.equal(t.wallets.points("cid-A"), DEFAULTS.WALLET_EARN_MAX);
+  t.transits.onEarned(ws, { code: "R1", score: 7 });       // once per stay
+  assert.equal(t.wallets.points("cid-A"), DEFAULTS.WALLET_EARN_MAX);
+  t.transits.onEarned(ws, { code: "R2", score: -1 });      // no gain: the stay stays
+  assert.equal(ws.stays.has("R2"), true);
+});
+
+test("going back within the resume window pays no new fee", () => {
+  const t = make();
+  const owner = sock("cid-O");
+  t.sockets.push(owner);
+  t.wallets.load({ "cid-T": 50 });
+  const r = { code: "MZ1", players: [null, null] };
+  const ws = sock("cid-T", { nick: "Tom" });
+  payAndSeat(t, ws, r, 20);
+  t.transits.settleTransit(ws);
+  // its own identity back on the seat (resume): the owner is told again
+  const back = sock("cid-T", { nick: "Tom" });
+  t.transits.tellTransit(r, 1, back);
+  t.transits.settleTransit(back);                         // nothing paid on resume
+  assert.equal(t.wallets.points("cid-T"), 30);
+  assert.equal(t.wallets.points("cid-O"), 20);
+  assert.equal(owner.sent.length, 2);
+  assert.deepEqual(owner.sent[1], { t: "transit", code: "MZ1", seat: 1, label: "Tom" });
+  t.transits.truceOffAt(r, 1, 77);                       // truce off: no more notice
+  t.transits.tellTransit(r, 1, back);
+  assert.deepEqual(owner.sent.slice(2), [{ t: "transitOff", code: "MZ1", seat: 1, tick: 77 }]);
+});

@@ -53,6 +53,9 @@ const { MazeRecords, trimRecords, onSquare } = require("./server/world/maze-reco
 const { HomeSquares, cellOf } = require("./server/world/home-squares.cjs");
 const { MapKnowledge } = require("./server/world/map-knowledge.cjs");
 const { Vacancy } = require("./server/world/vacancy.cjs");
+const { Cooldowns } = require("./server/transit/cooldowns.cjs");
+const { Transits } = require("./server/transit/transits.cjs");
+const { PortalEntry, VIA_HOWS } = require("./server/portal/portal-entry.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
 for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boolean)) {
@@ -666,7 +669,7 @@ function startServer(port) {
   /* Task 8: the XC requests and the open O reports of a room hold timers;
      they die with the room (killRoom, wipe). */
   function clearRoomTimers(r) {
-    endTransits(r);                   // world-map Task 9: the room ends (R14)
+    transits.endTransits(r);          // world-map Task 9: the room ends (R14)
     if (r.xc) { for (const e of r.xc.values()) { clearTimeout(e.timer); clearTimeout(e.hold); } r.xc.clear(); }
     if (r.oRep) { for (const e of r.oRep.values()) clearTimeout(e.timer); r.oRep.clear(); }
     if (r.snapWait) { clearTimeout(r.snapWait.timer); r.snapWait = null; }
@@ -710,8 +713,8 @@ function startServer(port) {
     // world-map Task 9 (R14): a transit's seat taken by another identity
     // ends it; its own identity back on it (resume, BACK) is told again
     const t = (ws && r.transits) ? r.transits.get(seat) : null;
-    if (t && t.cid !== ws.cid) endTransit(r, seat);
-    else if (t) tellTransit(r, seat, ws);
+    if (t && t.cid !== ws.cid) transits.endTransit(r, seat);
+    else if (t) transits.tellTransit(r, seat, ws);
   }
   // the carrier still holds the XC: its socket is the live seat it took it on
   const holds = (r, e) => !!e.cws && r.players[e.cws.__idx] === e.cws && seatLive(r, e.cws.__idx);
@@ -755,7 +758,7 @@ function startServer(port) {
   }
   // what a stamped XC tells besides its X (one row per command kind)
   const XC_LANDED = {
-    truceOff: (r, e, tick) => truceOffAt(r, e.target, tick),
+    truceOff: (r, e, tick) => transits.truceOffAt(r, e.target, tick),
   };
   // the XC e is stamped at `tick` (by its carrier or the relay): off the queue
   function xcLanded(r, e, tick) {
@@ -1034,7 +1037,7 @@ function startServer(port) {
       for (const pd of r.pending.values()) { clearInterval(pd.iv); clearTimeout(pd.timer); }
       r.pending = new Map();
     }
-    endTransits(r);                   // world-map Task 9 (R14)
+    transits.endTransits(r);          // world-map Task 9 (R14)
     r.sleeping = true;
     r.sleptAt = Date.now();
     seatsChanged(r);                  // steward -1; the XC clocks stop
@@ -1121,7 +1124,7 @@ function startServer(port) {
     for (const wt of (r.watch || [])) if (wt.readyState === 1) wt.send(msg);
     const z = r.players[s];
     r.players[s] = null;
-    endTransit(r, s);                 // world-map Task 9: out, the transit left
+    transits.endTransit(r, s);        // world-map Task 9: out, the transit left
     if (z) { try { z.terminate(); } catch (e) {} }
     seatsChanged(r);
     // Siege Task 18: out = dead; В4: the hero dies now (the seat
@@ -1129,7 +1132,7 @@ function startServer(port) {
     // with attackers in (a peaceful drop never cooled it). A cut seat that
     // leaves with dead (its page saw the death) counts from the death and
     // is cooled as died, as a plain leave with dead is
-    coolSeat(r, pd.cid, dead === null ? Date.now() : Date.now() - dead,
+    cooldowns.coolSeat(r, pd.cid, dead === null ? Date.now() : Date.now() - dead,
              dead !== null || !!attackersIn(r), s);
     timeline.pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
@@ -1339,125 +1342,24 @@ function startServer(port) {
       if (seatLive(r, i) && r.players[i].cid !== r.owner && seatAttacks(r, i)) n++;
     return n;
   };
-  // every socket of an identity: the lobby, any room, watching or seated
-  const toCid = (cid, msg) => {
-    if (!cid) return;
-    const out = JSON.stringify(msg);
-    for (const c of wss.clients) if (c.cid === cid && c.readyState === 1) c.send(out);
-  };
-  // a seat entered a room by a join: the owner's alert (an attack), and
-  // the square becomes known — the CID's map is pushed
-  function entered(r, ws) {
-    alertOwner(r, ws);
-    if (ws.room !== r || ws.idx < 0 || !r.sq || !ws.cid || !homes.grid) return;
-    knowledge.addKnown(ws.cid, r.sq.x, r.sq.y);
-    knowledge.pushMap(ws.cid);
-  }
-  /* {t:"beyond", side}: what is past the portal on `side` of the square
-     this seated socket plays in — {t:"beyond", side, to: null} or to
-     {code, map, x, y, whose, label} (+ fee and the CID's balance `you`
-     for another's maze, R12). Nothing is learned (known) by asking. */
-  function onBeyond(ws, m) {
-    const side = String(m.side);
-    const r = ws.room;
-    const here = (r && ws.idx >= 0 && r.sq && homes.grid) ? homes.grid.at(r.sq.x, r.sq.y) : null;
-    const nb = (here && here.gen === r.sq.gen) ? homes.grid.neighbour(here.x, here.y, side) : null;
-    if (!nb) { ws.send(JSON.stringify({ t: "beyond", side: side, to: null })); return; }
-    const whose = knowledge.whoseOf(nb, ws.cid);
-    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: knowledge.labelOf(nb) };
-    if (whose === "foreign") {
-      to.fee = feeOf(nb);
-      to.you = wallets.points(ws.cid);   // world-map Task 9: the live balance
-    }
-    if (ws.readyState === 1) ws.send(JSON.stringify({ t: "beyond", side: side, to: to }));
-  }
-  /* World-map Task 9 (R12, R14): the end of a join's turn. A transit that
-     paid (ws.paid) and got a live seat is told to the maze's owner —
-     {t:"transit", code, seat, label}, to all its sockets, never a CID; one
-     that got no seat (refused, full, watching) has its fee given back. */
-  function settleTransit(ws) {
-    const p = ws.paid;
-    if (!p) return;
-    delete ws.paid;
-    const r = ws.room;
-    const seated = !!r && !ws.watch && ws.idx >= 0 && r.players[ws.idx] === ws;
-    if (!seated) {
-      wallets.refund(ws.cid, p.to, p.fee, p.code);
-      console.log("[stая " + p.code + "] транзит без място — таксата се връща");
-      return;
-    }
-    r.transits = r.transits || new Map();
-    r.transits.set(ws.idx, { cid: ws.cid, owner: p.to });
-    tellTransit(r, ws.idx, ws);
-  }
-  // the owner hears the transit on `seat` (seated now, or back on it)
-  function tellTransit(r, seat, ws) {
-    const t = r.transits.get(seat);
-    if (t.off) return;                // its truce is already off: nothing to unleash
-    toCid(t.owner, { t: "transit", code: r.code, seat: seat, label: ws.nick || cidTag(t.cid) });
-  }
-  /* final review: the owner's truceOff for the transit on `seat` is
-     stamped at `tick` — the owner hears it landed (its notice goes) */
-  function truceOffAt(r, seat, tick) {
-    const t = r.transits ? r.transits.get(seat) : null;
-    if (!t) return;
-    t.off = true;
-    toCid(t.owner, { t: "transitOff", code: r.code, seat: seat, tick: tick });
-  }
-  /* the transit on `seat` is over: it left (leave), went out (its resume
-     window or away time ran out), another identity took the seat, or the
-     room ended. A dropped socket is none of these — its seat waits. */
-  function endTransit(r, seat) {
-    const t = r.transits ? r.transits.get(seat) : null;
-    if (!t) return;
-    r.transits.delete(seat);
-    // re-review: a queued command aimed at it dies with it (owner: ok:false)
+  /* SOLID split Task 6: the owner's notices of the seats that came in and
+     the transit's settlement (Transits), ATTACK_COOL (Cooldowns), and the
+     checks of a way in — via, the private room, beyond (PortalEntry).
+     seatAttacks/attackersIn are still closure functions here. */
+  const transits = new Transits({ wallets, records, homes, knowledge, events, timeline,
+                                  seatAttacks, attackersIn, tagOf: cidTag,
+                                  clients: () => wss.clients });
+  // re-review: a queued command aimed at an ended transit dies with it
+  // (owner: ok:false) — Transits emits, the XC code here drops them;
+  // subscribed before listen, so before any endTransit
+  events.on("transitEnded", (r, seat) => {
     if (r.xc) for (const e of Xc.aimedAt(r.xc.values(), seat)) dropXC(r, e);
-    toCid(t.owner, { t: "transitEnd", code: r.code, seat: seat });
-  }
-  function endTransits(r) {
-    if (r.transits) for (const seat of Array.from(r.transits.keys())) endTransit(r, seat);
-  }
-  /* {t:"earned", code, score}: the points of a stay in room `code` (a room
-     this socket sat in, once per stay) go to its CID's wallet — at most
-     WALLET_EARN_MAX (final review: the score is the page's own word) */
-  function onEarned(ws, m) {
-    const code = String(m.code), gain = Wallet.earnOf(m.score);
-    if (!ws.cid || !ws.stays || !ws.stays.has(code) || gain === null) return;
-    ws.stays.delete(code);
-    wallets.add(ws.cid, gain, "earned", code);
-  }
-  // Siege Task 18 (spec §7.2): a non-owner took a seat in an owned maze
-  function alertOwner(r, ws) {
-    if (!records.ownedRec(r) || ws.room !== r || ws.cid === r.owner) return;
-    if (ws.idx >= 0 && !seatAttacks(r, ws.idx)) return;
-    const n = attackersIn(r);
-    toCid(r.owner, { t: "alert", code: r.code, n: n });
-    timeline.pushLog(r, { q: ++r.seq, t: "ALERT", n: n });
-  }
-  /* Siege Task 18 (spec §2.2): ATTACK_COOL. A seat that went out of an
-     owned maze (left, or away past AWAY_MS — the relay sees a death as
-     that) may not enter it again for ATTACK_COOL_MS from then: an attacker
-     always, the owner only when attackers were in or it died (it was
-     eaten, not a peaceful exit). Keyed by CID and maze. В4: `at` is the
-     death moment (ms; default now), `died` true when the seat died. For
-     the owner "died" means eaten by an attacker only because ghosts cannot
-     kill the owner (siege ownBlocksGhost); a rule change there would widen
-     the owner's cool to ghost deaths too. */
-  const cools = new Map();    // CID|code -> until (ms)
-  function coolSeat(r, cid, at, died, seat) {
-    if (!cid || !records.ownedRec(r)) return;
-    if (Number.isInteger(seat) && !seatAttacks(r, seat)) return;   // Task 8
-    if (cid === r.owner && !died && !attackersIn(r)) return;
-    const now = Date.now();
-    for (const [k, v] of cools) if (v <= now) cools.delete(k);
-    cools.set(cid + "|" + r.code, (at || now) + ATTACK_COOL_MS);
-    timeline.pushLog(r, { q: ++r.seq, t: "COOL", ms: ATTACK_COOL_MS });
-  }
-  const coolLeft = (r, cid) => {
-    const u = cid ? cools.get(cid + "|" + r.code) : undefined;
-    return u === undefined ? 0 : Math.max(0, u - Date.now());
-  };
+  });
+  const cooldowns = new Cooldowns({ clock, min: RelayNumbers.COOL_MIN, max: RelayNumbers.COOL_MAX,
+                                    coolMs: ATTACK_COOL_MS, records, timeline,
+                                    seatAttacks, attackersIn });
+  const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf, world: WORLD,
+                                   notAttack: NOT_ATTACK });
   /* Siege Task 18 (net §6.8, spec §7.2): the sleeping room of a record.
      SIEGE_SEATS seats (task 12), the record's last snap (or, with none,
      the clean owned maze of its seed) restored and rebased the way the page
@@ -1642,44 +1544,6 @@ function startServer(port) {
     resume: (ws) => refuseC(ws, "refused.admin"),
     start: () => {}, leave: () => {}, X: () => {}, XC: () => {}, O: () => {}, snap: () => {},
   };
-  // world-map Task 7: the entry modes a join may name (via.how)
-  const VIA_HOWS = new Set(["own", "enter", "transit", "attack"]);
-  // which squares each mode may enter (by whose, and the record)
-  const VIA_FITS = {
-    own: (whose) => whose === "mine",
-    enter: (whose, rec) => !rec,
-    transit: (whose) => whose === "foreign",
-    attack: (whose) => whose === "foreign",
-  };
-  // via {from, side, how, fee?} on a join to square sq -> {ok, why, portal}
-  // (fee is taken and not used here: payment is Task 9)
-  function viaCheck(via, sq, cid) {
-    if (!via || typeof via !== "object") return { ok: false, why: "via" };
-    if (!sq) return { ok: false, why: "не е квадрат" };
-    const how = via.how;
-    if (!VIA_HOWS.has(how)) return { ok: false, why: "режим " + String(how) };
-    const rec = records.recAt(sq);
-    if (!VIA_FITS[how](knowledge.whoseOf(sq, cid), rec)) return { ok: false, why: "режимът не пасва" };
-    const hasFrom = via.from !== undefined, hasSide = via.side !== undefined;
-    if (hasFrom !== hasSide) return { ok: false, why: "from без side" };
-    // fix round 1: a non-attack mode comes only through a portal — the
-    // seat's mode on the relay is then always the mode the world gets in
-    // portalIn (no self-granted transit for a cooled attacker)
-    if (!hasSide) return NOT_ATTACK.has(how) ? { ok: false, why: "без портал" } : { ok: true, portal: null };
-    const nb = homes.grid.neighbour(sq.x, sq.y, String(via.side));
-    if (!nb || nb.code !== via.from) return { ok: false, why: "не е съсед" };
-    const form = WORLD.forms.find((f) => f.map === sq.form);
-    const p = form && form.portals && Object.hasOwn(form.portals, via.side) ? form.portals[via.side] : null;
-    if (!p) return { ok: false, why: "няма портал" };
-    return { ok: true, portal: { k: "portalIn", x: p[0], y: p[1], how: how } };
-  }
-  // Частна стая: всеки CID освен създателя е чужд (и празният CID).
-  // Siege Task 18 (spec §7.2): a conquered maze of SIEGE_SEATS seats is
-  // public — attackers come in; the 1-seat maze stays private.
-  // World-map Task 7 (spec: the starter is no longer private): a room on
-  // a square code (r.open) is open to everyone; the legacy code stays private.
-  const foreign = (r, ws) => r.kind === "conquest" && !r.sieged && !r.open &&
-                             (!ws.cid || ws.cid !== r.creator);
 
   /* Поемане на седалка насред рунда (v9): ЕДИН път и за ВРЪЩАНЕ (собствен
      стол след пауза), и за НОВО поемане (запознал се играч поема обявена
@@ -2040,7 +1904,7 @@ function startServer(port) {
         knowledge.pushKnowers(sq.x, sq.y);          // world-map Task 8: the map changed
         console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
         if (was && was !== r.owner) {
-          toCid(was, { t: "lost", code: r.code });
+          transits.toCid(was, { t: "lost", code: r.code });
           if (homes.grid.ownedBy(was).length === 0) {
             const ns = homes.placeHome(was);
             timeline.pushLog(r, { q: ++r.seq, t: "STARTER", кому: cidTag(was), x: ns.x, y: ns.y });
@@ -2093,8 +1957,8 @@ function startServer(port) {
     if (was === cid) { owned(cid); return; }
     // every tab of the old identity hears it lost the maze; the new one
     // hears it owns it, wherever it is (lobby, this room, another room)
-    if (was) toCid(was, { t: "lost", code: r.code });
-    toCid(cid, { t: "owned", tick: r.ownedAt, code: r.code });
+    if (was) transits.toCid(was, { t: "lost", code: r.code });
+    transits.toCid(cid, { t: "owned", tick: r.ownedAt, code: r.code });
     /* the old owner with no square left gets a new starter (world-map
        Task 6: first vacated, then a new spot — grid.place: a new square,
        its own seed and code; phase A again) */
@@ -2148,10 +2012,10 @@ function startServer(port) {
       if (m.t === "O") { onOutcome(ws, m, buf); return; }
       if (m.t === "XC") { onXC(ws, m, buf); return; }
       // world-map Task 8: what is past a portal; the player's map
-      if (m.t === "beyond") { onBeyond(ws, m); return; }
+      if (m.t === "beyond") { portal.onBeyond(ws, m); return; }
       if (m.t === "map") { if (ws.cid && homes.grid) ws.send(JSON.stringify(knowledge.mapOf(ws.cid, ws))); return; }
       // world-map Task 9: the wallet — points of a stay in, the balance out
-      if (m.t === "earned") { onEarned(ws, m); return; }
+      if (m.t === "earned") { transits.onEarned(ws, m); return; }
       if (m.t === "wallet") { ws.send(JSON.stringify({ t: "wallet", points: wallets.points(ws.cid) })); return; }
       if (m.t === "join" || m.t === "create") {
         /* World-map Task 9: the whole join is one synchronous turn; a transit
@@ -2202,7 +2066,7 @@ function startServer(port) {
           ws.viaJoin = true;
           delete ws.portal;
           if (m.via !== undefined && !m.watch) {
-            const v = viaCheck(m.via, sqc, ws.cid);
+            const v = portal.viaCheck(m.via, sqc, ws.cid);
             if (!v.ok) {
               refuse(ws, "refused.via");
               console.log("[stая " + code + "] вход през портал: отказ (" + v.why + ")");
@@ -2217,7 +2081,7 @@ function startServer(port) {
             // final review m3: the cool is keyed by CID — no id, no seat
             if (!ws.cid) { refuse(ws, "refused.noId"); return; }
             // world-map Task 8: ATTACK_COOL gates an attack only
-            const left = NOT_ATTACK.has(ws.how) ? 0 : coolLeft(r, ws.cid);
+            const left = NOT_ATTACK.has(ws.how) ? 0 : cooldowns.coolLeft(r, ws.cid);
             if (left > 0) {
               refuse(ws, "refused.cool", { ms: left });
               console.log("[stая " + code + "] вход в ATTACK_COOL — отказ (" +
@@ -2262,7 +2126,7 @@ function startServer(port) {
           // join, watch или create по кода — получава отказ, преди всичко
           // друго (и преди „create по мъртъв код“, който иначе би я закрил
           // докато създателят е в resume-прозореца).
-          if (r && foreign(r, ws)) {
+          if (r && portal.foreign(r, ws)) {
             refuse(ws, "refused.private");
             console.log("[stая " + code + "] чужд " + m.t + " към частна стая — отказ");
             return;
@@ -2469,7 +2333,7 @@ function startServer(port) {
               vacancy.markRoom(r, hs);
               r.seed = hs.seed;
               if (!r.rules && Number.isInteger(m.coolTicks) && m.coolTicks > 0)
-                r.coolTicks = Math.max(RelayNumbers.COOL_MIN, Math.min(RelayNumbers.COOL_MAX, m.coolTicks));
+                r.coolTicks = cooldowns.coolTicksOf(m.coolTicks);
               // I1: табът вече притежава лабиринта си — новата стая е завладяна
               // от самото начало (не опит 1 без собственик)
               const own = records.ownedBy(ws.cid);
@@ -2521,7 +2385,7 @@ function startServer(port) {
           if (r.sleeping) {
             if (m.watch) { watchAsleep(r, ws); return; }
             wakeRoom(r, ws, nick0);
-            entered(r, ws);              // Siege Task 18; world-map Task 8
+            transits.entered(r, ws);     // Siege Task 18; world-map Task 8
             return;
           }
           if (r.started) {
@@ -2545,7 +2409,7 @@ function startServer(port) {
                 if (occ && occ.readyState === 1) continue;
                 if (!ws.nick) ws.nick = nick0;   // the seat's label (siege Task 18)
                 if (giveSeat(r, ws, sIdx, null, true)) {
-                  entered(r, ws);          // Siege Task 18; world-map Task 8
+                  transits.entered(r, ws); // Siege Task 18; world-map Task 8
                   console.log("[stая " + code + "] late join: " +
                     (nick0 || "гост") + " поема седалка " + sIdx +
                     " (hot · насред рунд · тик " + r.maxT + ")");
@@ -2604,9 +2468,9 @@ function startServer(port) {
           // maze did; the other seats are holes from tick 0 (doStart)
           // world-map Task 7: an open square starts with its first seat
           if (r.hot && (nLive === r.N || (r.sieged && seat === r.ownerSeat) || r.open)) doStart(r);
-          entered(r, ws);                // Siege Task 18; world-map Task 8
+          transits.entered(r, ws);       // Siege Task 18; world-map Task 8
           return;
-        } finally { settleTransit(ws); }
+        } finally { transits.settleTransit(ws); }
       }
       // 'start' = "пусни с каквито има". Без него стаята с 6 места чака
       // шестима и solos-ът никога не тръгва. Броят на картата става колкото
@@ -2647,7 +2511,7 @@ function startServer(port) {
         const code = String(m.room || "DEFAULT").toUpperCase();
         const r = registry.get(code);
         const seat = Math.round(Number(m.seat));
-        if (r && foreign(r, ws)) { refuse(ws, "refused.private"); return; }
+        if (r && portal.foreign(r, ws)) { refuse(ws, "refused.private"); return; }
         if (!r || !r.started || r.sleeping) {   // Task 9: no seat to resume
           refuseC(ws, "refused.noRound", { code: code });
           return;
@@ -2689,7 +2553,7 @@ function startServer(port) {
            join/create (an away seat, pd.cut above, has not gone out) */
         if (back && records.ownedRec(r)) {
           if (!ws.cid) { refuse(ws, "refused.noId"); return; }   // final review m3
-          const left = coolLeft(r, ws.cid);
+          const left = cooldowns.coolLeft(r, ws.cid);
           if (left > 0) {
             refuse(ws, "refused.cool", { ms: left });
             console.log("[stая " + code + "] resume в ATTACK_COOL — отказ (" +
@@ -2705,7 +2569,7 @@ function startServer(port) {
         const r = ws.room, seat = ws.idx;
         if (r.players[seat] === ws) {
           ws.left = true;
-          endTransit(r, seat);          // world-map Task 9 (R14): it leaves
+          transits.endTransit(r, seat); // world-map Task 9 (R14): it leaves
           if (r.takers && r.takers.get(seat) && r.takers.get(seat).ws === ws) {
             r.takers.delete(seat);
             r.players[seat] = null;
@@ -2724,7 +2588,7 @@ function startServer(port) {
             // Siege Task 18: out of an owned maze; В4: from the death when
             // the page says it died (dead ms ago), else from now
             const dead = deadOf(m.dead);
-            coolSeat(r, ws.cid, dead === null ? 0 : Date.now() - dead, dead !== null, seat);
+            cooldowns.coolSeat(r, ws.cid, dead === null ? 0 : Date.now() - dead, dead !== null, seat);
           }
           try { ws.close(); } catch (e) {}
           seatsChanged(r);              // Task 9: the steward; the XC queue
@@ -2927,7 +2791,7 @@ function startServer(port) {
         r.takers.delete(seat);
         r.players[seat] = null;
         if (r.free) r.free.add(seat);
-        endTransit(r, seat);            // world-map Task 9: the seat is freed
+        transits.endTransit(r, seat);   // world-map Task 9: the seat is freed
         if (allGone(r)) rest();
         return;
       }
@@ -2940,7 +2804,7 @@ function startServer(port) {
         // Стара схема: веднага дупка + правило (MECH §2). До старт няма
         // какво да чака; PAC_RESUME_MS=0 я връща за регресионните тествания.
         releaseSeat(r, seat, "out");
-        endTransit(r, seat);            // world-map Task 9: out at once
+        transits.endTransit(r, seat);   // world-map Task 9: out at once
         if (allGone(r)) rest();
         return;
       }
@@ -2982,7 +2846,7 @@ function startServer(port) {
           clearTimeout(pd.timer);
           timeline.pauseSend(r, seat, 0);
           releaseSeat(r, seat, "away");   // net §6.7: a closed socket is away
-          endTransit(r, seat);            // world-map Task 9: the window ran out
+          transits.endTransit(r, seat);   // world-map Task 9: the window ran out
           seatsChanged(r);
           if (gone()) rest();
         };
