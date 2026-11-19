@@ -25,12 +25,17 @@ function around(g, maze){
   return { gx, gy, exits, cand: cand.length ? cand : exits };
 }
 
-// BFS distances (cell key -> steps) from (sx, sy), at most maxDepth steps
-function bfsField(sx, sy, maxDepth, maze){
+// The wave (BFS) from the target: the target is 0, its open neighbours 1,
+// theirs 2, ... at most maxDepth steps. It is numbered lazily: reach(list)
+// numbers rings only until every cell of `list` (the ghost's exits) has its
+// number, or the wave is spent; a number once given never changes, so the
+// choice is the one a full-maze wave gives. One wave can serve every ghost
+// that steers to the same target (the `fields` map of the callers).
+function wave(sx, sy, maxDepth, maze){
   const dist = new Map();
   dist.set(key(sx, sy), 0);
-  let frontier = [[sx, sy]];
-  for (let d = 0; d < maxDepth && frontier.length; d++){
+  let frontier = [[sx, sy]], d = 0;
+  const ring = () => {
     const next = [];
     for (const [x, y] of frontier){
       for (const [dx, dy] of DIRS){
@@ -39,8 +44,26 @@ function bfsField(sx, sy, maxDepth, maze){
       }
     }
     frontier = next;
-  }
-  return dist;
+    d++;
+  };
+  const missing = (list) => list.some(o => !dist.has(key(o[0], o[1])));
+  return {
+    dist,
+    reach(list){
+      while (d < maxDepth && frontier.length && missing(list)) ring();
+      return dist;
+    },
+  };
+}
+
+// the wave from (sx, sy) for `list`: from `fields` (a Map shared by the
+// ghosts of one decision round, keyed by target and depth) or a fresh one
+function fieldFor(sx, sy, maxDepth, maze, list, fields){
+  if (!fields) return wave(sx, sy, maxDepth, maze).reach(list);
+  const k = sx + "," + sy + "," + maxDepth;
+  let f = fields.get(k);
+  if (!f){ f = wave(sx, sy, maxDepth, maze); fields.set(k, f); }
+  return f.reach(list);
 }
 
 // the dir of the cell of `list` nearest by `field` (the first on a tie), -1 none
@@ -61,30 +84,32 @@ export function wander(g, maze, rnd){
 
 // the first step toward `target` among the candidates: the one nearest to it
 // within `depth` steps; -1 = none in reach (the caller picks something else)
-export function stepToward(g, target, maze, depth){
-  return nearestIn(bfsField(target.x, target.y, depth, maze), around(g, maze).cand);
+export function stepToward(g, target, maze, depth, fields){
+  const { cand } = around(g, maze);
+  return nearestIn(fieldFor(target.x, target.y, depth, maze, cand, fields), cand);
 }
 
 // toward `target`: an adjacent target straight (the way back too); else the
 // nearest candidate within `depth`, else the way back if that is nearer;
 // -1 = unreachable. A target is required (null throws: no hidden random
 // walk); it takes no rnd, so it never draws.
-export function steerToward(g, target, maze, depth){
+export function steerToward(g, target, maze, depth, fields){
   if (target === null) throw new Error("steerToward: no target");
   const { exits, cand } = around(g, maze);
   const adj = exits.find(o => o[0] === target.x && o[1] === target.y);
   if (adj) return adj[2];
-  const field = bfsField(target.x, target.y, depth, maze);
+  const field = fieldFor(target.x, target.y, depth, maze, exits, fields);
   const d = nearestIn(field, cand);
   return d >= 0 ? d : nearestIn(field, exits);
 }
 
 // away from `from`: the candidate farthest from it by BFS within `depth`
 // steps; a candidate out of reach counts UNREACHED (far). -1 = no exit.
-export function steerAway(g, from, maze, depth){
-  const field = bfsField(from.x, from.y, depth, maze);
+export function steerAway(g, from, maze, depth, fields){
+  const { cand } = around(g, maze);
+  const field = fieldFor(from.x, from.y, depth, maze, cand, fields);
   let best = -Infinity, pick = -1;
-  for (const o of around(g, maze).cand){
+  for (const o of cand){
     const dd = field.get(key(o[0], o[1]));
     const v = dd === undefined ? UNREACHED : dd;
     if (v > best){ best = v; pick = o[2]; }

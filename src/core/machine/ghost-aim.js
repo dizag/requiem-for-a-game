@@ -43,6 +43,16 @@ const STAY = -1, ROAM = -2;
 
 const cellAt = (k) => ({ x: (k / CELL_KEY) | 0, y: k % CELL_KEY });
 const mazeOf = (w) => ({ open: w.cell });
+// the waves of one tick, shared by every ghost that steers on the plain maze
+// (w.cell) to the same cell: walls never move, so a wave is the same for all
+// of them. Kept per world and dropped when the tick changes (memory stays
+// small); never in the world's state, so hashes and snapshots don't see it.
+const WAVES = new WeakMap();
+function wavesOf(w){
+  let e = WAVES.get(w);
+  if (!e || e.tick !== w.tick){ e = { tick: w.tick, fields: new Map() }; WAVES.set(w, e); }
+  return e.fields;
+}
 // a check's steering never draws: steerToward takes no rnd at all
 
 // the nearest alive hero to the ghost's cell (Manhattan, mc; tie = the lower
@@ -105,12 +115,12 @@ const METHODS = {
   walkTarget:     (acc, { world, subject }) => walk(world, subject),
   fleeFrom: (acc, { world, subject }) => {
     const { h } = nearestHero(world, subject);
-    turn(subject, steerAway(subject, cellOf(h), mazeOf(world), world.numbers.SEARCH_DEPTH), 0);
+    turn(subject, steerAway(subject, cellOf(h), mazeOf(world), world.numbers.SEARCH_DEPTH, wavesOf(world)), 0);
     return false;
   },
   chaseNearest: (acc, { world, subject }) => {
     const { h } = nearestHero(world, subject);
-    turn(subject, stepToward(subject, cellOf(h), mazeOf(world), world.numbers.SEARCH_DEPTH), 0);
+    turn(subject, stepToward(subject, cellOf(h), mazeOf(world), world.numbers.SEARCH_DEPTH, wavesOf(world)), 0);
     return false;
   },
   // one draw: true = it rests after its exit (the chance missed)
@@ -133,12 +143,12 @@ const CHECKS = {
   canFlee: (w, g) => {
     const { h } = nearestHero(w, g);
     return (w.opts && w.opts.scatterMode) !== "walk" && h !== null
-      && steerAway(g, cellOf(h), mazeOf(w), w.numbers.SEARCH_DEPTH) >= 0;
+      && steerAway(g, cellOf(h), mazeOf(w), w.numbers.SEARCH_DEPTH, wavesOf(w)) >= 0;
   },
   heroNear: (w, g) => {
     const { h, d } = nearestHero(w, g);
     return h !== null && d <= w.numbers.CHASE_MC
-      && stepToward(g, cellOf(h), mazeOf(w), w.numbers.SEARCH_DEPTH) >= 0;
+      && stepToward(g, cellOf(h), mazeOf(w), w.numbers.SEARCH_DEPTH, wavesOf(w)) >= 0;
   },
 };
 
