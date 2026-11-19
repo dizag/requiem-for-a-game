@@ -1684,7 +1684,11 @@ function startServer(port) {
       }
       // SOLID split Task 10: start, resume, leave (Lockstep); X and the
       // input frames I, N, F, H, p (FrameRelay)
-      if (Object.hasOwn(LOCKSTEP_MSG, m.t)) { LOCKSTEP_MSG[m.t](ws, m, buf); return; }
+      // (only a string t: the old `m.t === "X"` chain matched nothing else)
+      if (typeof m.t === "string" && Object.hasOwn(LOCKSTEP_MSG, m.t)) {
+        LOCKSTEP_MSG[m.t](ws, m, buf);
+        return;
+      }
     });
     ws.on("close", () => vacancy.cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     // SOLID split Task 9: the swap guard ends, then the seat's resume

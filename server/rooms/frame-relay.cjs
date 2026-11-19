@@ -34,13 +34,17 @@ class FrameRelay {
      проверява c: applyCmd на ядрото отказва еднакво при всички. Отива
      при ОСТАНАЛИТЕ (като I — изпращачът си я прилага сам) и при
      наблюдателите като {t:"X", tick, seat, c}; архивира се в r.cmds.
-     Task 8 (net §6.2, named contract change): from ANY seat. {t:"X",
-     tick, ref} is a carried XC: the relay archives and forwards the
-     stored (seat, c) of the request; only its current carrier may stamp
-     it, once, while the id still waits. Every drop rule here is one the
-     sender checks before it applies the cmd. The archive's bound: pruning
-     below each accepted steward snap (moveBase) times the per-tick limits
-     — X_PER_TICK (4) per sending seat per tick, CMD_MAX (1024 B) each. */
+     Task 8 (net §6.2, named contract change): from ANY seat (the old
+     owner-only rule is gone). {t:"X", tick, ref} is a carried XC: the
+     relay archives and forwards the stored (seat, c) of the request;
+     only its current carrier may stamp it, once, while the id still
+     waits (siege answers В7: an id held XC_HOLD_MS is dropped). Every
+     drop rule here is one the sender checks before it applies the cmd
+     (relay-net.js sendCmd / sendCmdAs; for the hold: the XR / carry
+     says hold, the carrier stamps only within hold/2 of receiving it
+     and drops it unstamped after). The archive's bound: pruning below
+     each accepted steward snap (moveBase) times the per-tick limits —
+     X_PER_TICK (4) per sending seat per tick, CMD_MAX (1024 B) each. */
   onX(ws, m, buf) {
     const r = ws.room;
     if (!r || !r.cmds || ws.watch || ws.idx < 0 || r.players[ws.idx] !== ws) return;
