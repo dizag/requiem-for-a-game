@@ -51,6 +51,7 @@ const { RoomTimeline } = require("./server/rooms/room-timeline.cjs");
 const { RoomMaps } = require("./server/rooms/room-maps.cjs");
 const { MazeRecords, trimRecords, onSquare } = require("./server/world/maze-records.cjs");
 const { HomeSquares, cellOf } = require("./server/world/home-squares.cjs");
+const { MapKnowledge } = require("./server/world/map-knowledge.cjs");
 const WORLD = require("./src/config/world.json");
 const PLUGIN_REG = Object.assign({}, NewCore.REGISTRY);
 for (const f of String(process.env.PAC_TEST_PLUGINS || "").split(",").filter(Boolean)) {
@@ -1296,31 +1297,17 @@ function startServer(port) {
      не чака диска); при старт всичко се зарежда преди listen. */
   const storeErr = (what) => (e) =>
     console.log("[свят] запис в хранилището (" + what + ") не мина — " + e.message);
-  /* Known squares: CID -> ["x,y", ...] (the map's lit cells), kept in the
-     store; a freed square leaves every list (R13). */
-  const known = new Map();
-  const addKnown = (cid, x, y) => {
-    const l = known.get(cid) || [], c = cellOf(x, y);
-    if (l.includes(c)) return;
-    l.push(c);
-    known.set(cid, l);
-    store.putKnown(cid, l.slice()).catch(storeErr("познати на " + cidTag(cid)));
-  };
-  const forgetCell = (x, y) => {
-    const c = cellOf(x, y);
-    for (const [cid, l] of known) {
-      const i = l.indexOf(c);
-      if (i < 0) continue;
-      l.splice(i, 1);
-      store.putKnown(cid, l.slice()).catch(storeErr("познати на " + cidTag(cid)));
-    }
-  };
   // the grid of the home squares (homes.grid: set by homes.load before
-  // listen) and the records of the conquered mazes (SOLID split Task 3)
+  // listen) and the records of the conquered mazes (SOLID split Task 3);
+  // who knows which squares and the player's map (Task 4)
   const homes = new HomeSquares({ store, world: WORLD, rnd: () => crypto.randomInt(2 ** 31),
-                                  onStoreErr: storeErr, addKnown });
+                                  onStoreErr: storeErr,
+                                  addKnown: (cid, x, y) => knowledge.addKnown(cid, x, y) });
   const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr: storeErr,
                                     homeSq: (cid) => homes.homeSq(cid) });
+  const knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr: storeErr,
+                                       tagOf: cidTag,
+                                       socketsOf: (cid) => [...wss.clients].filter((c) => c.cid === cid) });
   /* VACATING (world-map Task 6, R13). A room on a square carries r.sq =
      {x, y, gen}; it is "live" while a seat of it has an open socket.
      - a square whose room was live and is quiet RESUME_MS: grey (no record)
@@ -1352,9 +1339,9 @@ function startServer(port) {
     for (const r of [...registry.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) dropRoom(r);
     homes.grid.vacateAt(sq.x, sq.y);
     homes.saveGrid();
-    const knew = knowersOf(sq.x, sq.y);     // world-map Task 8: their map changes
-    forgetCell(sq.x, sq.y);
-    for (const cid of knew) pushMap(cid);
+    const knew = knowledge.knowersOf(sq.x, sq.y);     // world-map Task 8: their map changes
+    knowledge.forgetCell(sq.x, sq.y);
+    for (const cid of knew) knowledge.pushMap(cid);
     quiet.delete(cellOf(sq.x, sq.y));
     seenRoom.delete(cellOf(sq.x, sq.y) + "#" + sq.gen);
     console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " освободен (" + why + ")" +
@@ -1416,50 +1403,13 @@ function startServer(port) {
     const out = JSON.stringify(msg);
     for (const c of wss.clients) if (c.cid === cid && c.readyState === 1) c.send(out);
   };
-  /* World-map Task 8: THE PLAYER'S MAP. {t:"map", here, squares, fog} —
-     here: the square of the room this socket plays in (or null); squares:
-     the CID's known squares as it sees them {x, y, whose, label}; fog: the
-     existing squares next to them that it does not know, only {x, y}.
-     Never a CID (labels are owner labels). Pushed to every socket of the
-     CID when it enters a square (it becomes known) and when a known square
-     changes owner or is freed. */
-  function mapOf(cid, sock) {
-    const r = sock && sock.room;
-    const here = (r && sock.idx >= 0 && r.sq) ? { x: r.sq.x, y: r.sq.y } : null;
-    const cells = known.get(cid) || [];
-    const squares = [], fog = [], seen = new Set(cells);
-    for (const c of cells) {
-      const [x, y] = c.split(",").map(Number);
-      const sq = homes.grid.at(x, y);
-      if (!sq) continue;
-      squares.push({ x: x, y: y, whose: whoseOf(sq, cid), label: labelOf(sq) });
-      for (const side of Object.keys(WORLD.sides)) {
-        const nb = homes.grid.neighbour(x, y, side);
-        if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;
-        seen.add(cellOf(nb.x, nb.y));
-        fog.push({ x: nb.x, y: nb.y });
-      }
-    }
-    return { t: "map", here: here, squares: squares, fog: fog };
-  }
-  function pushMap(cid) {
-    if (!cid || !homes.grid) return;
-    for (const c of wss.clients)
-      if (c.cid === cid && c.readyState === 1) c.send(JSON.stringify(mapOf(cid, c)));
-  }
-  const knowersOf = (x, y) => {
-    const c = cellOf(x, y), out = [];
-    for (const [cid, l] of known) if (l.includes(c)) out.push(cid);
-    return out;
-  };
-  const pushKnowers = (x, y) => { for (const cid of knowersOf(x, y)) pushMap(cid); };
   // a seat entered a room by a join: the owner's alert (an attack), and
   // the square becomes known — the CID's map is pushed
   function entered(r, ws) {
     alertOwner(r, ws);
     if (ws.room !== r || ws.idx < 0 || !r.sq || !ws.cid || !homes.grid) return;
-    addKnown(ws.cid, r.sq.x, r.sq.y);
-    pushMap(ws.cid);
+    knowledge.addKnown(ws.cid, r.sq.x, r.sq.y);
+    knowledge.pushMap(ws.cid);
   }
   /* {t:"beyond", side}: what is past the portal on `side` of the square
      this seated socket plays in — {t:"beyond", side, to: null} or to
@@ -1471,8 +1421,8 @@ function startServer(port) {
     const here = (r && ws.idx >= 0 && r.sq && homes.grid) ? homes.grid.at(r.sq.x, r.sq.y) : null;
     const nb = (here && here.gen === r.sq.gen) ? homes.grid.neighbour(here.x, here.y, side) : null;
     if (!nb) { ws.send(JSON.stringify({ t: "beyond", side: side, to: null })); return; }
-    const whose = whoseOf(nb, ws.cid);
-    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: labelOf(nb) };
+    const whose = knowledge.whoseOf(nb, ws.cid);
+    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: knowledge.labelOf(nb) };
     if (whose === "foreign") {
       to.fee = feeOf(nb);
       to.you = wallets.points(ws.cid);   // world-map Task 9: the live balance
@@ -1752,16 +1702,6 @@ function startServer(port) {
   };
   // world-map Task 7: the entry modes a join may name (via.how)
   const VIA_HOWS = new Set(["own", "enter", "transit", "attack"]);
-  /* World-map Task 8: a square as one CID sees it — its own ("mine"),
-     another's maze ("foreign": a record of another CID), or nobody's
-     ("empty": grey, even if placed as another's starter). The label is
-     the record's owner label, never a CID. */
-  const whoseOf = (sq, cid) => {
-    const rec = records.recAt(sq);
-    if (rec) return rec.cid === cid ? "mine" : "foreign";
-    return (cid && sq.owner === cid) ? "mine" : "empty";
-  };
-  const labelOf = (sq) => { const rec = records.recAt(sq); return rec ? String(rec.label || "") : ""; };
   // which squares each mode may enter (by whose, and the record)
   const VIA_FITS = {
     own: (whose) => whose === "mine",
@@ -1777,7 +1717,7 @@ function startServer(port) {
     const how = via.how;
     if (!VIA_HOWS.has(how)) return { ok: false, why: "режим " + String(how) };
     const rec = records.recAt(sq);
-    if (!VIA_FITS[how](whoseOf(sq, cid), rec)) return { ok: false, why: "режимът не пасва" };
+    if (!VIA_FITS[how](knowledge.whoseOf(sq, cid), rec)) return { ok: false, why: "режимът не пасва" };
     const hasFrom = via.from !== undefined, hasSide = via.side !== undefined;
     if (hasFrom !== hasSide) return { ok: false, why: "from без side" };
     // fix round 1: a non-attack mode comes only through a portal — the
@@ -2154,8 +2094,8 @@ function startServer(port) {
                  plugins: r.plugins, pluginSet: r.pluginSet, baseOpts: baseOpts,
                  ghosts: ghosts, map: r.map || "",
                  label: r.host || cidTag(r.owner), x: sq.x, y: sq.y });
-        addKnown(r.owner, sq.x, sq.y);
-        pushKnowers(sq.x, sq.y);          // world-map Task 8: the map changed
+        knowledge.addKnown(r.owner, sq.x, sq.y);
+        knowledge.pushKnowers(sq.x, sq.y);          // world-map Task 8: the map changed
         console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
         if (was && was !== r.owner) {
           toCid(was, { t: "lost", code: r.code });
@@ -2203,10 +2143,10 @@ function startServer(port) {
       if (onSquare(rec)) {
         homes.grid.give(rec.x, rec.y, cid);
         homes.saveGrid();
-        addKnown(cid, rec.x, rec.y);
+        knowledge.addKnown(cid, rec.x, rec.y);
       }
       records.saveRec(rec);
-      if (onSquare(rec) && was !== cid) pushKnowers(rec.x, rec.y);   // Task 8
+      if (onSquare(rec) && was !== cid) knowledge.pushKnowers(rec.x, rec.y);   // Task 8
     }
     if (was === cid) { owned(cid); return; }
     // every tab of the old identity hears it lost the maze; the new one
@@ -2267,7 +2207,7 @@ function startServer(port) {
       if (m.t === "XC") { onXC(ws, m, buf); return; }
       // world-map Task 8: what is past a portal; the player's map
       if (m.t === "beyond") { onBeyond(ws, m); return; }
-      if (m.t === "map") { if (ws.cid && homes.grid) ws.send(JSON.stringify(mapOf(ws.cid, ws))); return; }
+      if (m.t === "map") { if (ws.cid && homes.grid) ws.send(JSON.stringify(knowledge.mapOf(ws.cid, ws))); return; }
       // world-map Task 9: the wallet — points of a stay in, the balance out
       if (m.t === "earned") { onEarned(ws, m); return; }
       if (m.t === "wallet") { ws.send(JSON.stringify({ t: "wallet", points: wallets.points(ws.cid) })); return; }
@@ -3128,7 +3068,7 @@ function startServer(port) {
         if (nr) registry.set(rec.code, nr);
       }
     });
-    for (const [cid, l] of Object.entries(d.known)) known.set(cid, l.slice());
+    knowledge.load(d.known);
     wallets.load(d.wallets);       // world-map Task 9
     // every owner is offline at the start: back within RESUME_MS or vacated
     const now = Date.now();

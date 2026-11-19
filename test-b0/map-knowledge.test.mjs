@@ -1,0 +1,121 @@
+// map-knowledge.test.mjs — SOLID split Task 4: MapKnowledge (who knows which
+// world-map squares, the player's map message). Real relay-world grid via
+// HomeSquares, real MazeRecords, fake store and sockets.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { MapKnowledge } = require("../server/world/map-knowledge.cjs");
+const { HomeSquares, cellOf } = require("../server/world/home-squares.cjs");
+const { MazeRecords } = require("../server/world/maze-records.cjs");
+const RelayNumbers = require("../src/config/relay-numbers.cjs");
+const WORLD = require("../src/config/world.json");
+
+const fakeStore = (calls) => ({
+  putKnown: (cid, l) => { calls.push(["putKnown", cid, l]); return Promise.resolve(); },
+  putSquare: () => Promise.resolve(),
+  putRecord: () => Promise.resolve(),
+  dropRecord: () => Promise.resolve(),
+});
+const sock = (cid, readyState = 1) => {
+  const s = { cid, readyState, sent: [], room: null, idx: -1 };
+  s.send = (m) => s.sent.push(JSON.parse(m));
+  return s;
+};
+const make = (calls = [], sockets = []) => {
+  const store = fakeStore(calls);
+  const onStoreErr = (what) => () => calls.push(["err", what]);
+  let knowledge = null;
+  const homes = new HomeSquares({ store, world: WORLD, rnd: () => 7, onStoreErr,
+                                  addKnown: (cid, x, y) => knowledge.addKnown(cid, x, y) });
+  const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr,
+                                    homeSq: (cid) => homes.homeSq(cid) });
+  knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr,
+                                 tagOf: (cid) => "tag-" + cid,
+                                 socketsOf: (cid) => sockets.filter((s) => s.cid === cid) });
+  return { homes, records, knowledge };
+};
+// today's scan of the known lists (the answer before the index)
+const scan = (known, x, y) => {
+  const c = cellOf(x, y), out = [];
+  for (const [cid, l] of known) if (l.includes(c)) out.push(cid);
+  return out;
+};
+
+test("knowersOf matches a scan of known", () => {
+  const { knowledge: k } = make();
+  k.load({ "cid-C": ["0,0", "1,0"], "cid-A": ["2,0"] });
+  k.addKnown("cid-B", 1, 0);
+  k.addKnown("cid-A", 1, 0);     // A learns 1,0 after B: the order stays the list order
+  k.addKnown("cid-A", 1, 0);     // twice: no change
+  k.addKnown("cid-D", 0, 0);
+  k.addKnown("cid-C", 3, 3);
+  k.forgetCell(0, 0);
+  k.addKnown("cid-D", 0, 0);
+  for (const [x, y] of [[0, 0], [1, 0], [2, 0], [3, 3], [9, 9]])
+    assert.deepEqual(k.knowersOf(x, y), scan(k.known, x, y), "cell " + x + "," + y);
+  assert.deepEqual(k.knowersOf(1, 0), ["cid-C", "cid-A", "cid-B"]);
+});
+
+test("addKnown writes the list to the store once per new cell", () => {
+  const calls = [];
+  const { knowledge: k } = make(calls);
+  k.addKnown("cid-A", 1, 2);
+  k.addKnown("cid-A", 1, 2);
+  k.addKnown("cid-A", 3, 4);
+  assert.deepEqual(calls, [["putKnown", "cid-A", ["1,2"]], ["putKnown", "cid-A", ["1,2", "3,4"]]]);
+});
+
+test("forgetCell removes the cell from every list and the index", () => {
+  const calls = [];
+  const { knowledge: k } = make(calls);
+  k.load({ "cid-A": ["0,0", "1,0"], "cid-B": ["1,0"], "cid-C": ["2,0"] });
+  k.forgetCell(1, 0);
+  assert.deepEqual(k.known.get("cid-A"), ["0,0"]);
+  assert.deepEqual(k.known.get("cid-B"), []);
+  assert.deepEqual(k.known.get("cid-C"), ["2,0"]);
+  assert.deepEqual(k.knowersOf(1, 0), []);
+  assert.deepEqual(calls, [["putKnown", "cid-A", ["0,0"]], ["putKnown", "cid-B", []]]);
+});
+
+test("mapOf marks mine, foreign, empty", () => {
+  const { homes, records, knowledge: k } = make();
+  homes.load([]);
+  const a = homes.placeHome("cid-A");
+  const b = homes.placeHome("cid-B");
+  const c = homes.placeHome("cid-C");
+  records.putRec({ code: b.code, cid: "cid-B", label: "Bob", x: b.x, y: b.y, rules: "r", plugins: [] });
+  k.addKnown("cid-A", b.x, b.y);
+  k.addKnown("cid-A", c.x, c.y);
+  const m = k.mapOf("cid-A", null);
+  assert.equal(m.t, "map");
+  assert.equal(m.here, null);
+  const by = Object.fromEntries(m.squares.map((s) => [cellOf(s.x, s.y), s]));
+  assert.equal(by[cellOf(a.x, a.y)].whose, "mine");
+  assert.equal(by[cellOf(b.x, b.y)].whose, "foreign");
+  assert.equal(by[cellOf(b.x, b.y)].label, "Bob");
+  assert.equal(by[cellOf(c.x, c.y)].whose, "empty");
+  assert.equal(by[cellOf(c.x, c.y)].label, "");
+  for (const f of m.fog) assert.ok(!by[cellOf(f.x, f.y)], "fog is not known");
+  assert.equal(k.whoseOf(homes.grid.at(c.x, c.y), "cid-C"), "mine");
+});
+
+test("pushMap sends one map message to each live socket of the CID", () => {
+  const sockets = [sock("cid-A"), sock("cid-B"), sock("cid-A", 3), sock("cid-A")];
+  const { homes, knowledge: k } = make([], sockets);
+  k.pushMap("cid-A");                       // no grid yet: nothing
+  assert.deepEqual(sockets.map((s) => s.sent.length), [0, 0, 0, 0]);
+  homes.load([]);
+  homes.placeHome("cid-A");
+  k.pushMap("cid-A");
+  assert.deepEqual(sockets.map((s) => s.sent.length), [1, 0, 0, 1]);
+  assert.equal(sockets[0].sent[0].t, "map");
+  assert.equal(sockets[0].sent[0].squares.length, 1);
+  homes.placeHome("cid-B");
+  k.addKnown("cid-B", 0, 0);
+  const sq = homes.homeSq("cid-A");
+  k.addKnown("cid-B", sq.x, sq.y);
+  k.pushKnowers(sq.x, sq.y);
+  assert.deepEqual(sockets.map((s) => s.sent.length), [2, 1, 0, 2]);
+});
