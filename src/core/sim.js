@@ -498,9 +498,10 @@ function createWorld(opts){
      emit atCenter / enterCell / hitWall; the decisions are these listeners
      (state machine Task 3, until the layers take them). A body with rest
      spends it and does not move. */
-  // the maze each mover sees: its own actor's passage grid (cells-as-data Task 2)
-  const HERO_MAZE = { open: grid.open.hero, get trace(){ return w.trace; } };
-  const GHOST_MAZE = { open: grid.open.ghost, get trace(){ return w.trace; } };
+  // the maze each mover sees: its own actor's passage grid, w.openFor (the one
+  // name of each grid: ghost-aim and the phase detector read it too)
+  const HERO_MAZE = { open: w.openFor.hero, get trace(){ return w.trace; } };
+  const GHOST_MAZE = { open: w.openFor.ghost, get trace(){ return w.trace; } };
   const HERO_ON = {
     atCenter:  (p) => { heroAtCenter(p.m); },
     enterCell: () => undefined,
@@ -735,8 +736,11 @@ function createWorld(opts){
     o.bacc -= mc * PERMILLE;
     return mc;
   }
-  // the phase detector's question: is the body's cell open
-  const inOpenCell = (m) => { const c = cellOf(m); return w.cell(c.x, c.y); };
+  // the phase detector's question: may this actor ("hero" / "ghost") be on
+  // the body's cell — its own passage grid, the one it moves on, not w.cell
+  // (open for every actor): a cell only a hero may enter is a hero's ground
+  const inOpenFor = (who) => (m) => { const c = cellOf(m); return w.openFor[who](c.x, c.y); };
+  const heroInOpen = inOpenFor("hero"), ghostInOpen = inOpenFor("ghost");
   function substep(){
     let lead = null;
     for (const h of w.heroes) if (h.alive){ lead = h; break; }
@@ -773,14 +777,14 @@ function createWorld(opts){
     // ФАЗА-детектор:>= 3 последователни стъпки в стена = летене
     for (const m of w.heroes){
       if (!m.alive) continue;
-      if (inOpenCell(m)) m.inWall = 0;
+      if (heroInOpen(m)) m.inWall = 0;
       else if ((m.inWall = (m.inWall || 0) + 1) >= PHASE_STEPS && !w.loopErr){
         w.loopErr = "ФАЗА: точка в стена " + m.x + "," + m.y +
                     " h=" + m.h + (m.side === 0 ? " ПАКМАН" : " дух");
       }
     }
     for (const g of w.ghosts){
-      if (inOpenCell(g)) g.inWall = 0;
+      if (ghostInOpen(g)) g.inWall = 0;
       else if ((g.inWall = (g.inWall || 0) + 1) >= PHASE_STEPS && !w.loopErr){
         w.loopErr = "ФАЗА: точка в стена " + g.x + "," + g.y +
                     " h=" + g.h + " дух";
@@ -868,7 +872,8 @@ function createWorld(opts){
   }
   w.kindAt = kindAt;
   // cells-as-data Task 3: w.at(x, y) -> [[layer, kind], ...] what the cell
-  // holds, in cells.json enterOrder, a layer that holds nothing left out.
+  // holds, in cells.json enterOrder, a layer that holds nothing left out;
+  // a cell off the map holds only the wall terrain.
   // One asker per enterOrder name: (key, x, y) -> its kind | undefined.
   // item: the kind a plugin claims (kindAt), else the energizer.
   const AT_ASK = {
@@ -879,11 +884,17 @@ function createWorld(opts){
   const noAsker = CELLS.enterOrder.filter((layer) => !own.call(AT_ASK, layer));
   if (noAsker.length)
     throw new Error("createWorld: cells.json enterOrder has no asker for " + noAsker.join(", "));
-  const AT_ORDER = CELLS.enterOrder.map((layer) => [layer, AT_ASK[layer]]);
+  // off the map: the terrain the parse fills a short row with (wall; the
+  // passage grid shuts it for every actor), nothing else — no wrap to the
+  // next row
+  const OFF_ASK = { terrain: () => CELL_KINDS.terrainName[CELL_KINDS.wallCode] };
+  const nothing = () => undefined;
+  const AT_ORDER = CELLS.enterOrder.map((layer) => [layer, AT_ASK[layer], OFF_ASK[layer] ?? nothing]);
+  const inMap = (x, y) => x >= 0 && x < COLS && y >= 0 && y < ROWS;
   w.at = (x, y) => {
-    const key = cellAt(x, y), out = [];
-    for (const [layer, ask] of AT_ORDER){
-      const kind = ask(key, x, y);
+    const on = inMap(x, y), key = on ? cellAt(x, y) : undefined, out = [];
+    for (const [layer, ask, off] of AT_ORDER){
+      const kind = on ? ask(key, x, y) : off(key, x, y);
       if (kind !== undefined) out.push([layer, kind]);
     }
     return out;

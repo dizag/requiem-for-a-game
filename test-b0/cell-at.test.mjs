@@ -54,3 +54,14 @@ test("hero entry fires each kind in order", () => {
   assert.deepEqual(sameTick.map((s) => s.b), ["floor", "dot"]);
   assert.ok(sameTick.every((s) => s.a === "hero"));
 });
+
+test("off the map is wall, no wrap", () => {
+  // weave: column 0 is open, so a wrap from (COLS, y) to (0, y + 1) shows
+  const w = Core.onMap("weave").createWorld({ seed: 1 });
+  const WALL = [["terrain", "wall"]];
+  assert.equal(w.at(0, 1)[0][1], "floor", "the cell a wrap would read is floor");
+  assert.deepEqual(w.at(w.COLS, 0), WALL, "x = COLS");
+  assert.deepEqual(w.at(-1, 1), WALL, "x = -1");
+  for (const [x, y] of [[0, -1], [0, w.ROWS], [w.COLS, w.ROWS - 1]])
+    assert.deepEqual(w.at(x, y), WALL, x + "," + y);
+});
