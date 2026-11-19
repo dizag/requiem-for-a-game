@@ -1,6 +1,12 @@
 // steps-room.cjs — the steps of the join/create chain (steps.cjs) on the
 // room the code has now: a dead room closes, the room's rules, a taken
 // code, MY MAZE's record moving to a new code, an ended code.
+// Each step gets only the deps NEEDS names for it (JoinFlow builds them once):
+//   deadRoom    roomSleep
+//   roomRules   —
+//   codeTaken   —
+//   moveRecord  records, registry, roomSleep
+//   ended       registry, clock
 "use strict";
 const { rulesMismatch } = require("./steps-envelope.cjs");
 
@@ -81,4 +87,9 @@ const ended = {
   },
 };
 
-module.exports = { deadRoom, roomRules, codeTaken, moveRecord, ended };
+const NEEDS = Object.freeze({
+  deadRoom: ["roomSleep"], roomRules: [], codeTaken: [],
+  moveRecord: ["records", "registry", "roomSleep"], ended: ["registry", "clock"],
+});
+
+module.exports = { NEEDS, deadRoom, roomRules, codeTaken, moveRecord, ended };

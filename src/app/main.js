@@ -1,8 +1,9 @@
 // src/app/main.js — the page's composition root (B0 T14; SOLID split
 // Tasks 15-16): picks the adapters (Pixel Night assets, Canvas2D, DOM HUD,
-// keys + touch, the relay Net), builds PageState, SessionOpener, the portal
-// and world-map wirings, SignalRouter and SessionHooks, wires them, then
-// opens ?dev=visit, the ?room= link or the lobby. Reconnect, BACK, the held
+// keys + touch, the relay Net), builds PageState, SessionOpener (with RoomExit
+// and DevVisitSession), the portal and world-map wirings, SignalRouter and
+// SessionHooks, wires them, then opens ?dev=visit, the ?room= link or the
+// lobby. Reconnect, BACK, the held
 // seat and the hidden-tab keepalive stay in the net adapter.
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
@@ -29,6 +30,9 @@ import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
 import { SessionHooks } from "./session/session-hooks.js";
 import { SessionOpener } from "./session/session-opener.js";
+import { LoopMaker } from "./session/loop-maker.js";
+import { RoomExit } from "./session/room-exit.js";
+import { DevVisitSession } from "./session/dev-visit-session.js";
 import { appHooks } from "./app-hooks.js";
 import { testPluginIds, rulesHexOf, worldMaker } from "./rules.js";
 
@@ -101,9 +105,9 @@ const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") },
 
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
-// the opener's two calls the other parts make (bound late: it is built last)
+// the opener's and EXIT's calls the other parts make (bound late: built last)
 const play = (pick) => opener.play(pick);
-const exitRoom = () => opener.exitRoom();
+const exitRoom = () => roomExit.exitRoom();
 // the alert bar (every screen, over the lobby too): DEFEND enters with the
 // hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
 const alertBar = createAlertBar(document, {
@@ -124,15 +128,20 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
   openPresence: (onMsg) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
+// what a session's loop is made of (LoopMaker: the opener's and the visit's)
+const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
+  inputs: () => [keys, touch, panel], createLoop, hooksFor: (net) => hooks.for(net) };
 const opener = new SessionOpener({
-  state, shell, lobby, alertBar, core: Core, render, huds, makeWorld, replay: replayBundle,
-  inputs: () => [keys, touch, panel], fetch: fetch.bind(globalThis),
-  relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS },
-  createRelayNet, createLoop, createBot, createVisitPolicy,
-  hooksFor: (net) => hooks.for(net), stayEnd: () => portal.stayEnd(),
+  ...loopParts, state, shell, lobby, alertBar, fetch: fetch.bind(globalThis),
+  stayEnd: () => portal.stayEnd(),
+  relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS }, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => worldMap.onMap(m), location, history,
+  onMap: (m) => worldMap.onMap(m),
 });
+const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
+                                location, history });
+const devVisit = new DevVisitSession({ state, loops: new LoopMaker(loopParts), createBot,
+                                       createVisitPolicy });
 // a hidden tab is a pause, not a drop: the net keeps its peers on hold
 // (keepalive) and the loop stops advancing (hooks.hidden)
 document.addEventListener("visibilitychange", () => {
@@ -146,7 +155,7 @@ bindPageClose(window, () => state.cur, (c) => { state.lastSnap = c.loop.snaps().
 // the hooks the browser checks and the test harness read (app-hooks.js)
 window.__PAC_APP = appHooks({ state, opener, play, exitRoom, lobby, alertBar, render, canvas: () => $("cv") });
 
-if (shell.params.dev === "visit") opener.devVisit();
+if (shell.params.dev === "visit") devVisit.devVisit();
 else if (shell.params.room)
   play({ kind: "join", code: shell.params.room,
          ...(shell.params.seat >= 0 ? { resumeSeat: shell.params.seat } : {}) });

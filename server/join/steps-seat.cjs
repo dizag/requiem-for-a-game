@@ -1,6 +1,10 @@
 // steps-seat.cjs — the last steps of the join/create chain (steps.cjs):
 // the room is there; a sleeping one wakes (or is watched), a started one
 // gives a hot seat (or is watched), a lobby gives a seat.
+// Each step gets only the deps NEEDS names for it (JoinFlow builds them once):
+//   sleeping    roomWake, transits
+//   running     queries, handover, transits, roomWake
+//   seat        queries, ownerCommands, outcomes, lockstep, transits
 "use strict";
 const { DONE } = require("./steps-entry.cjs");
 
@@ -117,4 +121,9 @@ const seat = {
   },
 };
 
-module.exports = { sleeping, running, seat };
+const NEEDS = Object.freeze({
+  sleeping: ["roomWake", "transits"], running: ["queries", "handover", "transits", "roomWake"],
+  seat: ["queries", "ownerCommands", "outcomes", "lockstep", "transits"],
+});
+
+module.exports = { NEEDS, sleeping, running, seat };

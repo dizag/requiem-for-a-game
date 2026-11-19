@@ -2,6 +2,14 @@
 // who may come in and what the request carries: the private room, proto,
 // the rules and their plugin set, the map, worldOpts, the conquest's id and
 // the MAZE- code. All are checks: none changes a collaborator or a room.
+// Each step gets only the deps NEEDS names for it (JoinFlow builds them once):
+//   private     portal
+//   proto       proto
+//   rules       stdIds, pluginsOf, rulesHexOf
+//   map         roomMaps, maps
+//   worldOpts   worldOptsMax, createWorld, roomMaps
+//   conquestId  —
+//   mazeCode    records
 "use strict";
 
 /* Net §6.8 (Task 7 fix I1): worldOpts must be plain JSON data — a plain
@@ -152,5 +160,11 @@ const mazeCode = {
   },
 };
 
-module.exports = { isPlainOpts, rulesMismatch, private: privateRoom, proto, rules, map, worldOpts,
+const NEEDS = Object.freeze({
+  private: ["portal"], proto: ["proto"], rules: ["stdIds", "pluginsOf", "rulesHexOf"],
+  map: ["roomMaps", "maps"], worldOpts: ["worldOptsMax", "createWorld", "roomMaps"],
+  conquestId: [], mazeCode: ["records"],
+});
+
+module.exports = { NEEDS, isPlainOpts, rulesMismatch, private: privateRoom, proto, rules, map, worldOpts,
                    conquestId, mazeCode };

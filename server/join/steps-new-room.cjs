@@ -1,6 +1,11 @@
 // steps-new-room.cjs — the step of the join/create chain (steps.cjs) that
 // makes the room when the code has none: the nick's old room closes, then
 // the room (classic, new core, cold square, conquest / owned / open maze).
+// newRoom gets only the deps NEEDS names (JoinFlow builds them once):
+//   registry, roomSleep, records, siegeSeats, maxN, hotDefault, randomSeed,
+//   clock, proto, vacancy, homes, cooldowns, timeline, conquests, seats
+// (15 of the chain's 34: making a room touches that much; the helpers
+// shapeOf and conquestRoom take the same object)
 "use strict";
 
 // the seats, hot or not, and the kind of an owned / open maze
@@ -156,4 +161,9 @@ const newRoom = {
   },
 };
 
-module.exports = { newRoom };
+const NEEDS = Object.freeze({
+  newRoom: ["registry", "roomSleep", "records", "siegeSeats", "maxN", "hotDefault", "randomSeed",
+            "clock", "proto", "vacancy", "homes", "cooldowns", "timeline", "conquests", "seats"],
+});
+
+module.exports = { NEEDS, newRoom };

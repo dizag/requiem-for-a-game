@@ -1,6 +1,15 @@
 // steps-entry.cjs — the first steps of the join/create chain (steps.cjs):
 // the request's facts, the record's room, the via, ATTACK_COOL, the transit
 // fee and what a create on an owned room or a square code really is.
+// Each step gets only the deps NEEDS names for it (JoinFlow builds them once):
+//   inRoom      —
+//   entry       registry, homes, viaHows
+//   revive      records, roomSleep, registry
+//   via         portal
+//   cool        records, notAttack, cooldowns
+//   fee         feeOf, records, wallets
+//   ownedCreate records, roomSleep
+//   squareEntry vacancy
 "use strict";
 
 const DONE = Object.freeze({ done: true });
@@ -154,4 +163,10 @@ const squareEntry = {
   },
 };
 
-module.exports = { DONE, inRoom, entry, revive, via, cool, fee, ownedCreate, squareEntry };
+const NEEDS = Object.freeze({
+  inRoom: [], entry: ["registry", "homes", "viaHows"], revive: ["records", "roomSleep", "registry"],
+  via: ["portal"], cool: ["records", "notAttack", "cooldowns"], fee: ["feeOf", "records", "wallets"],
+  ownedCreate: ["records", "roomSleep"], squareEntry: ["vacancy"],
+});
+
+module.exports = { NEEDS, DONE, inRoom, entry, revive, via, cool, fee, ownedCreate, squareEntry };

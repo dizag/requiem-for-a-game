@@ -8,50 +8,43 @@
    or the fee goes back (Transits.settleTransit). Built after RoomWake and
    SeatHandover (giveSeat); nothing lower calls it. */
 "use strict";
+const { NEEDS_OF } = require("./steps.cjs");
+
+// each step's own deps: only the names its module's NEEDS lists for it, picked
+// once from what the composition root hands in; a missing one fails here
+function depsOf(step, needsOf, pool) {
+  const names = needsOf[step.name];
+  if (!names) throw new Error("JoinFlow: step " + step.name + " declares no NEEDS");
+  const deps = {};
+  for (const n of names) {
+    if (!Object.hasOwn(pool, n)) throw new Error("JoinFlow: step " + step.name + " needs " + n);
+    deps[n] = pool[n];
+  }
+  return Object.freeze(deps);
+}
 
 class JoinFlow {
-  constructor({ steps, registry, records, homes, portal, cooldowns, wallets, transits, roomSleep,
-                roomWake, vacancy, conquests, seats, queries, handover, ownerCommands, outcomes,
-                lockstep, timeline, clock, refuse, refuseC, feeOf, viaHows, notAttack, proto,
-                stdIds, pluginsOf, rulesHexOf, createWorld, roomMaps, maps, worldOptsMax,
-                siegeSeats, maxN, hotDefault, randomSeed }) {
+  /* The root hands in every collaborator of the join; JoinFlow keeps none of
+     them as a bag. Each step gets its own frozen object of just the deps its
+     NEEDS names (steps-*.cjs headers list them); JoinFlow itself keeps the
+     chain, the two refusal senders and Transits for settleTransit.
+     The pool: registry, records, homes, portal, cooldowns, wallets, transits,
+     roomSleep, roomWake, vacancy, conquests, seats, queries, handover,
+     ownerCommands, outcomes, lockstep, timeline, clock, feeOf, viaHows,
+     notAttack, proto, stdIds, pluginsOf, rulesHexOf, createWorld, roomMaps,
+     maps, worldOptsMax, siegeSeats, maxN, hotDefault, randomSeed. */
+  constructor({ steps, needsOf = NEEDS_OF, refuse, refuseC, ...pool }) {
+    if (!pool.transits) throw new Error("JoinFlow needs transits");
+    if (typeof refuse !== "function" || typeof refuseC !== "function")
+      throw new Error("JoinFlow needs refuse and refuseC");
     this.steps = steps;             // the ordered chain (steps.cjs STEPS)
-    this.registry = registry;       // RoomRegistry (get, set, ended marks, nick rooms)
-    this.records = records;         // MazeRecords
-    this.homes = homes;             // HomeSquares (grid, placeHome)
-    this.portal = portal;           // PortalEntry (viaCheck, foreign)
-    this.cooldowns = cooldowns;     // Cooldowns (coolLeft, coolTicksOf)
-    this.wallets = wallets;         // relay-wallet.cjs createWallets (pay)
-    this.transits = transits;       // Transits (entered, settleTransit)
-    this.roomSleep = roomSleep;     // RoomSleep (buildOwnedRoom, dropRoom, killRoom)
-    this.roomWake = roomWake;       // RoomWake (wakeRoom, watchAsleep, watchRunning)
-    this.vacancy = vacancy;         // Vacancy (roomLive, markRoom)
-    this.conquests = conquests;     // Conquest (pinGhosts)
-    this.seats = seats;             // Seats (seatsChanged)
-    this.queries = queries;         // SeatQueries (reserved)
-    this.handover = handover;       // SeatHandover (giveSeat)
-    this.ownerCommands = ownerCommands; // OwnerCommands (noteSeatCid)
-    this.outcomes = outcomes;       // Outcomes (noteFrom, oFrontier)
-    this.lockstep = lockstep;       // Lockstep (doStart)
-    this.timeline = timeline;       // RoomTimeline (pushLog)
-    this.clock = clock;             // { now, ... }
+    this.stepDeps = steps.map((step) => depsOf(step, needsOf, pool));   // same order
+    const needed = new Set(Object.values(needsOf).flat());
+    for (const n of Object.keys(pool))
+      if (!needed.has(n)) throw new Error("JoinFlow: no step needs " + n);
+    this.transits = pool.transits;  // Transits (settleTransit on every way out)
     this.refuse = refuse;           // (ws, key, args) -> {t:"refused"}
     this.refuseC = refuseC;         // (ws, key, args) -> {t:"C", refused}
-    this.feeOf = feeOf;             // sq -> the transit fee of that square
-    this.viaHows = viaHows;         // VIA_HOWS: the modes a via may name
-    this.notAttack = notAttack;     // NOT_ATTACK: the modes that are no attack
-    this.proto = proto;             // PROTO
-    this.stdIds = stdIds;           // STD_IDS: the standard plugin set
-    this.pluginsOf = pluginsOf;     // ids -> the plugin set (throws on an unknown id)
-    this.rulesHexOf = rulesHexOf;   // set -> its rules hex
-    this.createWorld = createWorld; // NewCore.createWorld (the worldOpts check)
-    this.roomMaps = roomMaps;       // RoomMaps (rulesMapOf, geoOf)
-    this.maps = maps;               // tools/maps.cjs (MAPS.default)
-    this.worldOptsMax = worldOptsMax; // WORLD_OPTS_MAX
-    this.siegeSeats = siegeSeats;   // SIEGE_SEATS
-    this.maxN = maxN;               // MAXN (PAC_N)
-    this.hotDefault = hotDefault;   // () -> a room is hot unless the page says (PAC_HOT)
-    this.randomSeed = randomSeed;   // () -> a new room's random seed
   }
 
   onJoin(ws, m) { this.run(ws, m); }
@@ -61,8 +54,8 @@ class JoinFlow {
   run(ws, m) {
     try {
       const ctx = { ws: ws, m: m, r: null };
-      for (const step of this.steps) {
-        const out = step.run(ctx, this);
+      for (let i = 0; i < this.steps.length; i++) {
+        const out = this.steps[i].run(ctx, this.stepDeps[i]);
         if (out === null) continue;
         if (out.refuse !== undefined) this.sendRefusal(ws, out);
         return;

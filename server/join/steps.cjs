@@ -1,5 +1,7 @@
 // steps.cjs — the join/create chain (JoinFlow, join-flow.cjs): the ordered
-// list of its steps. Each step is { name, kind, run(ctx, flow) }:
+// list of its steps. Each step is { name, kind, run(ctx, deps) }, deps being
+// only what NEEDS_OF names for that step (each module's NEEDS; JoinFlow picks
+// them once, at construction):
 //   kind "check" — refuses with a reason or lets the request go on; it never
 //                  changes a collaborator, the socket or a room (it may only
 //                  note the request's own facts on ctx);
@@ -66,4 +68,8 @@ const STEPS = Object.freeze([
   Seat.sleeping, Seat.running, Seat.seat,
 ]);
 
-module.exports = { STEPS };
+// step name -> the names of the deps that step gets (each module's NEEDS)
+const NEEDS_OF = Object.freeze({ ...Entry.NEEDS, ...Envelope.NEEDS, ...Room.NEEDS,
+                                 ...require("./steps-new-room.cjs").NEEDS, ...Seat.NEEDS });
+
+module.exports = { STEPS, NEEDS_OF };
