@@ -3,8 +3,8 @@
 // target), the hand to it (XR), its hold and TTL, its drop (the owner
 // hears ok:false), its landing (stamped by the carrier or the relay), and
 // each seat's last occupant (noteSeatCid).
-/* SOLID split Task 7. seatLive and reserved are still closure functions of
-   the relay, passed in (Task 9's Seats takes them over). A transit that
+/* SOLID split Task 7. seatLive and reserved are SeatQueries' (Task 9),
+   passed in as functions by the composition root. A transit that
    ends (Transits emits "transitEnded") takes the commands aimed at its
    seat with it: this class subscribes in its constructor. */
 "use strict";

@@ -12,8 +12,8 @@
    "tellCid" (cid, msg) on RelayEvents: Transits (which owns toCid) is built
    after this class and takes its seatAttacks/attackersIn, so it is the
    higher one and subscribes in the composition root (synchronous, so the
-   order is today's). seatLive is still a closure function of the relay
-   (Task 9: Seats), passed in. */
+   order is today's). seatLive is SeatQueries' (Task 9), passed in as a
+   function by the composition root. */
 "use strict";
 const { cellOf } = require("./home-squares.cjs");
 const { onSquare } = require("./maze-records.cjs");
