@@ -113,6 +113,8 @@ export default {
   "refused.seatTaken": "Entry refused: seat {seat} is held by a live player",
   "refused.seatGone": "Entry refused: seat {seat} is not waiting — its window expired or it never had a player",
   "refused.via": "Entry refused: you cannot come in this way",
+  "refused.fee": "The fee has changed.",
+  "refused.funds": "Not enough points.",
   // net status lines (relay-net note/die; the HUD and the lobby show them)
   "net.refused": "{why} — pick another room or open your own maze",
   "net.diffRules": "DIFFERENT RULES: room plays \"{room}\", you have \"{mine}\"",

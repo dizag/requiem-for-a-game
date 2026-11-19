@@ -30,6 +30,8 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER = path.join(ROOT, "net-server.js");
 const { WebSocket } = require("ws");
+// world-map Task 9: a transit pays the fee (the relay's default here)
+const FEE = require("../src/config/numbers.js").DEFAULTS.TRANSIT_FEE;
 const Core = await import("./fixtures/core.mjs");
 const Pac = Core.onMap("pacman-28x31-portals");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
@@ -122,6 +124,18 @@ function viaOf(code, how, port) {
     if (nb && nb.code !== code) return { from: nb.code, side, how };
   }
   throw new Error("no known neighbour of " + code + " to enter by");
+}
+// world-map Task 9: cid earns `score` in its starter (the wallet answers
+// on the same socket, so it is in), then leaves it
+async function fund(cid, home, port, score) {
+  const o = await openStarter(cid, home, port);
+  assert.ok(await waitT(o, "welcome"), "the starter of " + cid + " did not open");
+  o.send({ t: "earned", code: home.code, score });
+  o.send({ t: "wallet" });
+  assert.equal((await waitT(o, "wallet")).points >= score, true, "the wallet of " + cid + " was not funded");
+  o.send({ t: "leave" });
+  await closeC(o);
+  await sleep(250);
 }
 async function enter(cid, code, port, how, extra) {
   const c = await client(cid, port);
@@ -415,8 +429,10 @@ test("transit cannot take an owned maze; an attack can", async () => {
   await sleep(300);
   // a transit seat's owner outcome changes nothing (t comes from its own
   // square, a neighbour of c's: a transit needs a portal)
-  await homeOf("tr-t", PORT);
-  const t = await enter("tr-t", hc.code, PORT, "transit");
+  const ht = await homeOf("tr-t", PORT);
+  await fund("tr-t", ht, PORT, FEE);
+  const t = await enter("tr-t", hc.code, PORT, "transit",
+                        { via: { ...viaOf(hc.code, "transit", PORT), fee: FEE } });
   const bt = await bundleOf(t);
   assert.ok(bt, "the transit got no seat: " + JSON.stringify(t.msgs.slice(-2)));
   const t0 = await firstTick(t, bt);

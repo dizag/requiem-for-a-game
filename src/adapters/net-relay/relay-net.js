@@ -130,6 +130,9 @@ export function createRelayNet(o) {
   // world-map Task 8: {t:"map", here, squares, fog} as the relay pushes it
   // (on an entry, on an owner change); {t:"beyond"} answers net.beyond
   const onMap = o.onMap || null;
+  // world-map Task 9 (R14): {t:"transit", code, seat, label} and
+  // {t:"transitEnd", code, seat} — a transit through a maze I own
+  const onTransit = o.onTransit || null;
   let beyondWait = [];
   // {t:"home"} -> S.home; code = this identity's MY MAZE code now (a new
   // one after a loss, Task 18). World-map Task 6: the home is a square of
@@ -392,6 +395,7 @@ export function createRelayNet(o) {
     if (m.t === "lost" && m.code === S.room) S.owned = false;
     if (m.t === "alert" || m.t === "lost") { signal(m); return; }
     if (m.t === "map") { if (onMap) try { onMap(m); } catch (e) {} return; }
+    if (m.t === "transit" || m.t === "transitEnd") { if (onTransit) try { onTransit(m); } catch (e) {} return; }
     if (m.t === "beyond") {
       const i = beyondWait.findIndex((b) => b.side === m.side);
       if (i >= 0) beyondWait.splice(i, 1)[0].res(m.to === undefined ? null : m.to);
@@ -684,6 +688,26 @@ export function createRelayNet(o) {
   net.map = function () {
     if (S.dead || !S.ws || S.ws.readyState !== 1) return false;
     sendRaw({ t: "map" });
+    return true;
+  };
+  /* world-map Task 9 (R12): the points of my stay in room `code` go to my
+     wallet (once per stay; the relay checks I sat there). A transit's fee
+     is confirmed in the join's opts.via.fee — the fee net.beyond showed. */
+  net.earned = function (code, score) {
+    if (S.dead || !S.ws || S.ws.readyState !== 1 || !Number.isSafeInteger(score) || score < 0) return false;
+    return sendRaw({ t: "earned", code: String(code), score: score });
+  };
+  /* world-map Task 9 (R14): an owner's command to the maze `code` it owns,
+     from outside that room ({t:"XC", code, c}) — the relay carries it as
+     a watcher's XC. -> true when it left. */
+  net.ownerCmd = function (code, c) {
+    if (S.dead || c === undefined || relayOnly(c)) return false;
+    let txt;
+    try { txt = JSON.stringify({ t: "XC", code: String(code), c: c }); } catch (e) { return false; }
+    if (enc.encode(txt).length > CMD_MAX) return false;
+    if (!S.ws || S.ws.readyState !== 1 || S.drop) return false;
+    try { S.ws.send(txt); } catch (e) { return false; }
+    log({ d: "tx", t: "XC" });
     return true;
   };
   net.onTick = function (cb) { tickCb = cb; };

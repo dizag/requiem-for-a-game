@@ -92,6 +92,9 @@ function makeStore(data, { ledgerKeep, onChange, persist, stop, broken }) {
       squares: Object.values(data.squares).map(copy),
       records: Object.values(data.records).map(copy),
       known: plain(data.known),
+      // world-map Task 9: {pid: points} — the relay holds the balances in
+      // memory from here (relay-wallet.cjs) and moves them by addPoints
+      wallets: plain(table(Object.keys(data.wallets).map((k) => [k, data.wallets[k].points]))),
     })),
     putSquare: guard((sq) => {
       if (!isObj(sq) || !Number.isInteger(sq.x) || !Number.isInteger(sq.y))

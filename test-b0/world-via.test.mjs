@@ -30,6 +30,10 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER = path.join(ROOT, "net-server.js");
 const WORLD = require("../src/config/world.json");
+const { DEFAULTS } = require("../src/config/numbers.js");
+// world-map Task 9: there is no free transit — PAC_TRANSIT_FEE "0" clamps
+// to TRANSIT_FEE_MIN, and an entrant pays it from its wallet
+const FEE = DEFAULTS.TRANSIT_FEE_MIN;
 const { WebSocket } = require("ws");
 const Core = await import("./fixtures/core.mjs");
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -125,6 +129,18 @@ async function ownMaze(cid, port) {
   await sleep(250);
   return h;
 }
+// world-map Task 9: cid earns `score` in its starter (the wallet answers
+// on the same socket, so it is in), then leaves it
+async function fund(cid, home, port, score) {
+  const o = await openStarter(cid, home, port);
+  assert.ok(await waitT(o, "welcome"), "the starter of " + cid + " did not open");
+  o.send({ t: "earned", code: home.code, score });
+  o.send({ t: "wallet" });
+  assert.equal((await waitT(o, "wallet")).points >= score, true, "the wallet of " + cid + " was not funded");
+  o.send({ t: "leave" });
+  await closeC(o);
+  await sleep(250);
+}
 // a join on a square code with a via
 async function enter(cid, code, port, via, extra) {
   const c = await client(cid, port);
@@ -187,7 +203,8 @@ test("transit is not an attack", async () => {
   const lobby = await client("ta-b", PORT);     // b, online in the lobby
   lobby.send({ t: "home" });
   assert.ok(await waitT(lobby, "home"));
-  const via = (how) => ({ from: ha.code, side: "W", how, fee: 0 });
+  await fund("ta-a", ha, PORT, 2 * FEE);
+  const via = (how) => ({ from: ha.code, side: "W", how, fee: FEE });
   for (let i = 0; i < 2; i++) {
     const a = await enter("ta-a", hb.code, PORT, via("transit"));
     const s = await seatOf(a);
@@ -234,7 +251,8 @@ test("transit enters a sieged maze", async () => {
   // the sieged owned maze is the one /rooms lists, awake
   assert.ok((await roomsList(PORT)).some((x) => x.code === hb.code && x.kind === "owned"));
   assert.equal((await debugRoom(hb.code, PORT)).sleeping, false);
-  const a = await enter("ts-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: 0 });
+  await fund("ts-a", ha, PORT, FEE);
+  const a = await enter("ts-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: FEE });
   const s = await seatOf(a);
   assert.equal(refusalKey(s), null, "the transit was refused in the siege: " + JSON.stringify(s));
   assert.equal(s.t, "C");
@@ -299,7 +317,8 @@ test("bad via refused", async () => {
     assert.equal(refusalKey(await seatOf(c)), "refused.via", JSON.stringify(via) + " was not refused.via");
     await closeC(c);
   }
-  const ok = await enter("bv-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: 0 });
+  await fund("bv-a", ha, PORT, FEE);
+  const ok = await enter("bv-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: FEE });
   assert.equal(refusalKey(await seatOf(ok)), null, "the right via was refused");
   await closeC(ok);
 });
@@ -353,6 +372,7 @@ test("entrant first seen at the portal (running room)", async () => {
   const ha = await homeOf("ep-a", PORT);
   const hb = await ownMaze("ep-b", PORT);
   await homeOf("ep-c", PORT);
+  await fund("ep-a", ha, PORT, FEE);
   const inside = insideOf(hb.map, "W");
   const live = [];
   const iv = setInterval(() => { for (const r of live) r.loop.frame(50); }, 20);
@@ -369,7 +389,7 @@ test("entrant first seen at the portal (running room)", async () => {
     await until(() => C.heroes.size > 10, 6000, "c runs");
     // a comes through b's W portal as a transit
     const A = realLoop("ep-a", PORT, hb.map, hb.code,
-                       { via: { from: ha.code, side: "W", how: "transit", fee: 0 } });
+                       { via: { from: ha.code, side: "W", how: "transit", fee: FEE } });
     live.push(A);
     const opA = await A.loop.start({ frames: false });
     const sa = opA.seat;
@@ -401,13 +421,14 @@ test("entrant first seen at the portal (cold room)", async () => {
   const ha = await homeOf("ec-a", PORT);
   const hb = await ownMaze("ec-b", PORT);       // b away: its maze sleeps
   await homeOf("ec-c", PORT);
+  await fund("ec-a", ha, PORT, FEE);
   assert.equal((await debugRoom(hb.code, PORT)).sleeping, true);
   const inside = insideOf(hb.map, "W");
   const live = [];
   const iv = setInterval(() => { for (const r of live) r.loop.frame(50); }, 20);
   try {
     const A = realLoop("ec-a", PORT, hb.map, hb.code,
-                       { via: { from: ha.code, side: "W", how: "transit", fee: 0 } });
+                       { via: { from: ha.code, side: "W", how: "transit", fee: FEE } });
     // a's page is driven only once the wake's V lines are in: the relay
     // sends them after the bundle, and a page that steps between the two
     // dies on "vacant@tick1 already executed" — a race of the wake path
@@ -493,7 +514,8 @@ test("map shows only known", async () => {
   const hb = await ownMaze(B, PORT);
   const others = [];
   for (let i = 0; i < 6; i++) others.push(await homeOf("mp-o" + i, PORT));
-  const a = await enter(A, hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: 0 });
+  await fund(A, ha, PORT, FEE);
+  const a = await enter(A, hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: FEE });
   const s = await seatOf(a);
   assert.equal(refusalKey(s), null);
   // the entry pushes the map
@@ -527,7 +549,8 @@ test("map pushes on owner change", async () => {
   const lobby = await client("mo-a", PORT);     // a, online in the lobby
   lobby.send({ t: "home" });
   assert.ok(await waitT(lobby, "home"));
-  const a = await enter("mo-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: 0 });
+  await fund("mo-a", ha, PORT, FEE);
+  const a = await enter("mo-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: FEE });
   assert.equal(refusalKey(await seatOf(a)), null);
   assert.ok(await waitT(lobby, "map"), "a's other socket got no map on the entry");
   a.send({ t: "leave" });
@@ -561,7 +584,8 @@ test("owner's truceOff with code from outside the room", async () => {
   const ha = await homeOf("tc-a", PORT);
   const hb = await ownMaze("tc-b", PORT);
   await homeOf("tc-c", PORT);
-  const a = await enter("tc-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: 0 });
+  await fund("tc-a", ha, PORT, FEE);
+  const a = await enter("tc-a", hb.code, PORT, { from: ha.code, side: "W", how: "transit", fee: FEE });
   const sa = await seatOf(a);
   assert.equal(refusalKey(sa), null);
   const t0 = await firstTick(a, sa);
