@@ -15,7 +15,7 @@ const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Co
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock }) {
+                mime, fs, clock, idents }) {
     this.root = root;               // the directory of the static files
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
     this.pass = pass;               // ADMIN_PASS (Basic auth of /debug and /drop)
@@ -35,6 +35,11 @@ class HttpRoutes {
       "/debug": (req, res, u, p) => this.inspect(req, res, u, p),
       "/drop": (req, res, u, p) => this.inspect(req, res, u, p),
     };
+    // containers-login Task 2: idents = { tickets, limiter } (account-side.cjs)
+    if (idents) {
+      this.idents = idents;
+      this.table["/ident"] = (req, res) => this.ident(req, res);
+    }
   }
 
   handle(req, res) {
@@ -48,6 +53,16 @@ class HttpRoutes {
   // unless debugOpen
   debugAllowed(req) {
     return this.debugOpen || Admin.passOk(Admin.basicPass(req.headers.authorization), this.pass);
+  }
+
+  // POST /ident: a new guest {id, key}, IDENT_PER_MIN per remote address
+  ident(req, res) {
+    if (req.method !== "POST") { res.writeHead(405, JSON_HEAD); res.end('{"error":"post"}'); return; }
+    if (!this.idents.limiter.allow((req.socket && req.socket.remoteAddress) || "")) {
+      res.writeHead(429, JSON_HEAD); res.end('{"error":"later"}'); return;
+    }
+    res.writeHead(200, JSON_HEAD);
+    res.end(JSON.stringify(this.idents.tickets.issueGuest()));
   }
 
   // ---- лоби: списък на стаите (read-only; план A.1) ----

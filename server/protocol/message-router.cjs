@@ -8,6 +8,8 @@
       its Object.hasOwn lookup is the admin's, as before);
    4. the identity: a non-empty string m.id becomes ws.cid, cut to idMax,
       once, never on an admin socket (per-tab, kept in page memory);
+      containers-login Task 2: with an `identity` (IdentityGate), {t:"ident"}
+      goes to identity.onIdent first, and step 4 is identity.rawId;
    5. the types handled before the swap guard (`before`: home);
    6. the swap guard (guard(ws, m) -> true = drop the message);
    7. the table of the other types; a type in no table is dropped.
@@ -19,19 +21,23 @@
 const owns = (table, t) => typeof t === "string" && Object.hasOwn(table, t);
 
 class MessageRouter {
-  constructor({ admin, idMax, before, guard, table }) {
+  constructor({ admin, idMax, before, guard, table, identity }) {
     this.admin = admin;             // AdminFeed (onAdmin, handles, handle)
     this.idMax = idMax;             // the longest CID (characters of m.id)
     this.before = before;           // t -> (ws, m, buf): before the swap guard
     this.guard = guard;             // (ws, m) -> true when the message is dropped
     this.table = table;             // t -> (ws, m, buf): after the swap guard
+    this.identity = identity;       // IdentityGate (onIdent, rawId), optional
   }
 
   onMessage(ws, buf) {
     let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
     if (m.t === "admin") { this.admin.onAdmin(ws, m); return; }
     if (ws.admin && this.admin.handles(m.t)) { this.admin.handle(ws, m); return; }
-    if (typeof m.id === "string" && m.id && !ws.cid && !ws.admin)
+    if (this.identity) {
+      if (m.t === "ident") { this.identity.onIdent(ws, m); return; }
+      this.identity.rawId(ws, m);
+    } else if (typeof m.id === "string" && m.id && !ws.cid && !ws.admin)
       ws.cid = m.id.slice(0, this.idMax);
     if (owns(this.before, m.t)) { this.before[m.t](ws, m, buf); return; }
     if (this.guard(ws, m)) return;

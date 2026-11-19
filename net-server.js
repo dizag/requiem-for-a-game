@@ -62,6 +62,8 @@ const { VIA_HOWS } = require("./server/portal/portal-entry.cjs");
 const { trimRecords } = require("./server/world/maze-records.cjs");
 const { buildWorldSide } = require("./server/compose/world-side.cjs");
 const { messageTable } = require("./server/compose/message-table.cjs");
+const { buildAccountSide } = require("./server/compose/account-side.cjs");
+const { secretOf } = require("./server/config/secrets.cjs");
 
 // read once, when this file loads (ruling R1): the plugin registry
 // (PAC_TEST_PLUGINS) first, then the PAC_* settings, as before
@@ -101,6 +103,10 @@ const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? DEFAULTS.LAG_CUT : proc
 const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
 // Admin page Task 1: the admin password, read once here; empty = login off
 const ADMIN_PASS = String(process.env.PAC_ADMIN_PASS || "");
+// containers-login Task 2: the id-ticket key (secret, never logged; none =
+// random per start) and raw m.id CIDs while there is no Firebase project
+const ID_KEY = secretOf(process.env, "PAC_ID_KEY", fs);
+const RAW_IDS = !process.env.PAC_FIREBASE_PROJECT;
 const LOBBY_MS = Number(process.env.PAC_LOBBY || 0);   // стартът по подразбиране е веднага
 // the handover margin: two LINK_MS trips + 1 (the rationale: relay-limits.cjs TICK_MS)
 const LINK_MS = Number(process.env.PAC_LINK_MS == null ? 700
@@ -140,6 +146,8 @@ function startServer(port) {
   const wallets = Wallet.createWallets(store, walletErr);
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
+  const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,
+                                     clock, idMax: L.ID_MAX });
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
 
@@ -231,11 +239,12 @@ function startServer(port) {
   // the HTTP side: /rooms, /room-map, /debug, /drop and the static files
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
-                                  tagOf: cidTag, mime: L.MIME, fs, clock });
+                                  tagOf: cidTag, mime: L.MIME, fs, clock,
+                                  idents: account.idents });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
   const worldQueries = new WorldQueries({ homes, records, knowledge, wallets });
-  const router = new MessageRouter({ admin: adminFeed, idMax: L.ID_MAX,
+  const router = new MessageRouter({ admin: adminFeed, idMax: L.ID_MAX, identity: account.identity,
                                      ...messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay }) });
@@ -269,6 +278,7 @@ function startServer(port) {
 
 if (require.main === module) {
   const PORT = Number(process.env.PAC_PORT || 8766);
+  if (!ID_KEY) console.log("id key: random per start (guest ids reset on restart)");
   startServer(PORT).then(() => {
     console.log("HOST SERVER : http://0.0.0.0:" + PORT +
       " — другата машина отваря http://<IP-na-hosta>:" + PORT);

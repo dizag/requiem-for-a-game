@@ -13,6 +13,11 @@ const N = Object.freeze({
   HISTORY_KEEP: 200,       // a profile keeps its newest N history entries (store)
   ACHIEVEMENTS_KEEP: 500,  // ... and its newest N achievements
   EXPORT_PAGE_MAX: 1000,   // the most items one exportPage returns
+  GUEST_ID_BYTES: 16,          // random bytes of a guest id ("g-" + 22 base64url)
+  ACCOUNT_TICKET_MS: 43200000, // an account's id ticket lasts 12 h
+  TAB_MAX: 64,                 // the longest tab token of {t:"ident"}
+  KEY_MAX: 200,                // the longest id ticket of {t:"ident"}
+  IDENT_PER_MIN: 30,           // POST /ident per remote address per minute
 });
 
 // the period of the world sweep for a resume window of resumeMs

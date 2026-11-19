@@ -1,0 +1,63 @@
+// identity-gate.cjs — IdentityGate: who a socket is. {t:"ident", id, key,
+// tab} with a valid ticket sets ws.cid; today's raw m.id only when rawIds.
+/* containers-login Task 2. The ticket's verdict picks the answer from a
+   table: guest / account accept the id; an expired account ticket answers
+   "expired" and sets nothing; anything else (no key, a bad or over-long
+   key) gets a fresh guest, never the asked id (review focus 1). A missing
+   or over-long tab is "bad". An identified socket keeps its cid; an admin
+   socket is never identified. sessions (AccountSessions, Task 3) is
+   optional: without it, claim is a no-op. */
+"use strict";
+const N = require("../../src/config/relay-numbers.cjs");
+
+const reply = (ws, msg) => ws.send(JSON.stringify({ t: "ident", ...msg }));
+const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max;
+
+class IdentityGate {
+  constructor({ tickets, rawIds, idMax, sessions, tabMax = N.TAB_MAX, keyMax = N.KEY_MAX }) {
+    this.tickets = tickets;     // IdTickets (issueGuest, check, expired)
+    this.rawIds = rawIds;       // true: a raw m.id (not "g-") is still a CID
+    this.idMax = idMax;         // the longest CID
+    this.tabMax = tabMax;       // the longest tab token
+    this.keyMax = keyMax;       // the longest ticket
+    this.sessions = sessions || { claim() {} };
+    this.verdicts = {
+      guest: (ws, id, tab) => this.accept(ws, id, "guest", tab),
+      account: (ws, id, tab) => this.accept(ws, id, "account", tab),
+      expired: (ws) => reply(ws, { k: "expired" }),
+      none: (ws, id, tab) => this.newGuest(ws, tab),
+    };
+  }
+
+  onIdent(ws, m) {
+    if (ws.admin) return;
+    if (ws.cid) { reply(ws, { k: "ok", id: ws.cid }); return; }
+    if (!okString(m.tab, this.tabMax)) { reply(ws, { k: "bad" }); return; }
+    this.verdicts[this.verdictOf(m.id, m.key)](ws, m.id, m.tab);
+  }
+  verdictOf(id, key) {
+    if (!okString(id, this.idMax) || !okString(key, this.keyMax)) return "none";
+    return this.tickets.check(id, key) || (this.tickets.expired(id, key) ? "expired" : "none");
+  }
+  accept(ws, id, kind, tab) {
+    ws.cid = id; ws.kind = kind; ws.tab = tab;
+    this.sessions.claim(id, tab, ws);
+    reply(ws, { k: "ok", id });
+  }
+  newGuest(ws, tab) {
+    const g = this.tickets.issueGuest();
+    ws.cid = g.id; ws.kind = "guest"; ws.tab = tab;
+    this.sessions.claim(g.id, tab, ws);
+    reply(ws, { k: "new", id: g.id, key: g.key });
+  }
+
+  // today's step 4: a non-empty string m.id, cut to idMax, once, never on
+  // an admin socket — and only while rawIds, never a "g-" id
+  rawId(ws, m) {
+    if (!this.rawIds || ws.cid || ws.admin) return;
+    if (typeof m.id !== "string" || !m.id || m.id.startsWith("g-")) return;
+    ws.cid = m.id.slice(0, this.idMax);
+  }
+}
+
+module.exports = { IdentityGate };
