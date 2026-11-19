@@ -56,7 +56,7 @@ test("KEYS lists every en key, including the required ones", () => {
 // every key the code uses exists in en: t("…") literals anywhere in src/
 // (and the net adapter's note("…")/die("…") status keys), every non-empty
 // `w.msg = "…"` literal (the core's message keys), and every refusal key the
-// relay sends (net-server.js refuse/refuseC("…"))
+// relay sends (refuse/refuseC("…") in net-server.js and server/**/*.cjs)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 const SRC = new URL("../src/", import.meta.url).pathname;
@@ -88,10 +88,17 @@ test("every used key exists in en", () => {
   const admKeys = [...admin.matchAll(/\bdata-t(?:-placeholder)?="([^"]*)"/g)].map((m) => m[1]);
   assert.ok(admKeys.length >= 10, "the scan found admin.html's data-t keys (" + admKeys.length + ")");
   for (const k of admKeys) used.push([SRC + "../admin.html", k]);
-  const relay = readFileSync(new URL("../net-server.js", import.meta.url), "utf8");
-  const refusals = [...relay.matchAll(/\brefuseC?\(\s*ws\s*,\s*"([^"]*)"/g)].map((m) => m[1]);
+  // the relay's refusals: net-server.js plus its classes under server/
+  const ROOT = new URL("../", import.meta.url).pathname;
+  const relayFiles = ["net-server.js", ...readdirSync(ROOT + "server", { recursive: true })
+    .filter((n) => n.endsWith(".cjs")).sort().map((n) => "server/" + n)];
+  const refusals = [];
+  for (const f of relayFiles) {
+    const relay = readFileSync(ROOT + f, "utf8");
+    for (const m of relay.matchAll(/\brefuseC?\(\s*ws\s*,\s*"([^"]*)"/g)) refusals.push([SRC + "../" + f, m[1]]);
+  }
   assert.ok(refusals.length >= 15, "the scan found the relay's refusals (" + refusals.length + ")");
-  for (const k of refusals) used.push([SRC + "../net-server.js", k]);
+  used.push(...refusals);
   const missing = used.filter(([, k]) => !KEYS.includes(k)).map(([f, k]) => f.slice(SRC.length) + ": " + k);
   assert.deepEqual(missing, []);
 });
