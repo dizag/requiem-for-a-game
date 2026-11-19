@@ -54,12 +54,14 @@ const PAIRS = [
     [["block"]]],
   ["heroBlocks powered/powered", "collide", "hero", "hero", { mode: "owned", rel: "foreign", shield: "off/off",
     aState: "powered", bState: "powered" }, [["block"]]],
-  // world map, Task 1: the dead row enterCell hero portal -> enterMaze is gone (the portals plugin owns it)
-  ["enterPortal (no base row)", "enterCell", "hero", "portal", { rel: "own", aState: "conqueredOwn" }, []],
-  ["enterPortal unconquered (no row)", "enterCell", "hero", "portal", { rel: "own", aState: "plain" }, []],
-  ["enterPortal foreign (no row)", "enterCell", "hero", "portal", { rel: "foreign", aState: "conqueredOwn" }, []],
+  // world map, Task 1: the dead row enterCell hero portal -> enterMaze is gone (the portals plugin owns it);
+  // Task 2: the portals plugin's one row parks the hero, whatever the keys
+  ["enterPortal (portals row)", "enterCell", "hero", "portal", { rel: "own", aState: "conqueredOwn" }, [["portalPark"]]],
+  ["enterPortal unconquered (portals row)", "enterCell", "hero", "portal", { rel: "own", aState: "plain" }, [["portalPark"]]],
+  ["enterPortal foreign (portals row)", "enterCell", "hero", "portal", { rel: "foreign", aState: "conqueredOwn" }, [["portalPark"]]],
   // siege / towers
-  ["takeTower", "enterCell", "hero", "tower", { mode: "conquest" }, [["takeTower", POW, 100]]],
+  // world map Task 2: the conquest tower row is the portals plugin's: the same call, then portalsMark
+  ["takeTower", "enterCell", "hero", "tower", { mode: "conquest" }, [["takeTower", POW, 100], ["portalsMark"]]],
   ["siegeTakeTower", "enterCell", "hero", "tower", { mode: "owned" }, [["siegeFlag", POW, DEFAULTS.TOWER_BACK]]],
   ["siegeEatDot", "enterCell", "hero", "dot", { mode: "owned" }, [["eatDot", 10], ["siegeDotBack", DEFAULTS.DOT_BACK]]],
   ["ghostKillsForeign", "collide", "hero", "ghost", HG("owned", "foreign", "off", ALIVE, "normal"), [["killHero", "a"]]],

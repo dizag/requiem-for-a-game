@@ -1,0 +1,15 @@
+{
+  "interaction": {
+    "enterCell": { "hero": {
+      "portal": {
+        "*": { "*": { "*": { "*": { "*": { "*": [["portalPark"]] } } } } }
+      },
+      "dot": {
+        "conquest": { "*": { "*": { "*": { "*": { "*": [["eatDot", "score.dot"], ["portalsMark"]] } } } } }
+      },
+      "tower": {
+        "conquest": { "*": { "*": { "*": { "*": { "*": [["takeTower", "energizers.power", "score.energizer"], ["portalsMark"]] } } } } }
+      }
+    } }
+  }
+}

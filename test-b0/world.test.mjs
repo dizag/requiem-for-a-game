@@ -117,6 +117,8 @@ test("terrain reserves the cell kind PORTAL; no layout carries one", () => {
 // (check conquered). World map, Task 1: the base portal row (enterCell hero
 // portal -> enterMaze) is gone; the portals plugin owns that row. The state
 // still holds; the base layers call nothing for a portal, conquered or not.
+// Task 2: the portals plugin (STD) owns the one row: portalPark, whatever
+// the keys; STD without portals has no row.
 test("portal row: state conqueredOwn is off unconquered, on conquered; no base portal row", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   const M = createMachine(b.machine, DEFAULTS);
@@ -126,15 +128,22 @@ test("portal row: state conqueredOwn is off unconquered, on conquered; no base p
   const calls = (rel) => M.calls("enterCell", "hero", "portal", { mode: w.mode, rel, aState: aState() });
   assert.equal(w.conquered, false);
   assert.equal(M.states(w, h).includes("conqueredOwn"), false);
-  assert.deepEqual(calls("own"), []);
+  const PARK = [["portalPark"]];
+  assert.deepEqual(calls("own"), PARK);
   w.conquered = true;
   assert.equal(M.states(w, h).includes("conqueredOwn"), true);
-  assert.deepEqual(calls("own"), []);
-  assert.deepEqual(calls("other"), []);
+  assert.deepEqual(calls("own"), PARK);
+  assert.deepEqual(calls("other"), PARK);
+  const B0 = createMachine(loadPlugins(NO_PORTALS).machine, DEFAULTS);
+  assert.deepEqual(B0.calls("enterCell", "hero", "portal", { mode: w.mode, rel: "own", aState: "conqueredOwn" }), [],
+    "no base row");
 });
 
+// world map Task 2: on STD minus portals (the base rows alone); with STD
+// the portals plugin's row would park the hero (portals.test.mjs)
+const NO_PORTALS = Core.STD_PLUGINS.filter(p => p.id !== "portals");
 test("no base row calls enterMaze (the seam is not reached)", () => {
-  const w = Core.createWorld({ seed: 4, mode: "conquest" });
+  const w = Core.createWorld({ seed: 4, mode: "conquest", plugins: NO_PORTALS });
   w.conquered = true;
   assert.deepEqual(w.fire("enterCell", "hero", "portal", { mode: w.mode, rel: "own",
     aState: "conqueredOwn", subj: { a: w.heroes[0] }, key: 0 }), []);

@@ -40,9 +40,9 @@ test("plugin shape is spec §11", () => {
   assert.ok(towers.view, "view entry (adapter side)");
 });
 
-test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, bombs]; index exports sessionHash", () => {
-  // bombs spec: bombs is appended last
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs"]);
+test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, bombs, portals]; index exports sessionHash", () => {
+  // bombs spec: bombs is appended last; world map Task 2: portals after it
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 
@@ -143,7 +143,11 @@ test("sessionHash uint32", () => {
   // world map, Task 1 (passage hero portal -> open; the dead row enterCell
   // hero portal -> enterMaze removed): 2434149093 (0x91162ae5) -> 3920285679 (0xe9aacfef)
   assert.notEqual(h, 2434149093, "the portal data changed the STD sessionHash on purpose");
-  assert.equal(h, 3920285679, "the STD sessionHash after the portal data");
+  // world map, Task 2 (the portals plugin: its rows enterCell hero portal ->
+  // portalPark, the conquest dot / tower rows + portalsMark, its commands):
+  // 3920285679 (0xe9aacfef) -> 3044918977 (0xb57de6c1)
+  assert.notEqual(h, 3920285679, "the portals plugin changed the STD sessionHash on purpose");
+  assert.equal(h, 3044918977, "the STD sessionHash after the portals plugin");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
@@ -194,7 +198,9 @@ test("takeTower row: entering a tower takes it with the full window", () => {
   const w = Core.createWorld({ seed: 4, mode: "conquest" });
   const h = w.heroes[0], tw = towerList(w)[0];
   const calls = w.fire("enterCell", "hero", "tower", { mode: w.mode, subj: { a: h }, key: tw.key });
-  assert.deepEqual(calls, [["takeTower", 8000, 100]]);
+  // world map Task 2: in conquest the portals plugin's tower row makes the
+  // same call, then notes the finisher (portalsMark)
+  assert.deepEqual(calls, [["takeTower", 8000, 100], ["portalsMark"]]);
   assert.equal(tw.taken, true);
   assert.equal(w.energ.has(tw.key), false);
   assert.equal(h.pow, 8000);
@@ -241,8 +247,9 @@ test("STD conquest: all dots gone but a tower standing is not a win", () => {
 // bombs spec Ruling 17: bombs run in classic too (the box draws w.rnd and
 // the layer is in wireHash), so the premise "classic is the base world" holds
 // for STD without bombs; the bombs layer itself is pinned in bombs.test.mjs
-// and wire-hash.test.mjs
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs");
+// and wire-hash.test.mjs. World map Task 2: the portals layer too is in
+// every mode (it follows bombs), so the base world is STD without both
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs" && p.id !== "portals");
 test("classic is bit-identical with or without the towers plugin", () => {
   for (const seed of [1, 7]){
     const a = runHashes({ seed, plugins: NO_BOMBS }, 300), b = runHashes({ seed, plugins: [] }, 300);
@@ -262,7 +269,9 @@ test("restore refuses a snapshot with an unknown layer id (and a missing one)", 
   const d = JSON.parse(w.serialize());
   assert.throws(() => set.restore(w, { ...d.layers, zz: {} }), /непознат пласт zz/);
   // conquest with towers -> conquest without: refused, world untouched
-  const withT = Core.createWorld({ seed: 4, mode: "conquest" });
+  // (world map Task 2: STD minus bombs and portals, so the first layer the
+  // bare world lacks is towers; the portals layer comes before it)
+  const withT = Core.createWorld({ seed: 4, mode: "conquest", plugins: NO_BOMBS });
   const noT = Core.createWorld({ seed: 4, mode: "conquest", plugins: [] });
   const before = noT.serialize();
   assert.throws(() => noT.restore(withT.serialize()), /непознат пласт towers/);

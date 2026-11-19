@@ -84,8 +84,8 @@ function boxAround(w, cx, cy, r){
 // siege Task 15 (spec §7.1, named contract change): the plugin has no touch
 // row now; the general siege rows decide for passive and aggressive alike
 test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTemplate row", () => {
-  // bombs spec: bombs is appended last
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs"]);
+  // bombs spec: bombs is appended last; world map Task 2: portals after it
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals"]);
   const b = loadPlugins(Core.STD_PLUGINS);
   // state machine Task 16: the bundle has no dims; the template's gTpl()
   // gives the interaction key tpl

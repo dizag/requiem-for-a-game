@@ -16,6 +16,9 @@
 // set with ghost-hunt and without ghost-mods fails at load.
 // The bombs spec (2026-11-18) appended bombs last, after ghostAmbush: its
 // timers rows run after the other plugins' (box after the energizer).
+// World map Task 2 (2026-11-19) appended portals last, after bombs: the
+// portal rules (park, portalBack / portalIn / portalOut) and the conquest
+// dot / tower rows that note the finisher (it needs towers' takeTower).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -28,8 +31,9 @@ import ghostHunt from "./ghost-hunt/index.js";
 import ghostOrders from "./ghost-orders/index.js";
 import ghostAmbush from "./ghost-ambush/index.js";
 import bombs from "./bombs/index.js";
+import portals from "./portals/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, bombs]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, bombs, portals]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 

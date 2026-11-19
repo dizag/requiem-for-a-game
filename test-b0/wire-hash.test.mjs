@@ -30,8 +30,9 @@ const layer = (id, extra) => Object.assign({
 // bombs spec Ruling 17: the bombs layer runs in classic too, so an STD
 // classic world has a plugin layer and its wireHash is the formula (pinned
 // below); "wireHash equals tickHash" holds for classic worlds without the
-// bombs plugin (STD minus bombs)
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs");
+// bombs plugin (STD minus bombs). World map Task 2: the portals layer
+// follows bombs (every mode, in wireHash), so: STD minus bombs and portals
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs" && p.id !== "portals");
 test("classic wireHash equals tickHash (every tick of every classic golden run)", () => {
   const classic = scenarios.filter(sc => !sc.opts.mode);
   assert.ok(classic.length >= 5);
@@ -55,11 +56,12 @@ test("classic wireHash equals tickHash (every tick of every classic golden run)"
   }
 });
 
-test("STD classic carries the bombs layer: wireHash follows the formula", () => {
+test("STD classic carries the bombs and portals layers: wireHash follows the formula", () => {
   const w = Core.createWorld({ seed: 9 }); w.start();
   for (let t = 0; t < 40; t++) w.stepTick();
-  assert.deepEqual(Object.keys(w.layerSums()).filter(id => BASE_IDS.indexOf(id) < 0), ["bombs"]);
-  assert.equal(w.wireHash(), Core.fnv1a(String(w.tickHash()) + "|bombs:" + w.layerSums().bombs));
+  assert.deepEqual(Object.keys(w.layerSums()).filter(id => BASE_IDS.indexOf(id) < 0).sort(), ["bombs", "portals"]);
+  assert.equal(w.wireHash(), Core.fnv1a(String(w.tickHash()) + "|bombs:" + w.layerSums().bombs +
+                                        ",portals:" + w.layerSums().portals));
 });
 
 test("wireHash is the spec formula over the sorted plugin layer ids", () => {
@@ -68,7 +70,7 @@ test("wireHash is the spec formula over the sorted plugin layer ids", () => {
   for (let t = 0; t < 40; t++) w.stepTick();
   const sums = w.layerSums();
   const ids = Object.keys(sums).filter(id => BASE_IDS.indexOf(id) < 0).sort();
-  assert.deepEqual(ids, ["bombs", "orders", "siege", "towers"]);   // ambush-pincer Task 2: + orders; bombs spec: + bombs
+  assert.deepEqual(ids, ["bombs", "orders", "portals", "siege", "towers"]);   // ambush-pincer Task 2: + orders; bombs spec: + bombs; world map Task 2: + portals
   const want = Core.fnv1a(String(w.tickHash()) + "|" +
                           ids.map(id => id + ":" + sums[id]).join(","));
   assert.equal(w.wireHash(), want);

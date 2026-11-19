@@ -50,12 +50,13 @@ test("duplicate cmd key throws", () => {
 });
 
 // ghost modifiers Task 1: ghost-mods adds the cmd "mod"
-test("bundle.cmds: frozen, STD owns exit/mod/own/tpl/tplClear; sessionHash covers the keys", () => {
+test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/tpl/tplClear; sessionHash covers the keys", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
-  assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "mod", "own", "tpl", "tplClear"]);
-  // bombs spec: bombs is appended last
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs"]);
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["exit", "mod", "own", "portalBack", "portalIn", "portalOut", "tpl", "tplClear"]);
+  // bombs spec: bombs is appended last; world map Task 2: portals after it
+  // (its commands portalBack / portalIn / portalOut)
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals"]);
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   // state machine Task 16: no rule table any more (no a.table); the ids
   // and the cmd keys are what differs

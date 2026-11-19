@@ -110,8 +110,9 @@ test("seats: onSeat* hooks gone", () => {
 
 // bombs spec Ruling 1: STD carries the bombs layer (its box draws w.rnd and
 // its sum is in wireHash); the fixture pins the seats migration, not bombs,
-// so the sequence runs on STD minus bombs
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs");
+// so the sequence runs on STD minus bombs. World map Task 2: the portals
+// layer (every mode, in wireHash) is not the seats migration either: minus it
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs" && p.id !== "portals");
 const noBombsCore = { ...Core, createWorld: (o) => Core.createWorld({ plugins: NO_BOMBS, ...o }) };
 test("seats: wireHash unchanged for a seat sequence vs pre-migration fixture", () => {
   const now = seatSequence(noBombsCore, Siege.SIEGE_SEATS);
