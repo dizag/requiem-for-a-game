@@ -28,6 +28,10 @@ class ResumeWindow {
   }
 
   onClose(ws) {
+    // once per socket: an evicted tab's close runs at the eviction
+    // (AccountSessions.onEvicted), its "close" event later is a no-op
+    if (ws.closeDone) return;
+    ws.closeDone = true;
     const { seats, registry, timeline, clock, transits, allGone } = this;
     this.snapJudge.endSwap(ws);       // final review m1
     const r = ws.room; if (!r) return;

@@ -5,7 +5,8 @@
    (no PAC_FIREBASE_PROJECT) come from net-server.js. Each build has its own
    limiter and sessions (no module-level state). Task 3: the gate claims
    each identified socket in AccountSessions; the root releases it at the
-   socket's close (net-server.js, beside ResumeWindow's close). */
+   socket's close (net-server.js, beside ResumeWindow's close). Fix round
+   1: onEvicted (the seat's close path) comes from net-server.js. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { IdTickets } = require("../identity/id-tickets.cjs");
@@ -15,8 +16,8 @@ const { AccountSessions } = require("../identity/account-sessions.cjs");
 
 const sendJson = (ws, msg) => ws.send(JSON.stringify(msg));
 
-function buildAccountSide({ idKey, rawIds, clock, idMax }) {
-  const sessions = new AccountSessions({ send: sendJson, closeCode: N.CLOSE_ELSEWHERE });
+function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted }) {
+  const sessions = new AccountSessions({ send: sendJson, closeCode: N.CLOSE_ELSEWHERE, onEvicted });
   const tickets = new IdTickets({ key: idKey, clock, accountTtlMs: N.ACCOUNT_TICKET_MS,
                                   idBytes: N.GUEST_ID_BYTES });
   const identity = new IdentityGate({ tickets, rawIds, idMax, sessions,

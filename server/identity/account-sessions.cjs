@@ -7,15 +7,19 @@
    (release) later never touches the new tab (review focus 3). A socket the
    gate never claimed (today's raw m.id) is in no set: release ignores it.
    The seat of an evicted socket goes the way of any close: ResumeWindow
-   holds it, and the newer tab resumes it as after a reload. */
+   holds it, and the newer tab resumes it as after a reload. Fix round 1:
+   onEvicted(ws) runs that close path at once — the socket's own "close"
+   comes only after the old tab's close handshake, and the newer tab's
+   resume must find the seat's resume window already open. */
 "use strict";
 
 const ELSEWHERE = Object.freeze({ t: "ident", k: "elsewhere" });
 
 class AccountSessions {
-  constructor({ send, closeCode }) {
+  constructor({ send, closeCode, onEvicted = () => {} }) {
     this.send = send;            // (ws, msg) -> the relay's JSON send
     this.closeCode = closeCode;  // the close code of an evicted socket
+    this.onEvicted = onEvicted;  // ws -> its seat's close path, now
     this.byId = new Map();       // id -> { tab, sockets: Set<ws> }
   }
 
@@ -28,6 +32,7 @@ class AccountSessions {
   evict(ws) {
     this.send(ws, ELSEWHERE);
     ws.close(this.closeCode);
+    this.onEvicted(ws);
   }
 
   release(ws) {

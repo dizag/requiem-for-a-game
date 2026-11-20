@@ -147,7 +147,8 @@ function startServer(port) {
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,
-                                     clock, idMax: L.ID_MAX });
+                                     clock, idMax: L.ID_MAX,
+                                     onEvicted: (ws) => events.emit("seatClose", ws) });
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
 
@@ -205,6 +206,7 @@ function startServer(port) {
                                       peerPauseMs: L.PEER_PAUSE_MS });
   const handover = new SeatHandover({ snapJudge, roomMaps, timeline, ownerCommands, outcomes, seats,
                                       queries: seatQueries, lockstep, clock, refuseC, sendX });
+  events.on("seatClose", (ws) => resumeWindow.onClose(ws));   // an evicted tab: now
   events.on("giveSeat", (r, ws, seat, pd, back) => handover.giveSeat(r, ws, seat, pd, back));
   // the wake of a sleeping room and the watchers' bundles
   const roomWake = new RoomWake({ snapJudge, queries: seatQueries, roomMaps, lockstep, ownerCommands,
