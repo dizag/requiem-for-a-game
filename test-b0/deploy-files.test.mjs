@@ -113,12 +113,51 @@ test("nginx: port 80 only ACME and a 301; 443 has the security headers", () => {
   assert.match(ngx, /limit_req_zone .*rate=\$\{RATE_IDENT\}/);
 });
 
-test("nginx blocks /export /drop /debug and upgrades /room", () => {
-  assert.match(ngx, /location ~ \^\/\+\(export\|drop\|debug\)\/\*\$ \{\s*return 404;\s*\}/);
-  const room = ngx.slice(ngx.indexOf("location = /room"));
+// the allow-list: the only relay paths the pages use (routes.cjs table,
+// src/app/*: fetch /auth-config, /rooms, /room-map, POST /ident, socket /room)
+const ALLOW = ["/room", "/ident", "/auth-config", "/rooms", "/room-map"];
+
+test("nginx proxies only the allow-listed paths, each to its literal path", () => {
+  const passes = ngx.match(/proxy_pass [^;]+;/g) || [];
+  assert.equal(passes.length, ALLOW.length);
+  for (const p of ALLOW) {
+    const block = ngx.slice(ngx.indexOf("location = " + p + " {"));
+    assert.ok(ngx.includes("location = " + p + " {"), p);
+    assert.match(block.slice(0, block.indexOf("\n    }")), new RegExp("proxy_pass \\$relay" + p + "\\$is_args\\$args;"), p);
+  }
+  for (const p of ["export", "drop", "debug"]) assert.doesNotMatch(ngx, new RegExp("^\\s*location [^{\\n]*" + p, "m"), p);
+  assert.doesNotMatch(ngx, /@relay/);
+});
+
+test("nginx upgrades /room", () => {
+  const room = ngx.slice(ngx.indexOf("location = /room {"));
   assert.match(room, /proxy_set_header Upgrade \$http_upgrade;/);
   assert.match(room, /proxy_set_header Connection "upgrade";/);
   assert.match(room, /proxy_http_version 1\.1;/);
+});
+
+test("static files: no request limit, revalidated (no-cache), else 404", () => {
+  const head = ngx.slice(ngx.indexOf("listen 443"), ngx.indexOf("location"));
+  assert.doesNotMatch(head, /limit_req /, "no server-level limit_req");
+  assert.doesNotMatch(ngx, /no-store/);
+  const stat = ngx.slice(ngx.indexOf("location = / {"));
+  assert.match(stat, /try_files \/index\.html =404;/);
+  assert.match(stat, /location \/ \{\s*try_files \$uri =404;\s*expires epoch;/);
+  for (const p of ALLOW) {
+    const b = ngx.slice(ngx.indexOf("location = " + p + " {"));
+    assert.match(b.slice(0, b.indexOf("\n    }")), /limit_req zone=http burst=\$\{BURST_HTTP\} nodelay;/, p);
+  }
+});
+
+test("nginx's own numbers come from limits.env", () => {
+  assert.match(ngx, /ssl_session_cache shared:SSL:\$\{SSL_CACHE\};/);
+  assert.match(ngx, /resolver 127\.0\.0\.11 valid=\$\{RESOLVER_VALID\};/);
+  assert.match(limits, /^SSL_CACHE=\S+$/m);
+  assert.match(limits, /^RESOLVER_VALID=\S+$/m);
+});
+
+test("compose: the relay's data file defaults to the data volume", () => {
+  assert.match(service("relay"), /PAC_DATA: \$\{PAC_DATA:-\/data\/world\.json\}/);
 });
 
 test("nginx overwrites X-Forwarded-For with the client address", () => {
@@ -128,11 +167,8 @@ test("nginx overwrites X-Forwarded-For with the client address", () => {
   assert.doesNotMatch(ngx, /proxy_add_x_forwarded_for/);
 });
 
-test("nginx serves the page from the site volume and proxies the rest", () => {
+test("nginx serves the page from the site volume", () => {
   assert.match(ngx, /root \/srv\/site;/);
-  assert.match(ngx, /try_files \/pacman-scroll-maze\.html @relay;/);
-  assert.match(ngx, /try_files \$uri @relay;/);
-  assert.match(ngx, /location = \/ident/);
   assert.match(y, /site:\/srv\/site:ro/);
 });
 

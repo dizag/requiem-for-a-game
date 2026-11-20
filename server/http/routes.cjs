@@ -59,6 +59,9 @@ class HttpRoutes {
   }
 
   handle(req, res) {
+    /* Task 13 fix 1: URL reads "\\" as "/", so "/x/..\\export" would reach
+       /export past nginx; a backslash in the path (raw or %5C) is a 400 */
+    if (/\\|%5c/i.test(String(req.url || "").split("?")[0])) { res.writeHead(400, JSON_HEAD); res.end('{"error":"path"}'); return; }
     const u = new URL(req.url || "/", "http://x");
     const p = decodeURIComponent(u.pathname);
     if (Object.hasOwn(this.table, p)) { this.table[p](req, res, u, p); return; }

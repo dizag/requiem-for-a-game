@@ -23,8 +23,9 @@ services:
       PAC_FIREBASE_CREDENTIALS: /run/secrets/firebase_sa
       PAC_FIREBASE_PROJECT: ${PAC_FIREBASE_PROJECT:-}
       PAC_FIREBASE_WEB: ${PAC_FIREBASE_WEB:-}
-      # empty = Firestore (or memory); a restore sets it (docs/server.md)
-      PAC_DATA: ${PAC_DATA:-}
+      # the world's JSON file in the data volume, used only when there is no
+      # Firebase project (Firestore wins); a restore copies a backup there
+      PAC_DATA: ${PAC_DATA:-/data/world.json}
       # nginx overwrites X-Forwarded-For: the /ident limiter keys on it
       PAC_TRUST_PROXY: "1"
     secrets:
@@ -37,7 +38,8 @@ services:
       - "8766"
 
   # one-shot: copies the page files from the relay image into the site
-  # volume at every start, so nginx serves the same files as the relay
+  # volume at every start; nginx serves only these and its allow-listed
+  # relay paths
   site:
     build: *relay-build
     image: pacman-relay:prod

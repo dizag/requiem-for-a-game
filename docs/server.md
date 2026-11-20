@@ -14,7 +14,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d
 |-----------|--------------|
 | `relay`   | The game relay (`net-server.js`). No published port: only nginx and the backup reach it, as `relay:8766`. |
 | `site`    | Starts, copies the page files out of the relay image into the `site` volume, and stops. |
-| `nginx`   | Port 80: only the Let's Encrypt challenge and a 301 to https. Port 443: the page, `/room` (the game socket) and the relay's other routes. `/export`, `/drop` and `/debug` give 404 from outside. |
+| `nginx`   | Port 80: only the Let's Encrypt challenge and a 301 to https. Port 443: the page files and an allow-list of relay paths (below). Everything else, `/export`, `/drop` and `/debug` included, is a 404. |
 | `certbot` | Gets the first certificate, then runs `certbot renew` every 12 h. |
 | `backup`  | Every night exports the whole game database into the `backups` volume and keeps the newest 14 files. |
 
@@ -26,12 +26,31 @@ files in `deploy/secrets/`. Nothing secret is in the repo.
 
 The `site` service copies the page files (`*.html`, the top-level `*.js`,
 `src/`, `mazes/`) from the relay image into the `site` volume at every
-start, and nginx serves them from that volume. A request for a file the
-volume does not have goes on to the relay, so nginx serves exactly what the
-relay serves today (`/` is `pacman-scroll-maze.html`), and the relay's own
-routes (`/rooms`, `/room-map`, `/auth-config`, `/ident`, ...) work as
-before. A read-only bind of the repo was not chosen: it would also expose
-`deploy/secrets/` and `.git`.
+start, and nginx serves them from that volume (`/` is `index.html`, the
+conquest app). A read-only bind of the repo was not chosen: it would also
+expose `deploy/secrets/` and `.git`.
+
+Static files carry `Cache-Control: no-cache` with an ETag, so a reload asks
+"changed?" and gets a short 304, and they have no request limit (the app
+loads about 140 modules at once).
+
+### What reaches the relay (the allow-list)
+
+nginx sends only these paths to the relay, each as its literal path:
+
+| Path | Used by |
+|------|---------|
+| `/room` | the game socket (WebSocket), both pages |
+| `/ident` | a new guest id (POST), with its own slower limit |
+| `/auth-config` | the page's public Firebase web config |
+| `/rooms` | the lobby's room list |
+| `/room-map` | one room code's map |
+
+Everything else that is not a file of the site volume is a 404 from
+nginx. The admin-only `/export`, `/drop` and `/debug` are never reachable
+from outside (the backup reaches `/export` inside). The relay also refuses
+any path with a backslash (400). A new HTTP route the page needs must be
+added to `deploy/nginx/site.conf.template`.
 
 ### Client addresses
 
@@ -82,7 +101,10 @@ Fill in `deploy/.env` (it is git-ignored):
 
 - `PAC_DOMAIN`: the full subdomain, for example `play.example.org`.
 - `PAC_EMAIL`: where Let's Encrypt writes about the certificate.
-- `PAC_FIREBASE_PROJECT`: the Firebase project id (empty: guests only, no login).
+- `PAC_FIREBASE_PROJECT`: the Firebase project id. Empty: guests only, no
+  login, and the world is saved in `/data/world.json` in the relay's `data`
+  volume (it survives restarts). With a project, the world is in Firestore
+  and that file is not used.
 - `PAC_FIREBASE_WEB`: the page's public Firebase web config (Firebase
   console, Project settings, Your apps), as one line of JSON in single
   quotes: `PAC_FIREBASE_WEB='{"apiKey":"...","authDomain":"...","projectId":"..."}'`.
@@ -168,20 +190,25 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env cp backup:/back
 ### Restoring a backup with PAC_DATA
 
 A backup file is the relay's JSON data format, so the relay loads it with
-`PAC_DATA`. The relay uses a JSON file only when there is no Firebase
-project (with one, Firestore wins), so a restore runs on the file:
+`PAC_DATA`. The compose file sets `PAC_DATA=/data/world.json` (the `data`
+volume). The relay uses that file only when there is no Firebase project:
+with one, Firestore wins. So:
 
-1. Copy the backup into the relay's `data` volume:
-   ```
-   docker compose -f deploy/compose.prod.yml --env-file deploy/.env cp pac-<time>.json relay:/data/world.json
-   ```
-2. In `deploy/.env`, add `PAC_DATA=/data/world.json` and empty
-   `PAC_FIREBASE_PROJECT=` (login is off while it runs on the file).
-3. Run the `up -d` command again. The relay loads the file and saves to it
-   from then on.
-
-To go back to Firestore, remove `PAC_DATA` and set the project again.
-Loading a backup file into Firestore is not a tool yet.
+- **Guests-only mode** (`PAC_FIREBASE_PROJECT` empty): the world already
+  lives in `/data/world.json`. To restore, stop the relay, copy the backup
+  over it, start again:
+  ```
+  docker compose -f deploy/compose.prod.yml --env-file deploy/.env stop relay
+  docker compose -f deploy/compose.prod.yml --env-file deploy/.env run --rm --no-deps \
+    -v "$PWD/pac-<time>.json:/in.json:ro" --entrypoint cp relay /in.json /data/world.json
+  docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d
+  ```
+  (The relay is stopped first so it cannot write its own copy over the
+  restored file.)
+- **With Firebase**: the same stop and copy, then empty `PAC_FIREBASE_PROJECT=` in
+  `deploy/.env` and run the `up -d` command; the relay runs on the file,
+  with login off. To go back to Firestore, set the project again. Loading
+  a backup file into Firestore is not a tool yet.
 
 ## 8. Exporting the accounts
 
