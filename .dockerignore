@@ -1,0 +1,15 @@
+# the relay image (deploy/Dockerfile.relay): never the secrets or the .env
+deploy/secrets
+deploy/.env
+.git
+node_modules
+.superpowers
+.worktrees
+.codegraph
+_v9-work
+logs-lobby
+docs
+test-b0
+__pycache__
+*.pyc
+.DS_Store

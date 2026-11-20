@@ -13,3 +13,7 @@ logs-lobby/
 .superpowers/
 # deps shared from the old folder by symlink
 node_modules
+
+# production deploy: the filled settings and the secret files
+deploy/.env
+deploy/secrets/

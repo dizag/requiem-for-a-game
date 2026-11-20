@@ -13,10 +13,16 @@ const Admin = require("../../relay-admin.cjs");
 const RoomMap = require("../../relay-roommap.cjs");
 
 const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+/* containers-login Task 13: the /ident limiter's key. Behind nginx (which
+   overwrites X-Forwarded-For with the client address) the first hop of that
+   header, else the socket address; without trustProxy, the socket address. */
+const socketAddr = (req) => (req.socket && req.socket.remoteAddress) || "";
+const firstHop = (req) => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || socketAddr(req);
+const CLIENT_KEY = { true: firstHop, false: socketAddr };
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock, idents, authWeb, store }) {
+                mime, fs, clock, idents, authWeb, store, trustProxy }) {
     this.root = root;               // the directory of the static files
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
     this.pass = pass;               // ADMIN_PASS (Basic auth of /debug and /drop)
@@ -31,6 +37,7 @@ class HttpRoutes {
     this.fs = fs;                   // node:fs (existsSync, statSync, createReadStream)
     this.clock = clock;             // { now, ... }
     this.authWeb = authWeb || "";   // PAC_FIREBASE_WEB: the page's public Firebase config (JSON)
+    this.clientKey = CLIENT_KEY[trustProxy === true];   // PAC_TRUST_PROXY=1: behind nginx
     this.table = {
       "/rooms": (req, res) => this.roomsList(res),
       "/room-map": (req, res, u) => this.roomMap(res, u),
@@ -94,10 +101,10 @@ class HttpRoutes {
     res.end(JSON.stringify(page));
   }
 
-  // POST /ident: a new guest {id, key}, IDENT_PER_MIN per remote address
+  // POST /ident: a new guest {id, key}, IDENT_PER_MIN per client (clientKey)
   ident(req, res) {
     if (req.method !== "POST") { res.writeHead(405, JSON_HEAD); res.end('{"error":"post"}'); return; }
-    if (!this.idents.limiter.allow((req.socket && req.socket.remoteAddress) || "")) {
+    if (!this.idents.limiter.allow(this.clientKey(req))) {
       res.writeHead(429, JSON_HEAD); res.end('{"error":"later"}'); return;
     }
     res.writeHead(200, JSON_HEAD);

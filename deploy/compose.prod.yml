@@ -1,0 +1,123 @@
+# deploy/compose.prod.yml — the production deploy (containers-login Task 13).
+# One command, from the repo root (docs/server.md):
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d
+# Settings: deploy/.env (from .env.example); numbers: deploy/limits.env;
+# secrets: files in deploy/secrets/ (git-ignored), never values in here.
+name: pacman
+
+x-relay-build: &relay-build
+  context: ..
+  dockerfile: deploy/Dockerfile.relay
+
+services:
+  # the game relay: HTTP routes, the /room socket, the page. Inside only:
+  # nginx and the backup reach it as relay:8766
+  relay:
+    build: *relay-build
+    image: pacman-relay:prod
+    restart: unless-stopped
+    environment:
+      PAC_PORT: "8766"
+      PAC_ADMIN_PASS_FILE: /run/secrets/admin_pass
+      PAC_ID_KEY_FILE: /run/secrets/id_key
+      PAC_FIREBASE_CREDENTIALS: /run/secrets/firebase_sa
+      PAC_FIREBASE_PROJECT: ${PAC_FIREBASE_PROJECT:-}
+      PAC_FIREBASE_WEB: ${PAC_FIREBASE_WEB:-}
+      # empty = Firestore (or memory); a restore sets it (docs/server.md)
+      PAC_DATA: ${PAC_DATA:-}
+      # nginx overwrites X-Forwarded-For: the /ident limiter keys on it
+      PAC_TRUST_PROXY: "1"
+    secrets:
+      - admin_pass
+      - firebase_sa
+      - id_key
+    volumes:
+      - data:/data
+    expose:
+      - "8766"
+
+  # one-shot: copies the page files from the relay image into the site
+  # volume at every start, so nginx serves the same files as the relay
+  site:
+    build: *relay-build
+    image: pacman-relay:prod
+    restart: "no"
+    command: ["sh", "-c", "rm -rf /site/* && cp -r /app/*.html /app/*.js /app/src /app/mazes /site/"]
+    volumes:
+      - site:/site
+
+  # https in front: ACME + 301 on 80, the page and the relay on 443
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      site:
+        condition: service_completed_successfully
+      relay:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    env_file:
+      - limits.env
+    environment:
+      PAC_DOMAIN: ${PAC_DOMAIN}
+    volumes:
+      - ./nginx/site.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # a start-up hook: the self-signed certificate if there is none yet,
+      # then a watcher that reloads nginx when the certificate changes
+      - ./nginx/init-cert.sh:/docker-entrypoint.d/40-init-cert.sh:ro
+      - site:/srv/site:ro
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot:ro
+
+  # the first real certificate (webroot), then certbot renew every RENEW_EVERY
+  certbot:
+    image: certbot/certbot:v2.11.0
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    env_file:
+      - limits.env
+    environment:
+      PAC_DOMAIN: ${PAC_DOMAIN}
+      PAC_EMAIL: ${PAC_EMAIL}
+    entrypoint: ["/bin/sh", "/init-cert.sh", "certbot"]
+    volumes:
+      - ./nginx/init-cert.sh:/init-cert.sh:ro
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+
+  # nightly tools/export-db.cjs into the backups volume, BACKUP_KEEP kept;
+  # straight to relay:8766 (nginx 404s /export), the password from the secret
+  backup:
+    build: *relay-build
+    image: pacman-relay:prod
+    restart: unless-stopped
+    depends_on:
+      - relay
+    env_file:
+      - limits.env
+    environment:
+      PAC_ADMIN_PASS_FILE: /run/secrets/admin_pass
+    secrets:
+      - admin_pass
+    command: ["sh", "/backup.sh", "loop"]
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - backups:/backups
+
+secrets:
+  admin_pass:
+    file: ./secrets/admin_pass
+  firebase_sa:
+    file: ./secrets/firebase_sa.json
+  id_key:
+    file: ./secrets/id_key
+
+volumes:
+  data:
+  site:
+  backups:
+  letsencrypt:
+  certbot_www:

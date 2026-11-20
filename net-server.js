@@ -104,7 +104,7 @@ const WORLD_FLUSH_MS = Number(process.env.PAC_WORLD_FLUSH_MS == null ? DEFAULTS.
 const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? DEFAULTS.LAG_CUT : process.env.PAC_LAG_CUT);
 const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
 // Admin page Task 1: the admin password, read once here; empty = login off
-const ADMIN_PASS = String(process.env.PAC_ADMIN_PASS || "");
+const ADMIN_PASS = secretOf(process.env, "PAC_ADMIN_PASS", fs) || "";   // Task 13: or _FILE
 // containers-login Task 2: the id-ticket key (secret, never logged; none =
 // random per start) and raw m.id CIDs while there is no Firebase project
 const ID_KEY = secretOf(process.env, "PAC_ID_KEY", fs);
@@ -256,6 +256,7 @@ function startServer(port) {
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
+                                  trustProxy: process.env.PAC_TRUST_PROXY === "1",   // Task 13: nginx
                                   idents: account.idents, authWeb: FIREBASE_WEB, store });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
