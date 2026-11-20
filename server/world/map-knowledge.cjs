@@ -62,6 +62,22 @@ class MapKnowledge {
     const s = this.knowers.get(c);
     if (s && s.size === 0) this.knowers.delete(c);
   }
+  /* containers-login Task 7: `to` knows the union of both lists (its own
+     order first) and `from` knows nothing; returns `to`'s cells. Nothing
+     is saved here: the caller commits the list. */
+  moveList(from, to) {
+    const mine = this.known.get(from) || [];
+    const l = (this.known.get(to) || []).slice();
+    for (const c of mine) {
+      const s = this.knowers.get(c);
+      s.delete(from);
+      s.add(to);
+      if (!l.includes(c)) l.push(c);
+    }
+    this.known.delete(from);
+    this.setList(to, l);
+    return l.slice();
+  }
   knowersOf(x, y) {
     const s = this.knowers.get(cellOf(x, y));
     if (!s) return [];

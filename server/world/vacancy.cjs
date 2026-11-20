@@ -97,6 +97,8 @@ class Vacancy {
     if (!cid || !this.homes.grid || this.cidOnline(cid) || this.offSince.has(cid)) return;
     if (this.homes.grid.ownedBy(cid).length) this.offSince.set(cid, this.clock.now());
   }
+  // containers-login Task 7: `cid` moved to another id — its offline mark goes
+  forget(cid) { this.offSince.delete(cid); }
   // startup: every owner is offline from `now` — back within resumeMs or vacated
   ownersOfflineFrom(now) {
     for (const sq of this.homes.grid.all()) if (sq.owner !== null) this.offSince.set(sq.owner, now);

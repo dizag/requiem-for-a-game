@@ -138,6 +138,17 @@ function createGrid({ world, squares = [], rnd }) {
     return step ? out(find(x + step[0], y + step[1])) : null;
   }
 
+  /* containers-login Task 7: every square of `from` goes to `to`; a home
+     placed for `from` becomes `to`'s placed home. Not marked changed: the
+     caller writes the returned copies in its own commit. */
+  function moveOwner(from, to) {
+    return owned(from).map((sq) => {
+      sq.owner = to;
+      if (sq.placed === from) sq.placed = to;
+      return copy(sq);
+    });
+  }
+
   function changed() {
     const list = [...touched].map((k) => out(byCell.get(k)));
     touched.clear();
@@ -154,6 +165,7 @@ function createGrid({ world, squares = [], rnd }) {
     give,
     vacate,
     vacateAt,
+    moveOwner,
     changed,
     all: () => [...byCell.values()].sort((a, b) => a.idx - b.idx).map(copy),
   };

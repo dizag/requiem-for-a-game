@@ -51,6 +51,14 @@ function createWallets(store, onErr) {
     load(all) { for (const pid of Object.keys(all || {})) pts.set(pid, all[pid]); },
     points,
     add,
+    /* containers-login Task 7: all of `from`'s points go to `to` in memory
+       only -> the delta; the caller's commit writes the one ledger entry */
+    moveAll(from, to) {
+      const delta = points(from);
+      pts.delete(from);
+      if (delta) pts.set(to, points(to) + delta);
+      return delta;
+    },
     // R12: the payer's fee goes to the owner -> null, or the refusal key
     pay(payer, owner, fee, ref) {
       if (points(payer) < fee) return "refused.funds";

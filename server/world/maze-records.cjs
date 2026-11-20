@@ -89,6 +89,14 @@ class MazeRecords {
       this.recCell.delete(cellOf(rec.x, rec.y));
     this.store.dropRecord(rec.code).catch(this.onStoreErr("изтриване " + rec.code));
   }
+  /* containers-login Task 7: every record of `from` is `to`'s now;
+     returns their stored copies (the caller commits them) */
+  moveOwner(from, to) {
+    const moved = [];
+    for (const rec of this.mazes.values())
+      if (rec.cid === from) { rec.cid = to; moved.push(this.recToStore(rec)); }
+    return moved;
+  }
   /* Кодът MAZE-xxxxxxxx (fnv1a на CID-а) е старият код на MY MAZE (същата
      сметка като pac-rooms.js conquestCode()). World-map Task 6: кодът на
      началния лабиринт е кодът на квадрата; старият се приема още само за
