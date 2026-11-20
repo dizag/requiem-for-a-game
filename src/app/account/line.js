@@ -11,7 +11,7 @@
 // A socket that could not be made, or closed (not by close() and not by
 // "elsewhere") while it still held messages or waited for their answers,
 // tells onDrop(lost) — the messages that will never be answered — so the
-// panel is never left waiting (a relay restart, a network blip).
+// panel never hangs (a relay restart, a network blip).
 //   hooks: IdClient.relayHooks() — {ident(), onIdent(m)}; {} = an old relay
 const PASS = new Set(["auth", "profile"]);
 

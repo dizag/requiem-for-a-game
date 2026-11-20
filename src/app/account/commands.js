@@ -92,7 +92,7 @@ export class AccountCommands {
     this.#net.send({ t: "auth", token, tab: this.#book.tab() });
   }
 
-  /** The account line lost these messages: a login waiting on them ends. */
+  /** The account line lost these messages: a login that needs them ends. */
   onDrop(lost){
     if (Array.isArray(lost) && lost.length) this.#stuck();
   }
