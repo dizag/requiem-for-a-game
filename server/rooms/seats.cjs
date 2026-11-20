@@ -14,10 +14,11 @@
    The close handler (the resume window) is split off into ResumeWindow
    to keep this file small; it takes this class. */
 "use strict";
+const { NO_EVENTS } = require("../events.cjs");
 
 class Seats {
   constructor({ registry, timeline, clock, queries, ownerCommands, transits, cooldowns, conquests,
-                sendNames, restRoom, allGone, awayMs, lagCut, dly, tail, holdMs }) {
+                sendNames, restRoom, allGone, awayMs, lagCut, dly, tail, holdMs, events = NO_EVENTS }) {
     this.registry = registry;       // RoomRegistry (get, values)
     this.timeline = timeline;       // RoomTimeline
     this.clock = clock;             // { now, setTimeout, clearTimeout, setInterval, clearInterval }
@@ -34,6 +35,7 @@ class Seats {
     this.dly = dly;                 // DLY: the input delay D
     this.tail = tail;               // TAIL: the codes of a full frame
     this.holdMs = holdMs;           // HOLD_MS: the longest common pause
+    this.events = events;           // RelayEvents (containers-login Task 6: "seatOut")
     this.lagIv = 0;
   }
 
@@ -186,6 +188,7 @@ class Seats {
     this.cooldowns.coolSeat(r, pd.cid, dead === null ? this.clock.now() : this.clock.now() - dead,
              dead !== null || !!this.conquests.attackersIn(r), s);
     this.timeline.pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
+    this.events.emit("seatOut", { r, seat: s, cid: pd.cid, dead: dead !== null });   // Task 6: stats
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);
     if (this.allGone(r) && r.pending.size === 0) this.restRoom(r);
   }

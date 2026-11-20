@@ -43,18 +43,22 @@ class ProfileBook {
     p.lastSeen = now;
     this.save(pid);
   }
-  bump(pid, stat, n = 1) {
-    const p = this.book.get(pid);
-    if (!p || !STATS.includes(stat)) return;
-    p.stats[stat] += n;
-    this.save(pid);
-  }
-  addHistory(pid, { code, x, y, kind }) {
+  bump(pid, stat, n = 1) { this.apply(pid, { bumps: { [stat]: n } }); }
+  addHistory(pid, entry) { this.apply(pid, { history: entry }); }
+  /* Task 6: one game event is one write — its bumps ({stat: n}; n a
+     positive integer, else ignored: a bad count would fail isProfile and
+     every later write) and its history entry ({code, x, y, kind}) */
+  apply(pid, { bumps = {}, history = null }) {
     const p = this.book.get(pid);
     if (!p) return;
+    const ok = Object.entries(bumps).filter(([k, n]) => STATS.includes(k) && Number.isInteger(n) && n > 0);
+    for (const [k, n] of ok) p.stats[k] += n;
+    if (history) this.push(p, history);
+    if (ok.length || history) this.save(pid);
+  }
+  push(p, { code, x, y, kind }) {
     p.history.push({ code, x, y, kind, at: this.clock.now() });
     if (p.history.length > this.historyKeep) p.history.splice(0, p.history.length - this.historyKeep);
-    this.save(pid);
   }
   // a copy for its own socket only; null for a pid with no profile
   view(pid) {

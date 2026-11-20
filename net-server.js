@@ -148,7 +148,7 @@ function startServer(port) {
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,
                                      clock, idMax: L.ID_MAX,
-                                     onEvicted: (ws) => events.emit("seatClose", ws), store });
+                                     onEvicted: (ws) => events.emit("seatClose", ws), store, events });
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
 
@@ -165,7 +165,7 @@ function startServer(port) {
   // the seat lifecycle; the admin labels go out as "sendNames", the last
   // seat gone as "roomEmpty"
   const seats = new Seats({ registry, timeline, clock, queries: seatQueries, ownerCommands, transits,
-                            cooldowns, conquests,
+                            cooldowns, conquests, events,
                             sendNames: (r) => events.emit("sendNames", r),
                             restRoom: (r) => events.emit("roomEmpty", r), allGone,
                             awayMs: AWAY_MS, lagCut: LAG_CUT, dly: L.DLY, tail: L.TAIL,
@@ -197,7 +197,7 @@ function startServer(port) {
                                   oWait: L.O_WAIT, oLag: L.O_LAG, oAhead: L.O_AHEAD,
                                   oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
-                                  cooldowns, transits, seats, snapJudge, refuse, refuseC,
+                                  cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),
                                   deadOf: deadCut(DEAD_MAX_MS), relayOnlyKinds: L.RELAY_ONLY, lobbyMs: LOBBY_MS });
   const frameRelay = new FrameRelay({ timeline, clock, queries: seatQueries, lockstep, outcomes, seats,

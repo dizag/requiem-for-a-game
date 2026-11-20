@@ -19,4 +19,7 @@ class RelayEvents {
   }
 }
 
-module.exports = { RelayEvents };
+// a bus with no listeners: a class built alone (a test) emits into nothing
+const NO_EVENTS = Object.freeze({ on() {}, emit() {} });
+
+module.exports = { RelayEvents, NO_EVENTS };

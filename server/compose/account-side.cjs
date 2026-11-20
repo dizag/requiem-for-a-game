@@ -10,7 +10,9 @@
    Task 5: the accounts' profiles (ProfileBook on the relay's store; the
    root loads them right after loadAll) and {t:"profile"} (ProfileQueries).
    An account's lastSeen is touched at its ident and at its socket's close
-   (onClose, which also releases the session) — never per tick. */
+   (onClose, which also releases the session) — never per tick.
+   Task 6: ProfileStats counts the game's events (net-server.js's bus;
+   a side built alone has a bus of its own) into the profiles. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { IdTickets } = require("../identity/id-tickets.cjs");
@@ -19,12 +21,15 @@ const { RateLimiter } = require("../http/rate-limiter.cjs");
 const { AccountSessions } = require("../identity/account-sessions.cjs");
 const { ProfileBook } = require("../profile/profile-book.cjs");
 const { ProfileQueries } = require("../profile/profile-queries.cjs");
+const { ProfileStats } = require("../profile/profile-stats.cjs");
+const { RelayEvents } = require("../events.cjs");
 
 const sendJson = (ws, msg) => ws.send(JSON.stringify(msg));
 
-function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted, store }) {
+function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted, store, events = new RelayEvents() }) {
   const profiles = new ProfileBook({ store, clock, seenStepMs: N.SEEN_STEP_MS, historyKeep: N.HISTORY_KEEP });
   const profileQueries = new ProfileQueries({ profiles });
+  new ProfileStats({ events, profiles });     // it lives on as the bus's listener
   const sessions = new AccountSessions({ send: sendJson, closeCode: N.CLOSE_ELSEWHERE, onEvicted });
   const tickets = new IdTickets({ key: idKey, clock, accountTtlMs: N.ACCOUNT_TICKET_MS,
                                   idBytes: N.GUEST_ID_BYTES });

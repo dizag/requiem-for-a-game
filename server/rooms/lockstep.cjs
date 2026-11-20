@@ -13,6 +13,7 @@
    isRelayOnly (below) is the stateless check that OwnerCommands (built
    before this class) uses too. */
 "use strict";
+const { NO_EVENTS } = require("../events.cjs");
 
 // a command only the relay may stamp (its kind is in `kinds`)
 const isRelayOnly = (kinds, c) => !!c && typeof c === "object" && kinds.has(c.k);
@@ -27,7 +28,7 @@ const deadCut = (max) => (v) => (DEAD_CHECKS.every((ok) => ok(v)) ? Math.min(v, 
 
 class Lockstep {
   constructor({ registry, timeline, clock, queries, portal, records, cooldowns, transits, seats,
-                snapJudge, giveSeat, refuse, refuseC, deadOf, relayOnlyKinds, lobbyMs }) {
+                snapJudge, giveSeat, refuse, refuseC, deadOf, relayOnlyKinds, lobbyMs, events = NO_EVENTS }) {
     this.registry = registry;       // RoomRegistry (get)
     this.timeline = timeline;       // RoomTimeline (pushLog, spanOpen, pauseSend)
     this.clock = clock;             // { now, setTimeout, clearTimeout, ... }
@@ -44,6 +45,7 @@ class Lockstep {
     this.deadOf = deadOf;           // the page's `dead` ms, checked (null = none)
     this.relayOnlyKinds = relayOnlyKinds;   // RELAY_ONLY
     this.lobbyMs = lobbyMs;         // LOBBY_MS (PAC_LOBBY)
+    this.events = events;           // RelayEvents (containers-login Task 6: "seatOut")
   }
 
   /* World-map Task 8 (R3): the relay's own command for a seat — the
@@ -265,6 +267,7 @@ class Lockstep {
       // the page says it died (dead ms ago), else from now
       const dead = this.deadOf(m.dead);
       this.cooldowns.coolSeat(r, ws.cid, dead === null ? 0 : this.clock.now() - dead, dead !== null, seat);
+      this.events.emit("seatOut", { r, seat, cid: ws.cid, dead: dead !== null });   // Task 6: stats
     }
     try { ws.close(); } catch (e) {}
     this.seats.seatsChanged(r);              // Task 9: the steward; the XC queue

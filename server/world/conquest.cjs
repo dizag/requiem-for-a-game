@@ -25,7 +25,7 @@ class Conquest {
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.knowledge = knowledge;     // MapKnowledge (addKnown, pushKnowers)
     this.timeline = timeline;       // RoomTimeline (pushLog)
-    this.events = events;           // RelayEvents ("tellCid")
+    this.events = events;           // RelayEvents ("tellCid"; Task 6: mazeWon, mazeLost, defended)
     this.seatLive = seatLive;       // (r, i) -> the seat's socket is live
     this.notAttack = notAttack;     // Set of the seat kinds that are not an attack
     this.tagOf = tagOf;             // cid -> its short log tag
@@ -52,6 +52,12 @@ class Conquest {
     for (let i = 0; i < r.N; i++)
       if (this.seatLive(r, i) && r.players[i].cid !== r.owner && this.seatAttacks(r, i)) n++;
     return n;
+  }
+  /* containers-login Task 6: a seat went out ("seatOut"); when it was the
+     last attacker in an owned maze, its owner defended it ("defended") */
+  noteOut({ r, seat, cid }) {
+    if (!r.owner || cid === r.owner || !this.records.ownedRec(r) || !this.seatAttacks(r, seat)) return;
+    if (this.attackersIn(r) === 0) this.events.emit("defended", { cid: r.owner, code: r.code });
   }
   // every live seat of the room that is that identity hears it owns the maze
   owned(r, cid) {
@@ -115,8 +121,10 @@ class Conquest {
       knowledge.addKnown(r.owner, sq.x, sq.y);
       knowledge.pushKnowers(sq.x, sq.y);          // world-map Task 8: the map changed
       console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
+      this.events.emit("mazeWon", { cid: r.owner, code: r.code, x: sq.x, y: sq.y, from: null });
       if (was && was !== r.owner) {
         this.events.emit("tellCid", was, { t: "lost", code: r.code });
+        this.events.emit("mazeLost", { cid: was, code: r.code, x: sq.x, y: sq.y });
         this.starterFor(was, r);
         console.log("[stая " + r.code + "] чужд спечели сивия лабиринт (седалка " + r.ownerSeat + ")");
       }
@@ -153,6 +161,9 @@ class Conquest {
     // hears it owns it, wherever it is (lobby, this room, another room)
     if (was) this.events.emit("tellCid", was, { t: "lost", code: r.code });
     this.events.emit("tellCid", cid, { t: "owned", tick: r.ownedAt, code: r.code });
+    const where = { code: r.code, x: rec ? rec.x : undefined, y: rec ? rec.y : undefined };
+    this.events.emit("mazeWon", { cid, ...where, from: was || null });
+    if (was) this.events.emit("mazeLost", { cid: was, ...where });
     if (rec && was) this.starterFor(was, r);
     console.log("[stая " + r.code + "] лабиринтът смени собственика (седалка " + seat + ")");
   }

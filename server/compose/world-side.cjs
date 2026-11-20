@@ -59,6 +59,8 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                   attackersIn: (r) => conquests.attackersIn(r), tagOf: cidTag,
                                   clients });
   events.on("tellCid", (cid, msg) => transits.toCid(cid, msg));
+  // Task 6: a seat out (Seats, Lockstep) may leave an owned maze defended
+  events.on("seatOut", (e) => conquests.noteOut(e));
   // the owner's commands (XC); its constructor subscribes "transitEnded"
   // (a queued command aimed at an ended transit dies with it)
   const ownerCommands = new OwnerCommands({ transits, events, clock, xcHoldMs: cfg.xcHoldMs,

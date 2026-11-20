@@ -19,7 +19,7 @@ class Transits {
     this.records = records;         // MazeRecords (ownedRec)
     this.homes = homes;             // HomeSquares (homes.grid)
     this.knowledge = knowledge;     // MapKnowledge (addKnown, pushMap)
-    this.events = events;           // RelayEvents ("transitEnded")
+    this.events = events;           // RelayEvents ("transitEnded", "transitPaid")
     this.timeline = timeline;       // RoomTimeline (pushLog)
     this.seatAttacks = seatAttacks; // (r, i) -> the seat came in as an attack
     this.attackersIn = attackersIn; // r -> the live attacking seats
@@ -58,6 +58,7 @@ class Transits {
     }
     r.transits = r.transits || new Map();
     r.transits.set(ws.idx, { cid: ws.cid, owner: p.to });
+    this.events.emit("transitPaid", { cid: ws.cid, owner: p.to, fee: p.fee });   // Task 6: stats
     this.tellTransit(r, ws.idx, ws);
   }
   // the owner hears the transit on `seat` (seated now, or back on it)
