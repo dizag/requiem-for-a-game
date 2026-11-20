@@ -110,16 +110,24 @@ async function readAll(fetchFn, base, auth) {
 }
 
 // ---- the file: <out>.tmp, fsync, rename (a half-written file never has the name)
+// final fix wave M1: the whole database, so owner-only (0o600, the umask
+// may only take more away); a failed write or rename leaves no .tmp behind
 async function writeAtomic(fs, file, data) {
   const tmp = file + ".tmp";
-  const h = await fs.promises.open(tmp, "w");
   try {
-    await h.writeFile(JSON.stringify(data));
-    await h.sync();
-  } finally {
-    await h.close();
+    await fs.promises.unlink(tmp).catch(() => {});   // a stale .tmp would keep its old mode
+    const h = await fs.promises.open(tmp, "w", 0o600);
+    try {
+      await h.writeFile(JSON.stringify(data));
+      await h.sync();
+    } finally {
+      await h.close();
+    }
+    await fs.promises.rename(tmp, file);
+  } catch (e) {
+    await fs.promises.unlink(tmp).catch(() => {});
+    throw e;
   }
-  await fs.promises.rename(tmp, file);
 }
 
 async function exportDb({ argv, env, fs = nodeFs, fetchFn = fetch, log = (m) => console.log(m) }) {
@@ -141,4 +149,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { exportDb, EXIT };
+module.exports = { exportDb, writeAtomic, EXIT };
