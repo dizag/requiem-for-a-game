@@ -120,7 +120,7 @@ server; never commit them, paste them in chat or put them in a URL.
 
 | File | What it holds |
 |------|---------------|
-| `deploy/secrets/admin_pass` | The admin password, on one line. |
+| `deploy/secrets/admin_pass` | The admin password, on one line: a long random one, for example from `openssl rand -base64 32 > deploy/secrets/admin_pass`. Wrong tries are slowed per client address and for everyone (`ADMIN_*` in `src/config/relay-numbers.cjs`). |
 | `deploy/secrets/id_key` | The guest-id signing key, for example from `openssl rand -hex 32 > deploy/secrets/id_key`. |
 | `deploy/secrets/firebase_sa.json` | The Firebase service-account key (Firebase console, Project settings, Service accounts, Generate new private key). |
 

@@ -28,6 +28,12 @@ const N = Object.freeze({
   FS_DAILY_WRITES: 20000,      // ... doc writes per UTC day (the free tier's cap)
   FS_WARN_PCT: 80,             // ... one log line when the day's writes reach this %
   FS_ACCOUNT_RESERVE_PCT: 25,  // ... this % of the day's writes only account docs may use (guests stop before it)
+  ADMIN_FAIL_FREE: 3,          // admin login: wrong passwords a client address may try before it waits
+  ADMIN_BACKOFF_MS: 2000,      // ... its first wait; doubled for each further wrong one
+  ADMIN_BACKOFF_MAX_MS: 3600000, // ... and at most this (1 h)
+  ADMIN_GLOBAL_PER_MIN: 30,    // ... wrong passwords from all clients in a minute that lock the login for everyone
+  ADMIN_GLOBAL_LOCK_MS: 300000,  // ... for this long (5 min)
+  ADMIN_FORGET_MS: 86400000,   // ... a client's count is forgotten this long after its last wrong one
 });
 
 // the period of the world sweep for a resume window of resumeMs

@@ -25,9 +25,12 @@ const ADMIN_MSG = Object.freeze({
   start: () => {}, leave: () => {}, X: () => {}, XC: () => {}, O: () => {}, snap: () => {},
 });
 
+// no guard: only the per-socket wait and close (the wiring before final fix I3)
+const NO_GUARD = Object.freeze({ blocked: () => false, fail: () => {}, ok: () => {} });
+
 class AdminFeed {
   constructor({ pass, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
-                refuseC, clients, clock }) {
+                refuseC, clients, clock, guard = NO_GUARD }) {
     this.pass = pass;               // ADMIN_PASS ("" = the login is off)
     this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong password
     this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
@@ -39,6 +42,7 @@ class AdminFeed {
     this.refuseC = refuseC;         // (ws, key, args) -> {t:"C", refused}
     this.clients = clients;         // () -> the relay's sockets
     this.clock = clock;             // { now, setInterval, clearInterval, ... }
+    this.guard = guard;             // final fix I3: AdminGuard (per client address, all clients)
     this.iv = 0;
     // what Admin.adminRow takes: the standard rules hex, live seats, the owned label
     this.h = { std,
@@ -56,16 +60,19 @@ class AdminFeed {
       [() => !this.pass, "off"],
       [() => !!ws.room || ws.idx >= 0, "busy"],
       [() => now - (ws.adminAt || 0) < this.waitMs, "wait"],
+      [() => this.guard.blocked(ws.addr || ""), "wait"],
       [() => !Admin.passOk(m.pass, this.pass), "bad"],
     ].find(([hit]) => hit());
     if (!no) {
       ws.admin = true; ws.cid = ""; ws.adminBad = 0;
+      this.guard.ok(ws.addr || "");
       say({ ok: true, relay: Admin.relayNumbers(this.relayNums) });
       this.adminSend(ws);           // Task 3: the list right after login
       return;
     }
     say({ ok: false, why: no[1] });
     if (no[1] !== "bad") return;
+    this.guard.fail(ws.addr || "");
     ws.adminAt = now;
     ws.adminBad = (ws.adminBad || 0) + 1;
     if (ws.adminBad >= this.tries) ws.close();

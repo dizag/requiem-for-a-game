@@ -50,7 +50,7 @@ const { FrameRelay } = require("./server/rooms/frame-relay.cjs");
 const { RoomSleep, allGone } = require("./server/rooms/room-sleep.cjs");
 const { RoomWake } = require("./server/rooms/room-wake.cjs");
 const { SeatHandover } = require("./server/rooms/seat-handover.cjs");
-const { AdminFeed } = require("./server/admin/admin-feed.cjs");
+const { AdminFeed } = require("./server/admin/admin-feed.cjs"); const { AdminGuard } = require("./server/admin/admin-guard.cjs");
 const { HttpRoutes } = require("./server/http/routes.cjs");
 const { refuse, refuseC, sendX } = require("./server/protocol/wire.cjs");
 const { MessageRouter } = require("./server/protocol/message-router.cjs");
@@ -244,7 +244,8 @@ function startServer(port) {
                                     relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT,
                                                  XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
                                     std: PLUGINS.stdRulesHex, registry, records, queries: seatQueries,
-                                    roomWake, refuseC, clients: () => wss.clients, clock });
+                                    roomWake, refuseC, clients: () => wss.clients, clock,
+                                    guard: new AdminGuard({ clock }) });
   events.on("sendNames", (r) => adminFeed.sendNames(r));
   // the relay's timers, in their order of old: the LAG_CUT sweep, the admin
   // room list (cleared when the server closes), the vacating sweep
