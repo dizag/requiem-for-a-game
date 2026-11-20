@@ -21,7 +21,9 @@ const { moveRoomIds } = require("./room-ids.cjs");
 class PlayerMove {
   constructor({ grid, records, knowledge, wallets, homes, vacancy, store, rooms, clients, onStoreErr,
                tagOf }) {
-    this.grid = grid;               // the world grid (relay-world.cjs)
+    // the world grid (relay-world.cjs); Task 8: none = homes.grid at move
+    // time (null until homes.load, so a mover built before the load works)
+    this.grid = grid;
     this.records = records;         // MazeRecords
     this.knowledge = knowledge;     // MapKnowledge
     this.wallets = wallets;         // relay-wallet.cjs createWallets
@@ -38,7 +40,7 @@ class PlayerMove {
     if (!from || !to || from === to) return;
     const home = this.homes.homeSq(from);
     if (home && this.homes.homeSq(to)) this.vacancy.freeSquare(home, "login");
-    const squares = this.grid.moveOwner(from, to);
+    const squares = (this.grid || this.homes.grid).moveOwner(from, to);
     const recs = this.records.moveOwner(from, to);
     const cells = this.knowledge.moveList(from, to);
     const delta = this.wallets.moveAll(from, to);

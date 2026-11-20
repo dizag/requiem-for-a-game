@@ -15,7 +15,7 @@ const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Co
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock, idents }) {
+                mime, fs, clock, idents, authWeb }) {
     this.root = root;               // the directory of the static files
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
     this.pass = pass;               // ADMIN_PASS (Basic auth of /debug and /drop)
@@ -29,11 +29,14 @@ class HttpRoutes {
     this.mime = mime;               // extension -> Content-Type
     this.fs = fs;                   // node:fs (existsSync, statSync, createReadStream)
     this.clock = clock;             // { now, ... }
+    this.authWeb = authWeb || "";   // PAC_FIREBASE_WEB: the page's public Firebase config (JSON)
     this.table = {
       "/rooms": (req, res) => this.roomsList(res),
       "/room-map": (req, res, u) => this.roomMap(res, u),
       "/debug": (req, res, u, p) => this.inspect(req, res, u, p),
       "/drop": (req, res, u, p) => this.inspect(req, res, u, p),
+      // containers-login Task 8 (C2): public by design; never the service account
+      "/auth-config": (req, res) => this.authConfig(res),
     };
     // containers-login Task 2: idents = { tickets, limiter } (account-side.cjs)
     if (idents) {
@@ -63,6 +66,13 @@ class HttpRoutes {
     }
     res.writeHead(200, JSON_HEAD);
     res.end(JSON.stringify(this.idents.tickets.issueGuest()));
+  }
+
+  // GET /auth-config: the page's Firebase web config, 404 while there is none
+  authConfig(res) {
+    if (!this.authWeb) { res.writeHead(404, JSON_HEAD); res.end('{"error":"no login"}'); return; }
+    res.writeHead(200, JSON_HEAD);
+    res.end(this.authWeb);
   }
 
   // ---- лоби: списък на стаите (read-only; план A.1) ----

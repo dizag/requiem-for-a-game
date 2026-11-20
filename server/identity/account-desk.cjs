@@ -1,0 +1,99 @@
+// account-desk.cjs — AccountDesk: login and logout over the socket
+// ({t:"auth", token, tab} and {t:"logout"}; spec D3, C1, C3).
+/* containers-login Task 8. onAuth checks, in order: no auth port -> "off";
+   over perMin per socket, or an auth of this socket still in flight ->
+   "busy"; a token that is not a string of 1..tokenMax, or a bad tab ->
+   "bad" (verify is not called); the port's verdict: null -> "bad", an
+   unconfirmed e-mail -> "unverified" (the socket stays a guest, D3). A
+   verified account: profiles.ensure(uid); a guest's holdings move to uid
+   (mover.move, only when ws.kind === "guest"); the guest's sockets (this
+   tab's room and lobby sockets) leave the guest's session and are claimed
+   under uid (evicting uid's other tabs, C1); the reply carries a fresh
+   12 h id ticket. A re-auth of the same uid only renews the ticket. A
+   socket closed while its token was checked is left alone.
+   onLogout: the socket's session goes, the socket is unidentified again
+   (no cid, kind, tab), reply "out"; the page re-idents as its guest (C3).
+   Only uid ever reaches here (AuthPort): no name, no e-mail is kept or
+   sent. The token is never logged. */
+"use strict";
+const N = require("../../src/config/relay-numbers.cjs");
+const { RateLimiter } = require("../http/rate-limiter.cjs");
+
+const reply = (ws, msg) => ws.send(JSON.stringify({ t: "auth", ...msg }));
+const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max;
+const OPEN_MAX = 1;   // readyState above this: closing or closed
+
+class AccountDesk {
+  constructor({ auth, tickets, sessions, profiles, mover, clock, tokenMax, perMin, tabMax = N.TAB_MAX,
+                onErr = (e) => console.log("[вход] не мина: " + e.message) }) {
+    this.auth = auth;           // AuthPort (verify) or null: no login on this relay
+    this.tickets = tickets;     // IdTickets (forAccount)
+    this.sessions = sessions;   // AccountSessions (claim, release, socketsOf)
+    this.profiles = profiles;   // ProfileBook (ensure, seen)
+    this.mover = mover;         // PlayerMove (move)
+    this.tokenMax = tokenMax;   // the longest token
+    this.tabMax = tabMax;       // the longest tab token
+    this.onErr = onErr;         // an unexpected failure (never the token)
+    this.limiter = new RateLimiter({ clock, perMin });   // keyed by the socket
+    this.inFlight = new WeakSet();
+    this.verdicts = {
+      none: (ws) => reply(ws, { k: "bad" }),
+      unverified: (ws) => reply(ws, { k: "unverified" }),
+      verified: (ws, uid, tab) => this.login(ws, uid, tab),
+    };
+  }
+
+  async onAuth(ws, m) {
+    if (ws.admin) return;
+    if (!this.auth) { reply(ws, { k: "off" }); return; }
+    if (this.inFlight.has(ws) || !this.limiter.allow(ws)) { reply(ws, { k: "busy" }); return; }
+    if (!okString(m.token, this.tokenMax) || !okString(m.tab, this.tabMax)) {
+      reply(ws, { k: "bad" }); return;
+    }
+    this.inFlight.add(ws);
+    try {
+      const r = await this.auth.verify(m.token);
+      if (ws.readyState > OPEN_MAX) return;
+      await this.verdicts[verdictOf(r)](ws, r && r.uid, m.tab);
+    } catch (e) {
+      this.onErr(e);
+      reply(ws, { k: "bad" });
+    } finally {
+      this.inFlight.delete(ws);
+    }
+  }
+
+  async login(ws, uid, tab) {
+    this.profiles.ensure(uid);
+    if (ws.cid !== uid) {
+      const from = ws.cid;
+      const mates = from ? this.sessions.socketsOf(from) : [];
+      if (!mates.includes(ws)) mates.push(ws);
+      for (const s of mates) this.sessions.release(s);   // before the cid changes
+      if (ws.kind === "guest") await this.mover.move(from, uid);
+      for (const s of mates) this.take(s, uid, tab);
+    } else this.take(ws, uid, tab);
+    const t = this.tickets.forAccount(uid);
+    reply(ws, { k: "ok", id: t.id, key: t.key });
+  }
+  take(ws, uid, tab) {
+    ws.cid = uid; ws.kind = "account"; ws.tab = tab;
+    this.sessions.claim(uid, tab, ws);
+  }
+
+  onLogout(ws) {
+    if (ws.admin) return;
+    this.sessions.release(ws);
+    if (ws.kind === "account") this.profiles.seen(ws.cid);
+    ws.cid = undefined; ws.kind = undefined; ws.tab = undefined;
+    reply(ws, { k: "out" });
+  }
+}
+
+// the auth port's result -> a key of the verdict table
+function verdictOf(r) {
+  if (!r) return "none";
+  return r.verified ? "verified" : "unverified";
+}
+
+module.exports = { AccountDesk };

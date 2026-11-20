@@ -63,6 +63,8 @@ const { trimRecords } = require("./server/world/maze-records.cjs");
 const { buildWorldSide } = require("./server/compose/world-side.cjs");
 const { messageTable } = require("./server/compose/message-table.cjs");
 const { buildAccountSide } = require("./server/compose/account-side.cjs");
+const { authOf, buildLoginSide } = require("./server/compose/login-side.cjs");
+const { loadWorld } = require("./server/compose/world-load.cjs");
 const { secretOf } = require("./server/config/secrets.cjs");
 
 // read once, when this file loads (ruling R1): the plugin registry
@@ -107,6 +109,11 @@ const ADMIN_PASS = String(process.env.PAC_ADMIN_PASS || "");
 // random per start) and raw m.id CIDs while there is no Firebase project
 const ID_KEY = secretOf(process.env, "PAC_ID_KEY", fs);
 const RAW_IDS = !process.env.PAC_FIREBASE_PROJECT;
+// Task 8: login (none = auth "off"); the credential file is a secret path,
+// the web config is the page's public Firebase config (GET /auth-config)
+const FIREBASE = { projectId: String(process.env.PAC_FIREBASE_PROJECT || ""),
+                   credentialsPath: String(process.env.PAC_FIREBASE_CREDENTIALS || "") };
+const FIREBASE_WEB = String(process.env.PAC_FIREBASE_WEB || "");
 const LOBBY_MS = Number(process.env.PAC_LOBBY || 0);   // стартът по подразбиране е веднага
 // the handover margin: two LINK_MS trips + 1 (the rationale: relay-limits.cjs TICK_MS)
 const LINK_MS = Number(process.env.PAC_LINK_MS == null ? 700
@@ -179,6 +186,10 @@ function startServer(port) {
   const vacancy = new Vacancy({ rooms: registry, homes, records, knowledge, clock,
                                 resumeMs: RESUME_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
                                 clients: () => wss.clients, keeps: (pid) => account.profiles.isAccount(pid) });
+  // Task 8: {t:"auth"} / {t:"logout"} (AccountDesk; a guest's holdings move to the account)
+  const { accountDesk } = buildLoginSide({ auth: authOf({ ...FIREBASE, fs }), account, clock, homes, records,
+                                           knowledge, wallets, vacancy, store, rooms: registry,
+                                           clients: () => wss.clients });
   // the steward's snaps and the swap guard; siegeNow wakes through "wakeRoom"
   const snapJudge = new SnapJudge({ registry, timeline, clock, queries: seatQueries, records,
                                     ownerCommands, roomMaps, createWorld: NewCore.createWorld, seats,
@@ -242,14 +253,15 @@ function startServer(port) {
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
-                                  idents: account.idents });
+                                  idents: account.idents, authWeb: FIREBASE_WEB });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
   const worldQueries = new WorldQueries({ homes, records, knowledge, wallets });
   const router = new MessageRouter({ admin: adminFeed, idMax: L.ID_MAX, identity: account.identity,
                                      ...messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
-                                                       frameRelay, profileQueries: account.profileQueries }) });
+                                                       frameRelay, profileQueries: account.profileQueries,
+                                                       accountDesk }) });
   wss.on("connection", (ws) => {
     ws.room = null; ws.idx = -1;
     ws.on("message", (buf) => router.onMessage(ws, buf));
@@ -258,26 +270,10 @@ function startServer(port) {
     ws.on("close", () => resumeWindow.onClose(ws));
     ws.on("close", () => account.onClose(ws));   // containers-login Task 3/5: session, lastSeen
   });
-  /* World-map Task 6: load the world before listening — the grid from its
-     squares, the records (their sleeping mazes) and the known lists. A data
-     file the store refuses rejects here: the relay does not start (R10). */
-  return Promise.all([store.loadAll(), store.loadProfiles()]).then(([d, profiles]) => {
-    homes.load(d.squares);
-    records.load(d.records, PLUGINS.pluginsOf, (rec) => {
-      if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
-        const nr = roomSleep.buildOwnedRoom(rec);
-        if (nr) registry.set(rec.code, nr);
-      }
-    });
-    knowledge.load(d.known);
-    wallets.load(d.wallets);       // world-map Task 9
-    account.profiles.load(profiles);   // containers-login Task 5: accounts' squares stay
-    // every owner is offline at the start: back within RESUME_MS or vacated
-    vacancy.ownersOfflineFrom(clock.now());
-    console.log("[свят] " + (DATA_PATH ? "файл " + DATA_PATH : "само в паметта") + ": " +
-                d.squares.length + " квадрата, " + d.records.length + " записа");
-    return new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv)));
-  });
+  // World-map Task 6: load the world before listening (R10: a refused data file rejects)
+  return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
+                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, dataPath: DATA_PATH })
+    .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }
 
 if (require.main === module) {

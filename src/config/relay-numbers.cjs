@@ -20,6 +20,8 @@ const N = Object.freeze({
   IDENT_PER_MIN: 30,           // POST /ident per remote address per minute
   CLOSE_ELSEWHERE: 4001,       // the close code of a socket whose id opened in a newer tab
   SEEN_STEP_MS: 60000,         // a profile's lastSeen is written at most once a minute
+  TOKEN_MAX: 4096,             // the longest sign-in token of {t:"auth"}
+  AUTH_PER_MIN: 10,            // {t:"auth"} per socket per minute
 });
 
 // the period of the world sweep for a resume window of resumeMs

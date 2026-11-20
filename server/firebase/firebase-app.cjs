@@ -21,9 +21,18 @@ function loadFirebaseAdmin() {
   return { initializeApp, cert, getAuth, getFirestore };
 }
 
+/* Task 8 (Task 4 review): JSON.parse's SyntaxError quotes a piece of its
+   input — here a secret — so a bad file gets a generic message (no cause) */
+function credentialsOf(credentialsPath, fs) {
+  const text = fs.readFileSync(credentialsPath, "utf8");
+  try { return JSON.parse(text); } catch {
+    throw new Error("firebase credentials at " + credentialsPath + " are not valid JSON");
+  }
+}
+
 function openFirebase({ projectId, credentialsPath, fs, admin }) {
   const options = { projectId };
-  if (credentialsPath) options.credential = admin.cert(JSON.parse(fs.readFileSync(credentialsPath, "utf8")));
+  if (credentialsPath) options.credential = admin.cert(credentialsOf(credentialsPath, fs));
   const app = admin.initializeApp(options, "pac-" + projectId);
   return { auth: admin.getAuth(app), db: admin.getFirestore(app) };
 }

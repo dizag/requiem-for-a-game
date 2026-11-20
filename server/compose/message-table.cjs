@@ -7,7 +7,7 @@
 "use strict";
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
-                        joinFlow, lockstep, frameRelay, profileQueries }) {
+                        joinFlow, lockstep, frameRelay, profileQueries, accountDesk }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -26,6 +26,9 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       wallet: (ws) => worldQueries.onWallet(ws),
       // containers-login Task 5: the asking account's own profile (guest: null)
       profile: (ws) => profileQueries.onProfile(ws),
+      // containers-login Task 8: login and logout over the socket (AccountDesk)
+      auth: (ws, m) => accountDesk.onAuth(ws, m),
+      logout: (ws) => accountDesk.onLogout(ws),
       // SOLID split Task 13: join and create (JoinFlow, a chain of steps)
       join: (ws, m) => joinFlow.onJoin(ws, m),
       create: (ws, m) => joinFlow.onCreate(ws, m),

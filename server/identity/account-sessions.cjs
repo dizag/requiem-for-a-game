@@ -41,6 +41,12 @@ class AccountSessions {
     if (held.sockets.size === 0) this.byId.delete(ws.cid);
   }
 
+  // Task 8: the sockets id holds now (a copy; a login moves them all)
+  socketsOf(id) {
+    const held = this.byId.get(id);
+    return held ? [...held.sockets] : [];
+  }
+
   tabOf(id) {
     const held = this.byId.get(id);
     return held ? held.tab : null;
