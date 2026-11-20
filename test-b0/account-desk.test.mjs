@@ -209,6 +209,41 @@ test("a socket closed while its token was checked is not moved", async () => {
   assert.equal(sessions.tabOf("u1"), null);
 });
 
+test("a socket closed during the move is not claimed; a later tab never evicts it", async () => {
+  const { desk, sessions, sockets, moves } = make();
+  const evicted = [];
+  sessions.onEvicted = (s) => evicted.push(s);
+  const ws = sock("g-a", "guest");
+  const mate = sock("g-a", "guest");
+  sockets.push(ws, mate);
+  sessions.claim("g-a", "t1", ws);
+  sessions.claim("g-a", "t1", mate);
+  // the lobby socket closes while the commit is pending (its close released nothing)
+  const move = desk.mover.move;
+  desk.mover.move = async (from, to) => { await move(from, to); mate.readyState = 3; sessions.release(mate); };
+  await desk.onAuth(ws, { token: "tokV", tab: "t1" });
+  assert.deepEqual(moves, [["g-a", "u1"]]);
+  assert.equal(last(ws).k, "ok", "the open socket is logged in");
+  assert.deepEqual(sessions.socketsOf("u1"), [ws], "the closed socket is not held under u1");
+  const next = sock("u1", "account", "t2");
+  sessions.claim("u1", "t2", next);
+  assert.deepEqual(evicted, [ws], "only the open socket goes the seat close path");
+  assert.equal(mate.closed, null);
+
+  // the asking socket itself closes during the move: nothing claimed, no reply
+  const r = make();
+  const ws2 = sock("g-b", "guest");
+  r.sockets.push(ws2);
+  r.sessions.claim("g-b", "t1", ws2);
+  const move2 = r.desk.mover.move;
+  r.desk.mover.move = async (from, to) => { await move2(from, to); ws2.readyState = 3; };
+  const sent = ws2.sent.length;
+  await r.desk.onAuth(ws2, { token: "tokV", tab: "t1" });
+  assert.equal(ws2.sent.length, sent, "no reply to a closed socket");
+  assert.equal(r.sessions.tabOf("u1"), null);
+  assert.deepEqual(r.moves, [["g-b", "u1"]], "the holdings still moved");
+});
+
 test("logout: the socket is unidentified, its session released, reply out", async () => {
   const { desk, sessions } = make();
   const ws = sock("g-a", "guest");

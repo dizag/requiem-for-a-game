@@ -10,7 +10,8 @@
    tab's room and lobby sockets) leave the guest's session and are claimed
    under uid (evicting uid's other tabs, C1); the reply carries a fresh
    12 h id ticket. A re-auth of the same uid only renews the ticket. A
-   socket closed while its token was checked is left alone.
+   socket closed while its token was checked is left alone; one closed
+   while the move was committed is not claimed (and gets no reply).
    onLogout: the socket's session goes, the socket is unidentified again
    (no cid, kind, tab), reply "out"; the page re-idents as its guest (C3).
    Only uid ever reaches here (AuthPort): no name, no e-mail is kept or
@@ -22,6 +23,7 @@ const { RateLimiter } = require("../http/rate-limiter.cjs");
 const reply = (ws, msg) => ws.send(JSON.stringify({ t: "auth", ...msg }));
 const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max;
 const OPEN_MAX = 1;   // readyState above this: closing or closed
+const isOpen = (ws) => !(ws.readyState > OPEN_MAX);
 
 class AccountDesk {
   constructor({ auth, tickets, sessions, profiles, mover, clock, tokenMax, perMin, tabMax = N.TAB_MAX,
@@ -53,7 +55,7 @@ class AccountDesk {
     this.inFlight.add(ws);
     try {
       const r = await this.auth.verify(m.token);
-      if (ws.readyState > OPEN_MAX) return;
+      if (!isOpen(ws)) return;
       await this.verdicts[verdictOf(r)](ws, r && r.uid, m.tab);
     } catch (e) {
       this.onErr(e);
@@ -71,7 +73,10 @@ class AccountDesk {
       if (!mates.includes(ws)) mates.push(ws);
       for (const s of mates) this.sessions.release(s);   // before the cid changes
       if (ws.kind === "guest") await this.mover.move(from, uid);
-      for (const s of mates) this.take(s, uid, tab);
+      // fix round 1: the move's commit is awaited; a socket that closed
+      // meanwhile (its close released nothing) is never claimed
+      for (const s of mates) if (isOpen(s)) this.take(s, uid, tab);
+      if (!isOpen(ws)) return;
     } else this.take(ws, uid, tab);
     const t = this.tickets.forAccount(uid);
     reply(ws, { k: "ok", id: t.id, key: t.key });
