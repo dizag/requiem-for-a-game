@@ -39,12 +39,14 @@ services:
 
   # one-shot: copies the page files from the relay image into the site
   # volume at every start; nginx serves only these and its allow-listed
-  # relay paths
+  # relay paths. An explicit list (final fix M2): the two pages, src/ (all
+  # their scripts and modules) and mazes/ (the maps the page fetches) —
+  # never the relay, its tools or its tests
   site:
     build: *relay-build
     image: pacman-relay:prod
     restart: "no"
-    command: ["sh", "-c", "rm -rf /site/* && cp -r /app/*.html /app/*.js /app/src /app/mazes /site/"]
+    command: ["sh", "-c", "rm -rf /site/* && cp -r /app/index.html /app/admin.html /app/src /app/mazes /site/"]
     volumes:
       - site:/site
 
