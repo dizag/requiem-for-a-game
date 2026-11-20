@@ -69,6 +69,8 @@ const OP_CHECKS = {
   points: (op) => isPid(op.pid) && Number.isInteger(op.delta) && typeof op.why === "string"
     ? null : "points needs a pid, an integer delta and a why",
   dropPlayer: (op) => isPid(op.pid) ? null : "dropPlayer needs a pid",
+  // final fix I4 (tools/import-db.cjs): a wallet set exactly, its ledger with it
+  wallet: (op) => isPid(op.pid) && isWallet(op.w) ? null : "wallet needs a pid and a wallet",
   profile: (op) => isPid(op.pid) && isProfile(op.p) ? null : "a profile is malformed",
 };
 

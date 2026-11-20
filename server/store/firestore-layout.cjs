@@ -105,6 +105,7 @@ const OP_REFS = {
   known: (op) => [playerRef(op.pid)],
   points: (op) => [playerRef(op.pid)],
   dropPlayer: (op) => [playerRef(op.pid)],
+  wallet: (op) => [playerRef(op.pid)],
   profile: (op) => [playerRef(op.pid)],
 };
 const refsOfOps = (ops) => ops.flatMap((op) => OP_REFS[op.k](op));

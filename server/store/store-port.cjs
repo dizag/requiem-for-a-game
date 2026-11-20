@@ -44,6 +44,8 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
       return wal.points;
     },
     dropPlayer: (pid) => { delete data.known[pid]; delete data.wallets[pid]; delete data.profiles[pid]; },
+    // final fix I4: a restored wallet, its newest ledgerKeep entries
+    wallet: (pid, wal) => { data.wallets[pid] = { points: wal.points, ledger: wal.ledger.slice(-ledgerKeep) }; },
     // the newest HISTORY_KEEP / ACHIEVEMENTS_KEEP entries are kept
     profile: (pid, p) => {
       data.profiles[pid] = { ...p, history: p.history.slice(-historyKeep),
@@ -58,6 +60,7 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
     known: (op) => w.known(op.pid, op.cells),
     points: (op) => w.points(op.pid, op.delta, op.why, op.ref),
     dropPlayer: (op) => w.dropPlayer(op.pid),
+    wallet: (op) => w.wallet(op.pid, op.w),
     profile: (op) => w.profile(op.pid, op.p),
   };
   return w;
@@ -75,6 +78,7 @@ function stageOps(ops, balance) {
     let op;
     try { op = copy(ops[i]); } catch (e) { return bad(e.message); }
     if (op.k === "dropPlayer") bal.set(op.pid, 0);
+    if (op.k === "wallet") bal.set(op.pid, op.w.points);
     if (op.k === "points") {
       const have = bal.has(op.pid) ? bal.get(op.pid) : balance(op.pid);
       if (have + op.delta < 0) return bad("not enough points (" + have + ", delta " + op.delta + ")");

@@ -187,7 +187,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env exec backup ls 
 docker compose -f deploy/compose.prod.yml --env-file deploy/.env cp backup:/backups/pac-<time>.json .
 ```
 
-### Restoring a backup with PAC_DATA
+### Restoring a backup (PAC_DATA, or import-db into Firestore)
 
 A backup file is the relay's JSON data format, so the relay loads it with
 `PAC_DATA`. The compose file sets `PAC_DATA=/data/world.json` (the `data`
@@ -205,10 +205,31 @@ with one, Firestore wins. So:
   ```
   (The relay is stopped first so it cannot write its own copy over the
   restored file.)
-- **With Firebase**: the same stop and copy, then empty `PAC_FIREBASE_PROJECT=` in
-  `deploy/.env` and run the `up -d` command; the relay runs on the file,
-  with login off. To go back to Firestore, set the project again. Loading
-  a backup file into Firestore is not a tool yet.
+- **With Firebase**: `tools/import-db.cjs` loads the backup into Firestore
+  through the relay's own Firestore store (its batches and its daily write
+  budget). It runs in the relay's container, so it has the same project
+  and service-account secret; it never prints them. Stop the relay first
+  (its writes share Firestore's daily quota and it would keep its old
+  copy in memory), look at what the import would do, then confirm:
+  ```
+  docker compose -f deploy/compose.prod.yml --env-file deploy/.env stop relay
+  docker compose -f deploy/compose.prod.yml --env-file deploy/.env run --rm --no-deps \
+    -v "$PWD/pac-<time>.json:/in.json:ro" relay node tools/import-db.cjs --in /in.json
+  docker compose -f deploy/compose.prod.yml --env-file deploy/.env run --rm --no-deps \
+    -v "$PWD/pac-<time>.json:/in.json:ro" relay node tools/import-db.cjs --in /in.json --confirm
+  docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d
+  ```
+  Without `--confirm` it only prints the counts (squares, records,
+  players, the records and players it would drop, the doc writes) and
+  writes nothing. The backup is the truth: records and players that are
+  not in it are dropped; a square not in it stays (the count is printed).
+  A restore that needs more writes than today's import share
+  (`FS_DAILY_WRITES` minus `FS_ACCOUNT_RESERVE_PCT` in
+  `src/config/relay-numbers.cjs`) is refused before anything is written;
+  run it the next UTC day. If a write fails it stops and says how far it
+  got; running it again is safe (it writes the same docs). Exit codes: 0
+  ok, 1 a bad file or a failed write, 2 no `PAC_FIREBASE_PROJECT`, 3 over
+  the budget.
 
 ## 8. Exporting the accounts
 
