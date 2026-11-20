@@ -6,7 +6,9 @@
    key) gets a fresh guest, never the asked id (review focus 1). A missing
    or over-long tab is "bad". An identified socket keeps its cid; an admin
    socket is never identified. sessions (AccountSessions, Task 3) is
-   optional: without it, claim is a no-op. */
+   optional: without it, claim is a no-op. Task 5: onAccount(id) runs when
+   an account (not a guest) is identified — the relay's ProfileBook.seen;
+   optional, default nothing. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 
@@ -14,16 +16,18 @@ const reply = (ws, msg) => ws.send(JSON.stringify({ t: "ident", ...msg }));
 const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max;
 
 class IdentityGate {
-  constructor({ tickets, rawIds, idMax, sessions, tabMax = N.TAB_MAX, keyMax = N.KEY_MAX }) {
+  constructor({ tickets, rawIds, idMax, sessions, tabMax = N.TAB_MAX, keyMax = N.KEY_MAX,
+                onAccount = () => {} }) {
     this.tickets = tickets;     // IdTickets (issueGuest, check, expired)
     this.rawIds = rawIds;       // true: a raw m.id (not "g-") is still a CID
     this.idMax = idMax;         // the longest CID
     this.tabMax = tabMax;       // the longest tab token
     this.keyMax = keyMax;       // the longest ticket
     this.sessions = sessions || { claim() {} };
+    this.onAccount = onAccount;     // id -> an account was identified
     this.verdicts = {
       guest: (ws, id, tab) => this.accept(ws, id, "guest", tab),
-      account: (ws, id, tab) => this.accept(ws, id, "account", tab),
+      account: (ws, id, tab) => { this.accept(ws, id, "account", tab); this.onAccount(id); },
       expired: (ws) => reply(ws, { k: "expired" }),
       none: (ws, id, tab) => this.newGuest(ws, tab),
     };

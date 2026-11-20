@@ -19,6 +19,7 @@ const N = Object.freeze({
   KEY_MAX: 200,                // the longest id ticket of {t:"ident"}
   IDENT_PER_MIN: 30,           // POST /ident per remote address per minute
   CLOSE_ELSEWHERE: 4001,       // the close code of a socket whose id opened in a newer tab
+  SEEN_STEP_MS: 60000,         // a profile's lastSeen is written at most once a minute
 });
 
 // the period of the world sweep for a resume window of resumeMs

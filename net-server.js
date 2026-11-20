@@ -148,7 +148,7 @@ function startServer(port) {
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,
                                      clock, idMax: L.ID_MAX,
-                                     onEvicted: (ws) => events.emit("seatClose", ws) });
+                                     onEvicted: (ws) => events.emit("seatClose", ws), store });
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
 
@@ -178,7 +178,7 @@ function startServer(port) {
   // VACATING (world-map Task 6, R13): abandoned squares are freed
   const vacancy = new Vacancy({ rooms: registry, homes, records, knowledge, clock,
                                 resumeMs: RESUME_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
-                                clients: () => wss.clients });
+                                clients: () => wss.clients, keeps: (pid) => account.profiles.isAccount(pid) });
   // the steward's snaps and the swap guard; siegeNow wakes through "wakeRoom"
   const snapJudge = new SnapJudge({ registry, timeline, clock, queries: seatQueries, records,
                                     ownerCommands, roomMaps, createWorld: NewCore.createWorld, seats,
@@ -249,19 +249,19 @@ function startServer(port) {
   const router = new MessageRouter({ admin: adminFeed, idMax: L.ID_MAX, identity: account.identity,
                                      ...messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
-                                                       frameRelay }) });
+                                                       frameRelay, profileQueries: account.profileQueries }) });
   wss.on("connection", (ws) => {
     ws.room = null; ws.idx = -1;
     ws.on("message", (buf) => router.onMessage(ws, buf));
     ws.on("close", () => vacancy.cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     // the swap guard ends, then the seat's resume window
     ws.on("close", () => resumeWindow.onClose(ws));
-    ws.on("close", () => account.sessions.release(ws));   // containers-login Task 3
+    ws.on("close", () => account.onClose(ws));   // containers-login Task 3/5: session, lastSeen
   });
   /* World-map Task 6: load the world before listening — the grid from its
      squares, the records (their sleeping mazes) and the known lists. A data
      file the store refuses rejects here: the relay does not start (R10). */
-  return store.loadAll().then((d) => {
+  return Promise.all([store.loadAll(), store.loadProfiles()]).then(([d, profiles]) => {
     homes.load(d.squares);
     records.load(d.records, PLUGINS.pluginsOf, (rec) => {
       if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
@@ -271,6 +271,7 @@ function startServer(port) {
     });
     knowledge.load(d.known);
     wallets.load(d.wallets);       // world-map Task 9
+    account.profiles.load(profiles);   // containers-login Task 5: accounts' squares stay
     // every owner is offline at the start: back within RESUME_MS or vacated
     vacancy.ownersOfflineFrom(clock.now());
     console.log("[свят] " + (DATA_PATH ? "файл " + DATA_PATH : "само в паметта") + ": " +

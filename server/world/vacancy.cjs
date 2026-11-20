@@ -17,7 +17,8 @@ const sqOfRoom = (r, sq) => !!r.sq && r.sq.x === sq.x && r.sq.y === sq.y && r.sq
 const roomLive = (r) => r.players.some((p) => p && p.readyState === 1);
 
 class Vacancy {
-  constructor({ rooms, homes, records, knowledge, clock, resumeMs, dropRoom, tagOf, clients }) {
+  constructor({ rooms, homes, records, knowledge, clock, resumeMs, dropRoom, tagOf, clients,
+                keeps = () => false }) {
     this.rooms = rooms;             // RoomRegistry
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
@@ -27,6 +28,7 @@ class Vacancy {
     this.dropRoom = dropRoom;       // r -> the room dropped without a trace
     this.tagOf = tagOf;             // cid -> its short log tag
     this.clients = clients;         // () -> the open sockets (any state)
+    this.keeps = keeps;             // pid -> true: its squares stay (an account)
     this.quiet = new Map();         // "x,y" -> since when its seen room is quiet
     this.seenRoom = new Set();      // "x,y#gen" — a room on it has been opened
     this.offSince = new Map();      // CID -> since when it has no open socket
@@ -76,7 +78,7 @@ class Vacancy {
     for (const r of this.rooms.values())
       if (r.sq && roomLive(r)) live.add(cellOf(r.sq.x, r.sq.y) + "#" + r.sq.gen);
     for (const sq of grid.all()) {
-      if (sq.owner === null) continue;
+      if (sq.owner === null || this.keeps(sq.owner)) continue;
       const k = cellOf(sq.x, sq.y);
       if (live.has(k + "#" + sq.gen)) { this.quiet.delete(k); continue; }
       const gone = this.offSince.has(sq.owner) && now - this.offSince.get(sq.owner) >= this.resumeMs;
