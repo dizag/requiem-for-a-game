@@ -22,6 +22,10 @@ const N = Object.freeze({
   SEEN_STEP_MS: 60000,         // a profile's lastSeen is written at most once a minute
   TOKEN_MAX: 4096,             // the longest sign-in token of {t:"auth"}
   AUTH_PER_MIN: 10,            // {t:"auth"} per socket per minute
+  FS_BATCH_MAX: 500,           // Firestore: the most doc writes in one WriteBatch
+  FS_PAGE: 300,                // ... docs per page of the start-up read (loadAll)
+  FS_DAILY_WRITES: 20000,      // ... doc writes per UTC day (the free tier's cap)
+  FS_WARN_PCT: 80,             // ... one log line when the day's writes reach this %
 });
 
 // the period of the world sweep for a resume window of resumeMs

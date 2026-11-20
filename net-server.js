@@ -63,7 +63,7 @@ const { trimRecords } = require("./server/world/maze-records.cjs");
 const { buildWorldSide } = require("./server/compose/world-side.cjs");
 const { messageTable } = require("./server/compose/message-table.cjs");
 const { buildAccountSide } = require("./server/compose/account-side.cjs");
-const { authOf, buildLoginSide } = require("./server/compose/login-side.cjs");
+const { firebaseOf, buildLoginSide } = require("./server/compose/login-side.cjs");
 const { loadWorld } = require("./server/compose/world-load.cjs");
 const { secretOf } = require("./server/config/secrets.cjs");
 
@@ -149,7 +149,10 @@ function startServer(port) {
   const registry = new RoomRegistry({ endedMs: ENDED_MS, clock });
   // World-map Task 6: the storage controller (PAC_DATA; none = memory only);
   // Task 9: the balances, in memory, each move to the store without waiting
-  const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS });
+  // Task 9: a Firebase project's ONE app gives login its auth and the store its Firestore
+  const fb = firebaseOf({ ...FIREBASE, fs });
+  const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS,
+                            db: fb && fb.db, documentId: fb && fb.documentId });
   const wallets = Wallet.createWallets(store, walletErr);
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
@@ -187,7 +190,7 @@ function startServer(port) {
                                 resumeMs: RESUME_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
                                 clients: () => wss.clients, keeps: (pid) => account.profiles.isAccount(pid) });
   // Task 8: {t:"auth"} / {t:"logout"} (AccountDesk; a guest's holdings move to the account)
-  const { accountDesk } = buildLoginSide({ auth: authOf({ ...FIREBASE, fs }), account, clock, homes, records,
+  const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
                                            clients: () => wss.clients });
   // the steward's snaps and the swap guard; siegeNow wakes through "wakeRoom"
@@ -284,9 +287,10 @@ if (require.main === module) {
       " — другата машина отваря http://<IP-na-hosta>:" + PORT);
     console.log("оглед: curl http://127.0.0.1:" + PORT + "/debug  ·  дупка: /drop?room=X&to=1&n=8");
   }, (e) => {
-    // R10: an unreadable data file stops the relay; the file stays as it is
-    console.error("[свят] релето НЕ тръгва: файлът с данни " + DATA_PATH +
-                  " не се чете — " + e.message);
+    // R10: an unreadable data file (Task 9: an unreachable or corrupt
+    // Firestore) stops the relay; the data stays as it is
+    console.error(FIREBASE.projectId ? "store: unreachable, not starting — " + e.message
+      : "[свят] релето НЕ тръгва: файлът с данни " + DATA_PATH + " не се чете — " + e.message);
     process.exit(1);
   });
 }

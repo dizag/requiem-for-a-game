@@ -12,13 +12,14 @@
    loadFirebaseAdmin() rather than require("firebase-admin"). */
 "use strict";
 
-// firebase-admin's four functions openFirebase uses; required on call, so a
-// relay on the fake adapter never loads firebase-admin
+// firebase-admin's four functions openFirebase uses (and FieldPath, for the
+// Firestore store's paged read, Task 9); required on call, so a relay on the
+// fake adapter never loads firebase-admin
 function loadFirebaseAdmin() {
   const { initializeApp, cert } = require("firebase-admin/app");
   const { getAuth } = require("firebase-admin/auth");
-  const { getFirestore } = require("firebase-admin/firestore");
-  return { initializeApp, cert, getAuth, getFirestore };
+  const { getFirestore, FieldPath } = require("firebase-admin/firestore");
+  return { initializeApp, cert, getAuth, getFirestore, FieldPath };
 }
 
 /* Task 8 (Task 4 review): JSON.parse's SyntaxError quotes a piece of its
@@ -34,7 +35,9 @@ function openFirebase({ projectId, credentialsPath, fs, admin }) {
   const options = { projectId };
   if (credentialsPath) options.credential = admin.cert(credentialsOf(credentialsPath, fs));
   const app = admin.initializeApp(options, "pac-" + projectId);
-  return { auth: admin.getAuth(app), db: admin.getFirestore(app) };
+  // documentId: the doc-id field path the Firestore store orders its pages by
+  return { auth: admin.getAuth(app), db: admin.getFirestore(app),
+           documentId: () => admin.FieldPath.documentId() };
 }
 
 module.exports = { openFirebase, loadFirebaseAdmin };

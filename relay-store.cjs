@@ -1,10 +1,12 @@
 // relay-store.cjs — world-map Task 4: the storage controller. One port with
 // async methods (a future database is async), keyed by player id (today the
-// tab's CID), and two adapters behind it:
+// tab's CID), and three adapters behind it:
 //   - memory (no path; the relay without PAC_DATA): never touches the disk;
 //   - JSON file (path = PAC_DATA): loads once at open, puts only mark it
-//     dirty, a timer writes at most once per flushMs (.tmp, fsync, rename).
-// Only this file knows the storage is JSON. It holds the points wallets too
+//     dirty, a timer writes at most once per flushMs (.tmp, fsync, rename);
+//   - Firestore (db given; containers-login Task 9): the same, by doc, in
+//     server/store/firestore-store.cjs.
+// Only this file knows the file storage is JSON. It holds the points wallets too
 // (rulings R12): getWallet / addPoints / getLedger are the only way to a balance.
 // The port itself is server/store/store-port.cjs; the data shape and its
 // checks are server/store/store-data.cjs (containers-login Task 1).
@@ -23,6 +25,11 @@ const { DEFAULTS } = require("./src/config/numbers.js");
 const RelayNumbers = require("./src/config/relay-numbers.cjs");
 const { VERSION, checkData, table, emptyData } = require("./server/store/store-data.cjs");
 const { makeStore } = require("./server/store/store-port.cjs");
+const { openFirestoreStore } = require("./server/store/firestore-store.cjs");
+const { WriteBudget } = require("./server/store/write-budget.cjs");
+
+const realClock = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms),
+                    clearTimeout: (t) => clearTimeout(t) };
 
 // file data -> the in-memory shape (fresh null-prototype tables; wallets rebuilt)
 const fromFile = (d) => ({
@@ -119,14 +126,27 @@ function fileStore(path, flushMs, keeps, fs) {
   });
 }
 
-// path = the data file (PAC_DATA); none = the memory adapter. fs is
-// injectable for the tests; the memory adapter never touches it. The keeps
+// containers-login Task 9: Firestore (server/store/firestore-store.cjs) with
+// its daily WriteBudget; the FS_* numbers are the config's
+function firestoreStore({ db, documentId, flushMs, keeps, clock, log }) {
+  const budget = new WriteBudget({ max: RelayNumbers.FS_DAILY_WRITES, warnPct: RelayNumbers.FS_WARN_PCT,
+                                   clock, log });
+  return openFirestoreStore({ db, documentId, flushMs, ...keeps, clock, log, budget,
+                              pageSize: RelayNumbers.FS_PAGE, batchMax: RelayNumbers.FS_BATCH_MAX });
+}
+
+// db = a Firestore (with documentId = FieldPath.documentId) wins; else path =
+// the data file (PAC_DATA); none = the memory adapter. fs and clock are
+// injectable for the tests; the memory adapter never touches them. The keeps
 // (ledger, profile history, achievements) and the export page cap default to
 // the config.
-function openStore({ path, flushMs = DEFAULTS.WORLD_FLUSH_MS, ledgerKeep = DEFAULTS.WALLET_LEDGER_KEEP,
+function openStore({ path, db, documentId, flushMs = DEFAULTS.WORLD_FLUSH_MS,
+                     ledgerKeep = DEFAULTS.WALLET_LEDGER_KEEP,
                      historyKeep = RelayNumbers.HISTORY_KEEP, achievementsKeep = RelayNumbers.ACHIEVEMENTS_KEEP,
-                     exportMax = RelayNumbers.EXPORT_PAGE_MAX, fs = nodeFs } = {}) {
+                     exportMax = RelayNumbers.EXPORT_PAGE_MAX, fs = nodeFs, clock = realClock,
+                     log = (m) => console.log(m) } = {}) {
   const keeps = { ledgerKeep, historyKeep, achievementsKeep, exportMax };
+  if (db) return firestoreStore({ db, documentId, flushMs, keeps, clock, log });
   return path ? fileStore(path, flushMs, keeps, fs) : memoryStore(keeps);
 }
 

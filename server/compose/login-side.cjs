@@ -1,5 +1,6 @@
 // login-side.cjs — the composition root's builder of login over the socket:
-// authOf (the auth port of this relay's Firebase settings, or null) and
+// firebaseOf (the auth port and the Firestore of this relay's Firebase
+// settings, one app, or null), authOf (the auth port alone) and
 // buildLoginSide (PlayerMove and AccountDesk).
 /* containers-login Task 8. It reads no environment: the PAC_FIREBASE_*
    values come from net-server.js. Nothing of Firebase loads without a
@@ -14,11 +15,18 @@ const { PlayerMove } = require("../identity/player-move.cjs");
 const { AccountDesk } = require("../identity/account-desk.cjs");
 const { cidTag, storeErr } = require("../util.cjs");
 
-// { projectId, credentialsPath } -> FirebaseAuth, or null when no project
-function authOf({ projectId, credentialsPath, fs, loadAdmin = loadFirebaseAdmin }) {
+// { projectId, credentialsPath } -> {auth: FirebaseAuth, db, documentId} of
+// ONE Firebase app (Task 9: the store takes db), or null when no project
+function firebaseOf({ projectId, credentialsPath, fs, loadAdmin = loadFirebaseAdmin }) {
   if (!projectId) return null;
   const fb = openFirebase({ projectId, credentialsPath, fs, admin: loadAdmin() });
-  return new FirebaseAuth({ auth: fb.auth });
+  return { auth: new FirebaseAuth({ auth: fb.auth }), db: fb.db, documentId: fb.documentId };
+}
+
+// { projectId, credentialsPath } -> FirebaseAuth, or null when no project
+function authOf(settings) {
+  const fb = firebaseOf(settings);
+  return fb ? fb.auth : null;
 }
 
 function buildLoginSide({ auth, account, clock, homes, records, knowledge, wallets, vacancy, store, rooms,
@@ -31,4 +39,4 @@ function buildLoginSide({ auth, account, clock, homes, records, knowledge, walle
   return { accountDesk };
 }
 
-module.exports = { authOf, buildLoginSide };
+module.exports = { firebaseOf, authOf, buildLoginSide };

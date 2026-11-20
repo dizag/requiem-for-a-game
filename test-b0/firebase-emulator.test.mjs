@@ -32,3 +32,32 @@ test("emulator: real token verifies", {skip: on ? false : SKIP}, async () => {
     await fb.auth.deleteUser(user.uid);
   }
 });
+
+// containers-login Task 9: the Firestore store against the emulator — a
+// put, a commit and a profile with an undefined history x/y are written,
+// and a second store reads them back
+test("emulator: the Firestore store writes and reads back", {skip: on ? false : SKIP}, async () => {
+  const fs = require("node:fs");
+  const { openFirebase, loadFirebaseAdmin } = require("../server/firebase/firebase-app.cjs");
+  const { openStore } = require("../relay-store.cjs");
+  const fb = openFirebase({ projectId: PROJECT + "-store", fs, admin: loadFirebaseAdmin() });
+  const quiet = () => {};
+  const pid = "t" + Date.now(), x = Date.now() % 100000;
+  const profile = { lastSeen: 1, stats: { games: 1, wins: 0, deaths: 0, conquests: 0, defended: 0,
+                    transitsPaid: 0, transitsEarned: 0 },
+                    history: [{ code: "R" + pid, x: undefined, y: undefined, kind: "win", at: 2 }], achievements: [] };
+  const s = openStore({ db: fb.db, documentId: fb.documentId, log: quiet });
+  await s.loadAll();
+  await s.putSquare({ x, y: -7, code: "S" + pid });
+  await s.putProfile(pid, profile);
+  await s.commit([{ k: "record", rec: { code: "R" + pid, cid: pid, snap: { data: [[1, 2], [3]] } } },
+                  { k: "points", pid, delta: 4, why: "test" }]);
+  await s.close();
+  const s2 = openStore({ db: fb.db, documentId: fb.documentId, log: quiet });
+  const d = await s2.loadAll();
+  assert.ok(d.squares.some((sq) => sq.x === x && sq.y === -7));
+  assert.deepEqual(d.records.find((r) => r.code === "R" + pid).snap.data, [[1, 2], [3]]);
+  assert.equal(d.wallets[pid], 4);
+  assert.deepEqual((await s2.getProfile(pid)).history, [{ code: "R" + pid, kind: "win", at: 2 }]);
+  await s2.close();
+});
