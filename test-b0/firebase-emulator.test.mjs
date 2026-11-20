@@ -61,3 +61,38 @@ test("emulator: the Firestore store writes and reads back", {skip: on ? false : 
   assert.deepEqual((await s2.getProfile(pid)).history, [{ code: "R" + pid, kind: "win", at: 2 }]);
   await s2.close();
 });
+
+// containers-login Task 14: the whole login path over a real relay — a
+// relay process on the emulators (PAC_FIREBASE_PROJECT = the emulator's
+// project, temp HOME, no secret), then tools/dev-smoke.cjs against it:
+// ident, auth -> ok, profile -> not null
+test("emulator: ident + auth + profile over a real relay", {skip: on ? false : SKIP}, async () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), net = require("node:net");
+  const { spawn } = require("node:child_process");
+  const { devSmoke } = require("../tools/dev-smoke.cjs");
+  const port = await new Promise((res) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); });
+  });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "pac-relay-"));
+  const env = { PATH: process.env.PATH, HOME: home, PAC_PORT: String(port), PAC_FIREBASE_PROJECT: PROJECT,
+                FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST,
+                FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST,
+                METADATA_SERVER_DETECTION: "none" };   // no probe of Google's metadata server
+  const relay = spawn(process.execPath, [path.join(import.meta.dirname, "..", "net-server.js")],
+                      { env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  relay.stderr.on("data", (b) => { out += b; });
+  try {
+    await new Promise((res, rej) => {
+      relay.stdout.on("data", (b) => { out += b; if (out.includes("HOST SERVER")) res(); });
+      relay.on("exit", (c) => rej(new Error("relay exited " + c + ": " + out)));
+    });
+    const lines = [];
+    await devSmoke({ argv: ["--url", "ws://127.0.0.1:" + port + "/room", "--project", PROJECT],
+                     env: process.env, log: (m) => lines.push(m) });
+    assert.deepEqual(lines, ["ok"]);
+  } finally {
+    relay.kill();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

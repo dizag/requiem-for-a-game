@@ -1,0 +1,62 @@
+# deploy/compose.dev.yml — dev only (containers-login Task 14): the relay on
+# the Firebase Auth and Firestore emulators. From the repo root (docs/server.md):
+#   docker compose -f deploy/compose.dev.yml up --build
+#   node tools/dev-smoke.cjs --url ws://127.0.0.1:8787/room
+#   docker compose -f deploy/compose.dev.yml down -v
+# The project is a demo- id: the emulators and firebase-admin never reach
+# real Firebase with it, so there is no credential and no secret here.
+name: pacman-dev
+
+services:
+  # Auth on 9099, Firestore on 8080 (firebase.json); the data lives only as
+  # long as the container
+  emulators:
+    build:
+      context: .
+      dockerfile: Dockerfile.emulators
+    image: pacman-emulators:dev
+    command: firebase emulators:start --project demo-pacman --only auth,firestore
+    volumes:
+      - ../firebase.json:/srv/firebase.json:ro
+      - ./firestore.rules:/srv/deploy/firestore.rules:ro
+    ports:
+      - "9099:9099"
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "node", "-e",
+             "Promise.all([fetch('http://127.0.0.1:9099'),fetch('http://127.0.0.1:8080')]).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+
+  # the game relay on the emulators, on 8787; the page's web config points
+  # the browser's login at the auth emulator (firebase-auth.js, emulator)
+  relay:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.relay
+    image: pacman-relay:dev
+    depends_on:
+      emulators:
+        condition: service_healthy
+    environment:
+      PAC_PORT: "8787"
+      PAC_FIREBASE_PROJECT: demo-pacman
+      FIRESTORE_EMULATOR_HOST: emulators:8080
+      FIREBASE_AUTH_EMULATOR_HOST: emulators:9099
+      PAC_FIREBASE_WEB: '{"apiKey":"demo-key","authDomain":"demo-pacman.firebaseapp.com","projectId":"demo-pacman","emulator":"http://127.0.0.1:9099"}'
+      # no credential: firebase-admin's libraries would probe Google's
+      # metadata server for one; off
+      METADATA_SERVER_DETECTION: none
+    ports:
+      - "8787:8787"
+    # healthy once the world is loaded from Firestore and the relay listens
+    # (`up --wait` returns then)
+    healthcheck:
+      test: ["CMD", "node", "-e",
+             "fetch('http://127.0.0.1:8787/rooms').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 5s

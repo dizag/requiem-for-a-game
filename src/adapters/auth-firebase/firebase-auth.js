@@ -8,7 +8,9 @@
 // SDK's own onIdTokenChanged (no refresh number). Only Auth: the browser
 // never talks to the database (C2). The password goes to Firebase only —
 // never logged, never in a URL, never kept here.
-//   config: the public web config from GET /auth-config.
+//   config: the public web config from GET /auth-config. Its `emulator`
+//           (dev only, Task 14: the auth emulator's URL) is not app config:
+//           the SDK is pointed at that emulator instead of real Firebase.
 //   win:    window (optional) — an unconfirmed user who comes back to the
 //           tab is checked again, so a confirmed email logs in without a reload.
 
@@ -24,8 +26,13 @@ class FirebaseAuth {
   #user = null;    // the SDK's current user (verified is read from it)
 
   constructor(config, { win = null, load = (u) => import(u) } = {}){
+    const { emulator, ...appConfig } = config;
     this.#ready = Promise.all([load(SDK_APP), load(SDK_AUTH)])
-      .then(([app, fb]) => ({ fb, auth: fb.getAuth(app.initializeApp(config)) }));
+      .then(([app, fb]) => {
+        const auth = fb.getAuth(app.initializeApp(appConfig));
+        if (emulator) fb.connectAuthEmulator(auth, String(emulator), { disableWarnings: true });
+        return { fb, auth };
+      });
     this.#ready.catch(() => {});
     if (win) win.addEventListener("focus", () => { this.#recheck(); });
   }

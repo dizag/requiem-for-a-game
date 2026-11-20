@@ -221,3 +221,43 @@ firebase auth:export accounts.json --format=json --project <id>
 
 `accounts.json` includes the password hashes. Keep that file private: not
 in the repo, not in chat, not on a shared drive.
+
+## Dev
+
+For your own computer only: the relay on the Firebase emulators (Auth and
+Firestore), with login working and no real Firebase anywhere. The project is
+`demo-pacman`: a `demo-` project id is one the emulators keep to
+themselves, so nothing reaches a real Firebase project, and no service
+account, admin password or other secret is needed.
+
+```
+docker compose -f deploy/compose.dev.yml up --build
+```
+
+| Service     | What it does |
+|-------------|--------------|
+| `emulators` | `firebase emulators:start --project demo-pacman --only auth,firestore` (firebase-tools pinned in `deploy/Dockerfile.emulators`): Auth on port 9099, Firestore on 8080, as in `firebase.json`, which also points the rules at `deploy/firestore.rules`. Their data is gone when the container goes. |
+| `relay`     | The relay on port 8787, on the emulators (`FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`). Its `PAC_FIREBASE_WEB` carries `"emulator":"http://127.0.0.1:9099"`, so the page's login goes to the auth emulator too. |
+
+Open `http://127.0.0.1:8787`. Sign-up works; the confirmation e-mail is not
+sent, the auth emulator prints its link in the `emulators` log instead.
+
+Check the whole login path (a verified emulator user, then ident, auth and
+profile over the relay's socket); it prints `ok`:
+
+```
+node tools/dev-smoke.cjs --url ws://127.0.0.1:8787/room
+```
+
+The gated emulator tests run against the same emulators from your computer:
+
+```
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+  GCLOUD_PROJECT=demo-pacman node --test test-b0/firebase-emulator.test.mjs
+```
+
+Stop it and drop its data:
+
+```
+docker compose -f deploy/compose.dev.yml down -v
+```

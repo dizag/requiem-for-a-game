@@ -13,6 +13,7 @@ const N = Object.freeze({
   HISTORY_KEEP: 200,       // a profile keeps its newest N history entries (store)
   ACHIEVEMENTS_KEEP: 500,  // ... and its newest N achievements
   EXPORT_PAGE_MAX: 1000,   // the most items one exportPage returns
+  SMOKE_STEP_MS: 15000,    // tools/dev-smoke.cjs: the longest one step (a reply, a request) may take
   GUEST_ID_BYTES: 16,          // random bytes of a guest id ("g-" + 22 base64url)
   ACCOUNT_TICKET_MS: 43200000, // an account's id ticket lasts 12 h
   TAB_MAX: 64,                 // the longest tab token of {t:"ident"}
