@@ -55,7 +55,7 @@ test("new tab with empty storage asks /ident and stores one entry", async () => 
   const ids = JSON.parse(local.getItem("pac.ids"));
   assert.deepEqual(Object.keys(ids), ["g-1"]);
   assert.deepEqual({ key: ids["g-1"].key, kind: ids["g-1"].kind }, { key: "key-1", kind: "guest" });
-  assert.deepEqual(JSON.parse(session.getItem("pac.me")), { id: "g-1", tab: me.tab });
+  assert.deepEqual(JSON.parse(session.getItem("pac.me")), { id: "g-1", tab: me.tab, guest: "g-1" });
 });
 
 test("reload keeps the tab's entry via sessionStorage", async () => {
@@ -237,9 +237,67 @@ test("RelayDialer passes the ident hooks on only when the page has them", async 
   const parts = (relay) => ({ relay, createRelayNet: (o) => { made.push(o); return {}; },
                               onSignal(){}, onTransit(){}, onMap(){} });
   const onIdent = () => false;
-  new RelayDialer(parts({ url: "ws://x/room", ident: IDENT, onIdent })).dial({ id: "g-1" });
+  const waitReply = () => false;
+  new RelayDialer(parts({ url: "ws://x/room", ident: IDENT, onIdent, waitReply })).dial({ id: "g-1" });
   new RelayDialer(parts({ url: "ws://x/room" })).dial({ id: "cid" });
   assert.equal(made[0].ident, IDENT);
   assert.equal(made[0].onIdent, onIdent);
-  assert.ok(!("ident" in made[1]) && !("onIdent" in made[1]));
+  assert.equal(made[0].waitReply, waitReply);
+  assert.ok(!("ident" in made[1]) && !("onIdent" in made[1]) && !("waitReply" in made[1]));
+});
+
+test("expired falls back to this tab's own guest, never another tab's (fix round 1)", async () => {
+  const local = new MemStore(), srv = identServer();
+  const a = page(local, new MemStore(), srv), b = page(local, new MemStore(), srv);
+  const ma = await a.client.ensure();          // tab A: guest g-1
+  const mb = await b.client.ensure();          // tab B: guest g-2 (shared pac.ids)
+  // tab A logs in as an account, its ticket then expires: back to g-1
+  a.book.adopt({ id: "acct", key: "ak", kind: "account" });
+  assert.equal(a.client.onIdent({ t: "ident", k: "expired" }), true);
+  assert.equal(a.book.mine().id, ma.id);
+  // a tab with no guest of its own (C: only an account) never takes B's
+  const c = page(local, new MemStore(), srv);
+  c.book.adopt({ id: "acct2", key: "ak2", kind: "account" });
+  const ids = [];
+  c.client.on("id", (id) => ids.push(id));
+  assert.equal(c.client.onIdent({ t: "ident", k: "expired" }), true);
+  assert.equal(c.book.mine(), null);
+  assert.deepEqual(ids, []);
+  const say = c.client.relayHooks().ident();
+  assert.notEqual(say.id, mb.id);
+  assert.equal(say.key, null);                  // the relay gives it a new guest
+  assert.ok(b.book.entries().some((e) => e.id === mb.id));
+});
+
+test("an account's socket holds join / home until the ident answer; a guest's does not (fix round 1)", async () => {
+  const local = new MemStore(), srv = identServer();
+  const { book, client } = page(local, new MemStore(), srv);
+  await client.ensure();
+  assert.equal(client.relayHooks().waitReply(), false);     // a guest: no wait
+  book.adopt({ id: "acct", key: "ak", kind: "account" });
+  const hooks = client.relayHooks();
+  assert.equal(hooks.waitReply(), true);
+  FakeWS.all = [];
+  const net = createRelayNet({ url: "ws://x/room", id: "acct", WebSocket: FakeWS, ...hooks });
+  net.open("ROOM@2", { mode: "conquest" }).catch(() => {});
+  const ws = FakeWS.all[0];
+  ws.open();
+  assert.deepEqual(ws.sent.map((m) => m.t), ["ident"]);     // nothing else yet
+  assert.equal(ws.sent[0].id, "acct");
+  ws.recv({ t: "ident", k: "expired" });                   // -> ident again as the guest
+  assert.deepEqual(ws.sent.map((m) => m.t), ["ident", "ident"]);
+  assert.equal(ws.sent[1].id, "g-1");
+  ws.recv({ t: "ident", k: "ok", id: "g-1" });             // settled: the join goes
+  const ts = ws.sent.map((m) => m.t);
+  assert.deepEqual(ts.slice(0, 3), ["ident", "ident", "home"]);
+  assert.ok(ts.includes("join"));
+  // presence: elsewhere drops the held home
+  FakeWS.all = [];
+  book.adopt({ id: "acct", key: "ak", kind: "account" });
+  const p = openPresence({ url: "ws://x/room", id: "acct", WebSocket: FakeWS, onMsg(){}, retryMs: 0,
+                          ...client.relayHooks() });
+  FakeWS.all[0].open();
+  FakeWS.all[0].recv({ t: "ident", k: "elsewhere" });
+  assert.deepEqual(FakeWS.all[0].sent.map((m) => m.t), ["ident"]);
+  p.close();
 });

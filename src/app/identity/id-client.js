@@ -55,10 +55,11 @@ export class IdClient {
     return typeof k === "string" && Object.hasOwn(this.#replies, k) ? this.#replies[k](m) : false;
   }
 
-  /** {ident, onIdent} for relay-net (none for an old relay). */
+  /** {ident, onIdent, waitReply} for relay-net (none for an old relay). */
   relayHooks(){
     if (this.#legacy) return {};
-    return { ident: () => this.#current(), onIdent: (m) => this.onIdent(m) };
+    return { ident: () => this.#current(), onIdent: (m) => this.onIdent(m),
+             waitReply: () => this.#waitReply() };
   }
 
   on(name, fn){
@@ -66,6 +67,13 @@ export class IdClient {
     this.#on.get(name).push(fn);
   }
 
+  // an account's ticket may have expired: the socket's join / home wait
+  // for the ident answer, so its old id never goes out unidentified
+  // (a relay with raw ids would take it as the socket's id; fix round 1)
+  #waitReply(){
+    const mine = this.#book.mine();
+    return !!mine && mine.kind === "account";
+  }
   #current(){
     const mine = this.#book.mine();
     if (mine) return { id: mine.id, key: mine.key, tab: this.#book.tab() };
@@ -89,13 +97,15 @@ export class IdClient {
     this.#emit("id", m.id);
     return this.#settled(false);
   }
-  // an account ticket ran out: drop that entry, play as a guest entry of
-  // the book (none: the next ident brings a new guest)
+  // an account ticket ran out: drop that entry, play as this tab's own
+  // guest (pac.ids is shared: another tab's guest would evict that tab);
+  // none: the next ident brings a new guest
   #expired(){
     const mine = this.#book.mine();
     if (mine && mine.kind === "account") this.#book.drop(mine.id);
-    const guest = this.#book.entries().find((e) => e.kind === "guest");
-    if (guest && this.#book.use(guest.id)) this.#emit("id", guest.id);
+    const guest = this.#book.ownGuest();     // this tab's own, never another tab's
+    if (guest && this.#book.use(guest)) this.#emit("id", guest);
+    else this.#book.useNone();
     return true;
   }
   #bad(){

@@ -68,20 +68,36 @@ const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
 // containers-login Task 10 (D1): with o.ident() -> the page's {id, key,
 // tab}, every socket says {t:"ident", ...} first on open (sent straight,
 // never logged: it holds the key); the relay's {t:"ident", k} reply goes to
-// o.onIdent(m), and a true return says ident again on that socket. Without
-// o.ident nothing is sent (today's way). The logic is src/app/identity/.
+// o.onIdent(m), and a true return says ident again on that socket. When
+// o.waitReply() is true (an account, whose ticket may have expired) the
+// socket's next messages wait for the settled answer (fix round 1);
+// "elsewhere" drops them. Without o.ident nothing is sent and nothing waits
+// (today's way). The logic is src/app/identity/.
 function identHook(o) {
   const ident = typeof o.ident === "function" ? o.ident : null;
   const onIdent = typeof o.onIdent === "function" ? o.onIdent : () => false;
-  const hello = (ws) => {
-    if (ident) try { ws.send(JSON.stringify({ t: "ident", ...ident() })); } catch (e) {}
+  const waitReply = typeof o.waitReply === "function" ? o.waitReply : () => false;
+  const held = new Map();                 // socket -> what it sends after ident
+  const say = (ws) => {
+    try { ws.send(JSON.stringify({ t: "ident", ...ident() })); } catch (e) {}
+  };
+  // on open: ident first, then rest() — now, or after the answer
+  const open = (ws, rest) => {
+    if (!ident) { rest(); return; }
+    let wait = false;
+    try { wait = waitReply() === true; } catch (e) {}
+    say(ws);
+    if (wait) held.set(ws, rest); else rest();
   };
   const reply = (ws, m) => {
     let again = false;
     try { again = onIdent(m) === true; } catch (e) {}
-    if (again) hello(ws);
+    if (again && ident) { say(ws); return; }
+    const rest = held.get(ws);
+    held.delete(ws);
+    if (rest && m.k !== "elsewhere") rest();
   };
-  return { hello, reply };
+  return { open, reply };
 }
 // net-server.js RELAY_ONLY (world-map Task 8): commands only the relay
 // stamps — the entrant's portalIn; a page never sends one
@@ -521,9 +537,11 @@ export function createRelayNet(o) {
         S.ws = w2;
         attach(w2, () => {
           if (S.dead || S.ws !== w2) return;
-          idh.hello(w2);
-          sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
-                    ...(rulesHex ? { rules: rulesHex } : {}) });
+          idh.open(w2, () => {
+            if (!S.dead && S.ws === w2)
+              sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
+                        ...(rulesHex ? { rules: rulesHex } : {}) });
+          });
         });
       }, 600);
       return;
@@ -543,7 +561,7 @@ export function createRelayNet(o) {
       let ws;
       try { ws = new WS(url); } catch (e) { rej(e); return; }
       const to = setTimeout(() => { try { ws.close(); } catch (e) {} rej(new Error("no home answer")); }, 5000);
-      ws.onopen = () => { idh.hello(ws); ws.send(JSON.stringify({ t: "home", id: id })); };
+      ws.onopen = () => idh.open(ws, () => { try { ws.send(JSON.stringify({ t: "home", id: id })); } catch (e) {} });
       ws.onmessage = (e) => {
         let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
         if (m.t === "ident") { idh.reply(ws, m); return; }
@@ -574,8 +592,9 @@ export function createRelayNet(o) {
       let ws;
       try { ws = w0 ? w0.ws : new WS(url); } catch (e) { openRes = openRej = null; rej(e); return; }
       S.ws = ws;
-      const onOpen = () => {
-        idh.hello(ws);       // Task 10: who I am, before anything else
+      // Task 10: who I am, before anything else (an account: after the answer)
+      const onOpen = () => idh.open(ws, afterIdent);
+      const afterIdent = () => {
         // a BACK link (?seat=N, pac-net.js P2 resume): the first message is
         // {t:"resume"} instead of the join — no start, the round runs; the
         // relay answers with the seat bundle or a refusal
@@ -975,7 +994,7 @@ function openPresence(o) {
     let s;
     try { s = new WS(o.url); } catch (e) { retry(); return; }
     ws = s;
-    s.onopen = () => { idh.hello(s); hello(); };
+    s.onopen = () => idh.open(s, hello);
     s.onmessage = (e) => {
       let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
       // Task 10: ident replies; "elsewhere" (a newer tab of this id) ends the retries

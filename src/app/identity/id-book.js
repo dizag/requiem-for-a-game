@@ -2,7 +2,9 @@
 // (containers-login Task 10, D1). localStorage "pac.ids" is one JSON record
 // {[id]: {key, kind, copy}} shared by the tabs; sessionStorage "pac.me" is
 // this tab's {id, tab}: the entry it plays as and its tab token (a reload
-// keeps both, a new tab has neither).
+// keeps both, a new tab has neither). pac.me also names this tab's own
+// guest ({id, tab, guest}): the one an expired account falls back to —
+// pac.ids is shared, so another tab's guest is never picked (fix round 1).
 //  * Every storage access is in try/catch: a corrupt or blocked store reads
 //    as empty and a write that fails (quota, blocked) is dropped. What this
 //    page wrote is also kept in memory, so play goes on with that id.
@@ -52,16 +54,27 @@ export class IdBook {
   /** Keep {id, key, kind} in the book and make it this tab's entry. */
   adopt({ id, key, kind }){
     const ids = this.#ids();
-    ids[id] = { ...(ids[id] || {}), key, kind: kind || "guest" };
+    const k = kind || "guest";
+    ids[id] = { ...(ids[id] || {}), key, kind: k };
     this.#setIds(ids);
-    this.#setMe({ id, tab: this.tab() });
+    this.#patchMe({ id, tab: this.tab(), ...(k === "guest" ? { guest: id } : {}) });
   }
 
   /** This tab plays as `id` (an entry of the book); false when there is none. */
   use(id){
     if (!Object.hasOwn(this.#ids(), id)) return false;
-    this.#setMe({ id, tab: this.tab() });
+    this.#patchMe({ id, tab: this.tab() });
     return true;
+  }
+
+  /** This tab plays as no entry now (its next ident brings a new guest). */
+  useNone(){ this.#patchMe({ id: null, tab: this.tab() }); }
+
+  /** This tab's own guest id (still in the book), or null. */
+  ownGuest(){
+    const me = this.#me();
+    const g = me && typeof me.guest === "string" ? me.guest : null;
+    return g && Object.hasOwn(this.#ids(), g) ? g : null;
   }
 
   /** Forget `id`; a tab that played as it has no entry now. */
@@ -70,7 +83,8 @@ export class IdBook {
     delete ids[id];
     this.#setIds(ids);
     const me = this.#me();
-    if (me && me.id === id) this.#setMe({ id: null, tab: me.tab });
+    if (me && me.id === id) this.#patchMe({ id: null });
+    if (me && me.guest === id) this.#patchMe({ guest: null });
   }
 
   /** [{id, kind}] for "pick an existing player" (no keys). */
@@ -91,15 +105,14 @@ export class IdBook {
     const me = this.#me();
     if (me) return me.tab;
     const tab = this.#makeTab();
-    this.#setMe({ id: null, tab });
+    this.#patchMe({ id: null, tab });
     return tab;
   }
 
   /** A new token for this tab (the relay called the old one bad). */
   newTab(){
-    const me = this.#me();
     const tab = this.#makeTab();
-    this.#setMe({ id: me ? me.id : null, tab });
+    this.#patchMe({ tab });
     return tab;
   }
 
@@ -116,5 +129,8 @@ export class IdBook {
     const stored = this.#session.read(ME);
     return isMe(stored) ? stored : this.#mem.me;
   }
-  #setMe(me){ this.#mem.me = me; this.#session.write(ME, me); }
+  #patchMe(patch){
+    const me = { id: null, ...(this.#me() || {}), ...patch };
+    this.#mem.me = me; this.#session.write(ME, me);
+  }
 }
