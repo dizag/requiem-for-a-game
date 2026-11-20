@@ -7,10 +7,15 @@
      each only once its room is quiet RESUME_MS (records dropped).
    One sweep timer looks; nothing here touches the game path.
    dropRoom comes in as a function dependency (RoomSleep.dropRoom; it is not
-   here); clients() is the relay's open sockets (wss.clients). */
+   here); clients() is the relay's open sockets (wss.clients).
+   Final fix wave I2: when a guest's ("g-") last square is freed, its
+   player doc goes through the store port's dropPlayer op (commit) — a
+   guest is never kept past the vacating rules. store is optional (none =
+   nothing dropped); a failed commit is logged by onStoreErr. */
 "use strict";
 const { cellOf } = require("./home-squares.cjs");
 const { sweepMs } = require("../../src/config/relay-numbers.cjs");
+const { isGuestId } = require("../identity/guest-id.cjs");
 
 // stateless: the room is on that square (same generation); a seat is open
 const sqOfRoom = (r, sq) => !!r.sq && r.sq.x === sq.x && r.sq.y === sq.y && r.sq.gen === sq.gen;
@@ -18,7 +23,7 @@ const roomLive = (r) => r.players.some((p) => p && p.readyState === 1);
 
 class Vacancy {
   constructor({ rooms, homes, records, knowledge, clock, resumeMs, dropRoom, tagOf, clients,
-                keeps = () => false }) {
+                keeps = () => false, store = null, onStoreErr = () => () => {} }) {
     this.rooms = rooms;             // RoomRegistry
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
@@ -29,6 +34,8 @@ class Vacancy {
     this.tagOf = tagOf;             // cid -> its short log tag
     this.clients = clients;         // () -> the open sockets (any state)
     this.keeps = keeps;             // pid -> true: its squares stay (an account)
+    this.store = store;             // the store port (commit), or null
+    this.onStoreErr = onStoreErr;   // what -> (e) => log
     this.quiet = new Map();         // "x,y" -> since when its seen room is quiet
     this.seenRoom = new Set();      // "x,y#gen" — a room on it has been opened
     this.offSince = new Map();      // CID -> since when it has no open socket
@@ -68,6 +75,12 @@ class Vacancy {
     this.seenRoom.delete(cellOf(sq.x, sq.y) + "#" + sq.gen);
     console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " освободен (" + why + ")" +
                 (rec ? " — записът " + rec.code + " отпадна" : ""));
+    this.dropGuest(sq.owner);
+  }
+  // I2: a guest with no square left loses its player doc (known, wallet, profile)
+  dropGuest(pid) {
+    if (!this.store || !isGuestId(pid) || this.homes.grid.ownedBy(pid).length) return;
+    this.store.commit([{ k: "dropPlayer", pid }]).catch(this.onStoreErr("гост " + this.tagOf(pid) + " отпадна"));
   }
   sweepWorld() {
     const grid = this.homes.grid;

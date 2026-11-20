@@ -35,7 +35,7 @@ const WORLD = require("./src/config/world.json");
 const { SIEGE_SEATS } = require("./src/plugins/siege/index.js");
 const L = require("./server/config/relay-limits.cjs");
 const { readPlugins, rulesHexOf } = require("./server/config/plugins.cjs");
-const { cidTag, walletErr, feeFor } = require("./server/util.cjs");
+const { cidTag, walletErr, feeFor, storeErr } = require("./server/util.cjs");
 const { RelayEvents } = require("./server/events.cjs");
 const { RoomRegistry } = require("./server/rooms/room-registry.cjs");
 const { ArchiveRing } = require("./server/rooms/archive-ring.cjs");
@@ -67,6 +67,7 @@ const { firebaseOf, buildLoginSide } = require("./server/compose/login-side.cjs"
 const { loadWorld } = require("./server/compose/world-load.cjs");
 const { secretOf } = require("./server/config/secrets.cjs");
 const { clientKeyOf } = require("./server/http/client-key.cjs");
+const { realClock } = require("./server/compose/real-clock.cjs");
 
 // read once, when this file loads (ruling R1): the plugin registry
 // (PAC_TEST_PLUGINS) first, then the PAC_* settings, as before
@@ -132,12 +133,8 @@ function startServer(port) {
   // the routes (HttpRoutes) are the "request" listener, added below
   const srv = http.createServer();
   const wss = new WebSocketServer({ server: srv, path: "/room" });
-  // the real clock and the event bus of this relay
-  const clock = {
-    now: () => Date.now(),
-    setTimeout: (...a) => setTimeout(...a), clearTimeout: (t) => clearTimeout(t),
-    setInterval: (...a) => setInterval(...a), clearInterval: (t) => clearInterval(t),
-  };
+  // the real clock (server/compose/real-clock.cjs) and the event bus of this relay
+  const clock = realClock();
   const events = new RelayEvents();
   // the scene's time line of the seats, the room log, the common pause
   const timeline = new RoomTimeline({ logMax: LOG_MAX, staleMs: STALE_MS,
@@ -190,7 +187,8 @@ function startServer(port) {
   // VACATING (world-map Task 6, R13): abandoned squares are freed
   const vacancy = new Vacancy({ rooms: registry, homes, records, knowledge, clock,
                                 resumeMs: RESUME_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
-                                clients: () => wss.clients, keeps: (pid) => account.profiles.isAccount(pid) });
+                                clients: () => wss.clients, keeps: (pid) => account.profiles.isAccount(pid),
+                                store, onStoreErr: storeErr });   // final fix I2: a guest's doc goes
   // Task 8: {t:"auth"} / {t:"logout"} (AccountDesk; a guest's holdings move to the account)
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
