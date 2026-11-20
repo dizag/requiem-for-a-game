@@ -13,7 +13,9 @@
 //   - exportPage reads the mirror (no Firestore read).
 // A failed batch (or one the daily WriteBudget refuses) leaves its docs dirty
 // for the next flush, with one log line per failure streak; a failed commit
-// rejects too (its caller logs it), its docs still dirty. A doc's content is
+// rejects too (its caller logs it), its docs still dirty. A doc Firestore
+// refuses for good (INVALID_ARGUMENT, or refused while building the batch)
+// is set aside with one log line naming its path, and the others are written. A doc's content is
 // taken from the mirror when its batch is built, and one batch is written at
 // a time, so an older copy never lands after a newer one.
 /* containers-login Task 9. db and documentId (FieldPath.documentId) come
@@ -66,6 +68,7 @@ class DocWriter {
     this.timer = null;
     this.stopped = false;
     this.failing = false;       // in a failure streak (its line is logged)
+    this.refused = new Set();   // keys set aside (their line is logged)
     this.chain = Promise.resolve();
   }
 
@@ -108,34 +111,84 @@ class DocWriter {
     this.chain = p.catch(() => {});
     return p;
   }
-  // batches of at most batchMax; a failed one marks itself and the rest dirty
+  /* batches of at most batchMax. A transient failure (or the spent budget)
+     marks that batch and the rest dirty and stops: the next flush retries.
+     A doc Firestore refuses for good (refusedFor) is written alone, and one
+     that still fails alone is set aside (one log line, by path), so it never
+     holds the other docs back; it is written again when it changes. Rejects
+     after the rest is written when a doc was set aside. */
   async writeAll(refs) {
+    const aside = [];
     for (let i = 0; i < refs.length; i += this.batchMax) {
+      const batch = refs.slice(i, i + this.batchMax);
       try {
-        await this.writeBatch(refs.slice(i, i + this.batchMax));
+        aside.push(...await this.writeOrSplit(batch));
       } catch (e) {
-        this.mark(refs.slice(i));
+        this.mark(refs.slice(i + batch.length));
         throw e;
       }
     }
+    if (aside.length) throw new Error("store: firestore refused " + aside.join(", ") + "; set aside");
   }
-  async writeBatch(refs) {
-    if (!this.budget.take(refs.length)) throw new Error("store: daily write budget spent");
+  // one batch, or doc by doc when Firestore refuses it; -> the keys set aside
+  async writeOrSplit(batch) {
     try {
-      const b = this.db.batch();
-      for (const r of refs) {
+      return await this.writeBatch(batch);
+    } catch (e) {
+      if (!refusedFor(e) || batch.length === 1) return this.failed(batch, e);
+    }
+    const aside = [];
+    for (let j = 0; j < batch.length; j++) {
+      try {
+        aside.push(...await this.writeBatch([batch[j]]));
+      } catch (e) {
+        if (!refusedFor(e)) return this.failed(batch.slice(j), e);
+        aside.push(this.setAside(batch[j], e));
+      }
+    }
+    return aside;
+  }
+  // a batch that failed: a lone refused doc is set aside, else all dirty
+  failed(batch, e) {
+    if (refusedFor(e)) return [this.setAside(batch[0], e)];
+    this.mark(batch);
+    if (!e.budget && !this.failing) this.log("store: firestore write failed, retrying at the next flush: " + e.message);
+    if (!e.budget) this.failing = true;
+    throw e;
+  }
+  // the log line names the doc and the error code, never its content
+  setAside(r, e) {
+    if (!this.refused.has(r.key)) this.log("store: firestore refused " + r.key + " (" + codeOf(e) + "); set aside until it changes");
+    this.refused.add(r.key);
+    return r.key;
+  }
+  // -> [] (written) or the keys of the docs Firestore refused while building it
+  async writeBatch(refs) {
+    if (!this.budget.take(refs.length)) throw Object.assign(new Error("store: daily write budget spent"), { budget: true });
+    const b = this.db.batch(), aside = [], put = [];
+    for (const r of refs) {
+      try {
         const doc = toDoc(this.data, r), at = this.db.collection(r.col).doc(r.id);
         if (doc === null) b.delete(at); else b.set(at, doc);
+        put.push(r);
+      } catch (e) {
+        aside.push(this.setAside(r, Object.assign(e, { code: e.code === undefined ? "client" : e.code })));
       }
-      await b.commit();
-      this.failing = false;
-    } catch (e) {
-      if (!this.failing) this.log("store: firestore write failed, retrying at the next flush: " + e.message);
-      this.failing = true;
-      throw e;
     }
+    if (put.length) await b.commit();
+    this.failing = false;
+    for (const r of put) this.refused.delete(r.key);
+    return aside;
   }
 }
+
+/* Firestore's refusal of the data itself (gRPC INVALID_ARGUMENT, 3: a doc
+   over 1 MiB, too deep, a reserved field name); every other error (no
+   connection, a deadline, credentials) is transient: the batch is retried */
+const INVALID_ARGUMENT = 3;
+const codeOf = (e) => typeof e.code === "number" || typeof e.code === "string" ? e.code
+  : (/^(\d+) /.exec(String(e && e.message)) || [])[1];
+const refusedFor = (e) => Number(codeOf(e)) === INVALID_ARGUMENT;
 
 // the read docs into the mirror's own tables (the port holds them), or a
 // rejection with checkData's reason (the mirror stays as it was)

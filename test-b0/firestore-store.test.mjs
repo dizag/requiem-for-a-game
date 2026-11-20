@@ -319,3 +319,69 @@ test("firebaseOf: one Firebase app gives the auth port, the db and documentId", 
   assert.equal(fb.documentId(), DOC_ID);
   assert.deepEqual(await fb.auth.verify("tok"), { uid: "u1", verified: true });
 });
+
+// containers-login Task 9 fix round 1: a doc Firestore refuses for good
+// (gRPC INVALID_ARGUMENT, code 3) must not stop the other docs
+function refusing(db, key) {
+  const batch = db.batch.bind(db);
+  db.batch = () => {
+    const b = batch(), keys = [];
+    const set = b.set, del = b.delete, commit = b.commit;
+    b.set = (ref, d) => { keys.push(ref.col + "/" + ref.id); set(ref, d); };
+    b.delete = (ref) => { keys.push(ref.col + "/" + ref.id); del(ref); };
+    b.commit = async () => {
+      if (keys.includes(key)) throw Object.assign(new Error("3 INVALID_ARGUMENT: a reason"), { code: 3 });
+      return commit();
+    };
+    return b;
+  };
+  return db;
+}
+
+test("a doc refused for good is set aside with one log line; the others are written", async () => {
+  const db = refusing(new FakeDb(), "squares/0,9");
+  const { clock, s, logs } = setup({ db });
+  await s.putSquare({ x: 0, y: 9, secret: "s3cr3t" });   // first in the dirty order
+  for (let i = 1; i < 700; i++) await s.putSquare({ x: i, y: 9 });
+  await clock.tick(FLUSH);
+  assert.equal([...db.docs.keys()].length, 699, "every other doc is saved");
+  assert.ok(!db.docs.has("squares/0,9"));
+  const lines = logs.filter((m) => /refused/.test(m));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /squares\/0,9 \(3\)/);
+  assert.ok(!logs.join("\n").includes("s3cr3t"), "no doc content in the log");
+  const writes = db.committed.length;
+  await clock.tick(FLUSH);
+  await clock.tick(FLUSH);
+  assert.equal(db.committed.length, writes, "set aside: not retried while it does not change");
+  await s.putSquare({ x: 0, y: 9 });
+  await s.putSquare({ x: 1, y: 8 });
+  await clock.tick(FLUSH);
+  assert.ok(db.docs.has("squares/1,8"), "later docs keep being saved");
+  assert.equal(logs.filter((m) => /refused/.test(m)).length, 1, "one line per doc");
+  assert.equal(logs.filter((m) => /write failed/.test(m)).length, 0, "not a failure streak");
+});
+
+test("a commit with a refused doc writes the rest and rejects naming the doc", async () => {
+  const db = refusing(new FakeDb(), "players/bad");
+  const { s } = setup({ db });
+  await assert.rejects(s.commit([{ k: "known", pid: "bad", cells: ["0,0"] },
+                                 { k: "known", pid: "good", cells: ["1,1"] }]), /refused players\/bad/);
+  assert.deepEqual(db.docs.get("players/good"), { known: ["1,1"] });
+});
+
+test("a doc the client refuses while building the batch is set aside too", async () => {
+  const db = new FakeDb();
+  const batch = db.batch.bind(db);
+  db.batch = () => {
+    const b = batch(), set = b.set;
+    b.set = (ref, d) => { if (ref.id === "R-bad") throw new Error("not a valid Firestore document"); set(ref, d); };
+    return b;
+  };
+  const { clock, s, logs } = setup({ db });
+  await s.putRecord({ code: "R-bad" });
+  await s.putRecord({ code: "R-ok" });
+  await clock.tick(FLUSH);
+  assert.ok(db.docs.has("records/R-ok"));
+  assert.equal(logs.filter((m) => /refused records\/R-bad/.test(m)).length, 1);
+});
