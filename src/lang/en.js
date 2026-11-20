@@ -161,6 +161,7 @@ export default {
   "net.connLost": "CONNECTION LOST · {why} — R for a new game",
   "net.noConn": "no connection — R for a new game",
   "net.connClosed": "the connection closed — R for a new game",
+  "net.elsewhere": "this player is now playing in another tab",
   "net.closed": "closed",
   // admin page (admin.html, src/app/admin/)
   "admin.title": "PAC ADMIN",

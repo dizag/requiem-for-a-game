@@ -1,0 +1,245 @@
+// id-book.test.mjs — containers-login Task 10 (D1): the page's identity.
+// IdBook keeps one JSON record in localStorage "pac.ids" ({[id]: {key,
+// kind, copy}}) and this tab's {id, tab} in sessionStorage "pac.me";
+// IdClient asks POST /ident for a new guest and answers the relay's
+// {t:"ident", k} replies; relay-net sends {t:"ident"} first on open when
+// it is given an ident(). Fake storages and fake sockets; no relay.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { IdBook } from "../src/app/identity/id-book.js";
+import { IdClient } from "../src/app/identity/id-client.js";
+import { createRelayNet, openPresence } from "../src/adapters/net-relay/relay-net.js";
+
+class MemStore {
+  constructor(){ this.m = new Map(); }
+  getItem(k){ return this.m.has(k) ? this.m.get(k) : null; }
+  setItem(k, v){ this.m.set(k, String(v)); }
+  removeItem(k){ this.m.delete(k); }
+}
+class ThrowStore {
+  getItem(){ throw new Error("blocked"); }
+  setItem(){ throw new Error("blocked"); }
+  removeItem(){ throw new Error("blocked"); }
+}
+class QuotaStore extends MemStore {
+  setItem(){ const e = new Error("quota"); e.name = "QuotaExceededError"; throw e; }
+}
+
+// a /ident that hands out g-1, g-2, ... (calls counts the POSTs)
+function identServer(status = 200){
+  const s = { calls: 0 };
+  s.fetch = async (url, init) => {
+    s.calls++; s.last = { url, init };
+    if (status !== 200) return { ok: false, status, json: async () => ({}) };
+    const n = s.calls;
+    return { ok: true, status: 200, json: async () => ({ id: "g-" + n, key: "key-" + n }) };
+  };
+  return s;
+}
+let tabN = 0;
+const makeTab = () => "tab-" + (++tabN);
+function page(local, session, server){
+  const book = new IdBook({ local, session, makeTab });
+  return { book, client: new IdClient({ book, fetch: server.fetch, url: "/ident" }) };
+}
+
+test("new tab with empty storage asks /ident and stores one entry", async () => {
+  const local = new MemStore(), session = new MemStore(), srv = identServer();
+  const { client } = page(local, session, srv);
+  const me = await client.ensure();
+  assert.equal(srv.calls, 1);
+  assert.equal(srv.last.url, "/ident");
+  assert.equal(srv.last.init.method, "POST");
+  assert.deepEqual({ id: me.id, key: me.key }, { id: "g-1", key: "key-1" });
+  assert.equal(typeof me.tab, "string");
+  const ids = JSON.parse(local.getItem("pac.ids"));
+  assert.deepEqual(Object.keys(ids), ["g-1"]);
+  assert.deepEqual({ key: ids["g-1"].key, kind: ids["g-1"].kind }, { key: "key-1", kind: "guest" });
+  assert.deepEqual(JSON.parse(session.getItem("pac.me")), { id: "g-1", tab: me.tab });
+});
+
+test("reload keeps the tab's entry via sessionStorage", async () => {
+  const local = new MemStore(), session = new MemStore(), srv = identServer();
+  const first = await page(local, session, srv).client.ensure();
+  const again = await page(local, session, srv).client.ensure();   // the reload
+  assert.equal(srv.calls, 1);
+  assert.deepEqual(again, first);
+});
+
+test("two tabs get two different guest ids in one pac.ids", async () => {
+  const local = new MemStore(), srv = identServer();
+  const a = page(local, new MemStore(), srv), b = page(local, new MemStore(), srv);
+  const ma = await a.client.ensure(), mb = await b.client.ensure();
+  assert.notEqual(ma.id, mb.id);
+  assert.notEqual(ma.tab, mb.tab);
+  assert.deepEqual(Object.keys(JSON.parse(local.getItem("pac.ids"))).sort(), [ma.id, mb.id].sort());
+  assert.deepEqual(b.book.entries().map((e) => e.id).sort(), [ma.id, mb.id].sort());
+  assert.ok(b.book.entries().every((e) => e.kind === "guest" && !("key" in e)));
+});
+
+test("corrupt pac.ids JSON -> treated empty, fresh guest", async () => {
+  const local = new MemStore(), session = new MemStore(), srv = identServer();
+  local.setItem("pac.ids", "{oops");
+  session.setItem("pac.me", JSON.stringify({ id: "g-old", tab: "t" }));
+  const me = await page(local, session, srv).client.ensure();
+  assert.match(me.id, /^g-/);
+  assert.equal(srv.calls, 1);
+  assert.deepEqual(Object.keys(JSON.parse(local.getItem("pac.ids"))), [me.id]);
+});
+
+test("storage that throws on every call -> fresh guest, no throw", async () => {
+  const srv = identServer();
+  const { book, client } = page(new ThrowStore(), new ThrowStore(), srv);
+  const me = await client.ensure();
+  assert.equal(me.id, "g-1");
+  assert.equal(typeof book.tab(), "string");
+  assert.deepEqual(book.mine(), { id: "g-1", key: "key-1", kind: "guest" });
+  assert.doesNotThrow(() => { book.setCopy("g-1", { pts: 1 }); book.drop("g-1"); book.entries(); });
+  // a page whose storage objects themselves are missing
+  const bare = page(null, undefined, identServer());
+  assert.equal((await bare.client.ensure()).id, "g-1");
+});
+
+test("quota error on write -> play continues with the in-memory id", async () => {
+  const srv = identServer();
+  const { book, client } = page(new QuotaStore(), new QuotaStore(), srv);
+  const me = await client.ensure();
+  assert.equal(me.id, "g-1");
+  assert.deepEqual(await client.ensure(), me);     // the same id, no new /ident
+  assert.equal(srv.calls, 1);
+  assert.deepEqual(client.relayHooks().ident(), { id: "g-1", key: "key-1", tab: me.tab });
+  assert.deepEqual(book.entries(), [{ id: "g-1", kind: "guest" }]);
+});
+
+test("an old relay (/ident 404) -> an in-memory CID and no ident hook", async () => {
+  const local = new MemStore(), session = new MemStore(), srv = identServer(404);
+  const { client } = page(local, session, srv);
+  const me = await client.ensure();
+  assert.match(me.id, /^[0-9a-f-]{36}$/);
+  assert.equal(me.key, null);
+  assert.equal(client.legacy, true);
+  assert.deepEqual(client.relayHooks(), {});
+  assert.equal(local.getItem("pac.ids"), null);
+});
+
+test("setCopy keeps a display copy on the entry, never in the ident", async () => {
+  const local = new MemStore(), srv = identServer();
+  const { book, client } = page(local, new MemStore(), srv);
+  const me = await client.ensure();
+  book.setCopy(me.id, { squares: 3 });
+  assert.deepEqual(JSON.parse(local.getItem("pac.ids"))[me.id].copy, { squares: 3 });
+  assert.deepEqual(Object.keys(client.relayHooks().ident()).sort(), ["id", "key", "tab"]);
+});
+
+test("ident replies: new adopts, expired falls back to the guest, elsewhere evicts, bad re-makes the tab once", async () => {
+  const local = new MemStore(), srv = identServer();
+  const { book, client } = page(local, new MemStore(), srv);
+  const me = await client.ensure();
+  const seen = [];
+  client.on("id", (id) => seen.push(["id", id]));
+  client.on("evicted", () => seen.push(["evicted"]));
+  // ok: nothing to do
+  assert.equal(client.onIdent({ t: "ident", k: "ok", id: me.id }), false);
+  // new: the relay gave another guest
+  assert.equal(client.onIdent({ t: "ident", k: "new", id: "g-9", key: "key-9" }), false);
+  assert.deepEqual(book.mine(), { id: "g-9", key: "key-9", kind: "guest" });
+  // expired: an account entry is dropped, the tab falls back to a guest
+  book.adopt({ id: "acct", key: "ak", kind: "account" });
+  assert.equal(client.onIdent({ t: "ident", k: "expired" }), true);    // say ident again
+  assert.ok(!book.entries().some((e) => e.id === "acct"));
+  assert.equal(book.mine().kind, "guest");
+  // elsewhere: only the event, no re-ident
+  assert.equal(client.onIdent({ t: "ident", k: "elsewhere" }), false);
+  // bad: a new tab token once, then no loop
+  const tab0 = book.tab();
+  assert.equal(client.onIdent({ t: "ident", k: "bad" }), true);
+  assert.notEqual(book.tab(), tab0);
+  assert.equal(client.onIdent({ t: "ident", k: "bad" }), false);
+  // unknown kinds are ignored
+  assert.equal(client.onIdent({ t: "ident", k: "what" }), false);
+  assert.deepEqual(seen, [["id", "g-9"], ["id", book.mine().id], ["evicted"]]);
+});
+
+// a fake WebSocket: records what is sent; the test opens it
+class FakeWS {
+  static all = [];
+  constructor(url){ this.url = url; this.readyState = 0; this.sent = []; FakeWS.all.push(this); }
+  send(s){ this.sent.push(JSON.parse(s)); }
+  close(){ this.readyState = 3; }
+  open(){ this.readyState = 1; this.onopen && this.onopen(); }
+  recv(m){ this.onmessage && this.onmessage({ data: JSON.stringify(m) }); }
+}
+const IDENT = () => ({ id: "g-1", key: "key-1", tab: "tab-x" });
+
+test("relay-net sends ident before anything else when given", async () => {
+  FakeWS.all = [];
+  const net = createRelayNet({ url: "ws://x/room", id: "g-1", WebSocket: FakeWS, ident: IDENT });
+  net.open("ROOM@2", { mode: "conquest" }).catch(() => {});
+  FakeWS.all[0].open();
+  assert.deepEqual(FakeWS.all[0].sent[0], { t: "ident", id: "g-1", key: "key-1", tab: "tab-x" });
+  assert.ok(FakeWS.all[0].sent.length > 1);
+  assert.equal(FakeWS.all[0].sent.filter((m) => m.t === "ident").length, 1);
+  // the home socket (a net with no room open) and the lobby's presence socket too
+  createRelayNet({ url: "ws://x/room", id: "g-1", WebSocket: FakeWS, ident: IDENT }).home().catch(() => {});
+  FakeWS.all[1].open();
+  assert.equal(FakeWS.all[1].sent[0].t, "ident");
+  assert.equal(FakeWS.all[1].sent[1].t, "home");
+  FakeWS.all[1].recv({ t: "home", seed: 1 });      // answered: its timer ends
+  const p = openPresence({ url: "ws://x/room", id: "g-1", WebSocket: FakeWS, onMsg(){}, ident: IDENT, retryMs: 0 });
+  FakeWS.all[2].open();
+  assert.deepEqual(FakeWS.all[2].sent.map((m) => m.t), ["ident", "home"]);
+  p.close();
+});
+
+test("relay-net without ident behaves as today (no ident sent)", async () => {
+  FakeWS.all = [];
+  const net = createRelayNet({ url: "ws://x/room", id: "cid-1", WebSocket: FakeWS });
+  net.open("ROOM@2", {}).catch(() => {});
+  FakeWS.all[0].open();
+  assert.equal(FakeWS.all[0].sent[0].t, "join");
+  assert.equal(FakeWS.all[0].sent[0].id, "cid-1");
+  const p = openPresence({ url: "ws://x/room", id: "cid-1", WebSocket: FakeWS, onMsg(){}, retryMs: 0 });
+  FakeWS.all[1].open();
+  assert.deepEqual(FakeWS.all[1].sent, [{ t: "home", id: "cid-1" }]);
+  p.close();
+});
+
+test("relay-net hands ident replies to onIdent; true sends ident again; elsewhere stops the reconnect", async () => {
+  FakeWS.all = [];
+  const got = [];
+  const onIdent = (m) => { got.push(m.k); return m.k === "bad"; };
+  const net = createRelayNet({ url: "ws://x/room", id: "g-1", WebSocket: FakeWS, ident: IDENT, onIdent });
+  net.open("ROOM@2", {}).catch(() => {});
+  const ws = FakeWS.all[0];
+  ws.open();
+  const n0 = ws.sent.length;
+  ws.recv({ t: "ident", k: "bad" });
+  assert.equal(ws.sent.length, n0 + 1);
+  assert.equal(ws.sent[n0].t, "ident");
+  ws.recv({ t: "ident", k: "elsewhere" });
+  assert.deepEqual(got, ["bad", "elsewhere"]);
+  assert.equal(net.status().dead, true);
+  // the lobby socket: elsewhere ends its retries
+  FakeWS.all = [];
+  const p = openPresence({ url: "ws://x/room", id: "g-1", WebSocket: FakeWS, onMsg(){}, ident: IDENT,
+                          onIdent, retryMs: 5 });
+  FakeWS.all[0].open();
+  FakeWS.all[0].recv({ t: "ident", k: "elsewhere" });
+  FakeWS.all[0].close(); FakeWS.all[0].onclose();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(FakeWS.all.length, 1);
+  p.close();
+});
+
+test("RelayDialer passes the ident hooks on only when the page has them", async () => {
+  const { RelayDialer } = await import("../src/app/session/relay-dialer.js");
+  const made = [];
+  const parts = (relay) => ({ relay, createRelayNet: (o) => { made.push(o); return {}; },
+                              onSignal(){}, onTransit(){}, onMap(){} });
+  const onIdent = () => false;
+  new RelayDialer(parts({ url: "ws://x/room", ident: IDENT, onIdent })).dial({ id: "g-1" });
+  new RelayDialer(parts({ url: "ws://x/room" })).dial({ id: "cid" });
+  assert.equal(made[0].ident, IDENT);
+  assert.equal(made[0].onIdent, onIdent);
+  assert.ok(!("ident" in made[1]) && !("onIdent" in made[1]));
+});

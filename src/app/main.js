@@ -22,6 +22,8 @@ import { createLoop, defendPick, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
+import { IdBook } from "./identity/id-book.js";
+import { IdClient, makeCid } from "./identity/id-client.js";
 import { setLang, t } from "../lang/index.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
@@ -37,7 +39,7 @@ import { appHooks } from "./app-hooks.js";
 import { testPluginIds, rulesHexOf, worldMaker } from "./rules.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
-// set before any adapter builds its labels. Nothing is kept on disk.
+// set before any adapter builds its labels.
 setLang(new URLSearchParams(location.search).get("lang"));
 
 const STD_IDS = Core.STD_PLUGINS.map((p) => p.id);
@@ -51,6 +53,17 @@ const RULES_HEX = rulesHexOf(Core, PLUGIN_IDS, PLUGIN_REG, DEFAULTS);
 const $ = (id) => document.getElementById(id);
 
 const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
+
+// containers-login Task 10 (D1): who this tab is — its entry in the id
+// book, else a new guest from POST /ident (an old relay: today's in-memory
+// CID). The id is known before any socket opens; every socket then says
+// {t:"ident"} first (ID_HOOKS). A blocked storage reads as empty.
+const storeOf = (name) => { try { return window[name]; } catch (e){ return null; } };
+const ids = new IdClient({ fetch: fetch.bind(globalThis), url: "/ident",
+  book: new IdBook({ local: storeOf("localStorage"), session: storeOf("sessionStorage"), makeTab: makeCid }) });
+ids.on("id", (id) => shell.useId(id));
+shell.useId((await ids.ensure()).id);
+const ID_HOOKS = ids.relayHooks();
 
 // A ?room= link's socket is already connecting: index.html opened it
 // (window.__PAC_WARM = {url, ws, open}) before the module graph ran, so the
@@ -126,7 +139,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
-  openPresence: (onMsg) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg }) });
+  openPresence: (onMsg) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
@@ -134,7 +147,7 @@ const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
 const opener = new SessionOpener({
   ...loopParts, state, shell, lobby, alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),
-  relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS }, createRelayNet,
+  relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS }, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
   onMap: (m) => worldMap.onMap(m),
 });

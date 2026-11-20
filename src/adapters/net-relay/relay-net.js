@@ -64,6 +64,25 @@ const CMD_MAX = 1024;      // net-server.js: bytes of the X message
 const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
 const SNAP_MAX = 65536;    // net-server.js: JSON of snap.data (Task 9)
 const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
+
+// containers-login Task 10 (D1): with o.ident() -> the page's {id, key,
+// tab}, every socket says {t:"ident", ...} first on open (sent straight,
+// never logged: it holds the key); the relay's {t:"ident", k} reply goes to
+// o.onIdent(m), and a true return says ident again on that socket. Without
+// o.ident nothing is sent (today's way). The logic is src/app/identity/.
+function identHook(o) {
+  const ident = typeof o.ident === "function" ? o.ident : null;
+  const onIdent = typeof o.onIdent === "function" ? o.onIdent : () => false;
+  const hello = (ws) => {
+    if (ident) try { ws.send(JSON.stringify({ t: "ident", ...ident() })); } catch (e) {}
+  };
+  const reply = (ws, m) => {
+    let again = false;
+    try { again = onIdent(m) === true; } catch (e) {}
+    if (again) hello(ws);
+  };
+  return { hello, reply };
+}
 // net-server.js RELAY_ONLY (world-map Task 8): commands only the relay
 // stamps — the entrant's portalIn; a page never sends one
 const RELAY_ONLY = new Set(["portalIn"]);
@@ -89,6 +108,7 @@ export function createRelayNet(o) {
     return null;
   }
   const id = o.id;
+  const idh = identHook(o);
   const rulesHex = o.rulesHex;
   const mapId = o.mapId;
   // net §6.0: the plugin ids behind rulesHex, sent with a create (none =
@@ -365,6 +385,8 @@ export function createRelayNet(o) {
   function onMessage(ws, data) {
     // (an old socket's late message is handled too, as pac-net.js does)
     let m; try { m = JSON.parse(typeof data === "string" ? data : String(data)); } catch (e) { return; }
+    // Task 10: a newer tab of this id took over: no reconnect from here
+    if (m.t === "ident") { idh.reply(ws, m); if (m.k === "elsewhere") die("net.elsewhere"); return; }
     const ent = { d: "rx", t: m.t, tk: m.tick, src: m.t === "X" ? m.seat : m.src };
     if (m.t === "I" && Array.isArray(m.codes)) ent.hi = m.tick + m.codes.length - 1;
     log(ent);
@@ -498,9 +520,10 @@ export function createRelayNet(o) {
         if (!w2) { die("net.noConn"); return; }
         S.ws = w2;
         attach(w2, () => {
-          if (!S.dead && S.ws === w2)
-            sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
-                      ...(rulesHex ? { rules: rulesHex } : {}) });
+          if (S.dead || S.ws !== w2) return;
+          idh.hello(w2);
+          sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
+                    ...(rulesHex ? { rules: rulesHex } : {}) });
         });
       }, 600);
       return;
@@ -520,9 +543,10 @@ export function createRelayNet(o) {
       let ws;
       try { ws = new WS(url); } catch (e) { rej(e); return; }
       const to = setTimeout(() => { try { ws.close(); } catch (e) {} rej(new Error("no home answer")); }, 5000);
-      ws.onopen = () => ws.send(JSON.stringify({ t: "home", id: id }));
+      ws.onopen = () => { idh.hello(ws); ws.send(JSON.stringify({ t: "home", id: id })); };
       ws.onmessage = (e) => {
         let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
+        if (m.t === "ident") { idh.reply(ws, m); return; }
         if (m.t !== "home") return;
         clearTimeout(to);
         S.home = homeOf(m);
@@ -551,6 +575,7 @@ export function createRelayNet(o) {
       try { ws = w0 ? w0.ws : new WS(url); } catch (e) { openRes = openRej = null; rej(e); return; }
       S.ws = ws;
       const onOpen = () => {
+        idh.hello(ws);       // Task 10: who I am, before anything else
         // a BACK link (?seat=N, pac-net.js P2 resume): the first message is
         // {t:"resume"} instead of the join — no start, the round runs; the
         // relay answers with the seat bundle or a refusal
@@ -928,7 +953,8 @@ export function createRelayNet(o) {
  * owned for this identity reach a tab that sits in the lobby (a room's
  * socket gets them too). It reconnects after a drop while not closed.
  * @param {{url:string, id:string, WebSocket?:Function, onMsg:function(Object),
- *          retryMs?:number}} o
+ *          retryMs?:number, ident?:function():Object, onIdent?:function(Object):boolean}} o
+ * (containers-login Task 10: ident / onIdent as in createRelayNet)
  * World-map Task 10 (R14): it passes the owner's {t:"transit"} /
  * {t:"transitEnd"} on too, and ownerCmd(code, c) sends the owner's
  * {t:"XC", code, c} on it (GHOSTS ATTACK from the lobby).
@@ -938,6 +964,7 @@ function openPresence(o) {
   const WS = o.WebSocket || globalThis.WebSocket;
   const retryMs = o.retryMs == null ? 3000 : o.retryMs;
   const PASS = new Set(["home", "alert", "lost", "owned", ...TRANSIT_T]);
+  const idh = identHook(o);
   let ws = null, closed = false, timer = 0;
   const hello = () => {
     if (ws && ws.readyState === 1) try { ws.send(JSON.stringify({ t: "home", id: o.id })); } catch (e) {}
@@ -948,9 +975,11 @@ function openPresence(o) {
     let s;
     try { s = new WS(o.url); } catch (e) { retry(); return; }
     ws = s;
-    s.onopen = hello;
+    s.onopen = () => { idh.hello(s); hello(); };
     s.onmessage = (e) => {
       let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
+      // Task 10: ident replies; "elsewhere" (a newer tab of this id) ends the retries
+      if (m && m.t === "ident") { if (m.k === "elsewhere") closed = true; idh.reply(s, m); return; }
       if (m && PASS.has(m.t)) try { o.onMsg(m); } catch (err) {}
     };
     s.onerror = () => {};

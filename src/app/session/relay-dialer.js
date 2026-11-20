@@ -1,7 +1,7 @@
 // src/app/session/relay-dialer.js — opens a room's relay socket (final
 // review I2: SessionOpener's relay deps as one collaborator). The socket's
 // pushes go to the page's routers.
-// deps: relay {url, rulesHex, plugins}; createRelayNet; onSignal(m),
+// deps: relay {url, rulesHex, plugins, ident?, onIdent?}; createRelayNet; onSignal(m),
 // onTransit(m), onMap(m) (world-map Task 11: my world map).
 import { requireDeps } from "./require-deps.js";
 
@@ -22,6 +22,8 @@ export class RelayDialer {
     return this.#createRelayNet({
       url: url || relay.url,
       id, rulesHex: relay.rulesHex, plugins: relay.plugins, warm,
+      // Task 10: the ident hooks only when the page has them (none: today's options)
+      ...(relay.ident ? { ident: relay.ident, onIdent: relay.onIdent } : {}),
       isLive,
       onSignal: (m) => this.#onSignal(m),
       onTransit: (m) => this.#onTransit(m),

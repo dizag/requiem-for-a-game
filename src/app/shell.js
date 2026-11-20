@@ -1,8 +1,8 @@
 // src/app/shell.js — the page's identity and URL options (B0 T14), from the
 // old pac-rooms.js / pac-world.js / pac-loop.js / pac-net.js:
-//  * the per-tab CID (crypto.randomUUID, else a time + random string) and
-//    the short ID cut from it; the nick lives in memory only — no storage,
-//    a reload is a new visitor (the old zero-disk rule);
+//  * the per-tab CID (crypto.randomUUID, else a time + random string; with
+//    containers-login Task 10 the id book's id, set by useId) and the short
+//    ID cut from it; the nick lives in memory only;
 //  * MY MAZE's private code: "MAZE-" + fnv1a(CID) as 8 upper hex digits;
 //  * MY ROOM's code: NICK (or GUEST) + "-" + 4 ID chars, a "-k" tail when
 //    the list already holds it, "@4" seats;
@@ -77,7 +77,7 @@ function roomMapOf(pick, rows){
 function createShell(opts){
   const fnv1a = opts.fnv1a;
   const P = readParams(opts.search);
-  const CID = opts.cid || makeCid();
+  let CID = opts.cid || makeCid();
   let nick = "";
   let layout = null, mapErr = "";
   // world-map Task 6: the map in use (the URL's, or the home square's
@@ -135,7 +135,10 @@ function createShell(opts){
       return row && typeof row === "object" ? [row] : null;
     } catch (e){ return null; }
   }
-  return { params: P, cid: CID, myId, myNick, setNick, conquestCode, createCode,
+  // containers-login Task 10: the id this tab plays as (the id book's
+  // entry, or a new one the relay gave); cid / myId / conquestCode follow
+  const useId = (id) => { if (typeof id === "string" && id) CID = id; };
+  return { params: P, get cid(){ return CID; }, useId, myId, myNick, setNick, conquestCode, createCode,
            loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms, fetchRoomMap };
 }
 
