@@ -15,6 +15,7 @@ const RoomMap = require("../../relay-roommap.cjs");
 const { clientKeyOf } = require("./client-key.cjs");
 
 const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-config
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
@@ -40,7 +41,7 @@ class HttpRoutes {
       "/debug": (req, res, u, p) => this.inspect(req, res, u, p),
       "/drop": (req, res, u, p) => this.inspect(req, res, u, p),
       // containers-login Task 8 (C2): public by design; never the service account
-      "/auth-config": (req, res) => this.authConfig(res),
+      "/auth-config": (req, res) => this.authConfig(req, res),
     };
     // containers-login Task 2: idents = { tickets, limiter } (account-side.cjs)
     if (idents) {
@@ -110,8 +111,10 @@ class HttpRoutes {
     res.end(JSON.stringify(this.idents.tickets.issueGuest()));
   }
 
-  // GET /auth-config: the page's Firebase web config, 404 while there is none
-  authConfig(res) {
+  // GET /auth-config: the page's Firebase web config, 404 while there is none;
+  // final fix wave M8: GET and HEAD only (HEAD: the headers, no body)
+  authConfig(req, res) {
+    if (!READ_METHODS.has(req.method)) { res.writeHead(405, JSON_HEAD); res.end('{"error":"get"}'); return; }
     if (!this.authWeb) { res.writeHead(404, JSON_HEAD); res.end('{"error":"no login"}'); return; }
     res.writeHead(200, JSON_HEAD);
     res.end(this.authWeb);

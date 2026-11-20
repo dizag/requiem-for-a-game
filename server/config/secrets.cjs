@@ -10,4 +10,18 @@ function secretOf(env, name, fs) {
   return null;
 }
 
-module.exports = { secretOf };
+/* final fix wave: the id-ticket key. Neither PAC_ID_KEY nor PAC_ID_KEY_FILE
+   set: null (a random key per start; guest ids reset). Set but empty (or a
+   blank file) in Firebase mode: an error, because the accounts' guest ids
+   would silently change on every restart. Without Firebase an empty one is
+   null as before. The error never names the value. */
+function idKeyOf(env, fs, firebase) {
+  const set = env.PAC_ID_KEY != null || env.PAC_ID_KEY_FILE != null;
+  const key = secretOf(env, "PAC_ID_KEY", fs) || null;
+  if (set && !key && firebase) {
+    throw new Error("PAC_ID_KEY / PAC_ID_KEY_FILE is set but empty: refusing to start in Firebase mode");
+  }
+  return key;
+}
+
+module.exports = { secretOf, idKeyOf };

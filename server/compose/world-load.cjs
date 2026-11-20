@@ -8,7 +8,7 @@
 "use strict";
 
 function loadWorld({ store, homes, records, knowledge, wallets, profiles, registry, roomSleep, vacancy,
-                     clock, pluginsOf, dataPath }) {
+                     clock, pluginsOf, storeLabel }) {
   return Promise.all([store.loadAll(), store.loadProfiles()]).then(([d, saved]) => {
     homes.load(d.squares);
     records.load(d.records, pluginsOf, (rec) => {
@@ -21,9 +21,20 @@ function loadWorld({ store, homes, records, knowledge, wallets, profiles, regist
     wallets.load(d.wallets);       // world-map Task 9
     profiles.load(saved);          // containers-login Task 5: accounts' squares stay
     vacancy.ownersOfflineFrom(clock.now());
-    console.log("[свят] " + (dataPath ? "файл " + dataPath : "само в паметта") + ": " +
+    console.log("[свят] " + storeLabel + ": " +
                 d.squares.length + " квадрата, " + d.records.length + " записа");
   });
 }
 
-module.exports = { loadWorld };
+/* final fix wave M7: the store the relay really opened (relay-store.cjs):
+   with a Firebase project Firestore wins and PAC_DATA is not read */
+const LABELS = [
+  [({ projectId }) => !!projectId, ({ projectId }) => "Firestore " + projectId],
+  [({ dataPath }) => !!dataPath, ({ dataPath }) => "файл " + dataPath],
+  [() => true, () => "само в паметта"],
+];
+function storeLabelOf(where) {
+  return LABELS.find(([hit]) => hit(where))[1](where);
+}
+
+module.exports = { loadWorld, storeLabelOf };

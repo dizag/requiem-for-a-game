@@ -64,9 +64,9 @@ const { buildWorldSide } = require("./server/compose/world-side.cjs");
 const { messageTable } = require("./server/compose/message-table.cjs");
 const { buildAccountSide } = require("./server/compose/account-side.cjs");
 const { firebaseOf, buildLoginSide } = require("./server/compose/login-side.cjs");
-const { loadWorld } = require("./server/compose/world-load.cjs");
-const { secretOf } = require("./server/config/secrets.cjs");
-const { clientKeyOf } = require("./server/http/client-key.cjs");
+const { loadWorld, storeLabelOf } = require("./server/compose/world-load.cjs");
+const { secretOf, idKeyOf } = require("./server/config/secrets.cjs");
+const { webConfigOf } = require("./server/config/web-config.cjs");
 const { realClock } = require("./server/compose/real-clock.cjs");
 
 // read once, when this file loads (ruling R1): the plugin registry
@@ -107,16 +107,15 @@ const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? DEFAULTS.LAG_CUT : proc
 const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
 // Admin page Task 1: the admin password, read once here; empty = login off
 const ADMIN_PASS = secretOf(process.env, "PAC_ADMIN_PASS", fs) || "";   // Task 13: or _FILE
-// containers-login Task 2: the id-ticket key (secret, never logged; none =
-// random per start) and raw m.id CIDs while there is no Firebase project
-const ID_KEY = secretOf(process.env, "PAC_ID_KEY", fs);
+// containers-login Task 2: the id-ticket key (secret, never logged; secrets.cjs
+// idKeyOf) and raw m.id CIDs while there is no Firebase project
+const ID_KEY = idKeyOf(process.env, fs, !!process.env.PAC_FIREBASE_PROJECT);
 const RAW_IDS = !process.env.PAC_FIREBASE_PROJECT;
 // Task 8: login (none = auth "off"); the credential file is a secret path,
 // the web config is the page's public Firebase config (GET /auth-config)
 const FIREBASE = { projectId: String(process.env.PAC_FIREBASE_PROJECT || ""),
                    credentialsPath: String(process.env.PAC_FIREBASE_CREDENTIALS || "") };
-const FIREBASE_WEB = String(process.env.PAC_FIREBASE_WEB || "");
-const TRUST_PROXY = process.env.PAC_TRUST_PROXY === "1";   // Task 13: behind nginx (X-Forwarded-For)
+const FIREBASE_WEB = webConfigOf(String(process.env.PAC_FIREBASE_WEB || ""));   // M8: a JSON object
 const LOBBY_MS = Number(process.env.PAC_LOBBY || 0);   // стартът по подразбиране е веднага
 // the handover margin: two LINK_MS trips + 1 (the rationale: relay-limits.cjs TICK_MS)
 const LINK_MS = Number(process.env.PAC_LINK_MS == null ? 700
@@ -146,9 +145,8 @@ function startServer(port) {
   const ENDED_MS = Number(process.env.PAC_ENDED_MS == null ? 60000
                              : process.env.PAC_ENDED_MS);
   const registry = new RoomRegistry({ endedMs: ENDED_MS, clock });
-  // World-map Task 6: the storage controller (PAC_DATA; none = memory only);
-  // Task 9: the balances, in memory, each move to the store without waiting
-  // Task 9: a Firebase project's ONE app gives login its auth and the store its Firestore
+  // World-map Task 6 / Task 9: the store (Firestore with a project, else PAC_DATA, else
+  // memory); the balances in memory, each move to the store without waiting
   const fb = firebaseOf({ ...FIREBASE, fs });
   const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS,
                             db: fb && fb.db, documentId: fb && fb.documentId });
@@ -257,7 +255,7 @@ function startServer(port) {
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
-                                  trustProxy: TRUST_PROXY,
+                                  trustProxy: process.env.PAC_TRUST_PROXY === "1",   // Task 13: nginx
                                   idents: account.idents, authWeb: FIREBASE_WEB, store });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
@@ -267,7 +265,7 @@ function startServer(port) {
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
                                                        accountDesk }) });
-  const clientKey = clientKeyOf(TRUST_PROXY);   // final fix I1/I3: what the limiters count
+  const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
     ws.room = null; ws.idx = -1; ws.addr = clientKey(req);
     ws.on("message", (buf) => router.onMessage(ws, buf));
@@ -278,7 +276,8 @@ function startServer(port) {
   });
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
   return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
-                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, dataPath: DATA_PATH })
+                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf,
+                     storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) })
     .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }
 
