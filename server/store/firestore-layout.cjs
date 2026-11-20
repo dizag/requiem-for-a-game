@@ -13,6 +13,7 @@
    that array. Nothing here touches Firestore. */
 "use strict";
 const { emptyData } = require("./store-data.cjs");
+const { isGuestId } = require("../identity/guest-id.cjs");
 
 const NEST = "$a";
 const COLS = Object.freeze(["squares", "records", "players"]);
@@ -83,6 +84,19 @@ function dataOf(read) {
   return data;
 }
 
+/* final fix I1: the doc's owner (col -> (data, id) -> id or null): a player
+   doc is its own; a square's is its owner, a record's its cid. An account
+   doc has an owner that is not a guest; an unowned doc is not one. */
+const OWNER_OF = {
+  squares: (data, id) => has(data.squares, id) ? data.squares[id].owner : null,
+  records: (data, id) => has(data.records, id) ? data.records[id].cid : null,
+  players: (data, id) => id,
+};
+const isAccountRef = (data, r) => {
+  const owner = OWNER_OF[r.col](data, r.id);
+  return typeof owner === "string" && owner !== "" && !isGuestId(owner);
+};
+
 // commit's op kind -> the docs it changes
 const OP_REFS = {
   square: (op) => [squareRef(op.sq)],
@@ -105,4 +119,4 @@ const PUT_REFS = {
   putProfile: (pid) => [playerRef(pid)],
 };
 
-module.exports = { COLS, NEST, ref, encode, decode, toDoc, dataOf, refsOfOps, PUT_REFS };
+module.exports = { COLS, NEST, ref, encode, decode, toDoc, dataOf, refsOfOps, PUT_REFS, isAccountRef };

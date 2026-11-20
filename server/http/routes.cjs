@@ -12,13 +12,9 @@ const path = require("path");
 const Admin = require("../../relay-admin.cjs");
 const RoomMap = require("../../relay-roommap.cjs");
 
+const { clientKeyOf } = require("./client-key.cjs");
+
 const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
-/* containers-login Task 13: the /ident limiter's key. Behind nginx (which
-   overwrites X-Forwarded-For with the client address) the first hop of that
-   header, else the socket address; without trustProxy, the socket address. */
-const socketAddr = (req) => (req.socket && req.socket.remoteAddress) || "";
-const firstHop = (req) => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || socketAddr(req);
-const CLIENT_KEY = { true: firstHop, false: socketAddr };
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
@@ -37,7 +33,7 @@ class HttpRoutes {
     this.fs = fs;                   // node:fs (existsSync, statSync, createReadStream)
     this.clock = clock;             // { now, ... }
     this.authWeb = authWeb || "";   // PAC_FIREBASE_WEB: the page's public Firebase config (JSON)
-    this.clientKey = CLIENT_KEY[trustProxy === true];   // PAC_TRUST_PROXY=1: behind nginx
+    this.clientKey = clientKeyOf(trustProxy);   // PAC_TRUST_PROXY=1: behind nginx (client-key.cjs)
     this.table = {
       "/rooms": (req, res) => this.roomsList(res),
       "/room-map": (req, res, u) => this.roomMap(res, u),

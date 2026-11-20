@@ -18,7 +18,7 @@ const N = Object.freeze({
   ACCOUNT_TICKET_MS: 43200000, // an account's id ticket lasts 12 h
   TAB_MAX: 64,                 // the longest tab token of {t:"ident"}
   KEY_MAX: 200,                // the longest id ticket of {t:"ident"}
-  IDENT_PER_MIN: 30,           // POST /ident per remote address per minute
+  IDENT_PER_MIN: 30,           // new guests (POST /ident or a keyless socket ident) per client address per minute
   CLOSE_ELSEWHERE: 4001,       // the close code of a socket whose id opened in a newer tab
   SEEN_STEP_MS: 60000,         // a profile's lastSeen is written at most once a minute
   TOKEN_MAX: 4096,             // the longest sign-in token of {t:"auth"}
@@ -27,6 +27,7 @@ const N = Object.freeze({
   FS_PAGE: 300,                // ... docs per page of the start-up read (loadAll)
   FS_DAILY_WRITES: 20000,      // ... doc writes per UTC day (the free tier's cap)
   FS_WARN_PCT: 80,             // ... one log line when the day's writes reach this %
+  FS_ACCOUNT_RESERVE_PCT: 25,  // ... this % of the day's writes only account docs may use (guests stop before it)
 });
 
 // the period of the world sweep for a resume window of resumeMs

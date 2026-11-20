@@ -66,6 +66,7 @@ const { buildAccountSide } = require("./server/compose/account-side.cjs");
 const { firebaseOf, buildLoginSide } = require("./server/compose/login-side.cjs");
 const { loadWorld } = require("./server/compose/world-load.cjs");
 const { secretOf } = require("./server/config/secrets.cjs");
+const { clientKeyOf } = require("./server/http/client-key.cjs");
 
 // read once, when this file loads (ruling R1): the plugin registry
 // (PAC_TEST_PLUGINS) first, then the PAC_* settings, as before
@@ -114,6 +115,7 @@ const RAW_IDS = !process.env.PAC_FIREBASE_PROJECT;
 const FIREBASE = { projectId: String(process.env.PAC_FIREBASE_PROJECT || ""),
                    credentialsPath: String(process.env.PAC_FIREBASE_CREDENTIALS || "") };
 const FIREBASE_WEB = String(process.env.PAC_FIREBASE_WEB || "");
+const TRUST_PROXY = process.env.PAC_TRUST_PROXY === "1";   // Task 13: behind nginx (X-Forwarded-For)
 const LOBBY_MS = Number(process.env.PAC_LOBBY || 0);   // стартът по подразбиране е веднага
 // the handover margin: two LINK_MS trips + 1 (the rationale: relay-limits.cjs TICK_MS)
 const LINK_MS = Number(process.env.PAC_LINK_MS == null ? 700
@@ -256,7 +258,7 @@ function startServer(port) {
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
-                                  trustProxy: process.env.PAC_TRUST_PROXY === "1",   // Task 13: nginx
+                                  trustProxy: TRUST_PROXY,
                                   idents: account.idents, authWeb: FIREBASE_WEB, store });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
@@ -266,8 +268,9 @@ function startServer(port) {
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
                                                        accountDesk }) });
-  wss.on("connection", (ws) => {
-    ws.room = null; ws.idx = -1;
+  const clientKey = clientKeyOf(TRUST_PROXY);   // final fix I1/I3: what the limiters count
+  wss.on("connection", (ws, req) => {
+    ws.room = null; ws.idx = -1; ws.addr = clientKey(req);
     ws.on("message", (buf) => router.onMessage(ws, buf));
     ws.on("close", () => vacancy.cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     // the swap guard ends, then the seat's resume window

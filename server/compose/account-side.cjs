@@ -33,10 +33,11 @@ function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted, store, event
   const sessions = new AccountSessions({ send: sendJson, closeCode: N.CLOSE_ELSEWHERE, onEvicted });
   const tickets = new IdTickets({ key: idKey, clock, accountTtlMs: N.ACCOUNT_TICKET_MS,
                                   idBytes: N.GUEST_ID_BYTES });
+  // final fix I1: POST /ident and the socket's mint share one limiter
+  const limiter = new RateLimiter({ clock, perMin: N.IDENT_PER_MIN });
   const identity = new IdentityGate({ tickets, rawIds, idMax, sessions,
                                       tabMax: N.TAB_MAX, keyMax: N.KEY_MAX,
-                                      onAccount: (id) => profiles.seen(id) });
-  const limiter = new RateLimiter({ clock, perMin: N.IDENT_PER_MIN });
+                                      onAccount: (id) => profiles.seen(id), guests: limiter });
   // a socket's close: its session goes; an account was last seen now
   const onClose = (ws) => {
     sessions.release(ws);

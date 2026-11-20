@@ -8,7 +8,10 @@
    socket is never identified. sessions (AccountSessions, Task 3) is
    optional: without it, claim is a no-op. Task 5: onAccount(id) runs when
    an account (not a guest) is identified — the relay's ProfileBook.seen;
-   optional, default nothing. */
+   optional, default nothing. Final fix wave I1: guests (the RateLimiter
+   POST /ident uses) counts the mints per client address (ws.addr, set at
+   the socket's connection); past it the answer is "later" and nothing is
+   set. A valid ticket is never counted. Optional: none = no limit. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 
@@ -17,7 +20,7 @@ const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <
 
 class IdentityGate {
   constructor({ tickets, rawIds, idMax, sessions, tabMax = N.TAB_MAX, keyMax = N.KEY_MAX,
-                onAccount = () => {} }) {
+                onAccount = () => {}, guests = { allow: () => true } }) {
     this.tickets = tickets;     // IdTickets (issueGuest, check, expired)
     this.rawIds = rawIds;       // true: a raw m.id (not "g-") is still a CID
     this.idMax = idMax;         // the longest CID
@@ -25,6 +28,7 @@ class IdentityGate {
     this.keyMax = keyMax;       // the longest ticket
     this.sessions = sessions || { claim() {} };
     this.onAccount = onAccount;     // id -> an account was identified
+    this.guests = guests;           // RateLimiter: allow(client address)
     this.verdicts = {
       guest: (ws, id, tab) => this.accept(ws, id, "guest", tab),
       account: (ws, id, tab) => { this.accept(ws, id, "account", tab); this.onAccount(id); },
@@ -49,6 +53,7 @@ class IdentityGate {
     reply(ws, { k: "ok", id });
   }
   newGuest(ws, tab) {
+    if (!this.guests.allow(ws.addr || "")) { reply(ws, { k: "later" }); return; }
     const g = this.tickets.issueGuest();
     ws.cid = g.id; ws.kind = "guest"; ws.tab = tab;
     this.sessions.claim(g.id, tab, ws);

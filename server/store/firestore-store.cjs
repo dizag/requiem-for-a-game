@@ -24,7 +24,7 @@
 "use strict";
 const { checkData, emptyData } = require("./store-data.cjs");
 const { makeStore } = require("./store-port.cjs");
-const { COLS, toDoc, dataOf, refsOfOps, PUT_REFS } = require("./firestore-layout.cjs");
+const { COLS, toDoc, dataOf, refsOfOps, PUT_REFS, isAccountRef } = require("./firestore-layout.cjs");
 
 const MIRROR = Object.freeze(["squares", "records", "known", "wallets", "profiles"]);
 
@@ -116,8 +116,11 @@ class DocWriter {
      A doc Firestore refuses for good (refusedFor) is written alone, and one
      that still fails alone is set aside (one log line, by path), so it never
      holds the other docs back; it is written again when it changes. Rejects
-     after the rest is written when a doc was set aside. */
-  async writeAll(refs) {
+     after the rest is written when a doc was set aside. Final fix I1: the
+     account docs go first, so a guest batch the budget refuses never holds
+     an account doc back. */
+  async writeAll(all) {
+    const refs = [...all.filter((r) => this.isAccount(r)), ...all.filter((r) => !this.isAccount(r))];
     const aside = [];
     for (let i = 0; i < refs.length; i += this.batchMax) {
       const batch = refs.slice(i, i + this.batchMax);
@@ -162,9 +165,13 @@ class DocWriter {
     this.refused.add(r.key);
     return r.key;
   }
-  // -> [] (written) or the keys of the docs Firestore refused while building it
+  isAccount(r) { return isAccountRef(this.data, r); }
+  // -> [] (written) or the keys of the docs Firestore refused while building
+  // it. A batch with an account doc is booked as "account", else "guest";
+  // M4: a commit that fails gives its writes back
   async writeBatch(refs) {
-    if (!this.budget.take(refs.length)) throw Object.assign(new Error("store: daily write budget spent"), { budget: true });
+    const kind = refs.some((r) => this.isAccount(r)) ? "account" : "guest";
+    if (!this.budget.take(refs.length, kind)) throw Object.assign(new Error("store: daily write budget spent"), { budget: true });
     const b = this.db.batch(), aside = [], put = [];
     for (const r of refs) {
       try {
@@ -175,7 +182,7 @@ class DocWriter {
         aside.push(this.setAside(r, Object.assign(e, { code: e.code === undefined ? "client" : e.code })));
       }
     }
-    if (put.length) await b.commit();
+    if (put.length) await b.commit().catch((e) => { this.budget.refund(refs.length); throw e; });
     this.failing = false;
     for (const r of put) this.refused.delete(r.key);
     return aside;

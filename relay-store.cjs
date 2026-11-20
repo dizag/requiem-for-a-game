@@ -130,7 +130,7 @@ function fileStore(path, flushMs, keeps, fs) {
 // its daily WriteBudget; the FS_* numbers are the config's
 function firestoreStore({ db, documentId, flushMs, keeps, clock, log }) {
   const budget = new WriteBudget({ max: RelayNumbers.FS_DAILY_WRITES, warnPct: RelayNumbers.FS_WARN_PCT,
-                                   clock, log });
+                                   reservePct: RelayNumbers.FS_ACCOUNT_RESERVE_PCT, clock, log });
   return openFirestoreStore({ db, documentId, flushMs, ...keeps, clock, log, budget,
                               pageSize: RelayNumbers.FS_PAGE, batchMax: RelayNumbers.FS_BATCH_MAX });
 }

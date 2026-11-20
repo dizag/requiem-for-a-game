@@ -7,8 +7,8 @@
    never logged. */
 "use strict";
 const crypto = require("crypto");
+const { GUEST } = require("./guest-id.cjs");
 
-const GUEST = "g-";
 const EXP_RE = /^(0|[1-9][0-9]{0,15})\.([A-Za-z0-9_-]+)$/;
 
 class IdTickets {
