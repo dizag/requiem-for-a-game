@@ -10,6 +10,9 @@
 // controller) and the view (the DOM, from index.html's templates). The
 // returned object keeps the old API and adds cmd, so tests and the harness
 // drive the lobby without clicking.
+//
+// containers-login Task 11: o.account (src/app/account/wire.js), when
+// given, mounts the account panel inside the lobby's panel on every open.
 import { rowActions, ownedRow, createStore, rowsOf, panelOf } from "./lobby/model.js";
 import { createCommands } from "./lobby/commands.js";
 import { createView } from "./lobby/view.js";
@@ -31,6 +34,8 @@ function createLobby(o){
     store.apply("open", true);
     view.show();
     view.draw(panelOf(shell.myId(), shell.myNick()), rowsOf(store.get()));
+    // containers-login Task 11: the account panel at the end of the panel
+    if (o.account) o.account.mount(o.root.querySelector(".panel"));
     clearInterval(timer);
     timer = setInterval(cmd.refresh, 2000);
     cmd.refresh();

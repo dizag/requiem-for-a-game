@@ -24,6 +24,9 @@ import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
 import { IdBook } from "./identity/id-book.js";
 import { IdClient, makeCid } from "./identity/id-client.js";
+import { createAccount } from "./account/wire.js";
+import { createFirebaseAuth } from "../adapters/auth-firebase/firebase-auth.js";
+import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
@@ -59,11 +62,23 @@ const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
 // CID). The id is known before any socket opens; every socket then says
 // {t:"ident"} first (ID_HOOKS). A blocked storage reads as empty.
 const storeOf = (name) => { try { return window[name]; } catch (e){ return null; } };
-const ids = new IdClient({ fetch: fetch.bind(globalThis), url: "/ident",
-  book: new IdBook({ local: storeOf("localStorage"), session: storeOf("sessionStorage"), makeTab: makeCid }) });
+const book = new IdBook({ local: storeOf("localStorage"), session: storeOf("sessionStorage"), makeTab: makeCid });
+const ids = new IdClient({ fetch: fetch.bind(globalThis), url: "/ident", book });
 ids.on("id", (id) => shell.useId(id));
 shell.useId((await ids.ensure()).id);
 const ID_HOOKS = ids.relayHooks();
+
+// containers-login Task 11: the login provider. GET /auth-config is the
+// public Firebase web config; 404 (or anything else) = no login here: the
+// none adapter, and no login button. The SDK itself loads in the background.
+async function pickAuth(){
+  try {
+    const r = await fetch("/auth-config", { cache: "no-store" });
+    if (r.ok) return createFirebaseAuth(await r.json(), { win: window });
+  } catch (e){}
+  return createNoneAuth();
+}
+const auth = await pickAuth();
 
 // A ?room= link's socket is already connecting: index.html opened it
 // (window.__PAC_WARM = {url, ws, open}) before the module graph ran, so the
@@ -131,7 +146,25 @@ const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap") });
-const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
+// containers-login Task 11: the account panel in the lobby (login, logout,
+// the record, "playing in another tab"). An evicted tab (C1) and a logout
+// (C3) leave the room for the lobby; the lobby socket starts anew as the
+// tab's id now (after a logout the account's mazes are not this guest's).
+const resetPresence = () => {
+  if (state.presence){ try { state.presence.close(); } catch (e){} state.presence = null; }
+};
+const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, page: {
+  useId: (id) => shell.useId(id),
+  toLobby(){ if (state.cur) exitRoom(); else lobby.open(); },
+  fresh(){
+    resetPresence();
+    for (const c of [...state.mine]) state.dropMine(c);
+    state.homeCode = ""; state.owned = false;
+    lobby.setMine(state.mine, ""); lobby.setOwned(false);
+  },
+  playHere(){ resetPresence(); signals.ensurePresence(); },
+} });
+const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play, account,
   // the list says the alerted maze has no attackers left: the alert is over
   onRooms(l){
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);

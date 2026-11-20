@@ -98,6 +98,17 @@
   .worldmap h3{margin:0;font-size:13px;letter-spacing:1px;color:#4df2ff}
   .worldmap canvas{max-height:40vh;max-width:100%;height:auto;box-shadow:none;border-radius:6px}
   .worldmap-key{color:#9fb0e8;font-size:11px}
+  /* containers-login Task 11: the account panel (inside the lobby's panel) */
+  #menu .account{display:flex;flex-direction:column;gap:6px;font-size:12px;
+    border-top:1px solid rgba(77,242,255,.2);padding-top:8px}
+  #menu .account-r{display:flex;gap:6px;flex-wrap:wrap}
+  #menu .account button{font:inherit;font-size:12px;font-weight:700;padding:7px 9px;color:#04121a;
+    background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:8px;cursor:pointer}
+  #menu .account button.alt{background:transparent;color:#9fb0e8;border:1px solid rgba(159,176,232,.35)}
+  #menu .account input{font-size:14px;padding:8px}
+  #menu .account-text{color:#ffd27a;line-height:1.4}
+  #menu .account-note{color:#9fb0e8;line-height:1.4}
+  #menu .account-stats{margin:0;padding-left:18px;color:#cfe0ff;line-height:1.5}
 </style>
 </head>
 <body>
@@ -109,6 +120,13 @@
 <template id="lobbyRoomTpl"><div class="row"><span class="label"></span><span class="info"></span><span class="acts"></span></div></template>
 <template id="lobbyDeadTpl"><div class="row dead"><span class="label"></span><span class="info"></span></div></template>
 <template id="lobbyActTpl"><button></button></template>
+<!-- containers-login Task 11: the account panel (src/app/account/view.js
+     clones these; [data-x] = a command, [data-t] = its key; no <form>: the
+     password goes only to the login provider, never in a URL) -->
+<template id="accountPanelTpl"><div class="account"><div class="account-note"></div><div class="account-r"><button type="button" data-x="open" class="alt" data-t="account.login"></button></div></div></template>
+<template id="accountFormTpl"><div class="account"><div class="account-note"></div><button type="button" data-x="google" data-t="account.google"></button><input name="email" type="email" autocomplete="email" maxlength="254" data-t-placeholder="account.email"><input name="pass" type="password" autocomplete="current-password" maxlength="128" data-t-placeholder="account.password"><div class="account-r"><button type="button" data-x="login" data-t="account.login"></button><button type="button" data-x="signup" data-t="account.signup"></button></div><div class="account-r"><button type="button" data-x="reset" class="alt" data-t="account.forgot"></button><button type="button" data-x="cancel" class="alt" data-t="account.cancel"></button></div></div></template>
+<template id="accountProfileTpl"><div class="account"><div class="account-note"></div><div class="account-r"><button type="button" data-x="profile" data-t="account.profile"></button><button type="button" data-x="logout" class="alt" data-t="account.logout"></button></div><ul class="account-stats" hidden><li data-stat="games"></li><li data-stat="wins"></li><li data-stat="deaths"></li><li data-stat="conquests"></li><li data-stat="defended"></li><li data-stat="transitsPaid"></li><li data-stat="transitsEarned"></li></ul></div></template>
+<template id="accountNoticeTpl"><div class="account"><div class="account-text"></div><div class="account-note"></div><div class="account-r"><button type="button" data-x="playHere" data-t="account.playHere"></button><button type="button" data-x="resend" data-t="account.resend"></button><button type="button" data-x="logout" class="alt" data-t="account.logout"></button></div></div></template>
 <!-- the owner's command panel (src/adapters/hud-dom/command-panel.js clones
      these; [data-t] = the text key it fills, [data-part] = shown per type) -->
 <template id="cmdBtnTpl"><button id="cmdBtn" type="button" data-t="cmd.button"></button></template>
