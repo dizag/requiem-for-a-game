@@ -252,11 +252,11 @@ function startServer(port) {
   adminFeed.start();
   srv.on("close", () => adminFeed.stop());
   vacancy.start();
-  // the HTTP side: /rooms, /room-map, /debug, /drop and the static files
+  // the HTTP side: /rooms, /room-map, /debug, /drop, /export and the static files
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
-                                  idents: account.idents, authWeb: FIREBASE_WEB });
+                                  idents: account.idents, authWeb: FIREBASE_WEB, store });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
   const worldQueries = new WorldQueries({ homes, records, knowledge, wallets });

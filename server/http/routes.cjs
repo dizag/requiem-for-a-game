@@ -1,6 +1,7 @@
 // routes.cjs — HttpRoutes: the relay's HTTP side. /rooms (the lobby's
 // list), /room-map (one code's map), /debug and /drop (the inspection,
-// behind the admin password unless debugOpen) and the static files.
+// behind the admin password unless debugOpen), /export (one page of the
+// game database, ALWAYS behind the admin password) and the static files.
 /* SOLID split Task 12. A {path: handler} table; a path not in it goes to
    the static files ("/" is the page). Built last of the relay's parts
    (it reads Lockstep, Conquest, the records and the archive); the server's
@@ -15,7 +16,7 @@ const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Co
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock, idents, authWeb }) {
+                mime, fs, clock, idents, authWeb, store }) {
     this.root = root;               // the directory of the static files
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
     this.pass = pass;               // ADMIN_PASS (Basic auth of /debug and /drop)
@@ -43,6 +44,11 @@ class HttpRoutes {
       this.idents = idents;
       this.table["/ident"] = (req, res) => this.ident(req, res);
     }
+    // containers-login Task 12 (C5): store = the storage port (exportPage)
+    if (store) {
+      this.store = store;
+      this.table["/export"] = (req, res, u) => this.exportPage(req, res, u);
+    }
   }
 
   handle(req, res) {
@@ -55,7 +61,37 @@ class HttpRoutes {
   // Admin Task 2: /debug and /drop need the admin password (Basic auth)
   // unless debugOpen
   debugAllowed(req) {
-    return this.debugOpen || Admin.passOk(Admin.basicPass(req.headers.authorization), this.pass);
+    return this.debugOpen || this.adminOk(req);
+  }
+
+  // the admin password itself, debugOpen or not (/export: the whole database)
+  adminOk(req) {
+    return Admin.passOk(Admin.basicPass(req.headers.authorization), this.pass);
+  }
+
+  unauthorized(res) {
+    res.writeHead(401, { "WWW-Authenticate": 'Basic realm="pac-admin"', ...JSON_HEAD });
+    res.end('{"error":"unauthorized"}');
+  }
+
+  /* GET /export?section=&after=&limit=: one page of store.exportPage,
+     {items: [[key, value]], next}; no after = from the start, no limit =
+     the store's cap; a refused argument (an unknown section) is a 400. The
+     Firestore adapter serves it from its mirror: 0 Firestore reads. */
+  async exportPage(req, res, u) {
+    if (req.method !== "GET") { res.writeHead(405, JSON_HEAD); res.end('{"error":"get"}'); return; }
+    if (!this.adminOk(req)) { this.unauthorized(res); return; }
+    const q = u.searchParams;
+    const args = [q.get("section"), q.get("after")];
+    if (q.has("limit")) args.push(Number(q.get("limit")));
+    let page;
+    try {
+      page = await this.store.exportPage(...args);
+    } catch (e) {
+      res.writeHead(400, JSON_HEAD); res.end(JSON.stringify({ error: e.message })); return;
+    }
+    res.writeHead(200, JSON_HEAD);
+    res.end(JSON.stringify(page));
   }
 
   // POST /ident: a new guest {id, key}, IDENT_PER_MIN per remote address
@@ -138,11 +174,7 @@ class HttpRoutes {
 
   // ---- наблюдение (преди статичните файлове) ----
   inspect(req, res, u, p) {
-    if (!this.debugAllowed(req)) {
-      res.writeHead(401, { "WWW-Authenticate": 'Basic realm="pac-admin"', ...JSON_HEAD });
-      res.end('{"error":"unauthorized"}');
-      return;
-    }
+    if (!this.debugAllowed(req)) { this.unauthorized(res); return; }
     const out = {};
     if (p === "/drop") {
       const code = (u.searchParams.get("room") || "DEFAULT").toUpperCase();
