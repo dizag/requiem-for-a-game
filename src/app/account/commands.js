@@ -5,13 +5,17 @@
 //                    signup, reset, resend, logout, profile, playHere;
 //   onReply(m)       the relay's {t:"auth", k} and {t:"profile", p};
 //   onEvent(name)    the id client's "evicted" and "id".
+// A login that cannot finish — the line lost its message (onDrop) or the
+// provider gave no token (the port's onToken failed) — goes back to the
+// state before "Logging in…" with account.err.other; never a dead end.
 // The auth port's token goes out as {t:"auth", token, tab} on the account
 // line (net). An evicted tab (C1) sends nothing — no token refresh, no
 // command — until "Play here" opens the line again (a new ident: this tab
 // is the newest). A logout ("out", C3) forgets the account's ticket and
 // plays as this tab's own guest (IdBook.ownGuest), re-idented on the line,
 // back in the lobby. A password is passed to the port and never kept.
-//   net:  {open(), send(m), reident()} — the account line (line.js)
+//   net:  {open(), send(m), reident()} — the account line (line.js); its
+//         onDrop(lost) is wired to this.onDrop (wire.js)
 //   book: IdBook; auth: the Auth port (src/ports/auth.js)
 //   page: {useId(id), toLobby(), fresh(), playHere()} — what the page does
 import { errKey } from "./model.js";
@@ -20,6 +24,7 @@ const okTicket = (m) => typeof m.id === "string" && m.id !== "" && typeof m.key 
 
 export class AccountCommands {
   #model; #auth; #net; #book; #page;
+  #prev = "guest";   // the state before "Logging in…"
   #commands; #replies; #authReplies; #events;
 
   constructor({ model, auth, net, book, page = {} }){
@@ -56,7 +61,7 @@ export class AccountCommands {
       evicted: () => this.#evicted(),
       id: () => this.#idChanged(),
     };
-    auth.onToken((token) => this.onToken(token));
+    auth.onToken((token) => this.onToken(token), () => this.#stuck());
   }
 
   /** A panel command; an evicted tab only takes "Play here". */
@@ -83,8 +88,13 @@ export class AccountCommands {
       if (S.state === "signingIn" || S.state === "unverified") this.#set({ state: "guest", notice: null });
       return;
     }
-    if (S.state !== "account") this.#set({ state: "signingIn", notice: null });
+    if (S.state !== "account") this.#signingIn();
     this.#net.send({ t: "auth", token, tab: this.#book.tab() });
+  }
+
+  /** The account line lost these messages: a login waiting on them ends. */
+  onDrop(lost){
+    if (Array.isArray(lost) && lost.length) this.#stuck();
   }
 
   #set(patch){ this.#model.set(patch); }
@@ -96,9 +106,20 @@ export class AccountCommands {
 
   // a sign-in at the provider: its token comes through onToken
   #signIn(call){
-    const before = this.#model.get().state;
+    this.#signingIn();
+    this.#settle(call, () => {}, (key) => this.#back(key));
+  }
+  #signingIn(){
+    const now = this.#model.get().state;
+    if (now !== "signingIn") this.#prev = now;
     this.#set({ state: "signingIn", notice: null });
-    this.#settle(call, () => {}, (key) => this.#set({ state: before, notice: key }));
+  }
+  #back(key){
+    if (this.#model.get().state === "signingIn") this.#set({ state: this.#prev, notice: key });
+  }
+  // a login that will never be answered (an evicted tab stays silent)
+  #stuck(){
+    if (!this.#evictedNow()) this.#back("account.err.other");
   }
   // a mail from the provider (reset, confirm): a notice either way
   #ask(call, sent){

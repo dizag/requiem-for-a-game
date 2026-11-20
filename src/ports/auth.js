@@ -24,8 +24,10 @@
  * @property {function(string): Promise<void>} resetPassword         (email)
  * @property {function(): Promise<void>} resendConfirm  the confirmation email again
  * @property {function(): Promise<void>} signOut
- * @property {function(function(?string): void): void} onToken
- *           cb(token) on every sign-in and token refresh; cb(null) on sign-out
+ * @property {function(function(?string): void, function(Error): void=): void} onToken
+ *           (cb, failed) cb(token) on every sign-in and token refresh;
+ *           cb(null) on sign-out; failed(err) when a signed-in user's token
+ *           could not be had
  * @property {function(): ?AuthUser} user  the signed-in user, or null
  */
 

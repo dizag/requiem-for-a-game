@@ -46,11 +46,12 @@ class FirebaseAuth {
   }
   signOut(){ return this.#call(({ fb, auth }) => fb.signOut(auth)); }
 
-  onToken(cb){
+  // a token the SDK could not give is reported (failed), never swallowed
+  onToken(cb, failed = () => {}){
     this.#ready.then(({ fb, auth }) => fb.onIdTokenChanged(auth, async (u) => {
       this.#user = u || null;
       let token = null;
-      if (u) try { token = await u.getIdToken(); } catch (e){ return; }
+      if (u) try { token = await u.getIdToken(); } catch (e){ failed(e); return; }
       cb(token);
     }), () => {});
   }

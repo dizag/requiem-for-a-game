@@ -408,3 +408,126 @@ test("the Firebase adapter pins an exact SDK version from gstatic", () => {
   const nums = readFileSync(new URL("../src/config/numbers.js", import.meta.url), "utf8");
   assert.doesNotMatch(nums, /FIREBASE/);
 });
+
+// ---- fix round 1: a login is never left hanging in "Logging in…" ----
+
+// setup() with the port's token-failure callback kept (a.failed)
+function stuckSetup(state){
+  const book = newBook();
+  book.adopt({ id: "g-1", key: "gk-1", kind: "guest" });
+  const model = new AccountModel({ canLogin: true, state });
+  const auth = fakeAuth(), net = fakeNet();
+  auth.onToken = (cb, failed) => { auth.cb = cb; auth.failed = failed; };
+  const page = { ids: [], lobbies: 0, here: 0,
+                 useId(id){ this.ids.push(id); }, toLobby(){ this.lobbies++; }, playHere(){ this.here++; } };
+  const cmds = new AccountCommands({ model, auth, net, book, page });
+  return { model, auth, net, book, page, cmds };
+}
+
+test("a dropped auth on the line takes 'Logging in…' back to guest with account.err.other", () => {
+  const { model, auth, cmds } = stuckSetup();
+  cmds.run("open");
+  auth.cb("tok");
+  assert.equal(model.get().state, "signingIn");
+  cmds.onDrop([{ t: "auth", token: "tok", tab: "t" }]);
+  assert.equal(model.get().state, "guest");
+  assert.equal(model.get().notice, "account.err.other");
+  assert.ok(viewOf(model.get()).buttons.length > 0, "the panel has a way out");
+});
+
+test("a dropped auth while unverified goes back to unverified", () => {
+  const { model, auth, cmds } = stuckSetup();
+  model.set({ state: "unverified", notice: "account.confirmEmail" });
+  auth.cb("tok");
+  assert.equal(model.get().state, "signingIn");
+  cmds.onDrop([{ t: "auth", token: "tok", tab: "t" }]);
+  assert.deepEqual([model.get().state, model.get().notice], ["unverified", "account.err.other"]);
+});
+
+test("the port's token failure after a popup sign-in goes back with account.err.other", async () => {
+  const { model, auth, cmds } = stuckSetup();
+  cmds.run("login", { google: true });
+  await flush();
+  assert.equal(model.get().state, "signingIn");
+  auth.failed(new Error("network"));
+  assert.deepEqual([model.get().state, model.get().notice], ["guest", "account.err.other"]);
+});
+
+test("a drop or token failure outside 'Logging in…' changes nothing", () => {
+  const { model, cmds, auth } = stuckSetup("account");
+  cmds.onDrop([{ t: "profile" }]);
+  auth.failed(new Error("x"));
+  assert.deepEqual([model.get().state, model.get().notice], ["account", null]);
+});
+
+test("an evicted tab stays silent on a drop or a token failure", () => {
+  const { model, cmds, auth, net } = stuckSetup();
+  auth.cb("tok");
+  cmds.onEvent("evicted");
+  cmds.onDrop([{ t: "auth" }]);
+  auth.failed(new Error("x"));
+  assert.deepEqual([model.get().state, model.get().notice], ["evicted", "account.elsewhere"]);
+  assert.equal(net.sent.length, 1);
+});
+
+function dropLine(WS = FakeWS){
+  FakeWS.all = [];
+  const book = newBook();
+  book.adopt({ id: "g-1", key: "gk-1", kind: "guest" });
+  const ids = new IdClient({ book, fetch: async () => ({ ok: false, status: 500 }) });
+  const drops = [];
+  const line = new AccountLine({ url: "ws://x/room", WebSocket: WS, hooks: ids.relayHooks(),
+                                 onMsg: () => {}, onDrop: (lost) => drops.push(lost.map((m) => m.t)) });
+  return { line, drops };
+}
+
+test("AccountLine: a socket that cannot be made reports the held message", () => {
+  const { line, drops } = dropLine(class { constructor(){ throw new Error("bad url"); } });
+  line.send({ t: "auth", token: "tok", tab: "t" });
+  assert.deepEqual(drops, [["auth"]]);
+});
+
+test("AccountLine: closing before the ident answer reports the held auth", () => {
+  const { line, drops } = dropLine();
+  line.send({ t: "auth", token: "tok", tab: "t" });
+  FakeWS.all[0].opened();
+  FakeWS.all[0].close();
+  assert.deepEqual(drops, [["auth"]]);
+});
+
+test("AccountLine: closing after the auth went out but before its answer reports it", () => {
+  const { line, drops } = dropLine();
+  line.send({ t: "auth", token: "tok", tab: "t" });
+  const ws = FakeWS.all[0];
+  ws.opened(); ws.hear({ t: "ident", k: "ok", id: "g-1" });
+  ws.close();
+  assert.deepEqual(drops, [["auth"]]);
+});
+
+test("AccountLine: an answered message, close(), or elsewhere report nothing", () => {
+  const { line, drops } = dropLine();
+  line.send({ t: "auth", token: "tok", tab: "t" });
+  let ws = FakeWS.all[0];
+  ws.opened(); ws.hear({ t: "ident", k: "ok", id: "g-1" });
+  ws.hear({ t: "auth", k: "ok", id: "u", key: "k" });
+  ws.close();
+  line.send({ t: "profile" });
+  line.close();
+  line.send({ t: "auth", token: "tok", tab: "t" });
+  ws = FakeWS.all[FakeWS.all.length - 1];
+  ws.opened(); ws.hear({ t: "ident", k: "elsewhere" });
+  assert.deepEqual(drops, []);
+});
+
+test("firebase-auth: a getIdToken failure is reported, not swallowed", async () => {
+  let tokenCb = null;
+  const fb = { getAuth: () => ({}), onIdTokenChanged: (auth, cb) => { tokenCb = cb; } };
+  const load = async (u) => (u.endsWith("firebase-app.js") ? { initializeApp: () => ({}) } : fb);
+  const a = createFirebaseAuth({}, { load });
+  const got = [], fails = [];
+  a.onToken((t) => got.push(t), (e) => fails.push(e.message));
+  await flush();
+  await tokenCb({ getIdToken: async () => { throw new Error("network"); } });
+  assert.deepEqual(got, []);
+  assert.deepEqual(fails, ["network"]);
+});

@@ -8,21 +8,27 @@
 // reconnects by itself: a socket that closed drops what it held, and after
 // "elsewhere" (a newer tab of this id, C1) nothing is sent until open().
 // Only the {t:"auth"} and {t:"profile"} replies reach onMsg.
+// A socket that could not be made, or closed (not by close() and not by
+// "elsewhere") while it still held messages or waited for their answers,
+// tells onDrop(lost) — the messages that will never be answered — so the
+// panel is never left waiting (a relay restart, a network blip).
 //   hooks: IdClient.relayHooks() — {ident(), onIdent(m)}; {} = an old relay
 const PASS = new Set(["auth", "profile"]);
 
 export class AccountLine {
-  #url; #WS; #ident; #onIdent; #onMsg;
+  #url; #WS; #ident; #onIdent; #onMsg; #onDrop;
   #ws = null;
   #held = [];        // what waits for the ident answer
+  #sent = [];        // sent, its answer not here yet (oldest first)
   #settled = false;  // the ident answer came (an old relay: at once)
 
-  constructor({ url, WebSocket, hooks = {}, onMsg }){
+  constructor({ url, WebSocket, hooks = {}, onMsg, onDrop }){
     this.#url = url;
     this.#WS = WebSocket || globalThis.WebSocket;
     this.#ident = typeof hooks.ident === "function" ? hooks.ident : null;
     this.#onIdent = typeof hooks.onIdent === "function" ? hooks.onIdent : () => false;
     this.#onMsg = onMsg;
+    this.#onDrop = typeof onDrop === "function" ? onDrop : () => {};
   }
 
   /** A new socket (the old one, if any, closes): ident, then what is held. */
@@ -52,9 +58,9 @@ export class AccountLine {
   }
 
   #connect(){
-    if (!this.#WS) return;
+    if (!this.#WS){ this.#lose(); return; }
     let s;
-    try { s = new this.#WS(this.#url); } catch (e){ this.#held = []; return; }
+    try { s = new this.#WS(this.#url); } catch (e){ this.#lose(); return; }
     this.#ws = s; this.#settled = false;
     s.onopen = () => {
       if (this.#ws !== s) return;
@@ -63,13 +69,15 @@ export class AccountLine {
     };
     s.onmessage = (e) => { if (this.#ws === s) this.#hear(s, e.data); };
     s.onerror = () => {};
-    s.onclose = () => { if (this.#ws === s) this.#drop(); };
+    s.onclose = () => { if (this.#ws === s) this.#lose(); };
   }
   #hear(s, data){
     let m; try { m = JSON.parse(String(data)); } catch (e){ return; }
     if (!m) return;
     if (m.t === "ident"){ this.#identReply(s, m); return; }
-    if (PASS.has(m.t)) try { this.#onMsg(m); } catch (e){}
+    if (!PASS.has(m.t)) return;
+    this.#sent.shift();
+    try { this.#onMsg(m); } catch (e){}
   }
   #identReply(s, m){
     let again = false;
@@ -86,7 +94,13 @@ export class AccountLine {
     const s = this.#ws;
     if (!s || s.readyState !== 1 || !this.#settled) return;
     const out = this.#held; this.#held = [];
-    for (const m of out) try { s.send(JSON.stringify(m)); } catch (e){}
+    for (const m of out) try { s.send(JSON.stringify(m)); this.#sent.push(m); } catch (e){}
   }
-  #drop(){ this.#ws = null; this.#held = []; this.#settled = false; }
+  #drop(){ this.#ws = null; this.#held = []; this.#sent = []; this.#settled = false; }
+  // the socket failed or went away by itself: what it never answered is lost
+  #lose(){
+    const lost = [...this.#sent, ...this.#held];
+    this.#drop();
+    if (lost.length) try { this.#onDrop(lost); } catch (e){}
+  }
 }

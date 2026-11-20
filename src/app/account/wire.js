@@ -16,7 +16,8 @@ export function createAccount({ auth, book, ids, url, doc, page, WebSocket }){
   const model = new AccountModel({ canLogin: auth.available,
                                    state: mine && mine.kind === "account" ? "account" : "guest" });
   let cmds = null;
-  const net = new AccountLine({ url, WebSocket, hooks: ids.relayHooks(), onMsg: (m) => cmds.onReply(m) });
+  const net = new AccountLine({ url, WebSocket, hooks: ids.relayHooks(), onMsg: (m) => cmds.onReply(m),
+                               onDrop: (lost) => cmds.onDrop(lost) });
   cmds = new AccountCommands({ model, auth, net, book, page });
   ids.on("evicted", () => cmds.onEvent("evicted"));
   ids.on("id", () => cmds.onEvent("id"));
