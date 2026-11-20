@@ -54,10 +54,18 @@ class Conquest {
     return n;
   }
   /* containers-login Task 6: a seat went out ("seatOut"); when it was the
-     last attacker in an owned maze, its owner defended it ("defended") */
+     last attacker in an owned maze, its owner defended it ("defended").
+     Review fix 1: an attacker away (cut, or in its resume window: waiting
+     in r.pending, not live) is still in the siege — it may come back */
   noteOut({ r, seat, cid }) {
     if (!r.owner || cid === r.owner || !this.records.ownedRec(r) || !this.seatAttacks(r, seat)) return;
-    if (this.attackersIn(r) === 0) this.events.emit("defended", { cid: r.owner, code: r.code });
+    if (this.attackersIn(r) === 0 && this.attackersAway(r) === 0)
+      this.events.emit("defended", { cid: r.owner, code: r.code });
+  }
+  attackersAway(r) {
+    let n = 0;
+    for (const [s, pd] of (r.pending || [])) if (pd.cid && pd.cid !== r.owner && this.seatAttacks(r, s)) n++;
+    return n;
   }
   // every live seat of the room that is that identity hears it owns the maze
   owned(r, cid) {

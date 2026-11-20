@@ -269,3 +269,43 @@ test("the account side counts game events into its profiles", () => {
   assert.deepEqual(side.profiles.view("A").stats, only({ games: 1, deaths: 1 }));
   assert.equal(store.puts.length, 1);
 });
+
+// review fix 1: an away attacker (cut or in its resume window) is still in the siege
+const siege = () => {
+  const t = conquestOf();
+  const sq = t.homes.placeHome("O");
+  t.records.putRec({ code: sq.code, cid: "O", ownerSeat: 0, rules: {}, label: "O", x: sq.x, y: sq.y });
+  // A attacks live; B is cut (away: a hole in free, waiting in pending)
+  const r = { code: sq.code, kind: "conquest", rules: {}, owner: "O", N: 3,
+              players: [live("O"), live("A"), live("B")], seatHow: ["own", "attack", "attack"],
+              free: new Set([2]), pending: new Map([[2, { cut: true, cid: "B" }]]) };
+  return { t, r, code: sq.code };
+};
+
+test("an away attacker keeps the siege open when the live one leaves", () => {
+  const { t, r } = siege();
+  r.free.add(1);                                              // A leaves; B is away
+  t.conquest.noteOut({ r, seat: 1, cid: "A", dead: false });
+  assert.deepEqual(t.seen, []);
+});
+
+test("the away attacker's expiry after that: defended once", () => {
+  const { t, r, code } = siege();
+  r.free.add(1);
+  t.conquest.noteOut({ r, seat: 1, cid: "A", dead: false });
+  r.pending.delete(2); r.players[2] = null;                   // expireAway: B out
+  t.conquest.noteOut({ r, seat: 2, cid: "B", dead: false });
+  assert.deepEqual(t.seen, [["defended", { cid: "O", code }]]);
+});
+
+test("a dropped attacker in its resume window keeps the siege open too", () => {
+  const { t, r } = siege();
+  r.free.delete(2); r.players[2].readyState = 3;              // B dropped, not cut
+  r.pending.set(2, { cut: false, cid: "B" });
+  r.free.add(1);
+  t.conquest.noteOut({ r, seat: 1, cid: "A", dead: false });
+  assert.deepEqual(t.seen, []);
+  r.pending.set(2, { cid: "O" });                             // the owner's own away seat: not an attacker
+  t.conquest.noteOut({ r, seat: 1, cid: "A", dead: false });
+  assert.equal(t.seen.length, 1);
+});
