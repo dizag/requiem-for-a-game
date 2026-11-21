@@ -12,10 +12,11 @@
 //   o.econ (economy Task 14, optional): {shop(m), fee(m), changed()} — the
 //   relay's {t:"shop"} / {t:"fee"} answers go to shop / fee (nothing else
 //   happens), and changed() follows every state change above (the fee
-//   field shows where I own a square)
+//   field shows where I own a square); economy Task 15: mission(m), the
+//   taker's {t:"mission"} (the delivery window), routed the same way
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
-const NO_ECON = { shop(){}, fee(){}, changed(){} };
+const NO_ECON = { shop(){}, fee(){}, mission(){}, changed(){} };
 
 export class SignalRouter {
   #state; #alertBar; #portal; #lobby; #openPresence; #table; #econ;

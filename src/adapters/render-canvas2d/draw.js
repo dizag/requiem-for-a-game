@@ -18,12 +18,13 @@ function themeOf(A){
   return {
     bg: A.get("bg"), wall: A.get("wall"), dot: A.get("dot"), en: A.get("energizer"),
     hero: A.get("hero"), ghost: A.get("ghost"), tower: A.get("tower"),
-    pal: A.get("palette"), hud: A.get("hud"),
+    pal: A.get("palette"), hud: A.get("hud"), parcel: A.get("parcel"),
   };
 }
 // what a plugin's draw2d gets as its theme (src/ports/render.js PluginTheme)
 const pluginTheme = (T) => Object.freeze({ cell: CELL, halo: T.tower.halo, core: T.tower.core,
-                                           ghost: T.pal.ghost, player: T.pal.player });
+                                           ghost: T.pal.ghost, player: T.pal.player,
+                                           parcel: T.parcel });
 
 // the "frightened ghost" look for the viewer at `seat` (siege Task 15, spec
 // §7.1): outside owned, any alive hero on power (the core's w.frt); in owned

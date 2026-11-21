@@ -231,6 +231,26 @@ const CARRIED = {
   [NO_CARRY]: () => undefined,
 };
 
+// Task 15: the plugin's entry in the View, plain data for mission/view.js
+// draw2d: parcels {x, y} in cells (in key order), carried {id, x, y} = a
+// carrying hero's position (cells, as the View's heroes) for its mark. It
+// only reads the world. null when the layer is absent or nothing is to be
+// drawn (no package, no carrier: no entry).
+const xy = k => { const [x, y] = keyXY(k); return { x, y }; };
+// by "something to draw": the entry or none
+const ENTRY = {
+  true:  d => d,
+  false: () => null,
+};
+function viewData(w){
+  const s = st(w);
+  if (!s) return null;
+  const parcels = [...w.parcels].sort((a, b) => a - b).map(xy);
+  const carried = (w.heroes || []).filter(h => carryOf(w, h) === CARRIES)
+    .map(h => ({ id: h.id, x: h.x / w.SCALE, y: h.y / w.SCALE }));
+  return ENTRY[parcels.length + carried.length > 0]({ parcels, carried });
+}
+
 export default {
   id: "mission", version: 1,
   layers: [missionLayer],
@@ -241,6 +261,9 @@ export default {
   templates: [],
   hooks,
   cmds,
+  // adapter side only: `await import(plugin.view)`; the core never loads it
+  view: new URL("./view.js", import.meta.url).href,
+  viewData,
 };
 
 export { carryOf, setCarry, rescueOf };

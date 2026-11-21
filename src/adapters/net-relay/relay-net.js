@@ -115,9 +115,11 @@ export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
 
 /* economy Task 14 (F14): the shop and the owner's fee. The relay's answers
    {t:"shop"} and {t:"fee"} go to the app (a room's onSignal, the lobby
-   line's onMsg); ECON_OUT builds what the page sends — {t:"shop"},
-   {t:"buy", item, n}, {t:"fee", code, fee} — or null for a bad argument. */
-export const ECON_T = new Set(["shop", "fee"]);
+   line's onMsg); economy Task 15: so does the taker's {t:"mission"}
+   (the relay sends it to every socket of the taker). ECON_OUT builds
+   what the page sends — {t:"shop"}, {t:"buy", item, n}, {t:"fee", code,
+   fee} — or null for a bad argument. */
+export const ECON_T = new Set(["shop", "fee", "mission"]);
 const ECON_OUT = {
   shop: () => ({ t: "shop" }),
   buy: (item, n) => (typeof item === "string" && Number.isSafeInteger(n) && n > 0 ? { t: "buy", item: item, n: n } : null),

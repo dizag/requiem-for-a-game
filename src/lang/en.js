@@ -151,6 +151,14 @@ export default {
   "fee.label": "Your transit fee",
   "fee.save": "Save",
   "fee.saved": "Fee set to {fee}.",
+  // economy Task 15: the delivery window (the taker's only) and the package
+  "mission.title": "Delivery",
+  "mission.to": "Take it to {label}",
+  "mission.reward": "Reward: {reward} points",
+  "mission.left": "Time left: {min}:{sec}",
+  "mission.paid": "Delivered! +{reward} points",
+  "mission.gone": "The package is gone.",
+  "pickup.package": "Package",
   // net status lines (relay-net note/die; the HUD and the lobby show them)
   "net.refused": "{why} — pick another room or open your own maze",
   "net.diffRules": "DIFFERENT RULES: room plays \"{room}\", you have \"{mine}\"",

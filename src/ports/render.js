@@ -22,6 +22,8 @@
  * @property {string} core       tower core colour
  * @property {string[]} ghost    ghost palette (by ci)
  * @property {string[]} player   player palette (by hero id)
+ * @property {{body:string, tape:string, rim:string}} parcel  a mission
+ *           package's colours (economy Task 15)
  */
 
 /**

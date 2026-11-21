@@ -32,6 +32,7 @@ import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
+import { MissionWiring } from "./mission/wiring.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
@@ -159,6 +160,12 @@ const fee = new FeeWiring({ state, doc: document, net: econNet });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
 shop.mount(slotIn($("worldMap"), "shop")); fee.mount("map", slotIn($("worldMap"), "fee"));
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
+// economy Task 15: the delivery window; the relay's {t:"mission"} reaches
+// only the taker (the signal router below, any socket)
+const mission = new MissionWiring({ doc: document, host: $("missionWin"), now: () => Date.now(),
+  timers: { after: (ms, f) => { const h = setTimeout(f, ms); return () => clearTimeout(h); },
+            every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } },
+  noticeMs: loadAssets().get("notice").missionMs });
 // containers-login Task 11: the account panel in the lobby (login, logout,
 // the record, "playing in another tab"). An evicted tab (C1) and a logout
 // (C3) leave the room for the lobby; the lobby socket starts anew as the
@@ -191,7 +198,8 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
-  econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), changed: () => fee.refresh() },
+  econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => mission.onMsg(m),
+          changed: () => fee.refresh() },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
