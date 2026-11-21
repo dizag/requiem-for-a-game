@@ -166,7 +166,7 @@ function startServer(port) {
   // PortalEntry, with their "homeKnown" and "tellCid" subscriptions
   const { homes, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
           portal } = buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps,
-                                      clients: () => wss.clients,
+                                      clients: () => wss.clients, profiles: account.profiles,
                                       cfg: { world: WORLD, notAttack: L.NOT_ATTACK,
                                              relayOnly: L.RELAY_ONLY, xcTtl: L.XC_TTL,
                                              cmdMax: L.CMD_MAX, xcHoldMs: XC_HOLD_MS,

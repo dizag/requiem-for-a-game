@@ -12,7 +12,8 @@
 //           (to: null = a closed portal), else null.
 // The panels (choiceOf, payOf, noticeOf, noteOf) carry lang keys, never
 // text: {label: {key, args?}, buttons: [id...]} (a button id names its
-// key in the view's table).
+// key in the view's table). Economy Task 13: the choice may carry
+// stats: {def, held} — each {key, args} — the owner's stat lines.
 
 const own = Object.prototype.hasOwnProperty;
 
@@ -25,15 +26,26 @@ function portalModel(view, square, world){
   return { at, offer };
 }
 
+// economy Task 13: the owner's stats a relay may send for another's maze
+// (to.def, to.held) -> each its line's lang key; an answer without them (an
+// older relay) keeps the old owner line and shows no stat lines
+const STATS = { def: "portal.stats.def", held: "portal.stats.held" };
+const hasStats = (to) => Object.keys(STATS).every((k) => Number.isFinite(to[k]));
+const statsOf = (to) => Object.fromEntries(Object.entries(STATS).map(([k, key]) => [k, { key, args: { n: to[k] } }]));
+// the owner line's key for another's maze: "Owner: {name}" with its stats
+const OWNER_KEY = { true: "portal.stats.owner", false: "portal.whose" };
 // the owner line of a square beyond, by whose it is
 const LABEL = {
-  foreign: (to) => ({ key: "portal.whose", args: { name: to.label } }),
+  foreign: (to) => ({ key: OWNER_KEY[hasStats(to)], args: { name: to.label } }),
   mine:    () => ({ key: "portal.mine" }),
   empty:   () => ({ key: "portal.empty" }),
 };
 const labelOf = (to) => (own.call(LABEL, to.whose) ? LABEL[to.whose] : LABEL.empty)(to);
+// the stat lines part of a panel ({stats: {def, held}}), or none
+const STATS_PART = { true: (to) => ({ stats: statsOf(to) }), false: () => ({}) };
 // the choice for another player's maze (R6): ATTACK / TRANSIT / BACK
-const choiceOf = (to) => ({ label: labelOf(to), buttons: ["attack", "transit", "cancel"] });
+const choiceOf = (to) => ({ label: labelOf(to), ...STATS_PART[hasStats(to)](to),
+                            buttons: ["attack", "transit", "cancel"] });
 // the pay panel: the fee, my balance; PAY only with enough points
 function payOf(to){
   const fee = to.fee, you = to.you;

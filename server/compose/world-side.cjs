@@ -24,10 +24,13 @@ const { MapKnowledge } = require("../world/map-knowledge.cjs");
 const { Cooldowns } = require("../transit/cooldowns.cjs");
 const { Transits } = require("../transit/transits.cjs");
 const { PortalEntry } = require("../portal/portal-entry.cjs");
+const { ownerStatsOf } = require("../portal/owner-stats.cjs");
 const { OwnerCommands } = require("../owner/owner-commands.cjs");
 
 // cfg: { world, notAttack, relayOnly, xcTtl, cmdMax, xcHoldMs, coolMs, feeOf }
-function buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps, clients, cfg }) {
+// profiles: the accounts' ProfileBook (economy Task 13: the portal's owner stats)
+function buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps, clients, profiles,
+                          cfg }) {
   let xcSeq = 0;             // XC ids, unique per relay
   /* World-map Task 6: НАЧАЛНИЯТ ЛАБИРИНТ е квадрат от световната мрежа
      (relay-world.cjs). {t:"home"} поставя CID-а (grid.place: същият
@@ -75,7 +78,8 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                     seatAttacks: (r, i) => conquests.seatAttacks(r, i),
                                     attackersIn: (r) => conquests.attackersIn(r) });
   const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf: cfg.feeOf,
-                                   world: cfg.world, notAttack: cfg.notAttack });
+                                   world: cfg.world, notAttack: cfg.notAttack,
+                                   statsOf: ownerStatsOf({ profiles, records }) });
   return { homes, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
            portal };
 }

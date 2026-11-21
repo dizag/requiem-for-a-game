@@ -14,7 +14,7 @@ const VIA_FITS = {
 };
 
 class PortalEntry {
-  constructor({ homes, records, knowledge, wallets, feeOf, world, notAttack }) {
+  constructor({ homes, records, knowledge, wallets, feeOf, world, notAttack, statsOf = () => ({}) }) {
     this.homes = homes;             // HomeSquares (homes.grid)
     this.records = records;         // MazeRecords (recAt)
     this.knowledge = knowledge;     // MapKnowledge (whoseOf, labelOf)
@@ -22,6 +22,7 @@ class PortalEntry {
     this.feeOf = feeOf;             // sq -> the transit fee of that square
     this.world = world;             // world.json (forms and their portals)
     this.notAttack = notAttack;     // the modes that are not an attack
+    this.statsOf = statsOf;         // economy Task 13: owner -> {def, held} (owner-stats.cjs)
   }
 
   // via {from, side, how, fee?} on a join to square sq -> {ok, why, portal}
@@ -60,7 +61,8 @@ class PortalEntry {
   /* {t:"beyond", side}: what is past the portal on `side` of the square
      this seated socket plays in — {t:"beyond", side, to: null} or to
      {code, map, x, y, whose, label} (+ fee and the CID's balance `you`
-     for another's maze, R12). Nothing is learned (known) by asking. */
+     for another's maze, R12; economy Task 13: + def and held, the owner's
+     attacks defended and mazes held). Nothing is learned (known) by asking. */
   onBeyond(ws, m) {
     const side = String(m.side);
     const r = ws.room;
@@ -73,6 +75,7 @@ class PortalEntry {
     if (whose === "foreign") {
       to.fee = this.feeOf(nb);
       to.you = this.wallets.points(ws.cid);   // world-map Task 9: the live balance
+      Object.assign(to, this.statsOf(this.records.recAt(nb).cid));
     }
     if (ws.readyState === 1) ws.send(JSON.stringify({ t: "beyond", side: side, to: to }));
   }

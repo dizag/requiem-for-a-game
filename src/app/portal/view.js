@@ -3,7 +3,9 @@
 // line; ATTACK, TRANSIT, BACK), tpl-portal-pay (the fee and balance line;
 // PAY, BACK) and tpl-transit-note (who passes through my maze; GHOSTS
 // ATTACK). This clones them and fills text from the model's lang keys
-// ({label: {key, args}, buttons}); [data-t] = a key filled with t(),
+// ({label: {key, args}, buttons, stats?}); [data-t] = a key filled with t(),
+// [data-stat] = a stat line (economy Task 13) filled from m.stats, hidden
+// when the model has none,
 // [data-x] = a button id. A button not in m.buttons is hidden; PAY is
 // disabled when m.canPay is false. A click calls on.pick(id), or
 // on.unleash(code, seat) on a notice.
@@ -20,6 +22,11 @@ function createPortalView(roots, on){
   function fill(el, m){
     for (const n of el.querySelectorAll("[data-t]")) n.textContent = t(n.getAttribute("data-t"));
     el.querySelector(".portal-who").textContent = t(m.label.key, m.label.args);
+    for (const n of el.querySelectorAll("[data-stat]")) {
+      const s = m.stats && m.stats[n.getAttribute("data-stat")];
+      n.hidden = !s;
+      n.textContent = s ? t(s.key, s.args) : "";
+    }
     for (const b of el.querySelectorAll("[data-x]")) b.hidden = !m.buttons.includes(b.getAttribute("data-x"));
     const pay = el.querySelector('[data-x="pay"]');
     if (pay) pay.disabled = m.canPay === false;

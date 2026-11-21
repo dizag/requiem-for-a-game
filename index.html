@@ -81,6 +81,7 @@
   .portal{width:100%;display:flex;flex-direction:column;gap:8px;font-size:13px;
     background:rgba(7,11,30,.94);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:10px}
   .portal-who{color:#4df2ff;text-align:center;letter-spacing:.6px}
+  .portal-def,.portal-held{color:#cfe9ff;text-align:center}
   .portal-r{display:flex;gap:8px}
   .portal-r button,.transit-note button{flex:1;font:inherit;font-size:14px;font-weight:700;padding:12px 6px;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
@@ -133,8 +134,9 @@
 <template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-r"><button type="button" data-type="guard" data-t="cmd.type.guard"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="hunt" data-t="cmd.type.hunt"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-r"><span class="cmdp-a" data-t="cmd.mod"></span><button type="button" data-mod="none" data-t="cmd.mod.none"></button><button type="button" data-mod="stealth" data-t="cmd.mod.stealth"></button><button type="button" data-mod="rush" data-t="cmd.mod.rush"></button></div><div class="cmdp-h"></div><div class="cmdp-r"><span class="cmdp-g"></span><span class="cmdp-a" data-part="area"></span><span class="cmdp-a" data-part="route"></span><span class="cmdp-a" data-part="home"></span></div><div class="cmdp-r"><button type="button" data-x="passive" data-part="detect" data-t="cmd.passive"></button><button type="button" data-x="aggressive" data-part="detect" data-t="cmd.aggressive"></button><label data-part="detect"><span data-t="cmd.range"></span><input type="number" name="range" min="1" max="8" step="1"></label><button type="button" data-x="clearRoute" data-part="route" class="alt" data-t="cmd.clearRoute"></button><button type="button" data-x="apply" data-t="cmd.apply"></button><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button></div></div></template>
 <template id="cmdBoxTpl"><div class="cmdp-box"></div></template>
 <!-- world-map Task 10: the portal (src/app/portal/view.js clones these;
-     .portal-who = the line it fills, [data-x] = a button id, [data-t] = its key) -->
-<template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
+     .portal-who = the line it fills, [data-x] = a button id, [data-t] = its key;
+     economy Task 13: [data-stat] = the owner's stat lines, .portal-def and .portal-held) -->
+<template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-def" data-stat="def"></div><div class="portal-held" data-stat="held"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->

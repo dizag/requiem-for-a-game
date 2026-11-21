@@ -116,6 +116,10 @@ export default {
   "portal.fee": "Транзитът струва {fee} точки. Имаш {you}.",
   "portal.pay": "ПЛАТИ",
   "portal.cancel": "НАЗАД",
+  // economy Task 13: срещу кого е порталът (статистиката на собственика)
+  "portal.stats.owner": "Собственик: {name}",
+  "portal.stats.def": "Отбранени нападения: {n}",
+  "portal.stats.held": "Държани лабиринти: {n}",
   "transit.note": "{name} минава през твоя лабиринт",
   "transit.unleash": "ДУХОВЕ, АТАКА",
   // world-map Task 11: общата карта на страницата
