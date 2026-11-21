@@ -102,6 +102,9 @@ export default {
   "refused.via": "Влизането отказано: оттук не може да се влезе така",
   "refused.fee": "Таксата се промени.",
   "refused.funds": "Нямаш достатъчно точки.",
+  "refused.shopItem": "Магазинът няма такова предложение.",
+  "refused.shopMax": "Не можеш да носиш повече от това.",
+  "refused.shopFunds": "Нямаш достатъчно точки за това.",
   // world-map Task 10: the portal's choice and pay panels, the owner's transit notice
   "portal.whose": "Лабиринтът на {name}",
   "portal.empty": "Ничий лабиринт",

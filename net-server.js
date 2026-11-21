@@ -188,10 +188,6 @@ function startServer(port) {
                                 resumeMs: RESUME_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
                                 clients: () => wss.clients, keeps: (pid) => account.profiles.isAccount(pid),
                                 store, onStoreErr: storeErr });   // final fix I2: a guest's doc goes
-  // Task 8: {t:"auth"} / {t:"logout"} (AccountDesk; a guest's holdings move to the account)
-  const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
-                                           knowledge, wallets, vacancy, store, rooms: registry,
-                                           clients: () => wss.clients });
   // the steward's snaps and the swap guard; siegeNow wakes through "wakeRoom"
   const snapJudge = new SnapJudge({ registry, timeline, clock, queries: seatQueries, records,
                                     ownerCommands, roomMaps, createWorld: NewCore.createWorld, seats,
@@ -207,8 +203,12 @@ function startServer(port) {
                                   conquests, killRoom: (r, why) => roomSleep.killRoom(r, why),
                                   oWait: L.O_WAIT, oLag: L.O_LAG, oAhead: L.O_AHEAD,
                                   oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
-  const { missionReports: reports, roomStamps } = buildEconomy({ registry, queries: seatQueries, outcomes,
-      events, timeline, clock, sendX, oPoll: L.O_POLL, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX });
+  const { missionReports: reports, kits, shop } = buildEconomy({ registry, queries: seatQueries,
+      outcomes, events, store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, oAhead: L.O_AHEAD,
+      cmdMax: L.CMD_MAX });   // Task 8 login: AccountDesk; a guest's holdings (and kit) move over
+  const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
+                                           knowledge, wallets, vacancy, store, rooms: registry,
+                                           clients: () => wss.clients, kits });
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),
@@ -264,7 +264,7 @@ function startServer(port) {
                                      ...messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
-                                                       accountDesk, missionReports: reports }) });
+                                                       accountDesk, missionReports: reports, shop }) });
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
     ws.room = null; ws.idx = -1; ws.addr = clientKey(req);
@@ -276,7 +276,7 @@ function startServer(port) {
   });
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
   return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
-                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf,
+                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, kits,
                      storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) })
     .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }

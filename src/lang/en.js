@@ -115,6 +115,9 @@ export default {
   "refused.via": "Entry refused: you cannot come in this way",
   "refused.fee": "The fee has changed.",
   "refused.funds": "Not enough points.",
+  "refused.shopItem": "The shop has no such offer.",
+  "refused.shopMax": "You cannot carry more of that.",
+  "refused.shopFunds": "Not enough points for that.",
   // world-map Task 10: the portal's choice and pay panels, the owner's transit notice
   "portal.whose": "{name}'s maze",
   "portal.empty": "Empty maze",

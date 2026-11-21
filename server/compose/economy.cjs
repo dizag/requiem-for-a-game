@@ -2,19 +2,28 @@
 // economy side (economy plan). Task 6: MissionReports, the mission reports
 // {t:"K"} that every live seat agrees on -> "report" on the event bus.
 // Task 7: RoomStamps, the relay's own stamped commands (kit, carry, pkg*).
+// Task 9: KitBook (the paid kits: kit on "joined", the spent / capped
+// reports) and Shop ({t:"shop"}, {t:"buy"}).
 /* Economy Task 6 fix round 1 (controller ruling): kept out of net-server.js
    (its line cap); later economy tasks add their objects here. */
 "use strict";
 
 const { MissionReports } = require("../mission/mission-reports.cjs");
 const { RoomStamps } = require("../mission/room-stamps.cjs");
+const { KitBook } = require("../mission/kit-book.cjs");
+const { Shop } = require("../mission/shop.cjs");
+const { DEFAULTS } = require("../../src/config/numbers.js");
+const { storeErr } = require("../util.cjs");
 
 function buildEconomy({ registry, queries, outcomes, events, timeline, clock, sendX, oPoll, oAhead,
-                        cmdMax }) {
+                        cmdMax, store, wallets, nums = DEFAULTS }) {
   const missionReports = new MissionReports({ registry, queries, outcomes, events, timeline, clock,
                                               oPoll, oAhead, cmdMax });
   const roomStamps = new RoomStamps({ timeline, clock, queries, sendX });
-  return { missionReports, roomStamps };
+  const kits = new KitBook({ store, events, stamps: roomStamps, registry, queries, wallets, nums,
+                             onStoreErr: storeErr("комплект") });
+  const shop = new Shop({ kits, wallets, stamps: roomStamps, nums });
+  return { missionReports, roomStamps, kits, shop };
 }
 
 module.exports = { buildEconomy };

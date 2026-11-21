@@ -8,8 +8,10 @@
 "use strict";
 
 function loadWorld({ store, homes, records, knowledge, wallets, profiles, registry, roomSleep, vacancy,
-                     clock, pluginsOf, storeLabel }) {
-  return Promise.all([store.loadAll(), store.loadProfiles()]).then(([d, saved]) => {
+                     clock, pluginsOf, storeLabel, kits = null }) {
+  // economy Task 9: the paid kits (KitBook), read once beside the profiles
+  const kitsRead = kits ? store.loadKits() : Promise.resolve(null);
+  return Promise.all([store.loadAll(), store.loadProfiles(), kitsRead]).then(([d, saved, kitMap]) => {
     homes.load(d.squares);
     records.load(d.records, pluginsOf, (rec) => {
       if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
@@ -20,6 +22,7 @@ function loadWorld({ store, homes, records, knowledge, wallets, profiles, regist
     knowledge.load(d.known);
     wallets.load(d.wallets);       // world-map Task 9
     profiles.load(saved);          // containers-login Task 5: accounts' squares stay
+    if (kits) kits.load(kitMap);   // economy Task 9
     vacancy.ownersOfflineFrom(clock.now());
     console.log("[свят] " + storeLabel + ": " +
                 d.squares.length + " квадрата, " + d.records.length + " записа");

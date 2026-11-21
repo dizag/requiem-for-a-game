@@ -35,6 +35,7 @@ const N = Object.freeze({
   ADMIN_GLOBAL_LOCK_MS: 300000,  // ... for this long (5 min)
   ADMIN_FORGET_MS: 86400000,   // ... a client's count is forgotten this long after its last wrong one
   REPORT_OPEN_MAX: 256,        // economy Task 6: the most open mission reports {t:"K"} a room keeps
+  SHOP_BUY_MAX: 9,             // economy Task 9: the most of one ware one {t:"buy"} may ask for
 });
 
 // the period of the world sweep for a resume window of resumeMs

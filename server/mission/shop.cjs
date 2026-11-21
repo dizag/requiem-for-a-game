@@ -1,0 +1,74 @@
+// shop.cjs — Shop: the relay's shop (economy plan, Task 9). {t:"shop"}
+// answers the shop state {t:"shop", points, kit, prices, max}; {t:"buy",
+// item, n} buys n of one ware for points. A purchase is refused before any
+// charge (the state comes back with refused: the key): an unknown item or
+// an n that is not an integer in 1..SHOP_BUY_MAX (refused.shopItem), a kit
+// that would go over the ware's cap (refused.shopMax), a wallet that cannot
+// pay (refused.shopFunds). Otherwise the wallet pays ("shop", ref the
+// item), the kit grows, and when the buyer has a live seat the ware is
+// stamped there as give{seat, bombs, rescue}. A stamp that does not land
+// (the seat left at that moment, the room is not running) leaves the ware
+// in the kit, charged once: the next seat's kit stamp gives it.
+/* Ids: the buyer is ws.cid, the id the wallets use. A socket without one
+   gets no answer. Every number is config's (numbers.js: the prices and
+   caps; relay-numbers.cjs: SHOP_BUY_MAX). */
+"use strict";
+
+const { DEFAULTS } = require("../../src/config/numbers.js");
+const { SHOP_BUY_MAX } = require("../../src/config/relay-numbers.cjs");
+const { itemOf, ZERO_KIT } = require("./shop-items.cjs");
+
+const send = (ws, m) => ws.send(JSON.stringify(m));
+const isN = (n) => Number.isInteger(n) && n >= 1 && n <= SHOP_BUY_MAX;
+// a give of n of one ware: {bombs, rescue} with the other at 0
+const giveOf = (it, n) => ({ ...ZERO_KIT, [it.field]: n });
+
+class Shop {
+  constructor({ kits, wallets, stamps, nums = DEFAULTS, send: sendTo = send }) {
+    this.kits = kits;               // KitBook (kitOf, add, seatOf)
+    this.wallets = wallets;         // relay-wallet.cjs (points, add)
+    this.stamps = stamps;           // RoomStamps (stamp)
+    this.nums = nums;               // SHOP_*_PRICE, BOMB_MAX, SHOP_RESCUE_MAX
+    this.send = sendTo;             // (ws, msg) -> the reply
+    // the refusals in their order: the first that holds is the answer
+    this.REFUSALS = [
+      ["refused.shopItem", (pid, it, n) => !it || !isN(n)],
+      ["refused.shopMax", (pid, it, n) => this.kitOf(pid)[it.field] + n > this.nums[it.max]],
+      ["refused.shopFunds", (pid, it, n) => this.wallets.points(pid) < this.costOf(it, n)],
+    ];
+  }
+
+  kitOf(pid) { return this.kits.kitOf(pid) || { ...ZERO_KIT }; }
+  costOf(it, n) { return n * this.nums[it.price]; }
+
+  // the shop state of pid
+  stateOf(pid) {
+    const n = this.nums;
+    return { t: "shop", points: this.wallets.points(pid), kit: this.kitOf(pid),
+             prices: { bomb: n.SHOP_BOMB_PRICE, rescue: n.SHOP_RESCUE_PRICE },
+             max: { bomb: n.BOMB_MAX, rescue: n.SHOP_RESCUE_MAX } };
+  }
+
+  onShop(ws) {
+    if (ws.cid) this.send(ws, this.stateOf(ws.cid));
+  }
+
+  // {t:"buy", item, n}
+  onBuy(ws, m) {
+    const pid = ws.cid;
+    if (!pid) return;
+    const it = itemOf(m && m.item), n = m && m.n;
+    const no = this.REFUSALS.find(([, holds]) => holds(pid, it, n));
+    if (no || !this.wallets.add(pid, -this.costOf(it, n), "shop", m.item)) {
+      this.send(ws, { ...this.stateOf(pid), refused: no ? no[0] : "refused.shopFunds" });
+      return;
+    }
+    const give = giveOf(it, n);
+    this.kits.add(pid, give);
+    const at = this.kits.seatOf(pid);
+    if (at) this.stamps.stamp(at.r, at.seat, { k: "give", seat: at.seat, ...give });
+    this.send(ws, this.stateOf(pid));
+  }
+}
+
+module.exports = { Shop };

@@ -8,7 +8,7 @@
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
-                        missionReports }) {
+                        missionReports, shop }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -21,6 +21,9 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       XC: (ws, m, buf) => ownerCommands.onXC(ws, m, buf),
       // economy Task 6: a mission report {t:"K", tick, r, h} (MissionReports)
       K: (ws, m, buf) => missionReports.onReport(ws, m, buf),
+      // economy Task 9: the shop's state and a purchase (Shop)
+      shop: (ws) => shop.onShop(ws),
+      buy: (ws, m) => shop.onBuy(ws, m),
       // world-map Task 8: what is past a portal; the player's map
       beyond: (ws, m) => portal.onBeyond(ws, m),
       map: (ws) => worldQueries.onMap(ws),
