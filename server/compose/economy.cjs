@@ -7,6 +7,9 @@
 // Task 10: MissionBook (the open missions, read at the start by
 // world-load.cjs) and MissionSpawn (its timer is started by Task 12's
 // composition: until then no mission spawns).
+// Task 11: MissionCarry (the package reports, seatOut, joined, roomWiped;
+// its window messages go out as "tellCid") and MissionSweep (deadline and
+// hand window; its timer, too, is started by Task 12's composition).
 /* Economy Task 6 fix round 1 (controller ruling): kept out of net-server.js
    (its line cap); later economy tasks add their objects here. */
 "use strict";
@@ -17,6 +20,9 @@ const { KitBook } = require("../mission/kit-book.cjs");
 const { Shop } = require("../mission/shop.cjs");
 const { MissionBook } = require("../mission/mission-book.cjs");
 const { MissionSpawn } = require("../mission/mission-spawn.cjs");
+const { MissionCarry } = require("../mission/mission-carry.cjs");
+const { MissionSweep } = require("../mission/mission-sweep.cjs");
+const { MISSION_SWEEP_MS, MISSION_HAND_MS } = require("../../src/config/relay-numbers.cjs");
 const { DEFAULTS } = require("../../src/config/numbers.js");
 const { storeErr } = require("../util.cjs");
 
@@ -32,7 +38,12 @@ function buildEconomy({ registry, queries, outcomes, events, timeline, clock, se
   const missionBook = new MissionBook({ store, clock, onStoreErr: storeErr("мисия") });
   const missionSpawn = new MissionSpawn({ book: missionBook, registry, homes, knowledge, queries,
                                           stamps: roomStamps, maps, nums, clock, rand });
-  return { missionReports, roomStamps, kits, shop, missionBook, missionSpawn };
+  const missionCarry = new MissionCarry({ book: missionBook, stamps: roomStamps, wallets, homes, knowledge,
+                                          registry, events, maps, clock, rand, handMs: MISSION_HAND_MS,
+                                          send: (cid, msg) => events.emit("tellCid", cid, msg) });
+  const missionSweep = new MissionSweep({ book: missionBook, carry: missionCarry, clock,
+                                          every: MISSION_SWEEP_MS });
+  return { missionReports, roomStamps, kits, shop, missionBook, missionSpawn, missionCarry, missionSweep };
 }
 
 module.exports = { buildEconomy };

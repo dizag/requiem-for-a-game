@@ -1,0 +1,41 @@
+// seat-marks.cjs — SeatMarks: per round of a room, the seats whose hero is
+// KNOWN to hold nothing of one kind (KitBook: no paid kit; MissionCarry: no
+// package, carry 0). A join stamps the absolute value only where the seat
+// is not known clear (economy T9/T10 fix ruling 1b, T11 ruling).
+/* A round is one r.cmds (a new room or a wake makes a new archive), so
+   the marks are a WeakMap by r.cmds: a gone round's marks go with it. A
+   fresh round (no base: no snapshot under its heroes) starts with every
+   seat marked; a round woken on a snapshot (RoomWake: its base starts at
+   the wake tick, r.baseAt) with none: its heroes may be stale. Decided at
+   the round's first look, so a later accepted snap (moveBase) never
+   changes it; an owned maze on its close snap counts as fresh (its hero
+   comes in at tick 0). A landed zero stamp marks the seat; a non-zero
+   stamp or a give (anything that may put the kind on the hero) clears it.
+   One instance per kind: the marks of two kinds never mix. */
+"use strict";
+
+// by "the room starts fresh": the seats marked when the round starts
+const START = {
+  true:  (r) => Array.from({ length: r.N }, (_, i) => i),
+  false: () => [],
+};
+// by "the seat is known clear now"
+const MARK = {
+  true:  (known, seat) => { known.add(seat); },
+  false: (known, seat) => { known.delete(seat); },
+};
+
+class SeatMarks {
+  constructor() { this.rounds = new WeakMap(); }   // r.cmds -> Set of seats
+
+  of(r) {
+    let known = this.rounds.get(r.cmds);
+    if (!known) this.rounds.set(r.cmds, (known = new Set(START[!Number.isInteger(r.baseAt)](r))));
+    return known;
+  }
+  has(r, seat) { return this.of(r).has(seat); }
+  // the seat is (on) or is no longer (!on) known clear in r's round
+  set(r, seat, on) { MARK[!!on](this.of(r), seat); }
+}
+
+module.exports = { SeatMarks };

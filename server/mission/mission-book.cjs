@@ -1,13 +1,16 @@
 // mission-book.cjs — MissionBook: the relay's open missions (economy plan,
 // Task 10). A mission record:
 //   { id, from:{x,y}, dest:{x,y}, dist, reward, until,
-//     where: "floor"|"carried"|"hand"|"lost", code, cell:{x,y}|null,
+//     where: "floor"|"carried"|"hand"|"drop"|"lost", code, cell:{x,y}|null,
 //     hint:{x,y}, cid|null, seat|null, handUntil|null }
 // from: the square the package appeared in (its room's r.sq); code: the
 // room the package is in (floor, lost) or was taken in; cell: where it
 // lies (null until the room's agreed pkgPlaced sets it); hint: the cell
 // the relay stamped pkgPlace at (the sim's nearestFree settles the real
 // one, pre-flight F9/F21) — the pkgPlaced report's ref names it.
+// Task 11 (MissionCarry): "hand" = the carrier left a maze alive and has
+// till handUntil to join the next one; "drop" = the relay stamped pkgDrop
+// and waits for its pkgDropped.
 /* Every change goes to the store as one {k:"mission"} / {k:"dropMission"}
    op without waiting (pre-flight F11; a failure is logged). The book is
    read with store.loadMissions() once at the start (world-load.cjs),

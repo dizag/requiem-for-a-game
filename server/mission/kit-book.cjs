@@ -18,6 +18,7 @@
 
 const { itemOf, ZERO_KIT } = require("./shop-items.cjs");
 const { hasMission } = require("./mission-rooms.cjs");
+const { SeatMarks } = require("./seat-marks.cjs");
 
 const logErr = (e) => console.log("[магазин] записът на комплект не мина — " + e.message);
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -26,17 +27,6 @@ const isEmpty = (kit) => kit.bombs === 0 && kit.rescue === 0;
 const KEEP = {
   true:  (book, pid) => { book.delete(pid); },
   false: (book, pid, kit) => { book.set(pid, kit); },
-};
-// by "the room starts fresh" (no base: no snapshot under its heroes): the
-// seats whose hero is known to hold no paid kit when the round starts
-const START_ZERO = {
-  true:  (r) => Array.from({ length: r.N }, (_, i) => i),
-  false: () => [],
-};
-// by "a zero kit landed": a seat's known-zero mark after a kit stamp
-const MARK = {
-  true:  (known, seat) => { known.add(seat); },
-  false: (known, seat) => { known.delete(seat); },
 };
 // the player of seat `seat` of room r, or null
 const cidAt = (r, seat) => (r.players && r.players[seat] && r.players[seat].cid) ||
@@ -50,9 +40,9 @@ class KitBook {
     this.queries = queries;         // SeatQueries (seatLive), pre-flight F13
     this.onStoreErr = onStoreErr;   // e -> a failed write's log line
     this.book = new Map();          // pid -> {bombs, rescue}, never an empty one
-    // r.cmds (one round's archive: a new room or a wake makes a new one)
-    // -> Set of the seats whose hero is known to hold no paid kit
-    this.zeroSeats = new WeakMap();
+    // economy T9/T10 fix (ruling 1b; shared in T11): per round, the seats
+    // whose hero is KNOWN to hold no paid kit (seat-marks.cjs)
+    this.zeroSeats = new SeatMarks();
     // the agreed reports this book acts on; any other kind (capped too,
     // F19: the cut stays in the kit) is not its own
     this.REPORTS = {
@@ -96,30 +86,15 @@ class KitBook {
     return null;
   }
 
-  /* economy T9/T10 fix (ruling 1b): the seats of this round whose hero
-     is KNOWN to hold no paid kit. A fresh round (no base) starts with
-     every seat known zero; a round woken on a snapshot (RoomWake: its
-     base starts at the wake tick, r.baseAt) with none: its heroes may be
-     stale. Decided at the round's first "joined" (doStart / the wake), so
-     a later accepted snap (moveBase) never changes it; an owned maze on
-     its close snap counts as fresh (its hero comes in at tick 0). A landed zero kit marks
-     the seat; a non-zero kit or a give clears it (the next player on that
-     seat gets a zero stamp). */
-  knownZero(r) {
-    let known = this.zeroSeats.get(r.cmds);
-    if (!known) this.zeroSeats.set(r.cmds, (known = new Set(START_ZERO[!Number.isInteger(r.baseAt)](r))));
-    return known;
-  }
-
   // "joined": the seat gets the kit of its player, absolutely — only in a
   // mission room (hasMission: no other room applies kit), and a zero kit
   // only where the hero may be stale (not known zero)
   onJoined({ r, seat, cid }) {
     if (!hasMission(r) || !r.cmds) return;
-    const kit = this.kitOf(cid) || ZERO_KIT, zero = isEmpty(kit), known = this.knownZero(r);
-    if (zero && known.has(seat)) return;
+    const kit = this.kitOf(cid) || ZERO_KIT, zero = isEmpty(kit);
+    if (zero && this.zeroSeats.has(r, seat)) return;
     const at = this.stamps.stamp(r, seat, { k: "kit", seat, bombs: kit.bombs, rescue: kit.rescue });
-    MARK[zero && at !== null](known, seat);
+    this.zeroSeats.set(r, seat, zero && at !== null);
   }
 
   // a give{seat, bombs, rescue} stamped on seat `seat` of r (Shop) -> the
@@ -127,7 +102,7 @@ class KitBook {
   // in the kit: an out-of-maze buy). The seat is no longer known zero.
   giveAt(r, seat, give) {
     if (!hasMission(r) || !r.cmds) return null;
-    this.knownZero(r).delete(seat);
+    this.zeroSeats.set(r, seat, false);
     return this.stamps.stamp(r, seat, { k: "give", seat, ...give });
   }
 

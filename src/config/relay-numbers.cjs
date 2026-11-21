@@ -36,6 +36,8 @@ const N = Object.freeze({
   ADMIN_FORGET_MS: 86400000,   // ... a client's count is forgotten this long after its last wrong one
   REPORT_OPEN_MAX: 256,        // economy Task 6: the most open mission reports {t:"K"} a room keeps
   SHOP_BUY_MAX: 9,             // economy Task 9: the most of one ware one {t:"buy"} may ask for
+  MISSION_HAND_MS: 10000,      // economy Task 11 (pre-flight F6): a carrier who left a maze alive keeps the package this long for the next maze (a portal hop), then it drops where they stood
+  MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });
 
 // the period of the world sweep for a resume window of resumeMs

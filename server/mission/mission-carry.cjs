@@ -1,0 +1,249 @@
+// mission-carry.cjs — MissionCarry: a mission package moves with its
+// carrier (economy plan, Task 11). It acts only on what every live seat
+// agreed ("report", MissionReports: on a dissent nothing arrives and the
+// package stays where the relay last knew it) and on the relay's own
+// seat events:
+//   pkgPlaced   the stamped pkgPlace landed: MissionBook.placed;
+//   pkgTaken    the floor package at (x, y) is carried by the seat's player
+//               (a carrier's old one lies at `drop`); the taker's window
+//               {t:"mission", id, dest:{x,y,label}, reward, left (ms)};
+//   pkgDropped  the seat's package lies at (x, y) (a death, or the relay's
+//               pkgDrop); x = -1: no free cell, the mission ends "noRoom";
+//   carried     carry 1 landed on the seat (a join): in the destination
+//               square, alive, and not the carrier's own maze -> delivered
+//               (wallets.add reason "mission", carry 0, {t:"mission", id,
+//               paid}); else the mission is carried in this room;
+//   seatOut     (alive) a carrier left: "hand" for handMs — only
+//               the portal hop (pre-flight F6: seatOut already ends the
+//               resume window); MissionSweep then drops it (handOver);
+//   joined      carry{seat, on} absolutely (F7, T11 ruling: on = 1 when the
+//               player holds a mission, a 0 only where the seat is not known
+//               clear this round, SeatMarks); the code's lost missions are
+//               placed again (pkgPlace on a "." cell of the map); commands
+//               the code missed while it slept are stamped (`later`);
+//   roomWiped   its floor packages are lost (placed on its next join).
+/* States beyond the book's four: "drop" = the relay stamped pkgDrop{seat}
+   and waits for its pkgDropped (cid null: the carrier no longer holds it).
+   A package report the relay has no mission for (an expired one still in
+   flight) clears the package: pkgClear, room-wide. Every room-wide stamp
+   reads its target from the command (pre-flight F8). Nothing waits on the
+   store (F11): MissionBook and the wallet write fire-and-forget. */
+"use strict";
+
+const { hasMission } = require("./mission-rooms.cjs");
+const { floorCells } = require("./mission-spawn.cjs");
+const { cidAt } = require("./kit-book.cjs");
+const { SeatMarks } = require("./seat-marks.cjs");
+
+const NO_CELL = -1;
+const ON = 1, OFF = 0;
+const sameSq = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
+const gone = (id) => ({ t: "mission", id, gone: true });
+const ON_FLOOR = { cid: null, seat: null, handUntil: null };
+// the order pkgDropped looks for the seat's mission: a stamped drop first
+const DROP_ORDER = { drop: 0, carried: 1 };
+
+class MissionCarry {
+  constructor({ book, stamps, wallets, homes, knowledge, registry, events, send, handMs, clock, rand,
+                maps }) {
+    this.book = book;               // MissionBook
+    this.stamps = stamps;           // RoomStamps (stamp)
+    this.wallets = wallets;         // relay-wallet.cjs createWallets (add)
+    this.homes = homes;             // HomeSquares (grid.at)
+    this.knowledge = knowledge;     // MapKnowledge (whoseOf, labelOf)
+    this.registry = registry;       // RoomRegistry (get)
+    this.send = send;               // (cid, msg) -> every socket of cid (transits.toCid)
+    this.handMs = handMs;           // MISSION_HAND_MS (relay-numbers.cjs): the hand window
+    this.clock = clock;             // { now }
+    this.rand = rand;               // () -> [0, 1)
+    this.maps = maps;               // RoomMaps (mapOnlyOf)
+    this.clear = new SeatMarks();   // per round: the seats known to carry nothing
+    this.later = new Map();         // code -> commands to stamp on its next join
+    this.REPORT = {
+      pkgPlaced: (r, e) => this.placed(r, e),
+      pkgTaken: (r, e) => this.taken(r, e),
+      pkgDropped: (r, e) => this.dropped(r, e),
+      carried: (r, e) => this.carried(r, e),
+    };
+    this.EVENT = {
+      seatOut: (e) => this.seatOut(e),
+      joined: (e) => this.joined(e),
+      roomWiped: (e) => this.roomWiped(e),
+    };
+    // by "the player arrived alive in the destination, not their own maze"
+    this.ARRIVED = {
+      true:  (r, m, seat, cid) => this.deliver(r, m, seat, cid),
+      false: (r, m, seat) => this.book.set(m.id, { where: "carried", code: r.code, seat, handUntil: null }),
+    };
+    // pkgTaken by "the core dropped the hero's old package first"
+    this.TAKE_DROP = {
+      true:  (r, e, prev, cid) => this.takeSwap(r, e, prev, cid),
+      false: (r, e, prev, cid) => this.takeLost(r, e, prev, cid),
+    };
+    // pkgDropped by "the core found no free cell"
+    this.DROPPED = {
+      true:  (r, m) => this.book.end(m.id, "noRoom"),
+      false: (r, m, e) => this.book.set(m.id, { where: "floor", code: r.code, cell: { x: e.x, y: e.y },
+                                                ...ON_FLOOR }),
+    };
+    // MissionSweep: what an expired mission leaves in its room, by where
+    this.EXPIRE = {
+      floor: (m) => { if (m.cell) this.stampIn(m.code, { k: "pkgClear", x: m.cell.x, y: m.cell.y }); },
+      carried: (m) => this.stampIn(m.code, { k: "carry", seat: m.seat, on: OFF }),
+      hand: () => {},       // the seat is out: its next joiner gets carry 0 (not known clear)
+      drop: () => {},       // its pkgDropped finds no mission: cleared then
+      lost: () => {},       // in no room
+    };
+    events.on("report", (rep) => this.onReport(rep));
+    for (const [name, fn] of Object.entries(this.EVENT)) events.on(name, fn);
+  }
+
+  // "report" {r, tick, e}: the package kinds of REPORT (the book loaded)
+  onReport({ r, e }) {
+    if (this.book.loaded && Object.hasOwn(this.REPORT, e.k)) this.REPORT[e.k](r, e);
+  }
+
+  placed(r, e) {
+    if (!this.book.placed(r.code, e)) this.clearOrphan(r, e.x, e.y);
+  }
+
+  taken(r, e) {
+    const cid = cidAt(r, e.seat);
+    if (!cid) return;
+    this.mark(r, e.seat, false);                         // the hero carries now
+    this.TAKE_DROP[Array.isArray(e.drop)](r, e, this.book.carriedBy(cid), cid);
+    const m = this.book.onFloor(r.code, e.x, e.y);
+    if (!m) return;
+    const held = this.book.set(m.id, { where: "carried", code: r.code, cell: null, cid, seat: e.seat,
+                                       handUntil: null });
+    const dest = this.squareOf(m.dest);
+    const label = this.knowledge.labelOf(dest);
+    this.send(cid, { t: "mission", id: m.id, dest: { x: m.dest.x, y: m.dest.y, label },
+                     reward: m.reward, left: Math.max(0, m.until - this.clock.now()) });
+    this.ARRIVED[this.isDest(r, held, cid)](r, held, e.seat, cid);
+  }
+  // one mission per player: the old one lies at drop (none known: cleared)
+  takeSwap(r, e, prev, cid) {
+    const [x, y] = e.drop;
+    if (!prev) { this.clearOrphan(r, x, y); return; }
+    this.book.set(prev.id, { where: "floor", code: r.code, cell: { x, y }, ...ON_FLOOR });
+    this.send(cid, gone(prev.id));
+  }
+  // no drop: the hero carried nothing, or its old package found no free cell
+  takeLost(r, e, prev, cid) {
+    if (!prev || prev.where !== "carried" || prev.code !== r.code || prev.seat !== e.seat) return;
+    this.book.end(prev.id, "noRoom");
+    this.send(cid, gone(prev.id));
+  }
+
+  dropped(r, e) {
+    const m = this.book.find((o) => Object.hasOwn(DROP_ORDER, o.where) && o.code === r.code &&
+                                    o.seat === e.seat)
+                       .sort((a, b) => DROP_ORDER[a.where] - DROP_ORDER[b.where])[0];
+    if (!m) { this.clearOrphan(r, e.x, e.y); return; }
+    this.DROPPED[e.x === NO_CELL](r, m, e);
+    if (m.cid) this.send(m.cid, gone(m.id));
+  }
+
+  carried(r, e) {
+    const cid = cidAt(r, e.seat), m = cid ? this.book.carriedBy(cid) : null;
+    if (m) this.ARRIVED[e.alive === true && this.isDest(r, m, cid)](r, m, e.seat, cid);
+  }
+
+  deliver(r, m, seat, cid) {
+    if (!this.book.end(m.id, "delivered")) return;
+    this.wallets.add(cid, m.reward, "mission", m.id);
+    this.carryOff(r, seat);
+    this.send(cid, { t: "mission", id: m.id, paid: m.reward });
+  }
+
+  // a seat out alive: the carrier's package waits in hand for the next room
+  seatOut({ r, seat, cid, dead }) {
+    if (dead || !this.book.loaded) return;   // a death drops it in the core (pkgDropped)
+    const m = this.book.carriedBy(cid);
+    if (!m || m.where !== "carried" || m.code !== r.code || m.seat !== seat) return;
+    this.book.set(m.id, { where: "hand", handUntil: this.clock.now() + this.handMs });
+  }
+
+  joined({ r, seat, cid }) {
+    if (!this.book.loaded || !hasMission(r) || !r.cmds) return;
+    this.carryOn(r, seat, cid);
+    this.stampLater(r);
+    this.placeLost(r);
+  }
+  // carry{seat, on} absolutely; a held mission is carried in this room now
+  carryOn(r, seat, cid) {
+    const m = this.book.carriedBy(cid);
+    if (!m && this.clear.has(r, seat)) return;
+    const at = this.stamps.stamp(r, seat, { k: "carry", seat, on: m ? ON : OFF });
+    this.clear.set(r, seat, !m && at !== null);
+    if (m && at !== null) this.book.set(m.id, { where: "carried", code: r.code, seat, handUntil: null });
+  }
+  // the commands this code missed while it slept (an expiry)
+  stampLater(r) {
+    const cmds = this.later.get(r.code);
+    if (!cmds) return;
+    const left = cmds.filter((c) => this.stamps.stamp(r, null, c) === null);
+    if (left.length) this.later.set(r.code, left); else this.later.delete(r.code);
+  }
+  // the code's lost packages on distinct "." cells of its map (hints: the
+  // sim's nearestFree settles each, its pkgPlaced names the hint)
+  placeLost(r) {
+    const lost = this.book.lostIn(r.code);
+    if (!lost.length) return;
+    const mo = this.maps.mapOnlyOf(r), cells = floorCells(mo && mo.layout);
+    for (const m of lost) {
+      if (!cells.length) return;
+      const cell = cells.splice(Math.floor(this.rand() * cells.length), 1)[0];
+      if (this.stamps.stamp(r, null, { k: "pkgPlace", x: cell.x, y: cell.y }) === null) return;
+      this.book.set(m.id, { where: "floor", cell: null, hint: cell, ...ON_FLOOR });
+    }
+  }
+
+  roomWiped({ code }) {
+    if (!this.book.loaded) return;
+    this.later.delete(code);
+    for (const m of this.book.find((o) => o.code === code && (o.where === "floor" || o.where === "drop")))
+      this.book.set(m.id, { where: "lost", cell: null, ...ON_FLOOR });
+  }
+
+  /* MissionSweep: the hand window passed. Room A running with a live
+     seat: pkgDrop{seat} room-wide (its pkgDropped lays the package);
+     else the mission is lost. Either way the carrier no longer holds it. */
+  handOver(m) {
+    const r = this.registry.get(m.code);
+    const at = r && hasMission(r) ? this.stamps.stamp(r, null, { k: "pkgDrop", seat: m.seat }) : null;
+    const patch = at !== null ? { where: "drop", cid: null, handUntil: null }
+                              : { where: "lost", cell: null, ...ON_FLOOR };
+    this.book.set(m.id, patch);
+    if (m.cid) this.send(m.cid, gone(m.id));
+  }
+  // MissionSweep: the deadline passed — it ends wherever it is, nobody paid
+  expire(m) {
+    if (Object.hasOwn(this.EXPIRE, m.where)) this.EXPIRE[m.where](m);
+    this.book.end(m.id, "expired");
+    if (m.cid) this.send(m.cid, gone(m.id));
+  }
+
+  // c room-wide into room `code` now, else on its next join
+  stampIn(code, c) {
+    const r = this.registry.get(code);
+    if (r && this.stamps.stamp(r, null, c) !== null) return;
+    this.later.set(code, [...(this.later.get(code) || []), c]);
+  }
+  carryOff(r, seat) {
+    if (this.stamps.stamp(r, null, { k: "carry", seat, on: OFF }) !== null) this.mark(r, seat, true);
+  }
+  clearOrphan(r, x, y) {
+    if (x !== NO_CELL) this.stamps.stamp(r, null, { k: "pkgClear", x, y });
+  }
+  mark(r, seat, on) { if (r.cmds) this.clear.set(r, seat, on); }
+
+  squareOf(sq) { return (this.homes.grid && this.homes.grid.at(sq.x, sq.y)) || sq; }
+  // r is m's destination square and not the carrier's own maze
+  isDest(r, m, cid) {
+    return sameSq(r.sq, m.dest) && this.knowledge.whoseOf(this.squareOf(m.dest), cid) !== "mine";
+  }
+}
+
+module.exports = { MissionCarry };
