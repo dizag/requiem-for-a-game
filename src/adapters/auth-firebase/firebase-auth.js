@@ -60,6 +60,9 @@ class FirebaseAuth {
       let token = null;
       if (u) try { token = await u.getIdToken(); } catch (e){ failed(e); return; }
       cb(token);
+      // a page opened after the e-mail was confirmed elsewhere: the SDK's
+      // saved user still says unconfirmed until it is reloaded
+      if (u && !u.emailVerified) this.#recheck();
     }), () => {});
   }
 

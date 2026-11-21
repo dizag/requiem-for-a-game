@@ -64,7 +64,7 @@ const shell = createShell({ fnv1a: Core.fnv1a, search: location.search });
 const storeOf = (name) => { try { return window[name]; } catch (e){ return null; } };
 const book = new IdBook({ local: storeOf("localStorage"), session: storeOf("sessionStorage"), makeTab: makeCid });
 const ids = new IdClient({ fetch: fetch.bind(globalThis), url: "/ident", book });
-ids.on("id", (id) => shell.useId(id));
+ids.on("id", (id) => { shell.useId(id); if (state.lobby) state.lobby.retitle(); });
 shell.useId((await ids.ensure()).id);
 const ID_HOOKS = ids.relayHooks();
 
@@ -154,7 +154,7 @@ const resetPresence = () => {
   if (state.presence){ try { state.presence.close(); } catch (e){} state.presence = null; }
 };
 const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, page: {
-  useId: (id) => shell.useId(id),
+  useId: (id) => { shell.useId(id); lobby.retitle(); },
   toLobby(){ if (state.cur) exitRoom(); else lobby.open(); },
   fresh(){
     resetPresence();

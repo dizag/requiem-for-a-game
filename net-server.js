@@ -256,7 +256,7 @@ function startServer(port) {
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
                                   trustProxy: process.env.PAC_TRUST_PROXY === "1",   // Task 13: nginx
-                                  idents: account.idents, authWeb: FIREBASE_WEB, store });
+                                  idents: account.idents, authWeb: FIREBASE_WEB, store, home: process.env.PAC_HOME_PAGE || undefined });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
   const worldQueries = new WorldQueries({ homes, records, knowledge, wallets });

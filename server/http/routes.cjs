@@ -19,8 +19,9 @@ const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-con
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock, idents, authWeb, store, trustProxy }) {
+                mime, fs, clock, idents, authWeb, store, trustProxy, home = "/pacman-scroll-maze.html" }) {
     this.root = root;               // the directory of the static files
+    this.home = home;               // the page `/` serves (PAC_HOME_PAGE)
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
     this.pass = pass;               // ADMIN_PASS (Basic auth of /debug and /drop)
     this.rooms = rooms;             // RoomRegistry (values, get, rooms)
@@ -228,7 +229,7 @@ class HttpRoutes {
   }
 
   staticFile(res, p0) {
-    const p = p0 === "/" ? "/pacman-scroll-maze.html" : p0;
+    const p = p0 === "/" ? this.home : p0;
     const root = this.root;
     const f = path.normalize(path.join(root, p.replace(/^\/+/, "")));
     if (!f.startsWith(root + path.sep) || !this.fs.existsSync(f) || !this.fs.statSync(f).isFile()) {

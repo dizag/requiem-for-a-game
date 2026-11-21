@@ -63,6 +63,14 @@ function createView(root, cmd){
     root.replaceChildren(p);
     drawList(rows);
   }
+  // the id changed (login, logout): only the title and the nick hint; the
+  // nick field keeps its value and caret
+  function drawTitle(panel){
+    const h = root.querySelector("h2");
+    if (h) h.textContent = panel.title;
+    const nick = root.querySelector("#lobbyNick");
+    if (nick) nick.placeholder = panel.hint;
+  }
 
   function click(e){
     const b = e.target && e.target.closest ? e.target.closest("[data-x]") : null;
@@ -78,7 +86,7 @@ function createView(root, cmd){
   root.addEventListener("input", input);
 
   return {
-    draw, drawList,
+    draw, drawList, drawTitle,
     show(){ root.classList.add("show"); },
     hide(){ root.classList.remove("show"); },
     dispose(){ root.removeEventListener("click", click); root.removeEventListener("input", input); },
