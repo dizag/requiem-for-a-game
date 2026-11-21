@@ -34,6 +34,7 @@ const { hasMission } = require("./mission-rooms.cjs");
 const { floorCells } = require("./mission-spawn.cjs");
 const { cidAt } = require("./kit-book.cjs");
 const { SeatMarks } = require("./seat-marks.cjs");
+const { carryClearIn } = require("./base-holds.cjs");
 
 const NO_CELL = -1;
 const ON = 1, OFF = 0;
@@ -57,7 +58,7 @@ class MissionCarry {
     this.clock = clock;             // { now }
     this.rand = rand;               // () -> [0, 1)
     this.maps = maps;               // RoomMaps (mapOnlyOf)
-    this.clear = new SeatMarks();   // per round: the seats known to carry nothing
+    this.clear = new SeatMarks(carryClearIn);   // per round: the seats known to carry nothing
     this.later = new Map();         // code -> commands to stamp on its next join
     this.REPORT = {
       pkgPlaced: (r, e) => this.placed(r, e),

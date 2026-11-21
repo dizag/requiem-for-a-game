@@ -19,6 +19,7 @@
 const { itemOf, ZERO_KIT } = require("./shop-items.cjs");
 const { hasMission } = require("./mission-rooms.cjs");
 const { SeatMarks } = require("./seat-marks.cjs");
+const { kitClearIn } = require("./base-holds.cjs");
 
 const logErr = (e) => console.log("[магазин] записът на комплект не мина — " + e.message);
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -42,7 +43,8 @@ class KitBook {
     this.book = new Map();          // pid -> {bombs, rescue}, never an empty one
     // economy T9/T10 fix (ruling 1b; shared in T11): per round, the seats
     // whose hero is KNOWN to hold no paid kit (seat-marks.cjs)
-    this.zeroSeats = new SeatMarks();
+    // (T16: a woken round reads its base snapshot, base-holds.cjs)
+    this.zeroSeats = new SeatMarks(kitClearIn);
     // the agreed reports this book acts on; any other kind (capped too,
     // F19: the cut stays in the kit) is not its own
     this.REPORTS = {

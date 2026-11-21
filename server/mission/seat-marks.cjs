@@ -11,14 +11,22 @@
    changes it; an owned maze on its close snap counts as fresh (its hero
    comes in at tick 0). A landed zero stamp marks the seat; a non-zero
    stamp or a give (anything that may put the kind on the hero) clears it.
-   One instance per kind: the marks of two kinds never mix. */
+   One instance per kind: the marks of two kinds never mix.
+   Economy T16: a woken round also starts with the seats whose hero holds
+   nothing of the kind in the round's base snapshot (clearIn(base, seat),
+   the kind's own reading; without one, none): the relay knows them as
+   well as a fresh round's, so their zero stamp is skipped too (the owner's
+   tests that pin a woken room's commands, before this plan, stay as they
+   were). A base it cannot read counts as not clear. */
 "use strict";
 
 // by "the room starts fresh": the seats marked when the round starts
+const seatsOf = (r) => Array.from({ length: r.N }, (_, i) => i);
 const START = {
-  true:  (r) => Array.from({ length: r.N }, (_, i) => i),
-  false: () => [],
+  true:  (r) => seatsOf(r),
+  false: (r, clearIn) => seatsOf(r).filter((i) => clearIn(r.base, i) === true),
 };
+const NONE_CLEAR = () => false;
 // by "the seat is known clear now"
 const MARK = {
   true:  (known, seat) => { known.add(seat); },
@@ -26,11 +34,14 @@ const MARK = {
 };
 
 class SeatMarks {
-  constructor() { this.rounds = new WeakMap(); }   // r.cmds -> Set of seats
+  constructor(clearIn = NONE_CLEAR) {
+    this.rounds = new WeakMap();    // r.cmds -> Set of seats
+    this.clearIn = clearIn;         // (base, seat) -> the hero holds none of the kind
+  }
 
   of(r) {
     let known = this.rounds.get(r.cmds);
-    if (!known) this.rounds.set(r.cmds, (known = new Set(START[!Number.isInteger(r.baseAt)](r))));
+    if (!known) this.rounds.set(r.cmds, (known = new Set(START[!Number.isInteger(r.baseAt)](r, this.clearIn))));
     return known;
   }
   has(r, seat) { return this.of(r).has(seat); }
