@@ -6,9 +6,10 @@
    refuses rejects here: the relay does not start (R10). Every owner is
    offline at the start: back within RESUME_MS or vacated. */
 "use strict";
+const { upgradeRecord } = require("../world/record-upgrade.cjs");
 
 function loadWorld({ store, homes, records, knowledge, wallets, profiles, registry, roomSleep, vacancy,
-                     clock, pluginsOf, storeLabel, kits = null, missions = null }) {
+                     clock, pluginsOf, storeLabel, kits = null, missions = null, std = null }) {
   // economy Task 9: the paid kits (KitBook), read once beside the profiles
   const kitsRead = kits ? store.loadKits() : Promise.resolve(null);
   // economy Task 10: the missions (MissionBook), read once before any
@@ -17,7 +18,16 @@ function loadWorld({ store, homes, records, knowledge, wallets, profiles, regist
   return Promise.all([store.loadAll(), store.loadProfiles(), kitsRead, missionsRead])
     .then(([d, saved, kitMap, missionMap]) => {
       homes.load(d.squares);
-      records.load(d.records, pluginsOf, (rec) => {
+      // economy T16: a pre-plan record takes today's rules (record-upgrade.cjs)
+      // and is stored so; std = readPlugins' { stdIds, stdRulesHex }
+      const upgraded = new Set();
+      const recs = d.records.map((rec) => {
+        const up = upgradeRecord(rec, std);
+        if (up !== rec) upgraded.add(up);
+        return up;
+      });
+      records.load(recs, pluginsOf, (rec) => {
+        if (upgraded.has(rec)) records.saveRec(rec);
         if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
           const nr = roomSleep.buildOwnedRoom(rec);
           if (nr) registry.set(rec.code, nr);

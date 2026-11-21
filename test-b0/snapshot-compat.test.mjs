@@ -111,3 +111,94 @@ test("upgradeSnap: deterministic, no mutation, a current snap and a foreign shap
   const bad = oldData(); bad.layers.bombs = 7;
   assert.equal(upgradeSnap(bad, set).layers.bombs, 7);
 });
+
+/* Controller ruling on concern 1: a pre-plan record takes today's standard
+   rules and plugin ids at load (record-upgrade.cjs, loadWorld). Real
+   loadWorld, MazeRecords, RoomSleep, readPlugins; a fake store. */
+const { loadWorld } = require("../server/compose/world-load.cjs");
+const { MazeRecords } = require("../server/world/maze-records.cjs");
+const { readPlugins } = require("../server/config/plugins.cjs");
+const { roomRules } = require("../server/join/steps-room.cjs");
+const { upgradeRecord, PRE_ECONOMY_IDS } = require("../server/world/record-upgrade.cjs");
+
+const STD = readPlugins({}, new URL("..", import.meta.url).pathname);
+const OLD_RULES = (3249412582).toString(16);   // a pre-plan rules hex (not today's)
+// what the store held before the plan: the record as recToStore wrote it
+const storedOld = () => ({
+  code: "MAZE-OLD", cid: "OWN", ownerSeat: 0, seed: 9, ownedAt: 5, ownedHash: 1,
+  snap: { tick: 40, hash: 1, data: oldData() }, rules: OLD_RULES, plugins: OLD.ids.slice(),
+  baseOpts: { mode: "conquest" }, ghosts: 4, map: "", label: "Ann",
+});
+// one relay start on `stored`: the registry it builds and the records it writes
+async function startOn(stored, std = STD) {
+  const puts = [];
+  const store = { loadAll: async () => ({ squares: [], records: stored, known: {}, wallets: {} }),
+                  loadProfiles: async () => ({}),
+                  putRecord: async (rec) => { puts.push(JSON.parse(JSON.stringify(rec))); } };
+  const records = new MazeRecords({ store, homeMax: 10, onStoreErr: () => () => {}, homeSq: () => null });
+  const reg = new Map();
+  const nop = { load: () => {} };
+  const was = console.log;
+  console.log = () => {};
+  try {
+    await loadWorld({ store, homes: { load: () => {}, grid: null }, records, knowledge: nop, wallets: nop,
+                      profiles: nop, registry: reg, roomSleep: sleepOf(),
+                      vacancy: { ownersOfflineFrom: () => {} }, clock, pluginsOf: STD.pluginsOf,
+                      storeLabel: "x", std });
+  } finally { console.log = was; }
+  return { reg, records, puts };
+}
+
+test("an old record is joinable by an attacker on today's rules (loadWorld upgrades it)", async () => {
+  assert.notEqual(OLD_RULES, STD.stdRulesHex);
+  const { reg, records, puts } = await startOn([storedOld()]);
+  const r = reg.get("MAZE-OLD");
+  assert.ok(r, "the old maze sleeps on its record");
+  assert.equal(r.rules, STD.stdRulesHex);
+  assert.deepEqual(r.plugins, STD.stdIds);
+  assert.deepEqual(r.snap.data.layers.mission, { carry: {}, rescue: {}, safe: {}, parcels: [] });
+  // the join's room check: today's page is let in, the old hex is not
+  assert.equal(roomRules.run({ r, mRules: STD.stdRulesHex, code: "MAZE-OLD", m: { t: "join" } }), null);
+  assert.ok(roomRules.run({ r, mRules: OLD_RULES, code: "MAZE-OLD", m: { t: "join" } }).refuse);
+  // the record is upgraded in memory and stored so (the store saves on change)
+  assert.equal(records.get("MAZE-OLD").rules, STD.stdRulesHex);
+  assert.equal(puts.length, 1);
+  assert.equal(puts[0].rules, STD.stdRulesHex);
+  assert.deepEqual(puts[0].plugins, STD.stdIds);
+  assert.ok(!("pluginSet" in puts[0]));
+});
+
+test("a restart after the owner plays the old maze still rebuilds its sleeping room", async () => {
+  const first = await startOn([storedOld()]);
+  // the owner played it today: the accepted snap is of today's set (a mission layer)
+  const today = NewCore.createWorld({ mode: "conquest", ghosts: 4, owned: true,
+                                      layout: Maps.loadMap(Maps.MAPS.default),
+                                      plugins: STD.pluginsOf(STD.stdIds), seed: 9, nHeroes: 1 });
+  const played = { ...first.puts[0], snap: { tick: 90, hash: 1, data: JSON.parse(today.serialize()) } };
+  assert.ok("mission" in played.snap.data.layers);
+  const again = await startOn([played]);
+  assert.ok(again.reg.get("MAZE-OLD"), "the room is built again after the restart");
+  assert.equal(again.reg.get("MAZE-OLD").rules, STD.stdRulesHex);
+  assert.equal(again.puts.length, 0, "an upgraded record is not written again");
+  // the same snap on a record that kept the old set is refused (what the upgrade prevents)
+  const kept = { ...storedOld(), snap: played.snap };
+  assert.equal((await startOn([kept], null)).reg.get("MAZE-OLD"), undefined);
+});
+
+test("upgradeRecord: only the pre-plan standard set; pure; others come back as they are", () => {
+  assert.deepEqual([...PRE_ECONOMY_IDS], OLD.ids);
+  const old = storedOld();
+  const a = upgradeRecord(old, STD), b = upgradeRecord(storedOld(), STD);
+  assert.deepEqual(a, b);
+  assert.equal(old.rules, OLD_RULES);
+  assert.deepEqual(old.plugins, OLD.ids);
+  assert.equal(a.snap, old.snap, "the snap is left for upgradeSnap");
+  const same = (rec) => assert.equal(upgradeRecord(rec, STD), rec);
+  same({ ...storedOld(), plugins: STD.stdIds.slice(), rules: STD.stdRulesHex });  // today's set
+  same({ ...storedOld(), plugins: ["core-cmds"] });                                // classic
+  same({ ...storedOld(), plugins: OLD.ids.filter((id) => id !== "portals") });     // custom
+  same({ ...storedOld(), plugins: [...OLD.ids].reverse() });                       // other order
+  same({ ...storedOld(), rules: undefined });                                      // no rules
+  same(null);
+  assert.equal(upgradeRecord(old, null), old);
+});

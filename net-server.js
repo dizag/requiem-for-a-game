@@ -276,7 +276,7 @@ function startServer(port) {
   });
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
   return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
-                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, kits, missions: missionBook,
+                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, std: PLUGINS, kits, missions: missionBook,
                      storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) })
     .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }
