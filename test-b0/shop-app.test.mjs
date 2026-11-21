@@ -12,6 +12,8 @@ import { createShopView } from "../src/app/shop/view.js";
 import { ShopWiring } from "../src/app/shop/wiring.js";
 import { createRelayNet, openPresence } from "../src/adapters/net-relay/relay-net.js";
 import { setLang, t } from "../src/lang/index.js";
+import { PageState } from "../src/app/session/page-state.js";
+import { SignalRouter } from "../src/app/signals.js";
 
 const MSG = { t: "shop", points: 120, kit: { bombs: 1, rescue: 0 },
               prices: { bomb: 50, rescue: 200 }, max: { bomb: 3, rescue: 1 } };
@@ -169,6 +171,56 @@ test("ShopWiring: the relay's shop state reaches the window", () => {
   w.onMsg(MSG);
   assert.equal(d.win.bal.textContent, "You have 120 points.");
   assert.equal(d.win.hidden, false);
+});
+
+// fix round 1 (I1): {t:"home"} makes the relay place a home square
+// (WorldQueries.onHome -> homes.placeHome). Opening the shop in the lobby
+// must not: the socket it opens says ident (the relay's IdentityGate sets
+// ws.cid, the id Shop / OwnerFees use) and then the shop, never home.
+test("opening the shop from the lobby sends no home", () => {
+  const F = fakeWS(), got = [];
+  const state = new PageState();
+  const lobbyNull = { setMine(){}, setOwned(){} };
+  const router = new SignalRouter({ state, alertBar: { code: () => "", show(){}, hide(){} },
+    portal: { onTransit(){} }, lobby: lobbyNull,
+    openPresence: (onMsg, opt) => openPresence({ url: "ws://x/room", id: "c", WebSocket: F.WS, retryMs: 0,
+      onMsg: (m) => { got.push(m); onMsg(m); }, ident: () => ({ id: "g-1", key: "k", tab: "t1" }), ...opt }) });
+  const econNet = () => (state.cur && state.cur.net) || (router.ensurePresence(true), state.presence);
+  const cmds = new ShopCommands({ model: new ShopModel(), net: econNet, render(){} });
+  cmds.open();
+  const ws = F.all[0];
+  F.up(ws);
+  assert.deepEqual(ws.sent, [{ t: "ident", id: "g-1", key: "k", tab: "t1" }, { t: "shop" }],
+                   "ident first, then the shop; no home");
+  cmds.open();
+  assert.equal(F.all.length, 1, "one socket");
+  assert.ok(!ws.sent.some((m) => m.t === "home"));
+  // a room opens: its net carries the shop; the shop-only socket closes
+  router.releaseEcon();
+  assert.equal(ws.readyState, 3);
+  assert.equal(state.presence, null);
+  // an owner's lobby socket says home as before
+  state.addMine("MAZE-H");
+  router.ensurePresence();
+  F.up(F.all[1]);
+  assert.deepEqual(F.all[1].sent.map((m) => m.t), ["ident", "home"]);
+  router.releaseEcon();
+  assert.equal(F.all[1].readyState, 1, "an owner's socket stays");
+  // a shop-only socket that comes to own a maze says home then
+  const st2 = new PageState(), F2 = fakeWS();
+  const r2 = new SignalRouter({ state: st2, alertBar: { code: () => "", show(){}, hide(){} },
+    portal: { onTransit(){} }, lobby: lobbyNull,
+    openPresence: (onMsg, opt) => openPresence({ url: "ws://x/room", id: "c", WebSocket: F2.WS, retryMs: 0,
+      onMsg, ...opt }) });
+  r2.ensurePresence(true);
+  F2.up(F2.all[0]);
+  assert.equal(st2.presence.shop(), true);
+  assert.deepEqual(F2.all[0].sent, [{ t: "shop", id: "c" }], "no ident (an old relay): the raw id rides along, no home");
+  r2.onSignal({ t: "owned", code: "MAZE-X" });
+  assert.deepEqual(F2.all[0].sent.at(-1), { t: "home", id: "c" });
+  r2.releaseEcon();
+  assert.equal(F2.all[0].readyState, 1);
+  state.presence && state.presence.close(); st2.presence.close();
 });
 
 // ---- fakes ----

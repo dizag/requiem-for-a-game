@@ -7,7 +7,8 @@
 // not one to act on (no code): nothing else happens, as before.
 //   o.state: PageState; o.alertBar: code() / show(code, n) / hide();
 //   o.portal: onTransit(m); o.lobby: setMine(mine, home) / setOwned(owned);
-//   o.openPresence(onMsg) -> the lobby socket (home() asks a new MY MAZE)
+//   o.openPresence(onMsg, {home}) -> the lobby socket (home() asks a new
+//   MY MAZE; home:false = opened for the shop only, no {t:"home"} yet)
 //   o.econ (economy Task 14, optional): {shop(m), fee(m), changed()} — the
 //   relay's {t:"shop"} / {t:"fee"} answers go to shop / fee (nothing else
 //   happens), and changed() follows every state change above (the fee
@@ -18,6 +19,7 @@ const NO_ECON = { shop(){}, fee(){}, changed(){} };
 
 export class SignalRouter {
   #state; #alertBar; #portal; #lobby; #openPresence; #table; #econ;
+  #econOnly = false;   // T14 fix round 1: the lobby socket is the shop's only
 
   constructor({ state, alertBar, portal, lobby, openPresence, econ }){
     this.#state = state;
@@ -48,11 +50,27 @@ export class SignalRouter {
   }
 
   // the lobby socket, once this identity owns a maze (economy Task 14:
-  // force = the lobby's shop needs it now, owner or not)
+  // force = the lobby's shop needs it now, owner or not). Fix round 1: a
+  // socket the shop opened for a non-owner says no {t:"home"} (that places
+  // a home square); it does once this identity owns a maze
   ensurePresence(force){
     const s = this.#state;
-    if (s.presence || (!force && !s.mine.size)) return;
-    s.presence = this.#openPresence((m) => this.onSignal(m));
+    if (s.presence){
+      if (this.#econOnly && s.mine.size){ this.#econOnly = false; s.presence.home(); }
+      return;
+    }
+    if (!force && !s.mine.size) return;
+    this.#econOnly = !s.mine.size;
+    s.presence = this.#openPresence((m) => this.onSignal(m), { home: !this.#econOnly });
+  }
+
+  // a room opens (its net carries the shop now): the shop-only socket goes
+  releaseEcon(){
+    const s = this.#state;
+    if (!this.#econOnly || !s.presence) return;
+    this.#econOnly = false;
+    try { s.presence.close(); } catch (e){}
+    s.presence = null;
   }
 
   #home(m){

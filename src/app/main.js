@@ -136,7 +136,8 @@ const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") },
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
 // the opener's and EXIT's calls the other parts make (bound late: built last)
-const play = (pick) => opener.play(pick);
+// T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
+const play = (pick) => { signals.releaseEcon(); return opener.play(pick); };
 const exitRoom = () => roomExit.exitRoom();
 // the alert bar (every screen, over the lobby too): DEFEND enters with the
 // hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
@@ -191,7 +192,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), changed: () => fee.refresh() },
-  openPresence: (onMsg) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS }) });
+  openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,

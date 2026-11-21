@@ -1010,6 +1010,10 @@ export function createRelayNet(o) {
  * room's net; the {t:"shop"} / {t:"fee"} answers go to onMsg. A shop or a
  * fee sent before the socket said home waits for it (the latest of each
  * kind); a buy is never held (false).
+ * Economy T14 fix round 1: o.home === false (a socket opened only for the
+ * shop / fee) sends no {t:"home"} — the relay would place a home square —
+ * until home() asks for it. On a relay without ident (no o.ident) the
+ * economy messages carry o.id, the socket's raw id, as {t:"home"} did.
  * @returns {{home:function(), ownerCmd:function(string, Object):boolean,
  *            shop:function():boolean, buy:function(string, number):boolean,
  *            fee:function(string, number):boolean, close:function()}}
@@ -1020,6 +1024,9 @@ function openPresence(o) {
   const PASS = new Set(["home", "alert", "lost", "owned", ...TRANSIT_T, ...ECON_T]);
   const idh = identHook(o);
   let ws = null, closed = false, timer = 0, ready = false;
+  let homeOn = o.home !== false;    // T14 fix round 1: false = no {t:"home"} until home()
+  // no ident and no {t:"home"} (that carried the raw id): the id rides along
+  const tag = (m) => (m && !homeOn && typeof o.ident !== "function" ? { ...m, id: o.id } : m);
   const held = new Map();           // economy Task 14: kind -> the message to send once ready
   const up = () => !!ws && ws.readyState === 1;
   const put = (m) => { try { ws.send(JSON.stringify(m)); return true; } catch (e) { return false; } };
@@ -1027,7 +1034,7 @@ function openPresence(o) {
   // the socket identified: home, then what waited
   const greet = () => {
     ready = true;
-    hello();
+    if (homeOn) hello();
     const out = [...held.values()]; held.clear();
     for (const m of out) put(m);
   };
@@ -1052,14 +1059,14 @@ function openPresence(o) {
   function retry() { if (!closed && !timer && retryMs > 0) timer = setTimeout(connect, retryMs); }
   connect();
   return {
-    home: hello,
+    home: () => { homeOn = true; hello(); },
     ownerCmd(code, c) {
       if (!ws || ws.readyState !== 1 || c === undefined || relayOnly(c)) return false;
       try { ws.send(JSON.stringify({ t: "XC", code: String(code), c: c })); return true; } catch (e) { return false; }
     },
-    shop: () => hold(ECON_OUT.shop()),
-    buy: (item, n) => { const m = ECON_OUT.buy(item, n); return !!m && say(m); },
-    fee: (code, v) => hold(ECON_OUT.fee(code, v)),
+    shop: () => hold(tag(ECON_OUT.shop())),
+    buy: (item, n) => { const m = tag(ECON_OUT.buy(item, n)); return !!m && say(m); },
+    fee: (code, v) => hold(tag(ECON_OUT.fee(code, v))),
     close() {
       closed = true;
       held.clear();
