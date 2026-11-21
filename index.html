@@ -81,7 +81,7 @@
   .portal{width:100%;display:flex;flex-direction:column;gap:8px;font-size:13px;
     background:rgba(7,11,30,.94);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:10px}
   .portal-who{color:#4df2ff;text-align:center;letter-spacing:.6px}
-  .portal-def,.portal-held{color:#cfe9ff;text-align:center}
+  .portal-fee,.portal-def,.portal-held{color:#cfe9ff;text-align:center}
   .portal-r{display:flex;gap:8px}
   .portal-r button,.transit-note button{flex:1;font:inherit;font-size:14px;font-weight:700;padding:12px 6px;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
@@ -135,8 +135,8 @@
 <template id="cmdBoxTpl"><div class="cmdp-box"></div></template>
 <!-- world-map Task 10: the portal (src/app/portal/view.js clones these;
      .portal-who = the line it fills, [data-x] = a button id, [data-t] = its key;
-     economy Task 13: [data-stat] = the owner's stat lines, .portal-def and .portal-held) -->
-<template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-def" data-stat="def"></div><div class="portal-held" data-stat="held"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
+     economy Task 13: [data-stat] = the owner's stat lines, .portal-fee, .portal-def and .portal-held) -->
+<template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-fee" data-stat="fee"></div><div class="portal-def" data-stat="def"></div><div class="portal-held" data-stat="held"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->

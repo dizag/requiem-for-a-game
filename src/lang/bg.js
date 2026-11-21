@@ -118,6 +118,7 @@ export default {
   "portal.cancel": "НАЗАД",
   // economy Task 13: срещу кого е порталът (статистиката на собственика)
   "portal.stats.owner": "Собственик: {name}",
+  "portal.stats.fee": "Такса за транзит: {fee} точки",
   "portal.stats.def": "Отбранени нападения: {n}",
   "portal.stats.held": "Държани лабиринти: {n}",
   "transit.note": "{name} минава през твоя лабиринт",

@@ -109,6 +109,7 @@ test("portal model labels name, fee, def, held from lang", () => {
   const m = choiceOf(to);
   assert.deepEqual(m.label, { key: "portal.stats.owner", args: { name: "Bo" } });
   assert.deepEqual(m.stats, {
+    fee: { key: "portal.stats.fee", args: { fee: 120 } },
     def: { key: "portal.stats.def", args: { n: 4 } },
     held: { key: "portal.stats.held", args: { n: 3 } },
   });

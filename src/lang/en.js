@@ -131,6 +131,7 @@ export default {
   "portal.cancel": "BACK",
   // economy Task 13: whom a portal faces (the owner's stats)
   "portal.stats.owner": "Owner: {name}",
+  "portal.stats.fee": "Transit fee: {fee} points",
   "portal.stats.def": "Attacks defended: {n}",
   "portal.stats.held": "Mazes held: {n}",
   "transit.note": "{name} is passing through your maze",
