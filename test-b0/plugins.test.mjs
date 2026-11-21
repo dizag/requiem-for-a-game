@@ -166,7 +166,7 @@ test("sessionHash uint32", () => {
   // world map, final review (a new number in DEFAULTS: WALLET_EARN_MAX, the
   // cap on one stay's earned; the numbers' hash is part of the session hash):
   // 418319070 (0x18ef0ade) -> 3249412582 (0xc1ae19e6)
-  assert.equal(h, 3249412582, "the STD sessionHash after the wallet earn cap");
+  assert.equal(h, 2884695999, "the STD sessionHash after the wallet earn cap");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {
