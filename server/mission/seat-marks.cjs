@@ -8,8 +8,10 @@
    seat marked; a round woken on a snapshot (RoomWake: its base starts at
    the wake tick, r.baseAt) with none: its heroes may be stale. Decided at
    the round's first look, so a later accepted snap (moveBase) never
-   changes it; an owned maze on its close snap counts as fresh (its hero
-   comes in at tick 0). A landed zero stamp marks the seat; a non-zero
+   changes it. Final review I1: an owned maze on its close snap (MY MAZE,
+   steps-new-room: r.base with r.savedBase, no r.baseAt) is read as a woken
+   round is — its heroes hold what the owner left there (paid bombs, a
+   rescue, a safe end tick, a package). A landed zero stamp marks the seat; a non-zero
    stamp or a give (anything that may put the kind on the hero) clears it.
    One instance per kind: the marks of two kinds never mix.
    Economy T16: a woken round also starts with the seats whose hero holds
@@ -27,6 +29,9 @@ const START = {
   false: (r, clearIn) => seatsOf(r).filter((i) => clearIn(r.base, i) === true),
 };
 const NONE_CLEAR = () => false;
+// the round starts on a snapshot its heroes may hold things in: a wake
+// (r.baseAt) or the owner's saved close snap (r.savedBase)
+const readsBase = (r) => Number.isInteger(r.baseAt) || r.savedBase === true;
 // by "the seat is known clear now"
 const MARK = {
   true:  (known, seat) => { known.add(seat); },
@@ -41,7 +46,7 @@ class SeatMarks {
 
   of(r) {
     let known = this.rounds.get(r.cmds);
-    if (!known) this.rounds.set(r.cmds, (known = new Set(START[!Number.isInteger(r.baseAt)](r, this.clearIn))));
+    if (!known) this.rounds.set(r.cmds, (known = new Set(START[!readsBase(r)](r, this.clearIn))));
     return known;
   }
   has(r, seat) { return this.of(r).has(seat); }
@@ -49,4 +54,4 @@ class SeatMarks {
   set(r, seat, on) { MARK[!!on](this.of(r), seat); }
 }
 
-module.exports = { SeatMarks };
+module.exports = { SeatMarks, readsBase };

@@ -77,6 +77,10 @@ function conquestRoom(ctx, f, r, sieged, openSq) {
   if (own.snap && r.rules) {
     // economy T16: an older code's snap, upgraded to the room's set
     r.base = upgradeSnap(own.snap.data, r.pluginSet);
+    // final review I1: a saved base — its heroes may hold kit / a package,
+    // so the relay's kit and carry stamps read it (seat-marks.cjs). Not
+    // r.baseAt: that names a wake's base for the catch-up (no rebase).
+    r.savedBase = true;
     f.timeline.pushLog(r, { q: ++r.seq, t: "BASE", tick: own.snap.tick,
                             hash: own.snap.hash });
     /* Fix round 1 (I1, net §6.8): the close snap holds the
