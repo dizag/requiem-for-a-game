@@ -7,6 +7,7 @@
    offline at the start: back within RESUME_MS or vacated. */
 "use strict";
 const { upgradeRecord } = require("../world/record-upgrade.cjs");
+const { loseHomeless } = require("../mission/missions-at-load.cjs");
 
 function loadWorld({ store, homes, records, knowledge, wallets, profiles, registry, roomSleep, vacancy,
                      clock, pluginsOf, storeLabel, kits = null, missions = null, std = null }) {
@@ -42,7 +43,10 @@ function loadWorld({ store, homes, records, knowledge, wallets, profiles, regist
       wallets.load(d.wallets);       // world-map Task 9
       profiles.load(saved);          // containers-login Task 5: accounts' squares stay
       if (kits) kits.load(kitMap);   // economy Task 9
-      if (missions) missions.load(missionMap);   // economy Task 10
+      if (missions) {
+        missions.load(missionMap);   // economy Task 10
+        loseHomeless(missions, registry);   // final review M1: rooms gone with the restart
+      }
       vacancy.ownersOfflineFrom(clock.now());
       console.log("[свят] " + storeLabel + ": " +
                   d.squares.length + " квадрата, " + d.records.length + " записа");
