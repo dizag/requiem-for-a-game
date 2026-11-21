@@ -4,8 +4,9 @@
 // ("joined") the relay stamps it absolutely into the room (kit{seat,
 // bombs, rescue}, a zero kit too: it overwrites a stale snapshot and ends
 // the rescue's safe window). The agreed mission reports ("report") lower
-// it: spent takes one item; capped (a give the world cut) takes the cut
-// part and refunds it to the wallet.
+// it: spent takes one item. A capped report (a give the world cut) changes
+// nothing here: the cut stays in the kit, no refund (pre-flight F19; bought
+// items travel with the player, the next kit stamp gives them).
 /* Ids: a kit is keyed by the player id the wallets use (ws.cid). A report
    names a seat; its player is the seat's live socket, else the seat's
    last identity (r.seatCid, OwnerCommands.noteSeatCid). Each change goes
@@ -15,7 +16,6 @@
    commit writes the store). */
 "use strict";
 
-const { DEFAULTS } = require("../../src/config/numbers.js");
 const { itemOf, ZERO_KIT } = require("./shop-items.cjs");
 
 const logErr = (e) => console.log("[магазин] записът на комплект не мина — " + e.message);
@@ -31,19 +31,17 @@ const cidAt = (r, seat) => (r.players && r.players[seat] && r.players[seat].cid)
                            (r.seatCid && r.seatCid[seat]) || null;
 
 class KitBook {
-  constructor({ store, events, stamps, registry, queries, wallets, nums = DEFAULTS, onStoreErr = logErr }) {
+  constructor({ store, events, stamps, registry, queries, onStoreErr = logErr }) {
     this.store = store;             // the store port (commit)
     this.stamps = stamps;           // RoomStamps (stamp)
     this.registry = registry;       // RoomRegistry (values), pre-flight F13
     this.queries = queries;         // SeatQueries (seatLive), pre-flight F13
-    this.wallets = wallets;         // relay-wallet.cjs (add: the capped refund)
-    this.nums = nums;               // the shop's prices and caps
     this.onStoreErr = onStoreErr;   // e -> a failed write's log line
     this.book = new Map();          // pid -> {bombs, rescue}, never an empty one
-    // the agreed reports this book acts on; any other kind is not its own
+    // the agreed reports this book acts on; any other kind (capped too,
+    // F19: the cut stays in the kit) is not its own
     this.REPORTS = {
       spent: (r, e) => { this.take(cidAt(r, e.seat), e.item, 1); },
-      capped: (r, e) => this.refund(cidAt(r, e.seat), e.item, e.n),
     };
     events.on("joined", (j) => this.onJoined(j));
     events.on("report", (rep) => this.onReport(rep));
@@ -102,12 +100,6 @@ class KitBook {
     kit[it.field] -= took;
     this.save(pid, kit);
     return took;
-  }
-
-  // a give the world cut by n: those items leave the kit and are paid back
-  refund(pid, item, n) {
-    const took = this.take(pid, item, n);
-    if (took > 0) this.wallets.add(pid, took * this.nums[itemOf(item).price], "shop", "refund:" + item);
   }
 
   keep(pid, kit) {

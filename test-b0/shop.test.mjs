@@ -43,7 +43,7 @@ function make({ points = {} } = {}) {
   wallets.load(points);
   // the store's balances as the wallets' (a refused store move is logged, never thrown)
   for (const [pid, v] of Object.entries(points)) store.addPoints(pid, v, "seed");
-  const kits = new KitBook({ store, events, stamps, registry, queries, wallets, nums: DEFAULTS });
+  const kits = new KitBook({ store, events, stamps, registry, queries });
   const shop = new Shop({ kits, wallets, stamps, nums: DEFAULTS });
   return { store, events, registry, queries, stamps, wallets, kits, shop };
 }
@@ -165,25 +165,19 @@ test("seat leaves at the same moment: stamp null, charged once, item kept in the
   assert.equal(w.wallets.points("B"), 450);
 });
 
-test("capped report refunds the cut and lowers the kit", async () => {
+test("capped report keeps the kit, no refund", async () => {
   const w = make({ points: { A: 1000 } });
   const a = sock("A");
   const r = running(w, [a]);
   w.kits.add("A", { bombs: 3, rescue: 1 });
+  // pre-flight F19: the cut stays in the kit (the next kit stamp gives it)
   w.events.emit("report", { r, tick: 40, e: { k: "capped", seat: 0, item: "bomb", ref: "bomb", n: 2 } });
-  assert.deepEqual(w.kits.kitOf("A"), { bombs: 1, rescue: 1 });
-  assert.equal(w.wallets.points("A"), 1100);
   w.events.emit("report", { r, tick: 41, e: { k: "capped", seat: 0, item: "rescue", ref: "rescue", n: 1 } });
-  assert.deepEqual(w.kits.kitOf("A"), { bombs: 1, rescue: 0 });
-  assert.equal(w.wallets.points("A"), 1300);
-  // never more back than the kit held
-  w.events.emit("report", { r, tick: 42, e: { k: "capped", seat: 0, item: "bomb", ref: "bomb", n: 5 } });
-  assert.equal(w.kits.kitOf("A"), null);
-  assert.equal(w.wallets.points("A"), 1350);
+  assert.deepEqual(w.kits.kitOf("A"), { bombs: 3, rescue: 1 });
+  assert.equal(w.wallets.points("A"), 1000);
   await flush();
-  const led = (await w.store.getLedger("A")).filter((e) => e.why === "shop").map((e) => [e.delta, e.why, e.ref]);
-  assert.deepEqual(led, [[100, "shop", "refund:bomb"], [200, "shop", "refund:rescue"], [50, "shop", "refund:bomb"]]);
-  assert.deepEqual(await w.store.loadKits(), { A: { bombs: 0, rescue: 0 } });
+  assert.deepEqual((await w.store.getLedger("A")).filter((e) => e.why === "shop"), []);
+  assert.deepEqual(await w.store.loadKits(), { A: { bombs: 3, rescue: 1 } });
 });
 
 test("spent report lowers the kit", () => {

@@ -20,7 +20,7 @@ function buildEconomy({ registry, queries, outcomes, events, timeline, clock, se
   const missionReports = new MissionReports({ registry, queries, outcomes, events, timeline, clock,
                                               oPoll, oAhead, cmdMax });
   const roomStamps = new RoomStamps({ timeline, clock, queries, sendX });
-  const kits = new KitBook({ store, events, stamps: roomStamps, registry, queries, wallets, nums,
+  const kits = new KitBook({ store, events, stamps: roomStamps, registry, queries,
                              onStoreErr: storeErr("комплект") });
   const shop = new Shop({ kits, wallets, stamps: roomStamps, nums });
   return { missionReports, roomStamps, kits, shop };
