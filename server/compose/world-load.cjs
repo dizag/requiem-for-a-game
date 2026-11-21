@@ -27,6 +27,11 @@ function loadWorld({ store, homes, records, knowledge, wallets, profiles, regist
         return up;
       });
       records.load(recs, pluginsOf, (rec) => {
+        // fix round 1 (C1): its snap too, hashed again in its set, stored once
+        if (rec.rules && rec.pluginSet && rec.snap) {
+          const snap = roomSleep.upgradedSnap(rec);
+          if (snap !== rec.snap) { rec.snap = snap; upgraded.add(rec); }
+        }
         if (upgraded.has(rec)) records.saveRec(rec);
         if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
           const nr = roomSleep.buildOwnedRoom(rec);

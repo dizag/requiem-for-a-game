@@ -15,7 +15,11 @@
 "use strict";
 const { onSquare } = require("../world/maze-records.cjs");
 const { NO_EVENTS } = require("../events.cjs");
-const { upgradeSnap } = require("../world/snap-upgrade.cjs");
+const { upgradeSnap, upgradeRecSnap } = require("../world/snap-upgrade.cjs");
+
+// a rules map's geometry as createWorld takes it
+const geoOf = (mo) => ({ ...(mo.layout ? { layout: mo.layout } : {}),
+                         ...(mo.cols ? { cols: mo.cols, rows: mo.rows } : {}) });
 
 // stateless: no seat socket is open (Seats and ResumeWindow take it too)
 const allGone = (r) => r.players.every((p) => !p || p.readyState !== 1);
@@ -147,8 +151,7 @@ class RoomSleep {
     const wo = { ...rec.baseOpts, ghosts: rec.ghosts };
     const mo = this.roomMaps.rulesMapOf(rec.map);
     if (mo === null) return null;
-    const geo = { ...(mo.layout ? { layout: mo.layout } : {}),
-                  ...(mo.cols ? { cols: mo.cols, rows: mo.rows } : {}) };
+    const geo = geoOf(mo);
     let w;
     try {
       const one = live ? live.data : rec.snap ? rec.snap.data : JSON.parse(this.createWorld({
@@ -185,6 +188,23 @@ class RoomSleep {
     if (sq) r.sq = { x: sq.x, y: sq.y, gen: sq.gen };
     this.timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at, от: live ? "победа" : "запис" });
     return r;
+  }
+  /* Economy T16 fix round 1 (C1): a record's stored snap from older code,
+     upgraded and hashed again in the record's world (its set, SIEGE_SEATS
+     heroes, its map) — the world buildOwnedRoom restores it in and the
+     page's MY MAZE (loop.js fromSnap) checks it in. The same snap when
+     nothing is to upgrade or it does not restore (logged). */
+  upgradedSnap(rec) {
+    const mo = rec.snap && rec.pluginSet ? this.roomMaps.rulesMapOf(rec.map) : null;
+    if (!mo) return rec.snap;
+    try {
+      return upgradeRecSnap(rec.snap, rec.pluginSet, () => this.createWorld({
+        ...rec.baseOpts, ghosts: rec.ghosts, ...geoOf(mo), plugins: rec.pluginSet,
+        seed: rec.seed >>> 0, nHeroes: this.siegeSeats }));
+    } catch (e) {
+      console.log("[stая " + rec.code + "] запис: снимката не се обнови — " + e.message);
+      return rec.snap;
+    }
   }
   // the room of a record is gone (wiped, killed): it sleeps again
   reviveOwned(r) {

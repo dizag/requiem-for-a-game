@@ -202,3 +202,53 @@ test("upgradeRecord: only the pre-plan standard set; pure; others come back as t
   same(null);
   assert.equal(upgradeRecord(old, null), old);
 });
+
+/* Fix round 1 (C1): the owner's page gets the record's snap as it is
+   ({t:"home"}) and runs loop.js fromSnap on it: makeWorld(seed, SIEGE_SEATS,
+   the welcome's rules) (src/app/rules.js worldMaker), restore, wireHash ===
+   snap.hash, mode "owned", rebase. The upgraded old record's snap must pass
+   that (no owned.snapMismatch fallback) and be the relay's base. */
+const { WorldQueries } = require("../server/world/world-queries.cjs");
+const { worldMaker } = await import("../src/app/rules.js");
+const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
+
+test("MY MAZE on an upgraded old record: the page's fromSnap restores the {t:\"home\"} snap and its hash matches", async () => {
+  const { records } = await startOn([storedOld()]);
+  const own = records.get("MAZE-OLD");
+  const sq = { x: 1, y: 1, gen: 1, seed: 9, code: "MAZE-OLD", form: "" };
+  // {t:"home"} as the relay sends it to the owner
+  let home = null;
+  new WorldQueries({ homes: { placeHome: () => sq }, records: { ownedBy: () => own }, knowledge: {}, wallets: {} })
+    .onHome({ cid: "OWN", send: (s) => { home = JSON.parse(s); } });
+  assert.ok(home.owned && home.snap, "the home carries the record's snap");
+  // MY MAZE: the room the welcome describes (its seed, worldOpts, plugin ids) and its base
+  const reg = new Map();
+  const log = [];
+  const f = {
+    registry: { nickRoom: () => null, setNickRoom: () => {}, get: (c) => reg.get(c),
+                set: (c, r) => reg.set(c, r), clearEnded: () => {} },
+    records: { ownedBy: () => own }, siegeSeats: SIEGE_SEATS, maxN: 9, hotDefault: () => true,
+    randomSeed: () => 1, clock, proto: 2, vacancy: { markRoom: () => {} },
+    homes: { placeHome: () => sq }, cooldowns: {},
+    timeline: { pushLog: (r, e) => log.push(e) }, conquests: { pinGhosts: (r) => { r.worldOpts.ghosts = 4; } },
+    seats: { seatsChanged: () => {} },
+  };
+  const ctx = { ws: { cid: "OWN" }, m: { proto: 2, worldOpts: { mode: "conquest" } }, code: "MAZE-OLD",
+                nick0: "Ann", conquest: true, mRules: STD.stdRulesHex, mSet: STD.pluginsOf(STD.stdIds),
+                isCreate: true, r: null };
+  assert.equal(newRoom.run(ctx, f), null);
+  const r = ctx.r;
+  // the page's fromSnap steps (loop.js), with its own world maker
+  const makeWorld = worldMaker({ core: NewCore, shell: { mapOpts: () => ({ layout: Maps.loadMap(Maps.MAPS.default) }) },
+                                 registry: NewCore.REGISTRY });
+  const w = makeWorld(r.seed, SIEGE_SEATS, { ...r.worldOpts, plugins: r.plugins });
+  w.restore(home.snap.data);
+  assert.equal(w.wireHash() >>> 0, home.snap.hash >>> 0, "the page's hash check");
+  assert.equal(w.mode, "owned");
+  assert.doesNotThrow(() => w.rebase());
+  // one world for every seat: the relay's base and the BASE hash are the home's
+  assert.deepEqual(r.base, home.snap.data);
+  assert.equal(log.find((e) => e.t === "BASE").hash >>> 0, home.snap.hash >>> 0);
+  // the old maze is kept, not a clean one: the upgraded snap is the old data
+  assert.deepEqual(upgradeSnap(oldData(), r.pluginSet), home.snap.data);
+});

@@ -39,4 +39,22 @@ function upgradeSnap(data, pluginSet) {
   return { ...data, layers };
 }
 
-module.exports = { upgradeSnap };
+/* Economy T16 fix round 1 (C1): the stored snap of a record (record.snap
+   {tick, hash, data}) goes as it is to the owner's page ({t:"home"}), and
+   the page checks its wireHash against snap.hash — a hash the old core
+   computed on the old layers. So the record's snap itself is upgraded once
+   (at load) and hashed again: build() makes the world the page and the
+   relay restore an owned maze in (the record's set, SIEGE_SEATS heroes),
+   the upgraded data is restored in it and its wireHash is the new hash.
+   A snap upgradeSnap leaves as it is comes back as the same object; a
+   restore that throws is the caller's (the snap stays as it was). */
+function upgradeRecSnap(snap, pluginSet, build) {
+  if (!isObj(snap) || !isObj(snap.data)) return snap;
+  const data = upgradeSnap(snap.data, pluginSet);
+  if (JSON.stringify(data) === JSON.stringify(snap.data)) return snap;
+  const w = build();
+  w.restore(data);
+  return { ...snap, hash: w.wireHash() >>> 0, data };
+}
+
+module.exports = { upgradeSnap, upgradeRecSnap };
