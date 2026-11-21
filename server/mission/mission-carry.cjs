@@ -16,6 +16,7 @@
 //   seatOut     (alive) a carrier left: "hand" for handMs — only
 //               the portal hop (pre-flight F6: seatOut already ends the
 //               resume window); MissionSweep then drops it (handOver);
+//               the hero left behind gets carry 0 (final review M5);
 //   joined      carry{seat, on} absolutely (F7, T11 ruling: on = 1 when the
 //               player holds a mission, a 0 only where the seat is not known
 //               clear this round, SeatMarks); the code's lost missions are
@@ -177,6 +178,10 @@ class MissionCarry {
     const m = this.book.carriedBy(cid);
     if (!m || m.where !== "carried" || m.code !== r.code || m.seat !== seat) return;
     this.book.set(m.id, { where: "hand", handUntil: this.clock.now() + this.handMs });
+    // final review M5: the hero left behind drops the carry flag (a pkgDrop
+    // after the hand window still lays the package: the core drops it by
+    // the seat, flag or not)
+    this.carryOff(r, seat);
   }
 
   joined({ r, seat, cid }) {
