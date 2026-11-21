@@ -34,6 +34,14 @@
 //   Task 5, the hits (Rulings 12-14): flameHits, last in world.tick. Ghosts
 // on a burning cell go home as eyes, no score; heroes there die through the
 // core's w.killHeroes with deadTo by.bomb {n: dropper + 1} / by.ownBomb.
+//   Economy Task 3, paid bombs: `paid` {[heroId]: n} are the shop's bombs.
+// They travel with the player: onReset / onOwned clear stock, bombs,
+// flames and boxes, never paid. A hero is armed when stock + paid > 0;
+// dropBomb spends the box stock first, then paid, and a paid spend reports
+// {k:"spent", seat, item:"bomb", ref:"bomb"}. takeBombs caps the stock so
+// that stock + paid <= bombs.max. The relay's kit / give (mission plugin)
+// write paid only through setPaid / addPaid (pre-flight F20). stockOf stays
+// "box bombs"; the View's stock is the HUD count, stock + paid.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
 import { cellKey, keyOf, keyXY, shieldOn } from "../../core/machine/util.js";
@@ -48,7 +56,7 @@ const st = w => (w.layerState && w.layerState.bombs) || null;
 
 // an empty layer state; the boxes are stored as bombBox, the layer's field
 // (w.bombBox), and travel as `box` (sorted keys)
-const empty = () => ({ stock: {}, bombs: [], flames: [], bombBox: new Set() });
+const empty = (paid = {}) => ({ stock: {}, paid, bombs: [], flames: [], bombBox: new Set() });
 
 // the snapshot's shape: every check must hold (all of them, no order)
 const isInt = Number.isInteger;
@@ -58,6 +66,7 @@ const listOf = (v, ok) => Array.isArray(v) && v.every(e => isObj(e) && ok(e));
 const VALID = Object.freeze([
   d => isObj(d),
   d => isObj(d.stock) && Object.entries(d.stock).every(([id, n]) => isCount(Number(id)) && isCount(n)),
+  d => isObj(d.paid) && Object.entries(d.paid).every(([id, n]) => isCount(Number(id)) && isCount(n)),
   d => listOf(d.bombs, b => isInt(b.key) && isCount(b.fuse) && isInt(b.by)),
   d => listOf(d.flames, f => isInt(f.key) && isCount(f.left) && isInt(f.by)),
   d => Array.isArray(d.box) && d.box.every(isInt),
@@ -74,7 +83,7 @@ const bombsLayer = {
   init(w){ w.layerState.bombs = empty(); },
   serialize(w){
     const s = st(w);
-    return { stock: { ...s.stock },
+    return { stock: { ...s.stock }, paid: { ...s.paid },
              bombs: s.bombs.map(b => ({ key: b.key, fuse: b.fuse, by: b.by })),
              flames: s.flames.map(f => ({ key: f.key, left: f.left, by: f.by })),
              box: [...s.bombBox].sort((a, b) => a - b) };
@@ -83,6 +92,7 @@ const bombsLayer = {
   restore(w, d){
     const s = st(w);
     s.stock = { ...d.stock };
+    s.paid = { ...d.paid };
     s.bombs = d.bombs.map(b => ({ key: b.key, fuse: b.fuse, by: b.by }));
     s.flames = d.flames.map(f => ({ key: f.key, left: f.left, by: f.by }));
     s.bombBox = new Set(d.box);
@@ -95,6 +105,46 @@ const bombsOf = w => st(w);
 // the hero's bombs; no layer or no entry (a new seat) = 0
 const NO_STOCK = 0;
 const stockOf = (w, h) => (st(w) ? st(w).stock[h.id] : undefined) ?? NO_STOCK;
+// the hero's paid bombs; no layer or no entry = 0
+const paidOf = (w, h) => (st(w) ? st(w).paid[h.id] : undefined) ?? NO_STOCK;
+// box and paid bombs together (armed, the caps, the HUD count)
+const totalOf = (w, h) => stockOf(w, h) + paidOf(w, h);
+// by "the count is above 0": stored, or no entry (one shape for "none")
+const PUT_PAID = {
+  true:  (s, id, n) => { s.paid[id] = n; },
+  false: (s, id) => { delete s.paid[id]; },
+};
+const putPaid = (s, id, n) => PUT_PAID[n > NO_STOCK](s, id, n);
+// by "the world runs the layer": a world without it has nothing to write
+const WITH_LAYER = {
+  true:  (fn) => fn(),
+  false: () => NO_STOCK,
+};
+// kit: the hero's paid bombs set to n (absolute; the relay checked n)
+function setPaid(w, h, n){
+  WITH_LAYER[st(w) !== null](() => putPaid(st(w), h.id, n));
+}
+// give: n more paid bombs, capped so that stock + paid <= bombs.max;
+// returns the cut part (0 when all of it landed, or without the layer)
+function addPaid(w, h, n){
+  return WITH_LAYER[st(w) !== null](() => {
+    const room = Math.max(w.numbers.BOMB_MAX - totalOf(w, h), NO_STOCK);
+    const add = Math.min(n, room);
+    putPaid(st(w), h.id, paidOf(w, h) + add);
+    return n - add;
+  });
+}
+// a report for the relay (Task 5's w.reports; none yet: dropped, as the
+// mission plugin does)
+const report = (w, r) => { (w.reports ?? []).push(r); };
+// by "the hero has a box bomb": which pile a drop spends
+const SPEND = {
+  true:  (w, h) => { st(w).stock[h.id] = stockOf(w, h) - PER_DROP; },
+  false: (w, h) => {
+    putPaid(st(w), h.id, paidOf(w, h) - PER_DROP);
+    report(w, { k: "spent", seat: h.id, item: "bomb", ref: "bomb" });
+  },
+};
 // one drop spends one bomb
 const PER_DROP = 1;
 // a play tick burns one tick of every fuse and every flame
@@ -146,9 +196,10 @@ const BOMB_COOL = false;
 // the marker of hero h killed by a flame of dropper `by`
 const markOf = (by, h) => BOMB_BY[by === h.id](by);
 
-// stock, bombs, flames and boxes gone (a failed attempt, the maze owned)
+// stock, bombs, flames and boxes gone (a failed attempt, the maze owned);
+// paid bombs stay (they travel with the player)
 function clear(w){
-  if (st(w)) w.layerState.bombs = empty();
+  if (st(w)) w.layerState.bombs = empty(st(w).paid);
 }
 const hooks = {
   onReset: clear,
@@ -160,13 +211,13 @@ const hooks = {
 //              cannot share the state's name, loader.js NAME_WHY);
 //   boxCapped  the boxes on the map reach bombs.onMap;
 //   isBombBox  the cell {key} holds a box;
-//   heroArmed  the hero has a bomb in stock (no layer or no entry: not);
+//   heroArmed  the hero has a box or a paid bomb (no layer or no entry: not);
 //   cellBombed a bomb lies on the hero's cell.
 const checks = {
   hasBombs:   (w) => st(w) !== null,
   boxCapped:  (w) => w.bombBox.size >= w.numbers.BOMB_ON_MAP,
   isBombBox:  (w, o) => st(w) !== null && w.bombBox.has(o.key),
-  heroArmed:  (w, h) => stockOf(w, h) > NO_STOCK,
+  heroArmed:  (w, h) => totalOf(w, h) > NO_STOCK,
   cellBombed: (w, h) => st(w) !== null && st(w).bombs.some(b => b.key === cellKey(h)),
 };
 
@@ -182,18 +233,20 @@ const methods = {
   // spawn cell.kind: the cell's kind (the state boxCell picked it)
   bombKind: () => "bomb",
   // interaction enterCell hero bomb: the box is taken, the stock filled up
-  // to `max` (give and max come from the row: bombs.give, bombs.max)
+  // to `max` less the paid bombs (give and max come from the row:
+  // bombs.give, bombs.max), so that stock + paid <= max
   takeBombs(acc, { world: w, ctx }, give, max){
     const h = ctx.subj.a;
     w.bombBox.delete(ctx.key);
-    st(w).stock[h.id] = Math.min(stockOf(w, h) + give, max);
+    const cap = Math.max(max - paidOf(w, h), NO_STOCK);
+    st(w).stock[h.id] = Math.max(Math.min(stockOf(w, h) + give, cap), NO_STOCK);
     return acc;
   },
   // intent dropOk hero drop: a bomb on the hero's cell, burning bombs.fuse
-  // ticks, one bomb less in stock
+  // ticks, one bomb less: from the box stock first, then paid (SPEND)
   dropBomb(acc, { world: w, subject: h }){
     st(w).bombs.push({ key: cellKey(h), fuse: w.numbers.BOMB_FUSE, by: h.id });
-    st(w).stock[h.id] = stockOf(w, h) - PER_DROP;
+    SPEND[stockOf(w, h) > NO_STOCK](w, h);
     return acc;
   },
   // Task 4, timers bombsOn world.tick, in this sequence (Ruling 8: play
@@ -249,7 +302,8 @@ const methods = {
 
 // Task 7: the plugin's entry in the View, plain data for bombs/view.js
 // draw2d: bombs {x, y, fuse}, flames {x, y}, boxes {x, y} in cells (boxes in
-// key order), stock indexed by hero id (a missing entry = 0). It only reads
+// key order), stock indexed by hero id (a missing entry = 0): the HUD
+// count, box plus paid bombs (economy Task 3). It only reads
 // the world. null when the layer is absent.
 const xy = k => { const [x, y] = keyXY(k); return { x, y }; };
 function viewData(w){
@@ -257,7 +311,7 @@ function viewData(w){
   if (!s) return null;
   const stock = [];
   // a missing entry and a hole between ids both read NO_STOCK (below)
-  for (const h of (w.heroes || [])) stock[h.id] = s.stock[h.id];
+  for (const h of (w.heroes || [])) stock[h.id] = totalOf(w, h);
   return { bombs: s.bombs.map(b => ({ ...xy(b.key), fuse: b.fuse })),
            flames: s.flames.map(f => xy(f.key)),
            boxes: [...s.bombBox].sort((a, b) => a - b).map(xy),
@@ -278,4 +332,4 @@ export default {
   viewData,
 };
 
-export { bombsOf, stockOf };
+export { bombsOf, stockOf, paidOf, setPaid, addPaid };

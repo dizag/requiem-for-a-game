@@ -53,7 +53,7 @@ test("duplicate cmd key throws", () => {
 test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/tpl/tplClear/truceOff; sessionHash covers the keys", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
-  assert.deepEqual(Object.keys(b.cmds).sort(), ["carry", "exit", "mod", "own", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "tpl", "tplClear", "truceOff"]);
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["carry", "exit", "give", "kit", "mod", "own", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "tpl", "tplClear", "truceOff"]);
   // bombs spec: bombs is appended last; world map Task 2: portals after it
   // (its commands portalBack / portalIn / portalOut; Task 3: truceOff)
   assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals", "mission"]);

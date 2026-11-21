@@ -33,10 +33,20 @@
 // cell or a cell off the maze. pkgDrop drops at that hero's cell, alive or
 // not, whatever its flag (pre-flight F6: the relay knows it carries); carry
 // sets the flag absolutely (F7: stamped on every join).
+//   Task 3, the shop's kit: kit{seat, bombs, rescue} sets the hero's paid
+// bombs and rescues absolutely (stamped on every join, it overwrites a
+// stale snapshot); give{seat, bombs, rescue} adds to them, capped so that
+// stock + paid <= bombs.max and rescue <= shop.rescueMax. For each item it
+// cut, give reports {k:"capped", seat, item, ref:item, n:cut}; the cut part
+// is not refunded here (pre-flight F19: it stays in the relay's kit). Both
+// refuse a negative or non-integer count. The paid bombs are the bombs
+// layer's: written only through its setPaid / addPaid (pre-flight F20). The
+// rescue count is this layer's `rescue`, keyed as `carry` (Task 4 reads it).
 // Pure: no DOM, no Math.random, no time.
 import { sumOf } from "../../core/hash.js";
 import { cellOf, keyXY } from "../../core/machine/util.js";
 import { placeAt, takeAt, inMap } from "./parcels.js";
+import { setPaid, addPaid } from "../bombs/index.js";
 // the state parcelCell, the spawn row cell.kind and the interaction row
 // enterCell hero package
 import tables from "./tables.json" with { type: "json" };
@@ -96,6 +106,22 @@ const SET_CARRY = {
 };
 const setCarry = (w, h, v) => SET_CARRY[v](st(w), h.id);
 
+// the hero's rescues (no layer or no entry = 0); 0 is stored as no entry
+const NO_RESCUE = 0;
+const rescueCount = (w, h) => (st(w) ? st(w).rescue[h.id] : undefined) ?? NO_RESCUE;
+const PUT_RESCUE = {
+  true:  (s, id, n) => { s.rescue[id] = n; },
+  false: (s, id) => { delete s.rescue[id]; },
+};
+const setRescue = (w, h, n) => PUT_RESCUE[n > NO_RESCUE](st(w), h.id, n);
+// n more rescues, capped at shop.rescueMax; returns the cut part
+function addRescue(w, h, n){
+  const room = Math.max(w.numbers.SHOP_RESCUE_MAX - rescueCount(w, h), NO_RESCUE);
+  const add = Math.min(n, room);
+  setRescue(w, h, rescueCount(w, h) + add);
+  return n - add;
+}
+
 // a report for the relay (Task 5's w.reports; none yet: dropped)
 const report = (w, r) => { (w.reports ?? []).push(r); };
 // a cell found or not, as the reports write it
@@ -152,6 +178,16 @@ const methods = {
 const isSeat = (w, s) => isInt(s) && s >= 0 && s < w.heroes.length;
 const isCell = (w, c) => !!c && isInt(c.x) && isInt(c.y) && inMap(w, c.x, c.y);
 const FLAGS = Object.freeze([NO_CARRY, CARRIES]);
+// kit / give: a seat and two counts (integers >= 0)
+const isKit = (w, seat, c) => isSeat(w, seat) && !!c && isSeat(w, c.seat)
+  && isCount(c.bombs) && isCount(c.rescue);
+// by "give cut some of this item": a cut reports capped
+const NOTHING_CUT = 0;
+const CAPPED = {
+  true:  (w, seat, item, n) => report(w, { k: "capped", seat, item, ref: item, n }),
+  false: () => undefined,
+};
+const capped = (w, seat, item, n) => CAPPED[n > NOTHING_CUT](w, seat, item, n);
 
 const cmds = {
   pkgPlace: {
@@ -175,6 +211,22 @@ const cmds = {
       const h = w.heroes[c.seat];
       setCarry(w, h, c.on);
       CARRIED[c.on](w, h);
+    },
+  },
+  kit: {
+    check: isKit,
+    apply(w, seat, c){
+      const h = w.heroes[c.seat];
+      setPaid(w, h, c.bombs);
+      setRescue(w, h, c.rescue);
+    },
+  },
+  give: {
+    check: isKit,
+    apply(w, seat, c){
+      const h = w.heroes[c.seat];
+      capped(w, h.id, "bomb", addPaid(w, h, c.bombs));
+      capped(w, h.id, "rescue", addRescue(w, h, c.rescue));
     },
   },
 };
