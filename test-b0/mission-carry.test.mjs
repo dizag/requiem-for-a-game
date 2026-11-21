@@ -322,3 +322,41 @@ test("joined: carry 0 only where the seat is not known clear (SeatMarks, T11 rul
   w.events.emit("joined", { r: n, seat: 0, cid: "p5" });
   assert.equal(carries().at(-1).code, "K");
 });
+
+test("fix 1: seatOut, then a late carried report: still in hand (I1)", () => {
+  const w = make();
+  const a = room(w, "A", { x: 0, y: 0 }, ["p1"]);
+  floor(w, "m1", "A", { x: 4, y: 5 });
+  report(w, a, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
+  const c = room(w, "C", { x: 1, y: 0 }, ["p1"], { seatCid: ["p1"] });   // a left seat keeps its cid
+  a.players[0] = null;
+  w.events.emit("seatOut", { r: a, seat: 0, cid: "p1", dead: false });
+  w.events.emit("joined", { r: c, seat: 0, cid: "p1" });
+  assert.equal(w.book.get("m1").code, "C");
+  c.players[0] = null;
+  w.events.emit("seatOut", { r: c, seat: 0, cid: "p1", dead: false });
+  report(w, c, { k: "carried", seat: 0, alive: true });       // late, from C
+  const m = w.book.get("m1");
+  assert.equal(m.where, "hand");
+  assert.equal(m.handUntil, 1000 + HAND);
+  w.at(1000 + HAND);
+  w.sweep.sweep(1000 + HAND);
+  assert.equal(w.book.get("m1").where, "drop");
+});
+
+test("fix 1: joined B, then a late carried report from C: code stays B (I1)", () => {
+  const w = make();
+  const c = room(w, "C", { x: 1, y: 0 }, ["p1"], { seatCid: ["p1"] });   // a left seat keeps its cid
+  floor(w, "m1", "C", { x: 4, y: 5 });
+  report(w, c, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
+  c.players[0] = null;
+  w.events.emit("seatOut", { r: c, seat: 0, cid: "p1", dead: false });
+  const b = room(w, "B", { x: 2, y: 0 }, [null, "p1"]);
+  w.events.emit("joined", { r: b, seat: 1, cid: "p1" });
+  report(w, c, { k: "carried", seat: 0, alive: true });       // late, from C
+  const m = w.book.get("m1");
+  assert.equal(m.where, "carried");
+  assert.equal(m.code, "B");
+  assert.equal(m.seat, 1);
+  assert.deepEqual(w.paid, []);
+});

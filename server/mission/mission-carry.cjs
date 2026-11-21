@@ -73,7 +73,9 @@ class MissionCarry {
     // by "the player arrived alive in the destination, not their own maze"
     this.ARRIVED = {
       true:  (r, m, seat, cid) => this.deliver(r, m, seat, cid),
-      false: (r, m, seat) => this.book.set(m.id, { where: "carried", code: r.code, seat, handUntil: null }),
+      // not there: nothing; the carry stamp (carryOn) or the take already set
+      // where it is, and a late report must not undo a later hand-over
+      false: () => {},
     };
     // pkgTaken by "the core dropped the hero's old package first"
     this.TAKE_DROP = {
@@ -125,7 +127,7 @@ class MissionCarry {
   // one mission per player: the old one lies at drop (none known: cleared)
   takeSwap(r, e, prev, cid) {
     const [x, y] = e.drop;
-    if (!prev) { this.clearOrphan(r, x, y); return; }
+    if (!prev || prev.code !== r.code || prev.seat !== e.seat) { this.clearOrphan(r, x, y); return; }
     this.book.set(prev.id, { where: "floor", code: r.code, cell: { x, y }, ...ON_FLOOR });
     this.send(cid, gone(prev.id));
   }
@@ -167,8 +169,8 @@ class MissionCarry {
 
   joined({ r, seat, cid }) {
     if (!this.book.loaded || !hasMission(r) || !r.cmds) return;
+    this.stampLater(r);                      // first: a queued carry 0 never beats a fresh carry 1
     this.carryOn(r, seat, cid);
-    this.stampLater(r);
     this.placeLost(r);
   }
   // carry{seat, on} absolutely; a held mission is carried in this room now
