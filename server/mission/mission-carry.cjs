@@ -20,7 +20,9 @@
 //               player holds a mission, a 0 only where the seat is not known
 //               clear this round, SeatMarks); the code's lost missions are
 //               placed again (pkgPlace on a "." cell of the map); commands
-//               the code missed while it slept are stamped (`later`);
+//               the code missed while it slept are stamped (`later`); a
+//               round on a snapshot first sets its parcels against the
+//               book (wake-parcels.cjs, final review I2);
 //   roomWiped   its floor packages are lost (placed on its next join).
 /* States beyond the book's four: "drop" = the relay stamped pkgDrop{seat}
    and waits for its pkgDropped (cid null: the carrier no longer holds it).
@@ -35,6 +37,7 @@ const { floorCells } = require("./mission-spawn.cjs");
 const { cidAt } = require("./kit-book.cjs");
 const { SeatMarks } = require("./seat-marks.cjs");
 const { carryClearIn } = require("./base-holds.cjs");
+const { WakeParcels } = require("./wake-parcels.cjs");
 
 const NO_CELL = -1;
 const ON = 1, OFF = 0;
@@ -60,6 +63,7 @@ class MissionCarry {
     this.maps = maps;               // RoomMaps (mapOnlyOf)
     this.clear = new SeatMarks(carryClearIn);   // per round: the seats known to carry nothing
     this.later = new Map();         // code -> commands to stamp on its next join
+    this.wake = new WakeParcels({ book, stamps });   // final review I2: a base's parcels vs the book
     this.REPORT = {
       pkgPlaced: (r, e) => this.placed(r, e),
       pkgTaken: (r, e) => this.taken(r, e),
@@ -91,7 +95,8 @@ class MissionCarry {
     };
     // MissionSweep: what an expired mission leaves in its room, by where
     this.EXPIRE = {
-      floor: (m) => { if (m.cell) this.stampIn(m.code, { k: "pkgClear", x: m.cell.x, y: m.cell.y }); },
+      // final review I2: not placed yet (a dissent on pkgPlaced): its hint
+      floor: (m) => { const c = m.cell || m.hint; if (c) this.stampIn(m.code, { k: "pkgClear", x: c.x, y: c.y }); },
       carried: (m) => this.stampIn(m.code, { k: "carry", seat: m.seat, on: OFF }),
       hand: () => {},       // the seat is out: its next joiner gets carry 0 (not known clear)
       drop: () => {},       // its pkgDropped finds no mission: cleared then
@@ -116,7 +121,7 @@ class MissionCarry {
     this.mark(r, e.seat, false);                         // the hero carries now
     this.TAKE_DROP[Array.isArray(e.drop)](r, e, this.book.carriedBy(cid), cid);
     const m = this.book.onFloor(r.code, e.x, e.y);
-    if (!m) return;
+    if (!m) { this.takePhantom(r, e); return; }
     const held = this.book.set(m.id, { where: "carried", code: r.code, cell: null, cid, seat: e.seat,
                                        handUntil: null });
     const dest = this.squareOf(m.dest);
@@ -124,6 +129,12 @@ class MissionCarry {
     this.send(cid, { t: "mission", id: m.id, dest: { x: m.dest.x, y: m.dest.y, label },
                      reward: m.reward, left: Math.max(0, m.until - this.clock.now()) });
     this.ARRIVED[this.isDest(r, held, cid)](r, held, e.seat, cid);
+  }
+  // final review I2: a package no mission lies on (a stale snapshot's): the
+  // hero carries nothing the relay knows, and the cell holds nothing
+  takePhantom(r, e) {
+    this.carryOff(r, e.seat);
+    this.clearOrphan(r, e.x, e.y);
   }
   // one mission per player: the old one lies at drop (none known: cleared)
   takeSwap(r, e, prev, cid) {
@@ -171,6 +182,7 @@ class MissionCarry {
   joined({ r, seat, cid }) {
     if (!this.book.loaded || !hasMission(r) || !r.cmds) return;
     this.stampLater(r);                      // first: a queued carry 0 never beats a fresh carry 1
+    this.wake.onJoin(r);                     // a snapshot round: its parcels against the book
     this.carryOn(r, seat, cid);
     this.placeLost(r);
   }
