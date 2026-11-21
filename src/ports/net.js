@@ -164,6 +164,11 @@
  *           seated only. The relay acts when every live seat agrees; a
  *           mismatch closes the room ({t:"desync"} -> dead). Replaces the
  *           old sendConquered (named contract change)
+ * @property {function(number, {k:string}, number): boolean} sendReport
+ *           economy Task 5: an agreed report of my world at tick (w.reports:
+ *           {k:"pkgPlaced"|"pkgTaken"|"pkgDropped"|"carried"|"spent"|"capped",
+ *           seat?, ref?, …}) with my wireHash there, as {t:"K", tick, r, h};
+ *           seated only. The steward does not snap for a report (only w.out)
  * @property {function({tick:number, h:number, data:Object}): boolean} sendSnap
  *           net §6.6 (Task 9): the steward's snapshot, the world after net
  *           tick `tick` with its wireHash h, as {t:"snap", tick, h, data};

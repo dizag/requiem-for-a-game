@@ -272,7 +272,14 @@ function createWorld(opts){
     // ({k:"owner", seat} | {k:"conquered"}). Cleared at the start of every
     // stepTick, filled during it; the app reports each one to the relay as
     // {t:"O"}. Not a layer: not in serialize, tickHash or wireHash.
-    out: []
+    out: [],
+    // economy Task 5: the agreed reports of the net tick (the plugins push
+    // {k, seat?, ref?, …}: pkgPlaced, pkgTaken, pkgDropped, carried, spent,
+    // capped). Cleared by w.beginTick() at the start of the net tick, before
+    // its sys / cmds (pre-flight F1: never in stepTick, which runs after
+    // them); the app sends each one as {t:"K"}. Not a layer: not in
+    // serialize, tickHash or wireHash.
+    reports: []
   };
   // Layers (spec §6): terrain maze/gsawns/reach; pickups dots/energ/dots0;
   // actors heroes/ghosts/spawnQueue/gsI; effects ct/frt/sct; ownership
@@ -1144,6 +1151,7 @@ function createWorld(opts){
     w.state = "play"; w.msg = ""; w.msgArgs = null;
     for (const h of w.heroes){ if (h.alive) h.moving = true; }
   };
+  w.beginTick = () => { w.reports = []; };
   w.stepTick = tick;
   w.applyCmd = applyCmd;
   w.applySys = applySys;

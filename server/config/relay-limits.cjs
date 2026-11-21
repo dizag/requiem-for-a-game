@@ -123,8 +123,10 @@ const DLY = 3;        // D = закъснение на входа (net-lockstep.
 const TAIL = 8;       // B = пълният прозорец от кодове в един кадър
 /* World-map Task 8 (R3): the commands only the relay stamps — the
    entrant's portalIn (Lockstep.relayCmd, server/rooms/lockstep.cjs). A
-   client never sends one: Lockstep/FrameRelay and OwnerCommands drop it. */
-const RELAY_ONLY = new Set(["portalIn"]);
+   client never sends one: Lockstep/FrameRelay and OwnerCommands drop it.
+   Economy Task 5: the mission's pkgPlace / pkgDrop / pkgClear / carry and
+   the shop's kit / give. The same list as relay-net.js RELAY_ONLY. */
+const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give"]);
 /* World-map Task 8: the entry modes that are no attack — no alert, not
    counted, no ATTACK_COOL (in or out). A seat with no mode is an attack,
    as before the modes. */

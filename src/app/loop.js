@@ -197,6 +197,7 @@ export function createLoop(o){
     acc += ms;
     while (acc >= TICK && steps()){
       acc -= TICK;
+      world.beginTick();          // solo: no relay hears the reports
       poll();
       const codes = [];
       for (const [s, d] of wantQ){
@@ -235,6 +236,9 @@ export function createLoop(o){
   }
   function onTick(tick, codes, cmds, stage, needHash){
     const w = world;
+    // economy Task 5 (pre-flight F1): the reports cover the whole net tick,
+    // its sys and cmds included — cleared here, before them
+    w.beginTick();
     for (const [s, k] of stage) w.applySys(s, { k });
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
@@ -245,6 +249,12 @@ export function createLoop(o){
     if (w.out.length){
       const oh = w.wireHash();
       for (const e of w.out) net.sendOutcome(tick, withSeat(w, e), oh);
+    }
+    // economy Task 5: each agreed report as {t:"K"} with the same tick and
+    // wireHash; a report alone makes no snap (only w.out below)
+    if (w.reports.length){
+      const kh = w.wireHash();
+      for (const e of w.reports) net.sendReport(tick, e, kh);
     }
     const h = needHash ? w.wireHash() : undefined;       // net §6.3
     // Task 9 (net §6.6): the steward snaps every SNAP_TICKS net ticks and at

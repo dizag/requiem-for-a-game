@@ -100,9 +100,11 @@ function identHook(o) {
   return { open, reply };
 }
 // net-server.js RELAY_ONLY (world-map Task 8): commands only the relay
-// stamps — the entrant's portalIn; a page never sends one
-const RELAY_ONLY = new Set(["portalIn"]);
-const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
+// stamps — the entrant's portalIn; economy Task 5: the mission's package
+// cmds (pkgPlace, pkgDrop, pkgClear, carry) and the shop's kit / give.
+// A page never sends one. The same list as server/config/relay-limits.cjs.
+export const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give"]);
+export const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
 
 const enc = new TextEncoder();
 
@@ -767,6 +769,15 @@ export function createRelayNet(o) {
     if (S.dead || S.watch || S.seat < 0 || !Number.isInteger(tick) || tick < 0 || !r) return false;
     const ok = sendRaw({ t: "O", tick: tick, r: r, h: h >>> 0 });
     if (ok) log({ d: "tx", t: "O", tk: tick, k: r.k });
+    return ok;
+  };
+  // economy Task 5: an agreed report of my world at tick (w.reports) with my
+  // wireHash there, as {t:"K", tick, r, h}; seated only. No snap follows
+  // (only w.out makes the steward snap)
+  net.sendReport = function (tick, r, h) {
+    if (S.dead || S.watch || S.seat < 0 || !Number.isInteger(tick) || tick < 0 || !r) return false;
+    const ok = sendRaw({ t: "K", tick: tick, r: r, h: h >>> 0 });
+    if (ok) log({ d: "tx", t: "K", tk: tick, k: r.k });
     return ok;
   };
   // Task 9 (net §6.6): the steward's snapshot — the world after net tick
