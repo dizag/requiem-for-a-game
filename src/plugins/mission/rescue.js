@@ -3,7 +3,7 @@
 //   rescue {[heroId]: n}: the hero's rescues (0 = no entry), set by the
 // relay's kit / give (index.js), capped at shop.rescueMax.
 //   safe {[heroId]: tickEnd}: the shield after a rescue, read by the core's
-// shieldOn (core/machine/util.js) in every mode.
+// shieldOn (core/machine/util.js) in every mode; the kit stamp clears it.
 // A death the collision pass or a flame asks for (sim.js killHeroes) first
 // reads the lifecycle's hero.spare (subject {hero}): the state rescued
 // (check hasRescue: rescue > 0) runs useRescue, which answers true; the
@@ -34,6 +34,12 @@ function addRescue(w, h, n){
   return n - add;
 }
 
+// the safe window ends (no entry). The kit stamp every join gets clears
+// it: safe is an absolute end tick, and a woken owned room's rebase sets
+// the clock back to 0, so an old end would shield the seat for as long
+// again (siege's shield is rewritten on every entry; this one is not).
+const clearSafe = (w, h) => { delete st(w).safe[h.id]; };
+
 // the check the state rescued names (subject {hero}: lifecycle hero.spare);
 // a reader that derives every state (any subject: a ghost, the world) finds
 // no hero there, so not rescued
@@ -57,4 +63,4 @@ const rescueMethods = {
   },
 };
 
-export { rescueOf, setRescue, addRescue, rescueChecks, rescueMethods };
+export { rescueOf, setRescue, addRescue, clearSafe, rescueChecks, rescueMethods };

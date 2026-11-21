@@ -159,3 +159,22 @@ test("siege shield keys unchanged in owned mode", () => {
   assert.deepEqual(shield(w.heroes[FOE]), ["shielded"]);
   assert.deepEqual(shield(w.heroes[0]), [old(w.heroes[0]) ? "shielded" : "unshielded"]);
 });
+
+test("the rescue shield does not outlive a rebase: the join's kit clears it", () => {
+  const w = ownedWorld();
+  const h = w.heroes[FOE];
+  h.alive = true; h.deadTo = null;
+  w.tick = 5000;                                   // a room that ran a while
+  kit(w, FOE, 1);
+  w.killHeroes([{ h, by: null }], false);
+  assert.equal(shieldOn(w, h), true);
+  w.rebase();                                      // the room wakes: tick 0
+  assert.equal(w.tick, 0);
+  kit(w, FOE, 0);                                  // every join stamps kit
+  assert.equal(shieldOn(w, h), false);
+  assert.equal(w.layerState.mission.safe[h.id], undefined);
+  // the shield after a fresh rescue starts from the new clock
+  kit(w, FOE, 1);
+  w.killHeroes([{ h, by: null }], false);
+  assert.equal(w.layerState.mission.safe[h.id], w.numbers.SHIELD_TICKS);
+});

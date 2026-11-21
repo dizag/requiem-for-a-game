@@ -35,7 +35,8 @@
 // sets the flag absolutely (F7: stamped on every join).
 //   Task 3, the shop's kit: kit{seat, bombs, rescue} sets the hero's paid
 // bombs and rescues absolutely (stamped on every join, it overwrites a
-// stale snapshot); give{seat, bombs, rescue} adds to them, capped so that
+// stale snapshot) and ends the rescue's safe window (rescue.js clearSafe:
+// a rebased clock must not inherit an old end tick); give{seat, bombs, rescue} adds to them, capped so that
 // stock + paid <= bombs.max and rescue <= shop.rescueMax. For each item it
 // cut, give reports {k:"capped", seat, item, ref:item, n:cut}; the cut part
 // is not refunded here (pre-flight F19: it stays in the relay's kit). Both
@@ -51,7 +52,7 @@ import { sumOf } from "../../core/hash.js";
 import { cellOf, keyXY } from "../../core/machine/util.js";
 import { placeAt, takeAt, inMap } from "./parcels.js";
 import { setPaid, addPaid } from "../bombs/index.js";
-import { rescueOf, setRescue, addRescue, rescueChecks, rescueMethods } from "./rescue.js";
+import { rescueOf, setRescue, addRescue, clearSafe, rescueChecks, rescueMethods } from "./rescue.js";
 // the states parcelCell / rescued, the spawn row cell.kind, the lifecycle
 // row hero.spare and the interaction rows enterCell hero package and the
 // shield's collide hero ghost / hero hero
@@ -212,6 +213,7 @@ const cmds = {
       const h = w.heroes[c.seat];
       setPaid(w, h, c.bombs);
       setRescue(w, h, c.rescue);
+      clearSafe(w, h);
     },
   },
   give: {
