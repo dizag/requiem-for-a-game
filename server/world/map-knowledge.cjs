@@ -78,6 +78,13 @@ class MapKnowledge {
     this.setList(to, l);
     return l.slice();
   }
+  // economy Task 10: the squares cid knows, as {x, y} (in its list's order)
+  knownOf(cid) {
+    return (this.known.get(cid) || []).map((c) => {
+      const [x, y] = c.split(",").map(Number);
+      return { x, y };
+    });
+  }
   knowersOf(x, y) {
     const s = this.knowers.get(cellOf(x, y));
     if (!s) return [];

@@ -8,25 +8,30 @@
 "use strict";
 
 function loadWorld({ store, homes, records, knowledge, wallets, profiles, registry, roomSleep, vacancy,
-                     clock, pluginsOf, storeLabel, kits = null }) {
+                     clock, pluginsOf, storeLabel, kits = null, missions = null }) {
   // economy Task 9: the paid kits (KitBook), read once beside the profiles
   const kitsRead = kits ? store.loadKits() : Promise.resolve(null);
-  return Promise.all([store.loadAll(), store.loadProfiles(), kitsRead]).then(([d, saved, kitMap]) => {
-    homes.load(d.squares);
-    records.load(d.records, pluginsOf, (rec) => {
-      if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
-        const nr = roomSleep.buildOwnedRoom(rec);
-        if (nr) registry.set(rec.code, nr);
-      }
+  // economy Task 10: the missions (MissionBook), read once before any
+  // mission op (on Firestore they are empty until loadMissions)
+  const missionsRead = missions ? store.loadMissions() : Promise.resolve(null);
+  return Promise.all([store.loadAll(), store.loadProfiles(), kitsRead, missionsRead])
+    .then(([d, saved, kitMap, missionMap]) => {
+      homes.load(d.squares);
+      records.load(d.records, pluginsOf, (rec) => {
+        if (rec.rules && rec.pluginSet && !registry.has(rec.code)) {
+          const nr = roomSleep.buildOwnedRoom(rec);
+          if (nr) registry.set(rec.code, nr);
+        }
+      });
+      knowledge.load(d.known);
+      wallets.load(d.wallets);       // world-map Task 9
+      profiles.load(saved);          // containers-login Task 5: accounts' squares stay
+      if (kits) kits.load(kitMap);   // economy Task 9
+      if (missions) missions.load(missionMap);   // economy Task 10
+      vacancy.ownersOfflineFrom(clock.now());
+      console.log("[свят] " + storeLabel + ": " +
+                  d.squares.length + " квадрата, " + d.records.length + " записа");
     });
-    knowledge.load(d.known);
-    wallets.load(d.wallets);       // world-map Task 9
-    profiles.load(saved);          // containers-login Task 5: accounts' squares stay
-    if (kits) kits.load(kitMap);   // economy Task 9
-    vacancy.ownersOfflineFrom(clock.now());
-    console.log("[свят] " + storeLabel + ": " +
-                d.squares.length + " квадрата, " + d.records.length + " записа");
-  });
 }
 
 /* final fix wave M7: the store the relay really opened (relay-store.cjs):

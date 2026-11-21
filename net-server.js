@@ -203,9 +203,9 @@ function startServer(port) {
                                   conquests, killRoom: (r, why) => roomSleep.killRoom(r, why),
                                   oWait: L.O_WAIT, oLag: L.O_LAG, oAhead: L.O_AHEAD,
                                   oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
-  const { missionReports: reports, kits, shop } = buildEconomy({ registry, queries: seatQueries,
-      outcomes, events, store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, oAhead: L.O_AHEAD,
-      cmdMax: L.CMD_MAX });   // Task 8 login: AccountDesk; a guest's holdings (and kit) move over
+  const { missionReports: reports, kits, shop, missionBook } = buildEconomy({ registry, outcomes,
+      queries: seatQueries, events, store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, homes,
+      oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX, knowledge, maps: roomMaps });   // login T8: a guest's holdings + kit move
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
                                            clients: () => wss.clients, kits });
@@ -276,7 +276,7 @@ function startServer(port) {
   });
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
   return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
-                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, kits,
+                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, kits, missions: missionBook,
                      storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) })
     .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }
