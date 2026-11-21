@@ -30,6 +30,8 @@ import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
+import { ShopWiring } from "./shop/wiring.js";
+import { FeeWiring } from "./fee/wiring.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
@@ -146,6 +148,16 @@ const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap") });
+// economy Task 14: the shop window and the owner's fee field. They send on
+// the room's net in a maze, else on the lobby socket (opened for the shop);
+// a SHOP button and a fee field in the lobby panel, the world map, the HUD
+const lobbyLine = () => { signals.ensurePresence(true); return state.presence; };
+const econNet = () => (state.cur && state.cur.net) || lobbyLine();
+const shop = new ShopWiring({ doc: document, net: econNet });
+const fee = new FeeWiring({ state, doc: document, net: econNet });
+const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
+shop.mount(slotIn($("worldMap"), "shop")); fee.mount("map", slotIn($("worldMap"), "fee"));
+shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
 // containers-login Task 11: the account panel in the lobby (login, logout,
 // the record, "playing in another tab"). An evicted tab (C1) and a logout
 // (C3) leave the room for the lobby; the lobby socket starts anew as the
@@ -164,7 +176,13 @@ const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, p
   },
   playHere(){ resetPresence(); signals.ensurePresence(); },
 } });
-const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play, account,
+// the lobby panel's own parts, on every open: the account, the shop, the fee
+const lobbyParts = { mount(host){
+  account.mount(host);
+  shop.mount(slotIn(host, "shop")); fee.mount("lobby", slotIn(host, "fee"));
+} };
+const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
+  account: lobbyParts,
   // the list says the alerted maze has no attackers left: the alert is over
   onRooms(l){
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);
@@ -172,6 +190,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
+  econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), changed: () => fee.refresh() },
   openPresence: (onMsg) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
@@ -182,7 +201,7 @@ const opener = new SessionOpener({
   stayEnd: () => portal.stayEnd(),
   relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS }, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => worldMap.onMap(m),
+  onMap: (m) => { worldMap.onMap(m); fee.refresh(); },
 });
 const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
                                 location, history });

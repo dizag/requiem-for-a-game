@@ -113,6 +113,17 @@ const enc = new TextEncoder();
    truceOff for it landed in a tick) */
 export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
 
+/* economy Task 14 (F14): the shop and the owner's fee. The relay's answers
+   {t:"shop"} and {t:"fee"} go to the app (a room's onSignal, the lobby
+   line's onMsg); ECON_OUT builds what the page sends — {t:"shop"},
+   {t:"buy", item, n}, {t:"fee", code, fee} — or null for a bad argument. */
+export const ECON_T = new Set(["shop", "fee"]);
+const ECON_OUT = {
+  shop: () => ({ t: "shop" }),
+  buy: (item, n) => (typeof item === "string" && Number.isSafeInteger(n) && n > 0 ? { t: "buy", item: item, n: n } : null),
+  fee: (code, v) => (typeof code === "string" && code && Number.isFinite(v) ? { t: "fee", code: code, fee: v } : null),
+};
+
 export function createRelayNet(o) {
   o = o || {};
   const WS = o.WebSocket || globalThis.WebSocket;
@@ -442,6 +453,7 @@ export function createRelayNet(o) {
     if (m.t === "alert" || m.t === "lost") { signal(m); return; }
     if (m.t === "map") { if (onMap) try { onMap(m); } catch (e) {} return; }
     if (TRANSIT_T.has(m.t)) { if (onTransit) try { onTransit(m); } catch (e) {} return; }
+    if (ECON_T.has(m.t)) { signal(m); return; }
     if (m.t === "beyond") {
       const i = beyondWait.findIndex((b) => b.side === m.side);
       if (i >= 0) beyondWait.splice(i, 1)[0].res(m.to === undefined ? null : m.to);
@@ -759,6 +771,12 @@ export function createRelayNet(o) {
     if (S.dead || c === undefined || relayOnly(c)) return false;
     return sendXC({ t: "XC", code: String(code), c: c });
   };
+  /* economy Task 14 (F14): the shop's state, a purchase, my maze's fee;
+     the answers come to o.onSignal. -> true when it left. */
+  const econ = (m) => !S.dead && !!m && sendRaw(m);
+  net.shop = function () { return econ(ECON_OUT.shop()); };
+  net.buy = function (item, n) { return econ(ECON_OUT.buy(item, n)); };
+  net.fee = function (code, v) { return econ(ECON_OUT.fee(code, v)); };
   net.onTick = function (cb) { tickCb = cb; };
   net.onResume = function (cb) { resumeCb = cb; };
   net.onCarry = function (cb) { carryCb = cb; tryCarry(); };
@@ -988,24 +1006,40 @@ export function createRelayNet(o) {
  * World-map Task 10 (R14): it passes the owner's {t:"transit"} /
  * {t:"transitEnd"} on too, and ownerCmd(code, c) sends the owner's
  * {t:"XC", code, c} on it (GHOSTS ATTACK from the lobby).
- * @returns {{home:function(), ownerCmd:function(string, Object):boolean, close:function()}}
+ * Economy Task 14 (F14): shop(), buy(item, n) and fee(code, v) as on the
+ * room's net; the {t:"shop"} / {t:"fee"} answers go to onMsg. A shop or a
+ * fee sent before the socket said home waits for it (the latest of each
+ * kind); a buy is never held (false).
+ * @returns {{home:function(), ownerCmd:function(string, Object):boolean,
+ *            shop:function():boolean, buy:function(string, number):boolean,
+ *            fee:function(string, number):boolean, close:function()}}
  */
 function openPresence(o) {
   const WS = o.WebSocket || globalThis.WebSocket;
   const retryMs = o.retryMs == null ? 3000 : o.retryMs;
-  const PASS = new Set(["home", "alert", "lost", "owned", ...TRANSIT_T]);
+  const PASS = new Set(["home", "alert", "lost", "owned", ...TRANSIT_T, ...ECON_T]);
   const idh = identHook(o);
-  let ws = null, closed = false, timer = 0;
-  const hello = () => {
-    if (ws && ws.readyState === 1) try { ws.send(JSON.stringify({ t: "home", id: o.id })); } catch (e) {}
+  let ws = null, closed = false, timer = 0, ready = false;
+  const held = new Map();           // economy Task 14: kind -> the message to send once ready
+  const up = () => !!ws && ws.readyState === 1;
+  const put = (m) => { try { ws.send(JSON.stringify(m)); return true; } catch (e) { return false; } };
+  const hello = () => { if (up()) put({ t: "home", id: o.id }); };
+  // the socket identified: home, then what waited
+  const greet = () => {
+    ready = true;
+    hello();
+    const out = [...held.values()]; held.clear();
+    for (const m of out) put(m);
   };
+  const say = (m) => (up() && ready ? put(m) : false);
+  const hold = (m) => { if (!m) return false; if (say(m)) return true; held.set(m.t, m); return true; };
   function connect() {
     timer = 0;
     if (closed || !WS) return;
     let s;
     try { s = new WS(o.url); } catch (e) { retry(); return; }
-    ws = s;
-    s.onopen = () => idh.open(s, hello);
+    ws = s; ready = false;
+    s.onopen = () => idh.open(s, greet);
     s.onmessage = (e) => {
       let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
       // Task 10: ident replies; "elsewhere" (a newer tab of this id) ends the retries
@@ -1013,7 +1047,7 @@ function openPresence(o) {
       if (m && PASS.has(m.t)) try { o.onMsg(m); } catch (err) {}
     };
     s.onerror = () => {};
-    s.onclose = () => { if (ws === s) { ws = null; retry(); } };
+    s.onclose = () => { if (ws === s) { ws = null; ready = false; retry(); } };
   }
   function retry() { if (!closed && !timer && retryMs > 0) timer = setTimeout(connect, retryMs); }
   connect();
@@ -1023,8 +1057,12 @@ function openPresence(o) {
       if (!ws || ws.readyState !== 1 || c === undefined || relayOnly(c)) return false;
       try { ws.send(JSON.stringify({ t: "XC", code: String(code), c: c })); return true; } catch (e) { return false; }
     },
+    shop: () => hold(ECON_OUT.shop()),
+    buy: (item, n) => { const m = ECON_OUT.buy(item, n); return !!m && say(m); },
+    fee: (code, v) => hold(ECON_OUT.fee(code, v)),
     close() {
       closed = true;
+      held.clear();
       if (timer) { clearTimeout(timer); timer = 0; }
       const s = ws; ws = null;
       if (s) try { s.close(); } catch (e) {}

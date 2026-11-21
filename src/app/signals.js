@@ -8,17 +8,24 @@
 //   o.state: PageState; o.alertBar: code() / show(code, n) / hide();
 //   o.portal: onTransit(m); o.lobby: setMine(mine, home) / setOwned(owned);
 //   o.openPresence(onMsg) -> the lobby socket (home() asks a new MY MAZE)
-import { TRANSIT_T } from "../adapters/net-relay/relay-net.js";
+//   o.econ (economy Task 14, optional): {shop(m), fee(m), changed()} — the
+//   relay's {t:"shop"} / {t:"fee"} answers go to shop / fee (nothing else
+//   happens), and changed() follows every state change above (the fee
+//   field shows where I own a square)
+import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
+
+const NO_ECON = { shop(){}, fee(){}, changed(){} };
 
 export class SignalRouter {
-  #state; #alertBar; #portal; #lobby; #openPresence; #table;
+  #state; #alertBar; #portal; #lobby; #openPresence; #table; #econ;
 
-  constructor({ state, alertBar, portal, lobby, openPresence }){
+  constructor({ state, alertBar, portal, lobby, openPresence, econ }){
     this.#state = state;
     this.#alertBar = alertBar;
     this.#portal = portal;
     this.#lobby = lobby;
     this.#openPresence = openPresence;
+    this.#econ = { ...NO_ECON, ...(econ || {}) };
     const table = {
       home: (m) => this.#home(m),
       owned: (m) => this.#owned(m),
@@ -26,6 +33,7 @@ export class SignalRouter {
       alert: (m) => this.#alert(m),
     };
     for (const t of TRANSIT_T) table[t] = (m) => this.#transit(m);
+    for (const t of ECON_T) table[t] = (m) => { this.#econ[t](m); return false; };
     this.#table = table;
   }
 
@@ -36,12 +44,14 @@ export class SignalRouter {
     this.ensurePresence();
     const s = this.#state;
     if (this.#lobby){ this.#lobby.setMine(s.mine, s.homeCode); this.#lobby.setOwned(s.owned); }
+    this.#econ.changed();
   }
 
-  // the lobby socket, once this identity owns a maze
-  ensurePresence(){
+  // the lobby socket, once this identity owns a maze (economy Task 14:
+  // force = the lobby's shop needs it now, owner or not)
+  ensurePresence(force){
     const s = this.#state;
-    if (s.presence || !s.mine.size) return;
+    if (s.presence || (!force && !s.mine.size)) return;
     s.presence = this.#openPresence((m) => this.onSignal(m));
   }
 

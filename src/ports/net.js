@@ -173,6 +173,9 @@
  *           net §6.6 (Task 9): the steward's snapshot, the world after net
  *           tick `tick` with its wireHash h, as {t:"snap", tick, h, data};
  *           seated only, data <= SNAP_MAX of JSON. Replaces sendOwnedSnap
+ * @property {function(): boolean} shop  economy Task 14: {t:"shop"}, the shop's state (answer to onSignal)
+ * @property {function(string, number): boolean} buy  economy Task 14: {t:"buy", item, n}, a purchase
+ * @property {function(string, number): boolean} fee  economy Task 14: {t:"fee", code, fee}, my maze's transit fee
  * @property {function(number=): number} pump     deliver up to n ready ticks
  * @property {function(number): number} advance   real-time pacing (ms)
  * @property {function(): void} startNow

@@ -1,0 +1,46 @@
+// src/app/fee/wiring.js — economy Task 14: the owner's transit fee field,
+// wired. main.js mounts a field per place: the lobby panel (on every open),
+// the world map panel, the HUD; each shows only when the player owns the
+// square it is for (FeeModel.codeFor). SAVE sends {t:"fee", code, fee}
+// through net() (the room's net in a maze, the lobby line outside one);
+// onMsg(m) takes the relay's {t:"fee"} answer; refresh() repaints after
+// the page's state changed (a maze owned or lost, an entry).
+//   o.state: PageState; o.doc: the document; o.net() -> a net with fee()
+//   o.createView: fee/view.js unless a test hands a fake.
+import { FeeModel } from "./model.js";
+import { createFeeView } from "./view.js";
+
+export class FeeWiring {
+  #state; #net; #model; #view;
+
+  constructor({ state, doc, net, createView = createFeeView }){
+    this.#state = state;
+    this.#net = net;
+    this.#model = new FeeModel();
+    this.#view = createView(doc, { save: (place, text) => this.save(place, text) });
+  }
+
+  mount(place, host){
+    if (!host) return;
+    this.#view.mount(place, host);
+    this.refresh();
+  }
+
+  refresh(){
+    for (const place of this.#view.places()) this.#view.render(place, this.#model.panel(place, this.#state));
+  }
+
+  save(place, text){
+    const code = this.#model.codeFor(place, this.#state);
+    if (!code) return false;
+    const v = this.#model.parse(text);
+    if (v === null){ this.#model.bad(code); this.refresh(); return false; }
+    const n = this.#net();
+    return !!n && n.fee(code, v) === true;
+  }
+
+  onMsg(m){
+    this.#model.apply(m);
+    this.refresh();
+  }
+}

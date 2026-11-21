@@ -140,6 +140,17 @@ export default {
   "map.title": "World map",
   "map.here": "You are here",
   "map.toggle": "MAP",
+  // economy Task 14: the shop window and the owner's fee field
+  "shop.title": "Shop",
+  "shop.bomb": "Bomb",
+  "shop.rescue": "Rescue",
+  "shop.price": "{price} points",
+  "shop.balance": "You have {points} points.",
+  "shop.buy": "Buy",
+  "shop.close": "Close",
+  "fee.label": "Your transit fee",
+  "fee.save": "Save",
+  "fee.saved": "Fee set to {fee}.",
   // net status lines (relay-net note/die; the HUD and the lobby show them)
   "net.refused": "{why} — pick another room or open your own maze",
   "net.diffRules": "DIFFERENT RULES: room plays \"{room}\", you have \"{mine}\"",
