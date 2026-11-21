@@ -29,8 +29,8 @@ test("maps.json: the default map, the aliases and the legend", () => {
 // review M4: the sets a random pickup must avoid come from maps.json
 // pickupSets (spawn.js PICKUP_SETS), and a random kind lands in one of them
 test("maps.json pickupSets: every pickup kind's world set; the random pickups are among them", () => {
-  // bombs spec: the bomb box is a pickup kind
-  assert.deepEqual(MAPS.pickupSets, { dot: "dots", energizer: "energ", bomb: "bombBox" });
+  // bombs spec: the bomb box is a pickup kind; economy Task 2: the package
+  assert.deepEqual(MAPS.pickupSets, { dot: "dots", energizer: "energ", bomb: "bombBox", package: "parcels" });
   assert.equal(MAPS.pickups.bomb, "bombBox");
   for (const [kind, set] of Object.entries(MAPS.pickups))
     assert.equal(MAPS.pickupSets[kind], set, kind);

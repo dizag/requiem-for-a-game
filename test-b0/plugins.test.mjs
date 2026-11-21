@@ -42,7 +42,7 @@ test("plugin shape is spec §11", () => {
 
 test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, bombs, portals]; index exports sessionHash", () => {
   // bombs spec: bombs is appended last; world map Task 2: portals after it
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals", "mission"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 
@@ -268,7 +268,7 @@ test("STD conquest: all dots gone but a tower standing is not a win", () => {
 // for STD without bombs; the bombs layer itself is pinned in bombs.test.mjs
 // and wire-hash.test.mjs. World map Task 2: the portals layer too is in
 // every mode (it follows bombs), so the base world is STD without both
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs" && p.id !== "portals");
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs" && p.id !== "portals" && p.id !== "mission");
 test("classic is bit-identical with or without the towers plugin", () => {
   for (const seed of [1, 7]){
     const a = runHashes({ seed, plugins: NO_BOMBS }, 300), b = runHashes({ seed, plugins: [] }, 300);

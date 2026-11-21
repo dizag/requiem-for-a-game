@@ -1,0 +1,13 @@
+{
+  "states": {
+    "parcelCell": ["isParcel"]
+  },
+  "spawn": {
+    "parcelCell": { "cell": { "kind": [["parcelKind"]] } }
+  },
+  "interaction": {
+    "enterCell": { "hero": { "package": {
+      "*": { "*": { "*": { "*": { "*": { "*": [["takePackage"]] } } } } }
+    } } }
+  }
+}
