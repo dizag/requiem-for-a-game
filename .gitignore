@@ -17,3 +17,5 @@ node_modules
 # production deploy: the filled settings and the secret files
 deploy/.env
 deploy/secrets/
+# dev: this machine's guest-id key (deploy/dev-up.sh)
+deploy/dev.env

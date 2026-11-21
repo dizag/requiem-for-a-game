@@ -11,12 +11,21 @@
 //   config: the public web config from GET /auth-config. Its `emulator`
 //           (dev only, Task 14: the auth emulator's URL) is not app config:
 //           the SDK is pointed at that emulator instead of real Firebase.
+//           A `{host}` in it is the host the page was opened from (so a
+//           phone on the home network reaches the emulator on this
+//           machine), 127.0.0.1 without a window.
 //   win:    window (optional) — an unconfirmed user who comes back to the
 //           tab is checked again, so a confirmed email logs in without a reload.
 
 export const FIREBASE_SDK = "13.2.0";
 const SDK_APP = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-app.js`;
 const SDK_AUTH = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-auth.js`;
+
+// the emulator's URL with {host} filled in from the page's own address
+function emulatorUrl(emulator, win){
+  const host = (win && win.location && win.location.hostname) || "127.0.0.1";
+  return String(emulator).replace("{host}", host);
+}
 
 function sdkError(){ const e = new Error("the login library did not load"); e.code = "auth/sdk"; return e; }
 
@@ -30,7 +39,7 @@ class FirebaseAuth {
     this.#ready = Promise.all([load(SDK_APP), load(SDK_AUTH)])
       .then(([app, fb]) => {
         const auth = fb.getAuth(app.initializeApp(appConfig));
-        if (emulator) fb.connectAuthEmulator(auth, String(emulator), { disableWarnings: true });
+        if (emulator) fb.connectAuthEmulator(auth, emulatorUrl(emulator, win), { disableWarnings: true });
         return { fb, auth };
       });
     this.#ready.catch(() => {});

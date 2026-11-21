@@ -245,20 +245,32 @@ in the repo, not in chat, not on a shared drive.
 
 ## Dev
 
-For your own computer only: the relay on the Firebase emulators (Auth and
-Firestore), with login working and no real Firebase anywhere. The project is
+For playing at home: the relay on the Firebase emulators (Auth and
+Firestore), with login working and no real Firebase anywhere, open to the
+other devices on the home network. The project is
 `demo-pacman`: a `demo-` project id is one the emulators keep to
 themselves, so nothing reaches a real Firebase project, and no service
 account, admin password or other secret is needed.
 
 ```
-docker compose -f deploy/compose.dev.yml up --build
+sh deploy/dev-up.sh
+```
+
+The first time it makes `deploy/dev.env` (git-ignored) with this machine's
+guest-id key, so guests keep their ids across restarts. Then it builds and
+starts the compose below and prints the address to open on the other
+devices (`http://<this computer's address>:8787`). By hand, the same is:
+
+```
+docker compose -f deploy/compose.dev.yml up -d --build
+docker compose -f deploy/compose.dev.yml down      # stops; keeps accounts and the world
+docker compose -f deploy/compose.dev.yml down -v   # stops and wipes them
 ```
 
 | Service     | What it does |
 |-------------|--------------|
-| `emulators` | `firebase emulators:start --project demo-pacman --only auth,firestore` (firebase-tools pinned in `deploy/Dockerfile.emulators`): Auth on port 9099, Firestore on 8080, as in `firebase.json`, which also points the rules at `deploy/firestore.rules`. Their data is gone when the container goes. All dev ports bind to 127.0.0.1 only, so nothing is reachable from the LAN. |
-| `relay`     | The relay on port 8787, on the emulators (`FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`). Its `PAC_FIREBASE_WEB` carries `"emulator":"http://127.0.0.1:9099"`, so the page's login goes to the auth emulator too. |
+| `emulators` | `firebase emulators:start --project demo-pacman --only auth,firestore` (firebase-tools pinned in `deploy/Dockerfile.emulators`): Auth on port 9099, Firestore on 8080, as in `firebase.json`, which also points the rules at `deploy/firestore.rules`. Auth (9099) is open to the home network, since the page's login talks to it; Firestore (8080) stays on this computer. Their data is saved to the `emulator-data` volume when they stop and loaded back at start. |
+| `relay`     | The relay on port 8787 (open to the home network; `/` is the game, `PAC_HOME_PAGE`), on the emulators (`FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`). Its `PAC_FIREBASE_WEB` carries `"emulator":"http://{host}:9099"`: the page fills in the host it was opened from, so its login goes to the auth emulator on this computer from any device. The guest-id key comes from `deploy/dev.env`. |
 
 Open `http://127.0.0.1:8787`. Sign-up works; the confirmation e-mail is not
 sent, the auth emulator prints its link in the `emulators` log instead.

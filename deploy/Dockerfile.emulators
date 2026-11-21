@@ -10,8 +10,8 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
 RUN npm install -g firebase-tools@15.36.0 && npm cache clean --force
 # firebase.json and the rules are mounted here by the compose; the emulators'
-# logs are written next to them
-RUN mkdir -p /srv/deploy && chown -R node:node /srv
+# logs are written next to them; /srv/data holds their save (a volume)
+RUN mkdir -p /srv/deploy /srv/data && chown -R node:node /srv
 USER node
 WORKDIR /srv
 # the Firestore emulator's jar is fetched now, not at every start
