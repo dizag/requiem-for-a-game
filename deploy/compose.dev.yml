@@ -20,8 +20,8 @@ services:
       - ../firebase.json:/srv/firebase.json:ro
       - ./firestore.rules:/srv/deploy/firestore.rules:ro
     ports:
-      - "9099:9099"
-      - "8080:8080"
+      - "127.0.0.1:9099:9099"
+      - "127.0.0.1:8080:8080"
     healthcheck:
       test: ["CMD", "node", "-e",
              "Promise.all([fetch('http://127.0.0.1:9099'),fetch('http://127.0.0.1:8080')]).then(()=>process.exit(0),()=>process.exit(1))"]
@@ -50,7 +50,7 @@ services:
       # metadata server for one; off
       METADATA_SERVER_DETECTION: none
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
     # healthy once the world is loaded from Firestore and the relay listens
     # (`up --wait` returns then)
     healthcheck:

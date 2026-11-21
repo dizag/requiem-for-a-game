@@ -257,7 +257,7 @@ docker compose -f deploy/compose.dev.yml up --build
 
 | Service     | What it does |
 |-------------|--------------|
-| `emulators` | `firebase emulators:start --project demo-pacman --only auth,firestore` (firebase-tools pinned in `deploy/Dockerfile.emulators`): Auth on port 9099, Firestore on 8080, as in `firebase.json`, which also points the rules at `deploy/firestore.rules`. Their data is gone when the container goes. |
+| `emulators` | `firebase emulators:start --project demo-pacman --only auth,firestore` (firebase-tools pinned in `deploy/Dockerfile.emulators`): Auth on port 9099, Firestore on 8080, as in `firebase.json`, which also points the rules at `deploy/firestore.rules`. Their data is gone when the container goes. All dev ports bind to 127.0.0.1 only, so nothing is reachable from the LAN. |
 | `relay`     | The relay on port 8787, on the emulators (`FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`). Its `PAC_FIREBASE_WEB` carries `"emulator":"http://127.0.0.1:9099"`, so the page's login goes to the auth emulator too. |
 
 Open `http://127.0.0.1:8787`. Sign-up works; the confirmation e-mail is not
