@@ -67,6 +67,17 @@ function leafPaths(o, pre = "") {
 
 const goodNum = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
+// Pairs of entries that bound each other (economy final review M6): lo is
+// at least `least` and at most hi. A mission at distance 1 or a range with
+// min > max would spawn nothing.
+const PAIRS = Object.freeze([
+  Object.freeze({ lo: "mission.distMin", hi: "mission.distMax", least: 2 }),
+]);
+const badPair = (c, { lo, hi, least }) => {
+  const a = valueAt(c, lo)[1], b = valueAt(c, hi)[1];
+  return !(a >= least && a <= b);
+};
+
 // Each check: (config, table) -> why|null; the first why wins.
 const CONFIG_CHECKS = [
   (c) => isNode(c) && isNode(c.base) ? null : "must be an object with a base section",
@@ -93,6 +104,10 @@ const CONFIG_CHECKS = [
       return !(d >= e.min && d <= e.max);
     });
     return e === undefined ? null : e.at + " out of range";
+  },
+  (c) => {
+    const p = PAIRS.find((p) => badPair(c, p));
+    return p === undefined ? null : p.lo + " must be at least " + p.least + " and at most " + p.hi;
   },
 ];
 
