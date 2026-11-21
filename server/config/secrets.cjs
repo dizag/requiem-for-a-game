@@ -24,4 +24,13 @@ function idKeyOf(env, fs, firebase) {
   return key;
 }
 
-module.exports = { secretOf, idKeyOf };
+/* owner's answer (2026-11-21): whether a raw m.id from the browser is still
+   trusted as a player id. PAC_RAW_IDS "1" / "0" decides (the public setup
+   sets "0"); unset or empty keeps the home default: on only without Firebase. */
+function rawIdsOf(env) {
+  const v = env.PAC_RAW_IDS;
+  if (v === "1" || v === "0") return v === "1";
+  return !env.PAC_FIREBASE_PROJECT;
+}
+
+module.exports = { secretOf, idKeyOf, rawIdsOf };

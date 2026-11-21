@@ -217,6 +217,18 @@ This step gives the game its second way to play and a reason to earn.
 - A fee change does not touch a join already under way. The relay already
   refuses a join whose fee changed since the portal showed it
   (`refused.fee`), and that rule stays.
+- **Owner's answers (2026-11-21, after the build):**
+  - A fee is never 0. A square with no fee set pays the default
+    `transit.fee` (100).
+  - A conquered square does not keep the old owner's fee: when it changes
+    hands it goes back to the default (`grid.give`).
+  - A maze with no owner has no fee (there is no one to pay), so entering
+    it is always a conquest, never a transit.
+  - No limit on how often an owner changes the fee.
+  - A bought item that cannot be used stays in the kit (no refund of
+    points); this replaced "Refunds" above during the build.
+  - The public server never trusts a raw player id from the browser
+    (`PAC_RAW_IDS=0` in `deploy/compose.prod.yml`).
 
 ### Portal window
 - It shows, in addition to today's information, the owner's name, the

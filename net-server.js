@@ -67,7 +67,7 @@ const { messageTable } = require("./server/compose/message-table.cjs");
 const { buildAccountSide } = require("./server/compose/account-side.cjs");
 const { firebaseOf, buildLoginSide } = require("./server/compose/login-side.cjs");
 const { loadWorld, storeLabelOf } = require("./server/compose/world-load.cjs");
-const { secretOf, idKeyOf } = require("./server/config/secrets.cjs");
+const { secretOf, idKeyOf, rawIdsOf } = require("./server/config/secrets.cjs");
 const { webConfigOf } = require("./server/config/web-config.cjs");
 const { realClock } = require("./server/compose/real-clock.cjs");
 
@@ -112,7 +112,7 @@ const ADMIN_PASS = secretOf(process.env, "PAC_ADMIN_PASS", fs) || "";   // Task 
 // containers-login Task 2: the id-ticket key (secret, never logged; secrets.cjs
 // idKeyOf) and raw m.id CIDs while there is no Firebase project
 const ID_KEY = idKeyOf(process.env, fs, !!process.env.PAC_FIREBASE_PROJECT);
-const RAW_IDS = !process.env.PAC_FIREBASE_PROJECT;
+const RAW_IDS = rawIdsOf(process.env);   // PAC_RAW_IDS, else on without Firebase
 // Task 8: login (none = auth "off"); the credential file is a secret path,
 // the web config is the page's public Firebase config (GET /auth-config)
 const FIREBASE = { projectId: String(process.env.PAC_FIREBASE_PROJECT || ""),

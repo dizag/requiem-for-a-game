@@ -28,6 +28,8 @@ services:
       PAC_DATA: ${PAC_DATA:-/data/world.json}
       # nginx overwrites X-Forwarded-For: the /ident limiter keys on it
       PAC_TRUST_PROXY: "1"
+      # the public server never trusts a raw player id from the browser
+      PAC_RAW_IDS: "0"
     secrets:
       - admin_pass
       - firebase_sa

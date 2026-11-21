@@ -107,6 +107,8 @@ function createGrid({ world, squares = [], rnd }) {
   function give(x, y, pid) {
     const sq = find(x, y);
     if (!sq) return null;
+    // owner's answer (2026-11-21): a conquered square starts at the default fee
+    if (sq.owner !== pid && sq.fee != null) sq.fee = null;
     sq.owner = pid;
     sq.placed = sq.placed === pid ? pid : null;   // given away: no longer anyone's placed home
     touch(sq);

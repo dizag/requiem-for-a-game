@@ -58,6 +58,13 @@ nginx replaces any `X-Forwarded-For` the browser sends with the real client
 address, and the relay runs with `PAC_TRUST_PROXY=1`, so the `/ident` limit
 counts each player on their own address, not nginx's.
 
+### Player ids
+
+The public relay runs with `PAC_RAW_IDS=0`: a player id the browser sends
+by itself is never trusted, only a signed id ticket. A relay started by hand
+at home without the switch still trusts it while there is no Firebase
+project (the old page and the LAN tests need that).
+
 ## 1. The server
 
 ### Oracle Cloud (free tier)
