@@ -17,7 +17,7 @@
 // the package lies on the nearest free cell from the death cell, the flag
 // clears.
 // The layer `mission` {carry: {[heroId]: 1} (0 = no entry), rescue:
-// {[heroId]: n} and safe: {[heroId]: tickEnd} (Task 4 fills them), parcels:
+// {[heroId]: n} and safe: {[heroId]: tickEnd} (Task 4: rescue.js), parcels:
 // Set (w.parcels; sorted keys in the snapshot)} is serialized and in
 // wireHash (checksum).
 // Reports (Task 5 adds w.reports; until then a world without it drops them):
@@ -41,14 +41,20 @@
 // is not refunded here (pre-flight F19: it stays in the relay's kit). Both
 // refuse a negative or non-integer count. The paid bombs are the bombs
 // layer's: written only through its setPaid / addPaid (pre-flight F20). The
-// rescue count is this layer's `rescue`, keyed as `carry` (Task 4 reads it).
+// rescue count is this layer's `rescue`, keyed as `carry` (rescue.js).
+//   Task 4, the rescue: the state rescued (rescue > 0) spares a death in the
+// lifecycle's hero.spare (useRescue, rescue.js); its collide rows make a
+// hero in its safe window (the shield, any mode) pass a normal ghost and
+// another hero, while a powered one still eats a frightened ghost.
 // Pure: no DOM, no Math.random, no time.
 import { sumOf } from "../../core/hash.js";
 import { cellOf, keyXY } from "../../core/machine/util.js";
 import { placeAt, takeAt, inMap } from "./parcels.js";
 import { setPaid, addPaid } from "../bombs/index.js";
-// the state parcelCell, the spawn row cell.kind and the interaction row
-// enterCell hero package
+import { rescueOf, setRescue, addRescue, rescueChecks, rescueMethods } from "./rescue.js";
+// the states parcelCell / rescued, the spawn row cell.kind, the lifecycle
+// row hero.spare and the interaction rows enterCell hero package and the
+// shield's collide hero ghost / hero hero
 import tables from "./tables.json" with { type: "json" };
 
 const st = w => (w.layerState && w.layerState.mission) || null;
@@ -106,22 +112,6 @@ const SET_CARRY = {
 };
 const setCarry = (w, h, v) => SET_CARRY[v](st(w), h.id);
 
-// the hero's rescues (no layer or no entry = 0); 0 is stored as no entry
-const NO_RESCUE = 0;
-const rescueCount = (w, h) => (st(w) ? st(w).rescue[h.id] : undefined) ?? NO_RESCUE;
-const PUT_RESCUE = {
-  true:  (s, id, n) => { s.rescue[id] = n; },
-  false: (s, id) => { delete s.rescue[id]; },
-};
-const setRescue = (w, h, n) => PUT_RESCUE[n > NO_RESCUE](st(w), h.id, n);
-// n more rescues, capped at shop.rescueMax; returns the cut part
-function addRescue(w, h, n){
-  const room = Math.max(w.numbers.SHOP_RESCUE_MAX - rescueCount(w, h), NO_RESCUE);
-  const add = Math.min(n, room);
-  setRescue(w, h, rescueCount(w, h) + add);
-  return n - add;
-}
-
 // a report for the relay (Task 5's w.reports; none yet: dropped)
 const report = (w, r) => { (w.reports ?? []).push(r); };
 // a cell found or not, as the reports write it
@@ -153,13 +143,16 @@ const hooks = {
 };
 
 // the checks the states name: isParcel the cell {key} holds a package
+// (hasRescue: rescue.js)
 const checks = {
   isParcel: (w, o) => st(w) !== null && w.parcels.has(o.key),
+  ...rescueChecks,
 };
 
 // the machine's methods (contract fn(acc, env, ...args) -> acc, see
-// core/machine/methods.js)
+// core/machine/methods.js; useRescue: rescue.js)
 const methods = {
+  ...rescueMethods,
   // spawn cell.kind: the cell's kind (the state parcelCell picked it)
   parcelKind: () => "package",
   // interaction enterCell hero package: a carrier drops first (the taken
@@ -248,4 +241,4 @@ export default {
   cmds,
 };
 
-export { carryOf, setCarry };
+export { carryOf, setCarry, rescueOf };

@@ -45,7 +45,7 @@ import { GOAL } from "./machine/goals.js";
 import { SEAT_KINDS } from "./machine/seats.js";
 import { probeInteraction, scratchOut, walls } from "./machine/probe.js";
 import { steerAway } from "./controllers/ghost-steer.js";
-import { own, cellOf, cellKey, keyOf as cellAt, openNeighbors as openAround, siegeOf, shieldOn } from "./machine/util.js";
+import { own, cellOf, cellKey, keyOf as cellAt, openNeighbors as openAround, siegeOf, shieldOn, safeOn } from "./machine/util.js";
 
 // GHOSTS_MAX (the bound of opts.ghosts, C1) and the map minimums live in
 // units.js. Maps are data (maps-are-data): every world is built from a map
@@ -389,16 +389,21 @@ function createWorld(opts){
   // else "off"; undefined outside owned or without the siege layer. The
   // core only fills the key: the plugin's rows decide what a shield does.
   // hero x hero: the pair "<a>/<b>" (e.g. "on/off"), undefined likewise.
+  // Economy Task 4: the key also fills for a hero in its safe window after
+  // a rescue (safeOn, any mode); a pair fills when either side's does.
   const SHIELD_STATE = { shielded: "on", unshielded: "off" };
+  const shieldKeyed = (h) => siegeOf(w) !== null || safeOn(w, h);
+  const shieldState = (h) => keyOf("shield", SHIELD_STATE, h);
   const SHIELD_KEY = {
     false: () => undefined,
-    true:  (h) => keyOf("shield", SHIELD_STATE, h),
+    true:  shieldState,
   };
-  const shieldOf = (h) => SHIELD_KEY[siegeOf(w) !== null](h);
-  function shieldPair(a, b){
-    const sa = shieldOf(a);
-    return sa === undefined ? undefined : sa + "/" + shieldOf(b);
-  }
+  const SHIELD_PAIR = {
+    false: () => undefined,
+    true:  (a, b) => shieldState(a) + "/" + shieldState(b),
+  };
+  const shieldOf = (h) => SHIELD_KEY[shieldKeyed(h)](h);
+  const shieldPair = (a, b) => SHIELD_PAIR[shieldKeyed(a) || shieldKeyed(b)](a, b);
   // collide hero hero (state machine Task 6): aState/bState the power state
   // of each (states charged/graced/drained: owned's same-tick rule), rel b
   // relative to a (the pair of their side states)
@@ -713,13 +718,19 @@ function createWorld(opts){
   // the bombs plugin's flameHits. victims: [{h, by}] (by: the deadTo marker);
   // cool: the pass asked to fail the attempt (see resolveEnd). A function,
   // not state: not serialized.
-  w.killHeroes = function(victims, cool){
+  // Economy Task 4: first the lifecycle's hero.spare (subject {hero}): a
+  // row that answers true (the mission plugin's useRescue) spares the hero;
+  // only the rest die. Returns the victims that really died.
+  const spared = (q) => MACH.value("lifecycle", "hero", "spare", w, { hero: q.h }) === true;
+  w.killHeroes = function(all, cool){
+    const victims = all.filter((q) => !spared(q));
     // state machine Task 13: the lifecycle layer's hero.die (alive and
     // moving false, the death marker), subject {hero, by}
     for (const q of victims) MACH.value("lifecycle", "hero", "die", w, { hero: q.h, by: q.by });
     // Siege Task 16: the plugins' follow-up per death (siege: counter, flags)
     for (const q of victims) for (const f of HK.onHeroDie) f(w, q.h);
     if (victims.length) resolveEnd(cool);
+    return victims;
   };
 
   /* ---------- substep: ЕДНАКВА стъпка за всеки ========================*/

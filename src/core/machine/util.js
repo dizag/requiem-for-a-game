@@ -33,10 +33,16 @@ export const keyXY = (k) => [(k / CELL_KEY) | 0, k % CELL_KEY];
 export const openNeighbors = (open, x, y) =>
   DIRS.map(([dx, dy]) => [x + dx, y + dy]).filter(([nx, ny]) => open(nx, ny));
 
-// The siege layer of an owned world (null otherwise) and a hero's entry
-// shield in it: on while w.tick < shield[seat] (an end tick).
+// The siege layer of an owned world (null otherwise) and a hero's shield:
+// on while w.tick < its end tick, the later of the siege entry shield
+// (shield[seat], owned only) and the mission layer's safe window after a
+// rescue (safe[seat], any mode; economy plan 2026-11-21, Task 4). Both are
+// layer state the core only reads, as it reads siege's; no end = never on.
 export const siegeOf = (w) => (w.mode === "owned" && w.layerState && w.layerState.siege) || null;
-export const shieldOn = (w, h) => {
-  const s = siegeOf(w);
-  return s !== null && w.tick < s.shield[h.id];
-};
+const NO_END = -1;
+const missionOf = (w) => (w.layerState && w.layerState.mission) || null;
+const siegeEnd = (w, h) => siegeOf(w)?.shield[h.id] ?? NO_END;
+const safeEnd = (w, h) => missionOf(w)?.safe[h.id] ?? NO_END;
+// the hero is in its safe window (the shield key fills outside owned too)
+export const safeOn = (w, h) => w.tick < safeEnd(w, h);
+export const shieldOn = (w, h) => w.tick < Math.max(siegeEnd(w, h), safeEnd(w, h));

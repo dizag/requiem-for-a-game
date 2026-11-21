@@ -1,13 +1,36 @@
 {
   "states": {
-    "parcelCell": ["isParcel"]
+    "parcelCell": ["isParcel"],
+    "rescued":    ["hasRescue"]
   },
   "spawn": {
     "parcelCell": { "cell": { "kind": [["parcelKind"]] } }
   },
+  "lifecycle": {
+    "rescued": { "hero": { "spare": [["useRescue", "siege.shield"]] } }
+  },
   "interaction": {
     "enterCell": { "hero": { "package": {
       "*": { "*": { "*": { "*": { "*": { "*": [["takePackage"]] } } } } }
-    } } }
+    } } },
+    "collide": { "hero": {
+      "ghost": {
+        "conquest": { "*": { "on": {
+          "powered": { "normal": { "*": [["pass"]] } },
+          "plain":   { "normal": { "*": [["pass"]] } }
+        } } },
+        "*": { "*": { "on": {
+          "powered": { "normal": { "*": [["pass"]] } },
+          "plain":   { "normal": { "*": [["pass"]] } }
+        } } }
+      },
+      "hero": {
+        "*": { "*": {
+          "on/off": { "*": { "*": { "*": [["pass"]] } } },
+          "off/on": { "*": { "*": { "*": [["pass"]] } } },
+          "on/on":  { "*": { "*": { "*": [["pass"]] } } }
+        } }
+      }
+    } }
   }
 }
