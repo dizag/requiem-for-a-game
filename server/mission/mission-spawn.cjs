@@ -16,9 +16,9 @@
 "use strict";
 
 const { isRunning } = require("./room-stamps.cjs");
+const { hasMission } = require("./mission-rooms.cjs");
 
 const FLOOR = ".";
-const MISSION_PLUGIN = "mission";
 const pickOf = (rand, list) => list[Math.floor(rand() * list.length)];
 const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 // the "." cells of a map text, as the core parses it (sim.js parseLayout:
@@ -80,7 +80,7 @@ class MissionSpawn {
     return out;
   }
   played(r) {
-    return isRunning(r) && !!r.sq && (r.plugins || []).includes(MISSION_PLUGIN) && this.seatedCids(r).length > 0;
+    return isRunning(r) && !!r.sq && hasMission(r) && this.seatedCids(r).length > 0;
   }
   seatedCids(r) {
     const out = [];

@@ -51,7 +51,7 @@ function make({ points = {} } = {}) {
 const running = (w, players, code = "SH1") => {
   const r = { code, N: players.length, players, seq: 0, log: [], maxT: 100, seed: 5, started: true,
               hot: true, cmds: new Map(), free: new Set(), arch: new Map(), watch: [],
-              seatCid: players.map((p) => (p ? p.cid : null)) };
+              seatCid: players.map((p) => (p ? p.cid : null)), plugins: ["mission"] };
   players.forEach((p, i) => { if (p) { p.room = r; p.idx = i; p.__idx = i; } else r.free.add(i); });
   w.registry.set(code, r);
   return r;
@@ -205,6 +205,7 @@ test("join stamps kit absolute, zero too", () => {
   const w = make();
   const a = sock("A"), b = sock("B");
   const r = running(w, [a, b]);
+  r.base = "snap"; r.baseAt = 5;   // ruling 1b: a room woken on a snapshot (its heroes may be stale)
   w.kits.add("B", { bombs: 2, rescue: 1 });
   emitJoined(w.events, r, 0, a);
   emitJoined(w.events, r, 1, b);

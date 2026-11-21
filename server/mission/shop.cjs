@@ -6,7 +6,8 @@
 // that would go over the ware's cap (refused.shopMax), a wallet that cannot
 // pay (refused.shopFunds). Otherwise the wallet pays ("shop", ref the
 // item), the kit grows, and when the buyer has a live seat the ware is
-// stamped there as give{seat, bombs, rescue}. A stamp that does not land
+// stamped there as give{seat, bombs, rescue} (in a mission room only:
+// elsewhere it is an out-of-maze buy). A stamp that does not land
 // (the seat left at that moment, the room is not running) leaves the ware
 // in the kit, charged once: the next seat's kit stamp gives it.
 /* Ids: the buyer is ws.cid, the id the wallets use. A socket without one
@@ -24,10 +25,9 @@ const isN = (n) => Number.isInteger(n) && n >= 1 && n <= SHOP_BUY_MAX;
 const giveOf = (it, n) => ({ ...ZERO_KIT, [it.field]: n });
 
 class Shop {
-  constructor({ kits, wallets, stamps, nums = DEFAULTS, send: sendTo = send }) {
-    this.kits = kits;               // KitBook (kitOf, add, seatOf)
+  constructor({ kits, wallets, nums = DEFAULTS, send: sendTo = send }) {
+    this.kits = kits;               // KitBook (kitOf, add, seatOf, giveAt: the give stamp)
     this.wallets = wallets;         // relay-wallet.cjs (points, add)
-    this.stamps = stamps;           // RoomStamps (stamp)
     this.nums = nums;               // SHOP_*_PRICE, BOMB_MAX, SHOP_RESCUE_MAX
     this.send = sendTo;             // (ws, msg) -> the reply
     // the refusals in their order: the first that holds is the answer
@@ -65,8 +65,10 @@ class Shop {
     }
     const give = giveOf(it, n);
     this.kits.add(pid, give);
+    // a seat in a room without the mission plugin is an out-of-maze buy:
+    // the ware stays in the kit, unstamped (KitBook.giveAt)
     const at = this.kits.seatOf(pid);
-    if (at) this.stamps.stamp(at.r, at.seat, { k: "give", seat: at.seat, ...give });
+    if (at) this.kits.giveAt(at.r, at.seat, give);
     this.send(ws, this.stateOf(pid));
   }
 }

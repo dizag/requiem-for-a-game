@@ -28,7 +28,7 @@ function buildEconomy({ registry, queries, outcomes, events, timeline, clock, se
   const roomStamps = new RoomStamps({ timeline, clock, queries, sendX });
   const kits = new KitBook({ store, events, stamps: roomStamps, registry, queries,
                              onStoreErr: storeErr("комплект") });
-  const shop = new Shop({ kits, wallets, stamps: roomStamps, nums });
+  const shop = new Shop({ kits, wallets, nums });
   const missionBook = new MissionBook({ store, clock, onStoreErr: storeErr("мисия") });
   const missionSpawn = new MissionSpawn({ book: missionBook, registry, homes, knowledge, queries,
                                           stamps: roomStamps, maps, nums, clock, rand });
