@@ -48,7 +48,9 @@ class MissionSpawn {
     this.seq = 0;
   }
 
+  // economy Task 12: a second start keeps the one timer (stop clears it)
   start() {
+    if (this.timer) return;
     this.timer = this.clock.setInterval(() => this.tick(), this.nums.MISSION_EVERY_MS);
     this.timer.unref();
   }

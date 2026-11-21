@@ -105,6 +105,8 @@ export default {
   "refused.shopItem": "Магазинът няма такова предложение.",
   "refused.shopMax": "Не можеш да носиш повече от това.",
   "refused.shopFunds": "Нямаш достатъчно точки за това.",
+  "refused.feeOwner": "Този лабиринт не е твой.",
+  "refused.feeValue": "Таксата трябва да е число.",
   // world-map Task 10: the portal's choice and pay panels, the owner's transit notice
   "portal.whose": "Лабиринтът на {name}",
   "portal.empty": "Ничий лабиринт",

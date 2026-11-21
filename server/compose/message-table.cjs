@@ -8,7 +8,7 @@
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
-                        missionReports, shop }) {
+                        missionReports, shop, ownerFees }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -24,6 +24,8 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       // economy Task 9: the shop's state and a purchase (Shop)
       shop: (ws) => shop.onShop(ws),
       buy: (ws, m) => shop.onBuy(ws, m),
+      // economy Task 12: an owner's transit fee {t:"fee", code, fee} (OwnerFees)
+      fee: (ws, m) => ownerFees.onFee(ws, m),
       // world-map Task 8: what is past a portal; the player's map
       beyond: (ws, m) => portal.onBeyond(ws, m),
       map: (ws) => worldQueries.onMap(ws),

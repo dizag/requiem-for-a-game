@@ -118,6 +118,8 @@ export default {
   "refused.shopItem": "The shop has no such offer.",
   "refused.shopMax": "You cannot carry more of that.",
   "refused.shopFunds": "Not enough points for that.",
+  "refused.feeOwner": "You do not own that maze.",
+  "refused.feeValue": "A fee must be a number.",
   // world-map Task 10: the portal's choice and pay panels, the owner's transit notice
   "portal.whose": "{name}'s maze",
   "portal.empty": "Empty maze",

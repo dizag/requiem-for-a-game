@@ -22,7 +22,9 @@ class MissionSweep {
     this.timer = null;
   }
 
+  // economy Task 12: a second start keeps the one timer (stop clears it)
   start() {
+    if (this.timer) return;
     this.timer = this.clock.setInterval(() => this.sweep(this.clock.now()), this.every);
     this.timer.unref();
   }

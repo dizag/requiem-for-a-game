@@ -48,6 +48,7 @@ const { Outcomes } = require("./server/rooms/outcomes.cjs");
 const { Lockstep, deadCut } = require("./server/rooms/lockstep.cjs");
 const { FrameRelay } = require("./server/rooms/frame-relay.cjs");
 const { buildEconomy } = require("./server/compose/economy.cjs");
+const { buildEconomySide } = require("./server/compose/economy-side.cjs");
 const { RoomSleep, allGone } = require("./server/rooms/room-sleep.cjs");
 const { RoomWake } = require("./server/rooms/room-wake.cjs");
 const { SeatHandover } = require("./server/rooms/seat-handover.cjs");
@@ -203,9 +204,10 @@ function startServer(port) {
                                   conquests, killRoom: (r, why) => roomSleep.killRoom(r, why),
                                   oWait: L.O_WAIT, oLag: L.O_LAG, oAhead: L.O_AHEAD,
                                   oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
-  const { missionReports: reports, kits, shop, missionBook } = buildEconomy({ registry, outcomes,
-      queries: seatQueries, events, store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, homes,
-      oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX, knowledge, maps: roomMaps });   // login T8: a guest's holdings + kit move
+  const eco = buildEconomySide({ economy: buildEconomy({ registry, outcomes, queries: seatQueries, events,
+      store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, homes, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX,
+      knowledge, maps: roomMaps }), records, homes, feeOf: (v) => feeOf({ fee: v }) });   // T12: + OwnerFees
+  const { missionReports: reports, kits, missionBook } = eco;   // login T8: a guest's holdings + kit move
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
                                            clients: () => wss.clients, kits });
@@ -245,12 +247,10 @@ function startServer(port) {
                                     roomWake, refuseC, clients: () => wss.clients, clock,
                                     guard: new AdminGuard({ clock }) });
   events.on("sendNames", (r) => adminFeed.sendNames(r));
-  // the relay's timers, in their order of old: the LAG_CUT sweep, the admin
-  // room list (cleared when the server closes), the vacating sweep
-  seats.start();
-  adminFeed.start();
-  srv.on("close", () => adminFeed.stop());
-  vacancy.start();
+  // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
+  // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
+  seats.start(); adminFeed.start(); vacancy.start(); eco.start();
+  srv.on("close", () => { adminFeed.stop(); eco.stop(); });
   // the HTTP side: /rooms, /room-map, /debug, /drop, /export and the static files
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
@@ -264,7 +264,7 @@ function startServer(port) {
                                      ...messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
-                                                       accountDesk, missionReports: reports, shop }) });
+                                                       accountDesk, ...eco }) });   // economy: K, shop, fee
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
     ws.room = null; ws.idx = -1; ws.addr = clientKey(req);

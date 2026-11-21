@@ -113,9 +113,21 @@ function createGrid({ world, squares = [], rnd }) {
     return out(sq);
   }
 
+  /* economy Task 12: the owner's transit fee on the square at code (the
+     caller clamps it); a freed square forgets it (free, below) */
+  function setFee(code, fee) {
+    const sq = byCodeMap.get(code);
+    if (!sq) return null;
+    sq.fee = fee;
+    touch(sq);
+    return out(sq);
+  }
+
   // owner null, gen+1, a new code and a new seed; the old code no longer resolves
+  // (economy Task 12: and an owner's fee goes back to the default)
   function free(sq) {
     byCodeMap.delete(sq.code);
+    if (sq.fee != null) sq.fee = null;
     sq.owner = null;
     sq.placed = null;
     sq.gen += 1;
@@ -166,6 +178,7 @@ function createGrid({ world, squares = [], rnd }) {
     vacate,
     vacateAt,
     moveOwner,
+    setFee,
     changed,
     all: () => [...byCell.values()].sort((a, b) => a.idx - b.idx).map(copy),
   };
