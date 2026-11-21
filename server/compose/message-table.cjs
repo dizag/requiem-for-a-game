@@ -3,11 +3,12 @@
 /* SOLID split Task 14: one handler per message type, each a call into the
    part that owns it; MessageRouter keeps the order. home is handled before
    the swap guard (SnapJudge.swapDrops); every other type after it, as
-   before. O, XC and X take the raw message (buf). */
+   before. O, XC, K and X take the raw message (buf). */
 "use strict";
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
-                        joinFlow, lockstep, frameRelay, profileQueries, accountDesk }) {
+                        joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
+                        missionReports }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -18,6 +19,8 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       // Task 8 (net §6.5): the win is the outcome {t:"O", tick, r:{k:"conquered"}, h}
       O: (ws, m, buf) => outcomes.onOutcome(ws, m, buf),
       XC: (ws, m, buf) => ownerCommands.onXC(ws, m, buf),
+      // economy Task 6: a mission report {t:"K", tick, r, h} (MissionReports)
+      K: (ws, m, buf) => missionReports.onReport(ws, m, buf),
       // world-map Task 8: what is past a portal; the player's map
       beyond: (ws, m) => portal.onBeyond(ws, m),
       map: (ws) => worldQueries.onMap(ws),

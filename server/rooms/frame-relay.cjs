@@ -10,13 +10,14 @@
 "use strict";
 
 class FrameRelay {
-  constructor({ timeline, clock, queries, lockstep, outcomes, seats, snapJudge, ownerCommands,
+  constructor({ timeline, clock, queries, lockstep, outcomes, reports, seats, snapJudge, ownerCommands,
                 sendX, cmdMax, xHorizon, xPerTick, topJump, peerPauseMs }) {
     this.timeline = timeline;       // RoomTimeline
     this.clock = clock;             // { now, ... }
     this.queries = queries;         // SeatQueries (seatLive)
     this.lockstep = lockstep;       // Lockstep (relayCmd, relayOnly)
     this.outcomes = outcomes;       // Outcomes (noteFrom, noteTop)
+    this.reports = reports;         // MissionReports (noteTop); optional (economy Task 6)
     this.seats = seats;             // Seats (notePos)
     this.snapJudge = snapJudge;     // SnapJudge (noteH)
     this.ownerCommands = ownerCommands; // OwnerCommands (xcLanded)
@@ -202,6 +203,7 @@ class FrameRelay {
         r.top.set(ws.idx, hi);
         ws.topAt = this.clock.now();     // fix round 3: not stalled
         this.outcomes.noteTop(r);        // net §6.5 (fix round 2, I2)
+        this.reports?.noteTop(r);        // economy Task 6: the mission reports too
       }
     }
   }

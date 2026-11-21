@@ -34,6 +34,7 @@ const N = Object.freeze({
   ADMIN_GLOBAL_PER_MIN: 30,    // ... wrong passwords from all clients in a minute that lock the login for everyone
   ADMIN_GLOBAL_LOCK_MS: 300000,  // ... for this long (5 min)
   ADMIN_FORGET_MS: 86400000,   // ... a client's count is forgotten this long after its last wrong one
+  REPORT_OPEN_MAX: 256,        // economy Task 6: the most open mission reports {t:"K"} a room keeps
 });
 
 // the period of the world sweep for a resume window of resumeMs
