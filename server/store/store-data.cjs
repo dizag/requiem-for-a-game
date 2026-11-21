@@ -5,15 +5,20 @@
 //
 // Data (v 1): {v: 1, squares: {"x,y": sq}, records: {code: rec},
 //   known: {pid: ["x,y", ...]}, wallets: {pid: {points, ledger: [...]}},
-//   profiles?: {pid: Profile}}       — profiles is OPTIONAL: absent = empty.
+//   profiles?: {pid: Profile}, kits?: {pid: Kit}, missions?: {id: m}}
+//   — profiles, kits and missions are OPTIONAL: absent = empty.
 // Profile = {lastSeen, stats: {games, wins, deaths, conquests, defended,
 //   transitsPaid, transitsEarned}, history: [{code, x, y, kind, at}],
 //   achievements: [{id, at}]}
+// Kit = {bombs, rescue}: a player's PAID stock (economy Task 8; never box
+// bombs). A mission m is kept whole (its MissionBook owns the shape); its
+// id is safe as a Firestore doc id (MISSION_ID).
 "use strict";
 
 const VERSION = 1;
 const SECTIONS = Object.freeze(["squares", "records", "known", "wallets"]);
-const OPTIONAL = Object.freeze(["profiles"]);
+const OPTIONAL = Object.freeze(["profiles", "kits", "missions"]);
+const MISSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const STATS = Object.freeze(["games", "wins", "deaths", "conquests", "defended", "transitsPaid", "transitsEarned"]);
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -22,6 +27,10 @@ const isCells = (cells) => Array.isArray(cells) && cells.every((c) => typeof c =
 const isSquare = (sq) => isObj(sq) && Number.isInteger(sq.x) && Number.isInteger(sq.y);
 const isRecord = (rec) => isObj(rec) && typeof rec.code === "string";
 const isWallet = (w) => isObj(w) && Number.isInteger(w.points) && w.points >= 0 && Array.isArray(w.ledger);
+const isCount = (n) => Number.isInteger(n) && n >= 0;
+const isKit = (k) => isObj(k) && isCount(k.bombs) && isCount(k.rescue);
+const isPlain = (v) => isObj(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+const isMissionId = (id) => typeof id === "string" && MISSION_ID.test(id);
 const isProfile = (p) => isObj(p) && Number.isFinite(p.lastSeen) && isObj(p.stats)
   && STATS.every((k) => Number.isInteger(p.stats[k]) && p.stats[k] >= 0)
   && Array.isArray(p.history) && Array.isArray(p.achievements);
@@ -35,7 +44,7 @@ const table = (entries = []) => {
   return t;
 };
 const emptyData = () => ({ v: VERSION, squares: table(), records: table(), known: table(), wallets: table(),
-                           profiles: table() });
+                           profiles: table(), kits: table(), missions: table() });
 
 // Each check: data -> why|null; the first why wins (data we cannot read
 // exactly is refused, never repaired or overwritten).
@@ -49,6 +58,9 @@ const DATA_CHECKS = [
   (d) => Object.values(d.known).every(isCells) ? null : "known lists must hold strings",
   (d) => Object.values(d.wallets).every(isWallet) ? null : "a wallet is malformed",
   (d) => d.profiles === undefined || Object.values(d.profiles).every(isProfile) ? null : "a profile is malformed",
+  (d) => d.kits === undefined || Object.values(d.kits).every(isKit) ? null : "a kit is malformed",
+  (d) => d.missions === undefined || Object.entries(d.missions).every(([id, m]) => isMissionId(id) && isPlain(m))
+    ? null : "a mission is malformed",
 ];
 
 function checkData(d) {
@@ -72,6 +84,10 @@ const OP_CHECKS = {
   // final fix I4 (tools/import-db.cjs): a wallet set exactly, its ledger with it
   wallet: (op) => isPid(op.pid) && isWallet(op.w) ? null : "wallet needs a pid and a wallet",
   profile: (op) => isPid(op.pid) && isProfile(op.p) ? null : "a profile is malformed",
+  // economy Task 8
+  kit: (op) => isPid(op.pid) && isKit(op.kit) ? null : "kit needs a pid and non-negative integer bombs, rescue",
+  mission: (op) => isMissionId(op.id) && isPlain(op.m) ? null : "mission needs a safe id and a plain object m",
+  dropMission: (op) => isMissionId(op.id) ? null : "dropMission needs a safe id",
 };
 
 function checkOp(op) {
@@ -81,4 +97,4 @@ function checkOp(op) {
 }
 
 module.exports = { VERSION, SECTIONS, OPTIONAL, STATS, DATA_CHECKS, checkData, checkOp, table, emptyData,
-                   isObj, isPid, isCells, isSquare, isRecord, isProfile };
+                   isObj, isPid, isCells, isSquare, isRecord, isProfile, isKit, isPlain, isMissionId, MISSION_ID };

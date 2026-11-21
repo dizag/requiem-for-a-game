@@ -4,23 +4,32 @@
    1. `to` already has a home: the guest's home is freed (D2: the account
       wins) by Vacancy.freeSquare, on its own save path as today — its
       record and its known cell go with it, so the account never takes it;
-   2. in memory: the squares, the records, the known list (a union) and the
-      points move from `from` to `to`;
+   2. in memory: the squares, the records, the known list (a union), the
+      points and the paid kit (economy Task 8: the two kits add, each item
+      capped by BOMB_MAX / SHOP_RESCUE_MAX) move from `from` to `to`;
    3. the sockets of `from` and every id a room holds become `to`, and
       `from`'s offline mark goes — all still synchronous, so no message of
       the game ever sees half a move;
    4. ONE store.commit: a square op per moved square, a record op per
       moved record, `to`'s known list, one {points, why "login"} (none for
-      0 points) and dropPlayer `from`.
+      0 points), `to`'s kit (when `from` had one) and dropPlayer `from`.
    A failed commit is logged (onStoreErr) and never thrown: memory and the
    sockets stay moved, and the store catches up at the next write of those
    rows. move is awaited by the login path, never by the lockstep path. */
 "use strict";
 const { moveRoomIds } = require("./room-ids.cjs");
+const { DEFAULTS } = require("../../src/config/numbers.js");
+
+const ZERO_KIT = Object.freeze({ bombs: 0, rescue: 0 });
+// two kits added, each item capped -> {bombs, rescue}
+const addKits = (a, b, { BOMB_MAX, SHOP_RESCUE_MAX }) => ({
+  bombs: Math.min(a.bombs + b.bombs, BOMB_MAX),
+  rescue: Math.min(a.rescue + b.rescue, SHOP_RESCUE_MAX),
+});
 
 class PlayerMove {
   constructor({ grid, records, knowledge, wallets, homes, vacancy, store, rooms, clients, onStoreErr,
-               tagOf }) {
+               tagOf, kits = null, nums = DEFAULTS }) {
     // the world grid (relay-world.cjs); Task 8: none = homes.grid at move
     // time (null until homes.load, so a mover built before the load works)
     this.grid = grid;
@@ -34,6 +43,10 @@ class PlayerMove {
     this.clients = clients;         // () -> the open sockets
     this.onStoreErr = onStoreErr;   // what -> (e) => log
     this.tagOf = tagOf;             // id -> its short log tag (never the id itself)
+    // economy Task 8: the paid kits (KitBook: kitOf(pid) -> kit|null,
+    // moveKit(from, to, kit)); none = no kit moves
+    this.kits = kits;
+    this.nums = nums;               // BOMB_MAX, SHOP_RESCUE_MAX
   }
 
   async move(from, to) {
@@ -44,22 +57,34 @@ class PlayerMove {
     const recs = this.records.moveOwner(from, to);
     const cells = this.knowledge.moveList(from, to);
     const delta = this.wallets.moveAll(from, to);
+    const kit = this.moveKit(from, to);
     for (const c of this.clients()) if (c.cid === from) c.cid = to;
     moveRoomIds(this.rooms, from, to);
     this.vacancy.forget(from);
-    await this.store.commit(this.opsOf(from, to, { squares, recs, cells, delta }))
+    await this.store.commit(this.opsOf(from, to, { squares, recs, cells, delta, kit }))
       .catch(this.onStoreErr("вход: " + this.tagOf(from) + " -> " + this.tagOf(to)));
   }
 
-  opsOf(from, to, { squares, recs, cells, delta }) {
+  // the account's kit after the move (in memory), or null: no kits or the
+  // guest had none
+  moveKit(from, to) {
+    const guest = this.kits ? this.kits.kitOf(from) : null;
+    if (!guest) return null;
+    const kit = addKits(guest, this.kits.kitOf(to) || ZERO_KIT, this.nums);
+    this.kits.moveKit(from, to, kit);
+    return kit;
+  }
+
+  opsOf(from, to, { squares, recs, cells, delta, kit = null }) {
     return [
       ...squares.map((sq) => ({ k: "square", sq })),
       ...recs.map((rec) => ({ k: "record", rec })),
       { k: "known", pid: to, cells },
       ...(delta ? [{ k: "points", pid: to, delta, why: "login", ref: from }] : []),
+      ...(kit ? [{ k: "kit", pid: to, kit }] : []),
       { k: "dropPlayer", pid: from },
     ];
   }
 }
 
-module.exports = { PlayerMove };
+module.exports = { PlayerMove, addKits };

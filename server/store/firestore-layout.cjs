@@ -1,8 +1,10 @@
 // firestore-layout.cjs — where the store's data lives in Firestore, and the
 // mappers between the in-memory data (store-data.cjs) and its docs:
 //   squares/{x},{y} = sq;   records/{code} = rec;
-//   players/{pid}   = {known?: [cells], wallet?: {points, ledger}, profile?: Profile}
-//                     (a field is there only when the player has it; none = no doc).
+//   players/{pid}   = {known?: [cells], wallet?: {points, ledger}, profile?: Profile,
+//                      kit?: {bombs, rescue}}
+//                     (a field is there only when the player has it; none = no doc);
+//   missions/{id}   = m (economy Task 8; the id is MISSION_ID-safe).
 // A doc ref here is {col, id}; its key "col/id" names it in a dirty set.
 /* containers-login Task 9. Firestore refuses two things JSON allows:
    undefined (a profile's history entry may carry x/y undefined) and an
@@ -16,7 +18,9 @@ const { emptyData } = require("./store-data.cjs");
 const { isGuestId } = require("../identity/guest-id.cjs");
 
 const NEST = "$a";
+// the collections loadAll reads; missions are read on their own (loadMissions)
 const COLS = Object.freeze(["squares", "records", "players"]);
+const MISSION_COL = "missions";
 const has = (t, k) => Object.prototype.hasOwnProperty.call(t, k);
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -24,6 +28,7 @@ const ref = (col, id) => ({ col, id, key: col + "/" + id });
 const squareRef = (sq) => ref("squares", sq.x + "," + sq.y);
 const recordRef = (code) => ref("records", code);
 const playerRef = (pid) => ref("players", pid);
+const missionRef = (id) => ref("missions", id);
 
 // a value as Firestore takes it (inArray: v is an item of an array)
 function encode(v, inArray) {
@@ -47,12 +52,13 @@ function decode(v) {
   return o;
 }
 
-// the player's doc from the mirror, or null (no known, wallet nor profile)
+// the player's doc from the mirror, or null (no known, wallet, profile nor kit)
 function playerDoc(data, pid) {
   const d = {};
   if (has(data.known, pid)) d.known = data.known[pid];
   if (has(data.wallets, pid)) d.wallet = data.wallets[pid];
   if (has(data.profiles, pid)) d.profile = data.profiles[pid];
+  if (has(data.kits, pid)) d.kit = data.kits[pid];
   return Object.keys(d).length ? d : null;
 }
 
@@ -61,6 +67,7 @@ const DOC_OF = {
   squares: (data, id) => has(data.squares, id) ? data.squares[id] : null,
   records: (data, id) => has(data.records, id) ? data.records[id] : null,
   players: playerDoc,
+  missions: (data, id) => has(data.missions, id) ? data.missions[id] : null,
 };
 function toDoc(data, r) {
   const v = DOC_OF[r.col](data, r.id);
@@ -75,12 +82,14 @@ const FILL = {
     if (d.known !== undefined) data.known[id] = d.known;
     if (d.wallet !== undefined) data.wallets[id] = d.wallet;
     if (d.profile !== undefined) data.profiles[id] = d.profile;
+    if (d.kit !== undefined) data.kits[id] = d.kit;
   },
+  missions: (data, id, d) => { data.missions[id] = d; },
 };
 // {col: [[id, docData], ...]} -> a fresh data object (store-data.cjs shape)
 function dataOf(read) {
   const data = emptyData();
-  for (const col of COLS) for (const [id, d] of read[col] || []) FILL[col](data, id, decode(d));
+  for (const col of Object.keys(FILL)) for (const [id, d] of read[col] || []) FILL[col](data, id, decode(d));
   return data;
 }
 
@@ -91,6 +100,7 @@ const OWNER_OF = {
   squares: (data, id) => has(data.squares, id) ? data.squares[id].owner : null,
   records: (data, id) => has(data.records, id) ? data.records[id].cid : null,
   players: (data, id) => id,
+  missions: () => null,   // the relay's own: booked as guest writes
 };
 const isAccountRef = (data, r) => {
   const owner = OWNER_OF[r.col](data, r.id);
@@ -107,6 +117,9 @@ const OP_REFS = {
   dropPlayer: (op) => [playerRef(op.pid)],
   wallet: (op) => [playerRef(op.pid)],
   profile: (op) => [playerRef(op.pid)],
+  kit: (op) => [playerRef(op.pid)],
+  mission: (op) => [missionRef(op.id)],
+  dropMission: (op) => [missionRef(op.id)],
 };
 const refsOfOps = (ops) => ops.flatMap((op) => OP_REFS[op.k](op));
 
@@ -120,4 +133,4 @@ const PUT_REFS = {
   putProfile: (pid) => [playerRef(pid)],
 };
 
-module.exports = { COLS, NEST, ref, encode, decode, toDoc, dataOf, refsOfOps, PUT_REFS, isAccountRef };
+module.exports = { COLS, MISSION_COL, NEST, ref, encode, decode, toDoc, dataOf, refsOfOps, PUT_REFS, isAccountRef };

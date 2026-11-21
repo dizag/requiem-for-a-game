@@ -6,6 +6,8 @@
 //
 // containers-login Task 1: player profiles (loadProfiles / getProfile /
 // putProfile), an all-or-nothing commit(ops) and a paged exportPage.
+// Economy Task 8: kits and missions (ops kit / mission / dropMission; read
+// with loadKits / loadMissions).
 "use strict";
 const { SECTIONS, OPTIONAL, checkOp, table, isPid, isCells, isSquare, isRecord,
         isProfile } = require("./store-data.cjs");
@@ -43,7 +45,9 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
       if (wal.ledger.length > ledgerKeep) wal.ledger.splice(0, wal.ledger.length - ledgerKeep);
       return wal.points;
     },
-    dropPlayer: (pid) => { delete data.known[pid]; delete data.wallets[pid]; delete data.profiles[pid]; },
+    dropPlayer: (pid) => {
+      delete data.known[pid]; delete data.wallets[pid]; delete data.profiles[pid]; delete data.kits[pid];
+    },
     // final fix I4: a restored wallet, its newest ledgerKeep entries
     wallet: (pid, wal) => { data.wallets[pid] = { points: wal.points, ledger: wal.ledger.slice(-ledgerKeep) }; },
     // the newest HISTORY_KEEP / ACHIEVEMENTS_KEEP entries are kept
@@ -51,6 +55,10 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
       data.profiles[pid] = { ...p, history: p.history.slice(-historyKeep),
                              achievements: p.achievements.slice(-achievementsKeep) };
     },
+    // economy Task 8: a paid kit set exactly; a mission kept whole
+    kit: (pid, kit) => { data.kits[pid] = { bombs: kit.bombs, rescue: kit.rescue }; },
+    mission: (id, m) => { data.missions[id] = m; },
+    dropMission: (id) => { delete data.missions[id]; },
   };
   // commit's op kind -> its write
   w.APPLY = {
@@ -62,6 +70,9 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
     dropPlayer: (op) => w.dropPlayer(op.pid),
     wallet: (op) => w.wallet(op.pid, op.w),
     profile: (op) => w.profile(op.pid, op.p),
+    kit: (op) => w.kit(op.pid, op.kit),
+    mission: (op) => w.mission(op.id, op.m),
+    dropMission: (op) => w.dropMission(op.id),
   };
   return w;
 }
@@ -150,6 +161,10 @@ function makeStore(data, { ledgerKeep, historyKeep, achievementsKeep, exportMax,
     getLedger: guard(pidOk(async (pid) => copy(has(data.wallets, pid) ? data.wallets[pid].ledger : []))),
     loadProfiles: guard(async () => plain(data.profiles)),
     getProfile: guard(pidOk(async (pid) => has(data.profiles, pid) ? copy(data.profiles[pid]) : null)),
+    // economy Task 8 (coordinator ruling: beside loadAll, like profiles):
+    // {pid: {bombs, rescue}} and {id: m}; written only by commit
+    loadKits: guard(async () => plain(data.kits)),
+    loadMissions: guard(async () => plain(data.missions)),
     putProfile: guard(pidOk((pid, p) => {
       if (!isProfile(p)) return fail("a profile is malformed");
       w.profile(pid, copy(p));

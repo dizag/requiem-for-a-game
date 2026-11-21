@@ -7,7 +7,7 @@
 //
 // It pages every section through the relay's GET /export (admin Basic auth)
 // until next is null and writes {v:1, squares, records, known, wallets,
-// profiles?} through <out>.tmp and a rename. The relay serves the pages from
+// profiles?, kits?, missions?} through <out>.tmp and a rename. The relay serves the pages from
 // its memory (the Firestore adapter's mirror): 0 Firestore reads.
 //
 // The admin password: PAC_ADMIN_PASS, else ~/.pacman-admin-pass, else the
@@ -22,7 +22,7 @@ const { EXPORT_PAGE_MAX } = require("../src/config/relay-numbers.cjs");
 
 const VERSION = 1;
 const SECTIONS = Object.freeze(["squares", "records", "known", "wallets"]);
-const OPTIONAL = Object.freeze(["profiles"]);   // written only when not empty
+const OPTIONAL = Object.freeze(["profiles", "kits", "missions"]);   // written only when not empty
 const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PASS: 2, HTTP: 3 });
 const USAGE = "usage: node tools/export-db.cjs --url <relay url> --out <file.json>";
 

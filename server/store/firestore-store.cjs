@@ -5,7 +5,8 @@
 //   - loadAll reads every doc of the layout (firestore-layout.cjs) page by
 //     page (orderBy(documentId()).startAfter(last).limit(pageSize)), checks
 //     the result with checkData (a corrupt doc rejects with its reason) and
-//     fills the mirror; loadProfiles waits for the same read;
+//     fills the mirror; loadProfiles and loadKits wait for the same read;
+//     loadMissions reads the missions collection once, on its own;
 //   - a put marks its doc dirty; a timer writes the dirty docs at most once
 //     per flushMs, in WriteBatches of at most batchMax;
 //   - commit(ops) changes the mirror, then writes its docs in one WriteBatch
@@ -24,9 +25,10 @@
 "use strict";
 const { checkData, emptyData } = require("./store-data.cjs");
 const { makeStore } = require("./store-port.cjs");
-const { COLS, toDoc, dataOf, refsOfOps, PUT_REFS, isAccountRef } = require("./firestore-layout.cjs");
+const { COLS, MISSION_COL, toDoc, dataOf, refsOfOps, PUT_REFS, isAccountRef } = require("./firestore-layout.cjs");
 
-const MIRROR = Object.freeze(["squares", "records", "known", "wallets", "profiles"]);
+// the mirror's sections loadAll fills; missions are filled by loadMissions
+const MIRROR = Object.freeze(["squares", "records", "known", "wallets", "profiles", "kits"]);
 
 // every doc of the layout, page by page: {col: [[id, docData], ...]}
 class DocReader {
@@ -199,11 +201,11 @@ const refusedFor = (e) => Number(codeOf(e)) === INVALID_ARGUMENT;
 
 // the read docs into the mirror's own tables (the port holds them), or a
 // rejection with checkData's reason (the mirror stays as it was)
-function fill(data, read) {
+function fill(data, read, sections = MIRROR) {
   const fresh = dataOf(read);
   const why = checkData(fresh);
   if (why !== null) throw new Error("store: firestore: " + why + "; refused");
-  for (const k of MIRROR) {
+  for (const k of sections) {
     for (const key of Object.keys(data[k])) delete data[k][key];
     Object.assign(data[k], fresh[k]);
   }
@@ -221,6 +223,12 @@ function openFirestoreStore({ db, documentId, flushMs, ledgerKeep, historyKeep, 
   let loading = null;
   const load = () => loading || (loading = reader.readAll().then((read) => fill(data, read))
     .catch((e) => { loading = null; throw e; }));
+  // economy Task 8: the missions collection, read once, on its own (the
+  // relay calls loadMissions at start, before any mission op)
+  let loadingMissions = null;
+  const loadMissions = () => loadingMissions || (loadingMissions = reader.readCol(MISSION_COL)
+    .then((rows) => fill(data, { [MISSION_COL]: rows }, [MISSION_COL]))
+    .catch((e) => { loadingMissions = null; throw e; }));
   // a put, then its docs marked dirty (a refused put marks nothing)
   const marked = (name) => async (...a) => {
     const v = await base[name](...a);
@@ -232,6 +240,8 @@ function openFirestoreStore({ db, documentId, flushMs, ledgerKeep, historyKeep, 
     ...Object.fromEntries(Object.keys(PUT_REFS).map((name) => [name, marked(name)])),
     loadAll: async () => { await load(); return base.loadAll(); },
     loadProfiles: async () => { await load(); return base.loadProfiles(); },
+    loadKits: async () => { await load(); return base.loadKits(); },
+    loadMissions: async () => { await loadMissions(); return base.loadMissions(); },
     commit: async (ops) => {
       await base.commit(ops);
       return writer.writeNow(refsOfOps(ops));

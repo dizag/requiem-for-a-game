@@ -12,8 +12,8 @@
 //
 // The backup is the truth: its squares, records and players are written as
 // they are (a player: dropped, then its known list, its wallet with its
-// ledger, its profile); records and players in Firestore but not in the
-// backup are dropped. A square not in the backup stays (there is no
+// ledger, its profile, its kit); records, players and missions in Firestore
+// but not in the backup are dropped (economy Task 8: kits and missions). A square not in the backup stays (there is no
 // square drop; the count is printed). Without --confirm it reads both
 // sides and prints what it would write, writing nothing.
 //
@@ -33,7 +33,7 @@ const { refsOfOps } = require("../server/store/firestore-layout.cjs");
 
 const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PROJECT: 2, BUDGET: 3 });
 const USAGE = "usage: node tools/import-db.cjs --in <backup.json> [--confirm]";
-const PLAYER_SECTIONS = Object.freeze(["known", "wallets", "profiles"]);
+const PLAYER_SECTIONS = Object.freeze(["known", "wallets", "profiles", "kits"]);
 
 class ExitError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -66,7 +66,7 @@ function readBackup(fs, file) {
   }
   const why = checkData(data);
   if (why !== null) throw new ExitError(EXIT.FAIL, "import-db: " + file + ": " + why + " (export-db v" + VERSION + ")");
-  return { ...data, profiles: data.profiles || {} };
+  return { ...data, profiles: data.profiles || {}, kits: data.kits || {}, missions: data.missions || {} };
 }
 
 // ---- what is in Firestore now: every key of a section (the store's mirror)
@@ -84,7 +84,8 @@ async function currentOf(store) {
   await store.loadAll();
   const players = new Set();
   for (const s of PLAYER_SECTIONS) for (const pid of await keysOf(store, s)) players.add(pid);
-  return { squares: await keysOf(store, "squares"), records: await keysOf(store, "records"), players };
+  return { squares: await keysOf(store, "squares"), records: await keysOf(store, "records"), players,
+           missions: await store.loadMissions().then(() => keysOf(store, "missions")) };
 }
 
 // ---- the plan: groups of ops, one group per doc (a player's ops together)
@@ -94,6 +95,7 @@ const PLAYER_OP = {
   known: (pid, v) => ({ k: "known", pid, cells: v }),
   wallets: (pid, v) => ({ k: "wallet", pid, w: v }),
   profiles: (pid, v) => ({ k: "profile", pid, p: v }),
+  kits: (pid, v) => ({ k: "kit", pid, kit: v }),
 };
 function planOf(backup, now) {
   const players = playersOf(backup);
@@ -101,17 +103,21 @@ function planOf(backup, now) {
     ...PLAYER_SECTIONS.filter((s) => Object.hasOwn(backup[s], pid)).map((s) => PLAYER_OP[s](pid, backup[s][pid]))];
   const dropRecords = now.records.filter((code) => !Object.hasOwn(backup.records, code));
   const dropPlayers = [...now.players].filter((pid) => !players.has(pid));
+  const dropMissions = now.missions.filter((id) => !Object.hasOwn(backup.missions, id));
   const groups = [
     ...Object.values(backup.squares).map((sq) => [{ k: "square", sq }]),
     ...Object.values(backup.records).map((rec) => [{ k: "record", rec }]),
     ...[...players].map(playerOps),
+    ...Object.entries(backup.missions).map(([id, m]) => [{ k: "mission", id, m }]),
     ...dropRecords.map((code) => [{ k: "dropRecord", code }]),
     ...dropPlayers.map((pid) => [{ k: "dropPlayer", pid }]),
+    ...dropMissions.map((id) => [{ k: "dropMission", id }]),
   ];
   const squaresLeft = now.squares.filter((k) => !Object.hasOwn(backup.squares, k)).length;
   return { groups, writes: new Set(refsOfOps(groups.flat()).map((r) => r.key)).size,
            counts: { squares: Object.keys(backup.squares).length, records: Object.keys(backup.records).length,
                      players: players.size, dropRecords: dropRecords.length, dropPlayers: dropPlayers.length,
+                     missions: Object.keys(backup.missions).length, dropMissions: dropMissions.length,
                      squaresLeft } };
 }
 
@@ -137,8 +143,9 @@ function openFirestoreTarget({ projectId, credentialsPath }, fs) {
   return openStore({ db: fb.db, documentId: fb.documentId, log: (m) => console.log(m) });
 }
 
-const describe = (c, writes) => c.squares + " squares, " + c.records + " records, " + c.players + " players; dropped "
-  + c.dropRecords + " records, " + c.dropPlayers + " players; " + writes + " writes"
+const describe = (c, writes) => c.squares + " squares, " + c.records + " records, " + c.players + " players, "
+  + c.missions + " missions; dropped " + c.dropRecords + " records, " + c.dropPlayers + " players, "
+  + c.dropMissions + " missions; " + writes + " writes"
   + (c.squaresLeft ? "; " + c.squaresLeft + " squares not in the backup stay" : "");
 
 async function importDb({ argv, env, fs = nodeFs, log = (m) => console.log(m),

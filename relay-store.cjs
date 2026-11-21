@@ -14,16 +14,16 @@
 // File format (v 1):
 //   {v: 1, squares: {"x,y": sq}, records: {code: rec},
 //    known: {pid: ["x,y", ...]}, wallets: {pid: {points, ledger: [entry, ...]}},
-//    profiles?: {pid: Profile}}
+//    profiles?: {pid: Profile}, kits?: {pid: {bombs, rescue}}, missions?: {id: m}}
 // A square carries its fee slot (null = the config default). A ledger entry
 // is {delta, why, ref, at}. profiles is optional: absent = none, and it is
 // written only when there is at least one (a file without profiles is
-// byte-for-byte what it was before them).
+// byte-for-byte what it was before them); kits and missions alike (economy T8).
 "use strict";
 const nodeFs = require("node:fs");
 const { DEFAULTS } = require("./src/config/numbers.js");
 const RelayNumbers = require("./src/config/relay-numbers.cjs");
-const { VERSION, checkData, table, emptyData } = require("./server/store/store-data.cjs");
+const { VERSION, OPTIONAL, checkData, table, emptyData } = require("./server/store/store-data.cjs");
 const { makeStore } = require("./server/store/store-port.cjs");
 const { openFirestoreStore } = require("./server/store/firestore-store.cjs");
 const { WriteBudget } = require("./server/store/write-budget.cjs");
@@ -39,10 +39,16 @@ const fromFile = (d) => ({
   known: table(Object.entries(d.known)),
   wallets: table(Object.entries(d.wallets).map(([k, w]) => [k, { points: w.points, ledger: w.ledger }])),
   profiles: table(Object.entries(d.profiles || {})),
+  kits: table(Object.entries(d.kits || {})),
+  missions: table(Object.entries(d.missions || {})),
 });
-// the in-memory shape -> what the file holds (no profiles key when empty)
-const toFile = ({ profiles, ...rest }) =>
-  Object.keys(profiles).length ? { ...rest, profiles } : rest;
+// the in-memory shape -> what the file holds (an optional section only
+// when it is not empty)
+const toFile = (data) => {
+  const out = { ...data };
+  for (const k of OPTIONAL) if (!Object.keys(data[k]).length) delete out[k];
+  return out;
+};
 
 function memoryStore(keeps) {
   const none = () => {};
