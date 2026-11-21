@@ -62,6 +62,12 @@ const TODAY = {
   WORLDMAP_CELL_PX: 24,
   // world-map final review (a new number): one stay adds at most 100000 points
   WALLET_EARN_MAX: 100000,
+  // economy T1 (new numbers, economy spec 2026-11-21): a package every 60 s,
+  // at most 3 open, 2..4 squares away, 100 points per square, 10 min life;
+  // shop: bomb 50, rescue 200, at most 1 rescue held
+  MISSION_EVERY_MS: 60000, MISSION_MAX_OPEN: 3, MISSION_DIST_MIN: 2,
+  MISSION_DIST_MAX: 4, MISSION_PER_SQUARE: 100, MISSION_DEADLINE_MS: 600000,
+  SHOP_BOMB_PRICE: 50, SHOP_RESCUE_PRICE: 200, SHOP_RESCUE_MAX: 1,
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {

@@ -35,6 +35,9 @@
   "world":      { "flush": 2 },
   "wallet":     { "ledgerKeep": 100, "earnMax": 100000 },
   "transit":    { "fee": 100, "feeMin": 10, "feeMax": 1000 },
+  "mission":    { "every": 60, "maxOpen": 3, "distMin": 2, "distMax": 4,
+                  "perSquare": 100, "deadline": 600 },
+  "shop":       { "bombPrice": 50, "rescuePrice": 200, "rescueMax": 1 },
   "worldMap":   { "cell": 24 },
   "commands":   { "route": { "minPoints": 2, "maxPoints": 6 },
                   "range": { "min": 1, "max": 8 } }

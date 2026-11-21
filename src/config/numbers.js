@@ -200,6 +200,16 @@ const TABLE = {
   TRANSIT_FEE:    N("transit.fee",                     "plain",         0,     100000, "points", "Default points a transit pays to enter another player's maze."),
   TRANSIT_FEE_MIN: N("transit.feeMin",                 "plain",         0,     100000, "points", "The lowest transit fee a maze may ask."),
   TRANSIT_FEE_MAX: N("transit.feeMax",                 "plain",         0,     100000, "points", "The highest transit fee a maze may ask."),
+  // economy T1 (economy spec 2026-11-21): missions and the shop
+  MISSION_EVERY_MS: N("mission.every",                 "secMs",         5000,  3600000, "ms",     "How often the relay may place a mission package."),
+  MISSION_MAX_OPEN: N("mission.maxOpen",               "plain",         0,     50,     "missions", "Most missions alive at once."),
+  MISSION_DIST_MIN: N("mission.distMin",               "plain",         1,     20,     "squares", "Fewest squares from the package to its destination."),
+  MISSION_DIST_MAX: N("mission.distMax",               "plain",         1,     20,     "squares", "Most squares from the package to its destination."),
+  MISSION_PER_SQUARE: N("mission.perSquare",           "plain",         0,     100000, "points", "Reward per square of distance for a delivered package."),
+  MISSION_DEADLINE_MS: N("mission.deadline",           "secMs",         30000, 7200000, "ms",     "Life of a mission; at this time after spawn it ends wherever it is."),
+  SHOP_BOMB_PRICE: N("shop.bombPrice",                 "plain",         0,     100000, "points", "Price of one bomb in the shop."),
+  SHOP_RESCUE_PRICE: N("shop.rescuePrice",             "plain",         0,     100000, "points", "Price of one rescue in the shop."),
+  SHOP_RESCUE_MAX: N("shop.rescueMax",                 "plain",         0,     9,      "rescues", "Most rescues a player may hold at once."),
   // world-map Task 11: the page's world map, screen pixels per square
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
   // ---- owner command limits (ghost-route / ghost-patrol {k:"tpl"} checks)
