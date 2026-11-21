@@ -7,6 +7,7 @@
 // (15 of the chain's 34: making a room touches that much; the helpers
 // shapeOf and conquestRoom take the same object)
 "use strict";
+const { upgradeSnap } = require("../world/snap-upgrade.cjs");
 
 // the seats, hot or not, and the kind of an owned / open maze
 function shapeOf(ctx, f) {
@@ -74,7 +75,8 @@ function conquestRoom(ctx, f, r, sieged, openSq) {
     if (!own.snap) r.worldOpts.owned = true;
   }
   if (own.snap && r.rules) {
-    r.base = own.snap.data;
+    // economy T16: an older code's snap, upgraded to the room's set
+    r.base = upgradeSnap(own.snap.data, r.pluginSet);
     f.timeline.pushLog(r, { q: ++r.seq, t: "BASE", tick: own.snap.tick,
                             hash: own.snap.hash });
     /* Fix round 1 (I1, net §6.8): the close snap holds the

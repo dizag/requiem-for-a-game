@@ -15,6 +15,7 @@
 "use strict";
 const { onSquare } = require("../world/maze-records.cjs");
 const { NO_EVENTS } = require("../events.cjs");
+const { upgradeSnap } = require("../world/snap-upgrade.cjs");
 
 // stateless: no seat socket is open (Seats and ResumeWindow take it too)
 const allGone = (r) => r.players.every((p) => !p || p.readyState !== 1);
@@ -155,7 +156,8 @@ class RoomSleep {
         nHeroes: 1 }).serialize());
       w = this.createWorld({ ...wo, ...geo, plugins: rec.pluginSet,
                                 seed: rec.seed >>> 0, nHeroes: this.siegeSeats });
-      w.restore(one);
+      // economy T16: a record's snap from older code is upgraded first
+      w.restore(live ? one : upgradeSnap(one, rec.pluginSet));
       if (live) w.grow(); else w.rebase();
     } catch (e) {
       console.log("[stая " + rec.code + "] запис: светът не се построи — " + e.message);
