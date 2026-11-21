@@ -47,7 +47,7 @@ const { ResumeWindow } = require("./server/rooms/resume-window.cjs");
 const { Outcomes } = require("./server/rooms/outcomes.cjs");
 const { Lockstep, deadCut } = require("./server/rooms/lockstep.cjs");
 const { FrameRelay } = require("./server/rooms/frame-relay.cjs");
-const { MissionReports } = require("./server/mission/mission-reports.cjs");
+const { buildEconomy } = require("./server/compose/economy.cjs");
 const { RoomSleep, allGone } = require("./server/rooms/room-sleep.cjs");
 const { RoomWake } = require("./server/rooms/room-wake.cjs");
 const { SeatHandover } = require("./server/rooms/seat-handover.cjs");
@@ -203,12 +203,12 @@ function startServer(port) {
                                           restRoom: (r) => events.emit("roomEmpty", r), allGone,
                                           resumeMs: RESUME_MS, lagCut: LAG_CUT,
                                           pauseKeepMs: L.PAUSE_KEEP_MS });
-  // the outcome {t:"O"}, the mission reports {t:"K"} (economy T6, F4), the round (Lockstep: "giveSeat"), the frames
   const outcomes = new Outcomes({ registry, timeline, clock, queries: seatQueries, snapJudge, records,
                                   conquests, killRoom: (r, why) => roomSleep.killRoom(r, why),
                                   oWait: L.O_WAIT, oLag: L.O_LAG, oAhead: L.O_AHEAD,
                                   oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
-  const reports = new MissionReports({ registry, queries: seatQueries, outcomes, events, timeline, clock, oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
+  const { missionReports: reports } = buildEconomy({ registry, queries: seatQueries, outcomes, events, timeline,
+                                                     clock, oPoll: L.O_POLL, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX });
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),

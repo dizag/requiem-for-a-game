@@ -41,7 +41,7 @@ const make = () => {
   const emitted = [];
   const events = { on() {}, emit: (name, arg) => emitted.push([name, arg]) };
   const reports = new MissionReports({ registry, queries, outcomes, events, timeline, clock,
-                                       oPoll: 200, cmdMax: 1024 });
+                                       oPoll: 200, oAhead: 40, cmdMax: 1024 });
   return { reports, clock, timers, rooms, kills, emitted };
 };
 const room = (env, players, extra = {}) => {
@@ -157,4 +157,19 @@ test("the open reports are capped at REPORT_OPEN_MAX", () => {
     env.reports.onReport(a, K(20, { k: "spent", seat: 0, ref: "r" + i }), BUF);
   assert.equal(r.kRep.size, N.REPORT_OPEN_MAX);
   assert.equal(r.log.at(-1).t, "K-FULL");
+});
+
+test("a far-future report is refused as K-FAR and cannot fill the open map", () => {
+  const env = make();
+  const { a, b, r } = two(env);
+  // lowest frontier 21 + O_AHEAD 40 = 61: tick 62 is too far
+  for (let i = 0; i <= N.REPORT_OPEN_MAX; i++)
+    env.reports.onReport(a, K(62 + i, { k: "spent", seat: 0, ref: "f" + i }), BUF);
+  assert.equal(r.kRep, undefined, "nothing opened");
+  assert.equal(r.log.at(-1).t, "K-FAR");
+  // a real report still goes through
+  const e = { k: "spent", seat: 0, ref: "ok" };
+  env.reports.onReport(a, K(61, e), BUF);
+  env.reports.onReport(b, K(61, e), BUF);
+  assert.deepEqual(env.emitted, [["report", { r, tick: 61, e }]]);
 });

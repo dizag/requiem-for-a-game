@@ -26,7 +26,7 @@ const KINDS = new Set(["pkgPlaced", "pkgTaken", "pkgDropped", "carried", "spent"
 const reportKey = (tick, e) => `${tick}|${e.k}|${e.seat ?? "-"}|${e.ref ?? ""}`;
 
 class MissionReports {
-  constructor({ registry, queries, outcomes, events, timeline, clock, oPoll, cmdMax,
+  constructor({ registry, queries, outcomes, events, timeline, clock, oPoll, oAhead, cmdMax,
                 openMax = REPORT_OPEN_MAX }) {
     this.registry = registry;       // RoomRegistry (get)
     this.queries = queries;         // SeatQueries (seatLive)
@@ -35,6 +35,7 @@ class MissionReports {
     this.timeline = timeline;       // RoomTimeline (pushLog)
     this.clock = clock;             // { now, setTimeout, clearTimeout }
     this.oPoll = oPoll;             // O_POLL: ms between re-checks of a report
+    this.oAhead = oAhead;           // O_AHEAD: ticks past the lowest frontier
     this.cmdMax = cmdMax;           // CMD_MAX: the longest message
     this.openMax = openMax;         // REPORT_OPEN_MAX: open (and done) keys a room keeps
   }
@@ -49,6 +50,11 @@ class MissionReports {
     const key = reportKey(m.tick, m.r);
     r.kDone = r.kDone || new Map();
     if (r.kDone.has(key)) return;               // settled: a repeat (a resumed page)
+    // fix round 1: as O-FAR — a far-future K would stay open and fill kRep
+    if (!(r.kRep && r.kRep.has(key)) && m.tick > this.outcomes.oLowest(r) + this.oAhead) {
+      this.timeline.pushLog(r, { q: ++r.seq, t: "K-FAR", от: ws.idx, k: key, фронт: this.outcomes.oLowest(r) });
+      return;
+    }
     r.kRep = r.kRep || new Map();
     let rep = r.kRep.get(key);
     if (!rep) {
