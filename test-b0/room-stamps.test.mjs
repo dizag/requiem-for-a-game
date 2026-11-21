@@ -108,6 +108,19 @@ test("a room that is not running: null", () => {
   assert.deepEqual(a.sent, []);
 });
 
+test("a room with no r.cmds (not a rules room): null, no throw, nothing pushed or sent", () => {
+  const { stamps } = makeStamps();
+  const a = sock("A"), b = sock("B"), wt = sock("W");
+  const r = running([a, b], { watch: [wt] });
+  delete r.cmds;
+  assert.equal(stamps.stamp(r, 0, { k: "kit", seat: 0 }), null);
+  assert.equal(stamps.stamp(r, null, { k: "pkgPlace", x: 1, y: 1 }), null);
+  assert.equal(r.cmds, undefined);
+  assert.equal(r.log.length, 0);
+  assert.equal(r.seq, 0);
+  for (const ws of [a, b, wt]) assert.deepEqual(ws.sent, []);
+});
+
 test("buildEconomy builds RoomStamps beside MissionReports", () => {
   const sent = [];
   const out = buildEconomy({ registry: new RoomRegistry({ endedMs: 1, clock: clockAt() }),
@@ -159,6 +172,20 @@ test("killRoom emits roomWiped once, as wipeRoom does", () => {
   const { sleep, registry } = makeSleep(events);
   sleep.killRoom(endRoom(registry, "MAZE-1-1", { sq: { x: 1, y: 1, gen: 2 } }), "x");
   assert.deepEqual(got, [{ code: "MAZE-1-1", sq: { x: 1, y: 1, gen: 2 } }]);
+});
+
+test("dropRoom emits roomWiped once, as wipeRoom does", () => {
+  const events = new RelayEvents();
+  const got = [];
+  events.on("roomWiped", (e) => got.push(e));
+  const { sleep, registry } = makeSleep(events);
+  const p = sock("A");
+  sleep.dropRoom(endRoom(registry, "MAZE-4-5", { players: [p], sq: { x: 4, y: 5, gen: 3 } }));
+  assert.equal(registry.has("MAZE-4-5"), false);
+  assert.equal(p.closed, 1);
+  assert.deepEqual(got, [{ code: "MAZE-4-5", sq: { x: 4, y: 5, gen: 3 } }]);
+  sleep.dropRoom(endRoom(registry, "R8"));
+  assert.deepEqual(got[1], { code: "R8", sq: null });
 });
 
 test("RoomSleep built with no bus still wipes", () => {

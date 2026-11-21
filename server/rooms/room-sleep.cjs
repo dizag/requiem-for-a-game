@@ -9,7 +9,7 @@
    seat is gone" goes out as the "roomEmpty" event on RelayEvents, which
    the composition root hands to this.restRoom. The wake side is RoomWake
    (room-wake.cjs). The relay numbers come in through the constructor.
-   Economy Task 7: a room wiped or killed goes out as "roomWiped"
+   Economy Task 7: a room wiped, killed or dropped goes out as "roomWiped"
    {code, sq} on RelayEvents (sq null off the grid); a missing bus is
    NO_EVENTS. */
 "use strict";
@@ -206,6 +206,7 @@ class RoomSleep {
     r.watch = [];
     for (const p of r.players) if (p) { p.room = null; try { p.terminate(); } catch (e) {} }
     r.players = [];
+    this.wiped(r);                 // economy T7 fix 1: Vacancy frees squares through here
   }
 }
 
