@@ -8,16 +8,20 @@
    killRoom. Seats and ResumeWindow (lower) do not call it: their "the last
    seat is gone" goes out as the "roomEmpty" event on RelayEvents, which
    the composition root hands to this.restRoom. The wake side is RoomWake
-   (room-wake.cjs). The relay numbers come in through the constructor. */
+   (room-wake.cjs). The relay numbers come in through the constructor.
+   Economy Task 7: a room wiped or killed goes out as "roomWiped"
+   {code, sq} on RelayEvents (sq null off the grid); a missing bus is
+   NO_EVENTS. */
 "use strict";
 const { onSquare } = require("../world/maze-records.cjs");
+const { NO_EVENTS } = require("../events.cjs");
 
 // stateless: no seat socket is open (Seats and ResumeWindow take it too)
 const allGone = (r) => r.players.every((p) => !p || p.readyState !== 1);
 
 class RoomSleep {
   constructor({ registry, timeline, clock, records, homes, roomMaps, archive, transits, seats,
-                createWorld, siegeSeats, sleepMax, proto }) {
+                createWorld, siegeSeats, sleepMax, proto, events = NO_EVENTS }) {
     this.registry = registry;       // RoomRegistry
     this.timeline = timeline;       // RoomTimeline (pushLog)
     this.clock = clock;             // { now, clearTimeout, clearInterval }
@@ -31,7 +35,10 @@ class RoomSleep {
     this.siegeSeats = siegeSeats;   // SIEGE_SEATS: the seats of an owned maze
     this.sleepMax = sleepMax;       // SLEEP_MAX: sleeping rooms at most
     this.proto = proto;             // PROTO
+    this.events = events;           // RelayEvents ("roomWiped")
   }
+  // economy Task 7: the room's code and square, once it is gone
+  wiped(r) { this.events.emit("roomWiped", { code: r.code, sq: r.sq || null }); }
 
   killRoom(r, why) {
     this.seats.clearRoomTimers(r);
@@ -64,6 +71,7 @@ class RoomSleep {
                затворена: true, причина: why,
                кадри: r.log.slice(-120) });
     console.log("[staya " + r.code + "] закрита: " + why);
+    this.wiped(r);
     // Siege Task 18: a conquered maze is never gone — it sleeps again on
     // its record (the players heard roomGone; the maze stays the owner's)
     this.reviveOwned(r);
@@ -113,6 +121,7 @@ class RoomSleep {
     this.archive.push({ стая: r.code, seed: r.kind === "conquest" ? undefined : r.seed,
                затворена: true, кадри: r.log.slice(-120) });
     console.log("[staya " + r.code + "] prazna → zabravena");
+    this.wiped(r);
   }
   // Task 9: the last seat gone: a room with a snap sleeps, else forgotten
   /* Siege Task 18 (spec §7.2): a conquered maze is never wiped when empty.

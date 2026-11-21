@@ -7,12 +7,15 @@
    (noteFrom), OwnerCommands, Seats and RoomMaps, all built before it.
    SnapJudge's siegeNow wakes the owned maze through the "wakeRoom" event
    on RelayEvents, which the composition root hands to this.wakeRoom.
-   refuseC comes from server/protocol/wire.cjs (Task 13), passed in. */
+   refuseC comes from server/protocol/wire.cjs (Task 13), passed in.
+   Economy Task 7 (F5): a wake that seats its entrant (a join's, an owned
+   maze's, siegeNow's) emits "joined"; a missing bus is NO_EVENTS. */
 "use strict";
+const { NO_EVENTS, emitJoined } = require("../events.cjs");
 
 class RoomWake {
   constructor({ snapJudge, queries, roomMaps, lockstep, ownerCommands, timeline, outcomes, seats,
-                refuseC, xcHoldMs }) {
+                refuseC, xcHoldMs, events = NO_EVENTS }) {
     this.snapJudge = snapJudge;     // SnapJudge (endSwap)
     this.queries = queries;         // SeatQueries (reserved)
     this.roomMaps = roomMaps;       // RoomMaps (mapOptsOf, bundleOf)
@@ -23,6 +26,7 @@ class RoomWake {
     this.seats = seats;             // Seats (seatsChanged)
     this.refuseC = refuseC;         // (ws, key, args) -> {t:"C", refused}
     this.xcHoldMs = xcHoldMs;       // XC_HOLD_MS: a carried XC's hold
+    this.events = events;           // RelayEvents ("joined")
   }
 
   /* Task 19 fix round 1 (net §6.4.5, §6.8; siege §7.3): the watcher of an
@@ -121,6 +125,7 @@ class RoomWake {
     this.timeline.pushLog(r, { q: ++r.seq, t: "WAKE", seat: seat, at: at, wtick: sn.wtick });
     console.log("[stая " + r.code + "] събуждане: седалка " + seat + " от снимката (тик " + at + ")");
     this.seats.seatsChanged(r, ws);
+    emitJoined(this.events, r, seat, ws);          // economy Task 7: the seat is live
   }
   /* Task 19 fix round 1: the watcher of an empty (asleep) maze — the
      frozen snap bundle first (the page builds the standing maze and the

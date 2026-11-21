@@ -22,4 +22,9 @@ class RelayEvents {
 // a bus with no listeners: a class built alone (a test) emits into nothing
 const NO_EVENTS = Object.freeze({ on() {}, emit() {} });
 
-module.exports = { RelayEvents, NO_EVENTS };
+/* Economy Task 7 (preflight F5): a player took seat `seat` of the running
+   room r — a wake, a hot seat taken in the round, or the round's start.
+   Never a resume. The seat is live when it fires: a listener may stamp. */
+const emitJoined = (events, r, seat, ws) => events.emit("joined", { r, seat, cid: ws.cid, ws });
+
+module.exports = { RelayEvents, NO_EVENTS, emitJoined };

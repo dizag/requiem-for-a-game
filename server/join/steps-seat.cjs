@@ -3,7 +3,7 @@
 // gives a hot seat (or is watched), a lobby gives a seat.
 // Each step gets only the deps NEEDS names for it (JoinFlow builds them once):
 //   sleeping    roomWake, transits
-//   running     queries, handover, transits, roomWake
+//   running     queries, handover, transits, roomWake, lockstep
 //   seat        queries, ownerCommands, outcomes, lockstep, transits
 "use strict";
 const { DONE } = require("./steps-entry.cjs");
@@ -49,6 +49,7 @@ const running = {
         if (!ws.nick) ws.nick = nick0;   // the seat's label (siege Task 18)
         if (f.handover.giveSeat(r, ws, sIdx, null, true)) {
           f.transits.entered(r, ws); // Siege Task 18; world-map Task 8
+          f.lockstep.joined(r, sIdx, ws);   // economy Task 7 (F5)
           console.log("[stая " + code + "] late join: " +
             (nick0 || "гост") + " поема седалка " + sIdx +
             " (hot · насред рунд · тик " + r.maxT + ")");
@@ -122,7 +123,8 @@ const seat = {
 };
 
 const NEEDS = Object.freeze({
-  sleeping: ["roomWake", "transits"], running: ["queries", "handover", "transits", "roomWake"],
+  sleeping: ["roomWake", "transits"],
+  running: ["queries", "handover", "transits", "roomWake", "lockstep"],
   seat: ["queries", "ownerCommands", "outcomes", "lockstep", "transits"],
 });
 

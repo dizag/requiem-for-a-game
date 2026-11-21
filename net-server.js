@@ -180,7 +180,7 @@ function startServer(port) {
                             holdMs: L.HOLD_MS });
   // a room's end: sleep, wipe, kill, drop, the owned maze's sleeping room
   const roomSleep = new RoomSleep({ registry, timeline, clock, records, homes, roomMaps, archive,
-                                    transits, seats, createWorld: NewCore.createWorld,
+                                    transits, seats, events, createWorld: NewCore.createWorld,
                                     siegeSeats: SIEGE_SEATS, sleepMax: L.SLEEP_MAX, proto: L.PROTO });
   events.on("roomEmpty", (r) => roomSleep.restRoom(r));
   // VACATING (world-map Task 6, R13): abandoned squares are freed
@@ -207,8 +207,8 @@ function startServer(port) {
                                   conquests, killRoom: (r, why) => roomSleep.killRoom(r, why),
                                   oWait: L.O_WAIT, oLag: L.O_LAG, oAhead: L.O_AHEAD,
                                   oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
-  const { missionReports: reports } = buildEconomy({ registry, queries: seatQueries, outcomes, events, timeline,
-                                                     clock, oPoll: L.O_POLL, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX });
+  const { missionReports: reports, roomStamps } = buildEconomy({ registry, queries: seatQueries, outcomes,
+      events, timeline, clock, sendX, oPoll: L.O_POLL, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX });
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),
@@ -222,7 +222,7 @@ function startServer(port) {
   events.on("giveSeat", (r, ws, seat, pd, back) => handover.giveSeat(r, ws, seat, pd, back));
   // the wake of a sleeping room and the watchers' bundles
   const roomWake = new RoomWake({ snapJudge, queries: seatQueries, roomMaps, lockstep, ownerCommands,
-                                  timeline, outcomes, seats, refuseC, xcHoldMs: XC_HOLD_MS });
+                                  timeline, outcomes, seats, refuseC, xcHoldMs: XC_HOLD_MS, events });
   events.on("wakeRoom", (r, ws, nick) => roomWake.wakeRoom(r, ws, nick));
   // join and create as a chain of steps; PAC_HOT and the random seed stay here
   const joinFlow = new JoinFlow({ steps: STEPS, registry, records, homes, portal, cooldowns, wallets,

@@ -13,7 +13,7 @@
    isRelayOnly (below) is the stateless check that OwnerCommands (built
    before this class) uses too. */
 "use strict";
-const { NO_EVENTS } = require("../events.cjs");
+const { NO_EVENTS, emitJoined } = require("../events.cjs");
 
 // a command only the relay may stamp (its kind is in `kinds`)
 const isRelayOnly = (kinds, c) => !!c && typeof c === "object" && kinds.has(c.k);
@@ -45,8 +45,11 @@ class Lockstep {
     this.deadOf = deadOf;           // the page's `dead` ms, checked (null = none)
     this.relayOnlyKinds = relayOnlyKinds;   // RELAY_ONLY
     this.lobbyMs = lobbyMs;         // LOBBY_MS (PAC_LOBBY)
-    this.events = events;           // RelayEvents (containers-login Task 6: "seatOut")
+    this.events = events;           // RelayEvents (containers-login Task 6: "seatOut"; "joined")
   }
+  // economy Task 7: a player's seat in the running round (the join chain's
+  // hot seat, the start below) -> "joined"
+  joined(r, seat, ws) { emitJoined(this.events, r, seat, ws); }
 
   /* World-map Task 8 (R3): the relay's own command for a seat — the
      entrant's portalIn (ws.portal, set at its join from the via the relay
@@ -121,6 +124,8 @@ class Lockstep {
                 (r.hot ? " na kartata (hot, dupki ot 0)" : " na kartata"));
     // Task 9: the first steward (a closure the server sets on the room)
     if (typeof r.afterStart === "function") r.afterStart();
+    // economy Task 7 (F5): every seat of a lobby room joins the round now
+    for (const pl of outs) this.joined(r, pl.__idx, pl);
   }
 
   /* ЧЕСТЕН СПИСЪК (8 Nov 2026): сталинг стая рекламираше столове и
