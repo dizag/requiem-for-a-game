@@ -1,0 +1,71 @@
+// pack.js — the hero's backpack (artifacts spec 2026-11-22): a list of slots
+// {type, count, left, hp} in pickup order. `left` (ticks of the current
+// piece) and `hp` (points of the current piece) are null for a type whose
+// catalog row has no durTicks / hp. Only the current piece is partly used;
+// the pieces behind it are full and start with fresh().
+//
+// fresh(cat, type) -> {left, hp} of one full piece.
+// addTo(slots, cat, type, count, left?, hp?) -> leftover: stacks onto the
+//   slot of `type` or appends one; capped at the row's `max` (no max: no
+//   cap). A dropped pile's own left/hp set the current piece only when the
+//   slot is new (it was empty).
+// spendOne(slots, i, cat): one piece used up; the next starts fresh; at
+//   count 0 the slot is removed.
+// nextSel(slots, sel) / clampSel(slots, sel): a valid index, 0 when empty.
+// tickSlot(slots, i, cat): the current piece's left - 1; at 0 it is spent.
+// absorb(slots, i, cat, amount) -> leftover: the shield takes min(hp,
+//   amount); at hp 0 the piece is spent.
+//
+// Pure and integer-only: lockstep code. They mutate only `slots`.
+"use strict";
+
+const own = Object.prototype.hasOwnProperty;
+const valueOf = (row, field) => (own.call(row, field) ? row[field] : null);
+const capOf = (row) => (own.call(row, "max") ? row.max : Number.MAX_SAFE_INTEGER);
+
+export function fresh(cat, type) {
+  const row = cat.types[type];
+  return { left: valueOf(row, "durTicks"), hp: valueOf(row, "hp") };
+}
+
+const given = (v, full) => (v === undefined || v === null ? full : v);
+
+export function addTo(slots, cat, type, count, left, hp) {
+  let i = slots.findIndex((s) => s.type === type);
+  if (i < 0) {
+    const full = fresh(cat, type);
+    slots.push({ type, count: 0, left: given(left, full.left), hp: given(hp, full.hp) });
+    i = slots.length - 1;
+  }
+  const slot = slots[i];
+  const took = Math.max(0, Math.min(count, capOf(cat.types[type]) - slot.count));
+  slot.count += took;
+  if (slot.count === 0) slots.splice(i, 1);
+  return count - took;
+}
+
+export function spendOne(slots, i, cat) {
+  const slot = slots[i];
+  slot.count -= 1;
+  if (slot.count <= 0) { slots.splice(i, 1); return; }
+  Object.assign(slot, fresh(cat, slot.type));
+}
+
+export const nextSel = (slots, sel) => (slots.length === 0 ? 0 : (sel + 1) % slots.length);
+
+export const clampSel = (slots, sel) => Math.max(0, Math.min(sel, slots.length - 1));
+
+export function tickSlot(slots, i, cat) {
+  const slot = slots[i];
+  if (slot.left === null) return;
+  slot.left -= 1;
+  if (slot.left <= 0) spendOne(slots, i, cat);
+}
+
+export function absorb(slots, i, cat, amount) {
+  const slot = slots[i];
+  const took = Math.min(slot.hp, amount);
+  slot.hp -= took;
+  if (slot.hp <= 0) spendOne(slots, i, cat);
+  return amount - took;
+}
