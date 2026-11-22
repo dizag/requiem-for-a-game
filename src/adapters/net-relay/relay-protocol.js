@@ -1,0 +1,38 @@
+// src/adapters/net-relay/relay-protocol.js — the relay protocol's fixed
+// limits and message sets the page side mirrors (net-server.js), and the
+// economy messages a page sends (ECON_OUT).
+"use strict";
+
+export const X_HORIZON = 40;      // net-server.js: X window (top, top+40]
+export const X_PER_TICK = 4;      // net-server.js: at most 4 X per seat per tick
+export const CMD_MAX = 1024;      // net-server.js: bytes of the X message
+export const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
+export const SNAP_MAX = 65536;    // net-server.js: JSON of snap.data (Task 9)
+export const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
+
+// net-server.js RELAY_ONLY (world-map Task 8): commands only the relay
+// stamps — the entrant's portalIn; economy Task 5: the mission's package
+// cmds (pkgPlace, pkgDrop, pkgClear, carry) and the shop's kit / give.
+// A page never sends one. The same list as server/config/relay-limits.cjs.
+export const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give"]);
+export const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
+
+export const enc = new TextEncoder();
+
+/* world-map Task 9 / final review (R14): the owner's transit signals —
+   transit (one passes my maze), transitEnd (it left), transitOff (my
+   truceOff for it landed in a tick) */
+export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
+
+/* economy Task 14 (F14): the shop and the owner's fee. The relay's answers
+   {t:"shop"} and {t:"fee"} go to the app (a room's onSignal, the lobby
+   line's onMsg); economy Task 15: so does the taker's {t:"mission"}
+   (the relay sends it to every socket of the taker). ECON_OUT builds
+   what the page sends — {t:"shop"}, {t:"buy", item, n}, {t:"fee", code,
+   fee} — or null for a bad argument. */
+export const ECON_T = new Set(["shop", "fee", "mission"]);
+export const ECON_OUT = {
+  shop: () => ({ t: "shop" }),
+  buy: (item, n) => (typeof item === "string" && Number.isSafeInteger(n) && n > 0 ? { t: "buy", item: item, n: n } : null),
+  fee: (code, v) => (typeof code === "string" && code && Number.isFinite(v) ? { t: "fee", code: code, fee: v } : null),
+};

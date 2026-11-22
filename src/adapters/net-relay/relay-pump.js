@@ -1,0 +1,159 @@
+// src/adapters/net-relay/relay-pump.js — stepping: deliver ready ticks to
+// the app (pump, advance), the tick hashes (H), the status, the hidden-tab
+// keepalive and the hash history.
+"use strict";
+
+// R: createRelayState's context; adds this part's functions to R
+export function installPump(R) {
+  const { S, net, tickMs, now, keepMs } = R;
+  function hashStep(T, needHash, h) {
+    if (!needHash || h === undefined) return;
+    S.ownH.set(T, h);
+    if (S.ownH.size > 1200) {
+      const ks = Array.from(S.ownH.keys());
+      for (let i = 0; i < 600; i++) S.ownH.delete(ks[i]);
+    }
+    if (S.ls) {
+      for (let p = 0; p < S.ls.N; p++) {
+        if (p === S.ls.me) continue;
+        const ph = S.ls.hIn.get(T + "," + p);
+        if (ph !== undefined && ph !== h) return R.die("net.desyncTick", { tick: T });
+      }
+      if (S.ls.me >= 0) R.netSend({ t: "H", tick: T, h: h, src: S.ls.me });
+    } else {
+      for (let p = 0; p < S.N; p++) {
+        const ph = S.hIn.get(T + "," + p);
+        if (ph !== undefined && ph !== h) return R.die("net.desyncTick", { tick: T });
+      }
+    }
+  }
+  function deliver(T, codes, stage) {
+    const cmds = R.cmdsAt(T);
+    const needHash = T % 5 === 4 || S.forceH;
+    S.forceH = false;
+    let h;
+    if (R.tickCb) h = R.tickCb(T, codes, cmds, stage, needHash);
+    return { needHash: needHash, h: h };
+  }
+
+  // deliver up to n ready ticks (the runNet loop without the clock)
+  net.pump = function (n) {
+    n = n == null ? 8 : n;
+    let k = 0;
+    R.tryCarry();
+    while (k < n && !S.dead) {
+      if (S.feed) {                         // watcher
+        const T = S.feed.cursor;
+        if (!S.feed.rowReady(T)) break;
+        const f = S.feed.frameAt(T), stage = S.feed.stageFor(T);
+        S.feed.consume(T);
+        const r = deliver(T, f, stage);
+        hashStep(T, r.needHash, r.h);
+        k++;
+        continue;
+      }
+      const ls = S.ls;
+      if (!ls) break;
+      if (S.cut) break;                     // net §6.7: cut — BACK is on its way
+      const T = ls.execTick;
+      const st = ls.status(T);
+      if (ls.desync) { R.die("net.desync", { why: ls.desync }); break; }
+      if (st !== "ok") {
+        if (st.indexOf("dead") === 0) R.die("net.connLost", { why: st.slice(5) });
+        else {
+          S.stalled = true;
+          if (ls.held) R.note("net.oppPaused", { tick: T });
+          else R.note("net.oppWait", { tick: T });
+        }
+        break;
+      }
+      if (S.stalled) { S.stalled = false; S.forceH = true; R.note("net.resuming", { tick: T }); }
+      const f = ls.frame(T);
+      // net §6.7: the bundle's line first (its kinds), then the live
+      // V/BACK kinds of the seats it does not tell at T
+      const stage = [];
+      const tl = S.tlAt && S.tlAt.get(T);
+      if (tl) { for (const e of tl) stage.push([e[0], e[1]]); S.tlAt.delete(T); }
+      const told = (s) => !!(tl && tl.some((e) => e[0] === s));
+      for (const [seat, tk] of ls.retiring)
+        if (tk === T && !told(seat)) stage.push([seat, ls.retKind.get(seat) || "out"]);
+      const ex = ls.extra.get(T);
+      if (ex) { for (const e of ex) if (!told(e[0])) stage.push([e[0], e[1]]); ls.extra.delete(T); }
+      for (const [seat, tk] of ls.reviveAt)
+        if (tk === T && !told(seat)) stage.push([seat, ls.revKind.get(seat) || "in"]);
+      const r = deliver(T, f, stage);
+      if (S.dead) break;
+      ls.advance();
+      ls.batchAfterStep(T);
+      hashStep(T, r.needHash, r.h);
+      k++;
+    }
+    return k;
+  };
+  // real-time pacing: the runNet clock (acc capped at 4 ticks, <= 8 steps)
+  net.advance = function (ms) {
+    if (S.dead) return 0;
+    S.acc += ms;
+    if (S.acc > 4 * tickMs) S.acc = 4 * tickMs;
+    const want = Math.min(8, Math.floor(S.acc / tickMs));
+    if (want <= 0) return 0;
+    const k = net.pump(want);
+    if (k < want) S.acc = 0; else S.acc -= k * tickMs;
+    return k;
+  };
+
+  net.status = function () {
+    const ls = S.ls;
+    return {
+      stalled: S.stalled, paused: !!(ls && ls.paused), held: !!(ls && ls.held),
+      lead: ls ? ls.sentThrough - ls.execTick : 0, dropN: S.dropN, wire: S.wire,
+      exec: ls ? ls.execTick : -1, acc: S.acc, sent: ls ? ls.sentThrough : -1,
+      dead: S.dead, msg: S.msg, tick: R.nextTick(), seat: S.seat, watch: S.watch,
+      relTop: S.relTop, backPending: S.backPending, topSure: S.topSure, cut: !!S.cut,
+      desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
+      snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
+      xcDropped: S.xcDropped, carrying: S.carry.length,
+      steward: S.steward, stewardLive: S.stewardLive,
+    };
+  };
+
+  // A hidden tab (pac-loop.js visibilitychange): the pumps stand still and
+  // the peers get a 'p' keepalive every 2 s, so they wait (the common pause
+  // lasts up to 60 s) instead of declaring a drop. Back after more than
+  // deadMs without our input = the match is over; else 'p' on:0.
+  let keepT = 0, hiddenAt = 0;
+  function stopKeep() { if (keepT) { clearInterval(keepT); keepT = 0; } }
+  net.setHidden = function (on) {
+    if (S.dead || !S.ls) { stopKeep(); return; }
+    if (on) {
+      if (S.hidden) return;
+      S.hidden = true; hiddenAt = now();
+      R.netSend({ t: "p", on: 1, src: S.ls.me });
+      if (!keepT) keepT = setInterval(() => {
+        if (!S.hidden || S.dead || !S.ls) { stopKeep(); return; }
+        R.netSend({ t: "p", on: 1, src: S.ls.me });
+      }, keepMs);
+      return;
+    }
+    if (!S.hidden) return;
+    S.hidden = false;
+    stopKeep();
+    S.acc = 0;                       // no burst of the hidden time on return
+    const gap = now() - hiddenAt;
+    if (gap > S.ls.deadMs) {
+      R.die("net.otherStopped", { s: (gap / 1000).toFixed(0) });
+      return;
+    }
+    R.netSend({ t: "p", on: 0, src: S.ls.me });
+    S.stalled = false;
+  };
+
+  // the last n own tick hashes as [tick, hash] (the old probe's hist)
+  net.hist = function (n) {
+    const a = Array.from(S.ownH.entries());
+    return n == null ? a : a.slice(-n);
+  };
+  R.hashStep = hashStep;
+  R.deliver = deliver;
+  R.stopKeep = stopKeep;
+}
