@@ -225,7 +225,7 @@ test("spawn: rnd draws per try unchanged", () => {
   // maps (a worktree of that commit; also equal on 9df9faa, the commit
   // before maps are data). The pacman case is unchanged.
   // bombs (2026-11-18): the @400 counts grow. Creation is unchanged (no box
-  // before play); bombs.recharge is 900 ticks, so in 400 ticks the box
+  // before play); bombs.recharge (artifacts T1: artifacts.spawn.every) is 900 ticks, so in 400 ticks the box
   // schedule runs once, at attempt tick 0 after the energizer (Ruling 5),
   // 2 draws per try: +12 classic3, +4 classic9x4, +52 pacman, +8 conquest,
   // +6 owned at tick 1. classic9x4 and conquest keep exactly that offset to

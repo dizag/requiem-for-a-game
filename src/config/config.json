@@ -24,8 +24,7 @@
                   "ghostRest": { "min": 0.35, "span": 0.25 },
                   "heroRing": 6, "heroGap": 160,
                   "release": { "at1": 40, "at2": 110, "at3": 180, "count": 1 } },
-  "bombs":      { "fuse": 2, "range": 3, "flame": 0.5, "give": 3, "max": 3, "recharge": 45,
-                  "onMap": 1 },
+  "bombs":      { "fuse": 2, "range": 3, "flame": 0.5, "onMap": 1 },
   "input":      { "bothThumbs": 0.15 },
   "score":      { "dot": 10, "energizer": 100, "ghost": 150 },
   "conquest":   { "cooldown": 30 },
@@ -37,7 +36,7 @@
   "transit":    { "fee": 100, "feeMin": 10, "feeMax": 1000 },
   "mission":    { "every": 60, "maxOpen": 3, "distMin": 2, "distMax": 4,
                   "perSquare": 100, "deadline": 600 },
-  "shop":       { "bombPrice": 50, "rescuePrice": 200, "rescueMax": 1 },
+  "shop":       { "rescuePrice": 200, "rescueMax": 1 },
   "worldMap":   { "cell": 24 },
   "commands":   { "route": { "minPoints": 2, "maxPoints": 6 },
                   "range": { "min": 1, "max": 8 } }

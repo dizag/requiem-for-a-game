@@ -10,6 +10,9 @@ const bombs = (await import("../src/plugins/bombs/index.js")).default;
 const { bombsOf, stockOf, paidOf } = await import("../src/plugins/bombs/index.js");
 const { INTENT } = await import("../src/core/units.js");
 const DROP = INTENT.indexOf("drop");
+// artifacts T1: the cap is the catalog's bombs max (10; was bombs.max 3)
+const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
+const MAX = CATALOG.types.bombs.max;
 
 const keyXY = (k) => [Math.floor(k / 1000), k % 1000];
 const rescueOf = (w, h) => w.layerState.mission.rescue[h.id] ?? 0;
@@ -71,27 +74,26 @@ test("box bombs are spent before paid, and only a paid spend reports", () => {
   assert.equal(w.reports.length, 1);
 });
 
-test("box pickup never lifts the total over bombs.max", () => {
+test("box pickup never lifts the total over the bombs max", () => {
   const w = Core.createWorld({ seed: 3 });
   w.start(); w.stepTick();
   for (const g of w.ghosts) g.rest = 1e9;
   w.spawnQueue = [];
-  assert.equal(w.numbers.BOMB_MAX, 3);
   const h = w.heroes[0];
-  bombsOf(w).paid[h.id] = 2;
+  bombsOf(w).paid[h.id] = MAX - 1;
   onBox(w);
   w.stepTick();
   assert.equal(w.bombBox.size, 0);
   assert.equal(stockOf(w, h), 1);
-  assert.equal(stockOf(w, h) + paidOf(w, h), w.numbers.BOMB_MAX);
+  assert.equal(stockOf(w, h) + paidOf(w, h), MAX);
 });
 
 test("give over the cap reports capped with the cut", () => {
   const w = world();
   const h = w.heroes[0];
-  bombsOf(w).paid[h.id] = 2;
+  bombsOf(w).paid[h.id] = MAX - 1;
   assert.equal(w.applyCmd(0, { k: "give", seat: 0, bombs: 3, rescue: 0 }), true);
-  assert.equal(paidOf(w, h), 3);
+  assert.equal(paidOf(w, h), MAX);
   assert.deepEqual(w.reports, [{ k: "capped", seat: 0, item: "bomb", ref: "bomb", n: 2 }]);
 });
 

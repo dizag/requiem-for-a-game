@@ -18,7 +18,8 @@
    rows. move is awaited by the login path, never by the lockstep path. */
 "use strict";
 const { moveRoomIds } = require("./room-ids.cjs");
-const { DEFAULTS } = require("../../src/config/numbers.js");
+// artifacts T1: BOMB_MAX is the artifacts catalog's bombs max
+const { SHOP_NUMS } = require("../mission/shop-nums.cjs");
 
 const ZERO_KIT = Object.freeze({ bombs: 0, rescue: 0 });
 // two kits added, each item capped -> {bombs, rescue}
@@ -29,7 +30,7 @@ const addKits = (a, b, { BOMB_MAX, SHOP_RESCUE_MAX }) => ({
 
 class PlayerMove {
   constructor({ grid, records, knowledge, wallets, homes, vacancy, store, rooms, clients, onStoreErr,
-               tagOf, kits = null, nums = DEFAULTS }) {
+               tagOf, kits = null, nums = SHOP_NUMS }) {
     // the world grid (relay-world.cjs); Task 8: none = homes.grid at move
     // time (null until homes.load, so a mover built before the load works)
     this.grid = grid;

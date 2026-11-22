@@ -26,10 +26,23 @@
 // TICK_MS, SUB_MS, SCALE, GHOSTS_MAX, map sizes, SIEGE_SEATS,
 // TOWERS, protocol limits, render pixels.
 //
+// Artifacts T1 (spec 2026-11-22 §6.1): the common sections of
+// src/config/artifacts.json (spawn, hero, bomb) are numbers too. They are
+// read here under the path `artifacts.` (CONFIG below is config.json plus
+// those sections), so the world can override them like any other number.
+// The artifact types' own fields are checked by the artifacts plugin's
+// catalog (src/plugins/artifacts/catalog.js), not here.
+//
 // Pure: no DOM, no Math.random, no time, no fs.
 "use strict";
 
-import CONFIG from "./config.json" with { type: "json" };
+import CONFIG_FILE from "./config.json" with { type: "json" };
+import ARTIFACTS from "./artifacts.json" with { type: "json" };
+
+// the numbers' source: config.json, and artifacts.json's common sections
+// under `artifacts` (its `types` stay with the catalog)
+const CONFIG = Object.freeze({ ...CONFIG_FILE,
+  artifacts: { spawn: ARTIFACTS.spawn, hero: ARTIFACTS.hero, bomb: ARTIFACTS.bomb } });
 
 const TICK_MS = 50;
 
@@ -44,6 +57,7 @@ export const CONV = Object.freeze({
   secTicks:      (v, b = CONFIG.base)            => Math.round(v * b.second * 1000 / TICK_MS),
   secMs:         (v, b = CONFIG.base)            => Math.round(v * b.second * 1000),
   plain:         (v)                             => Math.round(v),
+  flag:          (v)                             => (v ? 1 : 0),
 });
 
 const own = Object.prototype.hasOwnProperty;
@@ -66,12 +80,19 @@ function leafPaths(o, pre = "") {
 }
 
 const goodNum = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+// the owner's value an entry's converter takes: a flag is a JSON boolean,
+// every other one a number >= 0
+const RAW_OK = { flag: (v) => typeof v === "boolean" };
+const rawOk = (e, v) => (RAW_OK[e.conv] ?? goodNum)(v);
+const RAW_WHY = { flag: " must be true or false" };
+const rawWhy = (e) => RAW_WHY[e.conv] ?? " must be a number";
 
 // Pairs of entries that bound each other (economy final review M6): lo is
 // at least `least` and at most hi. A mission at distance 1 or a range with
 // min > max would spawn nothing.
 const PAIRS = Object.freeze([
   Object.freeze({ lo: "mission.distMin", hi: "mission.distMax", least: 2 }),
+  Object.freeze({ lo: "artifacts.hero.hp", hi: "artifacts.hero.hpMax", least: 1 }),
 ]);
 const badPair = (c, { lo, hi, least }) => {
   const a = valueAt(c, lo)[1], b = valueAt(c, hi)[1];
@@ -95,8 +116,8 @@ const CONFIG_CHECKS = [
     return e === undefined ? null : "missing " + e.at;
   },
   (c, t) => {
-    const e = Object.values(t).find((e) => !goodNum(valueAt(c, e.at)[1]));
-    return e === undefined ? null : e.at + " must be a number";
+    const e = Object.values(t).find((e) => !rawOk(e, valueAt(c, e.at)[1]));
+    return e === undefined ? null : e.at + rawWhy(e);
   },
   (c, t) => {
     const e = Object.values(t).find((e) => {
@@ -165,14 +186,13 @@ const TABLE = {
   // ---- spawn (state machine Task 10, the spawn layer src/config/layers/spawn.json;
   // were literals in sim.js spawnGhost, spawnEnerg, killCheck and the start)
   ENERG_TRIES:    N("spawn.energizerTries",            "plain",         1,     10000,  "tries", "How many random cells are tried for one random energizer before giving up until the next time."),
-  // ---- bombs (spec 2026-11-18): a dropped bomb's fuse, its blast and flame, the
-  // stock a box gives and the boxes on the map; the two-thumb drop window
+  // ---- bombs (spec 2026-11-18): a dropped bomb's fuse, its blast and flame and
+  // the boxes on the map; the two-thumb drop window. Artifacts T1: what a box
+  // gives and the cap went to artifacts.json types.bombs (count, max), the
+  // box's return time to artifacts.spawn.every
   BOMB_FUSE:      N("bombs.fuse",                      "secTicks",      1,     6000,   "ticks", "How long a dropped bomb burns before it blows up."),
   BOMB_RANGE:     N("bombs.range",                     "cells",         1,     20,     "cells", "How far the blast reaches in each of the four directions (it stops before a wall)."),
   BOMB_FLAME:     N("bombs.flame",                     "secTicks",      1,     6000,   "ticks", "How long the flame stays on the cells the blast reached."),
-  BOMB_GIVE:      N("bombs.give",                      "plain",         1,     9,      "bombs", "How many bombs a bomb box gives the hero who takes it."),
-  BOMB_MAX:       N("bombs.max",                       "plain",         1,     9,      "bombs", "Most bombs a hero can carry."),
-  BOMB_RECHARGE:  N("bombs.recharge",                  "secTicks",      20,    72000,  "ticks", "How often a new bomb box appears (if there is room)."),
   BOMB_ON_MAP:    N("bombs.onMap",                     "plain",         0,     10,     "count", "Most bomb boxes on the map at once; 0 = none appear."),
   BOTH_THUMBS_MS: N("input.bothThumbs",                "secMs",         0,     1000,   "ms",    "Touch: pressing the opposite button within this time after the first drops a bomb."),
   // ---- spawn (continued; the bombs rows above keep their place in the order)
@@ -222,9 +242,15 @@ const TABLE = {
   MISSION_DIST_MAX: N("mission.distMax",               "plain",         1,     20,     "squares", "Most squares from the package to its destination."),
   MISSION_PER_SQUARE: N("mission.perSquare",           "plain",         0,     100000, "points", "Reward per square of distance for a delivered package."),
   MISSION_DEADLINE_MS: N("mission.deadline",           "secMs",         30000, 7200000, "ms",     "Life of a mission; at this time after spawn it ends wherever it is."),
-  SHOP_BOMB_PRICE: N("shop.bombPrice",                 "plain",         0,     100000, "points", "Price of one bomb in the shop."),
   SHOP_RESCUE_PRICE: N("shop.rescuePrice",             "plain",         0,     100000, "points", "Price of one rescue in the shop."),
   SHOP_RESCUE_MAX: N("shop.rescueMax",                 "plain",         0,     9,      "rescues", "Most rescues a player may hold at once."),
+  // ---- artifacts T1 (artifacts spec 2026-11-22 §6.1; src/config/artifacts.json)
+  ART_SPAWN_EVERY: N("artifacts.spawn.every",          "secTicks",      20,    72000,  "ticks", "How often a new artifact appears in the maze (if there is room)."),
+  ART_ON_MAP:     N("artifacts.spawn.onMap",           "plain",         0,     50,     "count", "Most artifacts on the floor of a maze at once; 0 = none appear."),
+  HERO_HP:        N("artifacts.hero.hp",               "plain",         1,     100,    "hp",    "A hero's life points at the start."),
+  HERO_HP_MAX:    N("artifacts.hero.hpMax",            "plain",         1,     100,    "hp",    "Most life points a hero can have."),
+  BOMB_SHIELD_DAMAGE: N("artifacts.bomb.damage",       "plain",         0,     100,    "hp",    "Life points a bomb's blast takes from a shield."),
+  BOMB_KILLS:     N("artifacts.bomb.killsHero",        "flag",          0,     1,      "0/1",   "1: a bomb's blast kills a hero without a shield at once; 0: it takes life points like a shot."),
   // world-map Task 11: the page's world map, screen pixels per square
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
   // ---- owner command limits (ghost-route / ghost-patrol {k:"tpl"} checks)
@@ -243,7 +269,8 @@ const TABLE = {
 export const NUMBERS = Object.freeze(Object.fromEntries(Object.entries(TABLE).map(([k, e]) =>
   [k, Object.freeze({ ...e, def: CONV[e.conv](valueAt(CONFIG, e.at)[1], CONFIG.base, CONFIG) })])));
 
-// The owner's config as loaded (admin page Task 5 shows it; read only).
+// The owner's config as loaded, with artifacts.json's common sections under
+// `artifacts` (admin page Task 5 shows it; read only).
 export { CONFIG };
 
 export const DEFAULTS = Object.freeze(

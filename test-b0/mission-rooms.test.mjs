@@ -19,7 +19,7 @@ const { RelayEvents, emitJoined } = require("../server/events.cjs");
 const { sendX } = require("../server/protocol/wire.cjs");
 const { createWallets } = require("../relay-wallet.cjs");
 const { openStore } = require("../relay-store.cjs");
-const { DEFAULTS } = require("../src/config/numbers.js");
+const { SHOP_NUMS } = require("../server/mission/shop-nums.cjs");
 
 const sock = (cid) => {
   const s = { cid, readyState: 1, sent: [], room: null, idx: -1 };
@@ -40,7 +40,7 @@ function make(points = {}) {
   wallets.load(points);
   for (const [pid, v] of Object.entries(points)) store.addPoints(pid, v, "seed");
   const kits = new KitBook({ store, events, stamps, registry, queries });
-  const shop = new Shop({ kits, wallets, stamps, nums: DEFAULTS });
+  const shop = new Shop({ kits, wallets, stamps, nums: SHOP_NUMS });
   return { events, registry, kits, shop };
 }
 // a running rules room with the plugin ids `plugins`

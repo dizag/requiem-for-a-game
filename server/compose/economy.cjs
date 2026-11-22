@@ -23,11 +23,12 @@ const { MissionSpawn } = require("../mission/mission-spawn.cjs");
 const { MissionCarry } = require("../mission/mission-carry.cjs");
 const { MissionSweep } = require("../mission/mission-sweep.cjs");
 const { MISSION_SWEEP_MS, MISSION_HAND_MS } = require("../../src/config/relay-numbers.cjs");
-const { DEFAULTS } = require("../../src/config/numbers.js");
+// artifacts T1: DEFAULTS plus the bomb's price and cap from the catalog
+const { SHOP_NUMS } = require("../mission/shop-nums.cjs");
 const { storeErr } = require("../util.cjs");
 
 function buildEconomy({ registry, queries, outcomes, events, timeline, clock, sendX, oPoll, oAhead,
-                        cmdMax, store, wallets, homes, knowledge, maps, nums = DEFAULTS,
+                        cmdMax, store, wallets, homes, knowledge, maps, nums = SHOP_NUMS,
                         rand = Math.random }) {
   const missionReports = new MissionReports({ registry, queries, outcomes, events, timeline, clock,
                                               oPoll, oAhead, cmdMax });

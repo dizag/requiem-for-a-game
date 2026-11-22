@@ -6,6 +6,10 @@ import assert from "node:assert/strict";
 const Core = await import("./fixtures/core.mjs");
 const bombs = (await import("../src/plugins/bombs/index.js")).default;
 const { bombsOf, stockOf } = await import("../src/plugins/bombs/index.js");
+// artifacts T1: a box gives the catalog's bombs count (3), capped at its max
+// (10; was bombs.give 3 / bombs.max 3)
+const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
+const { count: GIVE, max: MAX } = CATALOG.types.bombs;
 
 const keyXY = (k) => [Math.floor(k / 1000), k % 1000];
 
@@ -44,23 +48,23 @@ test("the first play tick places one bomb box on a valid cell; never more than o
   assert.ok(w.bombBox.size <= 1);
 });
 
-test("entering the box cell takes it: stock min(stock+3, 3), box gone", () => {
+test("entering the box cell takes it: stock min(stock+give, max), box gone", () => {
   const w = boxWorld(3);
   const h = w.heroes[0];
   bombsOf(w).stock[h.id] = 1;
   onBox(w);
   w.stepTick();
-  assert.equal(stockOf(w, h), 3);
+  assert.equal(stockOf(w, h), Math.min(1 + GIVE, MAX));
   assert.equal(w.bombBox.size, 0);
 });
 
 test("a full hero still empties the box", () => {
   const w = boxWorld(3);
   const h = w.heroes[0];
-  bombsOf(w).stock[h.id] = 3;
+  bombsOf(w).stock[h.id] = MAX;
   onBox(w);
   w.stepTick();
-  assert.equal(stockOf(w, h), 3);
+  assert.equal(stockOf(w, h), MAX);
   assert.equal(w.bombBox.size, 0);
 });
 
@@ -70,16 +74,18 @@ test("a hero with no stock entry has 0; a box gives it give", () => {
   assert.equal(stockOf(w, h), 0);
   onBox(w);
   w.stepTick();
-  assert.equal(stockOf(w, h), w.numbers.BOMB_GIVE);
+  assert.equal(stockOf(w, h), GIVE);
 });
 
 // final review: after a box is taken the schedule places a new one (state
 // boxRoom = bombsOn and not boxCapped, sim.js runs world.schedule only while
-// w.state is "play"); a small recharge (the numbers override) keeps it short
-test("a taken box comes back after bombs.recharge", () => {
+// w.state is "play"); a small recharge (the numbers override) keeps it short.
+// Artifacts T1: the box's return time is artifacts.spawn.every (was
+// bombs.recharge, the same 45 s)
+test("a taken box comes back after artifacts.spawn.every", () => {
   const RECHARGE = 20;
-  const w = boxWorld(3, { BOMB_RECHARGE: RECHARGE });
-  assert.equal(w.numbers.BOMB_RECHARGE, RECHARGE);
+  const w = boxWorld(3, { ART_SPAWN_EVERY: RECHARGE });
+  assert.equal(w.numbers.ART_SPAWN_EVERY, RECHARGE);
   onBox(w);
   w.stepTick();
   assert.equal(w.bombBox.size, 0);

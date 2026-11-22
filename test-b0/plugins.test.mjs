@@ -166,7 +166,13 @@ test("sessionHash uint32", () => {
   // world map, final review (a new number in DEFAULTS: WALLET_EARN_MAX, the
   // cap on one stay's earned; the numbers' hash is part of the session hash):
   // 418319070 (0x18ef0ade) -> 3249412582 (0xc1ae19e6)
-  assert.equal(h, 2884695999, "the STD sessionHash after the wallet earn cap");
+  assert.notEqual(h, 2884695999, "the STD sessionHash after the wallet earn cap");
+  // artifacts T1 (BOMB_GIVE, BOMB_MAX, BOMB_RECHARGE, SHOP_BOMB_PRICE left
+  // DEFAULTS; ART_SPAWN_EVERY, ART_ON_MAP, HERO_HP, HERO_HP_MAX,
+  // BOMB_SHIELD_DAMAGE, BOMB_KILLS came in; the bombs rows schedule every
+  // artifacts.spawn.every and call takeBombs without arguments):
+  // 2884695999 (0xabf0f7bf) -> 3458586327 (0xce25d6d7)
+  assert.equal(h, 3458586327, "the STD sessionHash after the artifacts catalog");
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

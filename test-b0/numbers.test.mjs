@@ -51,9 +51,16 @@ const TODAY = {
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,
   // bombs T1 (new numbers, bombs spec 2026-11-18): fuse 2 s, range 3 cells,
-  // flame 0.5 s, give 3, max 3, recharge 45 s, onMap 1; input.bothThumbs 0.15 s
-  BOMB_FUSE: 40, BOMB_RANGE: 3, BOMB_FLAME: 10, BOMB_GIVE: 3, BOMB_MAX: 3,
-  BOMB_RECHARGE: 900, BOMB_ON_MAP: 1, BOTH_THUMBS_MS: 150,
+  // flame 0.5 s, onMap 1; input.bothThumbs 0.15 s. Artifacts T1: give, max
+  // and recharge went to src/config/artifacts.json (types.bombs.count / max,
+  // spawn.every)
+  BOMB_FUSE: 40, BOMB_RANGE: 3, BOMB_FLAME: 10,
+  BOMB_ON_MAP: 1, BOTH_THUMBS_MS: 150,
+  // artifacts T1 (artifacts spec 2026-11-22 §6.1, the common sections of
+  // artifacts.json): a new artifact every 45 s, at most 3 on the floor; hero
+  // hp 5 of at most 10; a bomb takes 2 hp (of a shield) and kills a hero
+  ART_SPAWN_EVERY: 900, ART_ON_MAP: 3, HERO_HP: 5, HERO_HP_MAX: 10,
+  BOMB_SHIELD_DAMAGE: 2, BOMB_KILLS: 1,
   // world-map Task 4 (new numbers): the store writes every 2 s, keeps 100
   // ledger entries per player; transit fee 100, clamped to 10..1000
   WORLD_FLUSH_MS: 2000, WALLET_LEDGER_KEEP: 100,
@@ -67,7 +74,7 @@ const TODAY = {
   // shop: bomb 50, rescue 200, at most 1 rescue held
   MISSION_EVERY_MS: 60000, MISSION_MAX_OPEN: 3, MISSION_DIST_MIN: 2,
   MISSION_DIST_MAX: 4, MISSION_PER_SQUARE: 100, MISSION_DEADLINE_MS: 600000,
-  SHOP_BOMB_PRICE: 50, SHOP_RESCUE_PRICE: 200, SHOP_RESCUE_MAX: 1,
+  SHOP_RESCUE_PRICE: 200, SHOP_RESCUE_MAX: 1,   // artifacts T1: the bomb's price is types.bombs.price
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {
@@ -94,9 +101,6 @@ test("bombs numbers (spec table) and the two-thumb window", () => {
   assert.equal(DEFAULTS.BOMB_FUSE, 40);      // 2.0 s
   assert.equal(DEFAULTS.BOMB_RANGE, 3);
   assert.equal(DEFAULTS.BOMB_FLAME, 10);     // 0.5 s
-  assert.equal(DEFAULTS.BOMB_GIVE, 3);
-  assert.equal(DEFAULTS.BOMB_MAX, 3);
-  assert.equal(DEFAULTS.BOMB_RECHARGE, 900); // 45 s
   assert.equal(DEFAULTS.BOMB_ON_MAP, 1);
   assert.equal(DEFAULTS.BOTH_THUMBS_MS, 150);
 });
@@ -173,7 +177,9 @@ test("each override value is read once: the checked value is the merged value", 
 
 // ---- config.json (Task 0): sections, base values, owner units
 import { CONV, checkConfig } from "../src/config/numbers.js";
-import CONFIG from "../src/config/config.json" with { type: "json" };
+// the numbers' source: config.json plus artifacts.json's spawn / hero / bomb
+// under `artifacts` (artifacts T1)
+import { CONFIG } from "../src/config/numbers.js";
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const leaves = (o, pre = "") => Object.entries(o).flatMap(([k, v]) =>
@@ -191,6 +197,20 @@ const delAt = (o, at) => {
 // siege-answers Q6: relay.resume feeds both RESUME_MS and AWAY_TICKS (one
 // number, two units); every other path feeds exactly one entry.
 const SHARED = { "relay.resume": ["AWAY_TICKS", "RESUME_MS"] };
+
+test("artifacts T1: the common rows read artifacts.json; a bad flag is refused", () => {
+  assert.equal(NUMBERS.ART_SPAWN_EVERY.at, "artifacts.spawn.every");
+  assert.equal(NUMBERS.BOMB_KILLS.at, "artifacts.bomb.killsHero");
+  assert.deepEqual(CONFIG.artifacts, { spawn: { every: 45, onMap: 3 }, hero: { hp: 5, hpMax: 10 },
+                                       bomb: { damage: 2, killsHero: true } });
+  const c = clone(CONFIG);
+  c.artifacts.bomb.killsHero = false;
+  assert.equal(checkConfig(c, NUMBERS), null);
+  c.artifacts.bomb.killsHero = 1;
+  assert.match(checkConfig(c, NUMBERS), /artifacts\.bomb\.killsHero must be/);
+  for (const k of ["BOMB_GIVE", "BOMB_MAX", "BOMB_RECHARGE", "SHOP_BOMB_PRICE"])
+    assert.ok(!(k in NUMBERS), k + " gone");
+});
 
 test("config.json leaves and NUMBERS paths match (shared paths listed)", () => {
   const all = leaves(CONFIG).filter((p) => !p.startsWith("base."));
@@ -220,6 +240,7 @@ test("each converter turns a sample into the internal unit", () => {
     ["secTicks", 10, 200],
     ["secMs", 8, 8000],
     ["plain", 75, 75],
+    ["flag", true, 1],
   ];
   assert.deepEqual(rows.map((r) => r[0]).sort(), Object.keys(CONV).sort(), "one row per CONV key");
   for (const [c, v, want] of rows) assert.equal(CONV[c](v), want, c);

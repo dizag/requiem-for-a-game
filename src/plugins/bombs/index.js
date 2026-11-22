@@ -2,7 +2,7 @@
 // its pickup. Bombs run in every mode (Ruling 1: the layer has no `modes`).
 //   The box: a pickup kind of src/config/maps.json (pickups.bomb, held in
 //   this layer's set w.bombBox, Ruling 3). The timers row world.schedule
-//   (state bombsOn) runs spawnBombBox every bombs.recharge of attempt time,
+//   (state bombsOn) runs spawnBombBox every artifacts.spawn.every of attempt time,
 //   after the energizer's draw (Ruling 5); it asks the spawn layer's
 //   world.bombBox row, which holds only while there is room (state boxRoom:
 //   fewer than bombs.onMap boxes) and places one with placePickup (w.rnd).
@@ -10,7 +10,9 @@
 //   kind "bomb", as the towers do, Ruling 4): heroAtCenter fires
 //   `enterCell hero bomb`, whose interaction row calls takeBombs: the box is
 //   gone and the stock is min(stock + give, max) (a full hero still empties
-//   it). Random energizers never land on a box (kindAt).
+//   it). Artifacts T1: give and max are the catalog's types.bombs count and
+//   max (src/config/artifacts.json); Task 7 replaces this plugin. Random
+//   energizers never land on a box (kindAt).
 //   Stock is per hero id, a missing entry = 0 (Ruling 6). Conquest onReset
 //   (a failed attempt) and onOwned clear stock, bombs, flames and boxes.
 // The layer `bombs` {stock: {[heroId]: n}, bombs: [{key, fuse, by}],
@@ -39,7 +41,7 @@
 // flames and boxes, never paid. A hero is armed when stock + paid > 0;
 // dropBomb spends the box stock first, then paid, and a paid spend reports
 // {k:"spent", seat, item:"bomb", ref:"bomb"}. takeBombs caps the stock so
-// that stock + paid <= bombs.max. The relay's kit / give (mission plugin)
+// that stock + paid <= the catalog's bombs max. The relay's kit / give (mission plugin)
 // write paid only through setPaid / addPaid (pre-flight F20). stockOf stays
 // "box bombs"; the View's stock is the HUD count, stock + paid.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
@@ -52,6 +54,7 @@ import { blastCells } from "./blast.js";
 // rows hero.drop and the interaction row enterCell hero bomb
 import tables from "./tables.json" with { type: "json" };
 
+import { CATALOG } from "../artifacts/catalog.js";
 import { st, NO_STOCK, stockOf, paidOf, totalOf, setPaid, addPaid, spendOne } from "./paid.js";
 
 // an empty layer state; the boxes are stored as bombBox, the layer's field
@@ -179,7 +182,7 @@ const checks = {
 // the machine's methods (contract fn(acc, env, ...args) -> acc, see
 // core/machine/methods.js)
 const methods = {
-  // timers world.schedule (every bombs.recharge): one random box, if the
+  // timers world.schedule (every artifacts.spawn.every): one random box, if the
   // spawn layer's world.bombBox row holds (room on the map)
   spawnBombBox(acc, { world }){
     world.machine.value("spawn", "world", "bombBox", world, world);
@@ -188,9 +191,10 @@ const methods = {
   // spawn cell.kind: the cell's kind (the state boxCell picked it)
   bombKind: () => "bomb",
   // interaction enterCell hero bomb: the box is taken, the stock filled up
-  // to `max` less the paid bombs (give and max come from the row:
-  // bombs.give, bombs.max), so that stock + paid <= max
-  takeBombs(acc, { world: w, ctx }, give, max){
+  // to `max` less the paid bombs (give and max: the catalog's types.bombs
+  // count and max), so that stock + paid <= max
+  takeBombs(acc, { world: w, ctx }){
+    const { count: give, max } = CATALOG.types.bombs;
     const h = ctx.subj.a;
     w.bombBox.delete(ctx.key);
     const cap = Math.max(max - paidOf(w, h), NO_STOCK);

@@ -19,7 +19,8 @@ const { createWallets } = require("../relay-wallet.cjs");
 const { openStore } = require("../relay-store.cjs");
 const { PlayerMove } = require("../server/identity/player-move.cjs");
 const { buildEconomy } = require("../server/compose/economy.cjs");
-const { DEFAULTS } = require("../src/config/numbers.js");
+// artifacts T1: the bomb's price (50) and cap (10) are the artifacts catalog's
+const { SHOP_NUMS } = require("../server/mission/shop-nums.cjs");
 const { KEYS } = await import("../src/lang/index.js");
 
 const sock = (cid) => {
@@ -44,7 +45,7 @@ function make({ points = {} } = {}) {
   // the store's balances as the wallets' (a refused store move is logged, never thrown)
   for (const [pid, v] of Object.entries(points)) store.addPoints(pid, v, "seed");
   const kits = new KitBook({ store, events, stamps, registry, queries });
-  const shop = new Shop({ kits, wallets, stamps, nums: DEFAULTS });
+  const shop = new Shop({ kits, wallets, stamps, nums: SHOP_NUMS });
   return { store, events, registry, queries, stamps, wallets, kits, shop };
 }
 // a running room in the registry; players' sockets seated (null = a hole)
@@ -66,7 +67,7 @@ test("buy a bomb outside a maze: charged 50, kit +1, no stamp", async () => {
   assert.deepEqual(w.kits.kitOf("A"), { bombs: 1, rescue: 0 });
   assert.deepEqual(xs(ws), []);
   assert.deepEqual(last(ws), { t: "shop", points: 70, kit: { bombs: 1, rescue: 0 },
-                               prices: { bomb: 50, rescue: 200 }, max: { bomb: 3, rescue: 1 } });
+                               prices: { bomb: 50, rescue: 200 }, max: { bomb: 10, rescue: 1 } });
   await flush();
   assert.deepEqual(await w.store.loadKits(), { A: { bombs: 1, rescue: 0 } });
   assert.deepEqual((await w.store.getLedger("A")).filter((e) => e.why === "shop").map((e) => [e.delta, e.why, e.ref]), [[-50, "shop", "bomb"]]);
@@ -77,21 +78,22 @@ test("onShop answers the shop state", () => {
   const ws = sock("A");
   w.shop.onShop(ws);
   assert.deepEqual(last(ws), { t: "shop", points: 30, kit: { bombs: 0, rescue: 0 },
-                               prices: { bomb: 50, rescue: 200 }, max: { bomb: 3, rescue: 1 } });
+                               prices: { bomb: 50, rescue: 200 }, max: { bomb: 10, rescue: 1 } });
   const anon = sock(undefined);
   w.shop.onShop(anon);
   w.shop.onBuy(anon, { item: "bomb", n: 1 });
   assert.deepEqual(anon.sent, []);
 });
 
-test("buy over bombs.max refused before charge", () => {
+test("buy over the bombs max refused before charge", () => {
   const w = make({ points: { A: 1000 } });
   const ws = sock("A");
-  w.shop.onBuy(ws, { item: "bomb", n: 2 });
+  const max = SHOP_NUMS.BOMB_MAX;
+  w.shop.onBuy(ws, { item: "bomb", n: max - 1 });
   w.shop.onBuy(ws, { item: "bomb", n: 2 });
   assert.equal(last(ws).refused, "refused.shopMax");
-  assert.equal(w.wallets.points("A"), 900);
-  assert.deepEqual(w.kits.kitOf("A"), { bombs: 2, rescue: 0 });
+  assert.equal(w.wallets.points("A"), 1000 - (max - 1) * SHOP_NUMS.SHOP_BOMB_PRICE);
+  assert.deepEqual(w.kits.kitOf("A"), { bombs: max - 1, rescue: 0 });
 });
 
 test("rescue over rescueMax refused", () => {
@@ -224,18 +226,18 @@ test("load: the stored kits; an empty one is none", () => {
 test("a guest's kit moves to the account at login (PlayerMove with KitBook)", async () => {
   const w = make();
   w.kits.add("g-a", { bombs: 2, rescue: 1 });
-  w.kits.add("u1", { bombs: 2, rescue: 0 });
+  w.kits.add("u1", { bombs: SHOP_NUMS.BOMB_MAX - 1, rescue: 0 });   // the sum is capped at the max
   const mover = new PlayerMove({ grid: { moveOwner: () => [] }, records: { moveOwner: () => [] },
                                  knowledge: { moveList: () => [] }, wallets: w.wallets,
                                  homes: { homeSq: () => null }, vacancy: { forget() {} }, store: w.store,
                                  rooms: w.registry, clients: () => [], onStoreErr: () => () => {},
-                                 tagOf: (x) => x, kits: w.kits, nums: DEFAULTS });
+                                 tagOf: (x) => x, kits: w.kits, nums: SHOP_NUMS });
   await mover.move("g-a", "u1");
   assert.equal(w.kits.kitOf("g-a"), null);
-  assert.deepEqual(w.kits.kitOf("u1"), { bombs: 3, rescue: 1 });
+  assert.deepEqual(w.kits.kitOf("u1"), { bombs: SHOP_NUMS.BOMB_MAX, rescue: 1 });
   await flush();
   const saved = await w.store.loadKits();
-  assert.deepEqual(saved.u1, { bombs: 3, rescue: 1 });
+  assert.deepEqual(saved.u1, { bombs: SHOP_NUMS.BOMB_MAX, rescue: 1 });
   assert.equal(saved["g-a"], undefined);
 });
 

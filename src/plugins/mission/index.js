@@ -37,7 +37,7 @@
 // bombs and rescues absolutely (stamped on every join, it overwrites a
 // stale snapshot) and ends the rescue's safe window (rescue.js clearSafe:
 // a rebased clock must not inherit an old end tick); give{seat, bombs, rescue} adds to them, capped so that
-// stock + paid <= bombs.max and rescue <= shop.rescueMax. For each item it
+// stock + paid <= the artifacts catalog's bombs max and rescue <= shop.rescueMax. For each item it
 // cut, give reports {k:"capped", seat, item, ref:item, n:cut}; the cut part
 // is not refunded here (pre-flight F19: it stays in the relay's kit). Both
 // refuse a negative or non-integer count. The paid bombs are the bombs

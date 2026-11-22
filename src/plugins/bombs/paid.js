@@ -5,6 +5,7 @@
 // A drop spends the box stock first, then paid (spendOne); a paid spend
 // reports {k:"spent", seat, item:"bomb", ref:"bomb"}.
 // Pure: no DOM, no Math.random, no time.
+import { CATALOG } from "../artifacts/catalog.js";
 
 // the bombs layer state, null without the layer (a world built without the
 // plugin)
@@ -31,11 +32,12 @@ const WITH_LAYER = {
 function setPaid(w, h, n){
   WITH_LAYER[st(w) !== null](() => putPaid(st(w), h.id, n));
 }
-// give: n more paid bombs, capped so that stock + paid <= bombs.max;
+// give: n more paid bombs, capped so that stock + paid <= the catalog's
+// bombs max (artifacts T1: was bombs.max);
 // returns the cut part (0 when all of it landed, or without the layer)
 function addPaid(w, h, n){
   return WITH_LAYER[st(w) !== null](() => {
-    const room = Math.max(w.numbers.BOMB_MAX - totalOf(w, h), NO_STOCK);
+    const room = Math.max(CATALOG.types.bombs.max - totalOf(w, h), NO_STOCK);
     const add = Math.min(n, room);
     putPaid(st(w), h.id, paidOf(w, h) + add);
     return n - add;

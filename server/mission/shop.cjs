@@ -11,11 +11,12 @@
 // (the seat left at that moment, the room is not running) leaves the ware
 // in the kit, charged once: the next seat's kit stamp gives it.
 /* Ids: the buyer is ws.cid, the id the wallets use. A socket without one
-   gets no answer. Every number is config's (numbers.js: the prices and
-   caps; relay-numbers.cjs: SHOP_BUY_MAX). */
+   gets no answer. Every number is config's (shop-nums.cjs: numbers.js
+   and the artifacts catalog's bomb price and cap; relay-numbers.cjs:
+   SHOP_BUY_MAX). */
 "use strict";
 
-const { DEFAULTS } = require("../../src/config/numbers.js");
+const { SHOP_NUMS } = require("./shop-nums.cjs");
 const { SHOP_BUY_MAX } = require("../../src/config/relay-numbers.cjs");
 const { itemOf, ZERO_KIT } = require("./shop-items.cjs");
 
@@ -25,7 +26,7 @@ const isN = (n) => Number.isInteger(n) && n >= 1 && n <= SHOP_BUY_MAX;
 const giveOf = (it, n) => ({ ...ZERO_KIT, [it.field]: n });
 
 class Shop {
-  constructor({ kits, wallets, nums = DEFAULTS, send: sendTo = send }) {
+  constructor({ kits, wallets, nums = SHOP_NUMS, send: sendTo = send }) {
     this.kits = kits;               // KitBook (kitOf, add, seatOf, giveAt: the give stamp)
     this.wallets = wallets;         // relay-wallet.cjs (points, add)
     this.nums = nums;               // SHOP_*_PRICE, BOMB_MAX, SHOP_RESCUE_MAX
