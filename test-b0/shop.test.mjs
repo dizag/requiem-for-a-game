@@ -24,8 +24,8 @@ const { SHOP_NUMS } = require("../server/mission/shop-nums.cjs");
 const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
 // artifacts T10: a kit is {pack, hp, rescue}; the ware "bombs" goes into the pack
 const BOMB_MAX = CATALOG.types.bombs.max, BOMB_PRICE = CATALOG.types.bombs.price;
-const KIT = (bombs, rescue) => ({ pack: bombs ? [{ type: "bombs", count: bombs, left: null, hp: null }] : [],
-                                  hp: SHOP_NUMS.HERO_HP, rescue });
+const KIT = (bombs, rescue, hp = SHOP_NUMS.HERO_HP) => ({
+  pack: bombs ? [{ type: "bombs", count: bombs, left: null, hp: null }] : [], hp, rescue });
 const addKit = (w, pid, bombs, rescue) => {
   if (bombs) w.kits.add(pid, { type: "bombs", count: bombs });
   if (rescue) w.kits.add(pid, { rescue });
@@ -245,10 +245,12 @@ test("a guest's kit moves to the account at login (PlayerMove with KitBook)", as
                                  tagOf: (x) => x, kits: w.kits, nums: SHOP_NUMS });
   await mover.move("g-a", "u1");
   assert.equal(w.kits.kitOf("g-a"), null);
-  assert.deepEqual(w.kits.kitOf("u1"), KIT(BOMB_MAX, 1));
+  // the two kits are summed: hp 5 + 5, capped at HERO_HP_MAX (10)
+  const hp = Math.min(2 * SHOP_NUMS.HERO_HP, SHOP_NUMS.HERO_HP_MAX);
+  assert.deepEqual(w.kits.kitOf("u1"), KIT(BOMB_MAX, 1, hp));
   await flush();
   const saved = await w.store.loadKits();
-  assert.deepEqual(saved.u1, KIT(BOMB_MAX, 1));
+  assert.deepEqual(saved.u1, KIT(BOMB_MAX, 1, hp));
   assert.equal(saved["g-a"], undefined);
 });
 

@@ -20,8 +20,8 @@ const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pac-eco-"
 // artifacts T10: a kit is {pack, hp, rescue}; a bombs slot is capped at the catalog row's max
 const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
 const BOMB_MAX = CATALOG.types.bombs.max;
-const KIT = (bombs, rescue) => ({ pack: bombs ? [{ type: "bombs", count: bombs, left: null, hp: null }] : [],
-                                  hp: 5, rescue });
+const KIT = (bombs, rescue, hp = 5) => ({
+  pack: bombs ? [{ type: "bombs", count: bombs, left: null, hp: null }] : [], hp, rescue });
 
 test("memory store round-trips kits and missions", async () => {
   const s = openStore({});
@@ -98,7 +98,7 @@ function mover({ store, kits }) {
     grid: { moveOwner: none }, records: { moveOwner: none }, knowledge: { moveList: none },
     wallets: { moveAll: () => 0 }, homes: { homeSq: () => null }, vacancy: { forget() {} },
     store, rooms, clients: none, tagOf: (c) => "tag-" + c, onStoreErr: () => (e) => { throw e; },
-    kits, nums: { SHOP_RESCUE_MAX: 2 },
+    kits, nums: { SHOP_RESCUE_MAX: 2, HERO_HP_MAX: 8 },
   });
 }
 function fakeKits(seed) {
@@ -113,10 +113,12 @@ test("PlayerMove adds the guest kit to the account's, capped", async () => {
   await store.commit(Object.entries(seed).map(([pid, kit]) => ({ k: "kit", pid, kit })));
   const kits = fakeKits(seed);
   await mover({ store, kits }).move("g-a", "u1");
-  assert.deepEqual(kits.kitOf("u1"), KIT(BOMB_MAX, 1));
+  // the kits are summed: hp 5 + 5 capped at HERO_HP_MAX (8 here)
+  assert.deepEqual(kits.kitOf("u1"), KIT(BOMB_MAX, 1, 8));
   assert.equal(kits.kitOf("g-a"), null);
-  assert.deepEqual(await store.loadKits(), { u1: KIT(BOMB_MAX, 1) });
+  assert.deepEqual(await store.loadKits(), { u1: KIT(BOMB_MAX, 1, 8) });
   // rescue capped by SHOP_RESCUE_MAX; an account with no kit takes the guest's
+  // (its hp as it is: NO_KIT adds nothing)
   const k2 = fakeKits({ "g-b": KIT(1, 5) });
   await mover({ store, kits: k2 }).move("g-b", "u2");
   assert.deepEqual(k2.kitOf("u2"), KIT(1, 2));

@@ -6,8 +6,9 @@
       record and its known cell go with it, so the account never takes it;
    2. in memory: the squares, the records, the known list (a union), the
       points and the paid kit (economy Task 8; artifacts T10: the two
-      backpacks stack, each type capped at its catalog max, the higher hp,
-      rescues capped by SHOP_RESCUE_MAX: shop-items.cjs mergeKits) move
+      backpacks are summed: each type stacked and capped at its catalog
+      max, hp a + b capped by HERO_HP_MAX, rescues a + b capped by
+      SHOP_RESCUE_MAX: shop-items.cjs mergeKits) move
       from `from` to `to`;
    3. the sockets of `from` and every id a room holds become `to`, and
       `from`'s offline mark goes — all still synchronous, so no message of
@@ -21,7 +22,7 @@
 "use strict";
 const { moveRoomIds } = require("./room-ids.cjs");
 const { SHOP_NUMS } = require("../mission/shop-nums.cjs");
-const { ZERO_KIT, mergeKits } = require("../mission/shop-items.cjs");
+const { NO_KIT, mergeKits } = require("../mission/shop-items.cjs");
 
 class PlayerMove {
   constructor({ grid, records, knowledge, wallets, homes, vacancy, store, rooms, clients, onStoreErr,
@@ -66,7 +67,7 @@ class PlayerMove {
   moveKit(from, to) {
     const guest = this.kits ? this.kits.kitOf(from) : null;
     if (!guest) return null;
-    const kit = mergeKits(guest, this.kits.kitOf(to) || ZERO_KIT, this.nums);
+    const kit = mergeKits(guest, this.kits.kitOf(to) || NO_KIT, this.nums);
     this.kits.moveKit(from, to, kit);
     return kit;
   }

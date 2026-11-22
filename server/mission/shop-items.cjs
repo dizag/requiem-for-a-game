@@ -28,6 +28,9 @@ const itemOf = (item) => (typeof item === "string" && Object.hasOwn(ITEMS, item)
 
 // a kit with nothing in it
 const ZERO_KIT = Object.freeze({ pack: Object.freeze([]), hp: DEFAULTS.HERO_HP, rescue: 0 });
+// what an account without a kit adds to a merge: nothing (hp 0, so the
+// guest's kit moves as it is; ZERO_KIT's start hp would be added on top)
+const NO_KIT = Object.freeze({ pack: Object.freeze([]), hp: 0, rescue: 0 });
 
 const slotOf = (kit, type) => kit.pack.find((s) => s.type === type) || null;
 const capOf = (type) => (own.call(CATALOG.types[type], "max") ? CATALOG.types[type].max : Number.MAX_SAFE_INTEGER);
@@ -76,14 +79,14 @@ function addGive(kit, give) {
 
 // two kits as one (PlayerMove: a guest's kit joins the account's): a's
 // slots stacked onto b's (addTo: capped at each row's max, a new slot
-// keeps a's left / hp), the higher hp, the rescues capped at nums'
-// SHOP_RESCUE_MAX -> a new kit
+// keeps a's left / hp), the two hp summed and capped at nums' HERO_HP_MAX,
+// the rescues summed and capped at nums' SHOP_RESCUE_MAX -> a new kit
 function mergeKits(a, b, nums) {
   const out = copyKit(b);
   for (const s of a.pack) addTo(out.pack, CATALOG, s.type, s.count, s.left, s.hp);
-  out.hp = Math.max(a.hp, b.hp);
+  out.hp = Math.min(a.hp + b.hp, nums.HERO_HP_MAX);
   out.rescue = Math.min(a.rescue + b.rescue, nums.SHOP_RESCUE_MAX);
   return copyKit(out);
 }
 
-module.exports = { ITEMS, itemOf, ZERO_KIT, priceOf, maxOf, heldIn, giveOf, copyKit, addGive, mergeKits };
+module.exports = { ITEMS, itemOf, ZERO_KIT, NO_KIT, priceOf, maxOf, heldIn, giveOf, copyKit, addGive, mergeKits };
