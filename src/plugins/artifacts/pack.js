@@ -20,7 +20,6 @@
 //   next piece of the stack). A slot with hp null takes nothing.
 //
 // Pure and integer-only: lockstep code. They mutate only `slots`.
-"use strict";
 
 const own = Object.prototype.hasOwnProperty;
 const valueOf = (row, field) => (own.call(row, field) ? row[field] : null);

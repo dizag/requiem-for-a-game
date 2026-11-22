@@ -23,7 +23,8 @@ const { MissionSpawn } = require("../mission/mission-spawn.cjs");
 const { MissionCarry } = require("../mission/mission-carry.cjs");
 const { MissionSweep } = require("../mission/mission-sweep.cjs");
 const { MISSION_SWEEP_MS, MISSION_HAND_MS } = require("../../src/config/relay-numbers.cjs");
-// artifacts T1: DEFAULTS plus the bomb's price and cap from the catalog
+// numbers.js DEFAULTS only (artifacts T10): a ware's price and cap come from
+// the artifacts catalog (shop-items.cjs), not from these numbers
 const { SHOP_NUMS } = require("../mission/shop-nums.cjs");
 const { storeErr } = require("../util.cjs");
 

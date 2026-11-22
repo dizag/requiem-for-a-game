@@ -121,7 +121,8 @@ test("w.msgArgs travels in serialize/restore, not in tickHash", async () => {
 });
 
 // bombs Task 5: the flame's death markers (deadTo keys the core emits from
-// src/plugins/bombs/index.js, not t() literals) exist in both languages
+// src/plugins/artifacts/fuse.js since artifacts T7, not t() literals) exist
+// in both languages
 test("by.bomb and by.ownBomb exist in en and bg", () => {
   setLang("en");
   assert.equal(t("by.bomb", { n: 2 }), "P2's bomb");
