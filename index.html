@@ -41,7 +41,9 @@
   .pack-slot.sel{border-color:#ffd27a;box-shadow:0 0 8px rgba(255,210,122,.6)}
   .pack-count{color:#cfe0ff;font-size:11px;font-weight:700}
   .pack-hp{position:absolute;top:1px;right:3px;color:#9fe8ff;font-size:9px}
-  .pack-hp[hidden],.pack-time[hidden]{display:none}
+  .pack-hp[hidden],.pack-time[hidden],.pack-run[hidden]{display:none}
+  .pack-run{color:#8a94a8;font-size:8px;font-weight:700;letter-spacing:.5px}
+  .pack-slot.run .pack-run{color:#7dff9a}
   .pack-time{width:100%;height:3px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden}
   .pack-bar{height:100%;width:0;background:#ffd27a}
   .heart:not(.on){opacity:.22}
@@ -201,7 +203,7 @@
 <!-- economy Task 15: the delivery window (src/app/mission/view.js clones it
      into #missionWin; [data-mission-x] = a part it fills, [data-t] = its key) -->
 <!-- artifacts T11: a pack slot and a heart (src/adapters/hud-dom/pack.js) -->
-<template id="tpl-pack-slot"><div class="pack-slot"><canvas class="pack-icon" width="24" height="24"></canvas><span class="pack-count"></span><span class="pack-hp"></span><div class="pack-time"><div class="pack-bar"></div></div></div></template>
+<template id="tpl-pack-slot"><div class="pack-slot"><canvas class="pack-icon" width="24" height="24"></canvas><span class="pack-count"></span><span class="pack-hp"></span><span class="pack-run" hidden></span><div class="pack-time"><div class="pack-bar"></div></div></div></template>
 <template id="tpl-heart"><canvas class="heart" width="12" height="12"></canvas></template>
 <template id="tpl-mission"><div class="mission"><h3 data-t="mission.title"></h3><div class="mission-pkg" data-t="pickup.package"></div><div data-mission-to></div><div data-mission-reward></div><div class="mission-left" data-mission-left></div><div class="mission-note" data-mission-note hidden></div></div></template>
 <div id="missionWin"></div>

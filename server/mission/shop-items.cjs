@@ -54,7 +54,8 @@ const heldIn = (kit, it) => FIELDS[it.field].held(kit, it);
 // a give of n of one ware: {type, count} or {rescue} (the give command's fields)
 const giveOf = (it, n) => FIELDS[it.field].give(it, n);
 
-// a deep copy of a kit
+// a deep copy of a kit; its slots are {type, count, left, hp} (a page's
+// `on`, pack.js, never goes into a kit: a kit's slots start off)
 const copyKit = (kit) => ({ pack: kit.pack.map((s) => ({ type: s.type, count: s.count, left: s.left, hp: s.hp })),
                             hp: kit.hp, rescue: kit.rescue });
 
@@ -70,7 +71,7 @@ function addGive(kit, give) {
   const out = copyKit(kit);
   ADD_TYPE[isTypeGive(give)](out, give);
   out.rescue += isCount(give.rescue) ? give.rescue : NONE;
-  return out;
+  return copyKit(out);
 }
 
 // two kits as one (PlayerMove: a guest's kit joins the account's): a's
@@ -82,7 +83,7 @@ function mergeKits(a, b, nums) {
   for (const s of a.pack) addTo(out.pack, CATALOG, s.type, s.count, s.left, s.hp);
   out.hp = Math.max(a.hp, b.hp);
   out.rescue = Math.min(a.rescue + b.rescue, nums.SHOP_RESCUE_MAX);
-  return out;
+  return copyKit(out);
 }
 
 module.exports = { ITEMS, itemOf, ZERO_KIT, priceOf, maxOf, heldIn, giveOf, copyKit, addGive, mergeKits };

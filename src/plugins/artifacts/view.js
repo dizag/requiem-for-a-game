@@ -3,14 +3,16 @@
 // bombs' canvas drawing (draw2d).
 //
 // viewData(w, heroId) -> plain data, null without the layer:
-//   pack     my slots [{type, icon, count, left, full, hp}]: icon the catalog
-//            row's; left the current piece's ticks (null: not timed), full
-//            the row's durTicks (null: not timed); hp the shield's points
-//            (null: not a shield);
+//   pack     my slots [{type, icon, count, left, full, hp, on}]: icon the
+//            catalog row's; left the current piece's ticks (null: not
+//            timed), full the row's durTicks (null: not timed); hp the
+//            shield's points (null: not a shield); on the current piece was
+//            turned on (pack.js; a timed slot runs only when on);
 //   sel      the selected slot, clamped (0 for an empty pack);
 //   hp, hpMax  my hero's hp and the numbers row HERO_HP_MAX;
 //   floor    the piles [{x, y, sprite}] (cells, the row's sprite);
-//   shielded the ids of alive heroes whose selected slot absorbs (a halo);
+//   shielded the ids of alive heroes whose selected slot absorbs and is on
+//            (a halo);
 //   jumps    the jumps of the last tick [{id, x0, y0, x1, y1, tick}] (cells:
 //            from, to), from w.artFx, the jump's view note (effects.js),
 //            which is in no hash and no serialize: a note older than the
@@ -40,13 +42,14 @@ const xy = (k) => { const [x, y] = keyXY(k); return { x, y }; };
 const rowOf = (type) => CATALOG.types[type] ?? NO_ROW;
 const fullOf = (row) => (own.call(row, "durTicks") ? row.durTicks : null);
 const slotView = (s) => ({ type: s.type, icon: rowOf(s.type).icon, count: s.count, left: s.left,
-                           full: fullOf(rowOf(s.type)), hp: s.hp });
+                           full: fullOf(rowOf(s.type)), hp: s.hp, on: s.on === true });
 const slotsOf = (s, h) => (h ? s.pack[h.id] ?? NO_SLOTS : NO_SLOTS);
 
-// the selected slot absorbs hits (its row has blocks): the hero has a halo
+// the selected slot absorbs hits (its row has blocks) and is on: a halo
 function absorbs(s, h){
   const p = slotsOf(s, h);
-  return p.length > 0 && own.call(rowOf(p[clampSel(p, s.sel[h.id] ?? 0)].type), "blocks");
+  const slot = p[clampSel(p, s.sel[h.id] ?? 0)];
+  return p.length > 0 && slot.on === true && own.call(rowOf(slot.type), "blocks");
 }
 // the last tick's jumps (the tick that just ran is w.tick - 1)
 function jumpsOf(w){

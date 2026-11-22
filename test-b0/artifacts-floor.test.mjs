@@ -92,7 +92,7 @@ test("pickup adds to pack", () => {
   assert.equal(w.kindAt(k), "artifact");
   onCell(w, 0, k);
   w.stepTick();
-  assert.deepEqual(packOf(w, h), [{ type: "shield", count: 1, left: 100, hp: 3 }]);
+  assert.deepEqual(packOf(w, h), [{ type: "shield", count: 1, left: 100, hp: 3, on: false }]);
   assert.deepEqual(floorOf(w), []);
   assert.equal(w.kindAt(k), undefined);
 });
@@ -130,7 +130,7 @@ test("death scatters every slot", () => {
   s.pack[h.id] = [
     { type: "bombs", count: 4, left: null, hp: null },
     { type: "shield", count: 2, left: 77, hp: 2 },
-    { type: "speed", count: 1, left: 33, hp: null },
+    { type: "speed", count: 1, left: 33, hp: null, on: true },
   ];
   s.sel[h.id] = 2;
   s.dash[h.id] = 9;
@@ -145,6 +145,8 @@ test("death scatters every slot", () => {
   assert.deepEqual([byType.shield.count, byType.shield.left, byType.shield.hp], [2, 77, 2]);
   assert.deepEqual([byType.speed.count, byType.speed.left, byType.speed.hp], [1, 33, null]);
   assert.equal(new Set(s.floor.map(f => f.key)).size, 3);
+  // follow-up 2026-11-22: a pile carries no `on` (picked up, it starts off)
+  assert.equal(s.floor.some(f => "on" in f), false, "no pile has on");
   for (const f of s.floor){
     const [x, y] = keyXY(f.key);
     assert.equal(terrainAt(w, x, y), "floor");

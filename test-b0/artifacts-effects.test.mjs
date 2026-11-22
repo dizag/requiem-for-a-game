@@ -19,7 +19,9 @@ const USE = INTENT.indexOf("use");
 const WEST = 3;
 const T = CATALOG.types;
 
-const slot = (type, count = 1) => ({ type, count, ...fresh(CATALOG, type) });
+// follow-up 2026-11-22: a timed slot runs only once turned on; the older
+// tests here start with the piece already on (on = true)
+const slot = (type, count = 1, on = true) => ({ type, count, ...fresh(CATALOG, type), on });
 
 // a started world on STD without bombs, ghosts kept away
 function world(opts = {}){
@@ -182,5 +184,96 @@ test("dash ticks enter the checksum and round-trip", () => {
   const v = world();
   v.restore(snap);
   assert.equal(artOf(v).dash[h.id], artOf(w).dash[h.id]);
+  assert.equal(v.wireHash(), w.wireHash());
+});
+
+// follow-up 2026-11-22: timed artifacts start only by hand (the use button)
+const back = (h) => (h.h + HALF_TURN) % DIRS.length;
+
+test("a timed slot starts off: no tick, no speed, no shield", () => {
+  const w = world();
+  const h = w.heroes[0];
+  setPack(w, h, [slot("speed", 1, false)]);
+  run(w, 10);
+  assert.equal(packOf(w, h)[0].left, T.speed.durTicks, "an off speed does not run down");
+  assert.equal(kOf(w, h), 1000, "an off speed gives no pace");
+  setPack(w, h, [slot("shield", 1, false)]);
+  const hp = h.hp;
+  assert.equal(w.hurtHero(h, 1, "shot", null), "hurt", "an off shield absorbs nothing");
+  assert.equal(h.hp, hp - 1);
+  assert.equal(packOf(w, h)[0].hp, T.shield.hp);
+});
+
+test("use turns a timed slot on; a second use does nothing and turns back", () => {
+  const w = world();
+  const h = w.heroes[0];
+  setPack(w, h, [slot("speed", 1, false)]);
+  w.stepTick([USE]);
+  assert.equal(packOf(w, h)[0].on, true);
+  assert.equal(packOf(w, h)[0].count, 1, "turning on spends nothing");
+  assert.equal(kOf(w, h), 1300);
+  const left = packOf(w, h)[0].left;
+  run(w, 3);
+  assert.equal(packOf(w, h)[0].left, left - 3, "it runs");
+  const turned = back(h);
+  assert.notEqual(h.want, turned);
+  w.stepTick([USE]);
+  assert.equal(packOf(w, h)[0].on, true);
+  assert.equal(h.want, turned, "already on: the hero turned back");
+});
+
+test("switching away pauses an on slot; it resumes when selected again", () => {
+  const w = world();
+  const h = w.heroes[0];
+  setPack(w, h, [slot("speed", 1, false), slot("jump")]);
+  w.stepTick([USE]);
+  w.stepTick([NEXT]);
+  const left = packOf(w, h)[0].left;
+  run(w, 5);
+  assert.equal(packOf(w, h)[0].left, left, "paused while not selected");
+  assert.equal(packOf(w, h)[0].on, true, "it stays on");
+  w.stepTick([NEXT]);
+  run(w, 5);
+  assert.ok(packOf(w, h)[0].left < left, "it runs again");
+});
+
+test("the next piece of a stack is fresh and off", () => {
+  const w = world();
+  const h = w.heroes[0];
+  setPack(w, h, [slot("speed", 2)]);
+  packOf(w, h)[0].left = 1;
+  run(w, 1);
+  assert.deepEqual(packOf(w, h)[0], { type: "speed", count: 1, left: T.speed.durTicks, hp: null, on: false });
+  run(w, 5);
+  assert.equal(packOf(w, h)[0].left, T.speed.durTicks, "the new piece waits for the use button");
+  setPack(w, h, [slot("shield", 2)]);
+  packOf(w, h)[0].hp = 1;
+  w.hurtHero(h, 1, "bomb", null);
+  assert.equal(packOf(w, h)[0].count, 1, "the broken piece is gone");
+  assert.equal(packOf(w, h)[0].on, false, "the next shield is off");
+});
+
+test("a used-up shield does not start the speed behind it", () => {
+  const w = world();
+  const h = w.heroes[0];
+  setPack(w, h, [slot("shield"), slot("speed", 1, false)]);
+  packOf(w, h)[0].left = 1;
+  run(w, 1);
+  assert.equal(selOf(w, h).type, "speed", "the selection moved on");
+  run(w, 5);
+  assert.equal(selOf(w, h).left, T.speed.durTicks, "the speed did not start by itself");
+  assert.equal(kOf(w, h), 1000);
+});
+
+test("on enters the checksum and round-trips", () => {
+  const w = world();
+  const h = w.heroes[0];
+  setPack(w, h, [slot("speed", 1, false)]);
+  const before = w.wireHash();
+  w.stepTick([USE]);
+  assert.notEqual(w.wireHash(), before);
+  const v = world();
+  v.restore(w.serialize());
+  assert.equal(packOf(v, h)[0].on, true);
   assert.equal(v.wireHash(), w.wireHash());
 });

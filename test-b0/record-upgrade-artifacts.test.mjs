@@ -70,7 +70,8 @@ test("old record upgrades", () => {
   assert.doesNotThrow(() => w.restore(oldSnap()));
   const back = JSON.parse(w.serialize());
   assert.equal(back.v, NEW_SNAP_V);
-  assert.deepEqual(back.layers.artifacts.pack, { 0: [bombs(3)] });
+  // the page's own pack slot carries `on` (off: an upgraded slot starts off)
+  assert.deepEqual(back.layers.artifacts.pack, { 0: [{ ...bombs(3), on: false }] });
   assert.equal(back.layers.artifacts.floor.length, 1);
   assert.deepEqual(back.layers.artifacts.bombs, [{ id: 0, ...OLD_BOMB }]);
   assert.deepEqual(back.layers.artifacts.flames, [{ id: 1, ...OLD_FLAME }]);

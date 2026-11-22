@@ -21,6 +21,8 @@ export default {
   "hud.score": "ТОЧКИ {score} · ОБРАНИ {pct}%",
   "hud.hp": "ЖИВОТ {hp}/{max}",
   "hud.pack": "РАНИЦА · E / докосни = следващо",
+  "hud.packOn": "ВКЛ",
+  "hud.packOff": "ИЗКЛ",
   "hud.towers": "КУЛИ {k}/{n}",
   "hud.attemptFailed": "ОПИТ {n} ПРОПАДНА · нов след {s} с",
   "hud.solo": "САМ · без мрежа",

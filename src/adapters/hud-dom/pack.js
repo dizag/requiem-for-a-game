@@ -6,7 +6,11 @@
 //   a slot   an icon canvas (the skin's drawing of the row's icon), the
 //            count, the shield's points (.pack-hp, hidden when none) and a
 //            time bar (.pack-time > .pack-bar, hidden when not timed); the
-//            selected slot has class `sel`; its title is the art.<type> text
+//            selected slot has class `sel`; its title is the art.<type> text;
+//            the selected timed slot shows whether it runs (.pack-run, the
+//            text hud.packOn / hud.packOff, class `run` on the slot while
+//            on; hidden on every other slot: follow-up 2026-11-22, a timed
+//            slot starts only by the use button)
 //   hearts   hpMax canvases, the first hp with class `on`
 // A tap / click on the strip is the intent {k:"next"} to the one handler
 // (onIntent: a later call replaces it, src/ports/input.js). It reads
@@ -19,6 +23,8 @@ import { t } from "../../lang/index.js";
 
 const PCT = 100;
 const NO_SPRITES = Object.freeze({});
+// by "the slot runs": the marker's text key
+const RUN_KEY = { true: "hud.packOn", false: "hud.packOff" };
 
 // a type's name text: art.<type> (en.js / bg.js)
 const artKey = (type) => "art." + type;
@@ -69,12 +75,21 @@ function createPackHud(doc, opts = {}){
     setText(pick(el, "pack-count"), String(s.count));
     const hp = pick(el, "pack-hp"), time = pick(el, "pack-time");
     if (hp){ hp.hidden = s.hp == null; setText(hp, s.hp == null ? "" : String(s.hp)); }
+    const timed = s.full != null && s.left != null && s.full > 0;
     if (time){
-      const timed = s.full != null && s.left != null && s.full > 0;
       time.hidden = !timed;
       const bar = pick(time, "pack-bar");
       if (bar && timed) bar.style.width = Math.round(PCT * s.left / s.full) + "%";
     }
+    runMark(el, timed && on, s.on === true);
+  }
+  // the selected timed slot's marker: on or off
+  function runMark(el, shown, running){
+    el.classList.toggle("run", shown && running);
+    const mark = pick(el, "pack-run");
+    if (!mark) return;
+    mark.hidden = !shown;
+    setText(mark, shown ? t(RUN_KEY[running]) : "");
   }
   function packStrip(a){
     const key = a.pack.map((s) => s.type + ":" + s.icon).join(",");

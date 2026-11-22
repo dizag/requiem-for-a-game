@@ -27,6 +27,10 @@ export default {
   "hud.score": "SCORE {score} · DOTS {pct}%",
   "hud.hp": "HP {hp}/{max}",
   "hud.pack": "PACK · E / tap = next",
+  // follow-up 2026-11-22: the selected timed slot (shield, speed) runs or
+  // waits for the use button
+  "hud.packOn": "ON",
+  "hud.packOff": "OFF",
   "hud.towers": "TOWERS {k}/{n}",
   "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
   "hud.solo": "SOLO · offline",

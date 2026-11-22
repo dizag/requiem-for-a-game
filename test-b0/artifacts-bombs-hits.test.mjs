@@ -19,7 +19,7 @@ const Weave = (await import("./fixtures/core.mjs")).onMap("weave");
 const Base = await import("./fixtures/core.mjs");
 const Gen9 = Base.onMap("test:gen9-50x70");
 const { artOf, packOf } = await import("../src/plugins/artifacts/layer.js");
-const { addTo } = await import("../src/plugins/artifacts/pack.js");
+const { addTo, turnOn } = await import("../src/plugins/artifacts/pack.js");
 const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
 const artifacts = (await import("../src/plugins/artifacts/index.js")).default;
 const { INTENT } = await import("../src/core/units.js");
@@ -328,11 +328,13 @@ test("classic solo: a flame death ends the tick before the schedule (no energize
 
 // ---- artifacts Task 7: hurt once per (bomb, hero) ------------------------
 
-// a shield in hero h's pack, selected; its slot
+// a shield in hero h's pack, selected and on (follow-up 2026-11-22: a
+// timed slot runs only once turned on); its slot
 function shielded(w, h){
   const p = packOf(w, h);
   addTo(p, CATALOG, "shield", 1);
   artOf(w).sel[h.id] = p.findIndex(s => s.type === "shield");
+  turnOn(p, artOf(w).sel[h.id]);
   return p.find(s => s.type === "shield");
 }
 // the first open cell (row by row, top half) where every [dx, open] of

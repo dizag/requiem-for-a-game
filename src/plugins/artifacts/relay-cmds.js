@@ -32,13 +32,15 @@
 // board (alive false: a leave, a portal park) the clocks stand still
 // (artTick) and the mark takes `left` in: the first tell after a leave
 // carries the stopped clock.
+// Follow-up 2026-11-22: a slot's `on` (pack.js) never goes to the relay (a
+// report's slots are {type, count, left, hp}); a kit's slots start off.
 // Pure: no DOM, no Math.random, no time.
 "use strict";
 
 import { sumOf } from "../../core/hash.js";
 import { CATALOG, cleanPack } from "./catalog.js";
 import { addTo } from "./pack.js";
-import { artOf } from "./layer.js";
+import { artOf, copySlot as packSlot } from "./layer.js";
 
 const own = Object.prototype.hasOwnProperty;
 const isInt = Number.isInteger;
@@ -52,10 +54,11 @@ const copySlot = (x) => ({ type: x.type, count: x.count, left: x.left, hp: x.hp 
 const noClock = (x) => ({ type: x.type, count: x.count, left: null, hp: x.hp });
 
 // the slots a mark sees, by "the hero is on the board": its clocks run, the
-// left is left out; off the board they stand, the left counts
+// left is left out; off the board they stand, the left counts. `on` is
+// never seen (follow-up 2026-11-22: the relay does not keep it)
 const MARKED = {
   true:  (slots) => slots.map(noClock),
-  false: (slots) => slots,
+  false: (slots) => slots.map(copySlot),
 };
 // the mark of a hero's pack and hp; no entry in told = an empty pack,
 // HERO_HP (an empty pack has no clock: on or off the board alike)
@@ -97,7 +100,9 @@ const PUT_PACK = {
   true:  (s, id, slots) => { s.pack[id] = slots; s.sel[id] = 0; },
   false: () => undefined,
 };
-const storeKit = (s, id, slots) => PUT_PACK[slots.length > NOTHING || own.call(s.pack, id)](s, id, slots);
+// (the kit's slots start off: the relay keeps no `on`)
+const storeKit = (s, id, slots) =>
+  PUT_PACK[slots.length > NOTHING || own.call(s.pack, id)](s, id, slots.map(packSlot));
 
 function applyKit(w, c){
   const h = w.heroes[c.seat];
@@ -122,7 +127,7 @@ const PUT_SLOTS = {
 // a give with a type: into the pack (a copy: an empty result on a new seat
 // writes no entry)
 function addPurchase(w, s, h, c){
-  const slots = slotsOf(s, h.id).map(copySlot);
+  const slots = slotsOf(s, h.id).map(packSlot);   // `on` kept
   const cut = addTo(slots, CATALOG, c.type, c.count);
   PUT_SLOTS[slots.length > NOTHING || own.call(s.pack, h.id)](s, h.id, slots);
   CAPPED[cut > NOTHING](w, h.id, c.type, cut);

@@ -4,9 +4,14 @@
 //   use(w, h, slot, i) -> bool   the use button: true when something
 //                                happened (false: the hero turns back);
 //   timed                        its pieces run out by time, only while
-//                                selected (pack.js tickSlot);
-//   absorb(w, h, i, source, amount) -> leftover  takes a hit while selected;
-//   speed(slot) -> %             the hero's pace while selected.
+//                                selected and on (pack.js tickSlot);
+//   absorb(w, h, i, source, amount) -> leftover  takes a hit while selected
+//                                and on;
+//   speed(slot) -> %             the hero's pace while selected and on.
+// A timed slot starts only by hand (follow-up 2026-11-22): its use turns the
+// current piece on (pack.js turnOn; already on: nothing happens, the hero
+// turns back). Selecting another slot pauses it (it stays on); a fresh
+// piece after the current one is used up starts off.
 // shield: timed, absorbs a source in its row's `blocks` (one hit breaks at
 //   most one piece: the rest goes on to the hero, pack.js absorb);
 // speed: timed, its row's speed %;
@@ -26,13 +31,14 @@
 //   pacePct(w, h) -> %          the larger of the running dash and the
 //                               selected slot's speed, base 100;
 //   artTick(w)                  per alive hero, in hero order: the selected
-//                               timed slot ticks, a running dash counts down
+//                               timed slot ticks when on, a running dash
+//                               counts down
 //                               (the entry goes at 0).
 // Pure and integer-only: lockstep code, no rnd, no DOM, no time.
 "use strict";
 
 import { CATALOG } from "./catalog.js";
-import { spendOne, tickSlot, absorb, clampSel } from "./pack.js";
+import { spendOne, tickSlot, absorb, clampSel, turnOn } from "./pack.js";
 import { artOf } from "./layer.js";
 import { jumpTarget } from "./jump.js";
 import { dropBomb } from "./fuse.js";
@@ -64,13 +70,26 @@ function jump(w, h, slot, i){
   return true;
 }
 
+// a timed slot's use: its current piece on (false when it already was)
+const switchOn = (w, h, slot, i) => turnOn(packFor(w, h), i);
+const isOn = (slot) => slot.on === true;
+// by "the slot is on": its row's speed, or the base pace
+const PACE = {
+  true:  (slot) => rowOf(slot).speed,
+  false: () => BASE_PCT,
+};
+
 export const EFFECTS = Object.freeze({
   shield: Object.freeze({
     timed: true,
-    absorb: (w, h, i, source, amount) => (rowOf(packFor(w, h)[i]).blocks.includes(source)
-      ? absorb(packFor(w, h), i, CATALOG, amount) : amount),
+    use: switchOn,
+    absorb(w, h, i, source, amount){
+      const slot = packFor(w, h)[i];
+      return isOn(slot) && rowOf(slot).blocks.includes(source)
+        ? absorb(packFor(w, h), i, CATALOG, amount) : amount;
+    },
   }),
-  speed: Object.freeze({ timed: true, speed: (slot) => rowOf(slot).speed }),
+  speed: Object.freeze({ timed: true, use: switchOn, speed: (slot) => PACE[isOn(slot)](slot) }),
   dash: Object.freeze({
     timed: false,
     use(w, h, slot, i){
@@ -131,7 +150,7 @@ export function artTick(w){
   for (const h of w.heroes){
     if (!h.alive) continue;
     const s = selected(w, h);
-    if (s !== null && s.fx.timed) tickSlot(packFor(w, h), s.i, CATALOG);
+    if (s !== null && s.fx.timed && isOn(s.slot)) tickSlot(packFor(w, h), s.i, CATALOG);
     if ((dash[h.id] ?? 0) > 0) dash[h.id] -= 1;
     if (dash[h.id] === 0) delete dash[h.id];
   }

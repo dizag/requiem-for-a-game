@@ -91,8 +91,10 @@ test("two worlds agree", () => {
   assert.equal(Math.round(h0.y / a.SCALE), 25, "jumped over (9,26)");
   assert.ok(!types().includes("jump"), "the one jump is spent");
 
-  // select speed and run on it
+  // select speed, turn it on (follow-up 2026-11-22: only by hand) and run on it
   p.select("speed");
+  p.step([USE, 0]);
+  assert.equal(packOf(a, h0).find(s => s.type === "speed").on, true, "speed turned on");
   const left = packOf(a, h0).find(s => s.type === "speed").left;
   for (let t = 0; t < 20; t++) p.step();
   assert.equal(packOf(a, h0).find(s => s.type === "speed").left, left - 20, "speed timer ran");

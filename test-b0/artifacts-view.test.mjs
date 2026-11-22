@@ -53,6 +53,7 @@ test("viewData lists pack with sel and time", () => {
   addTo(p, CATALOG, "shield", 1);
   addTo(p, CATALOG, "speed", 2);
   p[1].hp = 3;
+  p[1].on = true;                                     // turned on: a halo
   p[2].left = 7;
   s.sel[h.id] = 1;
   s.floor.length = 0;                                 // the start's own pile
@@ -66,9 +67,10 @@ test("viewData lists pack with sel and time", () => {
   assert.equal(w.tickHash(), hash, "nor the tick hash");
   const T = CATALOG.types;
   assert.deepEqual(d.pack, [
-    { type: "bombs", icon: "bomb", count: 2, left: null, full: null, hp: null },
-    { type: "shield", icon: "shield", count: 1, left: T.shield.durTicks, full: T.shield.durTicks, hp: 3 },
-    { type: "speed", icon: "boots", count: 2, left: 7, full: T.speed.durTicks, hp: null },
+    { type: "bombs", icon: "bomb", count: 2, left: null, full: null, hp: null, on: false },
+    { type: "shield", icon: "shield", count: 1, left: T.shield.durTicks, full: T.shield.durTicks, hp: 3,
+      on: true },
+    { type: "speed", icon: "boots", count: 2, left: 7, full: T.speed.durTicks, hp: null, on: false },
   ]);
   assert.equal(d.sel, 1);
   assert.equal(d.hp, 4);
@@ -218,7 +220,7 @@ function fakePage(){
   const slot = new El("div", "pack-slot");
   const icon = new El("canvas", "pack-icon"); icon.width = icon.height = 24;
   const time = new El("div", "pack-time"); time.append(new El("div", "pack-bar"));
-  slot.append(icon, new El("span", "pack-count"), new El("span", "pack-hp"), time);
+  slot.append(icon, new El("span", "pack-count"), new El("span", "pack-hp"), new El("span", "pack-run"), time);
   tpl("tpl-pack-slot", slot);
   const heart = new El("canvas", "heart"); heart.width = heart.height = 12;
   tpl("tpl-heart", heart);
@@ -292,4 +294,26 @@ test("hud without the page's strip still updates (admin page)", () => {
   const hud = createHud(root);
   assert.doesNotThrow(() => hud.update(viewOf(ART), {}));
   assert.doesNotThrow(() => hud.onIntent(() => {}));
+});
+
+// follow-up 2026-11-22: the selected timed slot shows whether it runs
+test("hud marks the selected timed slot on or off", () => {
+  const { root, pack } = fakePage();
+  const hud = createHud(root, { sprites: DRAW, art: PIXEL_NIGHT.art });
+  const slotsOf = () => pack.children.filter((c) => c.classList.contains("pack-slot"));
+  hud.update(viewOf(ART), {});
+  let [bombs, shield] = slotsOf();
+  assert.equal(shield.querySelector(".pack-run").hidden, false);
+  assert.equal(shield.querySelector(".pack-run").textContent, en["hud.packOff"]);
+  assert.equal(shield.classList.contains("run"), false);
+  assert.equal(bombs.querySelector(".pack-run").hidden, true, "not timed: no marker");
+  const on = { ...ART, pack: [ART.pack[0], { ...ART.pack[1], on: true }] };
+  hud.update(viewOf(on), {});
+  [bombs, shield] = slotsOf();
+  assert.equal(shield.querySelector(".pack-run").textContent, en["hud.packOn"]);
+  assert.equal(shield.classList.contains("run"), true);
+  hud.update(viewOf({ ...on, sel: 0 }), {});
+  [bombs, shield] = slotsOf();
+  assert.equal(shield.querySelector(".pack-run").hidden, true, "not selected: no marker");
+  assert.equal(shield.classList.contains("run"), false);
 });

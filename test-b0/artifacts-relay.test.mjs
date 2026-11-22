@@ -15,6 +15,10 @@ const { keyOf, keyXY } = await import("../src/core/machine/util.js");
 
 const SHIELD = CATALOG.types.shield;
 const slot = (type, count, left = null, hp = null) => ({ type, count, left, hp });
+// follow-up 2026-11-22: a slot in the world also has `on` (a kit's start off);
+// the relay's reports never carry it
+const held = (...a) => ({ ...slot(...a), on: false });
+const offAll = (pack) => pack.map((s) => ({ ...s, on: false }));
 
 // a started world, ghosts kept away, no floor spawn; reports cleared
 function world(opts = {}){
@@ -36,7 +40,7 @@ test("kit sets pack and hp", () => {
   artOf(w).sel[h.id] = 1;
   const pack = [slot("bombs", 4), slot("shield", 1, 100, 3), slot("jump", 2)];
   assert.equal(kit(w, { pack, hp: 7, rescue: 1 }), true);
-  assert.deepEqual(packOf(w, h), pack);
+  assert.deepEqual(packOf(w, h), offAll(pack));
   assert.equal(h.hp, 7);
   assert.equal(artOf(w).sel[h.id], 0);
   assert.equal(w.layerState.mission.rescue[h.id], 1, "mission still reads rescue");
@@ -59,8 +63,8 @@ test("kit pack is clamped in-world", () => {
   const w = world();
   const h = w.heroes[0];
   kit(w, { pack: [slot("sword", 1), slot("bombs", 99), slot("shield", 2, 9999, 99), slot("speed", 1, 7, 4)] });
-  assert.deepEqual(packOf(w, h), [slot("bombs", 10), slot("shield", 2, SHIELD.durTicks, SHIELD.hp),
-                                  slot("speed", 1, 7, null)]);
+  assert.deepEqual(packOf(w, h), [held("bombs", 10), held("shield", 2, SHIELD.durTicks, SHIELD.hp),
+                                  held("speed", 1, 7, null)]);
 });
 
 test("a zero kit on a fresh seat writes nothing", () => {
@@ -76,7 +80,7 @@ test("give adds bombs", () => {
   kit(w, { pack: [slot("jump", 1), slot("bombs", 2)] });
   artOf(w).sel[h.id] = 1;
   assert.equal(w.applyCmd(0, { k: "give", seat: 0, type: "bombs", count: 3 }), true);
-  assert.deepEqual(packOf(w, h), [slot("jump", 1), slot("bombs", 5)]);
+  assert.deepEqual(packOf(w, h), [held("jump", 1), held("bombs", 5)]);
   assert.equal(artOf(w).sel[h.id], 1, "the selected slot stays selected");
   assert.deepEqual(w.reports, []);
   // over the max: the leftover reports capped
@@ -118,7 +122,7 @@ test("pack report on pickup, use, death", () => {
   artOf(w).floor.push({ key: k, ...slot("life", 1) });
   onCell(w, k);
   netTick(w);
-  assert.deepEqual(packOf(w, h), [slot("life", 1)]);
+  assert.deepEqual(packOf(w, h), [held("life", 1)]);
   assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [slot("life", 1)], hp: h.hp }]);
   assert.deepEqual(netTick(w), []);
   // use: life heals; pack and hp told together, once
@@ -156,6 +160,7 @@ test("a timed piece running down tells nothing until it expires", () => {
   for (const o of w.heroes) o.moving = false;
   // the selected speed (slot 0) runs from 6; a second piece waits
   kit(w, { pack: [slot("speed", 2, 6)] });
+  packOf(w, h)[0].on = true;    // the player turned it on (no report: on is not told)
   for (let t = 1; t < 6; t++){
     assert.deepEqual(netTick(w), [], "tick " + t);
     assert.equal(packOf(w, h)[0].left, 6 - t);
@@ -163,6 +168,8 @@ test("a timed piece running down tells nothing until it expires", () => {
   // the clock is out: one piece spent, the next one full; told at once
   const FULL = CATALOG.types.speed.durTicks;
   assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [slot("speed", 1, FULL)], hp: h.hp }]);
+  assert.equal(packOf(w, h)[0].on, false, "the next piece waits for the use button");
+  packOf(w, h)[0].on = true;
   // another event while it runs: told with the left of that moment
   for (let t = 0; t < 3; t++) assert.deepEqual(netTick(w), []);
   w.applyCmd(0, { k: "give", seat: 0, type: "jump", count: 1 });
@@ -175,6 +182,7 @@ test("a leave tells the stopped clock once", () => {
   const h = w.heroes[0];
   for (const o of w.heroes) o.moving = false;
   kit(w, { pack: [slot("speed", 1, 9)] });
+  packOf(w, h)[0].on = true;
   netTick(w); netTick(w);
   h.alive = false;              // off the board (seat out, portal park)
   assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [slot("speed", 1, 7)], hp: h.hp }]);
@@ -226,4 +234,21 @@ test("the last told pack travels with the snapshot", () => {
   assert.equal(x.wireHash(), w.wireHash());
   for (const v of [w, x]) for (const h of v.heroes) h.moving = false;
   assert.deepEqual(netTick(x), netTick(w));
+});
+
+// follow-up 2026-11-22: `on` stays in the page: turning a slot on tells
+// nothing, a report carries no `on`, a purchase keeps the slot on
+test("on is not told; a give keeps it", () => {
+  const w = world();
+  const h = w.heroes[0];
+  for (const o of w.heroes) o.moving = false;
+  kit(w, { pack: [slot("shield", 1)] });
+  w.stepTick([4]);
+  assert.equal(packOf(w, h)[0].on, true, "use turned it on");
+  assert.deepEqual(netTick(w), [], "turning on is no event");
+  w.applyCmd(0, { k: "give", seat: 0, type: "shield", count: 1 });
+  assert.equal(packOf(w, h)[0].on, true, "the purchase kept the current piece on");
+  const [r] = netTick(w);
+  assert.equal(r.pack[0].count, 2);
+  assert.equal("on" in r.pack[0], false, "a report has no on");
 });

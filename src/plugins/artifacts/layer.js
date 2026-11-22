@@ -2,10 +2,12 @@
 // Task 5): the world state of the backpacks, the floor and the bombs.
 //
 // w.layerState.artifacts = {
-//   pack:  {[heroId]: Slot[]}   pack.js slots {type, count, left, hp};
+//   pack:  {[heroId]: Slot[]}   pack.js slots {type, count, left, hp, on}
+//          (`on` a boolean; a snapshot written before it has none: off);
 //   sel:   {[heroId]: int}      the selected slot (a missing entry = 0);
 //   dash:  {[heroId]: ticks}    a running dash;
-//   floor: [{key, type, count, left, hp}]  piles on the map;
+//   floor: [{key, type, count, left, hp}]  piles on the map (no `on`: a
+//          picked-up pile starts off);
 //   bombs: [{id, key, fuse, by}], flames: [{id, key, left, by}]  the bombs
 //          plugin's shapes plus the bomb's id (a flame keeps the id of the
 //          bomb whose fire it is);
@@ -23,7 +25,8 @@
 //
 // Helpers: artOf(w) (null without the layer), packOf(w, h) (creates the
 // entry), selOf(w, h) (the selected slot, sel clamped; null for an empty
-// pack), setPack(w, h, slots, hp?) (a copy of the slots; hp when given).
+// pack), setPack(w, h, slots, hp?) (a copy of the slots; hp when given),
+// copySlot(s) (a pack slot's copy, `on` a boolean).
 // Pure: no DOM, no Math.random, no time.
 "use strict";
 
@@ -45,11 +48,13 @@ const listOf = (v, ok) => Array.isArray(v) && v.every(e => isObj(e) && ok(e));
 // one slot or pile: a catalog type, at least one piece, left/hp a count or null
 const isSlot = s => typeof s.type === "string" && own.call(CATALOG.types, s.type)
   && isInt(s.count) && s.count > 0 && isNullOr(s.left) && isNullOr(s.hp);
+// a pack slot: also `on` a boolean or missing (an older snapshot: off)
+const isPackSlot = s => isSlot(s) && (s.on === undefined || typeof s.on === "boolean");
 
 // the snapshot's shape: every check must hold (all of them, no order)
 const VALID = Object.freeze([
   d => isObj(d),
-  d => byId(d.pack, p => listOf(p, isSlot)),
+  d => byId(d.pack, p => listOf(p, isPackSlot)),
   d => byId(d.sel, isCount),
   d => byId(d.dash, isCount),
   d => listOf(d.floor, f => isCount(f.key) && isSlot(f)),
@@ -65,14 +70,16 @@ const CHECKED = {
   false: () => { throw new Error("restore: невалиден пласт artifacts"); },
 };
 
-const copySlot = s => ({ type: s.type, count: s.count, left: s.left, hp: s.hp });
+// a pack slot (`on` false unless it is true) and a floor pile (no `on`)
+const copySlot = s => ({ type: s.type, count: s.count, left: s.left, hp: s.hp, on: s.on === true });
+const copyPile = f => ({ key: f.key, type: f.type, count: f.count, left: f.left, hp: f.hp });
 const mapById = (o, fn) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, fn(v)]));
 // a deep copy of the state (serialize and restore share it)
 const copy = s => ({
   pack: mapById(s.pack, p => p.map(copySlot)),
   sel: { ...s.sel },
   dash: { ...s.dash },
-  floor: s.floor.map(f => ({ key: f.key, ...copySlot(f) })),
+  floor: s.floor.map(copyPile),
   bombs: s.bombs.map(b => ({ id: b.id, key: b.key, fuse: b.fuse, by: b.by })),
   flames: s.flames.map(f => ({ id: f.id, key: f.key, left: f.left, by: f.by })),
   hit: mapById(s.hit, l => [...l]),
@@ -128,4 +135,4 @@ function setPack(w, h, slots, hp){
   PUT_HP[hp !== undefined](h, hp);
 }
 
-export { artifactsLayer, artOf, packOf, selOf, setPack };
+export { artifactsLayer, artOf, packOf, selOf, setPack, copySlot };
