@@ -17,8 +17,8 @@
     } }
   },
   "intent": {
-    "dropOk":   { "hero": { "drop": [["dropBomb"]] } },
-    "dropBack": { "hero": { "drop": [["turnBack"]] } }
+    "dropOk":   { "hero": { "use": [["dropBomb"]] } },
+    "dropBack": { "hero": { "use": [["turnBack"]] } }
   },
   "interaction": {
     "enterCell": { "hero": { "bomb": {

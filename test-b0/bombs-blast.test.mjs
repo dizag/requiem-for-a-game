@@ -11,7 +11,7 @@ const { bombsOf } = await import("../src/plugins/bombs/index.js");
 const { blastCells } = await import("../src/plugins/bombs/blast.js");
 const { INTENT } = await import("../src/core/units.js");
 const { keyOf, keyXY } = await import("../src/core/machine/util.js");
-const DROP = INTENT.indexOf("drop");
+const DROP = INTENT.indexOf("use");
 
 // a started world, ghosts kept away, no box queued
 function world(){

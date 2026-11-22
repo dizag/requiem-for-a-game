@@ -564,6 +564,16 @@ function createWorld(opts){
     // conquestCleared also wants every plugin goal met; owned has no row).
     (AFTER_GOALS[MACH.value("goals", "world", "dots", w, w)] ?? turnAtCenter)(h);
   }
+  // artifacts Task 3: hero h set on cell (cx, cy) at its centre, facing and
+  // wanting `heading`, the move carry dropped; `moving` stays as it is. It
+  // enters the cell the way normal movement does (heroAtCenter), so what
+  // lies there is picked up.
+  w.placeHero = function(h, cx, cy, heading){
+    h.x = cx * SCALE; h.y = cy * SCALE;
+    h.h = heading; h.want = heading;
+    h.bacc = 0;
+    heroAtCenter(h);
+  };
 
   /* -------- духове ------------------------------------------------------*/
   // The heading comes from the steering controller (controllers/ghost-steer.js,

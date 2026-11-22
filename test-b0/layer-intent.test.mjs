@@ -28,9 +28,9 @@ const fire = (h, code) => MACH.value("intent", "hero", INTENT[code] ?? INTENT[0]
 const hero = (hd, want, last) => ({ id: 0, alive: true, h: hd, want, lastTurnDir: last, camTarget: 0.5 });
 
 test("intent: the code names are units.js INTENT, the wire's order", () => {
-  // bombs spec: intent code drop (4) places a bomb or turns back; its rows
+  // bombs spec: intent code use (4, was drop) places a bomb or turns back; its rows
   // are the bombs plugin's, the base rows stay left/right/back
-  assert.deepEqual([...INTENT], ["none", "left", "right", "back", "drop"]);
+  assert.deepEqual([...INTENT], ["none", "left", "right", "back", "use", "next"]);
   assert.ok(Object.isFrozen(INTENT));
 });
 

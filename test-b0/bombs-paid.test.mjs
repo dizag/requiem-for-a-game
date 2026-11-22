@@ -9,7 +9,7 @@ const Core = await import("./fixtures/core.mjs");
 const bombs = (await import("../src/plugins/bombs/index.js")).default;
 const { bombsOf, stockOf, paidOf } = await import("../src/plugins/bombs/index.js");
 const { INTENT } = await import("../src/core/units.js");
-const DROP = INTENT.indexOf("drop");
+const DROP = INTENT.indexOf("use");
 // artifacts T1: the cap is the catalog's bombs max (10; was bombs.max 3)
 const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
 const MAX = CATALOG.types.bombs.max;

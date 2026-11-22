@@ -1,5 +1,5 @@
 // input-drop.test.mjs — bombs Task 6 (Ruling 15): the two-thumb tap and
-// Space send the `drop` intent; the loop turns it into intent code 4.
+// Space send the `use` intent (was `drop`, artifacts Task 3); the loop turns it into intent code 4.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTouch } from "../src/adapters/input-touch/touch.js";
@@ -11,7 +11,7 @@ import { DEFAULTS } from "../src/config/numbers.js";
 
 const Core = await import("./fixtures/core.mjs");
 const BOTH = DEFAULTS.BOTH_THUMBS_MS;
-const DROP = INTENT.indexOf("drop");
+const DROP = INTENT.indexOf("use");
 
 function fakeEl(){
   const ls = {};
@@ -34,7 +34,7 @@ test("touch: left then right within bothMs -> turn, drop", () => {
   const { left, right, got } = touchRig();
   left.fire("pointerdown", ev(1000));
   right.fire("pointerdown", ev(1000 + BOTH - 1));
-  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "drop" }]);
+  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "use" }]);
 });
 
 test("touch: left then right after bothMs -> turn, turn", () => {
@@ -56,7 +56,7 @@ test("touch: a drop consumes the pair (a third quick press is a turn again)", ()
   right.fire("pointerdown", ev(1000));
   left.fire("pointerdown", ev(1010));
   right.fire("pointerdown", ev(1020));
-  assert.deepEqual(got, [{ k: "turn", s: 1 }, { k: "drop" }, { k: "turn", s: 1 }]);
+  assert.deepEqual(got, [{ k: "turn", s: 1 }, { k: "use" }, { k: "turn", s: 1 }]);
 });
 
 // final review: an earlier timeStamp than the previous press (out of order)
@@ -73,7 +73,7 @@ test("touch: a surface tap between the two thumbs still lets the pair drop", () 
   left.fire("pointerdown", ev(1000));
   surface.fire("pointerdown", ev(1001));
   right.fire("pointerdown", ev(1002));
-  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "start" }, { k: "drop" }]);
+  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "start" }, { k: "use" }]);
 });
 
 test("keys: Space -> drop; Enter and R -> start; arrows/A/D -> turn", () => {
@@ -83,7 +83,7 @@ test("keys: Space -> drop; Enter and R -> start; arrows/A/D -> turn", () => {
   for (const key of [" ", "Enter", "r", "R", "ArrowLeft", "a", "ArrowRight", "D", "x"])
     win.fire("keydown", ev(0, { key }));
   assert.deepEqual(got, [
-    { k: "drop" }, { k: "start" }, { k: "start" }, { k: "start" },
+    { k: "use" }, { k: "start" }, { k: "start" }, { k: "start" },
     { k: "turn", s: -1 }, { k: "turn", s: -1 }, { k: "turn", s: 1 }, { k: "turn", s: 1 },
   ]);
 });
@@ -96,7 +96,7 @@ test("keys: a held Space (auto-repeat) emits nothing; a fresh Space still drops"
   win.fire("keydown", ev(0, { key: " ", repeat: true }));
   assert.deepEqual(got, []);
   win.fire("keydown", ev(0, { key: " ", repeat: false }));
-  assert.deepEqual(got, [{ k: "drop" }]);
+  assert.deepEqual(got, [{ k: "use" }]);
 });
 
 const fakeRender = () => ({ mount(){}, dispose(){}, frame(){} });
@@ -112,7 +112,7 @@ test("loop solo: drop replaces pending turns; the next tick's frame carries code
   w.stepTick = (f) => { seen.push(f[0]); return st(f); };
   bot.emit({ k: "turn", s: -1 });
   bot.emit({ k: "turn", s: 1 });
-  bot.emit({ k: "drop" });
+  bot.emit({ k: "use" });
   loop.frame(50); loop.frame(50);
   assert.deepEqual(seen, [DROP, 0]);
   // the drop reset the double-tap state: one more tap is a single turn
@@ -138,7 +138,7 @@ test("loop net: drop in play sends code 4", async () => {
                             inputs: [bot], room: { code: "T@1", opts: { create: true } } });
   await loop.start({ frames: false });
   assert.equal(loop.world().state, "play");
-  bot.emit({ k: "drop" });
+  bot.emit({ k: "use" });
   assert.deepEqual(sent, [DROP]);
   assert.equal(DROP, 4);
   loop.stop();
@@ -149,6 +149,6 @@ test("loop: drop outside play starts the round", () => {
   const loop = createLoop({ core: Core, net: null, render: fakeRender(), hud: fakeHud(),
                             inputs: [bot], seed: 3 });
   assert.equal(loop.world().state, "ready");
-  bot.emit({ k: "drop" });
+  bot.emit({ k: "use" });
   assert.equal(loop.world().state, "play");
 });

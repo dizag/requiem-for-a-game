@@ -19,7 +19,7 @@
 // flames: [{key, left, by}], bombBox: Set (w.bombBox; `box` in the
 // snapshot)} is serialized and in wireHash (checksum); detonate (Task 4)
 // fills the flames.
-//   Task 3, intent drop (units.js INTENT code 4, Ruling 7): two exclusive
+//   Task 3, intent use (units.js INTENT code 4, Ruling 7; was "drop"): two exclusive
 // states on the hero, no order between them. dropOk (armed, no bomb on its
 // cell) runs dropBomb: a bomb {key: the hero's cell, fuse: bombs.fuse, by:
 // hero id}, stock - 1. dropBack (not armed, a missing entry included) runs
@@ -51,7 +51,7 @@ import { blastCells } from "./blast.js";
 // the states bombsOn / boxRoom / boxCell / dropOk / dropBack, the spawn rows
 // world.bombBox and cell.kind, the timers rows world.schedule and
 // world.tick, the intent
-// rows hero.drop and the interaction row enterCell hero bomb
+// rows hero.use and the interaction row enterCell hero bomb
 import tables from "./tables.json" with { type: "json" };
 
 import { CATALOG } from "../artifacts/catalog.js";
@@ -201,7 +201,7 @@ const methods = {
     st(w).stock[h.id] = Math.max(Math.min(stockOf(w, h) + give, cap), NO_STOCK);
     return acc;
   },
-  // intent dropOk hero drop: a bomb on the hero's cell, burning bombs.fuse
+  // intent dropOk hero use: a bomb on the hero's cell, burning bombs.fuse
   // ticks, one bomb less: from the box stock first, then paid (paid.js)
   dropBomb(acc, { world: w, subject: h }){
     st(w).bombs.push({ key: cellKey(h), fuse: w.numbers.BOMB_FUSE, by: h.id });

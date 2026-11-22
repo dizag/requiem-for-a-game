@@ -140,7 +140,7 @@ test("worlds without the bombs plugin have no bombs layer and no box", () => {
 // ---- Task 3: intent drop (Ruling 7) --------------------------------------
 const { INTENT } = await import("../src/core/units.js");
 const { cellKey, keyXY: utilXY } = await import("../src/core/machine/util.js");
-const DROP = INTENT.indexOf("drop");          // 4
+const DROP = INTENT.indexOf("use");          // 4
 
 // a started two-hero world, ghosts kept away, no box near (cleared)
 function dropWorld(opts = {}){

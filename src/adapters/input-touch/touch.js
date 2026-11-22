@@ -8,11 +8,11 @@
 // turn at once (no added latency); a press on the OTHER button within
 // opts.bothMs (config input.bothThumbs, by the events' timeStamp; the
 // caller passes it, main.js from DEFAULTS.BOTH_THUMBS_MS) emits
-// {k:"drop"} instead of a turn and consumes the pair (a third quick press
+// {k:"use"} instead of a turn and consumes the pair (a third quick press
 // is a turn again). Two presses of the same side are two turns.
-// pair state -> what the press emits: a drop (the pair is consumed) or a turn
+// pair state -> what the press emits: a use (the pair is consumed) or a turn
 const PRESS = {
-  pair: () => ({ it: { k: "drop" }, last: null }),
+  pair: () => ({ it: { k: "use" }, last: null }),
   single: (s, t) => ({ it: { k: "turn", s }, last: { s, t } }),
 };
 

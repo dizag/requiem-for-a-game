@@ -179,7 +179,11 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 2648188841, "the STD sessionHash with the catalog sum");
   // artifacts T2 (the lifecycle table's note documents hero.hurt; the
   // tables' hash covers the note): 2648188841 (0x9dd827a9) -> 1923624658
-  assert.equal(h, 1923624658, "the STD sessionHash with hero.hurt documented");
+  assert.notEqual(h, 1923624658, "the STD sessionHash with hero.hurt documented");
+  // artifacts T3 (the intent "drop" became "use": the bombs rows hero.use;
+  // the intent table's note names use and next):
+  // 1923624658 (0x72a82ed2) -> 2641416595 (0x9d70d193)
+  assert.equal(h, 2641416595, "the STD sessionHash with the use / next intents");
 });
 
 // artifacts T1 fix round 1: the bombs plugin reads CATALOG.types (count,
