@@ -1,0 +1,10 @@
+{
+  "states": {
+    "artsOn": ["hasArtifacts"],
+    "artUse": ["artsOn", "!bombsLoaded"]
+  },
+  "intent": {
+    "artsOn": { "hero": { "next": [["selectNext"]] } },
+    "artUse": { "hero": { "use":  [["useSelected"]] } }
+  }
+}

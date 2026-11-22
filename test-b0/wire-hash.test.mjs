@@ -31,8 +31,9 @@ const layer = (id, extra) => Object.assign({
 // classic world has a plugin layer and its wireHash is the formula (pinned
 // below); "wireHash equals tickHash" holds for classic worlds without the
 // bombs plugin (STD minus bombs). World map Task 2: the portals layer
-// follows bombs (every mode, in wireHash), so: STD minus bombs and portals
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs" && p.id !== "portals" && p.id !== "mission");
+// follows bombs (every mode, in wireHash), so: STD minus bombs and portals.
+// Artifacts Task 5: the artifacts layer too (every mode, in wireHash)
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => !["artifacts", "bombs", "portals", "mission"].includes(p.id));
 test("classic wireHash equals tickHash (every tick of every classic golden run)", () => {
   const classic = scenarios.filter(sc => !sc.opts.mode);
   assert.ok(classic.length >= 5);
@@ -56,11 +57,12 @@ test("classic wireHash equals tickHash (every tick of every classic golden run)"
   }
 });
 
-test("STD classic carries the bombs and portals layers: wireHash follows the formula", () => {
+test("STD classic carries the artifacts, bombs and portals layers: wireHash follows the formula", () => {
   const w = Core.createWorld({ seed: 9 }); w.start();
   for (let t = 0; t < 40; t++) w.stepTick();
-  assert.deepEqual(Object.keys(w.layerSums()).filter(id => BASE_IDS.indexOf(id) < 0).sort(), ["bombs", "mission", "portals"]);
-  assert.equal(w.wireHash(), Core.fnv1a(String(w.tickHash()) + "|bombs:" + w.layerSums().bombs +
+  assert.deepEqual(Object.keys(w.layerSums()).filter(id => BASE_IDS.indexOf(id) < 0).sort(), ["artifacts", "bombs", "mission", "portals"]);
+  assert.equal(w.wireHash(), Core.fnv1a(String(w.tickHash()) + "|artifacts:" + w.layerSums().artifacts +
+                                        ",bombs:" + w.layerSums().bombs +
                                         ",mission:" + w.layerSums().mission + ",portals:" + w.layerSums().portals));
 });
 
@@ -70,7 +72,7 @@ test("wireHash is the spec formula over the sorted plugin layer ids", () => {
   for (let t = 0; t < 40; t++) w.stepTick();
   const sums = w.layerSums();
   const ids = Object.keys(sums).filter(id => BASE_IDS.indexOf(id) < 0).sort();
-  assert.deepEqual(ids, ["bombs", "mission", "orders", "portals", "siege", "towers"]);   // ambush-pincer Task 2: + orders; bombs spec: + bombs; world map Task 2: + portals
+  assert.deepEqual(ids, ["artifacts", "bombs", "mission", "orders", "portals", "siege", "towers"]);   // ambush-pincer Task 2: + orders; bombs spec: + bombs; world map Task 2: + portals; artifacts Task 5: + artifacts
   const want = Core.fnv1a(String(w.tickHash()) + "|" +
                           ids.map(id => id + ":" + sums[id]).join(","));
   assert.equal(w.wireHash(), want);

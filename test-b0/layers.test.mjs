@@ -31,7 +31,8 @@ for (const id of ["cl-pac-1", "cq-weave-9"]) {
     // ambush-pincer Task 2: and ghost-orders' orders layer
     // bombs spec Ruling 1: STD carries the bombs layer (every mode)
     // world map Task 2: and the portals layer (every mode, like bombs)
-    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers", "siege", "orders", "bombs", "portals", "mission"] : [...IDS, "bombs", "portals", "mission"];
+    // artifacts Task 5: and the artifacts layer (every mode)
+    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers", "siege", "orders", "artifacts", "bombs", "portals", "mission"] : [...IDS, "artifacts", "bombs", "portals", "mission"];
     assert.deepEqual(Object.keys(w.layerSums()).sort(), [...ids].sort());
     // and the two keep running in step
     for (let t = 0; t < 200; t++) {

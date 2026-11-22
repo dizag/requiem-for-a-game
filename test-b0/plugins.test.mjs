@@ -42,7 +42,7 @@ test("plugin shape is spec §11", () => {
 
 test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, bombs, portals]; index exports sessionHash", () => {
   // bombs spec: bombs is appended last; world map Task 2: portals after it
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals", "mission"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "bombs", "portals", "mission"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 
@@ -183,7 +183,11 @@ test("sessionHash uint32", () => {
   // artifacts T3 (the intent "drop" became "use": the bombs rows hero.use;
   // the intent table's note names use and next):
   // 1923624658 (0x72a82ed2) -> 2641416595 (0x9d70d193)
-  assert.equal(h, 2641416595, "the STD sessionHash with the use / next intents");
+  assert.notEqual(h, 2641416595, "the STD sessionHash with the use / next intents");
+  // artifacts T5 (the artifacts plugin after ghost-ambush: its layer, the
+  // states artsOn / artUse, the intent rows next and use):
+  // 2641416595 (0x9d70d193) -> 1064397006 (0x3f7168ce)
+  assert.equal(h, 1064397006, "the STD sessionHash with the artifacts plugin");
 });
 
 // artifacts T1 fix round 1: the bombs plugin reads CATALOG.types (count,
@@ -300,8 +304,9 @@ test("STD conquest: all dots gone but a tower standing is not a win", () => {
 // the layer is in wireHash), so the premise "classic is the base world" holds
 // for STD without bombs; the bombs layer itself is pinned in bombs.test.mjs
 // and wire-hash.test.mjs. World map Task 2: the portals layer too is in
-// every mode (it follows bombs), so the base world is STD without both
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => p.id !== "bombs" && p.id !== "portals" && p.id !== "mission");
+// every mode (it follows bombs), so the base world is STD without both.
+// Artifacts Task 5: the artifacts layer too is in every mode
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => !["artifacts", "bombs", "portals", "mission"].includes(p.id));
 test("classic is bit-identical with or without the towers plugin", () => {
   for (const seed of [1, 7]){
     const a = runHashes({ seed, plugins: NO_BOMBS }, 300), b = runHashes({ seed, plugins: [] }, 300);
