@@ -1,0 +1,38 @@
+// src/lang/en/game.js — English texts: the core messages, the banners, the death line and the HUD.
+// Merged by src/lang/en.js in a fixed order (Object.keys order).
+export default {
+  // core messages (w.msg)
+  "conquest.won": "THE MAZE IS YOURS",
+  "classic.allDots": "EXIT! ALL DOTS CLEARED",
+  "attempt.failed": "ATTEMPT FAILED",
+  "classic.exitWon": "EXIT! YOU BEAT THE MAZE",
+  "classic.allCaught": "GAME OVER — ALL CAUGHT",
+  "death.banner": "YOU DIED",
+  "start.prompt": "Press BUTTON or Space to start",
+  "owned.snapMismatch": "The snapshot did not fit — the maze is clean",
+  // banner (render)
+  "attempt.retryIn": "ATTEMPT FAILED — retry in {s} s",
+  "attempt.n": "ATTEMPT {n}",
+  "banner.newGame": "button / Space = new game",
+  "banner.menu": "button / Space = menu",
+  // death banner (loop): "YOU DIED · by … · leaving in … s"
+  "death.by": "by {by}",
+  "death.leaving": "leaving in {s} s",
+  "by.heroPowered": "P{n} on an energizer",
+  "by.ghost": "a ghost",
+  "by.bomb": "P{n}'s bomb",
+  "by.ownBomb": "your own bomb",
+  // HUD
+  "hud.score": "SCORE {score} · DOTS {pct}%",
+  "hud.hp": "HP {hp}/{max}",
+  "hud.pack": "PACK · E / tap = next",
+  // follow-up 2026-11-22: the selected timed slot (shield, speed) runs or
+  // waits for the use button
+  "hud.packOn": "ON",
+  "hud.packOff": "OFF",
+  // owner 2026-11-23: a watcher picks the player it follows
+  "hud.watching": "WATCHING P{n} · ← → / E = other player",
+  "hud.towers": "TOWERS {k}/{n}",
+  "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
+  "hud.solo": "SOLO · offline",
+};
