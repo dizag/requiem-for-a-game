@@ -13,6 +13,8 @@ test("fresh gives full values, null where the type has none", () => {
   assert.deepEqual(fresh(cat, "jump"), { left: null, hp: null });
   assert.deepEqual(fresh(cat, "shield"), { left: cat.types.shield.durTicks, hp: 5 });
   assert.deepEqual(fresh(cat, "speed"), { left: cat.types.speed.durTicks, hp: null });
+  // life's hp is a heal amount (catalog row), not a slot durability
+  assert.deepEqual(fresh(cat, "life"), { left: null, hp: null });
 });
 
 test("stacks same type", () => {
@@ -89,6 +91,21 @@ test("shield absorbs then breaks", () => {
   assert.equal(slots[0].hp, 1);
   assert.equal(absorb(slots, 0, cat, 2), 1);
   assert.equal(slots.length, 0);
+});
+
+test("a broken piece does not pass the rest to the next piece", () => {
+  const slots = [];
+  addTo(slots, cat, "shield", 2);
+  slots[0].hp = 1;
+  assert.equal(absorb(slots, 0, cat, 2), 1);
+  assert.deepEqual(slots[0], { type: "shield", count: 1, left: cat.types.shield.durTicks, hp: 5 });
+});
+
+test("absorb with no durability takes nothing", () => {
+  const slots = [];
+  addTo(slots, cat, "life", 1);
+  assert.equal(absorb(slots, 0, cat, 2), 2);
+  assert.equal(slots[0].count, 1);
 });
 
 test("sel stays valid after spend", () => {

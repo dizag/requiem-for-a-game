@@ -1,10 +1,23 @@
 {
   "states": {
-    "artsOn": ["hasArtifacts"],
-    "artUse": ["artsOn", "!bombsLoaded"]
+    "artsOn":  ["hasArtifacts"],
+    "artUse":  ["artsOn", "!bombsLoaded"],
+    "useOk":   ["artUse", "artUsable"],
+    "useBack": ["artUse", "!useOk"],
+    "artFast": ["artsOn", "artPaced"]
   },
   "intent": {
-    "artsOn": { "hero": { "next": [["selectNext"]] } },
-    "artUse": { "hero": { "use":  [["useSelected"]] } }
+    "artsOn":  { "hero": { "next": [["selectNext"]] } },
+    "useOk":   { "hero": { "use":  [["useSelected"]] } },
+    "useBack": { "hero": { "use":  [["turnBack"]] } }
+  },
+  "lifecycle": {
+    "artsOn":  { "hero": { "hurt": [["absorbHit"]] } }
+  },
+  "timers": {
+    "artsOn":  { "world": { "tick": [["artTick"]] } }
+  },
+  "speed": {
+    "artFast": { "hero": { "pace": [["mulArt"]] } }
   }
 }

@@ -58,6 +58,7 @@
 //   by transit (Ruling R1 reads it in the siege plugin: siegeFlag's guard,
 //   the rows truceGhost / truceHero); w.parked(seat): the seat is parked;
 //   w.portalsLeave(seat): the seat fell, unpark it and end its transit.
+//   w.isPortal(x, y): the cell is a portal (the artifacts jump's landing).
 // The layer `portals` {parked: {seat: side}, finisher: seat | -1, transit:
 // sorted seats} is serialized and in wireHash (checksum).
 // Pure: no DOM, no time, no w.rnd().
@@ -269,6 +270,8 @@ const hooks = {
     w.parked = (seat) => isParked(w, seat);
     // the siege's fall (out, eaten, away past deadMs): the seat is gone
     w.portalsLeave = (seat) => { unpark(w, seat); leaveTransit(w, seat); };
+    // the cell (x, y) is a portal (artifacts Task 6: no jump lands on one)
+    w.isPortal = (x, y) => terrainIs(w, x, y, PORTAL);
   },
 };
 

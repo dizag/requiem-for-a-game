@@ -187,7 +187,12 @@ test("sessionHash uint32", () => {
   // artifacts T5 (the artifacts plugin after ghost-ambush: its layer, the
   // states artsOn / artUse, the intent rows next and use):
   // 2641416595 (0x9d70d193) -> 1064397006 (0x3f7168ce)
-  assert.equal(h, 1064397006, "the STD sessionHash with the artifacts plugin");
+  assert.notEqual(h, 1064397006, "the STD sessionHash with the artifacts plugin");
+  // artifacts T6 (the effects rows: the states useOk / useBack / artFast,
+  // use useSelected / turnBack, lifecycle hero.hurt absorbHit, timers
+  // world.tick artTick, speed hero.pace mulArt):
+  // 1064397006 (0x3f7168ce) -> 1070226563 (0x3fca5c83)
+  assert.equal(h, 1070226563, "the STD sessionHash with the artifacts effects");
 });
 
 // artifacts T1 fix round 1: the bombs plugin reads CATALOG.types (count,

@@ -83,9 +83,11 @@ test("timers: onTick hook gone (HOOKS has no onTick)", () => {
   // state machine Task 16: siegeCalm is the old noFright hook (world.hold)
   // bombs spec Ruling 1: STD carries the bombs layer; its timers row
   // (bombsOn: the box schedule) comes last (Ruling 2); world map Task 2
-  // (fix round 1): portals' row (portalsClock: unpark a seat back in) after it
+  // (fix round 1): portals' row (portalsClock: unpark a seat back in) after it;
+  // artifacts T6: the artifacts row (artsOn: artTick) after ghost-ambush
   assert.deepEqual(rows, [["siege", ["siegeClock", "siegeCalm"]], ["ghost-orders", ["ordersClock"]],
-                          ["ghost-ambush", ["ambushClock"]], ["bombs", ["bombsOn"]], ["portals", ["portalsClock"]]]);
+                          ["ghost-ambush", ["ambushClock"]], ["artifacts", ["artsOn"]], ["bombs", ["bombsOn"]],
+                          ["portals", ["portalsClock"]]]);
 });
 
 test("timers: panic (w.frt) while an alive hero has power, never in owned", () => {
