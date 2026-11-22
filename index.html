@@ -24,10 +24,12 @@
   .hud-net{color:#9fb0e8;font-size:11px;max-width:300px}
   /* artifacts T11: the hearts and the pack strip (src/adapters/hud-dom/pack.js),
      in a bar right under the canvas (never over it: the maze's own hints sit
-     at its bottom); a tap on the strip selects the next slot */
-  .hud-art{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:flex-end;width:460px;max-width:96vw;
-    margin-top:6px}
-  .hud-pack,.hud-hp{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:10px;
+     at its bottom); a tap on the strip selects the next slot. The bar follows
+     the canvas's width, never sets it (width:0 + min-width:100%: #stage stays
+     as wide as the canvas, so the .hud overlay stays inside the frame); the
+     gap above is the children's, so an empty bar takes no room */
+  .hud-art{display:flex;flex-wrap:wrap;column-gap:12px;align-items:flex-end;width:0;min-width:100%}
+  .hud-pack,.hud-hp{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:10px;margin-top:6px;
     letter-spacing:.6px;color:#9fb0e8;text-shadow:0 0 6px #000}
   .hud-pack[hidden],.hud-hp[hidden]{display:none}
   .hud-hp{pointer-events:none}
