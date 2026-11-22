@@ -734,6 +734,10 @@ function createWorld(opts){
     // state machine Task 13: the lifecycle layer's hero.die (alive and
     // moving false, the death marker), subject {hero, by}
     for (const q of victims) MACH.value("lifecycle", "hero", "die", w, { hero: q.h, by: q.by });
+    // artifacts Task 2 (spec §6.5: only death resets hp): a real victim's hp
+    // goes back to the start, so every later revive (a seat in/back, a
+    // reseat) brings it back whole; a spared hero never got here
+    for (const q of victims) q.h.hp = NUM.HERO_HP;
     // Siege Task 16: the plugins' follow-up per death (siege: counter, flags)
     for (const q of victims) for (const f of HK.onHeroDie) f(w, q.h);
     if (victims.length) resolveEnd(cool);
@@ -747,12 +751,15 @@ function createWorld(opts){
   // the full amount); nothing left = "none"; the source's kill rule or hp at
   // 0 kill through killHeroes (a rescue spares: "hurt", hp as the rescue
   // left it); otherwise the rest comes off hp. -> "none" | "hurt" | "died".
-  // The kill rule per source reads this world's numbers (BOMB_KILLS: 0/1).
+  // A dead hero takes nothing ("none": no second hero.die). An unknown
+  // source throws. The kill rule per source reads this world's numbers
+  // (BOMB_KILLS: 0/1).
   const KILLS = { bomb: () => !!NUM.BOMB_KILLS, shot: () => false };
   const NO_HURT = "none", HURT = "hurt", DIED = "died";
   const HURT_COOL = false;                    // a hurt death asks no cooldown
   w.hurtHero = function(h, amount, source, by){
-    if (shieldOn(w, h)) return NO_HURT;
+    if (!Object.hasOwn(KILLS, source)) throw new Error("hurtHero: unknown source " + source);
+    if (!h.alive || shieldOn(w, h)) return NO_HURT;
     const left = MACH.value("lifecycle", "hero", "hurt", w, { hero: h, amount, source }) ?? amount;
     if (left <= 0) return NO_HURT;
     if (KILLS[source]() || h.hp - left <= 0){

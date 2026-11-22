@@ -122,6 +122,40 @@ test("reseat restores hp", () => {
   assert.equal(h.hp, HP);
 });
 
+test("death resets hp: a seatFree in/back brings the hero back whole", () => {
+  for (const k of ["in", "back"]){
+    const w = world({ nHeroes: 2 });
+    const h = w.heroes[1];
+    h.hp = 1;
+    assert.equal(w.hurtHero(h, 1, "shot", null), "died");
+    assert.equal(h.alive, false);
+    assert.equal(h.hp, HP, "reset at death");
+    w.applySys(1, { k });
+    assert.equal(h.alive, true, k);
+    assert.equal(h.hp, HP, k);
+  }
+});
+
+test("a dead hero takes nothing: no second death", () => {
+  const w = world({ nHeroes: 2 });
+  const h = w.heroes[1];
+  let deaths = 0;
+  const die = w.killHeroes;
+  w.killHeroes = (all, cool) => { deaths++; return die(all, cool); };
+  assert.equal(w.hurtHero(h, 2, "bomb", null), "died");
+  const hash = w.tickHash();
+  assert.equal(w.hurtHero(h, 2, "bomb", null), "none");
+  assert.equal(w.hurtHero(h, 1, "shot", null), "none");
+  assert.equal(deaths, 1);
+  assert.equal(w.tickHash(), hash);
+});
+
+test("unknown source throws", () => {
+  const w = world();
+  assert.throws(() => w.hurtHero(w.heroes[0], 1, "laser", null), /hurtHero: unknown source laser/);
+  assert.equal(w.heroes[0].hp, HP);
+});
+
 test("snapshot round-trip keeps hp", () => {
   const a = world();
   a.heroes[0].hp = 3;
