@@ -13,10 +13,12 @@
 // plain watcher the same without YOU. And the alert bar (createAlertBar):
 // YOUR MAZE IS UNDER ATTACK, blinking, DEFEND / WATCH, on every screen,
 // with a short WebAudio beep once the page had a user gesture.
+//
+// Artifacts Task 11: the pack strip and the hearts (pack.js, #pack / #hp in
+// the page); the HUD is an input too: onIntent(f) gets {k:"next"} on a tap
+// on the strip. opts {sprites, art}: the skin's drawings and colours.
 import { t } from "../../lang/index.js";
-
-// a seat with no bombs-stock entry (a new seat) carries none
-const NO_STOCK = 0;
+import { createPackHud } from "./pack.js";
 
 /**
  * Who the bar is for: the commander or my seat = the owner seat -> owner;
@@ -100,7 +102,7 @@ function createAlertBar(doc, o){
 }
 
 /** @type {import("../../ports/hud.js").CreateHud} */
-function createHud(root){
+function createHud(root, opts = {}){
   const doc = root.ownerDocument;
   const box = doc.createElement("div");
   box.className = "hud";
@@ -112,13 +114,13 @@ function createHud(root){
   root.appendChild(box);
   const last = ["", "", "", ""];
   const put = (el, i, s) => { if (last[i] !== s){ last[i] = s; el.textContent = s; } };
+  const pack = createPackHud(doc, opts);
 
   function update(v, info){
     const me = v.heroes[v.me] || v.heroes[0];
     const pct = v.dots0 > 0 ? Math.round(100 * (1 - v.dots.length / v.dots0)) : 0;
-    const bs = v.plugins && v.plugins.artifacts;   // artifacts T7 (T11: the full HUD)
-    const bm = bs ? " · " + t("hud.bombs", { n: bs.stock[v.me] ?? NO_STOCK }) : "";
-    put(line1, 0, t("hud.score", { score: me ? me.score : 0, pct }) + bm);
+    put(line1, 0, t("hud.score", { score: me ? me.score : 0, pct }));
+    pack.update((v.plugins && v.plugins.artifacts) || null);
     let cq = "";
     if (v.conquest){
       const tws = v.plugins && v.plugins.towers && v.plugins.towers.towers;
@@ -136,7 +138,7 @@ function createHud(root){
     line0.hidden = !sb;
   }
   function dispose(){ box.remove(); }
-  return { update, dispose };
+  return { update, dispose, onIntent: pack.onIntent };
 }
 
 export { createHud, createAlertBar, siegeBar, siegeRole };

@@ -33,6 +33,10 @@
  *           module (the app loads them: `await import(plugin.view)`)
  * @property {function(string, Object=): string} [t] the text port
  *           (src/lang t(key, args)); without it the banner shows the keys
+ * @property {Object<string, function(*, number, number, number, Object): void>} [sprites]
+ *           artifacts T11: the skin's drawings by name, fn(ctx, x, y, size,
+ *           theme), `box` the fallback (assets-pixelnight/artifacts.js DRAW);
+ *           without it the floor piles are not drawn
  */
 
 /**

@@ -9,6 +9,7 @@ import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
 import { DEFAULTS } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
+import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
@@ -107,9 +108,9 @@ const views = {};
 for (const p of Core.STD_PLUGINS)
   if (p.view) import(p.view).then((m) => { views[p.id] = m; },
                                   (e) => { console.error("view " + p.id + ": " + e); });
-const render = createCanvas2D({ assets: loadAssets(), views, t });
+const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW });
 render.mount($("cv"));
-const hud = createHud($("stage"));
+const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") });
 
 // client px -> canvas px (the canvas is scaled by CSS)
 function canvasPx(cx, cy){
@@ -204,7 +205,7 @@ const signals = new SignalRouter({ state, alertBar, portal, lobby,
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
-  inputs: () => [keys, touch, panel], createLoop, hooksFor: (net) => hooks.for(net) };
+  inputs: () => [keys, touch, panel, hud], createLoop, hooksFor: (net) => hooks.for(net) };
 const opener = new SessionOpener({
   ...loopParts, state, shell, lobby, alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),

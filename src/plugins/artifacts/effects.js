@@ -14,7 +14,8 @@
 //   (dash[id], it runs out even if another slot is selected) and spends 1;
 // life: use adds the row's hp up to HERO_HP_MAX and spends 1 (at the max
 //   nothing happens);
-// jump: use jumps (jump.js) and spends 1 only if it happened;
+// jump: use jumps (jump.js) and spends 1 only if it happened (and notes
+//   it for the view: w.artFx, outside every hash);
 // bombs: use drops a bomb on the hero's cell (fuse.js dropBomb) and spends
 //   1; on a bombed cell nothing happens (the hero turns back).
 //
@@ -45,10 +46,20 @@ const packFor = (w, h) => artOf(w).pack[h.id] ?? [];
 const DASH_PCT = Math.max(BASE_PCT, ...CATALOG.names
   .filter((n) => CATALOG.types[n].effect === "dash").map((n) => CATALOG.types[n].speed));
 
+// Task 11: the jump's view note w.artFx (sim.js: outside every hash, never
+// read by a rule): this tick's jumps, from (cells) and to; a note of an
+// earlier tick is replaced
+function noteJump(w, h, b){
+  const fx = w.artFx && w.artFx.tick === w.tick ? w.artFx : { tick: w.tick, jumps: [] };
+  fx.jumps.push({ id: h.id, x0: h.x / w.SCALE, y0: h.y / w.SCALE, x1: b.x, y1: b.y });
+  w.artFx = fx;
+}
+
 function jump(w, h, slot, i){
   const b = jumpTarget(w, h);
   if (b === null) return false;
   spendOne(packFor(w, h), i, CATALOG);
+  noteJump(w, h, b);
   w.placeHero(h, b.x, b.y, h.h);
   return true;
 }

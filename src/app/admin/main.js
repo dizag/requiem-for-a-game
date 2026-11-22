@@ -28,6 +28,7 @@ import { CELL as TERRAIN } from "../../core/layers/terrain.js";
 import { cardWorld, mapFacts, mapMarks, factRows, loadMaps } from "./maps.js";
 import { createWholeMap } from "../../adapters/render-canvas2d/whole.js";
 import { loadAssets } from "../../adapters/assets-pixelnight/theme.js";
+import { DRAW } from "../../adapters/assets-pixelnight/artifacts.js";
 import { t } from "../../lang/index.js";
 
 const URL_ROOM = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
@@ -69,7 +70,7 @@ function mapCard(m){
     const v = buildView(w, 0, { commander: true });
     const marks = mapMarks(w);
     const paint = (canvas) => {
-      const r = createWholeMap({ canvas, assets, views, t, portal: TERRAIN.PORTAL });
+      const r = createWholeMap({ canvas, assets, views, t, portal: TERRAIN.PORTAL, sprites: DRAW });
       r.setMarks(marks);
       r.frame(v, 0);
       r.dispose();
@@ -142,7 +143,7 @@ async function openWatch(st, row){
   if (cur !== c) return;
   const m = mapOf(maps, st.map);
   if (!m || m.layout === null){ endWatch(c, { k: "fail", note: "admin.watch.noMap" }); return; }
-  c.render = createWholeMap({ assets, views, t, portal: TERRAIN.PORTAL });
+  c.render = createWholeMap({ assets, views, t, portal: TERRAIN.PORTAL, sprites: DRAW });
   c.render.mount(view.watchCanvas());
   c.net = createRelayNet({ url: URL_ROOM, id: "", admin: pass, rulesHex: RULES_HEX, plugins: STD_IDS,
                            onNames: (names) => c.render.setNames(names) });

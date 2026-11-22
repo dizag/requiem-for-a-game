@@ -23,7 +23,7 @@
 import { heroDown } from "./down.js";
 import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
-         ghostCol, drawGhost } from "./draw.js";
+         ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
 
 const R = 14;                        // cells drawn around my hero
 
@@ -79,6 +79,17 @@ function createCanvas2D(opts){
   }
 
   function drawPlugins(v){ drawPluginsOn(ctx, views, pluginTheme, v); }
+  // artifacts T11: the floor piles (under the plugins), the shield halos and
+  // the jump arcs (over them), in world space, near my hero
+  const arcs = createArcs(T);
+  function drawArtifacts(v, px, py, under){
+    const art = v.plugins && v.plugins.artifacts;
+    if (under) return drawPiles(ctx, T, art, opts.sprites,
+                                (x, y) => Math.abs(x - px) <= R && Math.abs(y - py) <= R);
+    const at = (i) => { const h = v.heroes[i]; return h && h.alive ? [h.x * CELL, h.y * CELL] : null; };
+    drawHalos(ctx, T, art, at);
+    arcs(ctx, art);
+  }
 
   const heroCol = (v, i) => colOf(T, v, i);
 
@@ -190,7 +201,9 @@ function createCanvas2D(opts){
     ctx.rotate(camA);
     ctx.translate(-px * CELL, -py * CELL);
     drawBase(v, px, py);
+    drawArtifacts(v, px, py, true);
     drawPlugins(v);
+    drawArtifacts(v, px, py, false);
     drawSiege(v, px, py);
     ctx.restore();
 

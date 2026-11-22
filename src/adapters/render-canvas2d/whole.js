@@ -22,7 +22,7 @@
 /** @typedef {import("../../core/view.js").View} View */
 
 import { CELL, font, themeOf, pluginTheme, heroCol, drawWalls, drawDots, drawEnergizers,
-         drawPlugins, drawTowers, frightFor, ghostCol, drawGhost } from "./draw.js";
+         drawPlugins, drawTowers, frightFor, ghostCol, drawGhost, drawPiles, drawHalos } from "./draw.js";
 
 const HERO_R = 13;            // a hero disc's radius (world-space units, as render.js)
 const MARK_PAD = 2;           // a start / energizer mark's inset in its cell
@@ -136,7 +136,10 @@ function createWholeMap(opts){
     drawMarks();
     drawDots(ctx, T, v, 0, v.cols - 1, 0, v.rows - 1);
     drawEnergizers(ctx, T, v, () => true);
+    const art = v.plugins && v.plugins.artifacts;     // artifacts T11
+    drawPiles(ctx, T, art, opts.sprites, () => true);
     drawPlugins(ctx, views, theme, v);
+    drawHalos(ctx, T, art, (i) => { const h = v.heroes[i]; return h && h.alive ? [h.x * CELL, h.y * CELL] : null; });
     drawTowers(ctx, T, v, towerList(v), () => true);
     const anyPow = frightFor(v, v.me);
     for (const gh of v.ghosts)

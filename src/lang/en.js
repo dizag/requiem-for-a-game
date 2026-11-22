@@ -25,7 +25,8 @@ export default {
   "by.ownBomb": "your own bomb",
   // HUD
   "hud.score": "SCORE {score} · DOTS {pct}%",
-  "hud.bombs": "BOMBS {n}",
+  "hud.hp": "HP {hp}/{max}",
+  "hud.pack": "PACK · E / tap = next",
   "hud.towers": "TOWERS {k}/{n}",
   "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
   "hud.solo": "SOLO · offline",
@@ -143,6 +144,13 @@ export default {
   // economy Task 14: the shop window and the owner's fee field
   "shop.title": "Shop",
   "shop.bomb": "Bomb",
+  // the artifacts (art.<type>, src/config/artifacts.json): a pack slot's name
+  "art.bombs": "Bombs",
+  "art.shield": "Shield",
+  "art.speed": "Speed boots",
+  "art.dash": "Dash",
+  "art.jump": "Jump",
+  "art.life": "Extra life",
   "shop.rescue": "Rescue",
   "shop.price": "{price} points",
   "shop.balance": "You have {points} points.",
@@ -242,7 +250,7 @@ export default {
   "admin.maps.key.open": "corridor (open cell)",
   "admin.maps.key.portal": "portal",
   "admin.maps.key.portalNone": "(no current map has one)",
-  "admin.maps.key.bombs": "artifact: small square · bomb: dark disc · flame: orange cross",
+  "admin.maps.key.bombs": "artifact on the floor: its own picture (bomb crate, shield, boots, bolt, spring, heart; an unknown one a crate) · bomb: dark disc · flame: orange cross",
   "admin.maps.default": "DEFAULT",
   "admin.maps.file": "file: mazes/{file}",
   "admin.maps.aliases": "short names: {list}",

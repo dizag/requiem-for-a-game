@@ -44,6 +44,18 @@ const PIXEL_NIGHT = {
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },
+  // artifacts T11: the artifacts' drawings (artifacts.js DRAW, in the pack
+  // HUD and on the floor) and the maze's marks: pile = a floor pile's side
+  // in cells, halo = the ring round a hero whose selected slot is a shield
+  // (haloR its radius in cells), arc = a jump's arc (arcFrames frames long,
+  // arcLift its bulge in cells)
+  art: { bomb: "#1b1b1f", bombRim: "rgba(255,240,180,.45)", fuse: "#ffd94a", spark: "#fff2b0",
+         box: "#c8843a", boxTape: "#7a4a1e", boxRim: "rgba(255,240,180,.6)",
+         shield: "#9fe8ff", shieldCore: "#2d5476", boots: "#ff8a3d", sole: "#7a4a1e",
+         bolt: "#ffd94a", spring: "#cfe0ff", springBase: "#8b93a3",
+         heart: "#ff5a7a", heartShine: "#ffd9c0",
+         pile: 0.62, halo: "rgba(159,232,255,.55)", haloR: 0.62,
+         arc: "rgba(255,242,176,.85)", arcFrames: 6, arcLift: 0.9 },
   // the page's notices: how long the delivery window's paid / gone text
   // stays before it closes (ms; src/app/mission/wiring.js)
   notice: { missionMs: 3000 },

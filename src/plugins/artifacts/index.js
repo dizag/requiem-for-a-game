@@ -25,8 +25,9 @@
 // with mission's rescue); timers world.tick (artsOn) runs tellPacks last,
 // {k:"pack"} for every hero whose pack or hp changed; onHeroDie tells the
 // scattered pack at once; onEnd tells them all on the tick the run ends.
-// viewData: the bombs, flames and floor piles for view.js, and the HUD's
-// bomb count per hero (the pack's bombs slot).
+// Task 11 (view.js): viewData, the seat's pack, hp, the floor piles, the
+// halos, the last tick's jumps, the bombs and flames for the HUD and the
+// renderer.
 // Pure: no DOM, no Math.random, no time.
 import tables from "./tables.json" with { type: "json" };
 import { CATALOG, versionFor } from "./catalog.js";
@@ -37,7 +38,7 @@ import { burnDown, fuseDown, detonate, flameHits, clearBombs } from "./fuse.js";
 import { spawnArtifact, takeArtifact, scatterPack, clearFloor } from "./floor.js";
 import { relayCmds, tellPack, tellPacks } from "./relay-cmds.js";
 import { upgradeSnap } from "./upgrade.js";
-import { keyXY } from "../../core/machine/util.js";
+import { viewData as artView } from "./view.js";
 import { INTENT_METHODS } from "../../core/machine/intent.js";
 import { CONV } from "../../config/numbers.js";
 import { PERMILLE } from "../../core/units.js";
@@ -95,23 +96,8 @@ const methods = {
     ({ ...acc, k: (acc.k * CONV.speedPct(pacePct(w, h)) / PERMILLE) | 0 }),
 };
 
-// the View's entry, plain data for view.js draw2d (cells): bombs {x, y,
-// fuse}, flames {x, y}, boxes {x, y} (the floor piles), stock indexed by
-// hero id (the count of its bombs slot, 0 without one). It only reads the
-// world; null without the layer. Task 11 replaces it with the full HUD.
-const xy = (k) => { const [x, y] = keyXY(k); return { x, y }; };
-const isBombs = (slot) => CATALOG.types[slot.type].effect === "bombs";
-const bombsIn = (s, h) => (s.pack[h.id] ?? []).filter(isBombs).reduce((n, slot) => n + slot.count, 0);
-function viewData(w){
-  const s = artOf(w);
-  if (!s) return null;
-  const stock = [];
-  for (const h of (w.heroes || [])) stock[h.id] = bombsIn(s, h);
-  return { bombs: s.bombs.map((b) => ({ ...xy(b.key), fuse: b.fuse })),
-           flames: s.flames.map((f) => xy(f.key)),
-           boxes: s.floor.map((f) => xy(f.key)),
-           stock: Array.from(stock, (n) => n ?? 0) };
-}
+// the View's entry (view.js viewData, Task 11): buildView passes the seat
+const viewOf = (w, extras, seat) => artView(w, seat ?? 0);
 
 // a failed attempt, the maze owned: bombs, flames, hits and piles gone;
 // the packs stay (spec §6.12)
@@ -137,7 +123,7 @@ export default {
   cmds: relayCmds,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
-  viewData,
+  viewData: viewOf,
 };
 
 export { versionFor };

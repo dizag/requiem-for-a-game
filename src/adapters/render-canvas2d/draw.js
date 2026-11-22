@@ -3,8 +3,9 @@
 // whole-map renderer (whole.js, the whole maze) both draw the same way.
 // Each helper takes the context, the theme T (themeOf) and the View, and
 // draws in world space (cell centres at cell * CELL) unless it says
-// otherwise. No state, no DOM, no colour of its own: every colour is the
-// theme's (src/adapters/assets-pixelnight).
+// otherwise. No DOM, no colour of its own: every colour is the theme's
+// (src/adapters/assets-pixelnight). The only state is the jump arcs' frame
+// counter (createArcs), which a renderer owns.
 
 /** @typedef {import("../../core/view.js").View} View */
 
@@ -18,7 +19,7 @@ function themeOf(A){
   return {
     bg: A.get("bg"), wall: A.get("wall"), dot: A.get("dot"), en: A.get("energizer"),
     hero: A.get("hero"), ghost: A.get("ghost"), tower: A.get("tower"),
-    pal: A.get("palette"), hud: A.get("hud"), parcel: A.get("parcel"),
+    pal: A.get("palette"), hud: A.get("hud"), parcel: A.get("parcel"), art: A.get("art"),
   };
 }
 // what a plugin's draw2d gets as its theme (src/ports/render.js PluginTheme)
@@ -121,6 +122,60 @@ function drawPlugins(ctx, views, theme, v){
   }
 }
 
+// artifacts T11: the floor piles [{x, y, sprite}] by the skin's drawing
+// (sprites: name -> fn(ctx, x, y, size, theme), box the fallback; none: no
+// piles), for which keep(x, y) holds
+function drawPiles(ctx, T, art, sprites, keep){
+  if (!art || !sprites) return;
+  const size = T.art.pile * CELL;
+  for (const f of art.floor || []){
+    if (!keep(f.x, f.y)) continue;
+    const draw = sprites[f.sprite] ?? sprites.box;
+    if (draw) draw(ctx, f.x * CELL, f.y * CELL, size, T.art);
+  }
+}
+// a ring round each hero whose selected slot is a shield (art.shielded:
+// hero ids), the hero at (px, py) = at(i) (null: not drawn)
+function drawHalos(ctx, T, art, at){
+  if (!art) return;
+  ctx.strokeStyle = T.art.halo; ctx.lineWidth = 2;
+  for (const id of art.shielded || []){
+    const p = at(id);
+    if (!p) continue;
+    ctx.beginPath(); ctx.arc(p[0], p[1], T.art.haloR * CELL, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+}
+// a jump's arc {x0, y0, x1, y1} (cells), `age` frames old of T.art.arcFrames:
+// a curve bulging T.art.arcLift cells off the line, fading as it ages
+function drawArc(ctx, T, j, age){
+  const n = T.art.arcFrames, lift = T.art.arcLift * CELL;
+  const ax = j.x0 * CELL, ay = j.y0 * CELL, bx = j.x1 * CELL, by = j.y1 * CELL;
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 1 - age / n);
+  ctx.strokeStyle = T.art.arc; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(ax, ay);
+  ctx.quadraticCurveTo((ax + bx) / 2 + dy / len * lift, (ay + by) / 2 - dx / len * lift, bx, by);
+  ctx.stroke();
+  ctx.restore();
+}
+// the jump arcs a renderer shows: each note {id, tick, ...} once seen plays
+// T.art.arcFrames frames (a note seen again is the same arc, id:tick)
+function createArcs(T){
+  const live = new Map();
+  return function draw(ctx, art){
+    for (const j of (art && art.jumps) || []){
+      const k = j.id + ":" + j.tick;
+      if (!live.has(k)) live.set(k, { j, age: 0 });
+    }
+    for (const [k, a] of live){
+      if (a.age >= T.art.arcFrames){ live.delete(k); continue; }
+      drawArc(ctx, T, a.j, a.age++);
+    }
+  };
+}
+
 // towers [{x, y, holder, ready}] for which keep(x, y) holds (siege Task 20,
 // spec §7.3): a dark plinth ringed in the holder's colour with its pennant
 // (a neutral tower, holder -1: a grey ring, no pennant), and the tower
@@ -186,4 +241,5 @@ function drawGhost(ctx, T, px, py, g, gcol, c, s){
 }
 
 export { CELL, DIRS, font, themeOf, pluginTheme, frightFor, heroCol, drawWalls, drawDots,
-         drawEnergizers, drawPlugins, drawTowers, ghostCol, drawGhost };
+         drawEnergizers, drawPlugins, drawTowers, ghostCol, drawGhost, drawPiles, drawHalos,
+         drawArc, createArcs };

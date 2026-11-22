@@ -9,8 +9,9 @@
 // the theme (src/adapters/assets-pixelnight).
 // Pure: no DOM, no time source, no randomness; it never writes to w.
 //
-// Plugin entries: each plugin may declare a pure `viewData(w, extras)` next
-// to its `view` module; buildView calls it, in plugin order, and stores a
+// Plugin entries: each plugin may declare a pure `viewData(w, extras, seat)`
+// next to its `view` module (seat: the View's seat, my hero; artifacts T11);
+// buildView calls it, in plugin order, and stores a
 // non-null answer under view.plugins[plugin.id]. An answer may list
 // `ownCells` (cell keys x*1000+y): energizer cells the plugin draws itself,
 // left out of view.energ (the towers). The plugin list is extras.plugins,
@@ -129,7 +130,7 @@ function buildView(w, me, extras){
   const plugins = {}, own = new Set();
   for (const p of (ex.plugins || STD_PLUGINS)){
     if (typeof p.viewData !== "function") continue;
-    const d = p.viewData(w, ex);
+    const d = p.viewData(w, ex, seat);
     if (d === null || d === undefined) continue;
     plugins[p.id] = plain(d);
     for (const k of (d.ownCells || [])) own.add(k);
