@@ -1,0 +1,117 @@
+// src/app/loop-input.js — the loop's input side: the intents (turn, dir,
+// use, next, cmd, start) with the double tap, the solo code queue and runSolo
+// (pac-io.js), and the harness's tap / step / cmd / begin / deadMs.
+import { TICK, USE, NEXT, DBL_MS, otherWin } from "./loop-rules.js";
+
+// L: createLoop's context (S = its state); adds this part's functions to L
+export function installInput(L) {
+  const { S, net, inputs, hooks, now } = L;
+  // ---- intents ----
+  function startOrNext(){
+    if (net && !S.opened){ if (!L.netDead()) net.startNow(); return; }
+    if (S.world.state === "ready" && (!net || (L.netSeat() && !L.netDead()))){
+      S.world.start(); S.acc = 0; return;    // solo start / next conquest attempt
+    }
+    if (S.world.state !== "play" && !otherWin(S.world, S.seat) && hooks.onEnd) hooks.onEnd();
+  }
+  function turn(s){
+    if (!L.playing()){ L.startOrNext(); return; }
+    const gap = S.world.simMs - S.tapT;
+    const dbl = gap >= 0 && gap < DBL_MS && S.tapDir === s;
+    S.tapT = S.world.simMs; S.tapDir = s;
+    const code = dbl ? 3 : (s < 0 ? 1 : 2);
+    if (net){ net.sendCode(code); return; }
+    if (dbl) S.pending = [3];
+    else if (S.pending.length < 8) S.pending.push(code);
+  }
+  // s: solo only, another hero of this world (the dev visit's bot, seat 1)
+  function dir(d, s){
+    if (!L.playing() || !(d >= 0 && d < 4)) return;
+    if (!net){ S.wantQ.push([s >= 0 ? s | 0 : S.seat, d | 0]); return; }
+    // the net carries codes only: turn relative to the queued direction
+    const h = S.world.heroes[S.seat];
+    if (!h) return;
+    const rel = (d - h.want + 4) % 4;
+    if (rel) net.sendCode(rel === 1 ? 2 : rel === 3 ? 1 : 3);
+  }
+  // bombs Task 6 (Ruling 15): use outside play = start / next, like a
+  // turn; in play the net sends code 4, solo it replaces the unconsumed
+  // queue (the two-thumb tap's first turn is dropped with it). It also
+  // ends a double tap: the next single tap is not code 3.
+  function use(){
+    if (!L.playing()){ L.startOrNext(); return; }
+    S.tapT = -9e9; S.tapDir = 0;
+    if (net){ net.sendCode(USE); return; }
+    S.pending = [USE];
+  }
+  // artifacts Task 3: next (the next backpack slot) does nothing outside
+  // play; in play the net sends code 5, solo it is queued like a turn
+  function next(){
+    if (!L.playing()) return;
+    if (net){ net.sendCode(NEXT); return; }
+    if (S.pending.length < 8) S.pending.push(NEXT);
+  }
+  const INTENTS = {
+    turn: (it) => (L.watching() ? L.look(it.s < 0 ? -1 : 1) : L.turn(it.s < 0 ? -1 : 1)),
+    dir: (it) => L.dir(it.d, it.seat),
+    cmd: (it) => L.cmd(it.c),         // net: applied when its tick comes (onTick)
+    start: () => L.startOrNext(),
+    use: () => L.use(),
+    next: () => (L.watching() ? L.look(1) : L.next()),
+  };
+  function onIntent(it){
+    if (it && Object.hasOwn(INTENTS, it.k)) INTENTS[it.k](it);
+  }
+  for (const inp of inputs) inp.onIntent(L.onIntent);
+  const poll = () => { for (const inp of inputs) if (inp.poll) inp.poll(S.world, S.seat); };
+
+  // ---- solo (pac-io.js runSim) ----
+  function runSolo(ms){
+    // a command on a world that no longer steps (COMMAND -> own on the win
+    // screen) is applied at once; own turns it back into play
+    if (!L.steps() && S.cmdQ.length){
+      for (const c of S.cmdQ) S.world.applyCmd(S.seat, c);
+      S.cmdQ = [];
+    }
+    S.acc += ms;
+    while (S.acc >= TICK && L.steps()){
+      S.acc -= TICK;
+      S.world.beginTick();          // solo: no relay hears the reports
+      L.poll();
+      const codes = [];
+      for (const [s, d] of S.wantQ){
+        const h = S.world.heroes[s];
+        if (!h) continue;
+        // another seat (the dev visit's bot): a turn back is code 3, as the
+        // net's dir does it — the core turns back anywhere, a want only at a centre
+        if (s !== S.seat && d === (h.h + 2) % 4) codes[s] = 3;
+        else S.world.setWant(s, d);
+      }
+      for (const c of S.cmdQ) S.world.applyCmd(S.seat, c);
+      S.wantQ = []; S.cmdQ = [];
+      codes[S.seat] = S.pending.length ? S.pending.shift() : 0;
+      S.world.stepTick(codes);
+    }
+    if (!L.steps()){ S.pending = []; S.wantQ = []; S.acc = 0; }
+  }
+  // ---- the test harness's hooks (src/harness/pac.js; the old pac-harness.js
+  // reached the page globals instead) ----
+  // tap: the old tapTurn(dir) with the raw dir (its double tap compares the
+  // raw value); step: the old runSim(ms), solo only; cmd: a command intent
+  // (net: the stamped tick or false); begin: the solo world.start()
+  const tap = (d) => L.turn(d);
+  function step(ms){ if (!net) L.runSolo(ms); return S.world.loopErr; }
+  function cmd(c){
+    if (!net){ S.cmdQ.push(c); return true; }
+    const t = net.sendCmd(c);
+    // a number = the stamped tick; true = a watcher's XC went out (net §6.2)
+    if (typeof t === "number" && t > S.cmdHold) S.cmdHold = t;
+    return t;
+  }
+  function begin(){ if (net) return false; S.world.start(); S.acc = 0; S.pending = []; return true; }
+  // siege В4: ms since my own hero died (deathAt), null while alive or with
+  // no seat — the leave tells the relay, whose cool counts from the death
+  function deadMs(){ return S.seat >= 0 && S.deathAt ? Math.max(0, now() - S.deathAt) : null; }
+  Object.assign(L, { startOrNext, turn, dir, use, next, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs });
+  for (const inp of inputs) inp.onIntent(L.onIntent);
+}

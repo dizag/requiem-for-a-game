@@ -1,0 +1,98 @@
+// src/app/loop-frame.js — one frame of the loop: step, the death banner and
+// exit timer, the conquest win / round end, the View to render and HUD.
+import { buildView } from "../core/view.js";
+import { clampFollow } from "./follow.js";
+import { t } from "../lang/index.js";
+import { WIN_MENU_MS, otherWin, easeCam } from "./loop-rules.js";
+
+// L: createLoop's context (S = its state); adds this part's functions to L
+export function installFrame(L) {
+  const { S, net, render, hud, hooks, now, DEATH_EXIT_MS } = L;
+  // ---- one frame ----
+  // the banner names the killer through the language file; the core's
+  // marker (h.deadTo) is a key with its arguments ({key: "by.ghost"} or
+  // {key: "by.heroPowered", n}), null while nobody killed the hero
+  const KILLER = { true: (by) => t(by.key, by), false: () => "" };
+  const killerName = (by) => KILLER[!!(by && by.key)](by);
+  function deathText(){
+    if (L.isAway()) return "";        // parked at a portal: no death (Task 10 I1)
+    const left = S.deathAt && L.netSeat() && !L.netDead()
+      ? Math.ceil((DEATH_EXIT_MS - (now() - S.deathAt)) / 1000) : 0;
+    const mh = S.seat >= 0 ? S.world.heroes[S.seat] : null;
+    const by = mh && !mh.alive ? L.killerName(mh.deadTo) : "";
+    return t("death.banner") + (by ? " · " + t("death.by", { by }) : "") +
+      (left > 0 ? " · " + t("death.leaving", { s: left }) : "");
+  }
+  // while my hero lies dead in a running round: {text: the banner (the
+  // harness's DEATH_TXT), by: the core's killer marker}; else null
+  function deathNow(){
+    const mh = S.seat >= 0 ? S.world.heroes[S.seat] : null;
+    return S.world.state === "play" && mh && !mh.alive && !L.isAway()
+      ? { text: L.deathText(), by: mh.deadTo } : null;
+  }
+  // world-map Task 10: my hero is parked at a portal (the app's word)
+  const isAway = () => !!(hooks.away && hooks.away());
+  function afterStep(){
+    if (net && L.netDead() && !S.deadFired){
+      S.deadFired = true;
+      if (hooks.onDead) hooks.onDead(net.status().msg);
+    }
+    const mh = S.seat >= 0 ? S.world.heroes[S.seat] : null;
+    const away = L.isAway();
+    if (S.world.state === "play" && mh && !mh.alive && !away){
+      if (!S.deathAt) S.deathAt = now();
+      else if (!S.exited && L.netSeat() && !L.netDead() && now() - S.deathAt > DEATH_EXIT_MS){
+        S.exited = true;
+        if (hooks.onExit) hooks.onExit();
+      }
+    } else if ((mh && mh.alive) || away) S.deathAt = 0;
+    if (!S.opened) return;
+    if (otherWin(S.world, S.seat)) S.cqWinAt = 0;
+    else if (S.world.cq && S.world.state === "win"){
+      if (!S.cqWinAt) S.cqWinAt = now();
+      else if (S.cqWinAt > 0 && now() - S.cqWinAt > WIN_MENU_MS){
+        S.cqWinAt = -1;
+        if (hooks.onEnd) hooks.onEnd();
+      }
+    } else {
+      S.cqWinAt = 0;
+      const end = S.world.state === "over" || S.world.state === "win";
+      if (end && !S.endFired && hooks.onEnd) hooks.onEnd();
+      S.endFired = end;
+    }
+  }
+  function frame(dt){
+    dt = Math.min(250, Math.max(0, dt));
+    try {
+      if (net) L.runNet(dt); else L.runSolo(dt);
+      if (hooks.frame) hooks.frame();     // before afterStep: away() is this frame's
+      L.afterStep();
+      const st = net ? net.status() : null;
+      const me = S.world.heroes[S.seat] || S.world.heroes[clampFollow(S.world.heroes, S.follow)];
+      if (me) S.camA = easeCam(S.camA, me.camTarget, dt);
+      // Task 19: the commander = a watcher of a maze this tab owns (the app
+      // knows which: hooks.commander); its commands go out as XC. The View
+      // shows it the ghosts as it does the owner's seat (a STEALTH one on
+      // the minimap too).
+      const commander = !!net && S.opened && !!st.watch && !L.netDead() &&
+        !!(hooks.commander && hooks.commander());
+      const v = buildView(S.world, S.seat, {
+        net: st ? { dead: st.dead, watch: st.watch, lobby: !S.opened } : undefined,
+        camera: { angle: S.camA },
+        deathText: L.deathText(),
+        panelOpen: !!(hooks.panelOpen && hooks.panelOpen()),
+        commander,
+        follow: clampFollow(S.world.heroes, S.follow),
+      });
+      S.lastView = v;
+      render.frame(v, 0, { away: L.isAway() });
+      const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
+      hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
+                      net: st ? st.msg : t("hud.solo"),
+                      cmd: !net || (L.netSeat() && !L.netDead()) || commander,
+                      commander,
+                      siege: sg ? { flags: sg.flags.slice(), eaten: sg.eaten.slice(), need: sg.need } : null });
+    } catch (e){ S.world.loopErr = String((e && e.stack) || e); }
+  }
+  Object.assign(L, { killerName, deathText, deathNow, isAway, afterStep, frame });
+}
