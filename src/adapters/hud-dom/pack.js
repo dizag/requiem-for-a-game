@@ -1,13 +1,15 @@
 // src/adapters/hud-dom/pack.js — the artifacts' part of the HUD (artifacts
 // spec 2026-11-22 §6.10, plan Task 11): the pack strip (#pack) and the row of
-// hearts (#hp), both already in the page (index.html), their pieces cloned
+// hearts (#hp), both already in the page (index.html, a bar under the
+// canvas, not over it), their pieces cloned
 // from the page's <template>s (tpl-pack-slot, tpl-heart): no HTML here.
 //   a slot   an icon canvas (the skin's drawing of the row's icon), the
 //            count, the shield's points (.pack-hp, hidden when none) and a
 //            time bar (.pack-time > .pack-bar, hidden when not timed); the
 //            selected slot has class `sel`; its title is the art.<type> text
 //   hearts   hpMax canvases, the first hp with class `on`
-// A tap / click on the strip is the intent {k:"next"} (onIntent). It reads
+// A tap / click on the strip is the intent {k:"next"} to the one handler
+// (onIntent: a later call replaces it, src/ports/input.js). It reads
 // only the View's artifacts entry (plugins/artifacts/view.js viewData); a
 // page without #pack / #hp (the admin page) gets a no-op. Words via t().
 //   opts.sprites  the skin's drawings {name: fn(ctx,x,y,size,theme)}, with
@@ -41,13 +43,14 @@ function createPackHud(doc, opts = {}){
   const sprites = opts.sprites || NO_SPRITES, art = opts.art || {};
   const strip = doc.getElementById ? doc.getElementById("pack") : null;
   const row = doc.getElementById ? doc.getElementById("hp") : null;
-  const listeners = [];
+  let cb = null;                       // the one handler (the current loop's)
   let slots = [], shape = "", hearts = [], heartsMax = -1;
 
-  if (strip) strip.addEventListener("pointerdown", (e) => {
+  const onTap = (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    for (const f of listeners) f({ k: "next" });
-  });
+    if (cb) cb({ k: "next" });
+  };
+  if (strip) strip.addEventListener("pointerdown", onTap);
 
   // the label stays the first child; the slots / hearts come after it
   const label = (el) => (el ? el.firstElementChild : null);
@@ -101,7 +104,11 @@ function createPackHud(doc, opts = {}){
     if (strip){ if (a) packStrip(a); else strip.hidden = true; }
     if (row){ if (a) heartRow(a); else row.hidden = true; }
   }
-  return { update, onIntent(f){ listeners.push(f); } };
+  function dispose(){
+    cb = null;
+    if (strip && strip.removeEventListener) strip.removeEventListener("pointerdown", onTap);
+  }
+  return { update, onIntent(f){ cb = f; }, dispose };
 }
 
 export { createPackHud };

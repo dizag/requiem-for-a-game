@@ -15,8 +15,8 @@
 // with a short WebAudio beep once the page had a user gesture.
 //
 // Artifacts Task 11: the pack strip and the hearts (pack.js, #pack / #hp in
-// the page); the HUD is an input too: onIntent(f) gets {k:"next"} on a tap
-// on the strip. opts {sprites, art}: the skin's drawings and colours.
+// the page); the HUD is an input too (src/ports/input.js): onIntent(f) sets
+// the one handler, {k:"next"} on a tap on the strip; dispose drops it. opts {sprites, art}: the skin's drawings and colours.
 import { t } from "../../lang/index.js";
 import { createPackHud } from "./pack.js";
 
@@ -137,7 +137,7 @@ function createHud(root, opts = {}){
     put(line0, 3, sb);
     line0.hidden = !sb;
   }
-  function dispose(){ box.remove(); }
+  function dispose(){ box.remove(); pack.dispose(); }
   return { update, dispose, onIntent: pack.onIntent };
 }
 

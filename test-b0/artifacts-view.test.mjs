@@ -272,6 +272,20 @@ test("hud renders pack from template", () => {
   assert.equal(hp.hidden, true);
 });
 
+test("hud onIntent keeps one handler: a later call replaces it", () => {
+  const { root, pack } = fakePage();
+  const hud = createHud(root, { sprites: DRAW, art: PIXEL_NIGHT.art });
+  const first = [], second = [];
+  hud.onIntent((it) => first.push(it));
+  hud.onIntent((it) => second.push(it));
+  pack.on.pointerdown({ preventDefault(){} });
+  assert.deepEqual(first, [], "the old loop's handler is gone");
+  assert.deepEqual(second, [{ k: "next" }]);
+  hud.dispose();
+  pack.on.pointerdown({ preventDefault(){} });
+  assert.deepEqual(second, [{ k: "next" }], "after dispose nothing fires");
+});
+
 test("hud without the page's strip still updates (admin page)", () => {
   const root = new El("div");
   root.ownerDocument = { createElement: (tag) => new El(tag), getElementById: () => null };

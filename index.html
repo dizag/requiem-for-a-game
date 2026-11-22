@@ -22,14 +22,16 @@
   .hud-score{color:#4df2ff}
   .hud-cq{color:#ffd27a}
   .hud-net{color:#9fb0e8;font-size:11px;max-width:300px}
-  /* artifacts T11: the pack strip and the hearts (src/adapters/hud-dom/pack.js),
-     over the canvas, bottom-left; a tap on the strip selects the next slot */
-  .hud-pack,.hud-hp{position:absolute;left:10px;display:flex;gap:4px;align-items:center;font-size:10px;
+  /* artifacts T11: the hearts and the pack strip (src/adapters/hud-dom/pack.js),
+     in a bar right under the canvas (never over it: the maze's own hints sit
+     at its bottom); a tap on the strip selects the next slot */
+  .hud-art{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:flex-end;width:460px;max-width:96vw;
+    margin-top:6px}
+  .hud-pack,.hud-hp{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:10px;
     letter-spacing:.6px;color:#9fb0e8;text-shadow:0 0 6px #000}
   .hud-pack[hidden],.hud-hp[hidden]{display:none}
-  .hud-hp{bottom:62px;pointer-events:none}
-  .hud-pack{bottom:8px;flex-wrap:wrap;max-width:90%;cursor:pointer;touch-action:manipulation;
-    pointer-events:auto}
+  .hud-hp{pointer-events:none}
+  .hud-pack{flex:1;cursor:pointer;touch-action:manipulation}
   .hud-pack .hud-label,.hud-hp .hud-label{flex-basis:100%}
   .hud-pack canvas,.hud-hp canvas{border:0;border-radius:0;box-shadow:none;background:none;max-width:none;max-height:none}
   .pack-slot{position:relative;display:flex;flex-direction:column;align-items:center;width:34px;padding:3px 2px 2px;
@@ -203,7 +205,7 @@
 <div id="missionWin"></div>
 <div id="transitNotes" hidden></div>
 <div class="wrap">
-  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div></div>
+  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div></div></div>
   <div id="cmd"></div>
   <div id="portal" hidden></div>
   <div class="btns">

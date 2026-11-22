@@ -15,12 +15,25 @@
 /**
  * @typedef {Object} Hud
  * @property {function(import("../core/view.js").View, HudInfo): void} update
- * @property {function(): void} dispose
+ * @property {function(): void} dispose  drop the overlay and the strip's
+ *           listener
+ * @property {function(function(import("./input.js").Intent): void): void} onIntent
+ *           artifacts T11: the HUD is an Input too: set the one handler (a
+ *           later call replaces it), {k:"next"} on a tap on the pack strip
+ */
+
+/**
+ * @typedef {Object} HudOpts
+ * @property {Object<string, function(*, number, number, number, Object): void>} [sprites]
+ *           artifacts T11: the skin's drawings by name, `box` the fallback
+ *           (assets-pixelnight/artifacts.js DRAW); none: no icons
+ * @property {Object} [art]  the drawings' colours (the assets' "art")
  */
 
 /**
  * @callback CreateHud
  * @param {*} root  where the HUD draws (a DOM element for hud-dom)
+ * @param {HudOpts} [opts]
  * @returns {Hud}
  */
 
