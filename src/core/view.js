@@ -10,7 +10,9 @@
 // Pure: no DOM, no time source, no randomness; it never writes to w.
 //
 // Plugin entries: each plugin may declare a pure `viewData(w, extras, seat)`
-// next to its `view` module (seat: the View's seat, my hero; artifacts T11);
+// next to its `view` module (seat: the View's seat, my hero; artifacts T11;
+// null when `me` has no hero, a watcher without a seat: follow-up
+// 2026-11-22, so a plugin never shows it the first player's things);
 // buildView calls it, in plugin order, and stores a
 // non-null answer under view.plugins[plugin.id]. An answer may list
 // `ownCells` (cell keys x*1000+y): energizer cells the plugin draws itself,
@@ -121,6 +123,7 @@ function buildView(w, me, extras){
   const ex = extras || {};
   const S = w.SCALE;
   const seat = w.heroes[me] ? me : 0;
+  const mine = w.heroes[me] ? me : null;     // the plugins' seat: no fallback
   const hero = w.heroes[seat];
   const net = ex.net;
   // the owner sees all its ghosts everywhere: its own seat (the asked one,
@@ -130,7 +133,7 @@ function buildView(w, me, extras){
   const plugins = {}, own = new Set();
   for (const p of (ex.plugins || STD_PLUGINS)){
     if (typeof p.viewData !== "function") continue;
-    const d = p.viewData(w, ex, seat);
+    const d = p.viewData(w, ex, mine);
     if (d === null || d === undefined) continue;
     plugins[p.id] = plain(d);
     for (const k of (d.ownCells || [])) own.add(k);

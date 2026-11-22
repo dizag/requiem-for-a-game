@@ -280,10 +280,10 @@ function createWorld(opts){
     // them); the app sends each one as {t:"K"}. Not a layer: not in
     // serialize, tickHash or wireHash.
     reports: [],
-    // artifacts Task 11: a plugin's view note of the last tick, kept outside
-    // the hash: {tick, jumps:[{id, x0, y0, x1, y1}]} (the artifacts plugin's
-    // jumps, written in the tick they happen; its viewData reads only a note
-    // of the tick just run). Written by the sim, read only by the View,
+    // artifacts Task 11: a plugin's view note of the recent ticks, kept
+    // outside the hash: {jumps:[{id, x0, y0, x1, y1, tick}]} (the artifacts
+    // plugin's jumps, written in the tick they happen and kept a short
+    // window, artifacts.json view.jumpKeep). Written by the sim, read only by the View,
     // never read back by any rule: not a layer, not in serialize, tickHash
     // or wireHash.
     artFx: null

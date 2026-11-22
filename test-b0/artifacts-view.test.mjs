@@ -3,8 +3,8 @@
 // artifacts. view.js viewData(w, heroId) lists my pack (type, icon, count,
 // time left of the current piece and its full time, shield points), the
 // selected slot, my hp and the most hp, the floor piles by sprite, the
-// heroes whose selected slot is a shield (the halo), the jumps of the last
-// tick (w.artFx, a view note outside every hash), and the bombs and flames;
+// heroes whose selected slot is a shield (the halo), the recent jumps
+// (w.artFx, a view note outside every hash), and the bombs and flames;
 // it only reads the world. The Pixel Night table draws every catalog icon
 // and sprite (an unknown name: the box). Every type has its en and bg
 // text. The HUD builds the #pack strip from its <template>, marks the
@@ -108,8 +108,11 @@ test("a jump is a last-tick note outside every hash", () => {
   w.artFx = null;
   assert.equal(w.tickHash(), hash, "not in tickHash");
   assert.equal(JSON.stringify(w.layerSums()), sums, "not in the layer sums");
-  w.artFx = { tick: w.tick - 2, jumps: [{ id: 0, x0: 1, y0: 1, x1: 1, y1: 3 }] };
-  assert.deepEqual(view.viewData(w, 0).jumps, [], "an older note is gone");
+  const keep = CATALOG.view.jumpKeepTicks;
+  w.artFx = { jumps: [{ id: 0, x0: 1, y0: 1, x1: 1, y1: 3, tick: w.tick - keep - 1 }] };
+  assert.deepEqual(view.viewData(w, 0).jumps, [], "a note older than the window is gone");
+  w.artFx.jumps[0].tick = w.tick - keep;
+  assert.equal(view.viewData(w, 0).jumps.length, 1, "a note inside the window stays");
 });
 
 test("draw2d draws bombs and flames on a recording context", () => {

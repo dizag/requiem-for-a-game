@@ -82,6 +82,20 @@ test("buy a bomb outside a maze: charged 50, kit +1, no stamp", async () => {
   assert.deepEqual((await w.store.getLedger("A")).filter((e) => e.why === "shop").map((e) => [e.delta, e.why, e.ref]), [[-50, "shop", "bombs"]]);
 });
 
+test("an old page's \"bomb\" is the ware \"bombs\" (one alias map)", () => {
+  const w = make({ points: { A: 120 } });
+  const ws = sock("A");
+  w.shop.onBuy(ws, { t: "buy", item: "bomb", n: 1 });
+  assert.equal(last(ws).refused, undefined);
+  assert.equal(w.wallets.points("A"), 120 - BOMB_PRICE);
+  assert.deepEqual(w.kits.kitOf("A"), KIT(1, 0));
+  // an unknown name and a prototype key stay refused
+  for (const item of ["bombz", "__proto__", "constructor"]) {
+    w.shop.onBuy(ws, { item, n: 1 });
+    assert.equal(last(ws).refused, "refused.shopItem", item);
+  }
+});
+
 test("onShop answers the shop state", () => {
   const w = make({ points: { A: 30 } });
   const ws = sock("A");

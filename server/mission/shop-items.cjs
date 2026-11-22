@@ -23,8 +23,13 @@ const ITEMS = Object.freeze({
   rescue: Object.freeze({ field: "rescue", price: "SHOP_RESCUE_PRICE", max: "SHOP_RESCUE_MAX" }),
 });
 
-// the row of `item`, or null (an unknown name, "__proto__" and the like)
-const itemOf = (item) => (typeof item === "string" && Object.hasOwn(ITEMS, item) ? ITEMS[item] : null);
+// old names a page may still send -> the ware's name (follow-up 2026-11-22:
+// a page from before artifacts T10 asks for "bomb")
+const ALIASES = Object.freeze({ bomb: "bombs" });
+const nameOf = (item) => (Object.hasOwn(ALIASES, item) ? ALIASES[item] : item);
+// the row of `item` (or of the ware it is an alias of), or null (an unknown
+// name, "__proto__" and the like)
+const itemOf = (item) => (typeof item === "string" && Object.hasOwn(ITEMS, nameOf(item)) ? ITEMS[nameOf(item)] : null);
 
 // a kit with nothing in it
 const ZERO_KIT = Object.freeze({ pack: Object.freeze([]), hp: DEFAULTS.HERO_HP, rescue: 0 });
@@ -89,4 +94,4 @@ function mergeKits(a, b, nums) {
   return copyKit(out);
 }
 
-module.exports = { ITEMS, itemOf, ZERO_KIT, NO_KIT, priceOf, maxOf, heldIn, giveOf, copyKit, addGive, mergeKits };
+module.exports = { ITEMS, ALIASES, itemOf, ZERO_KIT, NO_KIT, priceOf, maxOf, heldIn, giveOf, copyKit, addGive, mergeKits };

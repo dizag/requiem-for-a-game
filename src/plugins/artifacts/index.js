@@ -97,7 +97,8 @@ const methods = {
 };
 
 // the View's entry (view.js viewData, Task 11): buildView passes the seat
-const viewOf = (w, extras, seat) => artView(w, seat ?? 0);
+// (null for a watcher without a seat: no hero, an empty pack)
+const viewOf = (w, extras, seat) => artView(w, seat);
 
 // a failed attempt, the maze owned: bombs, flames, hits and piles gone;
 // the packs stay (spec §6.12)

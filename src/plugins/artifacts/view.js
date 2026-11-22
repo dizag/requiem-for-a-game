@@ -13,13 +13,15 @@
 //   floor    the piles [{x, y, sprite}] (cells, the row's sprite);
 //   shielded the ids of alive heroes whose selected slot absorbs and is on
 //            (a halo);
-//   jumps    the jumps of the last tick [{id, x0, y0, x1, y1, tick}] (cells:
-//            from, to), from w.artFx, the jump's view note (effects.js),
-//            which is in no hash and no serialize: a note older than the
-//            last tick is gone;
+//   jumps    the recent jumps [{id, x0, y0, x1, y1, tick}] (cells: from,
+//            to; tick: the one it happened in), from w.artFx, the jump's
+//            view note (effects.js), which is in no hash and no serialize:
+//            a note older than CATALOG.view.jumpKeepTicks is gone (the
+//            renderer draws each id:tick once);
 //   bombs [{x, y, fuse}], flames [{x, y}].
 // It only reads the world (no entry is created, no rnd): one peer's view
-// moves no checksum. heroId: the View's seat (buildView passes it).
+// moves no checksum. heroId: the View's seat (buildView passes it); null or
+// a seat with no hero (a watcher) sees no pack: [], sel 0, hp 0.
 //
 // draw2d(ctx, view, theme): the bombs (filled circles) and the flames (a
 // cross of two bars); the floor piles, the halos and the jump arcs are the
@@ -30,6 +32,7 @@
 import { CATALOG } from "./catalog.js";
 import { artOf } from "./layer.js";
 import { clampSel } from "./pack.js";
+import { keptJumps } from "./effects.js";
 import { keyXY } from "../../core/machine/util.js";
 
 const own = Object.prototype.hasOwnProperty;
@@ -51,18 +54,14 @@ function absorbs(s, h){
   const slot = p[clampSel(p, s.sel[h.id] ?? 0)];
   return p.length > 0 && slot.on === true && own.call(rowOf(slot.type), "blocks");
 }
-// the last tick's jumps (the tick that just ran is w.tick - 1)
-function jumpsOf(w){
-  const fx = w.artFx;
-  if (!fx || fx.tick !== w.tick - 1) return [];
-  return fx.jumps.map((j) => ({ ...j, tick: fx.tick }));
-}
+// the recent jumps (effects.js keptJumps), copies
+const jumpsOf = (w) => keptJumps(w).map((j) => ({ ...j }));
 
 function viewData(w, heroId){
   const s = artOf(w);
   if (!s) return null;
   const heroes = w.heroes || [];
-  const h = heroes[heroId] ?? heroes[0] ?? null;
+  const h = heroes[heroId] ?? null;
   const p = slotsOf(s, h);
   return {
     pack: p.map(slotView),

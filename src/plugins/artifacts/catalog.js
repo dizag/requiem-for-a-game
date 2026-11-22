@@ -1,13 +1,18 @@
 // catalog.js — the artifacts catalog (artifacts spec 2026-11-22 §6.1): the
 // rows of src/config/artifacts.json, checked once at load.
 //
-// loadCatalog(json) -> a frozen {spawn, hero, bomb, types: {name: row},
+// loadCatalog(json) -> a frozen {spawn, hero, bomb, view, types: {name: row},
 // names}: `names` are the type names sorted (the order pickType walks), and
 // every row with a `duration` (seconds) also has `durTicks`. A bad row
 // throws Error("artifacts: <type>.<field> <why>"): an unknown effect, a
 // field its effect needs that is missing, a field no row may have, or a
 // value out of bounds (FIELDS). The sections spawn, hero and bomb are
 // bounded by numbers.js (their rows ART_*, HERO_HP*, BOMB_*), not here.
+// `view` is for the page only (follow-up 2026-11-22): jumpKeep (seconds,
+// > 0, at most VIEW_KEEP_MAX) is how long a jump's view note stays in
+// w.artFx, so a page that catches up several ticks at once still draws
+// every jump's arc; view.jumpKeepTicks is it in ticks (at least 1). It is
+// in no hash (w.artFx is in none), so it is not in the sum either.
 //
 // `sum` (uint32): fnv1a of the canonical type rows (durTicks included). The
 // type rows are rules that are not numbers rows, so sessionHash never sees
@@ -52,7 +57,9 @@ export const EFFECTS_KNOWN = Object.freeze(["bombs", "shield", "speed", "dash", 
 // the things a shield may block
 const BLOCKABLE = Object.freeze(["bomb", "shot"]);
 
-const SECTIONS = Object.freeze(["spawn", "hero", "bomb"]);
+const SECTIONS = Object.freeze(["spawn", "hero", "bomb", "view"]);
+// the longest a jump's view note may stay (seconds)
+const VIEW_KEEP_MAX = 10;
 
 const isInt = (v) => Number.isInteger(v);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -120,11 +127,15 @@ export function loadCatalog(json) {
   const lost = SECTIONS.find((s) => !isNode(json[s]));
   if (lost !== undefined) fail(lost, "must be an object");
   if (!isNode(json.types)) fail("types", "must be an object");
+  const keep = json.view.jumpKeep;
+  if (!(isNum(keep) && keep > 0 && keep <= VIEW_KEEP_MAX))
+    fail("view.jumpKeep", "must be a number > 0 and at most " + VIEW_KEEP_MAX);
   const names = Object.keys(json.types).sort();
   names.forEach((n) => checkRow(n, json.types[n]));
   const types = Object.freeze(Object.fromEntries(names.map((n) => [n, rowOf(json.types[n])])));
   return Object.freeze({
     ...Object.fromEntries(SECTIONS.map((s) => [s, Object.freeze({ ...json[s] })])),
+    view: Object.freeze({ ...json.view, jumpKeepTicks: Math.max(1, CONV.secTicks(keep)) }),
     types,
     names: Object.freeze(names),
     sum: sumOf(types) >>> 0,

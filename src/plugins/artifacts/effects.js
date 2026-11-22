@@ -53,12 +53,15 @@ const DASH_PCT = Math.max(BASE_PCT, ...CATALOG.names
   .filter((n) => CATALOG.types[n].effect === "dash").map((n) => CATALOG.types[n].speed));
 
 // Task 11: the jump's view note w.artFx (sim.js: outside every hash, never
-// read by a rule): this tick's jumps, from (cells) and to; a note of an
-// earlier tick is replaced
+// read by a rule): {jumps: [{id, x0, y0, x1, y1, tick}]}, from (cells), to
+// and the tick it happened in. A note stays CATALOG.view.jumpKeepTicks
+// ticks (follow-up 2026-11-22: a page that catches up several ticks at
+// once still sees it); older notes go when a new one is written.
+export const keptJumps = (w) => (w.artFx ? w.artFx.jumps : [])
+  .filter((j) => w.tick - j.tick <= CATALOG.view.jumpKeepTicks);
 function noteJump(w, h, b){
-  const fx = w.artFx && w.artFx.tick === w.tick ? w.artFx : { tick: w.tick, jumps: [] };
-  fx.jumps.push({ id: h.id, x0: h.x / w.SCALE, y0: h.y / w.SCALE, x1: b.x, y1: b.y });
-  w.artFx = fx;
+  const note = { id: h.id, x0: h.x / w.SCALE, y0: h.y / w.SCALE, x1: b.x, y1: b.y, tick: w.tick };
+  w.artFx = { jumps: [...keptJumps(w), note] };
 }
 
 function jump(w, h, slot, i){

@@ -139,7 +139,7 @@ function drawPiles(ctx, T, art, sprites, keep){
 // hero ids), the hero at (px, py) = at(i) (null: not drawn)
 function drawHalos(ctx, T, art, at){
   if (!art) return;
-  ctx.strokeStyle = T.art.halo; ctx.lineWidth = 2;
+  ctx.strokeStyle = T.art.halo; ctx.lineWidth = T.art.haloW;
   for (const id of art.shielded || []){
     const p = at(id);
     if (!p) continue;
@@ -155,21 +155,26 @@ function drawArc(ctx, T, j, age){
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
   ctx.save();
   ctx.globalAlpha = Math.max(0, 1 - age / n);
-  ctx.strokeStyle = T.art.arc; ctx.lineWidth = 3;
+  ctx.strokeStyle = T.art.arc; ctx.lineWidth = T.art.arcW;
   ctx.beginPath(); ctx.moveTo(ax, ay);
   ctx.quadraticCurveTo((ax + bx) / 2 + dy / len * lift, (ay + by) / 2 - dx / len * lift, bx, by);
   ctx.stroke();
   ctx.restore();
 }
-// the jump arcs a renderer shows: each note {id, tick, ...} once seen plays
-// T.art.arcFrames frames (a note seen again is the same arc, id:tick)
+// the jump arcs a renderer shows: each note {id, tick, ...} plays
+// T.art.arcFrames frames once. A note stays in the view a few ticks
+// (artifacts.json view.jumpKeep), so `seen` keeps its id:tick while the
+// view still has it: a note seen again is the same arc, never a second one
 function createArcs(T){
-  const live = new Map();
+  const live = new Map(), seen = new Set();
   return function draw(ctx, art){
+    const now = new Set(((art && art.jumps) || []).map((j) => j.id + ":" + j.tick));
     for (const j of (art && art.jumps) || []){
       const k = j.id + ":" + j.tick;
-      if (!live.has(k)) live.set(k, { j, age: 0 });
+      if (!seen.has(k)) live.set(k, { j, age: 0 });
+      seen.add(k);
     }
+    if (art) for (const k of seen) if (!now.has(k)) seen.delete(k);
     for (const [k, a] of live){
       if (a.age >= T.art.arcFrames){ live.delete(k); continue; }
       drawArc(ctx, T, a.j, a.age++);

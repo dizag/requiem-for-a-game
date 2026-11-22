@@ -2,6 +2,7 @@
   "spawn": { "every": 45, "onMap": 3 },
   "hero":  { "hp": 5, "hpMax": 10 },
   "bomb":  { "damage": 2, "killsHero": true },
+  "view":  { "jumpKeep": 1 },
   "types": {
     "bombs":  { "effect": "bombs",  "count": 3, "max": 10,
                 "icon": "bomb",   "sprite": "bombBox", "spawnChance": 4, "price": 50 },
