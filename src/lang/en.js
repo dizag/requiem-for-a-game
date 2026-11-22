@@ -31,6 +31,8 @@ export default {
   // waits for the use button
   "hud.packOn": "ON",
   "hud.packOff": "OFF",
+  // owner 2026-11-23: a watcher picks the player it follows
+  "hud.watching": "WATCHING P{n} · ← → / E = other player",
   "hud.towers": "TOWERS {k}/{n}",
   "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
   "hud.solo": "SOLO · offline",

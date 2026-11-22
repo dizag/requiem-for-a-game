@@ -71,6 +71,8 @@ import { keyXY } from "./machine/util.js";
  * @property {ViewHero[]} heroes
  * @property {ViewGhost[]} ghosts
  * @property {number} me        my seat (HERO); falls back to 0 if no hero
+ * @property {number|null} watching  a tab without a hero: the hero it
+ *           follows (= me); null for a tab with its own hero
  * @property {number} heading   my hero's direction (for a rotating camera)
  * @property {{attempt:number, secsLeft:number, conquered:boolean,
  *             ownerSeat:number}|null} conquest  null in classic
@@ -99,6 +101,9 @@ import { keyXY } from "./machine/util.js";
  *           the ghosts like the owner's seat does (a STEALTH one on the
  *           minimap too)
  * @property {string} [deathText]       the banner for a dead hero
+ * @property {number} [follow]          a tab without a hero: the hero it
+ *           watches (src/app/follow.js); the View's me and the plugins'
+ *           seat are that hero
  * @property {Array<Object>} [plugins]  default STD_PLUGINS
  */
 
@@ -122,8 +127,12 @@ const plain = d => JSON.parse(JSON.stringify(d));
 function buildView(w, me, extras){
   const ex = extras || {};
   const S = w.SCALE;
-  const seat = w.heroes[me] ? me : 0;
-  const mine = w.heroes[me] ? me : null;     // the plugins' seat: no fallback
+  // a tab without a hero of its own follows ex.follow (src/app/follow.js:
+  // a watcher picks the player it watches); without one, seat 0 for the
+  // camera and no plugin seat (nobody's backpack)
+  const follow = !w.heroes[me] && Number.isInteger(ex.follow) && w.heroes[ex.follow] ? ex.follow : null;
+  const seat = w.heroes[me] ? me : (follow ?? 0);
+  const mine = w.heroes[me] ? me : follow;   // the plugins' seat
   const hero = w.heroes[seat];
   const net = ex.net;
   // the owner sees all its ghosts everywhere: its own seat (the asked one,
@@ -178,6 +187,7 @@ function buildView(w, me, extras){
       return { x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten, see };
     }),
     me: seat,
+    watching: follow,
     heading: hero ? hero.h : 0,
     conquest,
     net: net ? { dead: !!net.dead, watch: !!net.watch, lobby: !!net.lobby } : null,

@@ -119,7 +119,9 @@ function createHud(root, opts = {}){
   function update(v, info){
     const me = v.heroes[v.me] || v.heroes[0];
     const pct = v.dots0 > 0 ? Math.round(100 * (1 - v.dots.length / v.dots0)) : 0;
-    put(line1, 0, t("hud.score", { score: me ? me.score : 0, pct }));
+    // a watcher (no hero of its own) sees whom it follows and how to switch
+    const who = Number.isInteger(v.watching) ? t("hud.watching", { n: v.watching + 1 }) + " · " : "";
+    put(line1, 0, who + t("hud.score", { score: me ? me.score : 0, pct }));
     pack.update((v.plugins && v.plugins.artifacts) || null);
     let cq = "";
     if (v.conquest){

@@ -31,6 +31,7 @@
 // Injected (hexagonal): core, net (or null), render, hud, inputs, makeWorld,
 // replay (the net adapter's replayBundle), now (wall clock), hooks.
 import { buildView } from "../core/view.js";
+import { stepFollow, clampFollow } from "./follow.js";
 import { t } from "../lang/index.js";
 import { SIEGE_SEATS } from "../plugins/siege/index.js";
 import { INTENT } from "../core/units.js";
@@ -119,6 +120,7 @@ export function createLoop(o){
 
   let world = makeWorld(net ? 0 : (o.seed >>> 0), 1, net ? {} : rules);
   let seat = 0;
+  let follow = 0;                  // a watcher's hero (follow.js)
   let opened = !net;               // net: the welcome / bundle arrived
   let acc = 0, pending = [], wantQ = [], cmdQ = [];
   let tapT = -9e9, tapDir = 0;
@@ -136,6 +138,10 @@ export function createLoop(o){
   const playing = () => world.state === "play";
   const netSeat = () => !!net && opened && seat >= 0 && !net.status().watch;
   const netDead = () => !!net && net.status().dead;
+  // no hero of my own (a WATCH, the admin's watch): the turn buttons and E
+  // pick the player I follow (follow.js)
+  const watching = () => !!world && !world.heroes[seat];
+  const look = (s) => { follow = stepFollow(world.heroes, clampFollow(world.heroes, follow), s); };
 
   // ---- intents ----
   function startOrNext(){
@@ -183,12 +189,12 @@ export function createLoop(o){
     if (pending.length < 8) pending.push(NEXT);
   }
   const INTENTS = {
-    turn: (it) => turn(it.s < 0 ? -1 : 1),
+    turn: (it) => (watching() ? look(it.s < 0 ? -1 : 1) : turn(it.s < 0 ? -1 : 1)),
     dir: (it) => dir(it.d, it.seat),
     cmd: (it) => cmd(it.c),         // net: applied when its tick comes (onTick)
     start: () => startOrNext(),
     use: () => use(),
-    next: () => next(),
+    next: () => (watching() ? look(1) : next()),
   };
   function onIntent(it){
     if (it && Object.hasOwn(INTENTS, it.k)) INTENTS[it.k](it);
@@ -448,7 +454,7 @@ export function createLoop(o){
       if (hooks.frame) hooks.frame();     // before afterStep: away() is this frame's
       afterStep();
       const st = net ? net.status() : null;
-      const me = world.heroes[seat] || world.heroes[0];
+      const me = world.heroes[seat] || world.heroes[clampFollow(world.heroes, follow)];
       if (me) camA = easeCam(camA, me.camTarget, dt);
       // Task 19: the commander = a watcher of a maze this tab owns (the app
       // knows which: hooks.commander); its commands go out as XC. The View
@@ -462,6 +468,7 @@ export function createLoop(o){
         deathText: deathText(),
         panelOpen: !!(hooks.panelOpen && hooks.panelOpen()),
         commander,
+        follow: clampFollow(world.heroes, follow),
       });
       lastView = v;
       render.frame(v, 0, { away: isAway() });

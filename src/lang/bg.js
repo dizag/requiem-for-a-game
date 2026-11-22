@@ -23,6 +23,7 @@ export default {
   "hud.pack": "РАНИЦА · E / докосни = следващо",
   "hud.packOn": "ВКЛ",
   "hud.packOff": "ИЗКЛ",
+  "hud.watching": "ГЛЕДАШ П{n} · ← → / E = друг играч",
   "hud.towers": "КУЛИ {k}/{n}",
   "hud.attemptFailed": "ОПИТ {n} ПРОПАДНА · нов след {s} с",
   "hud.solo": "САМ · без мрежа",
