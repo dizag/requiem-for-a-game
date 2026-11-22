@@ -367,16 +367,27 @@ test("conquest restore round-trip keeps the towers", () => {
   assert.deepEqual(b.layerSums(), a.layerSums());
 });
 
-test("towers view: pure import, draw2d draws untaken towers only", async () => {
+test("towers view: every tower has a flag; grey while free, owner's colour once taken", async () => {
   const view = await import(towers.view);
   assert.equal(typeof view.draw2d, "function");
-  const calls = [];
-  const ctx = new Proxy({}, { get: (o, k) => k in o ? o[k]
-    : (typeof k === "string" ? (...a) => calls.push([k, ...a]) : undefined),
-    set: (o, k, v) => { o[k] = v; return true; } });
-  view.draw2d(ctx, { simMs: 0, towers: [{ x: 1, y: 1, taken: false }, { x: 5, y: 5, taken: true }] },
-              { cell: 24 });
-  assert.equal(calls.filter(c => c[0] === "arc").length, 2, "halo + core for one tower");
+  const rec = () => {
+    const calls = [], fills = [];
+    const ctx = new Proxy({}, { get: (o, k) => k in o ? o[k]
+      : (typeof k === "string" ? (...a) => { calls.push([k, ...a]); if (k === "fill") fills.push(o.fillStyle); } : undefined),
+      set: (o, k, v) => { o[k] = v; return true; } });
+    return { ctx, calls, fills };
+  };
+  const theme = { cell: 34, neutral: "GREY", base: "BASE", player: ["P0", "P1"] };
+  const free = rec();
+  view.draw2d(free.ctx, { simMs: 0, towers: [{ x: 1, y: 1, taken: false }], ownerCi: 1 }, theme);
+  assert.equal(free.calls.filter(c => c[0] === "arc").length, 4, "plinth + ring + energizer halo + core");
+  assert.ok(free.fills.includes("GREY"), "a free tower flies the grey flag");
+  assert.ok(!free.fills.includes("P1"));
+  const taken = rec();
+  view.draw2d(taken.ctx, { simMs: 0, towers: [{ x: 5, y: 5, taken: true }], ownerCi: 1 }, theme);
+  assert.equal(taken.calls.filter(c => c[0] === "arc").length, 2, "plinth + ring, the energizer is gone");
+  assert.ok(taken.fills.includes("P1"), "a taken tower flies the owner's colour");
+  assert.ok(!taken.fills.includes("GREY"));
 });
 
 // T8 (R2) -> state machine Task 6/16: guards are gone (a guard is a state

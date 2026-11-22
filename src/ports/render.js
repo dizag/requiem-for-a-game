@@ -20,6 +20,8 @@
  * @property {number} cell       pixels per cell
  * @property {string} halo       tower halo colour
  * @property {string} core       tower core colour
+ * @property {string} neutral    a free tower's ring and flag colour
+ * @property {string} base       a tower's plinth colour
  * @property {string[]} ghost    ghost palette (by ci)
  * @property {string[]} player   player palette (by hero id)
  * @property {{body:string, tape:string, rim:string}} parcel  a mission

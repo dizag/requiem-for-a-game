@@ -1,22 +1,59 @@
-// towers/view.js — adapter side of the towers plugin (canvas 2D). Draws the
-// untaken towers the way pac-render.js draws an energizer today: a pulsing
-// disc with a halo. It reads only the view object it is given, never the
-// world, NET or globals, and touches no DOM at import time.
-//   view  {simMs, towers:[{x, y, taken}]}  (cell coordinates)
-//   theme {cell, halo?, core?}             (pixels per cell, colours)
+// towers/view.js — adapter side of the towers plugin (canvas 2D). Every tower
+// is a dark plinth with a flag, so a new player sees the four towers from the
+// start: a free tower flies a grey flag and carries the tower energizer (a
+// pulsing disc with a halo); a taken tower flies the owner's colour, so four
+// coloured flags say the maze is (nearly) theirs. It reads only the view
+// object it is given, never the world, NET or globals, and touches no DOM at
+// import time.
+//   view  {simMs, towers:[{x, y, taken}], ownerCi}  (cell coordinates)
+//   theme {cell, halo?, core?, neutral?, base?, player?}
 // ctx is already transformed into world space (cell * x, cell * y), as for
-// the energizers in pac-render.js.
+// the energizers in pac-render.js. The sizes are fractions of a cell (the
+// plinth and pennant of draw.js drawTowers).
+const SIZE = Object.freeze({ plinth: 0.45, ring: 0.4, pole: 0.8, poleX: 0.27,
+                             flagW: 0.4, flagH: 0.28 });
+
+function flagColour(view, theme, t){
+  const pal = theme.player;
+  if (!t.taken || !pal || !pal.length) return theme.neutral || "#8b93a3";
+  return pal[(view.ownerCi || 0) % pal.length];
+}
+
+function drawPlinth(ctx, theme, cx, cy, s, col){
+  ctx.fillStyle = theme.base || "rgba(2,6,18,.75)";
+  ctx.beginPath(); ctx.arc(cx, cy, SIZE.plinth * s, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, SIZE.ring * s, 0, Math.PI * 2); ctx.stroke();
+}
+
+function drawFlag(ctx, cx, cy, s, col){
+  const px = cx + SIZE.poleX * s, top = cy - SIZE.pole * s;
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(px, cy - SIZE.plinth * s * 0.4); ctx.lineTo(px, top); ctx.stroke();
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(px, top); ctx.lineTo(px + SIZE.flagW * s, top + SIZE.flagH * s / 2);
+  ctx.lineTo(px, top + SIZE.flagH * s);
+  ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 1;
+}
+
+function drawEnergizer(ctx, theme, cx, cy, pulse){
+  ctx.fillStyle = theme.halo || "rgba(120,240,255,.18)";
+  ctx.beginPath(); ctx.arc(cx, cy, pulse + 4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = theme.core || "#fff2b0";
+  ctx.beginPath(); ctx.arc(cx, cy, pulse - 1, 0, Math.PI * 2); ctx.fill();
+}
 
 function draw2d(ctx, view, theme){
   if (!view || !view.towers) return;
-  const CELL = theme.cell;
+  const s = theme.cell;
   const pulse = 6.5 + 1.6 * Math.sin((view.simMs || 0) / 120);
   for (const t of view.towers){
-    if (t.taken) continue;
-    ctx.fillStyle = theme.halo || "rgba(120,240,255,.18)";
-    ctx.beginPath(); ctx.arc(t.x * CELL, t.y * CELL, pulse + 6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = theme.core || "#fff2b0";
-    ctx.beginPath(); ctx.arc(t.x * CELL, t.y * CELL, pulse, 0, Math.PI * 2); ctx.fill();
+    const cx = t.x * s, cy = t.y * s, col = flagColour(view, theme, t);
+    drawPlinth(ctx, theme, cx, cy, s, col);
+    drawFlag(ctx, cx, cy, s, col);
+    if (!t.taken) drawEnergizer(ctx, theme, cx, cy, pulse);
   }
 }
 

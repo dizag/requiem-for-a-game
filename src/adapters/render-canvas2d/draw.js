@@ -24,6 +24,7 @@ function themeOf(A){
 }
 // what a plugin's draw2d gets as its theme (src/ports/render.js PluginTheme)
 const pluginTheme = (T) => Object.freeze({ cell: CELL, halo: T.tower.halo, core: T.tower.core,
+                                           neutral: T.tower.neutral, base: T.tower.base,
                                            ghost: T.pal.ghost, player: T.pal.player,
                                            parcel: T.parcel });
 

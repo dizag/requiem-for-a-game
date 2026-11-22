@@ -106,6 +106,12 @@ function take(w, ctx, pow, score){
   ctx.subj.a.pow = pow; ctx.subj.a.score += score;
 }
 
+// the owner seat's hero id (its palette index), the seat itself as fallback
+function ownerCi(w){
+  const h = w.heroes && w.heroes[w.ownerSeat];
+  return h && Number.isInteger(h.id) ? h.id : (w.ownerSeat || 0);
+}
+
 // B0 T13: the plugin's entry in the View (src/core/view.js), plain data for
 // towers/view.js draw2d; ownCells keeps the tower cells out of the base
 // energizers (the plugin draws them). null outside conquest (no layer).
@@ -114,6 +120,8 @@ function viewData(w){
   if (!s) return null;
   return { simMs: w.simMs,
            towers: s.list.map(t => { const [x, y] = keyXY(t.key); return { x, y, taken: t.taken }; }),
+           // the colour index of the maze's owner (a taken tower flies it)
+           ownerCi: ownerCi(w),
            ownCells: s.list.map(t => t.key) };
 }
 
