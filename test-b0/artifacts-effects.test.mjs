@@ -17,14 +17,13 @@ const { STD_PLUGINS } = await import("../src/plugins/index.js");
 const NEXT = INTENT.indexOf("next");
 const USE = INTENT.indexOf("use");
 const WEST = 3;
-const NO_BOMBS = STD_PLUGINS.filter(p => p.id !== "bombs");
 const T = CATALOG.types;
 
 const slot = (type, count = 1) => ({ type, count, ...fresh(CATALOG, type) });
 
 // a started world on STD without bombs, ghosts kept away
 function world(opts = {}){
-  const w = Core.createWorld({ seed: 3, plugins: NO_BOMBS, ...opts });
+  const w = Core.createWorld({ seed: 3, plugins: STD_PLUGINS, ...opts });
   w.start(); w.stepTick();
   for (const g of w.ghosts) g.rest = 1e9;
   w.spawnQueue = [];

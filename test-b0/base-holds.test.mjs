@@ -9,8 +9,13 @@ const require = createRequire(import.meta.url);
 const { kitClearIn, carryClearIn } = require("../server/mission/base-holds.cjs");
 const { SeatMarks } = require("../server/mission/seat-marks.cjs");
 
+// artifacts T7 (T9 replaces): the paid bombs {seat: n} are a bombs slot of
+// the seat's pack in the artifacts layer (the bombs layer is gone)
+const packOfPaid = (paid) => Object.fromEntries(Object.entries(paid)
+  .map(([seat, n]) => [seat, [{ type: "bombs", count: n, left: null, hp: null }]]));
 const base = ({ paid = {}, rescue = {}, safe = {}, carry = {} } = {}) =>
-  ({ v: 2, layers: { bombs: { stock: {}, paid, bombs: [], flames: [], box: [] },
+  ({ v: 2, layers: { artifacts: { pack: packOfPaid(paid), sel: {}, dash: {}, floor: [], bombs: [],
+                                  flames: [], hit: {}, nextBomb: 0 },
                      mission: { carry, rescue, safe, parcels: [] } } });
 
 test("kitClearIn: no paid, no rescue, no safe window", () => {
@@ -20,7 +25,7 @@ test("kitClearIn: no paid, no rescue, no safe window", () => {
   assert.equal(kitClearIn(base({ rescue: { 1: 1 } }), 1), false);
   assert.equal(kitClearIn(base({ safe: { 2: 0 } }), 2), false);   // a safe end tick, even 0
   assert.equal(kitClearIn(base({ paid: { 3: 0 } }), 3), true);
-  for (const b of [undefined, null, "snap", {}, { layers: {} }, { layers: { bombs: {}, mission: {} } }])
+  for (const b of [undefined, null, "snap", {}, { layers: {} }, { layers: { artifacts: {}, mission: {} } }, { layers: { bombs: { paid: {} }, mission: {} } }])
     assert.equal(kitClearIn(b, 0), false, JSON.stringify(b));
 });
 

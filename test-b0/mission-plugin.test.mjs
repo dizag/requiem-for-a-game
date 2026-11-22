@@ -68,7 +68,8 @@ test("the free cell is never an item, a tower or a portal, nor the same cell twi
     const k = keyOf(c.x, c.y);
     assert.equal(seen.has(k), false);
     seen.add(k);
-    assert.equal(w.energ.has(k) || w.bombBox.has(k) || w.towerCells.includes(k), false);
+    // artifacts T7: no bomb box any more (the floor comes in Task 8)
+    assert.equal(w.energ.has(k) || w.towerCells.includes(k), false);
     assert.ok(w.reach.has(c.y * w.COLS + c.x));
   }
   assert.equal(w.parcels.size, 20);
@@ -184,12 +185,12 @@ test("package never spawns at random", () => {
   const w = world(3);
   const [x, y] = packageNearHero(w);
   const pk = keyOf(x, y);
+  // artifacts T7: the bomb box spawn went with the bombs plugin (Task 8:
+  // the floor); the energizer is the one random pickup now
   for (let i = 0; i < 50; i++){
-    w.bombBox.clear();
     w.energ.clear();
-    w.machine.value("spawn", "world", "bombBox", w, w);
     w.spawnEnerg();
-    assert.equal(w.bombBox.has(pk) || w.energ.has(pk), false);
+    assert.equal(w.energ.has(pk), false);
     assert.deepEqual([...w.parcels], [pk]);
   }
 });

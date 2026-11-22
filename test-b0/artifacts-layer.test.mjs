@@ -103,7 +103,7 @@ test("next cycles selection", () => {
 });
 
 test("use with empty pack turns back", () => {
-  const plugins = STD_PLUGINS.filter(p => p.id !== "bombs");
+  const plugins = STD_PLUGINS;
   const w = world({ plugins });
   const h = w.heroes[0];
   for (let i = 0; i < 5; i++) w.stepTick([0]);

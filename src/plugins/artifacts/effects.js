@@ -15,7 +15,8 @@
 // life: use adds the row's hp up to HERO_HP_MAX and spends 1 (at the max
 //   nothing happens);
 // jump: use jumps (jump.js) and spends 1 only if it happened;
-// bombs: Task 7.
+// bombs: use drops a bomb on the hero's cell (fuse.js dropBomb) and spends
+//   1; on a bombed cell nothing happens (the hero turns back).
 //
 // The operations the plugin's rows call (index.js):
 //   useSelected(w, h) -> bool   the selected slot's use, false without one;
@@ -33,6 +34,7 @@ import { CATALOG } from "./catalog.js";
 import { spendOne, tickSlot, absorb, clampSel } from "./pack.js";
 import { artOf } from "./layer.js";
 import { jumpTarget } from "./jump.js";
+import { dropBomb } from "./fuse.js";
 
 export const BASE_PCT = 100;
 const rowOf = (slot) => CATALOG.types[slot.type];
@@ -77,7 +79,14 @@ export const EFFECTS = Object.freeze({
     },
   }),
   jump: Object.freeze({ timed: false, use: jump }),
-  bombs: Object.freeze({ timed: false }),
+  bombs: Object.freeze({
+    timed: false,
+    use(w, h, slot, i){
+      if (!dropBomb(w, h)) return false;
+      spendOne(packFor(w, h), i, CATALOG);
+      return true;
+    },
+  }),
 });
 
 // the selected slot's index and its effect entry; null for an empty pack

@@ -19,8 +19,7 @@ const { STD_PLUGINS } = await import("../src/plugins/index.js");
 
 const USE = INTENT.indexOf("use");
 const NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3;
-const NO_BOMBS = STD_PLUGINS.filter(p => p.id !== "bombs");
-const NO_PORTALS = NO_BOMBS.filter(p => p.id !== "portals");
+const NO_PORTALS = STD_PLUGINS.filter(p => p.id !== "portals");
 const jumps = (count) => [{ type: "jump", count, left: null, hp: null }];
 
 // a small map: a portal (4,0) above the wall (4,1); a tower (4,2) behind
@@ -43,7 +42,7 @@ const INNER = [
 
 // a started world, ghosts kept away; the hero placed at (cx, cy) heading hd
 function world(cx, cy, hd, opts = {}){
-  const w = Core.createWorld({ seed: 3, plugins: NO_BOMBS, ...opts });
+  const w = Core.createWorld({ seed: 3, plugins: STD_PLUGINS, ...opts });
   w.start(); w.stepTick();
   for (const g of w.ghosts) g.rest = 1e9;
   w.spawnQueue = [];

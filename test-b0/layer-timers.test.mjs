@@ -84,9 +84,10 @@ test("timers: onTick hook gone (HOOKS has no onTick)", () => {
   // bombs spec Ruling 1: STD carries the bombs layer; its timers row
   // (bombsOn: the box schedule) comes last (Ruling 2); world map Task 2
   // (fix round 1): portals' row (portalsClock: unpark a seat back in) after it;
-  // artifacts T6: the artifacts row (artsOn: artTick) after ghost-ambush
+  // artifacts T6: the artifacts row (artsOn: artTick) after ghost-ambush;
+  // artifacts T7: the bombs row is gone (artsOn runs the fuse and flames)
   assert.deepEqual(rows, [["siege", ["siegeClock", "siegeCalm"]], ["ghost-orders", ["ordersClock"]],
-                          ["ghost-ambush", ["ambushClock"]], ["artifacts", ["artsOn"]], ["bombs", ["bombsOn"]],
+                          ["ghost-ambush", ["ambushClock"]], ["artifacts", ["artsOn"]],
                           ["portals", ["portalsClock"]]]);
 });
 

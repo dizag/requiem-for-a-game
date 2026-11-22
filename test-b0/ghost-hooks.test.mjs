@@ -246,7 +246,9 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 // the bombs plugin still gives 767286544.
 // artifacts Task 2 (every hero's hp is in tickHash): 161780951 -> 3419423979,
 // the hash string now carries each hero's hp.
-const PATROL_HASH_600 = 3419423979;
+// artifacts Task 7: the bombs plugin and its box schedule are gone (no box
+// draws at attempt tick 0): 3419423979 -> 329481684.
+const PATROL_HASH_600 = 329481684;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);

@@ -233,8 +233,11 @@ test("spawn: rnd draws per try unchanged", () => {
   // ghosts' wander, so their later counts drift (63 -> 80, 50 -> 101,
   // 72 -> 73). The same runs without the bombs plugin give the old counts
   // (63, 8, 50, 12, 72); a failed try still draws only y and x (below).
-  const BEFORE = { classic3: 2, "classic3@400": 80, classic9x4: 4, "classic9x4@400": 12,
-    pacman: 2, "pacman@400": 101, conquest: 2, "conquest@400": 20, owned: 4, "owned@400": 73 };
+  // artifacts T7: the bombs plugin and its box schedule are gone (the floor
+  // comes in Task 8): back to those counts (80 -> 63, 12 -> 8, 101 -> 50,
+  // 20 -> 12, 73 -> 72).
+  const BEFORE = { classic3: 2, "classic3@400": 63, classic9x4: 4, "classic9x4@400": 8,
+    pacman: 2, "pacman@400": 50, conquest: 2, "conquest@400": 12, owned: 4, "owned@400": 72 };
   const cases = { classic3: { seed: 3, layout: PAC }, classic9x4: { seed: 9, nHeroes: 4, layout: WEAVE },
     pacman: { seed: 5, layout: PAC }, conquest: { seed: 3, mode: "conquest", layout: WEAVE },
     owned: { seed: 4, mode: "conquest", owned: true, nHeroes: 4, layout: WEAVE } };

@@ -22,7 +22,8 @@
 // Economy Task 2 (2026-11-21) appended mission last, after portals: the
 // package pickup, the carries flag and the relay's package commands.
 // Artifacts Task 5 (2026-11-22) added artifacts right after ghostAmbush
-// (the backpack layer, the next / use intents); bombs stays until Task 7.
+// (the backpack layer, the next / use intents); Task 7: the bombs plugin is
+// merged into artifacts (gone from the list).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -35,11 +36,10 @@ import ghostHunt from "./ghost-hunt/index.js";
 import ghostOrders from "./ghost-orders/index.js";
 import ghostAmbush from "./ghost-ambush/index.js";
 import artifacts from "./artifacts/index.js";
-import bombs from "./bombs/index.js";
 import portals from "./portals/index.js";
 import mission from "./mission/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, artifacts, bombs, portals, mission]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, artifacts, portals, mission]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 

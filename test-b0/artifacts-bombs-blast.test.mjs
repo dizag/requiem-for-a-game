@@ -1,4 +1,5 @@
-// bombs-blast.test.mjs — bombs spec (2026-11-18) Task 4: the fuse, the
+// artifacts-bombs-blast.test.mjs — artifacts plan Task 7 (ported from
+// bombs-blast; bombs spec 2026-11-18 Task 4): the fuse, the
 // same-tick chain reaction and the cross flame stopped by walls (Rulings
 // 8–11). The map is weave (50x70, an open border corridor, the hero starts
 // near the bottom); the cells are picked by reading the maze, the bombs in
@@ -7,8 +8,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const Core = (await import("./fixtures/core.mjs")).onMap("weave");
-const { bombsOf } = await import("../src/plugins/bombs/index.js");
-const { blastCells } = await import("../src/plugins/bombs/blast.js");
+const { artOf: bombsOf, packOf } = await import("../src/plugins/artifacts/layer.js");
+const { addTo } = await import("../src/plugins/artifacts/pack.js");
+const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
+const { blastCells } = await import("../src/plugins/artifacts/blast.js");
 const { INTENT } = await import("../src/core/units.js");
 const { keyOf, keyXY } = await import("../src/core/machine/util.js");
 const DROP = INTENT.indexOf("use");
@@ -30,7 +33,17 @@ function findRow(w, pattern){
   throw new Error("no cell for the pattern");
 }
 const flameAt = (w, k) => bombsOf(w).flames.find(f => f.key === k);
-const put = (w, x, y, fuse, by) => bombsOf(w).bombs.push({ key: keyOf(x, y), fuse, by });
+// a bomb straight into the layer, with the next id
+function put(w, x, y, fuse, by){
+  const s = bombsOf(w);
+  s.bombs.push({ id: s.nextBomb, key: keyOf(x, y), fuse, by });
+  s.nextBomb += 1;
+}
+// hero h's pack holds n bombs, selected
+function armed(w, h, n){
+  addTo(packOf(w, h), CATALOG, "bombs", n);
+  bombsOf(w).sel[h.id] = packOf(w, h).findIndex(s => s.type === "bombs");
+}
 
 test("blastCells: own cell + up to 3 per ray, stops before a wall", () => {
   const w = world();
@@ -70,7 +83,7 @@ test("blastCells at the map edge: no wrap, no throw", () => {
 test("a bomb explodes exactly bombs.fuse ticks after the drop", () => {
   const w = world();
   const h = w.heroes[0];
-  bombsOf(w).stock[h.id] = 1;
+  armed(w, h, 1);
   w.stepTick([DROP]);
   const [b] = bombsOf(w).bombs;
   assert.ok(b);
@@ -80,7 +93,7 @@ test("a bomb explodes exactly bombs.fuse ticks after the drop", () => {
   w.stepTick([0]);
   assert.deepEqual(bombsOf(w).bombs, []);
   const f = flameAt(w, b.key);
-  assert.deepEqual(f, { key: b.key, left: w.numbers.BOMB_FLAME, by: h.id });
+  assert.deepEqual(f, { id: b.id, key: b.key, left: w.numbers.BOMB_FLAME, by: h.id });
 });
 
 test("flame lasts bombs.flame ticks, then the cells are clear", () => {
@@ -109,8 +122,9 @@ test("chain: a bomb inside another's ray explodes in the same tick", () => {
   assert.deepEqual(bombsOf(w).bombs, []);
   assert.ok(flameAt(w, keyOf(x + 5, y)), "B's ray burns");
   assert.equal(flameAt(w, keyOf(x + 5, y)).by, 1);
-  // E1 is hit by A, then by B: the later bomb's by
+  // E1 is hit by A, then by B: the later bomb's id and by
   assert.equal(flameAt(w, keyOf(x + 1, y)).by, 1);
+  assert.equal(flameAt(w, keyOf(x + 1, y)).id, 1);
 });
 
 test("no chain through a wall: a bomb behind a wall keeps its fuse", () => {
@@ -119,11 +133,11 @@ test("no chain through a wall: a bomb behind a wall keeps its fuse", () => {
   put(w, x, y, 1, 0);
   put(w, x + 2, y, 30, 1);
   w.stepTick();
-  assert.deepEqual(bombsOf(w).bombs, [{ key: keyOf(x + 2, y), fuse: 29, by: 1 }]);
+  assert.deepEqual(bombsOf(w).bombs, [{ id: 1, key: keyOf(x + 2, y), fuse: 29, by: 1 }]);
   assert.equal(flameAt(w, keyOf(x + 2, y)), undefined);
 });
 
-test("overlap: a cell hit twice restarts its flame time and takes the later bomb's by", () => {
+test("overlap: a cell hit twice restarts its flame time and takes the later bomb's id and by", () => {
   const w = world();
   const F = w.numbers.BOMB_FLAME, LATER = 3;
   // A at x (by 0) with an open cell west; B later on A's east end x+3 (by 1)
@@ -133,24 +147,23 @@ test("overlap: a cell hit twice restarts its flame time and takes the later bomb
   put(w, x + 3, y, LATER, 1);
   for (let t = 0; t < LATER; t++) w.stepTick();
   assert.deepEqual(bombsOf(w).bombs, []);
-  assert.deepEqual(flameAt(w, keyOf(x + 1, y)), { key: keyOf(x + 1, y), left: F, by: 1 });
-  assert.deepEqual(flameAt(w, keyOf(x, y)), { key: keyOf(x, y), left: F, by: 1 });
+  assert.deepEqual(flameAt(w, keyOf(x + 1, y)), { id: 1, key: keyOf(x + 1, y), left: F, by: 1 });
+  assert.deepEqual(flameAt(w, keyOf(x, y)), { id: 1, key: keyOf(x, y), left: F, by: 1 });
   // A only: its west cell, burnt down LATER ticks
-  assert.deepEqual(flameAt(w, keyOf(x - 1, y)), { key: keyOf(x - 1, y), left: F - LATER, by: 0 });
+  assert.deepEqual(flameAt(w, keyOf(x - 1, y)), { id: 0, key: keyOf(x - 1, y), left: F - LATER, by: 0 });
 });
 
-test("dots, energizers, towers and boxes are untouched by flame", () => {
+test("dots, energizers and towers are untouched by flame", () => {
   const w = world();
   const [x, y] = findRow(w, [[1, true], [2, true], [3, true]]);
   w.energ.add(keyOf(x + 1, y));
-  w.bombBox.add(keyOf(x + 2, y));
   w.dots.add(keyOf(x + 3, y));
   const [tx, ty] = keyXY(w.towerCells[0]);
   put(w, x, y, 1, 0);
   put(w, tx, ty, 1, 0);
   const cells = [...blastCells(w, keyOf(x, y), w.numbers.BOMB_RANGE),
                  ...blastCells(w, w.towerCells[0], w.numbers.BOMB_RANGE)];
-  const has = () => cells.map(k => [w.dots.has(k), w.energ.has(k), w.bombBox.has(k)]);
+  const has = () => cells.map(k => [w.dots.has(k), w.energ.has(k)]);
   const before = has(), towers = w.towerCells.slice();
   w.stepTick();
   assert.ok(flameAt(w, keyOf(x + 2, y)) && flameAt(w, w.towerCells[0]), "the cells burn");
@@ -166,7 +179,7 @@ test("restore mid-fuse and mid-flame continues with the same wireHash sequence",
   const a = world();
   const [x, y] = findRow(a, [[1, true]]);
   put(a, x, y, 25, 0);
-  bombsOf(a).stock[a.heroes[0].id] = 2;
+  armed(a, a.heroes[0], 2);
   let snap = null, b = null;
   const hashA = [], hashB = [];
   for (let t = 0; t < END; t++){

@@ -12,7 +12,7 @@
 // `sum` (uint32): fnv1a of the canonical type rows (durTicks included). The
 // type rows are rules that are not numbers rows, so sessionHash never sees
 // them; a plugin that reads CATALOG.types carries the sum in its version
-// (bombs: versionFor), and a page and a relay whose artifacts.json rows
+// (versionFor below; the artifacts plugin's version), and a page and a relay whose artifacts.json rows
 // differ get different rules ids. spawn/hero/bomb are not in the sum: they
 // are numbers rows, hashed with the numbers.
 //
@@ -20,6 +20,9 @@
 // ART_ON_MAP, HERO_HP, HERO_HP_MAX, BOMB_SHIELD_DAMAGE, BOMB_KILLS), never
 // from CATALOG.spawn/hero/bomb: only the numbers rows follow a room's
 // overrides and the admin page. CATALOG.types is the per-type part only.
+//
+// versionFor(cat) -> "<RULES_VERSION>:<sum hex>": the version of a plugin
+// that reads cat.types (artifacts T7: moved here from the bombs plugin).
 //
 // pickType(cat, rnd) -> a type name drawn with weights spawnChance (rnd:
 // w.rnd, a number in [0, 1)), or null when every weight is 0.
@@ -117,6 +120,10 @@ export function loadCatalog(json) {
 }
 
 export const CATALOG = loadCatalog(ART);
+
+// the artifacts rules' own version, joined with the catalog's sum
+const RULES_VERSION = 1;
+export const versionFor = (cat) => RULES_VERSION + ":" + cat.sum.toString(16);
 
 export function pickType(cat, rnd) {
   const total = cat.names.reduce((s, n) => s + cat.types[n].spawnChance, 0);

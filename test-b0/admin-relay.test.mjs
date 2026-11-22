@@ -380,8 +380,8 @@ test("admin list: private conquest maze (kind maze, not in /rooms); oldPage; tes
            rules: RULES_HEX, worldOpts: { mode: "conquest" } });
   const o = await client(PORT);
   o.send({ t: "create", room: "ADLO", N: 2 });
-  const ids = Core.STD_PLUGINS.filter((q) => q.id !== "bombs").map((q) => q.id);
-  const thx = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS.filter((q) => q.id !== "bombs"))) >>> 0)
+  const ids = Core.STD_PLUGINS.filter((q) => q.id !== "ghost-ambush").map((q) => q.id);
+  const thx = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS.filter((q) => q.id !== "ghost-ambush"))) >>> 0)
     .toString(16).padStart(8, "0");
   const t = await client(PORT);
   t.send({ t: "create", room: "ADLT", N: 2, proto: 1, rules: thx, plugins: ids });

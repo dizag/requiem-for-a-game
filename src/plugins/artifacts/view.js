@@ -1,4 +1,5 @@
-// bombs/view.js — adapter side of the bombs plugin (canvas 2D), the
+// artifacts/view.js — adapter side of the bombs (canvas 2D; artifacts T7:
+// moved from the bombs plugin, a floor pile drawn as the old box), the
 // placeholder look (Ruling 18, after towers/view.js; the real look comes with
 // the design): a box is a small square, a bomb a filled circle, a burning
 // cell a cross of two bars. It reads only the view object it is given, never

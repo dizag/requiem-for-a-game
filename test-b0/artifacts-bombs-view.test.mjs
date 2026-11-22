@@ -1,16 +1,19 @@
-// bombs-view.test.mjs — bombs spec (2026-11-18) Task 7: what the player sees
-// of the bombs. viewData lists bombs, flames and boxes as cells and the
-// stock by hero id (missing = 0); view.js draw2d draws them on a canvas
+// artifacts-bombs-view.test.mjs — artifacts plan Task 7 (ported from
+// bombs-view; bombs spec 2026-11-18 Task 7): what the player sees of the
+// bombs. The artifacts plugin's viewData lists bombs, flames and the floor
+// piles (boxes) as cells and the bombs count by hero id (stock, missing = 0); view.js draw2d draws them on a canvas
 // context; the HUD's line 1 shows "BOMBS n" for my seat. viewData only
 // reads the world: the sim hash does not move.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const Core = await import("./fixtures/core.mjs");
-const bombs = (await import("../src/plugins/bombs/index.js")).default;
-const { bombsOf } = await import("../src/plugins/bombs/index.js");
+const bombs = (await import("../src/plugins/artifacts/index.js")).default;
+const { artOf: bombsOf, packOf } = await import("../src/plugins/artifacts/layer.js");
+const { addTo } = await import("../src/plugins/artifacts/pack.js");
+const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
 const { buildView } = await import("../src/core/view.js");
-const view = await import("../src/plugins/bombs/view.js");
+const view = await import("../src/plugins/artifacts/view.js");
 const { createHud } = await import("../src/adapters/hud-dom/hud.js");
 const { t } = await import("../src/lang/index.js");
 const en = (await import("../src/lang/en.js")).default;
@@ -28,25 +31,24 @@ function world(){
 test("viewData lists bombs, flames, boxes as cells and stock by hero id", () => {
   const w = world();
   const s = bombsOf(w);
-  s.bombs.push({ key: key(3, 4), fuse: 7, by: 0 });
-  s.flames.push({ key: key(5, 6), left: 2, by: 0 });
-  s.stock[0] = 2;
+  s.bombs.push({ id: 0, key: key(3, 4), fuse: 7, by: 0 });
+  s.flames.push({ id: 0, key: key(5, 6), left: 2, by: 0 });
+  addTo(packOf(w, w.heroes[0]), CATALOG, "bombs", 2);
   const sum = JSON.stringify(w.layerSums());
   const d = bombs.viewData(w);
   assert.equal(JSON.stringify(w.layerSums()), sum, "viewData does not touch the world");
   assert.deepEqual(d.bombs, [{ x: 3, y: 4, fuse: 7 }]);
   assert.deepEqual(d.flames, [{ x: 5, y: 6 }]);
-  assert.deepEqual(d.boxes, [...w.bombBox].sort((a, b) => a - b).map(k => {
-    const [x, y] = keyXY(k); return { x, y };
+  assert.deepEqual(d.boxes, s.floor.map(p => {
+    const [x, y] = keyXY(p.key); return { x, y };
   }));
-  assert.equal(d.boxes.length, 1);
   assert.equal(d.stock[0], 2);
-  assert.deepEqual(buildView(w, 0, {}).plugins.bombs, d, "the View carries the entry");
+  assert.deepEqual(buildView(w, 0, {}).plugins.artifacts, d, "the View carries the entry");
 });
 
 test("viewData stock is 0 for a hero with no entry", () => {
   const w = Core.createWorld({ seed: 3, nHeroes: 2 });
-  bombsOf(w).stock[1] = 3;
+  addTo(packOf(w, w.heroes[1]), CATALOG, "bombs", 3);
   const d = bombs.viewData(w);
   assert.deepEqual(d.stock, [0, 3]);
 });
@@ -89,9 +91,9 @@ test("hud line 1 shows BOMBS n for my seat", () => {
   const root = fakeDoc();
   const hud = createHud(root);
   const line1 = root.children[0].children[1];
-  hud.update(baseView({ bombs: { stock: [0, 2] } }), {});
+  hud.update(baseView({ artifacts: { stock: [0, 2] } }), {});
   assert.equal(line1.textContent, t("hud.score", { score: 0, pct: 0 }) + " · BOMBS 2");
-  hud.update(baseView({ bombs: { stock: [3] } }), {});
+  hud.update(baseView({ artifacts: { stock: [3] } }), {});
   assert.equal(line1.textContent, t("hud.score", { score: 0, pct: 0 }) + " · BOMBS 0",
                "a seat with no entry shows 0");
   hud.update(baseView({}), {});

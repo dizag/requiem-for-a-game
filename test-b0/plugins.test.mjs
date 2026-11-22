@@ -40,9 +40,10 @@ test("plugin shape is spec §11", () => {
   assert.ok(towers.view, "view entry (adapter side)");
 });
 
-test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, bombs, portals]; index exports sessionHash", () => {
-  // bombs spec: bombs is appended last; world map Task 2: portals after it
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "bombs", "portals", "mission"]);
+test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, artifacts, portals, mission]; index exports sessionHash", () => {
+  // bombs spec: bombs is appended last; world map Task 2: portals after it;
+  // artifacts T7: bombs is gone (an artifact)
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 
@@ -192,22 +193,27 @@ test("sessionHash uint32", () => {
   // use useSelected / turnBack, lifecycle hero.hurt absorbHit, timers
   // world.tick artTick, speed hero.pace mulArt):
   // 1064397006 (0x3f7168ce) -> 1070226563 (0x3fca5c83)
-  assert.equal(h, 1070226563, "the STD sessionHash with the artifacts effects");
+  assert.notEqual(h, 1070226563, "the STD sessionHash with the artifacts effects");
+  // artifacts T7 (the bombs plugin gone: its rows, layer and version; the
+  // artifacts rows world.tick burnDown / fuseDown / detonate / flameHits,
+  // the state artUse gone, the artifacts version carries the catalog sum):
+  // 1070226563 (0x3fca5c83) -> 2606329496 (0x9b596e98)
+  assert.equal(h, 2606329496, "the STD sessionHash with the bombs as an artifact");
 });
 
-// artifacts T1 fix round 1: the bombs plugin reads CATALOG.types (count,
-// max), which are not numbers; its version carries the catalog's sum, so a
-// page and a relay with different artifacts.json rows never share a rules id
+// artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),
+// which are not numbers, carries the catalog's sum in its version, so a page
+// and a relay with different artifacts.json rows never share a rules id
+// (artifacts T7: the artifacts plugin; versionFor lives in catalog.js)
 test("sessionHash changes when one catalog type value changes", async () => {
-  const bombs = (await import("../src/plugins/bombs/index.js")).default;
-  const { versionFor } = await import("../src/plugins/bombs/index.js");
-  const { loadCatalog, CATALOG } = await import("../src/plugins/artifacts/catalog.js");
+  const arts = (await import("../src/plugins/artifacts/index.js")).default;
+  const { loadCatalog, CATALOG, versionFor } = await import("../src/plugins/artifacts/catalog.js");
   const ART = (await import("../src/config/artifacts.json", { with: { type: "json" } })).default;
-  assert.equal(bombs.version, versionFor(CATALOG));
+  assert.equal(arts.version, versionFor(CATALOG));
   const j = JSON.parse(JSON.stringify(ART));
   j.types.bombs.max = 9;
-  const h = Core.sessionHash(loadPlugins([bombs]));
-  const moved = Core.sessionHash(loadPlugins([{ ...bombs, version: versionFor(loadCatalog(j)) }]));
+  const h = Core.sessionHash(loadPlugins([arts]));
+  const moved = Core.sessionHash(loadPlugins([{ ...arts, version: versionFor(loadCatalog(j)) }]));
   assert.notEqual(moved, h);
 });
 
@@ -310,8 +316,9 @@ test("STD conquest: all dots gone but a tower standing is not a win", () => {
 // for STD without bombs; the bombs layer itself is pinned in bombs.test.mjs
 // and wire-hash.test.mjs. World map Task 2: the portals layer too is in
 // every mode (it follows bombs), so the base world is STD without both.
-// Artifacts Task 5: the artifacts layer too is in every mode
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => !["artifacts", "bombs", "portals", "mission"].includes(p.id));
+// Artifacts Task 5: the artifacts layer too is in every mode; artifacts
+// Task 7: the bombs plugin is gone (the bombs live in artifacts)
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => !["artifacts", "portals", "mission"].includes(p.id));
 test("classic is bit-identical with or without the towers plugin", () => {
   for (const seed of [1, 7]){
     const a = runHashes({ seed, plugins: NO_BOMBS }, 300), b = runHashes({ seed, plugins: [] }, 300);

@@ -26,9 +26,16 @@ const clock = { now: () => 500000, setTimeout: () => 0, clearTimeout: () => {},
                 setInterval: () => ({ unref() {} }), clearInterval: () => {} };
 
 // the owner's close snap of today's set, its hero 0 holding `holds`
+// artifacts T7 (T9 replaces): the paid bombs {seat: n} are a bombs slot of
+// the seat's pack in the artifacts layer; the bombs layer is gone
+const packOfPaid = (paid) => Object.fromEntries(Object.entries(paid)
+  .map(([seat, n]) => [seat, [{ type: "bombs", count: n, left: null, hp: null }]]));
+const artifactsOf = (paid) => ({ pack: packOfPaid(paid), sel: {}, dash: {}, floor: [], bombs: [],
+                                 flames: [], hit: {}, nextBomb: 0 });
 function snapData({ paid = {}, rescue = {}, safe = {}, carry = {} } = {}) {
   const d = upgradeSnap(JSON.parse(JSON.stringify(OLD.data)), STD_SET);
-  d.layers.bombs.paid = paid;
+  delete d.layers.bombs;
+  d.layers.artifacts = artifactsOf(paid);
   Object.assign(d.layers.mission, { rescue, safe, carry });
   return d;
 }
@@ -87,7 +94,7 @@ test("I1: MY MAZE on a snap whose hero holds nothing: no zero stamps (as a fresh
 });
 
 test("I1: SeatMarks reads a saved base (r.savedBase) as it reads a woken one", () => {
-  const base = { layers: { bombs: { paid: { 0: 3 } }, mission: { rescue: {}, safe: { 0: 40000 },
+  const base = { layers: { artifacts: artifactsOf({ 0: 3 }), mission: { rescue: {}, safe: { 0: 40000 },
                                                                  carry: { 0: 1 } } } };
   const probe = { N: 4, plugins: ["mission"], cmds: new Map(), base, savedBase: true };
   assert.deepEqual([0, 1, 2, 3].map((s) => new SeatMarks(kitClearIn).has(probe, s)), [false, true, true, true]);

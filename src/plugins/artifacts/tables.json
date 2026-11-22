@@ -1,9 +1,8 @@
 {
   "states": {
     "artsOn":  ["hasArtifacts"],
-    "artUse":  ["artsOn", "!bombsLoaded"],
-    "useOk":   ["artUse", "artUsable"],
-    "useBack": ["artUse", "!useOk"],
+    "useOk":   ["artsOn", "artUsable"],
+    "useBack": ["artsOn", "!useOk"],
     "artFast": ["artsOn", "artPaced"]
   },
   "intent": {
@@ -15,7 +14,7 @@
     "artsOn":  { "hero": { "hurt": [["absorbHit"]] } }
   },
   "timers": {
-    "artsOn":  { "world": { "tick": [["artTick"]] } }
+    "artsOn":  { "world": { "tick": [["artTick"], ["burnDown"], ["fuseDown"], ["detonate"], ["flameHits"]] } }
   },
   "speed": {
     "artFast": { "hero": { "pace": [["mulArt"]] } }

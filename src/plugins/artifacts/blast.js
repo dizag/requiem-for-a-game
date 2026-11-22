@@ -1,5 +1,6 @@
-// blast.js — bombs spec 2026-11-18, Task 4: the cross a bomb burns (Ruling
-// 9). Pure geometry over the maze: no state, no rnd, no DOM.
+// blast.js — bombs spec 2026-11-18, Task 4 (artifacts T7: moved from the
+// bombs plugin): the cross a bomb burns (Ruling 9). Pure geometry over the
+// maze: no state, no rnd, no DOM.
 //   blastCells(w, key, range): the bomb's own cell, then one ray per
 // direction in the core's DIRS order (N E S W), each up to `range` cells.
 // A ray stops before the first wall and at the map edge (w.cell is false

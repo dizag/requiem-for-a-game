@@ -51,7 +51,7 @@
 import { sumOf } from "../../core/hash.js";
 import { cellOf, keyXY } from "../../core/machine/util.js";
 import { placeAt, takeAt, inMap } from "./parcels.js";
-import { setPaid, addPaid } from "../bombs/index.js";
+import { setPaid, addPaid } from "./pack-shim.js";   // T9 replaces
 import { rescueOf, setRescue, addRescue, clearSafe, rescueChecks, rescueMethods } from "./rescue.js";
 // the states parcelCell / rescued, the spawn row cell.kind, the lifecycle
 // row hero.spare and the interaction rows enterCell hero package and the
