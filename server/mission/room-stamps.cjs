@@ -33,6 +33,12 @@ class RoomStamps {
     return Number.isInteger(seat) && seat >= 0 && seat < r.N && this.queries.seatLive(r, seat) ? seat : -1;
   }
 
+  // the tick a stamp into r would land at now, or null (not running);
+  // artifacts T10 fix 1: KitBook's SeatSince mark on an unstamped join
+  tickOf(r) {
+    return isRunning(r) ? this.timeline.revivalTick(r, this.clock.now(), null).at : null;
+  }
+
   // c into the running room r -> the tick it lands at, or null (not stamped)
   stamp(r, seat, c) {
     if (!isRunning(r)) return null;

@@ -27,6 +27,7 @@ const { upgradeKit } = require("../world/record-upgrade.cjs");
 const { hasMission } = require("./mission-rooms.cjs");
 const { SeatMarks } = require("./seat-marks.cjs");
 const { kitClearIn } = require("./base-holds.cjs");
+const { SeatSince } = require("./seat-since.cjs");
 
 const logErr = (e) => console.log("[магазин] записът на комплект не мина — " + e.message);
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -65,11 +66,14 @@ class KitBook {
     // whose hero is KNOWN to hold no paid kit (seat-marks.cjs)
     // (T16: a woken round reads its base snapshot, base-holds.cjs)
     this.zeroSeats = new SeatMarks(kitClearIn);
+    // artifacts T10 fix 1: per round, the tick each seat's current player
+    // starts at (a pack report of an earlier tick is the previous player's)
+    this.since = new SeatSince();
     // the agreed reports this book acts on; any other kind (capped too,
     // F19: the cut stays in the kit) is not its own
     this.REPORTS = {
       spent: (r, e) => { this.take(cidAt(r, e.seat), e.item, 1); },
-      pack: (r, e) => { this.setPack(r, e); },
+      pack: (r, e, tick) => { this.setPack(r, e, tick); },
     };
     events.on("joined", (j) => this.onJoined(j));
     events.on("report", (rep) => this.onReport(rep));
@@ -96,10 +100,14 @@ class KitBook {
     this.save(pid, addGive(this.kitOf(pid) || ZERO_KIT, give));
   }
 
-  // an agreed {k:"pack", seat, pack, hp}: the seat's player's pack and hp
-  // are the world's (checked), absolutely; the seat is no longer known zero
-  // (a floor pickup changed the hero outside the book)
-  setPack(r, e) {
+  // an agreed {k:"pack", seat, pack, hp} of `tick`: the seat's player's
+  // pack and hp are the world's (checked), absolutely; the seat is no
+  // longer known zero (a floor pickup changed the hero outside the book).
+  // Fix 1: only in a mission room (as onJoined / giveAt: no other room
+  // stamps the kit, so its hero is not the book's), and only a report of
+  // the seat's current player (SeatSince: not of a tick before its join)
+  setPack(r, e, tick) {
+    if (!hasMission(r) || !this.since.owns(r, e.seat, tick)) return;
     const pid = cidAt(r, e.seat);
     this.zeroSeats.set(r, e.seat, false);
     if (!pid) return;
@@ -129,9 +137,16 @@ class KitBook {
   onJoined({ r, seat, cid }) {
     if (!hasMission(r) || !r.cmds) return;
     const kit = this.kitOf(cid) || ZERO_KIT, zero = isEmpty(kit);
-    if (zero && this.zeroSeats.has(r, seat)) return;
+    if (zero && this.zeroSeats.has(r, seat)) { this.markJoin(r, seat); return; }
     const at = this.stamps.stamp(r, seat, { k: "kit", seat, ...copyKit(kit) });
     this.zeroSeats.set(r, seat, zero && at !== null);
+    this.since.mark(r, seat, at);
+  }
+
+  // fix 1: a known-zero join stamps nothing; its player starts where a
+  // stamp would land (RoomStamps.tickOf)
+  markJoin(r, seat) {
+    this.since.mark(r, seat, this.stamps.tickOf(r));
   }
 
   // a give{seat, type, count} or give{seat, rescue} stamped on seat `seat` of r (Shop) -> the
@@ -144,8 +159,8 @@ class KitBook {
   }
 
   // "report" {r, tick, e}: the kinds of REPORTS lower a kit
-  onReport({ r, e }) {
-    if (Object.hasOwn(this.REPORTS, e.k)) this.REPORTS[e.k](r, e);
+  onReport({ r, tick, e }) {
+    if (Object.hasOwn(this.REPORTS, e.k)) this.REPORTS[e.k](r, e, tick);
   }
 
   // up to n rescues off pid's kit -> how many it had to give; a pack

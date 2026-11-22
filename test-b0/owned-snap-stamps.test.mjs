@@ -65,7 +65,7 @@ function myMaze(data) {
 // a KitBook and a MissionCarry on one bus, their stamps logged
 function relay(registry) {
   const log = [];
-  const stamps = { stamp(r, seat, c) { log.push(c); return 3; } };
+  const stamps = { stamp(r, seat, c) { log.push(c); return 3; }, tickOf: () => 3 };
   const events = new RelayEvents();
   const store = { commit: async () => {} };
   new KitBook({ store, events, stamps, registry, queries: { seatLive: () => true } });

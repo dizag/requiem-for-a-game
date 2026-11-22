@@ -170,3 +170,50 @@ test("kit stamp on join carries pack and hp", () => {
   emitJoined(w.events, r3, 0, c);
   assert.deepEqual(stamped(r3), [{ k: "kit", seat: 0, pack: [], hp: SHOP_NUMS.HERO_HP, rescue: 0 }]);
 });
+
+// fix round 1, item 1: only a mission room's hero is the book's
+test("non-mission room pack report leaves kit", () => {
+  const w = make();
+  const a = sock("A"), b = sock("B");
+  const r = running(w, [a, b], "RP4");
+  r.plugins = ["artifacts"];                      // a record-upgraded custom set: no mission
+  w.kits.load({ A: { pack: [bombs(5)], hp: 5, rescue: 0 } });
+  const e = { k: "pack", seat: 0, pack: [{ type: "bombs", count: 1 }], hp: 4 };
+  w.reports.onReport(a, K(20, e), BUF);
+  w.reports.onReport(b, K(20, e), BUF);
+  assert.ok(r.kDone.size >= 1, "the report was agreed");
+  assert.deepEqual(w.kits.kitOf("A"), { pack: [bombs(5)], hp: 5, rescue: 0 });
+});
+
+// fix round 1, item 2: a seat that changed hands takes no report of a tick
+// before its new player's join (the old hero's pack is not the new player's)
+const reseat = (w, r, seat, ws) => {
+  r.players[seat] = ws; ws.room = r; ws.idx = seat; ws.__idx = seat;
+  r.seatCid[seat] = ws.cid;
+  emitJoined(w.events, r, seat, ws);
+};
+const agree = (w, socks, tick, e) => { for (const s of socks) w.reports.onReport(s, K(tick, e), BUF); };
+
+test("reseat drops the old player's pack report", () => {
+  for (const [cid, kit] of [["C", { pack: [bombs(1)], hp: 5, rescue: 0 }], ["D", null]]) {
+    const w = make();
+    const a = sock("A"), b = sock("B"), c = sock(cid);
+    const r = running(w, [a, b], "RS-" + cid);
+    r.maxT = 0;                                   // a stamp lands at maxT + 25 here
+    r.top.set(0, 30); r.top.set(1, 30);          // within oLag of both reports: they are agreed
+    w.kits.load({ A: { pack: [bombs(5)], hp: 5, rescue: 0 }, ...(kit ? { [cid]: kit } : {}) });
+    reseat(w, r, 0, c);                           // seat 0: A -> cid, from tick 25
+    const since = 25;
+    assert.ok(r.log.some((l) => l.t === "RS" && l.tk === since) || !kit, "the kit stamp lands at 25");
+    const before = kit ? kit : null;
+    // the old hero's report (tick before the join), agreed after it: dropped
+    agree(w, [c, b], since - 2, { k: "pack", seat: 0, pack: [{ type: "bombs", count: 7 }], hp: 5 });
+    assert.ok(!r.log.some((l) => l.t === "K-DROP"), "the report itself was agreed");
+    assert.deepEqual(w.kits.kitOf(cid), before && { ...before, pack: before.pack.map((s) => bombs(s.count)) }, cid);
+    assert.deepEqual(w.kits.kitOf("A"), { pack: [bombs(5)], hp: 5, rescue: 0 }, "nor is it A's");
+    // the new hero's report: applies to the new player
+    agree(w, [c, b], since + 2, { k: "pack", seat: 0, pack: [{ type: "bombs", count: 2 }], hp: 4 });
+    assert.ok(!r.log.some((l) => l.t === "K-DROP"));
+    assert.deepEqual(w.kits.kitOf(cid), { pack: [bombs(2)], hp: 4, rescue: 0 }, cid);
+  }
+});

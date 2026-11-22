@@ -28,10 +28,12 @@ const Maps = require("../tools/maps.cjs");
 const OLD = JSON.parse(readFileSync(new URL("./fixtures/pre-economy-owned-snap.json", import.meta.url), "utf8"));
 const STD = readPlugins({}, new URL("..", import.meta.url).pathname);
 const BOX = 412;                                  // a cell key
-// the fixture with hero 0's box stock 1, paid 2 and one box on the map
+// the fixture with hero 0's box stock 1, paid 2, one box on the map, one
+// live bomb and one flame (fix round 1: the old bombs / flames carry over)
+const OLD_BOMB = { key: 413, fuse: 7, by: 0 }, OLD_FLAME = { key: 414, left: 3, by: 0 };
 const oldSnap = () => {
   const d = JSON.parse(JSON.stringify(OLD.data));
-  d.layers.bombs = { stock: { 0: 1 }, paid: { 0: 2 }, bombs: [], flames: [], box: [BOX] };
+  d.layers.bombs = { stock: { 0: 1 }, paid: { 0: 2 }, bombs: [{ ...OLD_BOMB }], flames: [{ ...OLD_FLAME }], box: [BOX] };
   return d;
 };
 const newIds = OLD.ids.map((id) => (id === "bombs" ? "artifacts" : id));
@@ -49,6 +51,10 @@ test("old record upgrades", () => {
   assert.deepEqual(art.pack, { 0: [bombs(3)] });
   assert.deepEqual(art.floor, [{ key: BOX, ...bombs(CATALOG.types.bombs.count) }]);
   assert.equal(up.layers.actors.he[0].hp, 5);
+  // the live bomb and the flame: numbered 0, 1; nextBomb after them
+  assert.deepEqual(art.bombs, [{ id: 0, ...OLD_BOMB }]);
+  assert.deepEqual(art.flames, [{ id: 1, ...OLD_FLAME }]);
+  assert.equal(art.nextBomb, 2);
   // pure: the input is as it was; deterministic
   assert.deepEqual(d, oldSnap());
   assert.deepEqual(upgradeArt(oldSnap(), { heroHp: 5, cat: CATALOG }), up);
@@ -66,6 +72,9 @@ test("old record upgrades", () => {
   assert.equal(back.v, NEW_SNAP_V);
   assert.deepEqual(back.layers.artifacts.pack, { 0: [bombs(3)] });
   assert.equal(back.layers.artifacts.floor.length, 1);
+  assert.deepEqual(back.layers.artifacts.bombs, [{ id: 0, ...OLD_BOMB }]);
+  assert.deepEqual(back.layers.artifacts.flames, [{ id: 1, ...OLD_FLAME }]);
+  assert.equal(back.layers.artifacts.nextBomb, 2);
   assert.equal(back.layers.actors.he[0].hp, 5);
   // the relay's upgrade gives the same data the page restores
   const relay = upgradeSnap(oldSnap(), NewCore.pluginsFor(newIds, NewCore.REGISTRY));
