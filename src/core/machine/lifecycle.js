@@ -33,7 +33,8 @@
 //   resetAttempt(pace)    the world back to cq.start; the plugins' onReset
 //                         runs (a data hook: the towers untaken), the ghosts
 //                         are born again (spawn world.ghost: rnd, the same
-//                         chain on every machine), w.ct = pace;
+//                         chain on every machine), w.ct = pace; every
+//                         hero's hp back to HERO_HP (artifacts Task 2);
 //   asWon()               the won shape without a draw: dots gone, the
 //                         plugins' onOwned (every tower taken), conquered;
 //   enterOwned()          owned: play, no power, no fright, no templates, the
@@ -84,6 +85,7 @@ const METHODS = {
     w.energ = new Set(st.en);
     w.runHooks("onReset");                   // кулите: невзети
     w.heroes = st.he.map((h) => ({ ...h }));  // старт, жив, pow 0, score 0
+    for (const h of w.heroes) h.hp = w.numbers.HERO_HP;   // a new life: full hp
     w.spawnQueue = st.dq.map((q) => q.slice());
     w.ghosts = [];
     w.gsI = 0;

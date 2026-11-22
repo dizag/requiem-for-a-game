@@ -18,7 +18,7 @@ export const MS_PER_S = 1000;                  // milliseconds in a second
 export const GHOSTS_MAX = 16;                  // the most ghosts opts.ghosts may ask for
 export const MIN_COLS = 9, MIN_ROWS = 5;       // the smallest map
 export const MIN_LAYOUT_DOTS = 20;             // a layout with fewer dots is refused
-export const SNAP_V = 2;                       // serialize()'s format version
+export const SNAP_V = 3;                       // serialize()'s format version
 export const PHASE_STEPS = 3;                  // substeps in a wall in a row = a phase error (loopErr)
 export const REST_FOREVER = 1e9;               // a trapped ghost's rest (ms): it stays for good
 // an input code's intent name (index = the code on the wire; sim.js tick()

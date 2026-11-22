@@ -176,7 +176,10 @@ test("sessionHash uint32", () => {
   // artifacts T1 fix round 1 (the bombs version carries the catalog's sum:
   // "bombs@1" became "bombs@1:685cca60"):
   // 3458586327 (0xce25d6d7) -> 2648188841 (0x9dd827a9)
-  assert.equal(h, 2648188841, "the STD sessionHash with the catalog sum");
+  assert.notEqual(h, 2648188841, "the STD sessionHash with the catalog sum");
+  // artifacts T2 (the lifecycle table's note documents hero.hurt; the
+  // tables' hash covers the note): 2648188841 (0x9dd827a9) -> 1923624658
+  assert.equal(h, 1923624658, "the STD sessionHash with hero.hurt documented");
 });
 
 // artifacts T1 fix round 1: the bombs plugin reads CATALOG.types (count,

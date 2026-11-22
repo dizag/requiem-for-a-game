@@ -740,6 +740,29 @@ function createWorld(opts){
     return victims;
   };
 
+  // artifacts Task 2 (spec §6.5): a hit that takes life points. source
+  // "bomb" | "shot"; by: the deadTo marker if it kills. In order: a shield
+  // window (siege, mission safe) blocks it all; the lifecycle's hero.hurt
+  // rows (subject {hero, amount, source}) answer what is left over (no row:
+  // the full amount); nothing left = "none"; the source's kill rule or hp at
+  // 0 kill through killHeroes (a rescue spares: "hurt", hp as the rescue
+  // left it); otherwise the rest comes off hp. -> "none" | "hurt" | "died".
+  // The kill rule per source reads this world's numbers (BOMB_KILLS: 0/1).
+  const KILLS = { bomb: () => !!NUM.BOMB_KILLS, shot: () => false };
+  const NO_HURT = "none", HURT = "hurt", DIED = "died";
+  const HURT_COOL = false;                    // a hurt death asks no cooldown
+  w.hurtHero = function(h, amount, source, by){
+    if (shieldOn(w, h)) return NO_HURT;
+    const left = MACH.value("lifecycle", "hero", "hurt", w, { hero: h, amount, source }) ?? amount;
+    if (left <= 0) return NO_HURT;
+    if (KILLS[source]() || h.hp - left <= 0){
+      const died = w.killHeroes([{ h, by }], HURT_COOL).some((q) => q.h === h);
+      return died ? DIED : HURT;
+    }
+    h.hp -= left;
+    return HURT;
+  };
+
   /* ---------- substep: ЕДНАКВА стъпка за всеки ========================*/
   // state machine Task 5: every hero and every ghost has its own pace and
   // factor from the speed layer ({pace, k}, w.machine). Each keeps a carry
@@ -991,7 +1014,8 @@ function createWorld(opts){
     for (const h of w.heroes){
       s += "|H" + h.x + "," + h.y + "," + h.h + "," + h.want + "," +
            (h.moving ? 1 : 0) + "," + (h.alive ? 1 : 0) + "," +
-           (h.done ? 1 : 0) + "," + h.score + "," + (h.pow > 0 ? 1 : 0);
+           (h.done ? 1 : 0) + "," + h.score + "," + (h.pow > 0 ? 1 : 0) +
+           "," + h.hp;
     }
     for (const g of w.ghosts){
       s += "|G" + g.x + "," + g.y + "," + g.h + "," + (g.moving ? 1 : 0) +
@@ -1125,7 +1149,7 @@ function createWorld(opts){
   function newHero(i, sp){
     return { id: i, x: sp[0] * SCALE, y: sp[1] * SCALE, h: 0, want: 0,
              moving: false, rest: 0, alive: true, done: false, deadTo: null,
-             score: 0, side: 0, inWall: 0, pow: 0,
+             score: 0, side: 0, inWall: 0, pow: 0, hp: NUM.HERO_HP,
              camTarget: 0, lastTurnDir: -1 };
   }
   const spots = freeSpots(nHeroes);

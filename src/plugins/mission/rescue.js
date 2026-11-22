@@ -57,6 +57,7 @@ const rescueMethods = {
     setRescue(w, h, rescueOf(w, h) - ONE);
     h.alive = true;
     h.moving = false;
+    h.hp = w.numbers.HERO_HP;                 // a new life: full hp (spec §6.5)
     st(w).safe[h.id] = w.tick + shield;
     report(w, { k: "spent", seat: h.id, item: "rescue", ref: "rescue" });
     return true;

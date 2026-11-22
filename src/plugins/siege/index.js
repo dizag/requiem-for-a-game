@@ -277,6 +277,7 @@ const SEAT = {
     h.x = x * w.SCALE; h.y = y * w.SCALE; h.h = 0; h.want = 0;
     h.alive = true; h.moving = false; h.rest = 0; h.inWall = 0;
     h.pow = 0; h.deadTo = null; h.lastTurnDir = -1; h.camTarget = 0;
+    h.hp = w.numbers.HERO_HP;
     s.reenter[seat] = 0;
     if (seat !== w.ownerSeat){ s.eaten[seat] = 0; s.on = 1; }
     s.shield[seat] = w.tick + w.numbers.SHIELD_TICKS;
