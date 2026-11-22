@@ -141,3 +141,22 @@ test("cmd check runs in replay", () => {
   assert.equal(rw.wireHash(), live.wireHash());
   assert.equal(rw.serialize(), live.serialize());
 });
+
+// artifacts Task 9: kit / give are read by two plugins (artifacts: pack
+// and hp; mission: rescue). Entries marked `shared` on both sides merge
+// into one: every check must allow it, the applies run in plugin order.
+test("shared cmd keys merge: all checks, applies in plugin order", () => {
+  const seen = [];
+  const part = (id, ok) => ({ shared: true, check: () => ok, apply: () => { seen.push(id); } });
+  const b = loadPlugins([plug("a", { x: part("a", true) }), plug("b", { x: part("b", true) })]);
+  assert.equal(b.cmds.x.check(null, 0, {}), true);
+  b.cmds.x.apply(null, 0, {});
+  assert.deepEqual(seen, ["a", "b"]);
+  const no = loadPlugins([plug("a", { x: part("a", true) }), plug("b", { x: part("b", false) })]);
+  assert.equal(no.cmds.x.check(null, 0, {}), false);
+  // only when both sides say so
+  assert.throws(() => loadPlugins([plug("a", { x: part("a", true) }), plug("b", { x: nop })]),
+                /^Error: plugin b: cmd twice: x$/);
+  assert.throws(() => loadPlugins([plug("a", { x: nop }), plug("b", { x: part("b", true) })]),
+                /^Error: plugin b: cmd twice: x$/);
+});

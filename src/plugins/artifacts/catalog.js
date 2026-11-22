@@ -27,12 +27,24 @@
 // pickType(cat, rnd) -> a type name drawn with weights spawnChance (rnd:
 // w.rnd, a number in [0, 1)), or null when every weight is 0.
 //
+// cleanPack(cat, pack, hp, hero) -> {pack, hp}: a pack and a hero's hp
+// from outside the world (the relay's kit, a stored kit) made fit for it,
+// one rule for the page (Task 9, kit) and the relay (Task 10): a slot that
+// is not an object, of an unknown type, a second slot of a type, or with a
+// count that is not an integer >= 1 is dropped; count is capped at the
+// row's max (no max: no cap); left and hp are clamped to 1..the full piece
+// (pack.js fresh), full when not an integer >= 1, null when the type has
+// none; slot order is kept. hp: an integer clamped to 1..hero.hpMax, else
+// hero.hp (hero = {hp, hpMax}, the numbers rows HERO_HP / HERO_HP_MAX).
+// A fresh copy; the input is not changed.
+//
 // Pure: no DOM, no Math.random, no time.
 "use strict";
 
 import ART from "../../config/artifacts.json" with { type: "json" };
 import { CONV } from "../../config/numbers.js";
 import { sumOf } from "../../core/hash.js";
+import { fresh } from "./pack.js";
 
 // the base actions a row may name (spec §6.3)
 export const EFFECTS_KNOWN = Object.freeze(["bombs", "shield", "speed", "dash", "jump", "life"]);
@@ -135,4 +147,37 @@ export function pickType(cat, rnd) {
   }
   // rnd() near 1 and float rounding: the last name with a weight
   return cat.names.filter((n) => cat.types[n].spawnChance > 0).at(-1);
+}
+
+const isPiece = (v) => isInt(v) && v >= 1;
+const MIN_HP = 1;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+// by "the type has this value" (full is not null): clamped, or null
+const PIECE = {
+  true:  (v, full) => (isPiece(v) ? Math.min(v, full) : full),
+  false: () => null,
+};
+const pieceOf = (v, full) => PIECE[full !== null](v, full);
+// a slot the world may hold: a known type, a count >= 1
+const isKnownSlot = (cat, s) => isNode(s) && typeof s.type === "string" &&
+  own.call(cat.types, s.type) && isPiece(s.count);
+function cleanSlot(cat, s) {
+  const row = cat.types[s.type], full = fresh(cat, s.type);
+  return { type: s.type, count: own.call(row, "max") ? Math.min(s.count, row.max) : s.count,
+           left: pieceOf(s.left, full.left), hp: pieceOf(s.hp, full.hp) };
+}
+// by "hp is an integer": clamped, or the start value
+const HERO_HP = {
+  true:  (hp, hero) => clamp(hp, MIN_HP, hero.hpMax),
+  false: (hp, hero) => hero.hp,
+};
+
+export function cleanPack(cat, pack, hp, hero) {
+  const seen = new Set(), out = [];
+  for (const s of (Array.isArray(pack) ? pack : [])) {
+    if (!isKnownSlot(cat, s) || seen.has(s.type)) continue;
+    seen.add(s.type);
+    out.push(cleanSlot(cat, s));
+  }
+  return { pack: out, hp: HERO_HP[isInt(hp)](hp, hero) };
 }

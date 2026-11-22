@@ -1,6 +1,6 @@
 // base-holds.cjs — what a hero holds in a round's base snapshot, as the
-// relay reads it for SeatMarks (economy T16): kitClearIn (no bombs, no
-// rescue, no safe window: a zero kit would change nothing) and
+// relay reads it for SeatMarks (economy T16): kitClearIn (an empty pack,
+// no rescue, no safe window: a zero kit would change nothing) and
 // carryClearIn (no package: a carry 0 would change nothing). The hero of a
 // seat is the hero with that id (w.heroes[seat], the kit / carry cmds).
 // A base that is not a snapshot with these layers is not readable: false.
@@ -11,11 +11,9 @@ const layersOf = (base) => (isObj(base) && isObj(base.layers) ? base.layers : nu
 // the hero's entry in a by-hero map of a layer: absent and 0 are none
 const holds = (map, seat) => Object.hasOwn(map, String(seat)) && map[seat] !== 0;
 
-// artifacts T7 (T9 replaces): the paid bombs live in the artifacts layer's
-// pack (the bombs plugin is gone): a bombs slot in the seat's pack is held
-const BOMBS = "bombs";
-const packHolds = (pack, seat) => Array.isArray(pack[seat]) &&
-  pack[seat].some((s) => isObj(s) && s.type === BOMBS && s.count !== 0);
+// artifacts T9: the kit is the hero's backpack (the artifacts layer's
+// pack; never the floor piles): any slot in the seat's pack is held
+const packHolds = (pack, seat) => Array.isArray(pack[seat]) && pack[seat].length > 0;
 
 function kitClearIn(base, seat) {
   const L = layersOf(base);

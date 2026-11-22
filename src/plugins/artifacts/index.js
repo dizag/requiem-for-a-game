@@ -21,6 +21,10 @@
 // fires `enterCell hero artifact`: takeArtifact. Heroes move in index
 // order: of two on one pile in one tick the lower index takes first. Hook
 // onHeroDie scatterPack; onReset / onOwned also clear the floor.
+// Task 9 (relay-cmds.js): the relay's kit / give carry the pack (shared
+// with mission's rescue); timers world.tick (artsOn) runs tellPacks last,
+// {k:"pack"} for every hero whose pack or hp changed; onHeroDie tells the
+// scattered pack at once.
 // viewData: the bombs, flames and floor piles for view.js, and the HUD's
 // bomb count per hero (the pack's bombs slot).
 // Pure: no DOM, no Math.random, no time.
@@ -31,6 +35,7 @@ import { artifactsLayer, artOf, packOf } from "./layer.js";
 import { BASE_PCT, canUse, useSelected, absorbHit, pacePct, artTick } from "./effects.js";
 import { burnDown, fuseDown, detonate, flameHits, clearBombs } from "./fuse.js";
 import { spawnArtifact, takeArtifact, scatterPack, clearFloor } from "./floor.js";
+import { relayCmds, tellPack, tellPacks } from "./relay-cmds.js";
 import { keyXY } from "../../core/machine/util.js";
 import { INTENT_METHODS } from "../../core/machine/intent.js";
 import { CONV } from "../../config/numbers.js";
@@ -76,6 +81,8 @@ const methods = {
   fuseDown:  (acc, { world: w }) => { fuseDown(w); return acc; },
   detonate:  (acc, { world: w }) => { detonate(w); return acc; },
   flameHits: (acc, { world: w }) => { flameHits(w); return acc; },
+  // timers world.tick, last: the changed packs to the relay (relay-cmds.js)
+  tellPacks: (acc, { world: w }) => { tellPacks(w); return acc; },
   // timers artRoom world.schedule: one random pile (floor.js)
   spawnArtifact: (acc, { world: w }) => { spawnArtifact(w); return acc; },
   // spawn cell.kind: a pile's cell (the state artCell picked it)
@@ -108,6 +115,8 @@ function viewData(w){
 // a failed attempt, the maze owned: bombs, flames, hits and piles gone;
 // the packs stay (spec §6.12)
 const clearAll = (w) => { clearBombs(w); clearFloor(w); };
+// a real death: the pack falls, and the relay hears it at once
+const onHeroDie = (w, h) => { scatterPack(w, h); tellPack(w, h); };
 
 // the version carries the catalog's sum (catalog.js versionFor): the layer
 // checks slot types against CATALOG.types (no numbers rows), so the rows
@@ -120,7 +129,8 @@ export default {
   methods,
   checks,
   templates: [],
-  hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie: scatterPack },
+  hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie },
+  cmds: relayCmds,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,

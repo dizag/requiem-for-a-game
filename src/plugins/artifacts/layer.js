@@ -10,7 +10,10 @@
 //          plugin's shapes plus the bomb's id (a flame keeps the id of the
 //          bomb whose fire it is);
 //   hit:   {[bombId]: heroId[]}  the heroes a bomb already hurt;
-//   nextBomb: int               the next bomb's id (a running counter) }
+//   nextBomb: int               the next bomb's id (a running counter);
+//   told:  {[heroId]: uint32}   Task 9: the mark of the pack and hp last
+//          told to the relay (relay-cmds.js markOf; no entry = an empty
+//          pack and HERO_HP) }
 // Serialized, checked and restored; its checksum enters wireHash. A floor
 // pile's key is a cell key (keyOf: a non-negative integer).
 // The world sees the floor as a pickup set (Task 8): w.artFloor (maps.json
@@ -28,7 +31,8 @@ import { sumOf } from "../../core/hash.js";
 import { CATALOG } from "./catalog.js";
 import { clampSel } from "./pack.js";
 
-const empty = () => ({ pack: {}, sel: {}, dash: {}, floor: [], bombs: [], flames: [], hit: {}, nextBomb: 0 });
+const empty = () => ({ pack: {}, sel: {}, dash: {}, floor: [], bombs: [], flames: [], hit: {}, nextBomb: 0,
+                       told: {} });
 
 const isInt = Number.isInteger;
 const isCount = v => isInt(v) && v >= 0;
@@ -53,6 +57,7 @@ const VALID = Object.freeze([
   d => listOf(d.flames, f => isCount(f.id) && isInt(f.key) && isCount(f.left) && isInt(f.by)),
   d => byId(d.hit, l => Array.isArray(l) && l.every(isInt)),
   d => isCount(d.nextBomb),
+  d => byId(d.told, isCount),
 ]);
 // by "the snapshot is valid"
 const CHECKED = {
@@ -72,6 +77,7 @@ const copy = s => ({
   flames: s.flames.map(f => ({ id: f.id, key: f.key, left: f.left, by: f.by })),
   hit: mapById(s.hit, l => [...l]),
   nextBomb: s.nextBomb,
+  told: { ...s.told },
 });
 
 const artOf = w => (w.layerState && w.layerState.artifacts) || null;

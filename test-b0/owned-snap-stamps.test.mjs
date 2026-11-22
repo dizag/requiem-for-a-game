@@ -26,12 +26,12 @@ const clock = { now: () => 500000, setTimeout: () => 0, clearTimeout: () => {},
                 setInterval: () => ({ unref() {} }), clearInterval: () => {} };
 
 // the owner's close snap of today's set, its hero 0 holding `holds`
-// artifacts T7 (T9 replaces): the paid bombs {seat: n} are a bombs slot of
-// the seat's pack in the artifacts layer; the bombs layer is gone
+// artifacts T9: the kit is the seat's backpack; `paid` {seat: n} is a
+// bombs slot of n in the artifacts layer's pack
 const packOfPaid = (paid) => Object.fromEntries(Object.entries(paid)
   .map(([seat, n]) => [seat, [{ type: "bombs", count: n, left: null, hp: null }]]));
 const artifactsOf = (paid) => ({ pack: packOfPaid(paid), sel: {}, dash: {}, floor: [], bombs: [],
-                                 flames: [], hit: {}, nextBomb: 0 });
+                                 flames: [], hit: {}, nextBomb: 0, told: {} });
 function snapData({ paid = {}, rescue = {}, safe = {}, carry = {} } = {}) {
   const d = upgradeSnap(JSON.parse(JSON.stringify(OLD.data)), STD_SET);
   delete d.layers.bombs;

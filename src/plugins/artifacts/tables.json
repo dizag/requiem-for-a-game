@@ -20,7 +20,7 @@
     "artsOn":  { "hero": { "hurt": [["absorbHit"]] } }
   },
   "timers": {
-    "artsOn":  { "world": { "tick": [["artTick"], ["burnDown"], ["fuseDown"], ["detonate"], ["flameHits"]] } },
+    "artsOn":  { "world": { "tick": [["artTick"], ["burnDown"], ["fuseDown"], ["detonate"], ["flameHits"], ["tellPacks"]] } },
     "artRoom": { "world": { "schedule": [["every", "artifacts.spawn.every", "spawnArtifact"]] } }
   },
   "speed": {

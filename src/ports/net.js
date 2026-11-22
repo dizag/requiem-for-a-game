@@ -166,8 +166,13 @@
  *           old sendConquered (named contract change)
  * @property {function(number, {k:string}, number): boolean} sendReport
  *           economy Task 5: an agreed report of my world at tick (w.reports:
- *           {k:"pkgPlaced"|"pkgTaken"|"pkgDropped"|"carried"|"spent"|"capped",
+ *           {k:"pkgPlaced"|"pkgTaken"|"pkgDropped"|"carried"|"spent"|"capped"|"pack",
  *           seat?, ref?, …}) with my wireHash there, as {t:"K", tick, r, h};
+ *           artifacts Task 9: {k:"pack", seat, pack, hp} is a hero's whole
+ *           backpack (slots {type, count, left, hp}) and hp, sent on the
+ *           tick it changed (absolute: the relay's agreed set is idempotent);
+ *           spent is the rescue's only (bombs are in the pack), capped's
+ *           item is an artifact type or "rescue"
  *           seated only. The steward does not snap for a report (only w.out)
  * @property {function({tick:number, h:number, data:Object}): boolean} sendSnap
  *           net §6.6 (Task 9): the steward's snapshot, the world after net

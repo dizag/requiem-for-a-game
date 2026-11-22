@@ -9,22 +9,26 @@ const require = createRequire(import.meta.url);
 const { kitClearIn, carryClearIn } = require("../server/mission/base-holds.cjs");
 const { SeatMarks } = require("../server/mission/seat-marks.cjs");
 
-// artifacts T7 (T9 replaces): the paid bombs {seat: n} are a bombs slot of
-// the seat's pack in the artifacts layer (the bombs layer is gone)
+// artifacts T9: the kit is the seat's backpack (the artifacts layer's
+// pack, {seat: slots}); `paid` {seat: n} is a bombs slot of n
+const slot = (type, count, left = null, hp = null) => ({ type, count, left, hp });
 const packOfPaid = (paid) => Object.fromEntries(Object.entries(paid)
-  .map(([seat, n]) => [seat, [{ type: "bombs", count: n, left: null, hp: null }]]));
-const base = ({ paid = {}, rescue = {}, safe = {}, carry = {} } = {}) =>
-  ({ v: 2, layers: { artifacts: { pack: packOfPaid(paid), sel: {}, dash: {}, floor: [], bombs: [],
-                                  flames: [], hit: {}, nextBomb: 0 },
+  .map(([seat, n]) => [seat, [slot("bombs", n)]]));
+const base = ({ paid = {}, pack = packOfPaid(paid), rescue = {}, safe = {}, carry = {}, floor = [] } = {}) =>
+  ({ v: 2, layers: { artifacts: { pack, sel: {}, dash: {}, floor, bombs: [],
+                                  flames: [], hit: {}, nextBomb: 0, told: {} },
                      mission: { carry, rescue, safe, parcels: [] } } });
 
-test("kitClearIn: no paid, no rescue, no safe window", () => {
+test("kitClearIn: an empty pack, no rescue, no safe window", () => {
   assert.equal(kitClearIn(base(), 0), true);
   assert.equal(kitClearIn(base({ paid: { 0: 2 } }), 0), false);
   assert.equal(kitClearIn(base({ paid: { 0: 2 } }), 1), true);
   assert.equal(kitClearIn(base({ rescue: { 1: 1 } }), 1), false);
   assert.equal(kitClearIn(base({ safe: { 2: 0 } }), 2), false);   // a safe end tick, even 0
-  assert.equal(kitClearIn(base({ paid: { 3: 0 } }), 3), true);
+  assert.equal(kitClearIn(base({ pack: { 3: [] } }), 3), true);
+  assert.equal(kitClearIn(base({ pack: { 0: [slot("shield", 1, 9, 5)] } }), 0), false, "any artifact is kit");
+  // a pile on the floor is nobody's kit
+  assert.equal(kitClearIn(base({ floor: [{ key: 5005, ...slot("bombs", 3) }] }), 0), true);
   for (const b of [undefined, null, "snap", {}, { layers: {} }, { layers: { artifacts: {}, mission: {} } }, { layers: { bombs: { paid: {} }, mission: {} } }])
     assert.equal(kitClearIn(b, 0), false, JSON.stringify(b));
 });

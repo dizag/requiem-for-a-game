@@ -33,16 +33,18 @@
 // cell or a cell off the maze. pkgDrop drops at that hero's cell, alive or
 // not, whatever its flag (pre-flight F6: the relay knows it carries); carry
 // sets the flag absolutely (F7: stamped on every join).
-//   Task 3, the shop's kit: kit{seat, bombs, rescue} sets the hero's paid
-// bombs and rescues absolutely (stamped on every join, it overwrites a
-// stale snapshot) and ends the rescue's safe window (rescue.js clearSafe:
-// a rebased clock must not inherit an old end tick); give{seat, bombs, rescue} adds to them, capped so that
-// stock + paid <= the artifacts catalog's bombs max and rescue <= shop.rescueMax. For each item it
-// cut, give reports {k:"capped", seat, item, ref:item, n:cut}; the cut part
-// is not refunded here (pre-flight F19: it stays in the relay's kit). Both
-// refuse a negative or non-integer count. The paid bombs are the bombs
-// layer's: written only through its setPaid / addPaid (pre-flight F20). The
-// rescue count is this layer's `rescue`, keyed as `carry` (rescue.js).
+//   Task 3, the shop's kit: kit{seat, rescue} sets the hero's rescues
+// absolutely (stamped on every join, it overwrites a stale snapshot) and
+// ends the rescue's safe window (rescue.js clearSafe: a rebased clock must
+// not inherit an old end tick); give{seat, rescue} adds to them, capped at
+// shop.rescueMax; the cut reports {k:"capped", seat, item:"rescue",
+// ref:"rescue", n:cut}, not refunded here (pre-flight F19: it stays in the
+// relay's kit). Both refuse a negative or non-integer count (give: a
+// missing rescue is none). Artifacts Task 9: the same commands carry the
+// pack and hp, which the artifacts plugin reads (relay-cmds.js); both
+// entries are `shared` (plugins.js merges them: every check must allow
+// it, artifacts applies first). The rescue count is this layer's `rescue`,
+// keyed as `carry` (rescue.js).
 //   Task 4, the rescue: the state rescued (rescue > 0) spares a death in the
 // lifecycle's hero.spare (useRescue, rescue.js); its collide rows make a
 // hero in its safe window (the shield, any mode) pass a normal ghost and
@@ -51,7 +53,6 @@
 import { sumOf } from "../../core/hash.js";
 import { cellOf, keyXY } from "../../core/machine/util.js";
 import { placeAt, takeAt, inMap } from "./parcels.js";
-import { setPaid, addPaid } from "./pack-shim.js";   // T9 replaces
 import { rescueOf, setRescue, addRescue, clearSafe, rescueChecks, rescueMethods } from "./rescue.js";
 // the states parcelCell / rescued, the spawn row cell.kind, the lifecycle
 // row hero.spare and the interaction rows enterCell hero package and the
@@ -172,11 +173,13 @@ const methods = {
 const isSeat = (w, s) => isInt(s) && s >= 0 && s < w.heroes.length;
 const isCell = (w, c) => !!c && isInt(c.x) && isInt(c.y) && inMap(w, c.x, c.y);
 const FLAGS = Object.freeze([NO_CARRY, CARRIES]);
-// kit / give: a seat and two counts (integers >= 0)
-const isKit = (w, seat, c) => isSeat(w, seat) && !!c && isSeat(w, c.seat)
-  && isCount(c.bombs) && isCount(c.rescue);
+// kit / give: a seat and a rescue count (an integer >= 0; give: or none)
+const isKit = (w, seat, c) => isSeat(w, seat) && !!c && isSeat(w, c.seat) && isCount(c.rescue);
+const isGive = (w, seat, c) => isSeat(w, seat) && !!c && isSeat(w, c.seat)
+  && (c.rescue === undefined || isCount(c.rescue));
 // by "give cut some of this item": a cut reports capped
 const NOTHING_CUT = 0;
+const NO_RESCUE = 0;
 const CAPPED = {
   true:  (w, seat, item, n) => report(w, { k: "capped", seat, item, ref: item, n }),
   false: () => undefined,
@@ -208,20 +211,20 @@ const cmds = {
     },
   },
   kit: {
+    shared: true,
     check: isKit,
     apply(w, seat, c){
       const h = w.heroes[c.seat];
-      setPaid(w, h, c.bombs);
       setRescue(w, h, c.rescue);
       clearSafe(w, h);
     },
   },
   give: {
-    check: isKit,
+    shared: true,
+    check: isGive,
     apply(w, seat, c){
       const h = w.heroes[c.seat];
-      capped(w, h.id, "bomb", addPaid(w, h, c.bombs));
-      capped(w, h.id, "rescue", addRescue(w, h, c.rescue));
+      capped(w, h.id, "rescue", addRescue(w, h, c.rescue ?? NO_RESCUE));
     },
   },
 };

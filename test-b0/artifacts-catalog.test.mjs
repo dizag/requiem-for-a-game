@@ -4,7 +4,7 @@
 // pickType draws a type weighted by spawnChance.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadCatalog, CATALOG, pickType, EFFECTS_KNOWN } from "../src/plugins/artifacts/catalog.js";
+import { loadCatalog, CATALOG, pickType, EFFECTS_KNOWN, cleanPack } from "../src/plugins/artifacts/catalog.js";
 import ART from "../src/config/artifacts.json" with { type: "json" };
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -75,4 +75,33 @@ test("sum: uint32 of the type rows; same rows same sum, one value changes it", (
   const moved = clone(ART);
   moved.spawn.every = 46;               // spawn/hero/bomb are numbers rows, hashed there
   assert.equal(loadCatalog(moved).sum, CATALOG.sum);
+});
+
+// artifacts T9: one rule for a pack from outside the world (the relay's
+// kit, an old store; Task 10's relay check calls the same function)
+test("cleanPack strips unknown types and clamps to the catalog", () => {
+  const HERO = { hp: 5, hpMax: 10 };
+  const S = CATALOG.types.shield, P = CATALOG.types.speed;
+  const slot = (type, count, left = null, hp = null) => ({ type, count, left, hp });
+  const { pack, hp } = cleanPack(CATALOG, [
+    slot("sword", 1),                         // unknown type: dropped
+    slot("bombs", 99, 4, 4),                  // count to max; no left/hp: null
+    slot("shield", 2, 9999, 99),              // left and hp to full
+    slot("speed", 1, 0, 3),                   // left 0 or less: full; no hp: null
+    slot("jump", -1), slot("life", 1.5), slot("dash", 0),   // bad counts: dropped
+    null, "bombs", { count: 2 },              // not a slot: dropped
+    slot("bombs", 1),                         // a second slot of a type: dropped
+    slot("dash", 3, 2, null),                 // no max: kept; left kept
+  ], 99, HERO);
+  assert.deepEqual(pack, [slot("bombs", 10), slot("shield", 2, S.durTicks, S.hp),
+                          slot("speed", 1, P.durTicks, null), slot("dash", 3, 2, null)]);
+  assert.equal(hp, 10);
+  assert.equal(cleanPack(CATALOG, [], 0, HERO).hp, 1);
+  assert.equal(cleanPack(CATALOG, [], undefined, HERO).hp, 5);
+  assert.equal(cleanPack(CATALOG, [], 2.5, HERO).hp, 5);
+  assert.deepEqual(cleanPack(CATALOG, "x", 3, HERO), { pack: [], hp: 3 });
+  // a fresh copy: the input is not changed
+  const input = [slot("shield", 1, 1, 1)];
+  cleanPack(CATALOG, input, 5, HERO).pack[0].count = 7;
+  assert.deepEqual(input, [slot("shield", 1, 1, 1)]);
 });

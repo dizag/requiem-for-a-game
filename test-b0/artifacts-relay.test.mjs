@@ -1,0 +1,170 @@
+// artifacts-relay.test.mjs — artifacts plan Task 9 (spec §6.9): the relay's
+// kit / give carry the backpack, and the world tells the relay its packs.
+// kit{seat, pack, hp, rescue} sets the pack absolutely after the in-world
+// check (catalog.js cleanPack), the hp clamped to 1..HERO_HP_MAX (none:
+// HERO_HP), sel 0; give{seat, type, count} adds through addTo, a leftover
+// reports capped. A hero whose pack or hp changed gets one {k:"pack", seat,
+// pack, hp} report per tick (the absolute pack); a real death tells at once.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const Core = await import("./fixtures/core.mjs");
+const { artOf, packOf } = await import("../src/plugins/artifacts/layer.js");
+const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
+const { keyOf, keyXY } = await import("../src/core/machine/util.js");
+
+const SHIELD = CATALOG.types.shield;
+const slot = (type, count, left = null, hp = null) => ({ type, count, left, hp });
+
+// a started world, ghosts kept away, no floor spawn; reports cleared
+function world(opts = {}){
+  const w = Core.createWorld({ seed: 3, numbers: { ART_ON_MAP: 0 }, ...opts });
+  w.start(); w.stepTick();
+  for (const g of w.ghosts) g.rest = 1e9;
+  w.spawnQueue = [];
+  w.reports = [];
+  return w;
+}
+const kit = (w, c) => w.applyCmd(0, { k: "kit", seat: 0, rescue: 0, ...c });
+const packReports = (w) => w.reports.filter(r => r.k === "pack");
+// one net tick as the loop runs it: reports cleared, then the step
+const netTick = (w) => { w.beginTick(); w.stepTick(); return packReports(w); };
+
+test("kit sets pack and hp", () => {
+  const w = world();
+  const h = w.heroes[0];
+  artOf(w).sel[h.id] = 1;
+  const pack = [slot("bombs", 4), slot("shield", 1, 100, 3), slot("jump", 2)];
+  assert.equal(kit(w, { pack, hp: 7, rescue: 1 }), true);
+  assert.deepEqual(packOf(w, h), pack);
+  assert.equal(h.hp, 7);
+  assert.equal(artOf(w).sel[h.id], 0);
+  assert.equal(w.layerState.mission.rescue[h.id], 1, "mission still reads rescue");
+  // hp missing: HERO_HP; out of range: clamped to 1..HERO_HP_MAX
+  assert.equal(kit(w, { pack: [] }), true);
+  assert.equal(h.hp, w.numbers.HERO_HP);
+  assert.deepEqual(packOf(w, h), []);
+  kit(w, { pack: [], hp: 99 });
+  assert.equal(h.hp, w.numbers.HERO_HP_MAX);
+  kit(w, { pack: [], hp: 0 });
+  assert.equal(h.hp, 1);
+  // refused: a non-integer hp, a pack that is not a list, a missing rescue
+  for (const c of [{ hp: 2.5 }, { pack: "bombs" }, { rescue: undefined }])
+    assert.equal(kit(w, c), false, JSON.stringify(c));
+  // the kit is the relay's own value: nothing to tell back
+  assert.deepEqual(netTick(w), []);
+});
+
+test("kit pack is clamped in-world", () => {
+  const w = world();
+  const h = w.heroes[0];
+  kit(w, { pack: [slot("sword", 1), slot("bombs", 99), slot("shield", 2, 9999, 99), slot("speed", 1, 7, 4)] });
+  assert.deepEqual(packOf(w, h), [slot("bombs", 10), slot("shield", 2, SHIELD.durTicks, SHIELD.hp),
+                                  slot("speed", 1, 7, null)]);
+});
+
+test("a zero kit on a fresh seat writes nothing", () => {
+  const w = world();
+  const before = w.wireHash();
+  assert.equal(kit(w, { pack: [] }), true);
+  assert.equal(w.wireHash(), before);
+});
+
+test("give adds bombs", () => {
+  const w = world();
+  const h = w.heroes[0];
+  kit(w, { pack: [slot("jump", 1), slot("bombs", 2)] });
+  artOf(w).sel[h.id] = 1;
+  assert.equal(w.applyCmd(0, { k: "give", seat: 0, type: "bombs", count: 3 }), true);
+  assert.deepEqual(packOf(w, h), [slot("jump", 1), slot("bombs", 5)]);
+  assert.equal(artOf(w).sel[h.id], 1, "the selected slot stays selected");
+  assert.deepEqual(w.reports, []);
+  // over the max: the leftover reports capped
+  w.applyCmd(0, { k: "give", seat: 0, type: "bombs", count: 8 });
+  assert.equal(packOf(w, h)[1].count, 10);
+  assert.deepEqual(w.reports, [{ k: "capped", seat: 0, item: "bombs", ref: "bombs", n: 3 }]);
+  // refused: an unknown type, a bad count
+  for (const c of [{ type: "sword", count: 1 }, { type: "bombs", count: -1 }, { type: "bombs" }])
+    assert.equal(w.applyCmd(0, { k: "give", seat: 0, ...c }), false, JSON.stringify(c));
+  // rescue alone is mission's: the pack is untouched
+  assert.equal(w.applyCmd(0, { k: "give", seat: 0, rescue: 1 }), true);
+  assert.equal(packOf(w, h)[1].count, 10);
+  assert.equal(w.layerState.mission.rescue[h.id], 1);
+});
+
+// hero 0 at the centre of cell k, moving to an open neighbour
+function onCell(w, k){
+  const [x, y] = keyXY(k);
+  const d = w.DIRS.findIndex(([dx, dy]) => w.cell(x + dx, y + dy));
+  w.setPos(0, x, y, d);
+}
+const terrainAt = (w, x, y) => (w.at(x, y).find(([l]) => l === "terrain") ?? [])[1];
+function plainCell(w){
+  for (let y = 1; y < w.ROWS - 1; y++)
+    for (let x = 1; x < w.COLS - 1; x++){
+      if (terrainAt(w, x, y) !== "floor" || !w.reach.has(y * w.COLS + x)) continue;
+      if (w.at(x, y).some(([l]) => l === "item") || w.towerCells.includes(keyOf(x, y))) continue;
+      if (w.DIRS.some(([dx, dy]) => w.cell(x + dx, y + dy))) return keyOf(x, y);
+    }
+  throw new Error("no plain cell");
+}
+
+test("pack report on pickup, use, death", () => {
+  const w = world();
+  const h = w.heroes[0];
+  for (const o of w.heroes.slice(1)) o.moving = false;
+  // pickup: a pile under the hero; told once, on the next tick only
+  const k = plainCell(w);
+  artOf(w).floor.push({ key: k, ...slot("life", 1) });
+  onCell(w, k);
+  netTick(w);
+  assert.deepEqual(packOf(w, h), [slot("life", 1)]);
+  assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [slot("life", 1)], hp: h.hp }]);
+  assert.deepEqual(netTick(w), []);
+  // use: life heals; pack and hp told together, once
+  const hp0 = h.hp;
+  w.stepTick([4]);
+  assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [], hp: hp0 + CATALOG.types.life.hp }]);
+  assert.deepEqual(netTick(w), []);
+  // death: the pack falls and hp resets; told at the death itself
+  kit(w, { pack: [slot("jump", 2)] });
+  w.reports = [];
+  w.killHeroes([{ h, by: null }], false);
+  assert.deepEqual(packReports(w), [{ k: "pack", seat: 0, pack: [], hp: w.numbers.HERO_HP }]);
+  w.reports = [];
+  assert.deepEqual(netTick(w), []);
+});
+
+test("no report when nothing changed", () => {
+  const w = world();
+  for (const h of w.heroes) h.moving = false;
+  kit(w, { pack: [slot("jump", 1), slot("bombs", 3)] });
+  for (let t = 0; t < 30; t++) assert.deepEqual(netTick(w), []);
+  // a selection change alone is no change
+  for (const h of w.heroes) h.moving = true;
+  w.stepTick([5]);
+  assert.equal(artOf(w).sel[0], 1);
+  for (const h of w.heroes) h.moving = false;
+  assert.deepEqual(netTick(w), []);
+});
+
+test("rescue still spent", () => {
+  const w = world();
+  const h = w.heroes[0];
+  kit(w, { rescue: 1 });
+  w.reports = [];
+  assert.deepEqual(w.killHeroes([{ h, by: null }], false), []);
+  assert.deepEqual(w.reports, [{ k: "spent", seat: 0, item: "rescue", ref: "rescue" }]);
+});
+
+test("the last told pack travels with the snapshot", () => {
+  const w = world();
+  kit(w, { pack: [slot("jump", 1)] });
+  w.applyCmd(0, { k: "give", seat: 0, type: "jump", count: 1 });
+  const snap = w.serialize();
+  const x = Core.createWorld({ seed: 3, numbers: { ART_ON_MAP: 0 } });
+  x.restore(snap);
+  assert.equal(x.wireHash(), w.wireHash());
+  for (const v of [w, x]) for (const h of v.heroes) h.moving = false;
+  assert.deepEqual(netTick(x), netTick(w));
+});

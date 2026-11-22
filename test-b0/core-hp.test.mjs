@@ -95,8 +95,9 @@ test("hurt row absorbs", () => {
 test("rescue spares: hurt, hp back to the start", () => {
   const w = world();
   const h = w.heroes[0];
-  h.hp = 1;
-  assert.equal(w.applyCmd(0, { k: "kit", seat: 0, bombs: 0, rescue: 1 }), true);
+  // artifacts T9: the kit carries the hp (a missing one is HERO_HP)
+  assert.equal(w.applyCmd(0, { k: "kit", seat: 0, pack: [], hp: 1, rescue: 1 }), true);
+  assert.equal(h.hp, 1);
   assert.equal(w.hurtHero(h, 1, "shot", null), "hurt");
   assert.equal(h.alive, true);
   assert.equal(h.hp, HP);

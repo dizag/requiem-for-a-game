@@ -204,7 +204,10 @@ test("sessionHash uint32", () => {
   // interaction enterCell hero artifact, kinds ["artifact"]; the numbers
   // row BOMB_ON_MAP gone):
   // 2606329496 (0x9b596e98) -> 2261817199 (0x86d0976f)
-  assert.equal(h, 2261817199, "the STD sessionHash with the floor piles");
+  assert.notEqual(h, 2261817199, "the STD sessionHash with the floor piles");
+  // artifacts T9 (timers world.tick tellPacks, the pack reports):
+  // 2261817199 (0x86d0976f) -> 2247997339 (0x85fdb79b)
+  assert.equal(h, 2247997339, "the STD sessionHash with the pack reports");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

@@ -20,7 +20,10 @@
 // -> boolean, apply(w, seat, c)}}. All plugins' cmds merge into the frozen
 // bundle.cmds, which w.applyCmd(seat, c) dispatches on c.k; the rights
 // (owner seat etc.) live in check. A key twice throws ("plugin <id>: cmd
-// twice: <k>"); an entry without both functions throws too.
+// twice: <k>") unless both entries say `shared: true` (artifacts Task 9:
+// kit / give, each plugin reads its own fields): then they merge, every
+// check must allow it and the applies run in plugin order. An entry
+// without both functions throws too.
 //
 // Hooks (each name -> fns in list order; how the core combines them). Only
 // life and data hooks, none decides:
@@ -123,6 +126,16 @@ function refuseRemoved(p){
 const HOOKS = ["onCreate", "onReset", "legacyHash",
                "onOwned", "onEnterOwned", "onTplSet", "onHeroDie"];
 
+// one command entry; `shared` (artifacts Task 9) lets a later plugin's
+// shared entry of the same key join it (mergeCmd)
+const cmdEntry = (d) => Object.freeze({ check: d.check, apply: d.apply, shared: d.shared === true });
+// two shared entries: every check must allow it, the applies run in order
+const mergeCmd = (a, b) => Object.freeze({
+  check: (w, seat, c) => a.check(w, seat, c) && b.check(w, seat, c),
+  apply: (w, seat, c) => { a.apply(w, seat, c); b.apply(w, seat, c); },
+  shared: true,
+});
+
 function loadPlugins(list){
   const ids = [], seen = new Set();
   const layers = [], kinds = [];
@@ -161,10 +174,11 @@ function loadPlugins(list){
       mods.push(m);
     }
     for (const [k, d] of Object.entries(p.cmds || {})){
-      if (Object.hasOwn(cmds, k)) throw new Error("plugin " + p.id + ": cmd twice: " + k);
+      if (Object.hasOwn(cmds, k) && !(cmds[k].shared && d && d.shared === true))
+        throw new Error("plugin " + p.id + ": cmd twice: " + k);
       if (!d || typeof d.check !== "function" || typeof d.apply !== "function")
         throw new Error("plugin " + p.id + ": cmd " + k + " needs check and apply");
-      cmds[k] = Object.freeze({ check: d.check, apply: d.apply });
+      cmds[k] = Object.hasOwn(cmds, k) ? mergeCmd(cmds[k], d) : cmdEntry(d);
     }
     if (p.tables) sources.push({ id: p.id, layers: p.tables });
     for (const [name, fn] of Object.entries(p.methods || {})) methods.register(name, fn);
