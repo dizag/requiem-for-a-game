@@ -888,7 +888,15 @@ function createWorld(opts){
       w.simMs += SUB_MS;
     }
     w.tick++;
+    ENDED[w.state !== "play"](w);
   }
+  // artifacts Task 9 fix 1 (spec §6.9 "never doubles"): a play tick that
+  // ended the run (win / over / cool, wherever in the tick) fires onEnd, so
+  // a plugin can tell what the tick changed before the world stops
+  const ENDED = {
+    true:  (w) => { for (const f of HK.onEnd) f(w); },
+    false: () => undefined,
+  };
 
   /* ---------- conquest (фаза A) -----------------------------------------
      Състоянието на режима живее в w.cq; Tasks 2–4 го пълнят (кули, опит,

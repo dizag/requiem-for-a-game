@@ -24,7 +24,7 @@
 // Task 9 (relay-cmds.js): the relay's kit / give carry the pack (shared
 // with mission's rescue); timers world.tick (artsOn) runs tellPacks last,
 // {k:"pack"} for every hero whose pack or hp changed; onHeroDie tells the
-// scattered pack at once.
+// scattered pack at once; onEnd tells them all on the tick the run ends.
 // viewData: the bombs, flames and floor piles for view.js, and the HUD's
 // bomb count per hero (the pack's bombs slot).
 // Pure: no DOM, no Math.random, no time.
@@ -129,7 +129,7 @@ export default {
   methods,
   checks,
   templates: [],
-  hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie },
+  hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie, onEnd: tellPacks },
   cmds: relayCmds,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,

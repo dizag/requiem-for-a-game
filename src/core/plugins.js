@@ -85,6 +85,10 @@
 // order, so a w.rnd() draw is lockstep-safe (artifacts T8: scatterPack
 // shuffles the dropped piles). Siege: a dead attacker's counter goes to 0
 // and its flags to -1.
+// onEnd(w): artifacts Task 9, at the end of a play tick that left "play"
+// (the run won / over / a conquest attempt cooling), once, in plugin order;
+// pure, after every death and end check of that tick. Artifacts: the packs
+// the tick changed are told before the world stops.
 // A ghost's order and template (state machine Task 8) are no hooks: a
 // plugin adds rows to the layers ghostOrder (the order: a cell key, -1 = stay,
 // -2 = roam) and ghostTemplate (the template's aim and target), keyed by its
@@ -124,7 +128,7 @@ function refuseRemoved(p){
 
 // Life and data hooks only: none decides (spec „Решаващите куки изчезват“).
 const HOOKS = ["onCreate", "onReset", "legacyHash",
-               "onOwned", "onEnterOwned", "onTplSet", "onHeroDie"];
+               "onOwned", "onEnterOwned", "onTplSet", "onHeroDie", "onEnd"];
 
 // one command entry; `shared` (artifacts Task 9) lets a later plugin's
 // shared entry of the same key join it (mergeCmd)

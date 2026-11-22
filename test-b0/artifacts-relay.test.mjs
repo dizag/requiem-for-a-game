@@ -126,8 +126,9 @@ test("pack report on pickup, use, death", () => {
   w.stepTick([4]);
   assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [], hp: hp0 + CATALOG.types.life.hp }]);
   assert.deepEqual(netTick(w), []);
-  // death: the pack falls and hp resets; told at the death itself
-  kit(w, { pack: [slot("jump", 2)] });
+  // death: the pack falls and hp resets; told at the death itself (the
+  // hero dies with hp 8, the report carries the reset hp)
+  kit(w, { pack: [slot("jump", 2)], hp: 8 });
   w.reports = [];
   w.killHeroes([{ h, by: null }], false);
   assert.deepEqual(packReports(w), [{ k: "pack", seat: 0, pack: [], hp: w.numbers.HERO_HP }]);
@@ -146,6 +147,64 @@ test("no report when nothing changed", () => {
   assert.equal(artOf(w).sel[0], 1);
   for (const h of w.heroes) h.moving = false;
   assert.deepEqual(netTick(w), []);
+});
+
+// fix round 1, ruling 2: a running clock is no event
+test("a timed piece running down tells nothing until it expires", () => {
+  const w = world();
+  const h = w.heroes[0];
+  for (const o of w.heroes) o.moving = false;
+  // the selected speed (slot 0) runs from 6; a second piece waits
+  kit(w, { pack: [slot("speed", 2, 6)] });
+  for (let t = 1; t < 6; t++){
+    assert.deepEqual(netTick(w), [], "tick " + t);
+    assert.equal(packOf(w, h)[0].left, 6 - t);
+  }
+  // the clock is out: one piece spent, the next one full; told at once
+  const FULL = CATALOG.types.speed.durTicks;
+  assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [slot("speed", 1, FULL)], hp: h.hp }]);
+  // another event while it runs: told with the left of that moment
+  for (let t = 0; t < 3; t++) assert.deepEqual(netTick(w), []);
+  w.applyCmd(0, { k: "give", seat: 0, type: "jump", count: 1 });
+  assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, hp: h.hp,
+    pack: [slot("speed", 1, FULL - 4), slot("jump", 1)] }]);
+});
+
+test("a leave tells the stopped clock once", () => {
+  const w = world();
+  const h = w.heroes[0];
+  for (const o of w.heroes) o.moving = false;
+  kit(w, { pack: [slot("speed", 1, 9)] });
+  netTick(w); netTick(w);
+  h.alive = false;              // off the board (seat out, portal park)
+  assert.deepEqual(netTick(w), [{ k: "pack", seat: 0, pack: [slot("speed", 1, 7)], hp: h.hp }]);
+  for (let t = 0; t < 5; t++) assert.deepEqual(netTick(w), []);
+  assert.equal(packOf(w, h)[0].left, 7, "the clock stands off the board");
+});
+
+// fix round 1, ruling 1: the tick that ends the run tells what it changed
+test("a bomb used on the ending tick is told", () => {
+  const w = world();
+  const h = w.heroes[0];
+  kit(w, { pack: [slot("bombs", 3)] });
+  // one dot left; the hero on its neighbour, heading at it
+  const dot = [...w.dots][0];
+  const [x, y] = keyXY(dot);
+  const d = w.DIRS.findIndex(([dx, dy]) => w.cell(x + dx, y + dy));
+  const [dx, dy] = w.DIRS[d];
+  w.setPos(0, x + dx, y + dy, (d + 2) % 4);
+  w.dots.clear(); w.dots.add(dot);
+  // how many ticks to the win (a copy runs ahead)
+  const ahead = Core.createWorld({ seed: 3, numbers: { ART_ON_MAP: 0 } });
+  ahead.restore(w.serialize());
+  let n = 0;
+  while (ahead.state === "play" && n < 100){ ahead.stepTick(); n++; }
+  assert.equal(ahead.state, "win");
+  for (let t = 1; t < n; t++) assert.deepEqual(netTick(w), []);
+  // the last tick: the bomb goes down and the run is won
+  w.beginTick(); w.stepTick([4]);
+  assert.equal(w.state, "win");
+  assert.deepEqual(packReports(w), [{ k: "pack", seat: 0, pack: [slot("bombs", 2)], hp: h.hp }]);
 });
 
 test("rescue still spent", () => {

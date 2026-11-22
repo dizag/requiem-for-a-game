@@ -37,7 +37,9 @@ const SRC = new URL("../src/", import.meta.url).pathname;
 const TESTS = new URL("./", import.meta.url).pathname;
 const LAYERS = join(SRC, "config", "layers");
 const PLUGINS_DIR = join(SRC, "plugins");
-const ALLOWED_HOOKS = ["onCreate", "onReset", "legacyHash", "onOwned", "onEnterOwned", "onTplSet", "onHeroDie"];
+// onEnd (artifacts Task 9 fix 1): a life hook, the tick that ended the run
+const ALLOWED_HOOKS = ["onCreate", "onReset", "legacyHash", "onOwned", "onEnterOwned", "onTplSet", "onHeroDie",
+                       "onEnd"];
 const DECIDING_HOOK = /^(ghostTarget|ghostSpeed|ghostOrder|noFright|winCheck|kindAt|energReserved|ghostTags|onTick|onSeat.*)$/;
 const filesUnder = (dir, ext) => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);

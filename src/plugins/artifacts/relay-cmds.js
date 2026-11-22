@@ -22,8 +22,16 @@
 // agreed set is idempotent): tellPacks(w) (timers world.tick, after the
 // bombs) tells every hero whose mark changed since the last report;
 // tellPack(w, h) one hero (hook onHeroDie, after the scatter: a death is
-// told at once, even when the world stops there). markOf = sumOf(pack) +
-// hp (uint32): sel alone is no change.
+// told at once, even when the world stops there); the hook onEnd tells them
+// all once more on the tick the run ends (a use there is never lost, so the
+// book never gives it back). markOf = sumOf(pack) + hp (uint32), sel alone
+// is no change. Fix round 1 (spec §6.9 lists events only): on a hero on the
+// board the mark leaves every `left` out, so a timed piece running down is
+// no change; its pickup, use, expiry (a count or a slot less) and the
+// hero's death are, and the report carries the left of that moment. Off the
+// board (alive false: a leave, a portal park) the clocks stand still
+// (artTick) and the mark takes `left` in: the first tell after a leave
+// carries the stopped clock.
 // Pure: no DOM, no Math.random, no time.
 "use strict";
 
@@ -41,10 +49,18 @@ const NOTHING = 0;
 const isSeat = (w, s) => isInt(s) && s >= 0 && s < w.heroes.length;
 const slotsOf = (s, id) => s.pack[id] ?? NO_SLOTS;
 const copySlot = (x) => ({ type: x.type, count: x.count, left: x.left, hp: x.hp });
+const noClock = (x) => ({ type: x.type, count: x.count, left: null, hp: x.hp });
 
-// the mark of a pack and an hp; no entry in told = an empty pack, HERO_HP
-const markOf = (slots, hp) => (sumOf(slots) + hp) >>> 0;
-const startMark = (w) => markOf(NO_SLOTS, w.numbers.HERO_HP);
+// the slots a mark sees, by "the hero is on the board": its clocks run, the
+// left is left out; off the board they stand, the left counts
+const MARKED = {
+  true:  (slots) => slots.map(noClock),
+  false: (slots) => slots,
+};
+// the mark of a hero's pack and hp; no entry in told = an empty pack,
+// HERO_HP (an empty pack has no clock: on or off the board alike)
+const markOf = (slots, hp, h) => (sumOf(MARKED[h.alive === true](slots)) + hp) >>> 0;
+const startMark = (w) => markOf(NO_SLOTS, w.numbers.HERO_HP, { alive: true });
 const toldOf = (s, w, id) => s.told[id] ?? startMark(w);
 // by "the mark is the start one": no entry (one shape for "none")
 const PUT_MARK = {
@@ -62,7 +78,7 @@ const TELL = {
   false: () => undefined,
 };
 function tellHero(w, s, h){
-  const m = markOf(slotsOf(s, h.id), h.hp);
+  const m = markOf(slotsOf(s, h.id), h.hp, h);
   TELL[m !== toldOf(s, w, h.id)](w, s, h, m);
 }
 // by "the world runs the artifacts layer"
@@ -90,7 +106,7 @@ function applyKit(w, c){
   h.hp = hp;
   WITH_LAYER[artOf(w) !== null](w, (s) => {
     storeKit(s, h.id, pack);
-    keepMark(w, s, h.id, markOf(pack, hp));
+    keepMark(w, s, h.id, markOf(pack, hp, h));
   });
 }
 
