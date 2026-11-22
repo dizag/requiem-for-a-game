@@ -6,19 +6,34 @@
 //   canBuy(item): one more of that ware fits under its cap and the points
 //   pay for it (false: the BUY button greys out);
 //   panel(): what the view shows, as lang keys ({key, args}), never text.
-// The wares are the relay's (server/mission/shop-items.cjs): each item's
-// field in a kit and its name's key. The prices and caps come from the
-// relay's message (config's numbers there).
+// The wares are the relay's (server/mission/shop-items.cjs): each item, how
+// many of it a kit holds and its name's key. The prices and caps come from
+// the relay's message (config's numbers there).
+// Artifacts plan T10: a kit is {pack, hp, rescue}; a priced artifact type is
+// a ware named by its type ("bombs"), held as the count of its pack slot.
 
+const NONE = 0;
+const num = (v) => (Number.isFinite(v) ? v : NONE);
+const slotCount = (kit, type) => num((kit.pack.find((s) => s.type === type) || {}).count);
+// how a kit holds a ware: by its field
+const HELD = Object.freeze({
+  pack:   (kit, w) => slotCount(kit, w.type),
+  rescue: (kit) => kit.rescue,
+});
 const WARES = Object.freeze({
-  bomb:   Object.freeze({ field: "bombs",  name: "shop.bomb" }),
+  bombs:  Object.freeze({ field: "pack", type: "bombs", name: "shop.bomb" }),
   rescue: Object.freeze({ field: "rescue", name: "shop.rescue" }),
 });
 const wareOf = (item) => (typeof item === "string" && Object.hasOwn(WARES, item) ? WARES[item] : null);
-const num = (v) => (Number.isFinite(v) ? v : 0);
 const numbers = (o) => Object.fromEntries(Object.keys(WARES)
   .filter((k) => o && Number.isFinite(o[k])).map((k) => [k, o[k]]));
-const kitOf = (k) => Object.fromEntries(Object.values(WARES).map((w) => [w.field, num(k && k[w.field])]));
+const isSlot = (s) => s !== null && typeof s === "object" && typeof s.type === "string";
+// the relay's kit as plain data: {pack: [{type, count}], rescue}
+const kitOf = (k) => ({
+  pack: (k && Array.isArray(k.pack) ? k.pack : []).filter(isSlot).map((s) => ({ type: s.type, count: num(s.count) })),
+  rescue: num(k && k.rescue),
+});
+const heldOf = (kit, w) => HELD[w.field](kit, w);
 
 export class ShopModel {
   #s = { open: false, points: 0, kit: kitOf(null), prices: {}, max: {}, refused: "" };
@@ -37,7 +52,7 @@ export class ShopModel {
   canBuy(item){
     const w = wareOf(item), s = this.#s;
     if (!w || !Object.hasOwn(s.prices, item) || !Object.hasOwn(s.max, item)) return false;
-    return s.kit[w.field] + 1 <= s.max[item] && s.points >= s.prices[item];
+    return heldOf(s.kit, w) + 1 <= s.max[item] && s.points >= s.prices[item];
   }
 
   panel(){

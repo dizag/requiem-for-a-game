@@ -14,8 +14,12 @@ const { SeatMarks } = require("../server/mission/seat-marks.cjs");
 const slot = (type, count, left = null, hp = null) => ({ type, count, left, hp });
 const packOfPaid = (paid) => Object.fromEntries(Object.entries(paid)
   .map(([seat, n]) => [seat, [slot("bombs", n)]]));
-const base = ({ paid = {}, pack = packOfPaid(paid), rescue = {}, safe = {}, carry = {}, floor = [] } = {}) =>
-  ({ v: 2, layers: { artifacts: { pack, sel: {}, dash: {}, floor, bombs: [],
+// artifacts T10: heroes 0..3 on the actors layer, hp 5 (HERO_HP) unless `hp` {seat: n}
+const heroes = (hp) => [0, 1, 2, 3].map((id) => ({ id, hp: hp[id] ?? 5 }));
+const base = ({ paid = {}, pack = packOfPaid(paid), rescue = {}, safe = {}, carry = {}, floor = [],
+                sel = {}, hp = {} } = {}) =>
+  ({ v: 3, layers: { actors: { he: heroes(hp) },
+                     artifacts: { pack, sel, dash: {}, floor, bombs: [],
                                   flames: [], hit: {}, nextBomb: 0, told: {} },
                      mission: { carry, rescue, safe, parcels: [] } } });
 
@@ -27,6 +31,13 @@ test("kitClearIn: an empty pack, no rescue, no safe window", () => {
   assert.equal(kitClearIn(base({ safe: { 2: 0 } }), 2), false);   // a safe end tick, even 0
   assert.equal(kitClearIn(base({ pack: { 3: [] } }), 3), true);
   assert.equal(kitClearIn(base({ pack: { 0: [slot("shield", 1, 9, 5)] } }), 0), false, "any artifact is kit");
+  // artifacts T10: a zero kit also sets hp HERO_HP and sel 0
+  assert.equal(kitClearIn(base({ hp: { 0: 3 } }), 0), false, "a hurt hero is not clear");
+  assert.equal(kitClearIn(base({ hp: { 0: 3 } }), 1), true);
+  assert.equal(kitClearIn(base({ sel: { 2: 1 } }), 2), false, "a selected slot is not clear");
+  assert.equal(kitClearIn(base({ sel: { 2: 0 } }), 2), true);
+  const noHeroes = base(); delete noHeroes.layers.actors;
+  assert.equal(kitClearIn(noHeroes, 0), false, "no hero: unreadable");
   // a pile on the floor is nobody's kit
   assert.equal(kitClearIn(base({ floor: [{ key: 5005, ...slot("bombs", 3) }] }), 0), true);
   for (const b of [undefined, null, "snap", {}, { layers: {} }, { layers: { artifacts: {}, mission: {} } }, { layers: { bombs: { paid: {} }, mission: {} } }])

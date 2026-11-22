@@ -11,15 +11,20 @@
    gets that data from the relay (the base / the room's snap), so every
    seat restores the same world. The input is not changed; a current snap
    comes back with the same content; anything that is not a snap with a
-   layers object comes back as it was (restore refuses it as before). */
+   layers object comes back as it was (restore refuses it as before).
+   Artifacts plan Task 10 (spec §6.11): first a SNAP_V 2 snap gets the
+   artifacts upgrade (src/plugins/artifacts/upgrade.js, the very rule the
+   page's restore runs: the bombs layer becomes the artifacts layer,
+   heroes get hp, v 3) with the relay's HERO_HP and the catalog. The old
+   bombs layer's `paid` fill is gone with that layer. */
 "use strict";
 
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const { upgradeSnap: upgradeArtifacts } = require("../../src/plugins/artifacts/upgrade.js");
+const { CATALOG } = require("../../src/plugins/artifacts/catalog.js");
+const { DEFAULTS } = require("../../src/config/numbers.js");
 
-// layer id -> the upgrade of its data in an old snap (the layer is there)
-const FILL = Object.freeze({
-  bombs: (d) => (isObj(d) && !("paid" in d) ? { ...d, paid: {} } : d),
-});
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const ART = Object.freeze({ heroHp: DEFAULTS.HERO_HP, cat: CATALOG });
 // layer id -> its empty data, for a layer an old snap does not have
 const ADD = Object.freeze({
   mission: () => ({ carry: {}, rescue: {}, safe: {}, parcels: [] }),
@@ -28,12 +33,11 @@ const ADD = Object.freeze({
 const layerIdsOf = (pluginSet) =>
   new Set((pluginSet || []).flatMap((p) => (p && p.layers) || []).map((l) => l.id));
 
-function upgradeSnap(data, pluginSet) {
-  if (!isObj(data) || !isObj(data.layers)) return data;
+function upgradeSnap(old, pluginSet) {
+  if (!isObj(old) || !isObj(old.layers)) return old;
+  const data = upgradeArtifacts(old, ART);
   const ids = layerIdsOf(pluginSet);
   const layers = { ...data.layers };
-  for (const [id, fill] of Object.entries(FILL))
-    if (ids.has(id) && id in layers) layers[id] = fill(layers[id]);
   for (const [id, add] of Object.entries(ADD))
     if (ids.has(id) && !(id in layers)) layers[id] = add();
   return { ...data, layers };

@@ -22,6 +22,11 @@ const Maps = require("../tools/maps.cjs");
 const OLD = JSON.parse(readFileSync(new URL("./fixtures/pre-economy-owned-snap.json", import.meta.url), "utf8"));
 const oldData = () => JSON.parse(JSON.stringify(OLD.data));
 const STD_IDS = NewCore.STD_PLUGINS.map((p) => p.id);
+// artifacts plan T10 (spec §6.11): the plugin "bombs" is "artifacts" today;
+// the fixture's set under today's names (what upgradeRecord gives a custom
+// set) and the artifacts layer the fixture's empty bombs layer becomes
+const OLD_NOW = OLD.ids.map((id) => (id === "bombs" ? "artifacts" : id));
+const EMPTY_ART = { pack: {}, sel: {}, dash: {}, floor: [], bombs: [], flames: [], hit: {}, nextBomb: 0, told: {} };
 const setOf = (ids) => NewCore.pluginsFor(ids, NewCore.REGISTRY);
 const clock = { now: () => 500000, setTimeout: () => 0, clearTimeout: () => {},
                 setInterval: () => 0, clearInterval: () => {} };
@@ -53,25 +58,27 @@ test("the fixture is the pre-plan shape: no bombs.paid, no mission layer", () =>
 });
 
 test("a stored record of the old plugin set with an old snap sleeps again (buildOwnedRoom)", () => {
-  const r = sleepOf().buildOwnedRoom(recOf(OLD.ids, oldData()));
+  const r = sleepOf().buildOwnedRoom(recOf(OLD_NOW, oldData()));
   assert.ok(r, "the old maze's room is built");
   assert.equal(r.N, 8);
   assert.equal(r.sleeping, true);
-  assert.deepEqual(r.snap.data.layers.bombs.paid, {});
+  assert.equal(r.snap.data.v, 3);
+  assert.ok(!("bombs" in r.snap.data.layers));
+  assert.deepEqual(r.snap.data.layers.artifacts, EMPTY_ART);
   assert.ok(!("mission" in r.snap.data.layers));
   // the room's snap is a current snap of its set: it restores as is
-  assert.equal(restoresIn(setOf(OLD.ids), r.snap.data, 8).wireHash() >>> 0, r.snap.h);
+  assert.equal(restoresIn(setOf(OLD_NOW), r.snap.data, 8).wireHash() >>> 0, r.snap.h);
 });
 
-test("a record of today's set with an old snap: missing paid = 0, missing mission layer = empty", () => {
+test("a record of today's set with an old snap: bombs layer = artifacts layer, missing mission layer = empty", () => {
   const r = sleepOf().buildOwnedRoom(recOf(STD_IDS, oldData()));
   assert.ok(r, "the old maze's room is built");
-  assert.deepEqual(r.snap.data.layers.bombs.paid, {});
+  assert.deepEqual(r.snap.data.layers.artifacts, EMPTY_ART);
   assert.deepEqual(r.snap.data.layers.mission, { carry: {}, rescue: {}, safe: {}, parcels: [] });
 });
 
 test("MY MAZE on an old snap: the new room's base restores in the page's set", () => {
-  const own = recOf(OLD.ids, oldData());
+  const own = recOf(OLD_NOW, oldData());
   const reg = new Map();
   const f = {
     registry: { nickRoom: () => null, setNickRoom: () => {}, get: (c) => reg.get(c),
@@ -87,7 +94,7 @@ test("MY MAZE on an old snap: the new room's base restores in the page's set", (
   assert.equal(newRoom.run(ctx, f), null);
   const r = ctx.r;
   assert.ok(r.sieged);
-  assert.deepEqual(r.base.layers.bombs.paid, {});
+  assert.deepEqual(r.base.layers.artifacts, EMPTY_ART);
   assert.deepEqual(r.base.layers.mission, { carry: {}, rescue: {}, safe: {}, parcels: [] });
   assert.doesNotThrow(() => restoresIn(r.pluginSet, r.base, r.N));
   // the stored record keeps its snap as it was written
@@ -104,7 +111,7 @@ test("upgradeSnap: deterministic, no mutation, a current snap and a foreign shap
   // a snap that already has both: the same content
   assert.deepEqual(upgradeSnap(a, set), a);
   // a set without the mission plugin gets no mission layer
-  assert.ok(!("mission" in upgradeSnap(oldData(), setOf(OLD.ids)).layers));
+  assert.ok(!("mission" in upgradeSnap(oldData(), setOf(OLD_NOW)).layers));
   // not a snap: left for restore to refuse
   for (const x of [null, 3, "s", { v: 2 }]) assert.equal(upgradeSnap(x, set), x);
   // a refused shape stays refused: a bombs layer that is not an object
@@ -196,8 +203,12 @@ test("upgradeRecord: only the pre-plan standard set; pure; others come back as t
   const same = (rec) => assert.equal(upgradeRecord(rec, STD), rec);
   same({ ...storedOld(), plugins: STD.stdIds.slice(), rules: STD.stdRulesHex });  // today's set
   same({ ...storedOld(), plugins: ["core-cmds"] });                                // classic
-  same({ ...storedOld(), plugins: OLD.ids.filter((id) => id !== "portals") });     // custom
-  same({ ...storedOld(), plugins: [...OLD.ids].reverse() });                       // other order
+  same({ ...storedOld(), plugins: OLD_NOW.filter((id) => id !== "portals") });     // custom
+  same({ ...storedOld(), plugins: [...OLD_NOW].reverse() });                       // other order
+  // artifacts T10: a custom set naming "bombs" is renamed, with its set's rules
+  const custom = upgradeRecord({ ...storedOld(), plugins: OLD.ids.filter((id) => id !== "portals") }, STD);
+  assert.deepEqual(custom.plugins, OLD_NOW.filter((id) => id !== "portals"));
+  assert.equal(custom.rules, STD.rulesOf(custom.plugins));
   same({ ...storedOld(), rules: undefined });                                      // no rules
   same(null);
   assert.equal(upgradeRecord(old, null), old);

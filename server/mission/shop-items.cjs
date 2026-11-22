@@ -1,11 +1,25 @@
-// shop-items.cjs — the shop's two wares (economy plan, Task 9): each item's
-// field in a kit and the numbers (shop-nums.cjs: src/config/numbers.js and,
-// for the bomb, the artifacts catalog) that price and cap it. KitBook and
-// Shop read the same table, so a new ware is one row here.
+// shop-items.cjs — the shop's wares (economy plan Task 9; artifacts plan
+// Task 10, spec §6.9): every artifacts catalog type with a `price` is a
+// ware {field:"pack", type, price}, named by its type, that goes into the
+// backpack (capped at the row's max; no max: no cap); `rescue` stays its
+// own kit field, priced and capped by numbers.js (SHOP_RESCUE_PRICE,
+// SHOP_RESCUE_MAX). KitBook and Shop read the same table, so a new ware is
+// a price in src/config/artifacts.json.
+// A kit is {pack, hp, rescue}: the backpack (pack.js slots), the hero's
+// life points and the paid rescues; ZERO_KIT is the kit of nobody.
 "use strict";
 
+const { CATALOG } = require("../../src/plugins/artifacts/catalog.js");
+const { addTo } = require("../../src/plugins/artifacts/pack.js");
+const { DEFAULTS } = require("../../src/config/numbers.js");
+
+const own = Object.prototype.hasOwnProperty;
+const NONE = 0;
+
+const typeItem = (type) => Object.freeze({ field: "pack", type, price: CATALOG.types[type].price });
 const ITEMS = Object.freeze({
-  bomb:   Object.freeze({ field: "bombs",  price: "SHOP_BOMB_PRICE",   max: "BOMB_MAX" }),
+  ...Object.fromEntries(CATALOG.names.filter((n) => own.call(CATALOG.types[n], "price"))
+    .map((n) => [n, typeItem(n)])),
   rescue: Object.freeze({ field: "rescue", price: "SHOP_RESCUE_PRICE", max: "SHOP_RESCUE_MAX" }),
 });
 
@@ -13,6 +27,62 @@ const ITEMS = Object.freeze({
 const itemOf = (item) => (typeof item === "string" && Object.hasOwn(ITEMS, item) ? ITEMS[item] : null);
 
 // a kit with nothing in it
-const ZERO_KIT = Object.freeze({ bombs: 0, rescue: 0 });
+const ZERO_KIT = Object.freeze({ pack: Object.freeze([]), hp: DEFAULTS.HERO_HP, rescue: 0 });
 
-module.exports = { ITEMS, itemOf, ZERO_KIT };
+const slotOf = (kit, type) => kit.pack.find((s) => s.type === type) || null;
+const capOf = (type) => (own.call(CATALOG.types[type], "max") ? CATALOG.types[type].max : Number.MAX_SAFE_INTEGER);
+
+// field -> how a ware of that field is priced, capped, held and given
+const FIELDS = Object.freeze({
+  pack: Object.freeze({
+    price: (it) => it.price,
+    max: (it) => capOf(it.type),
+    held: (kit, it) => (slotOf(kit, it.type) || { count: NONE }).count,
+    give: (it, n) => ({ type: it.type, count: n }),
+  }),
+  rescue: Object.freeze({
+    price: (it, nums) => nums[it.price],
+    max: (it, nums) => nums[it.max],
+    held: (kit) => kit.rescue,
+    give: (it, n) => ({ rescue: n }),
+  }),
+});
+
+const priceOf = (it, nums) => FIELDS[it.field].price(it, nums);
+const maxOf = (it, nums) => FIELDS[it.field].max(it, nums);
+const heldIn = (kit, it) => FIELDS[it.field].held(kit, it);
+// a give of n of one ware: {type, count} or {rescue} (the give command's fields)
+const giveOf = (it, n) => FIELDS[it.field].give(it, n);
+
+// a deep copy of a kit
+const copyKit = (kit) => ({ pack: kit.pack.map((s) => ({ type: s.type, count: s.count, left: s.left, hp: s.hp })),
+                            hp: kit.hp, rescue: kit.rescue });
+
+// by "the give names a type": into the pack (addTo: stacked, capped)
+const ADD_TYPE = {
+  true:  (kit, give) => { addTo(kit.pack, CATALOG, give.type, give.count); },
+  false: () => undefined,
+};
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+const isTypeGive = (g) => typeof g.type === "string" && own.call(CATALOG.types, g.type) && isCount(g.count);
+// a kit plus a give {type?, count?, rescue?} -> a new kit
+function addGive(kit, give) {
+  const out = copyKit(kit);
+  ADD_TYPE[isTypeGive(give)](out, give);
+  out.rescue += isCount(give.rescue) ? give.rescue : NONE;
+  return out;
+}
+
+// two kits as one (PlayerMove: a guest's kit joins the account's): a's
+// slots stacked onto b's (addTo: capped at each row's max, a new slot
+// keeps a's left / hp), the higher hp, the rescues capped at nums'
+// SHOP_RESCUE_MAX -> a new kit
+function mergeKits(a, b, nums) {
+  const out = copyKit(b);
+  for (const s of a.pack) addTo(out.pack, CATALOG, s.type, s.count, s.left, s.hp);
+  out.hp = Math.max(a.hp, b.hp);
+  out.rescue = Math.min(a.rescue + b.rescue, nums.SHOP_RESCUE_MAX);
+  return out;
+}
+
+module.exports = { ITEMS, itemOf, ZERO_KIT, priceOf, maxOf, heldIn, giveOf, copyKit, addGive, mergeKits };

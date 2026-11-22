@@ -36,6 +36,7 @@ import { BASE_PCT, canUse, useSelected, absorbHit, pacePct, artTick } from "./ef
 import { burnDown, fuseDown, detonate, flameHits, clearBombs } from "./fuse.js";
 import { spawnArtifact, takeArtifact, scatterPack, clearFloor } from "./floor.js";
 import { relayCmds, tellPack, tellPacks } from "./relay-cmds.js";
+import { upgradeSnap } from "./upgrade.js";
 import { keyXY } from "../../core/machine/util.js";
 import { INTENT_METHODS } from "../../core/machine/intent.js";
 import { CONV } from "../../config/numbers.js";
@@ -115,6 +116,9 @@ function viewData(w){
 // a failed attempt, the maze owned: bombs, flames, hits and piles gone;
 // the packs stay (spec §6.12)
 const clearAll = (w) => { clearBombs(w); clearFloor(w); };
+// restore (T10, spec §6.11): a SNAP_V 2 snap's bombs layer is brought up
+// to this layer first, with the world's HERO_HP (upgrade.js)
+const upgradeOld = (d, w) => upgradeSnap(d, { heroHp: w.numbers.HERO_HP, cat: CATALOG });
 // a real death: the pack falls, and the relay hears it at once
 const onHeroDie = (w, h) => { scatterPack(w, h); tellPack(w, h); };
 
@@ -129,7 +133,7 @@ export default {
   methods,
   checks,
   templates: [],
-  hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie, onEnd: tellPacks },
+  hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie, onEnd: tellPacks, upgradeSnap: upgradeOld },
   cmds: relayCmds,
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,

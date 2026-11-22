@@ -38,8 +38,10 @@ const TESTS = new URL("./", import.meta.url).pathname;
 const LAYERS = join(SRC, "config", "layers");
 const PLUGINS_DIR = join(SRC, "plugins");
 // onEnd (artifacts Task 9 fix 1): a life hook, the tick that ended the run
+// upgradeSnap (artifacts Task 10): a data hook, an old snap's data brought up
+// before restore's version check (pure; it decides nothing in a tick)
 const ALLOWED_HOOKS = ["onCreate", "onReset", "legacyHash", "onOwned", "onEnterOwned", "onTplSet", "onHeroDie",
-                       "onEnd"];
+                       "onEnd", "upgradeSnap"];
 const DECIDING_HOOK = /^(ghostTarget|ghostSpeed|ghostOrder|noFright|winCheck|kindAt|energReserved|ghostTags|onTick|onSeat.*)$/;
 const filesUnder = (dir, ext) => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);

@@ -2,7 +2,7 @@
 // mappers between the in-memory data (store-data.cjs) and its docs:
 //   squares/{x},{y} = sq;   records/{code} = rec;
 //   players/{pid}   = {known?: [cells], wallet?: {points, ledger}, profile?: Profile,
-//                      kit?: {bombs, rescue}}
+//                      kit?: {pack, hp, rescue}}
 //                     (a field is there only when the player has it; none = no doc);
 //   missions/{id}   = m (economy Task 8; the id is MISSION_ID-safe).
 // A doc ref here is {col, id}; its key "col/id" names it in a dirty set.

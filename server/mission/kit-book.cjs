@@ -1,33 +1,53 @@
-// kit-book.cjs — KitBook: every player's paid kit {bombs, rescue} on the
-// relay (economy plan, Task 9). The kit is what the player has bought and
-// not yet spent, inside a maze or out of one. On every seat grant
-// ("joined") the relay stamps it absolutely into the room (kit{seat,
-// bombs, rescue}, a zero kit too: it overwrites a stale snapshot and ends
-// the rescue's safe window). The agreed mission reports ("report") lower
-// it: spent takes one item. A capped report (a give the world cut) changes
-// nothing here: the cut stays in the kit, no refund (pre-flight F19; bought
-// items travel with the player, the next kit stamp gives them).
+// kit-book.cjs — KitBook: every player's kit {pack, hp, rescue} on the
+// relay (economy plan Task 9; artifacts plan Task 10, spec §6.9): the
+// hero's backpack (artifact slots), its life points and the paid rescues,
+// inside a maze or out of one. On every seat grant ("joined") the relay
+// stamps it absolutely into the room (kit{seat, pack, hp, rescue}, a zero
+// kit too: it overwrites a stale snapshot and ends the rescue's safe
+// window). The agreed mission reports ("report") change it: a pack report
+// {k:"pack", seat, pack, hp} sets pack and hp absolutely, after checkPack
+// (a death is a pack report with pack []); spent takes one rescue (a spent
+// artifact is in the next pack report). A capped report (a give the world
+// cut) changes nothing here: the cut stays in the kit, no refund
+// (pre-flight F19; the next kit stamp gives it).
 /* Ids: a kit is keyed by the player id the wallets use (ws.cid). A report
    names a seat; its player is the seat's live socket, else the seat's
    last identity (r.seatCid, OwnerCommands.noteSeatCid). Each change goes
    to the store as one {k:"kit"} op without waiting (pre-flight F11; a
    failure is logged). kitOf answers null for a player with no kit, as
    PlayerMove's kits collaborator expects (moveKit: memory only, its own
-   commit writes the store). */
+   commit writes the store). A stored kit of before the artifacts
+   ({bombs, rescue}) is read through upgradeKit (record-upgrade.cjs). */
 "use strict";
 
-const { itemOf, ZERO_KIT } = require("./shop-items.cjs");
+const { itemOf, ZERO_KIT, addGive, copyKit } = require("./shop-items.cjs");
+const { checkPack } = require("./pack-check.cjs");
+const { CATALOG } = require("../../src/plugins/artifacts/catalog.js");
+const { upgradeKit } = require("../world/record-upgrade.cjs");
 const { hasMission } = require("./mission-rooms.cjs");
 const { SeatMarks } = require("./seat-marks.cjs");
 const { kitClearIn } = require("./base-holds.cjs");
 
 const logErr = (e) => console.log("[магазин] записът на комплект не мина — " + e.message);
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
-const isEmpty = (kit) => kit.bombs === 0 && kit.rescue === 0;
+const isEmpty = (kit) => kit.pack.length === 0 && kit.hp === ZERO_KIT.hp && kit.rescue === 0;
+// a kit the book may hold: pack and hp through checkPack, rescue a count
+const cleanKit = (kit) => ({ ...checkPack(CATALOG, kit.pack, kit.hp),
+                             rescue: isCount(kit.rescue) ? kit.rescue : 0 });
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 // by "the kit is empty": memory keeps no entry for it
 const KEEP = {
   true:  (book, pid) => { book.delete(pid); },
   false: (book, pid, kit) => { book.set(pid, kit); },
+};
+// by the ware's kit field: how `take` lowers it
+const TAKE = {
+  pack: () => 0,
+  rescue: (book, pid, kit, n) => {
+    const took = Math.min(n, kit.rescue);
+    book.save(pid, { ...kit, rescue: kit.rescue - took });
+    return took;
+  },
 };
 // the player of seat `seat` of room r, or null
 const cidAt = (r, seat) => (r.players && r.players[seat] && r.players[seat].cid) ||
@@ -40,7 +60,7 @@ class KitBook {
     this.registry = registry;       // RoomRegistry (values), pre-flight F13
     this.queries = queries;         // SeatQueries (seatLive), pre-flight F13
     this.onStoreErr = onStoreErr;   // e -> a failed write's log line
-    this.book = new Map();          // pid -> {bombs, rescue}, never an empty one
+    this.book = new Map();          // pid -> {pack, hp, rescue}, never an empty one
     // economy T9/T10 fix (ruling 1b; shared in T11): per round, the seats
     // whose hero is KNOWN to hold no paid kit (seat-marks.cjs)
     // (T16: a woken round reads its base snapshot, base-holds.cjs)
@@ -49,28 +69,43 @@ class KitBook {
     // F19: the cut stays in the kit) is not its own
     this.REPORTS = {
       spent: (r, e) => { this.take(cidAt(r, e.seat), e.item, 1); },
+      pack: (r, e) => { this.setPack(r, e); },
     };
     events.on("joined", (j) => this.onJoined(j));
     events.on("report", (rep) => this.onReport(rep));
   }
 
-  // the stored kits ({pid: {bombs, rescue}}, store.loadKits), at the start
+  // the stored kits ({pid: kit}, store.loadKits; an old {bombs, rescue}
+  // upgraded), at the start
   load(map) {
     this.book = new Map();
-    for (const [pid, kit] of Object.entries(map || {})) this.keep(pid, kit);
+    for (const [pid, kit] of Object.entries(map || {}))
+      if (isObj(kit)) this.keep(pid, cleanKit(upgradeKit(kit)));
   }
 
   // pid's kit (a copy), or null when it has none
   kitOf(pid) {
     const kit = this.book.get(pid);
-    return kit ? { bombs: kit.bombs, rescue: kit.rescue } : null;
+    return kit ? copyKit(kit) : null;
   }
 
-  // pid's kit plus {bombs, rescue} (each a count >= 0), written to the store
-  add(pid, { bombs = 0, rescue = 0 }) {
-    if (!pid || !isCount(bombs) || !isCount(rescue)) return;
-    const kit = this.kitOf(pid) || ZERO_KIT;
-    this.save(pid, { bombs: kit.bombs + bombs, rescue: kit.rescue + rescue });
+  // pid's kit plus a give {type, count} (into the pack, capped) or
+  // {rescue} (shop-items.cjs giveOf), written to the store
+  add(pid, give) {
+    if (!pid || !isObj(give)) return;
+    this.save(pid, addGive(this.kitOf(pid) || ZERO_KIT, give));
+  }
+
+  // an agreed {k:"pack", seat, pack, hp}: the seat's player's pack and hp
+  // are the world's (checked), absolutely; the seat is no longer known zero
+  // (a floor pickup changed the hero outside the book)
+  setPack(r, e) {
+    const pid = cidAt(r, e.seat);
+    this.zeroSeats.set(r, e.seat, false);
+    if (!pid) return;
+    const { pack, hp } = checkPack(CATALOG, e.pack, e.hp);
+    const kit = this.kitOf(pid) || copyKit(ZERO_KIT);
+    this.save(pid, { pack, hp, rescue: kit.rescue });
   }
 
   // PlayerMove (economy Task 8): `from`'s kit is gone, `to` has `kit`; in
@@ -95,11 +130,11 @@ class KitBook {
     if (!hasMission(r) || !r.cmds) return;
     const kit = this.kitOf(cid) || ZERO_KIT, zero = isEmpty(kit);
     if (zero && this.zeroSeats.has(r, seat)) return;
-    const at = this.stamps.stamp(r, seat, { k: "kit", seat, bombs: kit.bombs, rescue: kit.rescue });
+    const at = this.stamps.stamp(r, seat, { k: "kit", seat, ...copyKit(kit) });
     this.zeroSeats.set(r, seat, zero && at !== null);
   }
 
-  // a give{seat, bombs, rescue} stamped on seat `seat` of r (Shop) -> the
+  // a give{seat, type, count} or give{seat, rescue} stamped on seat `seat` of r (Shop) -> the
   // tick it lands at, or null: none outside a mission room (the ware stays
   // in the kit: an out-of-maze buy). The seat is no longer known zero.
   giveAt(r, seat, give) {
@@ -113,25 +148,22 @@ class KitBook {
     if (Object.hasOwn(this.REPORTS, e.k)) this.REPORTS[e.k](r, e);
   }
 
-  // up to n of `item` off pid's kit -> how many it had to give
+  // up to n rescues off pid's kit -> how many it had to give; a pack
+  // ware is not taken here (its spending is in the next pack report)
   take(pid, item, n) {
     const it = itemOf(item), kit = pid ? this.kitOf(pid) : null;
     if (!it || !kit || !Number.isSafeInteger(n) || n <= 0) return 0;
-    const took = Math.min(n, kit[it.field]);
-    kit[it.field] -= took;
-    this.save(pid, kit);
-    return took;
+    return TAKE[it.field](this, pid, kit, n);
   }
 
   keep(pid, kit) {
-    const k = { bombs: kit.bombs, rescue: kit.rescue };
+    const k = copyKit(kit);
     KEEP[isEmpty(k)](this.book, pid, k);
   }
 
   save(pid, kit) {
     this.keep(pid, kit);
-    this.store.commit([{ k: "kit", pid, kit: { bombs: kit.bombs, rescue: kit.rescue } }])
-      .catch(this.onStoreErr);
+    this.store.commit([{ k: "kit", pid, kit: copyKit(kit) }]).catch(this.onStoreErr);
   }
 }
 

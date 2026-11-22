@@ -89,6 +89,12 @@
 // (the run won / over / a conquest attempt cooling), once, in plugin order;
 // pure, after every death and end check of that tick. Artifacts: the packs
 // the tick changed are told before the world stops.
+// upgradeSnap(d, w) -> d: artifacts Task 10 (spec §6.11), a data hook run
+// by w.restore on the parsed snapshot after its seed check and before its
+// format (SNAP_V) check, in plugin order, each on the last one's result.
+// Pure: it returns a snapshot (the same object when it has nothing to do)
+// and never changes its input or w. Artifacts: a SNAP_V 2 snap's bombs
+// layer becomes the artifacts layer (plugins/artifacts/upgrade.js).
 // A ghost's order and template (state machine Task 8) are no hooks: a
 // plugin adds rows to the layers ghostOrder (the order: a cell key, -1 = stay,
 // -2 = roam) and ghostTemplate (the template's aim and target), keyed by its
@@ -128,7 +134,7 @@ function refuseRemoved(p){
 
 // Life and data hooks only: none decides (spec „Решаващите куки изчезват“).
 const HOOKS = ["onCreate", "onReset", "legacyHash",
-               "onOwned", "onEnterOwned", "onTplSet", "onHeroDie", "onEnd"];
+               "onOwned", "onEnterOwned", "onTplSet", "onHeroDie", "onEnd", "upgradeSnap"];
 
 // one command entry; `shared` (artifacts Task 9) lets a later plugin's
 // shared entry of the same key join it (mergeCmd)

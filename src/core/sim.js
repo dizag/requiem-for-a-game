@@ -1090,6 +1090,11 @@ function createWorld(opts){
     const d = (typeof str === "string") ? JSON.parse(str) : str;
     if (!d || d.seed === null || d.seed === undefined)
       throw new Error("restore: snapshot без seed — възстановяването е невъзможно");
+    // artifacts T10: стар формат се вдига от плъгините (кука upgradeSnap) преди проверката
+    const up = HK.upgradeSnap.reduce((acc, f) => f(acc, w), d);
+    restoreUp(up);
+  }
+  function restoreUp(d){
     if (d.v !== SNAP_V) throw new Error("restore: непознат формат на снапа v=" + JSON.stringify(d.v));
     // LS.restore проверява всички пластове ПРЕДИ да пипне w (отказ, не гадаене)
     LS.restore(w, d.layers);

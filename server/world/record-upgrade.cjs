@@ -14,22 +14,60 @@
    pre-plan standard list (PRE_ECONOMY_IDS: STD_PLUGINS at 3712bb5, the
    plan's start, the same ids in the same order). A custom or classic set,
    a record with no rules, or one already on today's set comes back as the
-   same object. Pure and deterministic: the input is not changed. */
+   same object. Pure and deterministic: the input is not changed.
+   Artifacts plan Task 10 (spec §6.11): the plugin "bombs" became
+   "artifacts". A record of the economy's standard set (ECONOMY_IDS: the
+   standard list with "bombs") takes today's standard ids and hex too; any
+   other set naming "bombs" gets "artifacts" in its place and the rules hex
+   of the renamed set (std.rulesOf). Its snap is upgraded where it is read
+   (snap-upgrade.cjs). upgradeKit: a stored kit of before the artifacts
+   {bombs: n, rescue} is {pack: [{type:"bombs", count: n}] (none at 0),
+   hp: HERO_HP, rescue}; a current kit comes back as the same object. */
 "use strict";
+
+const { DEFAULTS } = require("../../src/config/numbers.js");
 
 const PRE_ECONOMY_IDS = Object.freeze([
   "core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route",
   "ghost-hunt", "ghost-orders", "ghost-ambush", "bombs", "portals",
 ]);
 
+const OLD_ID = "bombs", NEW_ID = "artifacts";
+const ECONOMY_IDS = Object.freeze([...PRE_ECONOMY_IDS, "mission"]);
+
 const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) &&
   a.length === b.length && a.every((id, i) => id === b[i]);
 
-// std: { stdIds, stdRulesHex } (readPlugins)
+const isStdOld = (ids) => sameIds(ids, PRE_ECONOMY_IDS) || sameIds(ids, ECONOMY_IDS);
+const renamed = (ids) => ids.map((id) => (id === OLD_ID ? NEW_ID : id));
+
+// the record's case: an old standard set, another set naming "bombs", or none
+const CASES = [
+  [(rec, std) => isStdOld(rec.plugins) && !sameIds(std.stdIds, rec.plugins),
+   (rec, std) => ({ ...rec, plugins: std.stdIds.slice(), rules: std.stdRulesHex })],
+  [(rec, std) => Array.isArray(rec.plugins) && rec.plugins.includes(OLD_ID) && typeof std.rulesOf === "function",
+   (rec, std) => {
+     const plugins = renamed(rec.plugins);
+     // an id the relay does not know: as it is (the load logs it)
+     try { return { ...rec, plugins, rules: std.rulesOf(plugins) }; } catch { return rec; }
+   }],
+];
+
+// std: { stdIds, stdRulesHex, rulesOf } (readPlugins)
 function upgradeRecord(rec, std) {
-  if (!rec || !rec.rules || !std || !sameIds(rec.plugins, PRE_ECONOMY_IDS)) return rec;
-  if (sameIds(std.stdIds, PRE_ECONOMY_IDS)) return rec;
-  return { ...rec, plugins: std.stdIds.slice(), rules: std.stdRulesHex };
+  if (!rec || !rec.rules || !std) return rec;
+  const hit = CASES.find(([holds]) => holds(rec, std));
+  return hit ? hit[1](rec, std) : rec;
 }
 
-module.exports = { upgradeRecord, PRE_ECONOMY_IDS };
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+const isOldKit = (kit) => kit !== null && typeof kit === "object" && isCount(kit.bombs) && !("pack" in kit);
+// by "the kit is of before the artifacts"
+const KIT = {
+  true:  (kit) => ({ pack: kit.bombs > 0 ? [{ type: OLD_ID, count: kit.bombs }] : [],
+                     hp: DEFAULTS.HERO_HP, rescue: isCount(kit.rescue) ? kit.rescue : 0 }),
+  false: (kit) => kit,
+};
+const upgradeKit = (kit) => KIT[isOldKit(kit)](kit);
+
+module.exports = { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS, ECONOMY_IDS };

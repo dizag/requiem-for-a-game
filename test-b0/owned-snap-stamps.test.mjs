@@ -82,7 +82,7 @@ test("I1: MY MAZE on a snap with paid / safe / carry: zero kit and carry 0 stamp
   assert.ok(r.base && !Number.isInteger(r.baseAt), "the owner's snap base, no wake tick");
   const { log, events } = relay(registry);
   events.emit("joined", { r, seat: 0, cid: "OWN" });
-  assert.deepEqual(log.filter((c) => c.k === "kit"), [{ k: "kit", seat: 0, bombs: 0, rescue: 0 }]);
+  assert.deepEqual(log.filter((c) => c.k === "kit"), [{ k: "kit", seat: 0, pack: [], hp: 5, rescue: 0 }]);
   assert.deepEqual(log.filter((c) => c.k === "carry"), [{ k: "carry", seat: 0, on: 0 }]);
 });
 
@@ -94,7 +94,9 @@ test("I1: MY MAZE on a snap whose hero holds nothing: no zero stamps (as a fresh
 });
 
 test("I1: SeatMarks reads a saved base (r.savedBase) as it reads a woken one", () => {
-  const base = { layers: { artifacts: artifactsOf({ 0: 3 }), mission: { rescue: {}, safe: { 0: 40000 },
+  // artifacts T10: a seat is clear only with its hero at full hp (HERO_HP 5)
+  const actors = { he: [0, 1, 2, 3].map((id) => ({ id, hp: 5 })) };
+  const base = { layers: { artifacts: artifactsOf({ 0: 3 }), actors, mission: { rescue: {}, safe: { 0: 40000 },
                                                                  carry: { 0: 1 } } } };
   const probe = { N: 4, plugins: ["mission"], cmds: new Map(), base, savedBase: true };
   assert.deepEqual([0, 1, 2, 3].map((s) => new SeatMarks(kitClearIn).has(probe, s)), [false, true, true, true]);

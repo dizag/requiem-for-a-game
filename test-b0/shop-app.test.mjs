@@ -15,20 +15,20 @@ import { setLang, t } from "../src/lang/index.js";
 import { PageState } from "../src/app/session/page-state.js";
 import { SignalRouter } from "../src/app/signals.js";
 
-const MSG = { t: "shop", points: 120, kit: { bombs: 1, rescue: 0 },
-              prices: { bomb: 50, rescue: 200 }, max: { bomb: 3, rescue: 1 } };
+const MSG = { t: "shop", points: 120, kit: { pack: [{ type: "bombs", count: 1, left: null, hp: null }], hp: 5, rescue: 0 },
+              prices: { bombs: 50, rescue: 200 }, max: { bombs: 3, rescue: 1 } };
 
 test("apply shop msg fills wares and balance", () => {
   const m = new ShopModel();
   const s = m.apply(MSG);
   assert.deepEqual([s.points, s.kit, s.prices, s.max, s.refused],
-                   [120, { bombs: 1, rescue: 0 }, { bomb: 50, rescue: 200 }, { bomb: 3, rescue: 1 }, ""]);
+                   [120, { pack: [{ type: "bombs", count: 1 }], rescue: 0 }, { bombs: 50, rescue: 200 }, { bombs: 3, rescue: 1 }, ""]);
   m.setOpen(true);
   const p = m.panel();
   assert.equal(p.open, true);
   assert.deepEqual(p.balance, { key: "shop.balance", args: { points: 120 } });
   assert.deepEqual(p.wares.map((w) => [w.item, w.name.key, w.price.args.price, w.can]),
-                   [["bomb", "shop.bomb", 50, true], ["rescue", "shop.rescue", 200, false]]);
+                   [["bombs", "shop.bomb", 50, true], ["rescue", "shop.rescue", 200, false]]);
   // another message type changes nothing
   m.apply({ t: "fee", code: "X", fee: 5 });
   assert.equal(m.state.points, 120);
@@ -36,13 +36,13 @@ test("apply shop msg fills wares and balance", () => {
 
 test("canBuy false at max and without funds", () => {
   const m = new ShopModel();
-  assert.equal(m.canBuy("bomb"), false, "no state yet");
-  m.apply({ ...MSG, kit: { bombs: 3, rescue: 0 } });
-  assert.equal(m.canBuy("bomb"), false, "at the cap");
+  assert.equal(m.canBuy("bombs"), false, "no state yet");
+  m.apply({ ...MSG, kit: { pack: [{ type: "bombs", count: 3 }], hp: 5, rescue: 0 } });
+  assert.equal(m.canBuy("bombs"), false, "at the cap");
   m.apply({ ...MSG, points: 49 });
-  assert.equal(m.canBuy("bomb"), false, "not enough points");
+  assert.equal(m.canBuy("bombs"), false, "not enough points");
   m.apply({ ...MSG, points: 50 });
-  assert.equal(m.canBuy("bomb"), true);
+  assert.equal(m.canBuy("bombs"), true);
   assert.equal(m.canBuy("__proto__"), false);
   assert.equal(m.canBuy("gun"), false);
 });
@@ -86,11 +86,11 @@ test("buy sends {t:buy,item,n:1} on the room net in a maze, on the account line 
   cmds.open();
   assert.deepEqual(log.pop(), ["lobby", "shop"]);
   model.apply(MSG);
-  assert.equal(cmds.buy("bomb"), true);
-  assert.deepEqual(log.pop(), ["lobby", "buy", "bomb", 1]);
+  assert.equal(cmds.buy("bombs"), true);
+  assert.deepEqual(log.pop(), ["lobby", "buy", "bombs", 1]);
   state.cur = { net: room };
-  assert.equal(cmds.buy("bomb"), true);
-  assert.deepEqual(log.pop(), ["room", "buy", "bomb", 1]);
+  assert.equal(cmds.buy("bombs"), true);
+  assert.deepEqual(log.pop(), ["room", "buy", "bombs", 1]);
   assert.equal(cmds.buy("rescue"), false, "greyed out: no funds");
   assert.equal(log.length, 0);
   cmds.close();
@@ -103,20 +103,20 @@ test("buy sends {t:buy,item,n:1} on the room net in a maze, on the account line 
                                onSignal: (m) => sig.push(m) });
   net.open("MAZE-A", { mode: "conquest" }).catch(() => {});
   F.up(F.all[0]);
-  assert.equal(net.buy("bomb", 1), true);
+  assert.equal(net.buy("bombs", 1), true);
   assert.equal(net.shop(), true);
-  assert.deepEqual(F.all[0].sent.slice(-2), [{ t: "buy", item: "bomb", n: 1 }, { t: "shop" }]);
+  assert.deepEqual(F.all[0].sent.slice(-2), [{ t: "buy", item: "bombs", n: 1 }, { t: "shop" }]);
   F.rx(F.all[0], MSG);
   assert.deepEqual(sig.at(-1), MSG, "the shop state reaches the app");
   const got = [];
   const p = openPresence({ url: "ws://x/room", id: "c", WebSocket: F.WS, onMsg: (m) => got.push(m), retryMs: 0 });
   const ws = F.all[1];
   assert.equal(p.shop(), true, "held until the socket is up");
-  assert.equal(p.buy("bomb", 1), false, "a buy is never held");
+  assert.equal(p.buy("bombs", 1), false, "a buy is never held");
   F.up(ws);
   assert.deepEqual(ws.sent, [{ t: "home", id: "c" }, { t: "shop" }]);
-  assert.equal(p.buy("bomb", 1), true);
-  assert.deepEqual(ws.sent.at(-1), { t: "buy", item: "bomb", n: 1 });
+  assert.equal(p.buy("bombs", 1), true);
+  assert.deepEqual(ws.sent.at(-1), { t: "buy", item: "bombs", n: 1 });
   F.rx(ws, MSG);
   assert.deepEqual(got.at(-1), MSG);
   p.close();
@@ -148,7 +148,7 @@ test("view clones tpl-shop, no innerHTML strings", () => {
   d.win.click(rows[0].buy);
   d.win.click(rows[1].buy);
   d.win.click(d.win.close);
-  assert.deepEqual(log, ["open", "buy:bomb", "close"], "a greyed button does nothing");
+  assert.deepEqual(log, ["open", "buy:bombs", "close"], "a greyed button does nothing");
   m.setOpen(false);
   v.render(m.panel());
   assert.equal(d.win.hidden, true);

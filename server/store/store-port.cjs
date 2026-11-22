@@ -55,8 +55,11 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
       data.profiles[pid] = { ...p, history: p.history.slice(-historyKeep),
                              achievements: p.achievements.slice(-achievementsKeep) };
     },
-    // economy Task 8: a paid kit set exactly; a mission kept whole
-    kit: (pid, kit) => { data.kits[pid] = { bombs: kit.bombs, rescue: kit.rescue }; },
+    // economy Task 8: a paid kit set exactly (artifacts T10: {pack, hp,
+    // rescue}, each slot copied); a mission kept whole
+    kit: (pid, kit) => {
+      data.kits[pid] = { pack: kit.pack.map((s) => ({ ...s })), hp: kit.hp, rescue: kit.rescue };
+    },
     mission: (id, m) => { data.missions[id] = m; },
     dropMission: (id) => { delete data.missions[id]; },
   };

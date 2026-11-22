@@ -32,7 +32,9 @@ function readPlugins(env, root) {
   }
   const stdIds = NewCore.STD_PLUGINS.map((p) => p.id);
   const pluginsOf = (ids) => NewCore.pluginsFor(ids, reg);
-  return Object.freeze({ stdIds, pluginsOf, stdRulesHex: rulesHexOf(pluginsOf(stdIds)) });
+  // artifacts T10: the rules hex of any id list (record-upgrade.cjs)
+  const rulesOf = (ids) => rulesHexOf(pluginsOf(ids));
+  return Object.freeze({ stdIds, pluginsOf, stdRulesHex: rulesOf(stdIds), rulesOf });
 }
 
 module.exports = { readPlugins, rulesHexOf };

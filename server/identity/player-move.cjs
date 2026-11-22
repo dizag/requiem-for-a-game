@@ -5,8 +5,10 @@
       wins) by Vacancy.freeSquare, on its own save path as today — its
       record and its known cell go with it, so the account never takes it;
    2. in memory: the squares, the records, the known list (a union), the
-      points and the paid kit (economy Task 8: the two kits add, each item
-      capped by BOMB_MAX / SHOP_RESCUE_MAX) move from `from` to `to`;
+      points and the paid kit (economy Task 8; artifacts T10: the two
+      backpacks stack, each type capped at its catalog max, the higher hp,
+      rescues capped by SHOP_RESCUE_MAX: shop-items.cjs mergeKits) move
+      from `from` to `to`;
    3. the sockets of `from` and every id a room holds become `to`, and
       `from`'s offline mark goes — all still synchronous, so no message of
       the game ever sees half a move;
@@ -18,15 +20,8 @@
    rows. move is awaited by the login path, never by the lockstep path. */
 "use strict";
 const { moveRoomIds } = require("./room-ids.cjs");
-// artifacts T1: BOMB_MAX is the artifacts catalog's bombs max
 const { SHOP_NUMS } = require("../mission/shop-nums.cjs");
-
-const ZERO_KIT = Object.freeze({ bombs: 0, rescue: 0 });
-// two kits added, each item capped -> {bombs, rescue}
-const addKits = (a, b, { BOMB_MAX, SHOP_RESCUE_MAX }) => ({
-  bombs: Math.min(a.bombs + b.bombs, BOMB_MAX),
-  rescue: Math.min(a.rescue + b.rescue, SHOP_RESCUE_MAX),
-});
+const { ZERO_KIT, mergeKits } = require("../mission/shop-items.cjs");
 
 class PlayerMove {
   constructor({ grid, records, knowledge, wallets, homes, vacancy, store, rooms, clients, onStoreErr,
@@ -47,7 +42,7 @@ class PlayerMove {
     // economy Task 8: the paid kits (KitBook: kitOf(pid) -> kit|null,
     // moveKit(from, to, kit)); none = no kit moves
     this.kits = kits;
-    this.nums = nums;               // BOMB_MAX, SHOP_RESCUE_MAX
+    this.nums = nums;               // SHOP_RESCUE_MAX
   }
 
   async move(from, to) {
@@ -71,7 +66,7 @@ class PlayerMove {
   moveKit(from, to) {
     const guest = this.kits ? this.kits.kitOf(from) : null;
     if (!guest) return null;
-    const kit = addKits(guest, this.kits.kitOf(to) || ZERO_KIT, this.nums);
+    const kit = mergeKits(guest, this.kits.kitOf(to) || ZERO_KIT, this.nums);
     this.kits.moveKit(from, to, kit);
     return kit;
   }
@@ -88,4 +83,4 @@ class PlayerMove {
   }
 }
 
-module.exports = { PlayerMove, addKits };
+module.exports = { PlayerMove, mergeKits };

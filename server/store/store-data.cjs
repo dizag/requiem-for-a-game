@@ -28,7 +28,14 @@ const isSquare = (sq) => isObj(sq) && Number.isInteger(sq.x) && Number.isInteger
 const isRecord = (rec) => isObj(rec) && typeof rec.code === "string";
 const isWallet = (w) => isObj(w) && Number.isInteger(w.points) && w.points >= 0 && Array.isArray(w.ledger);
 const isCount = (n) => Number.isInteger(n) && n >= 0;
-const isKit = (k) => isObj(k) && isCount(k.bombs) && isCount(k.rescue);
+// artifacts T10: a kit is {pack: [{type, count, ...}], hp, rescue}; a
+// stored kit of before the artifacts ({bombs, rescue}) is still read
+// (isStoredKit; KitBook.load upgrades it), never written
+const isSlot = (s) => isObj(s) && typeof s.type === "string" && isCount(s.count);
+const isKit = (k) => isObj(k) && Array.isArray(k.pack) && k.pack.every(isSlot) &&
+  Number.isInteger(k.hp) && isCount(k.rescue);
+const isOldKit = (k) => isObj(k) && isCount(k.bombs) && isCount(k.rescue);
+const isStoredKit = (k) => isKit(k) || isOldKit(k);
 const isPlain = (v) => isObj(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
 const isMissionId = (id) => typeof id === "string" && MISSION_ID.test(id);
 const isProfile = (p) => isObj(p) && Number.isFinite(p.lastSeen) && isObj(p.stats)
@@ -58,7 +65,7 @@ const DATA_CHECKS = [
   (d) => Object.values(d.known).every(isCells) ? null : "known lists must hold strings",
   (d) => Object.values(d.wallets).every(isWallet) ? null : "a wallet is malformed",
   (d) => d.profiles === undefined || Object.values(d.profiles).every(isProfile) ? null : "a profile is malformed",
-  (d) => d.kits === undefined || Object.values(d.kits).every(isKit) ? null : "a kit is malformed",
+  (d) => d.kits === undefined || Object.values(d.kits).every(isStoredKit) ? null : "a kit is malformed",
   (d) => d.missions === undefined || Object.entries(d.missions).every(([id, m]) => isMissionId(id) && isPlain(m))
     ? null : "a mission is malformed",
 ];
@@ -85,7 +92,7 @@ const OP_CHECKS = {
   wallet: (op) => isPid(op.pid) && isWallet(op.w) ? null : "wallet needs a pid and a wallet",
   profile: (op) => isPid(op.pid) && isProfile(op.p) ? null : "a profile is malformed",
   // economy Task 8
-  kit: (op) => isPid(op.pid) && isKit(op.kit) ? null : "kit needs a pid and non-negative integer bombs, rescue",
+  kit: (op) => isPid(op.pid) && isKit(op.kit) ? null : "kit needs a pid, a pack of {type, count} slots, an integer hp and a rescue count",
   mission: (op) => isMissionId(op.id) && isPlain(op.m) ? null : "mission needs a safe id and a plain object m",
   dropMission: (op) => isMissionId(op.id) ? null : "dropMission needs a safe id",
 };
