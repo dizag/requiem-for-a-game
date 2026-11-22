@@ -18,7 +18,7 @@ const { INTENT, DIRS, HALF_TURN, CELL_KEY } = await import("../src/core/units.js
 const { STD_PLUGINS } = await import("../src/plugins/index.js");
 
 const USE = INTENT.indexOf("use");
-const NORTH = 0, EAST = 1, WEST = 3;
+const NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3;
 const NO_BOMBS = STD_PLUGINS.filter(p => p.id !== "bombs");
 const NO_PORTALS = NO_BOMBS.filter(p => p.id !== "portals");
 const jumps = (count) => [{ type: "jump", count, left: null, hp: null }];
@@ -32,6 +32,14 @@ const SMALL = [
   "#.........#",
   "#.........#",
   "###########"].join("\n");
+// a portal (4,2) inside the maze, floor (4,1) behind it
+const INNER = [
+  "#########",
+  "#.......#",
+  "#...@...#",
+  "#.......#",
+  "#G..P...#",
+  "#########"].join("\n");
 
 // a started world, ghosts kept away; the hero placed at (cx, cy) heading hd
 function world(cx, cy, hd, opts = {}){
@@ -138,6 +146,23 @@ test("B a tower: null", () => {
 test("B the ghost house: null", () => {
   const w = world(6, 2, EAST, { layout: SMALL });
   ghostAt(w, 1, 4);
+  refused(w);
+});
+
+test("B house floor (not a G cell): null", () => {
+  // default map row 15 `######.--#G--GG--G#--.######`: the house box is
+  // x 10..17, y 15; (11,15) is floor, not a G cell, behind the wall (11,14)
+  const w = world(11, 13, SOUTH);
+  assert.equal(w.gsawns.some(([x, y]) => x === 11 && y === 15), false);
+  assert.equal(w.openFor.hero(11, 15), true);
+  assert.equal(w.cell(11, 14), false);
+  refused(w);
+});
+
+test("A a portal: null", () => {
+  const w = world(4, 3, NORTH, { layout: INNER });
+  assert.equal(w.isPortal(4, 2), true);
+  assert.equal(w.openFor.hero(4, 1), true);
   refused(w);
 });
 
