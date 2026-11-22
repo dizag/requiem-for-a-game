@@ -333,6 +333,13 @@
     }
 
     ls.advance = function () { ls.execTick++; };
+    // Моят герой чака възкресение (поемател преди BACK-а си): той не е
+    // „изяден“ — страницата не бива да брои 8 s до изхвърляне върху него.
+    // reviveAt не се трие след възкресението, затова гледаме тика.
+    ls.reviving = function (T) {
+      const rv = ls.reviveAt.get(ls.me);
+      return rv !== undefined && T < rv;
+    };
     return ls;
   }
   return { D: D, createLock: createLock };

@@ -72,7 +72,10 @@ if (typeof document !== "undefined" && document.addEventListener){
          седалката се освобождава, а не виси окупирана от труп. */
       if (world.state === "play" && typeof HERO === "number"){
         const mh = world.heroes[HERO];
-        if (mh && !mh.alive){
+        // поемател преди BACK: героят чака възкресение, не е изяден
+        const reviving = !!(NET && NET.ls && NET.ls.reviving &&
+                            NET.ls.reviving(world.tick));
+        if (mh && !mh.alive && !reviving){
           if (!DEATH_AT){
             DEATH_AT = Date.now();
             deathBeep();

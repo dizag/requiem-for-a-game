@@ -63,11 +63,21 @@ const LAG=%d, JIT=%d, LOSS=%f, SEED=%d;
     // го пази), а max(now+d, last) не трупа закъснение при постоянен d.
     // Двете грешни модели (верига slot+=d; независим закъснение с размяна
     // на реда) убиха стаята на тик 0-15 — и дветеартефакти на харнеса.
-    let last = 0;
+    // Една ОПАШКА, не по таймер на съобщение: два таймера с еднакво `at`,
+    // смятани от цели милисекунди (Date.now), могат да се изпълнят в
+    // обратен ред. Така V-тата изпревариха welcome-а и вторият играч
+    // замръзна на тик 0 (22.11, 1 от 4 пускания) — артефакт на харнеса.
+    let last = 0, timer = null;
+    const q = [];
+    const pump = () => { timer = null;
+      while (q.length && q[0].at <= Date.now()) {
+        try { q.shift().f(); } catch (e) {} }
+      if (q.length && !timer) timer = setTimeout(pump, Math.max(0, q[0].at - Date.now())); };
     const sched = f => { const now = Date.now();
       const d = LAG + (JIT ? rng() * JIT : 0);
       const at = Math.max(now + d, last); last = at;
-      setTimeout(f, at - now); };
+      q.push({ at: at, f: f });
+      if (!timer) timer = setTimeout(pump, Math.max(0, q[0].at - now)); };
     Object.defineProperty(w, 'readyState', { get: () => so.readyState });
     w.send = m => { if (window.__LANCFG.drop || rng() < LOSS) return;
       sched(() => { try { if (so.readyState === 1) so.send(m); } catch (e) {} }); };
@@ -90,6 +100,10 @@ def stat(page):
                          "catch(e){ return null } }")
 
 def pair_cmp(pa, pb, ha, hb, tag, min_common=8):
+    if ha is None or hb is None:
+        # таб без записи (напуснал стаята) = провал с име, не срив на теста
+        fail("%s: няма записи (табът е напуснал стаята)" % tag)
+        return
     common = set(ha) & set(hb)
     bad = [(t, ha[t], hb[t]) for t in sorted(common) if ha[t] != hb[t]]
     print("%s: общи=%d разлики=%d" % (tag, len(common), len(bad)))
@@ -141,7 +155,7 @@ else:
 try:
     ts = int(time.time())
     with sync_playwright() as pw:
-        b = pw.chromium.launch(headless=True)
+        b = pw.chromium.launch(headless=os.environ.get("PAC_HEADED") != "1")
         print("режим: %s | профил lag=%d jit=%d loss=%.3f seed=%d"
               % ("LAN" if REMOTE else "емулация", LAG, JIT, LOSS, SEED))
 
