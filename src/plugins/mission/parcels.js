@@ -1,10 +1,10 @@
 // parcels.js — economy plan 2026-11-21, Task 2: the package cells of the
-// mission plugin (w.parcels, a cell-key set like the bombs' w.bombBox).
+// mission plugin (w.parcels, a cell-key set; the artifacts' piles are w.artFloor).
 // Pure cell helpers over the maze: no rnd, no time, no DOM.
 //   nearestFree(w, x, y) -> {x, y} | null: a breadth-first walk from (x, y)
 // in the core's DIRS order (N E S W); the first free cell it meets. Free
 // (pre-flight F9): floor terrain, reachable (w.reach, as spawn.js), nothing
-// in the cell's item layer (no energizer, bomb box, package or a kind a
+// in the cell's item layer (no energizer, artifact pile, package or a kind a
 // plugin claims) and no mark (not a tower cell; a portal is not floor).
 // Dots are allowed. The walk steps from an open cell only onto open cells
 // (it follows the corridors); from a wall cell onto any cell of the map, so

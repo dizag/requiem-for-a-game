@@ -13,6 +13,14 @@
 // Task 7 (the bombs plugin merged in, fuse.js): timers world.tick (artsOn)
 // runs burnDown, fuseDown, detonate, flameHits after artTick; hooks
 // onReset / onOwned clear the bombs, flames and hits (the packs stay).
+// Task 8 (floor.js), the floor piles: timers world.schedule (artRoom:
+// artsOn and fewer piles than artifacts.spawn.onMap) every
+// artifacts.spawn.every runs spawnArtifact, which asks the spawn row
+// world.artifact (placePickup, kind "artifact"); a pile cell is claimed by
+// the spawn row cell.kind (artCell: artKind "artifact"), so heroAtCenter
+// fires `enterCell hero artifact`: takeArtifact. Heroes move in index
+// order: of two on one pile in one tick the lower index takes first. Hook
+// onHeroDie scatterPack; onReset / onOwned also clear the floor.
 // viewData: the bombs, flames and floor piles for view.js, and the HUD's
 // bomb count per hero (the pack's bombs slot).
 // Pure: no DOM, no Math.random, no time.
@@ -22,6 +30,7 @@ import { nextSel, clampSel } from "./pack.js";
 import { artifactsLayer, artOf, packOf } from "./layer.js";
 import { BASE_PCT, canUse, useSelected, absorbHit, pacePct, artTick } from "./effects.js";
 import { burnDown, fuseDown, detonate, flameHits, clearBombs } from "./fuse.js";
+import { spawnArtifact, takeArtifact, scatterPack, clearFloor } from "./floor.js";
 import { keyXY } from "../../core/machine/util.js";
 import { INTENT_METHODS } from "../../core/machine/intent.js";
 import { CONV } from "../../config/numbers.js";
@@ -30,11 +39,15 @@ import { PERMILLE } from "../../core/units.js";
 // the checks the states name (pure fn(w, o)):
 //   hasArtifacts the world runs the artifacts layer (the state artsOn);
 //   artUsable    the hero's selected slot has a use;
-//   artPaced     the hero has a running dash or a selected speed.
+//   artPaced     the hero has a running dash or a selected speed;
+//   artCapped    the floor holds artifacts.spawn.onMap piles or more;
+//   isArtPile    a pile lies on the cell {key}.
 const checks = {
   hasArtifacts: (w) => artOf(w) !== null,
   artUsable:    (w, h) => artOf(w) !== null && canUse(w, h),
   artPaced:     (w, h) => artOf(w) !== null && pacePct(w, h) > BASE_PCT,
+  artCapped:    (w) => artOf(w) !== null && artOf(w).floor.length >= w.numbers.ART_ON_MAP,
+  isArtPile:    (w, o) => artOf(w) !== null && artOf(w).floor.some((f) => f.key === o.key),
 };
 
 // by "the use happened": nothing more, or the base turn back
@@ -63,6 +76,12 @@ const methods = {
   fuseDown:  (acc, { world: w }) => { fuseDown(w); return acc; },
   detonate:  (acc, { world: w }) => { detonate(w); return acc; },
   flameHits: (acc, { world: w }) => { flameHits(w); return acc; },
+  // timers artRoom world.schedule: one random pile (floor.js)
+  spawnArtifact: (acc, { world: w }) => { spawnArtifact(w); return acc; },
+  // spawn cell.kind: a pile's cell (the state artCell picked it)
+  artKind: () => "artifact",
+  // interaction enterCell hero artifact: the pile goes into the pack
+  takeArtifact: (acc, { world: w, ctx }) => { takeArtifact(w, ctx.subj.a, ctx.key); return acc; },
   // speed hero.pace: k times the hero's artifact speed (% -> ‰)
   mulArt: (acc, { world: w, subject: h }) =>
     ({ ...acc, k: (acc.k * CONV.speedPct(pacePct(w, h)) / PERMILLE) | 0 }),
@@ -86,18 +105,22 @@ function viewData(w){
            stock: Array.from(stock, (n) => n ?? 0) };
 }
 
+// a failed attempt, the maze owned: bombs, flames, hits and piles gone;
+// the packs stay (spec §6.12)
+const clearAll = (w) => { clearBombs(w); clearFloor(w); };
+
 // the version carries the catalog's sum (catalog.js versionFor): the layer
 // checks slot types against CATALOG.types (no numbers rows), so the rows
 // reach the rules id (sessionHash: id@version) through here
 export default {
   id: "artifacts", version: versionFor(CATALOG),
   layers: [artifactsLayer],
-  kinds: [],
+  kinds: ["artifact"],
   tables,
   methods,
   checks,
   templates: [],
-  hooks: { onReset: clearBombs, onOwned: clearBombs },
+  hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie: scatterPack },
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,

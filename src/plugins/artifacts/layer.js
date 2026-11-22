@@ -11,7 +11,12 @@
 //          bomb whose fire it is);
 //   hit:   {[bombId]: heroId[]}  the heroes a bomb already hurt;
 //   nextBomb: int               the next bomb's id (a running counter) }
-// Serialized, checked and restored; its checksum enters wireHash.
+// Serialized, checked and restored; its checksum enters wireHash. A floor
+// pile's key is a cell key (keyOf: a non-negative integer).
+// The world sees the floor as a pickup set (Task 8): w.artFloor (maps.json
+// pickups / pickupSets "artifact"), {has(key), add(key)} over the floor list
+// (floorSet). spawn.js placePickup adds the bare key {key}; floor.js
+// spawnArtifact completes that pile in the same call (type, count, left, hp).
 //
 // Helpers: artOf(w) (null without the layer), packOf(w, h) (creates the
 // entry), selOf(w, h) (the selected slot, sel clamped; null for an empty
@@ -43,7 +48,7 @@ const VALID = Object.freeze([
   d => byId(d.pack, p => listOf(p, isSlot)),
   d => byId(d.sel, isCount),
   d => byId(d.dash, isCount),
-  d => listOf(d.floor, f => isInt(f.key) && isSlot(f)),
+  d => listOf(d.floor, f => isCount(f.key) && isSlot(f)),
   d => listOf(d.bombs, b => isCount(b.id) && isInt(b.key) && isCount(b.fuse) && isInt(b.by)),
   d => listOf(d.flames, f => isCount(f.id) && isInt(f.key) && isCount(f.left) && isInt(f.by)),
   d => byId(d.hit, l => Array.isArray(l) && l.every(isInt)),
@@ -71,9 +76,18 @@ const copy = s => ({
 
 const artOf = w => (w.layerState && w.layerState.artifacts) || null;
 
+// the floor as a pickup set (read live: a restore replaces the state)
+const floorSet = w => Object.freeze({
+  has: key => artOf(w).floor.some(f => f.key === key),
+  add: key => { artOf(w).floor.push({ key }); },
+});
+
 const artifactsLayer = {
   id: "artifacts", kind: "LIVE", deps: ["terrain"],
-  init(w){ w.layerState.artifacts = empty(); },
+  init(w){
+    w.layerState.artifacts = empty();
+    Object.defineProperty(w, "artFloor", { value: floorSet(w), configurable: true });
+  },
   serialize(w){ return copy(artOf(w)); },
   check(w, d){ CHECKED[VALID.every(ok => ok(d ?? null))](); },
   restore(w, d){ w.layerState.artifacts = copy(d); },

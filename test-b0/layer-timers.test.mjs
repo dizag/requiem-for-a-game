@@ -86,8 +86,9 @@ test("timers: onTick hook gone (HOOKS has no onTick)", () => {
   // (fix round 1): portals' row (portalsClock: unpark a seat back in) after it;
   // artifacts T6: the artifacts row (artsOn: artTick) after ghost-ambush;
   // artifacts T7: the bombs row is gone (artsOn runs the fuse and flames)
+  // artifacts T8: artRoom (the floor spawn schedule) after artsOn
   assert.deepEqual(rows, [["siege", ["siegeClock", "siegeCalm"]], ["ghost-orders", ["ordersClock"]],
-                          ["ghost-ambush", ["ambushClock"]], ["artifacts", ["artsOn"]],
+                          ["ghost-ambush", ["ambushClock"]], ["artifacts", ["artsOn", "artRoom"]],
                           ["portals", ["portalsClock"]]]);
 });
 

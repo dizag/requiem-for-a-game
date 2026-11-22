@@ -76,10 +76,12 @@
 // under a plugin's own state (siege: siegeCalm, in owned, where the table
 // decides per hero instead): the check frightHeld (machine/timers.js) is
 // true when any such row holds, and the state panicOn wants it false.
-// onHeroDie(w, h): Siege Task 16, in killCheck for each hero the table killed
-// (a ghost or a powered hero; h.alive already false), in victim order,
-// before the end check. Pure, no w.rnd() draw. Siege: a dead attacker's
-// counter goes to 0 and its flags to -1.
+// onHeroDie(w, h): Siege Task 16, in w.killHeroes for each hero that really
+// died (a ghost, a powered hero, a bomb; h.alive already false), in victim
+// order, before the end check. Pure; it runs on every peer in the same
+// order, so a w.rnd() draw is lockstep-safe (artifacts T8: scatterPack
+// shuffles the dropped piles). Siege: a dead attacker's counter goes to 0
+// and its flags to -1.
 // A ghost's order and template (state machine Task 8) are no hooks: a
 // plugin adds rows to the layers ghostOrder (the order: a cell key, -1 = stay,
 // -2 = roam) and ghostTemplate (the template's aim and target), keyed by its

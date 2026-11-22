@@ -198,7 +198,13 @@ test("sessionHash uint32", () => {
   // artifacts rows world.tick burnDown / fuseDown / detonate / flameHits,
   // the state artUse gone, the artifacts version carries the catalog sum):
   // 1070226563 (0x3fca5c83) -> 2606329496 (0x9b596e98)
-  assert.equal(h, 2606329496, "the STD sessionHash with the bombs as an artifact");
+  assert.notEqual(h, 2606329496, "the STD sessionHash with the bombs as an artifact");
+  // artifacts T8 (the floor: states artRoom / artCell, spawn rows
+  // world.artifact and cell.kind, timers world.schedule spawnArtifact, the
+  // interaction enterCell hero artifact, kinds ["artifact"]; the numbers
+  // row BOMB_ON_MAP gone):
+  // 2606329496 (0x9b596e98) -> 2261817199 (0x86d0976f)
+  assert.equal(h, 2261817199, "the STD sessionHash with the floor piles");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

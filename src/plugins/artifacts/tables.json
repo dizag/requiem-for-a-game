@@ -3,7 +3,13 @@
     "artsOn":  ["hasArtifacts"],
     "useOk":   ["artsOn", "artUsable"],
     "useBack": ["artsOn", "!useOk"],
-    "artFast": ["artsOn", "artPaced"]
+    "artFast": ["artsOn", "artPaced"],
+    "artRoom": ["artsOn", "!artCapped"],
+    "artCell": ["isArtPile"]
+  },
+  "spawn": {
+    "artsOn":  { "world": { "artifact": [["placePickup", "artifact", "spawn.energizerTries"]] } },
+    "artCell": { "cell":  { "kind":     [["artKind"]] } }
   },
   "intent": {
     "artsOn":  { "hero": { "next": [["selectNext"]] } },
@@ -14,9 +20,15 @@
     "artsOn":  { "hero": { "hurt": [["absorbHit"]] } }
   },
   "timers": {
-    "artsOn":  { "world": { "tick": [["artTick"], ["burnDown"], ["fuseDown"], ["detonate"], ["flameHits"]] } }
+    "artsOn":  { "world": { "tick": [["artTick"], ["burnDown"], ["fuseDown"], ["detonate"], ["flameHits"]] } },
+    "artRoom": { "world": { "schedule": [["every", "artifacts.spawn.every", "spawnArtifact"]] } }
   },
   "speed": {
     "artFast": { "hero": { "pace": [["mulArt"]] } }
+  },
+  "interaction": {
+    "enterCell": { "hero": { "artifact": {
+      "*": { "*": { "*": { "*": { "*": { "*": [["takeArtifact"]] } } } } }
+    } } }
   }
 }

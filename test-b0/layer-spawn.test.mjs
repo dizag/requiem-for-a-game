@@ -236,8 +236,14 @@ test("spawn: rnd draws per try unchanged", () => {
   // artifacts T7: the bombs plugin and its box schedule are gone (the floor
   // comes in Task 8): back to those counts (80 -> 63, 12 -> 8, 101 -> 50,
   // 20 -> 12, 73 -> 72).
-  const BEFORE = { classic3: 2, "classic3@400": 63, classic9x4: 4, "classic9x4@400": 8,
-    pacman: 2, "pacman@400": 50, conquest: 2, "conquest@400": 12, owned: 4, "owned@400": 72 };
+  // artifacts T8: the floor schedule (artifacts.spawn.every, 900 ticks) runs
+  // once in 400 ticks, at attempt tick 0 after the energizer, and places one
+  // pile: one pickType draw, then 2 draws per placePickup try. Creation is
+  // unchanged; the @400 counts grow (63 -> 82, 8 -> 19, 50 -> 81, 12 -> 21,
+  // 72 -> 91): the extra draw shifts which cells are tried and the ghosts'
+  // wander after it.
+  const BEFORE = { classic3: 2, "classic3@400": 82, classic9x4: 4, "classic9x4@400": 19,
+    pacman: 2, "pacman@400": 81, conquest: 2, "conquest@400": 21, owned: 4, "owned@400": 91 };
   const cases = { classic3: { seed: 3, layout: PAC }, classic9x4: { seed: 9, nHeroes: 4, layout: WEAVE },
     pacman: { seed: 5, layout: PAC }, conquest: { seed: 3, mode: "conquest", layout: WEAVE },
     owned: { seed: 4, mode: "conquest", owned: true, nHeroes: 4, layout: WEAVE } };

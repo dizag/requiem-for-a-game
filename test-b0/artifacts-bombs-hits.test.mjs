@@ -176,7 +176,8 @@ test("classic solo: own-bomb death ends the game (over), no throw", () => {
 });
 
 // artifacts T7: reset clears the bombs, flames and hits; the pack stays (§6.12)
-test("conquest: a bomb death fails the attempt (cool), reset clears bombs, flames and hits, keeps the pack", () => {
+// (T8: a victim's own pack fell at death, §6.8)
+test("conquest: a bomb death fails the attempt (cool), reset clears bombs, flames, hits and the dropped pack", () => {
   const w = started(Base, { seed: 2, mode: "conquest" });
   const v = w.heroes[0];
   const [x, y] = freeCell(w, 4);
@@ -202,7 +203,10 @@ test("conquest: a bomb death fails the attempt (cool), reset clears bombs, flame
   assert.deepEqual(after.bombs, []);
   assert.deepEqual(after.flames, []);
   assert.deepEqual(after.hit, {});
-  assert.deepEqual(after.pack[v.id].map(p => [p.type, p.count]), [["bombs", 2]], "the pack stays");
+  // artifacts T8 (spec §6.8): the victim's pack fell at death; the reset
+  // clears those piles (§6.12; the onReset test below: the packs stay)
+  assert.deepEqual(after.pack[v.id], [], "the pack fell at death");
+  assert.deepEqual(after.floor, [], "the reset cleared the piles");
 });
 
 test("onReset and onOwned clear bombs, flames and hits; the pack stays", () => {

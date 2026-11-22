@@ -51,11 +51,11 @@ const TODAY = {
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,
   // bombs T1 (new numbers, bombs spec 2026-11-18): fuse 2 s, range 3 cells,
-  // flame 0.5 s, onMap 1; input.bothThumbs 0.15 s. Artifacts T1: give, max
-  // and recharge went to src/config/artifacts.json (types.bombs.count / max,
-  // spawn.every)
+  // flame 0.5 s; input.bothThumbs 0.15 s. Artifacts T1: give, max and
+  // recharge went to src/config/artifacts.json (types.bombs.count / max,
+  // spawn.every); T8: onMap went to artifacts.spawn.onMap
   BOMB_FUSE: 40, BOMB_RANGE: 3, BOMB_FLAME: 10,
-  BOMB_ON_MAP: 1, BOTH_THUMBS_MS: 150,
+  BOTH_THUMBS_MS: 150,
   // artifacts T1 (artifacts spec 2026-11-22 §6.1, the common sections of
   // artifacts.json): a new artifact every 45 s, at most 3 on the floor; hero
   // hp 5 of at most 10; a bomb takes 2 hp (of a shield) and kills a hero
@@ -101,7 +101,7 @@ test("bombs numbers (spec table) and the two-thumb window", () => {
   assert.equal(DEFAULTS.BOMB_FUSE, 40);      // 2.0 s
   assert.equal(DEFAULTS.BOMB_RANGE, 3);
   assert.equal(DEFAULTS.BOMB_FLAME, 10);     // 0.5 s
-  assert.equal(DEFAULTS.BOMB_ON_MAP, 1);
+  assert.equal("BOMB_ON_MAP" in DEFAULTS, false);   // artifacts T8: spawn.onMap
   assert.equal(DEFAULTS.BOTH_THUMBS_MS, 150);
 });
 

@@ -242,7 +242,7 @@ export default {
   "admin.maps.key.open": "corridor (open cell)",
   "admin.maps.key.portal": "portal",
   "admin.maps.key.portalNone": "(no current map has one)",
-  "admin.maps.key.bombs": "bomb box: small square · bomb: dark disc · flame: orange cross",
+  "admin.maps.key.bombs": "artifact: small square · bomb: dark disc · flame: orange cross",
   "admin.maps.default": "DEFAULT",
   "admin.maps.file": "file: mazes/{file}",
   "admin.maps.aliases": "short names: {list}",

@@ -64,10 +64,12 @@ test("timer frozen while dead", () => {
   const w = world({ nHeroes: 2 });
   const [a, b] = w.heroes;
   setPack(w, a, [slot("speed")]);
-  setPack(w, b, [slot("shield")]);
-  artOf(w).dash[b.id] = 5;
   w.killHeroes([{ h: b, by: null }], false);
   assert.equal(b.alive, false);
+  // artifacts T8: death drops the pack and ends the dash (floor.js
+  // scatterPack); a dead hero's pack set afterwards (a kit) must not run
+  setPack(w, b, [slot("shield")]);
+  artOf(w).dash[b.id] = 5;
   run(w, 10);
   assert.equal(w.state, "play", "the world still runs");
   assert.equal(packOf(w, a)[0].left, T.speed.durTicks - 10, "the alive hero's timer ran");
