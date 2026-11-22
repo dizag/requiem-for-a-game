@@ -172,7 +172,27 @@ test("sessionHash uint32", () => {
   // BOMB_SHIELD_DAMAGE, BOMB_KILLS came in; the bombs rows schedule every
   // artifacts.spawn.every and call takeBombs without arguments):
   // 2884695999 (0xabf0f7bf) -> 3458586327 (0xce25d6d7)
-  assert.equal(h, 3458586327, "the STD sessionHash after the artifacts catalog");
+  assert.notEqual(h, 3458586327, "the STD sessionHash after the artifacts catalog");
+  // artifacts T1 fix round 1 (the bombs version carries the catalog's sum:
+  // "bombs@1" became "bombs@1:685cca60"):
+  // 3458586327 (0xce25d6d7) -> 2648188841 (0x9dd827a9)
+  assert.equal(h, 2648188841, "the STD sessionHash with the catalog sum");
+});
+
+// artifacts T1 fix round 1: the bombs plugin reads CATALOG.types (count,
+// max), which are not numbers; its version carries the catalog's sum, so a
+// page and a relay with different artifacts.json rows never share a rules id
+test("sessionHash changes when one catalog type value changes", async () => {
+  const bombs = (await import("../src/plugins/bombs/index.js")).default;
+  const { versionFor } = await import("../src/plugins/bombs/index.js");
+  const { loadCatalog, CATALOG } = await import("../src/plugins/artifacts/catalog.js");
+  const ART = (await import("../src/config/artifacts.json", { with: { type: "json" } })).default;
+  assert.equal(bombs.version, versionFor(CATALOG));
+  const j = JSON.parse(JSON.stringify(ART));
+  j.types.bombs.max = 9;
+  const h = Core.sessionHash(loadPlugins([bombs]));
+  const moved = Core.sessionHash(loadPlugins([{ ...bombs, version: versionFor(loadCatalog(j)) }]));
+  assert.notEqual(moved, h);
 });
 
 test("sessionHash changes when one number or one layer leaf changes", () => {

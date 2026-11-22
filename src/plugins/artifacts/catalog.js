@@ -9,6 +9,18 @@
 // value out of bounds (FIELDS). The sections spawn, hero and bomb are
 // bounded by numbers.js (their rows ART_*, HERO_HP*, BOMB_*), not here.
 //
+// `sum` (uint32): fnv1a of the canonical type rows (durTicks included). The
+// type rows are rules that are not numbers rows, so sessionHash never sees
+// them; a plugin that reads CATALOG.types carries the sum in its version
+// (bombs: versionFor), and a page and a relay whose artifacts.json rows
+// differ get different rules ids. spawn/hero/bomb are not in the sum: they
+// are numbers rows, hashed with the numbers.
+//
+// World code reads spawn, hero and bomb from w.numbers (ART_SPAWN_EVERY,
+// ART_ON_MAP, HERO_HP, HERO_HP_MAX, BOMB_SHIELD_DAMAGE, BOMB_KILLS), never
+// from CATALOG.spawn/hero/bomb: only the numbers rows follow a room's
+// overrides and the admin page. CATALOG.types is the per-type part only.
+//
 // pickType(cat, rnd) -> a type name drawn with weights spawnChance (rnd:
 // w.rnd, a number in [0, 1)), or null when every weight is 0.
 //
@@ -17,6 +29,7 @@
 
 import ART from "../../config/artifacts.json" with { type: "json" };
 import { CONV } from "../../config/numbers.js";
+import { sumOf } from "../../core/hash.js";
 
 // the base actions a row may name (spec §6.3)
 export const EFFECTS_KNOWN = Object.freeze(["bombs", "shield", "speed", "dash", "jump", "life"]);
@@ -94,10 +107,12 @@ export function loadCatalog(json) {
   if (!isNode(json.types)) fail("types", "must be an object");
   const names = Object.keys(json.types).sort();
   names.forEach((n) => checkRow(n, json.types[n]));
+  const types = Object.freeze(Object.fromEntries(names.map((n) => [n, rowOf(json.types[n])])));
   return Object.freeze({
     ...Object.fromEntries(SECTIONS.map((s) => [s, Object.freeze({ ...json[s] })])),
-    types: Object.freeze(Object.fromEntries(names.map((n) => [n, rowOf(json.types[n])]))),
+    types,
     names: Object.freeze(names),
+    sum: sumOf(types) >>> 0,
   });
 }
 

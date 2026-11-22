@@ -277,8 +277,14 @@ function viewData(w){
            stock: Array.from(stock, n => n ?? NO_STOCK) };
 }
 
+// the plugin's own version, joined with the catalog's sum: takeBombs and
+// addPaid read CATALOG.types.bombs (count, max), which are no numbers rows,
+// so they reach the rules id (sessionHash: id@version) through here
+const VERSION = 1;
+const versionFor = (cat) => VERSION + ":" + cat.sum.toString(16);
+
 export default {
-  id: "bombs", version: 1,
+  id: "bombs", version: versionFor(CATALOG),
   layers: [bombsLayer],
   kinds: ["bomb"],
   tables,
@@ -291,4 +297,4 @@ export default {
   viewData,
 };
 
-export { bombsOf, stockOf, paidOf, setPaid, addPaid };
+export { bombsOf, stockOf, paidOf, setPaid, addPaid, versionFor };

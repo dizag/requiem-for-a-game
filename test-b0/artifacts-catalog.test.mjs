@@ -64,3 +64,15 @@ test("pickType is weighted and seeded", () => {
   const none = loadCatalog({ ...ok, types: { a: { ...ART.types.jump, spawnChance: 0 } } });
   assert.equal(pickType(none, () => 0.5), null);
 });
+
+// fix round 1: the type rows are rules, so the catalog carries their hash
+// (`sum`, fnv1a of the canonical rows) for the session's rules identity
+test("sum: uint32 of the type rows; same rows same sum, one value changes it", () => {
+  assert.equal(CATALOG.sum, CATALOG.sum >>> 0);
+  assert.equal(loadCatalog(clone(ART)).sum, CATALOG.sum);
+  assert.notEqual(loadCatalog(withField("bombs", "max", 9)).sum, CATALOG.sum);
+  assert.notEqual(loadCatalog(withField("shield", "duration", 31)).sum, CATALOG.sum);
+  const moved = clone(ART);
+  moved.spawn.every = 46;               // spawn/hero/bomb are numbers rows, hashed there
+  assert.equal(loadCatalog(moved).sum, CATALOG.sum);
+});

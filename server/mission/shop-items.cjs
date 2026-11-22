@@ -1,6 +1,7 @@
 // shop-items.cjs — the shop's two wares (economy plan, Task 9): each item's
 // field in a kit and the numbers (shop-nums.cjs: src/config/numbers.js and,
-// for the bomb, the artifacts catalog) that price and cap it. KitBook and Shop read the same table, so a new ware is one row here.
+// for the bomb, the artifacts catalog) that price and cap it. KitBook and
+// Shop read the same table, so a new ware is one row here.
 "use strict";
 
 const ITEMS = Object.freeze({
