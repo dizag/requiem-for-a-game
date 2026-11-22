@@ -6,12 +6,15 @@
 // object it is given, never the world, NET or globals, and touches no DOM at
 // import time.
 //   view  {simMs, towers:[{x, y, taken}], ownerCi}  (cell coordinates)
-//   theme {cell, halo?, core?, neutral?, base?, player?}
+//   theme {cell, halo?, core?, neutral?, base?, player?, flag?, edge?}
 // ctx is already transformed into world space (cell * x, cell * y), as for
-// the energizers in pac-render.js. The sizes are fractions of a cell (the
-// plinth and pennant of draw.js drawTowers).
-const SIZE = Object.freeze({ plinth: 0.45, ring: 0.4, pole: 0.8, poleX: 0.27,
-                             flagW: 0.4, flagH: 0.28 });
+// the energizers in pac-render.js. The plinth sizes are fractions of a cell
+// (as draw.js drawTowers); the flag's are the theme's (theme.flag, shared
+// with the siege towers), drawn with a dark edge (theme.edge) so the owner's
+// flag stands out from its ring of the same colour (owner 2026-11-23).
+const SIZE = Object.freeze({ plinth: 0.45, ring: 0.4 });
+const FLAG = Object.freeze({ pole: 1.2, poleX: 0.3, foot: 0.2, w: 0.8, h: 0.55, poleW: 3, edgeW: 2 });
+const EDGE = "rgba(2,6,18,.9)";
 
 function flagColour(view, theme, t){
   const pal = theme.player;
@@ -26,15 +29,18 @@ function drawPlinth(ctx, theme, cx, cy, s, col){
   ctx.beginPath(); ctx.arc(cx, cy, SIZE.ring * s, 0, Math.PI * 2); ctx.stroke();
 }
 
-function drawFlag(ctx, cx, cy, s, col){
-  const px = cx + SIZE.poleX * s, top = cy - SIZE.pole * s;
-  ctx.strokeStyle = col; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(px, cy - SIZE.plinth * s * 0.4); ctx.lineTo(px, top); ctx.stroke();
-  ctx.fillStyle = col;
+function drawFlag(ctx, theme, cx, cy, s, col){
+  const F = theme.flag || FLAG, edge = theme.edge || EDGE;
+  const px = cx + F.poleX * s, top = cy - F.pole * s, foot = cy - F.foot * s;
+  ctx.strokeStyle = edge; ctx.lineWidth = F.poleW + F.edgeW * 2;
+  ctx.beginPath(); ctx.moveTo(px, foot); ctx.lineTo(px, top); ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = F.poleW;
+  ctx.beginPath(); ctx.moveTo(px, foot); ctx.lineTo(px, top); ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(px, top); ctx.lineTo(px + SIZE.flagW * s, top + SIZE.flagH * s / 2);
-  ctx.lineTo(px, top + SIZE.flagH * s);
-  ctx.closePath(); ctx.fill();
+  ctx.moveTo(px, top); ctx.lineTo(px + F.w * s, top + F.h * s / 2); ctx.lineTo(px, top + F.h * s);
+  ctx.closePath();
+  ctx.fillStyle = col; ctx.fill();
+  ctx.strokeStyle = edge; ctx.lineWidth = F.edgeW; ctx.stroke();
   ctx.lineWidth = 1;
 }
 
@@ -52,7 +58,7 @@ function draw2d(ctx, view, theme){
   for (const t of view.towers){
     const cx = t.x * s, cy = t.y * s, col = flagColour(view, theme, t);
     drawPlinth(ctx, theme, cx, cy, s, col);
-    drawFlag(ctx, cx, cy, s, col);
+    drawFlag(ctx, theme, cx, cy, s, col);
     if (!t.taken) drawEnergizer(ctx, theme, cx, cy, pulse);
   }
 }

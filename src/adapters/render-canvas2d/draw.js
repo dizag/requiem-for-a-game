@@ -25,6 +25,7 @@ function themeOf(A){
 // what a plugin's draw2d gets as its theme (src/ports/render.js PluginTheme)
 const pluginTheme = (T) => Object.freeze({ cell: CELL, halo: T.tower.halo, core: T.tower.core,
                                            neutral: T.tower.neutral, base: T.tower.base,
+                                           flag: T.tower.flag, edge: T.tower.edge,
                                            ghost: T.pal.ghost, player: T.pal.player,
                                            parcel: T.parcel });
 
@@ -186,6 +187,23 @@ function createArcs(T){
 // spec §7.3): a dark plinth ringed in the holder's colour with its pennant
 // (a neutral tower, holder -1: a grey ring, no pennant), and the tower
 // energizer on top only while it is there (ready)
+// a tower's pennant (theme tower.flag, fractions of a cell s): a pole and a
+// triangle in `col`, both with a dark edge so an owner's flag stands out
+// from its ring and the energizer of the same colour. Every tower flies one:
+// grey while nobody holds it.
+function drawPennant(ctx, TW, cx, cy, s, col){
+  const F = TW.flag, px = cx + F.poleX * s, top = cy - F.pole * s, foot = cy - F.foot * s;
+  ctx.strokeStyle = TW.edge; ctx.lineWidth = F.poleW + F.edgeW * 2;
+  ctx.beginPath(); ctx.moveTo(px, foot); ctx.lineTo(px, top); ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = F.poleW;
+  ctx.beginPath(); ctx.moveTo(px, foot); ctx.lineTo(px, top); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(px, top); ctx.lineTo(px + F.w * s, top + F.h * s / 2); ctx.lineTo(px, top + F.h * s);
+  ctx.closePath();
+  ctx.fillStyle = col; ctx.fill();
+  ctx.strokeStyle = TW.edge; ctx.lineWidth = F.edgeW; ctx.stroke();
+}
+
 function drawTowers(ctx, T, v, towers, keep){
   const epulse = pulseAt(v);
   for (const tw of towers){
@@ -196,14 +214,7 @@ function drawTowers(ctx, T, v, towers, keep){
     ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = col; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(cx, cy, 13.5, 0, Math.PI * 2); ctx.stroke();
-    if (tw.holder >= 0){
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(cx + 9, cy - 6); ctx.lineTo(cx + 9, cy - 26); ctx.stroke();
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(cx + 9, cy - 26); ctx.lineTo(cx + 22, cy - 21.5); ctx.lineTo(cx + 9, cy - 17);
-      ctx.closePath(); ctx.fill();
-    }
+    drawPennant(ctx, T.tower, cx, cy, CELL, col);
     ctx.lineWidth = 1;
     if (!tw.ready) continue;
     ctx.fillStyle = T.tower.halo;

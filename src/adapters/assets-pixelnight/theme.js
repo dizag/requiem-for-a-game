@@ -13,8 +13,13 @@ const PIXEL_NIGHT = {
           mini: "rgba(74,140,186,.55)" },
   dot: { fill: "#ffd94a", glow: "rgba(255,214,110,.85)" },
   energizer: { halo: "rgba(120,240,255,.18)", core: "#fff2b0" },
+  // flag: a tower's pennant in fractions of a cell (pole top, offset and foot,
+  // pennant width and height, the pole's and the dark edge's widths in px),
+  // shared by the towers plugin and the siege towers (owner 2026-11-23: the
+  // flags must be seen, also in the owner's own colour next to its ring)
   tower: { halo: "rgba(120,240,255,.18)", core: "#fff2b0", neutral: "#8b93a3",
-           base: "rgba(2,6,18,.75)" },
+           base: "rgba(2,6,18,.75)", edge: "rgba(2,6,18,.9)",
+           flag: { pole: 1.2, poleX: 0.3, foot: 0.2, w: 0.8, h: 0.55, poleW: 3, edgeW: 2 } },
   hero: { power: "#fff2b0", glow: "rgba(255,214,110,.9)", rim: "rgba(255,240,180,.35)",
           dead: "rgba(155,165,185,.8)", marker: "rgba(120,240,255,.55)",
           mini: "#ffd94a" },
