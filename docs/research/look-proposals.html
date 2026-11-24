@@ -1,0 +1,249 @@
+<title>Облик на Лабиринтната империя</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Exo+2:wght@400;600;800&family=Press+Start+2P&family=Unbounded:wght@500;800&family=Rubik:wght@400;600&family=Jura:wght@500;700&display=swap">
+<style>
+/* Layout: витрина — четири „кабинета“ един под друг, всеки с живо мини-табло, палитра и бележки. Тъмна рамка нарочно, за да се виждат игрите както на екран. */
+:root{
+  --bg:#0c0e14; --panel:#141822; --line:#262c3a; --fg:#e7e9ef; --muted:#9aa2b4; --accent:#ffd34d;
+  --f-head:"Exo 2","Segoe UI",system-ui,sans-serif; --f-body:"Exo 2","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{background:var(--bg);color:var(--fg)}
+body{font:16px/1.55 var(--f-body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1080px;margin:0 auto;display:grid;gap:36px}
+header h1{font:800 clamp(28px,5vw,44px)/1.1 var(--f-head);margin:0 0 10px;text-wrap:balance}
+header p{color:var(--muted);max-width:68ch;margin:0}
+.lead{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;color:var(--muted)}
+.chip b{color:var(--fg);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:760px){.card{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;border-radius:10px;overflow:hidden;max-width:100%}
+.stage canvas{display:block;width:100%;height:auto}
+.stage button{position:absolute;right:8px;bottom:8px;font:600 12px var(--f-body);background:#000a;color:#fff;border:1px solid #fff4;border-radius:6px;padding:5px 9px;cursor:pointer}
+.stage button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.info{min-width:0;display:grid;gap:14px}
+.tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.info h2{margin:2px 0 0;font-size:26px;line-height:1.15}
+.info p{margin:0;max-width:65ch}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw div{display:grid;gap:3px;font-size:11px;color:var(--muted);width:68px}
+.sw i{display:block;height:30px;border-radius:6px;border:1px solid #ffffff22}
+.sw code{font-size:11px;color:var(--fg)}
+ul{margin:0;padding-left:18px}
+li{margin:2px 0}
+.pros{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:520px){.pros{grid-template-columns:minmax(0,1fr)}}
+.pros h3{margin:0 0 4px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.rec{border:1px solid var(--accent);border-radius:14px;padding:20px;display:grid;gap:10px}
+.rec h2{margin:0;font:800 24px/1.2 var(--f-head);color:var(--accent)}
+.rec p{margin:0;max-width:70ch}
+.font-sample{font-size:20px;line-height:1.3}
+footer{color:var(--muted);font-size:13px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>Четири облика за Лабиринтната империя</h1>
+  <p>Прегледах как изглеждат модерните аркадни игри от последните години. Гледах неоновите стрелялки на тъмен фон, плоските минималистични игри като Mini Metro, пикселната ретро вълна и стратегиите с кули. Ето четири предложения. Всяко е наш собствен облик, а не копие на чужда игра. Таблата по-долу се рисуват на живо. Натиснете бутона на всяко, за да видите екрана при провал.</p>
+  <div class="lead">
+    <span class="chip">Общо за всички: <b>кулите са най-големите обекти след героя</b></span>
+    <span class="chip"><b>Цвят + форма</b>, никога само цвят (за далтонисти)</span>
+    <span class="chip">Таблото с точките е <b>тънка лента горе</b>, долу е мястото за палеца</span>
+    <span class="chip">Шрифтове <b>с кирилица</b></span>
+  </div>
+</header>
+
+<section id="cards" class="wrap" style="gap:28px"></section>
+
+<section class="rec">
+  <h2>Моят съвет</h2>
+  <p><b>Основа: „Неонова крепост“ (1).</b> Тя дава най-силното аркадно усещане и героят и кулите се четат най-лесно на тъмния фон. На телефон върви бързо, ако сиянието на стените се нарисува веднъж в началото, а не на всеки кадър.</p>
+  <p><b>За картата с лабиринтите (фаза E): „Територия“ (4).</b> Там важи кой какво владее. Затова помагат спокойните плътни цветове на отборите и щриховката за чужда земя.</p>
+  <p><b>Цветовете на обликите да се пазят в една таблица.</b> Тогава „Пиксел“ (3) и „Метро карта“ (2) по-късно стават просто теми, които играчът превключва. Към тях може да се добави и тема за далтонисти.</p>
+</section>
+
+<footer>Подробностите с източниците са в docs/research/2026-11-14-arcade-visual-styles.md в новата папка. Цветовете са подбрани от мен по образ на всеки стил.</footer>
+</div>
+
+<script>
+const MAZE=[
+"###############",
+"#T.....#.....T#",
+"#.###.###.###.#",
+"#.............#",
+"#.##.#####.##.#",
+"#....#   #....#",
+"####.# G #.####",
+"#....#G G#....#",
+"#.##.#####.##.#",
+"#......P......#",
+"#.###.###.###.#",
+"#T.....#.....T#",
+"###############"];
+const THEMES=[
+ {id:"neon",name:"Неонова крепост",tag:"Светлина върху мрак",
+  desc:"Тънки светещи стени върху почти черно. Героят е най-яркото и топло нещо на екрана. Кулите са студени циан пръстени, които пулсират. Взетата кула светва в цвета на героя. Точките са малки бели искри.",
+  font:"'Russo One',sans-serif",fontName:"Russo One + Exo 2",
+  c:{bg:"#070a18",wall:"#2f63ff",wallFill:"#0d1433",dot:"#fff6c8",hero:"#ffe14d",tower:"#3df2ff",towerTaken:"#ffe14d",hud:"#0a0e22",hudText:"#e9eeff",ghosts:["#ff4a3d","#ff5fa8","#ff9e2c","#b46bff"],over:"rgba(4,6,16,.72)",bad:"#ff4a3d"},
+  glow:true,round:false,pixel:false,
+  pros:["Най-силно „аркадно“ усещане","Героят и кулите се виждат веднага","Ефектите (искри, разклащане) стоят естествено"],
+  cons:["Сиянието е скъпо, ако се рисува всеки кадър","Изисква дисциплина, иначе става шарено"]},
+ {id:"metro",name:"Метро карта",tag:"Плоско и минимално",
+  desc:"Стените са дебели заоблени линии, като на схема на метро. Фонът е светъл и хладен. Нищо не свети. Всеки преследвач има свой цвят от палитрата за далтонисти и своя форма. Кулите са квадратни „станции“ в ъглите.",
+  font:"'Unbounded',sans-serif",fontName:"Unbounded + Rubik",
+  c:{bg:"#e6ecf1",wall:"#1f2a3a",wallFill:"#e6ecf1",dot:"#53627a",hero:"#e69f00",tower:"#0072b2",towerTaken:"#e69f00",hud:"#1f2a3a",hudText:"#f3f6f9",ghosts:["#d55e00","#cc79a7","#009e73","#56b4e9"],over:"rgba(230,236,241,.82)",bad:"#d55e00",overText:"#1f2a3a"},
+  glow:false,round:true,pixel:false,
+  pros:["Най-четимо на малък екран","Готово за далтонисти","Евтино за рисуване"],
+  cons:["По-спокойно, по-малко „екшън“","Светлият фон уморява нощем"]},
+ {id:"pixel",name:"Пиксел нощ",tag:"Ново ретро",
+  desc:"Ограничена палитра от 16 цвята и едри пиксели, нарисувани в малка резолюция и увеличени без размазване. Кулите са оранжеви кристали. Носталгично, топло и много евтино за телефона. Трябва обаче героите да се рисуват специално за клетки от 11–14 пиксела.",
+  font:"'Press Start 2P',monospace",fontName:"Press Start 2P + Rubik",
+  c:{bg:"#1d2b53",wall:"#29adff",wallFill:"#1d2b53",dot:"#fff1e8",hero:"#ffec27",tower:"#ffa300",towerTaken:"#ffec27",hud:"#000000",hudText:"#fff1e8",ghosts:["#ff004d","#ff77a8","#00e436","#83769c"],over:"rgba(0,0,0,.7)",bad:"#ff004d"},
+  glow:false,round:false,pixel:true,
+  pros:["Най-евтино за рисуване","Ясен, характерен стил","Лесно се правят нови теми"],
+  cons:["Всеки спрайт трябва да се рисува на ръка","Малките клетки на телефон губят детайл"]},
+ {id:"terr",name:"Територия",tag:"Стратегия с кули",
+  desc:"Каменни стени и тъмна земя. Пода на вече изядените коридори се оцветява в цвета на играча, така че завладяното се вижда с един поглед. Кулите са най-големите обекти, с пръстен на заряд около тях. Чуждата земя е с наклонена щриховка.",
+  font:"'Jura',sans-serif",fontName:"Jura + Rubik",
+  c:{bg:"#141820",wall:"#46516a",wallFill:"#262d3b",dot:"#c9d2e3",hero:"#e69f00",tower:"#56b4e9",towerTaken:"#e69f00",hud:"#0e1117",hudText:"#e3e8f2",ghosts:["#d55e00","#cc79a7","#009e73","#f0e442"],own:"rgba(230,159,0,.22)",over:"rgba(10,12,18,.74)",bad:"#d55e00"},
+  glow:false,round:false,pixel:false,territory:true,
+  pros:["Показва целта на фазата: „завладей“","Работи и за картата от много лабиринти","Отборите се различават по цвят и щриховка"],
+  cons:["По-малко блясък в самата гонитба","Иска внимание, за да не стане тъмно-сиво"]}
+];
+
+const CELL=22,COLS=15,ROWS=13,HUD=34;
+function px(ctx,x,y,s,col){ctx.fillStyle=col;ctx.fillRect(Math.round(x),Math.round(y),s,s)}
+
+function draw(cv,t,state){
+  const ctx=cv.getContext("2d"),c=t.c,W=COLS*CELL,H=ROWS*CELL+HUD;
+  cv.width=W*2;cv.height=H*2;ctx.setTransform(2,0,0,2,0,0);
+  ctx.imageSmoothingEnabled=!t.pixel;
+  ctx.fillStyle=c.bg;ctx.fillRect(0,0,W,H);
+  // HUD
+  ctx.fillStyle=c.hud;ctx.fillRect(0,0,W,HUD);
+  ctx.fillStyle=c.hudText;ctx.textBaseline="middle";
+  const fs=t.pixel?9:13;ctx.font=fs+"px "+t.font;
+  ctx.textAlign="left";ctx.fillText("4 820",10,HUD/2+1);
+  ctx.textAlign="right";ctx.fillText("ОПИТ 3",W-10,HUD/2+1);
+  // tower pips in HUD
+  for(let i=0;i<4;i++){const x=W/2-33+i*22,y=HUD/2;ctx.beginPath();
+    if(i<2){ctx.fillStyle=c.towerTaken;}else{ctx.fillStyle="transparent";}
+    ctx.strokeStyle=i<2?c.towerTaken:c.tower;ctx.lineWidth=2;
+    if(t.round||t.pixel){ctx.rect(x-6,y-6,12,12)}else{ctx.arc(x,y,6,0,7)}
+    if(i<2)ctx.fill();ctx.stroke();}
+  ctx.save();ctx.translate(0,HUD);
+  const g=(x,y)=>MAZE[y]&&MAZE[y][x];
+  const taken=new Set(["1,1","13,1"]);
+  // territory floor (eaten corridors upper half)
+  if(t.territory){
+    for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const ch=g(x,y);if(ch!=="#"&&y<=4){ctx.fillStyle=c.own;ctx.fillRect(x*CELL,y*CELL,CELL,CELL)}}
+    // hatched foreign strip, bottom-right
+    ctx.save();ctx.beginPath();ctx.rect(8*CELL,10*CELL,6*CELL,2*CELL);ctx.clip();ctx.strokeStyle="rgba(204,121,167,.35)";ctx.lineWidth=2;
+    for(let k=-60;k<200;k+=7){ctx.beginPath();ctx.moveTo(8*CELL+k,10*CELL);ctx.lineTo(8*CELL+k-44,12*CELL);ctx.stroke()}ctx.restore();
+  }
+  // walls
+  if(t.round){
+    ctx.strokeStyle=c.wall;ctx.lineWidth=6;ctx.lineCap="round";ctx.lineJoin="round";
+    for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(g(x,y)==="#"){
+      const cx=x*CELL+CELL/2,cy=y*CELL+CELL/2;
+      if(g(x+1,y)==="#"){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+CELL,cy);ctx.stroke()}
+      if(g(x,y+1)==="#"){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx,cy+CELL);ctx.stroke()}
+      if(g(x+1,y)!=="#"&&g(x-1,y)!=="#"&&g(x,y+1)!=="#"&&g(x,y-1)!=="#"){ctx.beginPath();ctx.arc(cx,cy,3,0,7);ctx.fillStyle=c.wall;ctx.fill()}
+    }
+  }else{
+    for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(g(x,y)==="#"){
+      const X=x*CELL,Y=y*CELL;
+      ctx.fillStyle=c.wallFill;ctx.fillRect(X,Y,CELL,CELL);
+      ctx.strokeStyle=c.wall;ctx.lineWidth=t.pixel?2:1.6;
+      if(t.glow){ctx.shadowColor=c.wall;ctx.shadowBlur=8}
+      ctx.beginPath();
+      if(g(x,y-1)!=="#"){ctx.moveTo(X,Y+2);ctx.lineTo(X+CELL,Y+2)}
+      if(g(x,y+1)!=="#"){ctx.moveTo(X,Y+CELL-2);ctx.lineTo(X+CELL,Y+CELL-2)}
+      if(g(x-1,y)!=="#"){ctx.moveTo(X+2,Y);ctx.lineTo(X+2,Y+CELL)}
+      if(g(x+1,y)!=="#"){ctx.moveTo(X+CELL-2,Y);ctx.lineTo(X+CELL-2,Y+CELL)}
+      ctx.stroke();ctx.shadowBlur=0;
+      if(t.territory){ctx.fillStyle="rgba(255,255,255,.04)";ctx.fillRect(X+3,Y+3,CELL/2-4,CELL/2-4)}
+    }
+  }
+  // dots, towers, actors
+  const tt=state.t;
+  let gi=0;
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    const ch=g(x,y),cx=x*CELL+CELL/2,cy=y*CELL+CELL/2;
+    if(ch==="."){
+      if(t.territory&&y<=4)continue;
+      if(t.pixel)px(ctx,cx-2,cy-2,4,c.dot);
+      else{ctx.beginPath();ctx.arc(cx,cy,t.round?2.2:1.9,0,7);ctx.fillStyle=c.dot;if(t.glow){ctx.shadowColor=c.dot;ctx.shadowBlur=4}ctx.fill();ctx.shadowBlur=0}
+    }
+    if(ch==="T"){
+      const isT=taken.has(x+","+y),col=isT?c.towerTaken:c.tower,p=.5+.5*Math.sin(tt/300+x);
+      if(t.pixel){const s=12;px(ctx,cx-s/2,cy-s/2,s,col);px(ctx,cx-2,cy-2,4,c.bg);if(!isT&&p>.5)px(ctx,cx-1,cy-s/2-4,2,col)}
+      else if(t.round){ctx.fillStyle=c.wallFill;ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.rect(cx-7,cy-7,14,14);ctx.fill();ctx.stroke();if(isT){ctx.fillStyle=col;ctx.fillRect(cx-3,cy-3,6,6)}}
+      else{
+        if(t.glow){ctx.shadowColor=col;ctx.shadowBlur=10+8*p}
+        ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(cx,cy,8,0,7);ctx.stroke();
+        ctx.fillStyle=col;ctx.beginPath();ctx.arc(cx,cy,isT?5:3.4,0,7);ctx.fill();ctx.shadowBlur=0;
+        if(t.territory&&!isT){ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.arc(cx,cy,11,-Math.PI/2,-Math.PI/2+Math.PI*2*((tt/40)%100)/100);ctx.stroke()}
+      }
+    }
+    if(ch==="G"){const col=c.ghosts[gi%4];drawChaser(ctx,t,cx,cy+(gi===0?-0:0),col,gi,tt,state.fail);gi++}
+    if(ch==="P"&&!state.fail){drawHero(ctx,t,cx+Math.sin(tt/400)*6,cy,c.hero,tt)}
+  }
+  // the 4th chaser hunting in corridor
+  drawChaser(ctx,t,3*CELL+CELL/2+Math.sin(tt/500)*8,9*CELL+CELL/2,c.ghosts[3],3,tt,state.fail);
+  ctx.restore();
+  if(state.fail){
+    ctx.fillStyle=c.over;ctx.fillRect(0,0,W,H);
+    ctx.textAlign="center";ctx.fillStyle=c.overText||"#fff";
+    ctx.font=(t.pixel?11:20)+"px "+t.font;ctx.fillText("ОПИТЪТ ПРОПАДНА",W/2,H/2-26);
+    const sec=30-Math.floor((tt/1000)%30);
+    ctx.font=(t.pixel?9:13)+"px "+t.font;ctx.fillStyle=c.bad;ctx.fillText("нов опит след "+sec+" с",W/2,H/2+4);
+    // drain ring
+    ctx.strokeStyle=c.overText||"#fff";ctx.globalAlpha=.25;ctx.lineWidth=4;ctx.beginPath();ctx.arc(W/2,H/2+46,16,0,7);ctx.stroke();ctx.globalAlpha=1;
+    ctx.strokeStyle=c.bad;ctx.beginPath();ctx.arc(W/2,H/2+46,16,-Math.PI/2,-Math.PI/2+Math.PI*2*sec/30);ctx.stroke();
+  }
+}
+function drawHero(ctx,t,x,y,col,tt){
+  const m=.25+.2*Math.abs(Math.sin(tt/120));
+  if(t.pixel){for(let yy=-4;yy<4;yy++)for(let xx=-4;xx<4;xx++){const a=Math.atan2(yy+.5,xx+.5);if(xx*xx+yy*yy<=17&&!(Math.abs(a)<m*2.2&&xx>-1))px(ctx,x+xx*2,y+yy*2,2,col)}return}
+  if(t.glow){ctx.shadowColor=col;ctx.shadowBlur=14}
+  ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,8,m*Math.PI,(2-m)*Math.PI);ctx.closePath();ctx.fill();ctx.shadowBlur=0;
+}
+function drawChaser(ctx,t,x,y,col,i,tt,fail){
+  // each chaser: own silhouette (diamond, triangle, square, hexagon) — shape + colour
+  ctx.fillStyle=col;ctx.strokeStyle=col;
+  if(t.glow){ctx.shadowColor=col;ctx.shadowBlur=10}
+  const r=7.5,b=Math.sin(tt/200+i)*1;
+  ctx.beginPath();
+  if(t.pixel){ctx.shadowBlur=0;const s=[[0,-3,1,6],[-3,-1,7,4],[-3,3,2,1],[2,3,2,1]];for(const q of s)px(ctx,x+q[0]*2,y+q[1]*2,1,col);ctx.fillRect(Math.round(x)-6,Math.round(y)-4,12,10);ctx.fillStyle="#fff1e8";ctx.fillRect(Math.round(x)-4,Math.round(y)-2,3,3);ctx.fillRect(Math.round(x)+1,Math.round(y)-2,3,3);return}
+  if(i===0){ctx.moveTo(x,y-r+b);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y)}
+  else if(i===1){ctx.moveTo(x,y-r+b);ctx.lineTo(x+r,y+r*.8);ctx.lineTo(x-r,y+r*.8)}
+  else if(i===2){ctx.rect(x-r*.85,y-r*.85+b,r*1.7,r*1.7)}
+  else{for(let k=0;k<6;k++){const a=k*Math.PI/3;ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r+b)}}
+  ctx.closePath();ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle=t.round?"#fff":"#0b0d14";ctx.beginPath();ctx.arc(x-2.4,y-.5,1.6,0,7);ctx.arc(x+2.4,y-.5,1.6,0,7);ctx.fill();
+}
+
+const host=document.getElementById("cards");const states=[];
+THEMES.forEach((t,i)=>{
+  const el=document.createElement("article");el.className="card";
+  el.innerHTML=`<div class="stage"><canvas aria-label="Примерно табло в стил ${t.name}"></canvas><button type="button" id="fail-${t.id}">Покажи провал</button></div>
+  <div class="info"><div><div class="tag">${i+1} · ${t.tag}</div><h2 style="font-family:${t.font};${t.pixel?'font-size:16px;line-height:1.6':''}">${t.name}</h2></div>
+  <p>${t.desc}</p>
+  <div class="sw">${[["фон",t.c.bg],["стени",t.c.wall],["герой",t.c.hero],["кула",t.c.tower],["точка",t.c.dot],...t.c.ghosts.map((g,k)=>["враг "+(k+1),g])].map(([n,h])=>`<div><i style="background:${h}"></i>${n}<code>${h}</code></div>`).join("")}</div>
+  <div class="font-sample" style="font-family:${t.font};${t.pixel?'font-size:12px;line-height:1.8':''}">ЛАБИРИНТЪТ Е ТВОЙ · 4 820</div>
+  <div class="tag" style="letter-spacing:.06em;text-transform:none">Шрифтове: ${t.fontName}</div>
+  <div class="pros"><div><h3>Силни страни</h3><ul>${t.pros.map(p=>`<li>${p}</li>`).join("")}</ul></div><div><h3>Цена</h3><ul>${t.cons.map(p=>`<li>${p}</li>`).join("")}</ul></div></div></div>`;
+  host.appendChild(el);
+  const st={t:0,fail:false,cv:el.querySelector("canvas"),th:t};states.push(st);
+  const btn=el.querySelector("button");
+  btn.addEventListener("click",()=>{st.fail=!st.fail;btn.textContent=st.fail?"Обратно към играта":"Покажи провал"});
+});
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(ts){states.forEach(s=>{s.t=reduce?0:ts;draw(s.cv,s.th,s)});if(!reduce)requestAnimationFrame(frame)}
+document.fonts&&document.fonts.ready.then(()=>requestAnimationFrame(frame));
+requestAnimationFrame(frame);
+</script>
