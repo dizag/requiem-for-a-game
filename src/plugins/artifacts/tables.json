@@ -2,7 +2,6 @@
   "states": {
     "artsOn":  ["hasArtifacts"],
     "useOk":   ["artsOn", "artUsable"],
-    "useBack": ["artsOn", "!useOk"],
     "artFast": ["artsOn", "artPaced"],
     "artRoom": ["artsOn", "!artCapped"],
     "artCell": ["isArtPile"]
@@ -13,8 +12,7 @@
   },
   "intent": {
     "artsOn":  { "hero": { "next": [["selectNext"]] } },
-    "useOk":   { "hero": { "use":  [["useSelected"]] } },
-    "useBack": { "hero": { "use":  [["turnBack"]] } }
+    "useOk":   { "hero": { "use":  [["useSelected"]] } }
   },
   "lifecycle": {
     "artsOn":  { "hero": { "hurt": [["absorbHit"]] } }

@@ -139,7 +139,7 @@ test("use with bombs selected drops a bomb and spends one", () => {
   assert.equal(h.want, want0, "no turn");
 });
 
-test("use on a bombed cell turns back; nothing is spent", () => {
+test("use on a bombed cell does nothing; nothing is spent", () => {
   const w = started(Weave, { seed: 3 });
   const h = w.heroes[0];
   const [x, y] = freeCell(w);
@@ -151,5 +151,5 @@ test("use on a bombed cell turns back; nothing is spent", () => {
   w.stepTick([USE]);
   assert.equal(s.bombs.length, 1, "no second bomb");
   assert.equal(packOf(w, h)[0].count, 2);
-  assert.equal(h.want, back);
+  assert.notEqual(h.want, back, "no turn back");
 });

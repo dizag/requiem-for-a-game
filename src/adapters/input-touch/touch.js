@@ -4,26 +4,13 @@
 // menu once the round is over). target = {left, right, surface} elements;
 // a missing one is skipped.
 //   The middle button (owner 2026-11-28, target.use): one press emits
-// {k:"use"} — the selected backpack piece (a bomb, a jump, ...); it clears
-// the two-thumbs pair, so a turn right after it stays a turn.
-//
-// Bombs Task 6 (Ruling 15), two thumbs: a press on one button emits its
-// turn at once (no added latency); a press on the OTHER button within
-// opts.bothMs (config input.bothThumbs, by the events' timeStamp; the
-// caller passes it, main.js from DEFAULTS.BOTH_THUMBS_MS) emits
-// {k:"use"} instead of a turn and consumes the pair (a third quick press
-// is a turn again). Two presses of the same side are two turns.
-// pair state -> what the press emits: a use (the pair is consumed) or a turn
-const PRESS = {
-  pair: () => ({ it: { k: "use" }, last: null }),
-  single: (s, t) => ({ it: { k: "turn", s }, last: { s, t } }),
-};
-
+// {k:"use"} — the selected backpack piece (a bomb, a jump, ...). It is the
+// only way to use a piece: owner 2026-11-28 "пускането на бомбата се случи
+// един път автоматично ... Единствено ръчно" — the old two-thumbs pair (left
+// then right quickly = use) dropped bombs on plain quick turns, so it is gone.
 /** @type {import("../../ports/input.js").CreateInput} */
-function createTouch(target, opts){
-  const bothMs = opts.bothMs;
+function createTouch(target){
   let cb = null;
-  let last = null;                 // the previous unpaired button press {s, t}
   const offs = [];
   function on(el, f){
     if (!el) return;
@@ -31,18 +18,9 @@ function createTouch(target, opts){
     el.addEventListener("pointerdown", g);
     offs.push(() => el.removeEventListener("pointerdown", g));
   }
-  function press(s){
-    return (e) => {
-      const t = e.timeStamp;
-      const paired = !!last && last.s === -s && t - last.t >= 0 && t - last.t <= bothMs;
-      const r = PRESS[paired ? "pair" : "single"](s, t);
-      last = r.last;
-      return r.it;
-    };
-  }
-  on(target.left, press(-1));
-  on(target.right, press(1));
-  on(target.use, () => { last = null; return { k: "use" }; });
+  on(target.left, () => ({ k: "turn", s: -1 }));
+  on(target.right, () => ({ k: "turn", s: 1 }));
+  on(target.use, () => ({ k: "use" }));
   on(target.surface, () => ({ k: "start" }));
   return {
     onIntent(f){ cb = f; },

@@ -86,7 +86,7 @@ test("drop with bombs selected: one bomb at the hero's cell, count - 1, fuse = b
   assert.equal(h.want, want0);
 });
 
-test("the last bomb empties its slot; the next use turns back", () => {
+test("the last bomb empties its slot; the next use does nothing", () => {
   const w = dropWorld();
   const h = w.heroes[0];
   armed(w, h, 1);
@@ -96,23 +96,23 @@ test("the last bomb empties its slot; the next use turns back", () => {
   for (let t = 0; t < 3; t++) w.stepTick([0, 0]);
   const back = (h.h + 2) % 4;
   w.stepTick([DROP, 0]);
-  assert.equal(h.want, back);
+  assert.notEqual(h.want, back, "no turn back");
   assert.equal(artOf(w).bombs.length, 1);
 });
 
-test("drop with an empty pack is a 180° turn (want = reverse heading), no bomb", () => {
+test("drop with an empty pack does nothing (no turn), no bomb", () => {
   const w = dropWorld();
   const h = w.heroes[0];
   const back = (h.h + 2) % 4;
   w.stepTick([DROP, 0]);
-  assert.equal(h.want, back);
+  assert.notEqual(h.want, back, "no turn back");
   assert.deepEqual(artOf(w).bombs, []);
   assert.equal(bombsLeft(w, h), 0);
 });
 
-// artifacts T7 (brief): a bombed cell is a use that cannot go: a turn back
-// (was: nothing, no turn)
-test("drop on a cell that has a bomb: no new bomb, count unchanged, a turn back", () => {
+// a bombed cell is a use that cannot go: nothing (owner 2026-11-28: no
+// turn back; it was one since artifacts T7)
+test("drop on a cell that has a bomb: no new bomb, count unchanged, no turn", () => {
   const w = dropWorld();
   const h = w.heroes[0];
   armed(w, h, 2);
@@ -122,10 +122,10 @@ test("drop on a cell that has a bomb: no new bomb, count unchanged, a turn back"
   // the play tick burns one tick of the lying bomb's fuse (5 -> 4)
   assert.deepEqual(artOf(w).bombs, [{ id: 7, key, fuse: 4, by: 1 }]);
   assert.equal(bombsLeft(w, h), 2);
-  assert.equal(h.want, back);
+  assert.notEqual(h.want, back, "no turn back");
 });
 
-test("two heroes on one cell drop in one tick: one bomb, hero 0 pays, hero 1 keeps its bombs and turns back", () => {
+test("two heroes on one cell drop in one tick: one bomb, hero 0 pays, hero 1 keeps its bombs and its way", () => {
   const w = dropWorld();
   const [a, b] = w.heroes;
   const [x, y] = keyXY(cellKey(a));
@@ -138,7 +138,7 @@ test("two heroes on one cell drop in one tick: one bomb, hero 0 pays, hero 1 kee
   assert.deepEqual(artOf(w).bombs, [{ id: 0, key, fuse: w.numbers.BOMB_FUSE, by: a.id }]);
   assert.equal(bombsLeft(w, a), 1);
   assert.equal(bombsLeft(w, b), 2);
-  assert.equal(b.want, back);
+  assert.notEqual(b.want, back, "no turn back");
 });
 
 test("without the artifacts plugin drop does nothing", () => {

@@ -1,5 +1,5 @@
-// input-drop.test.mjs — bombs Task 6 (Ruling 15): the two-thumb tap and
-// Space send the `use` intent (was `drop`, artifacts Task 3); the loop turns it into intent code 4.
+// input-drop.test.mjs — the middle touch button and Space send the `use`
+// intent (owner 2026-11-28: a piece is used only by hand, no two-thumbs pair) (was `drop`, artifacts Task 3); the loop turns it into intent code 4.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTouch } from "../src/adapters/input-touch/touch.js";
@@ -10,7 +10,6 @@ import { INTENT } from "../src/core/units.js";
 import { DEFAULTS } from "../src/config/numbers.js";
 
 const Core = await import("./fixtures/core.mjs");
-const BOTH = DEFAULTS.BOTH_THUMBS_MS;
 const DROP = INTENT.indexOf("use");
 
 function fakeEl(){
@@ -25,7 +24,7 @@ const ev = (timeStamp, extra) => ({ timeStamp, preventDefault(){}, ...(extra || 
 
 function touchRig(){
   const left = fakeEl(), right = fakeEl(), use = fakeEl(), surface = fakeEl(), got = [];
-  const t = createTouch({ left, right, use, surface }, { bothMs: BOTH });
+  const t = createTouch({ left, right, use, surface });
   t.onIntent((it) => got.push(it));
   return { left, right, use, surface, got };
 }
@@ -40,50 +39,17 @@ test("touch: the middle button -> use; a turn right after it stays a turn", () =
   assert.deepEqual(got, [{ k: "use" }, { k: "turn", s: -1 }, { k: "use" }, { k: "turn", s: 1 }]);
 });
 
-test("touch: left then right within bothMs -> turn, drop", () => {
-  const { left, right, got } = touchRig();
-  left.fire("pointerdown", ev(1000));
-  right.fire("pointerdown", ev(1000 + BOTH - 1));
-  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "use" }]);
-});
-
-test("touch: left then right after bothMs -> turn, turn", () => {
-  const { left, right, got } = touchRig();
-  left.fire("pointerdown", ev(1000));
-  right.fire("pointerdown", ev(1000 + BOTH + 1));
-  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "turn", s: 1 }]);
-});
-
-test("touch: left, left within bothMs -> turn, turn (same side is not drop)", () => {
-  const { left, got } = touchRig();
-  left.fire("pointerdown", ev(1000));
-  left.fire("pointerdown", ev(1010));
-  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "turn", s: -1 }]);
-});
-
-test("touch: a drop consumes the pair (a third quick press is a turn again)", () => {
-  const { left, right, got } = touchRig();
-  right.fire("pointerdown", ev(1000));
-  left.fire("pointerdown", ev(1010));
-  right.fire("pointerdown", ev(1020));
-  assert.deepEqual(got, [{ k: "turn", s: 1 }, { k: "use" }, { k: "turn", s: 1 }]);
-});
-
-// final review: an earlier timeStamp than the previous press (out of order)
-// is not a pair; a tap on the maze between the two thumbs does not break it
-test("touch: a press stamped before the previous one is a turn, not a drop", () => {
-  const { left, right, got } = touchRig();
-  left.fire("pointerdown", ev(1000));
-  right.fire("pointerdown", ev(1000 - 1));
-  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "turn", s: 1 }]);
-});
-
-test("touch: a surface tap between the two thumbs still lets the pair drop", () => {
+// owner 2026-11-28 "пускането на бомбата се случи един път автоматично":
+// two quick opposite turns are two turns, never a use
+test("touch: left then right at once -> turn, turn (no automatic drop)", () => {
   const { left, right, surface, got } = touchRig();
   left.fire("pointerdown", ev(1000));
+  right.fire("pointerdown", ev(1000));
   surface.fire("pointerdown", ev(1001));
   right.fire("pointerdown", ev(1002));
-  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "start" }, { k: "use" }]);
+  left.fire("pointerdown", ev(1003));
+  assert.deepEqual(got, [{ k: "turn", s: -1 }, { k: "turn", s: 1 }, { k: "start" },
+                         { k: "turn", s: 1 }, { k: "turn", s: -1 }]);
 });
 
 test("keys: Space -> drop; Enter and R -> start; arrows/A/D -> turn", () => {

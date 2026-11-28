@@ -58,7 +58,6 @@ export const TABLE = {
   BOMB_FUSE:      N("bombs.fuse",                      "secTicks",      1,     6000,   "ticks", "How long a dropped bomb burns before it blows up."),
   BOMB_RANGE:     N("bombs.range",                     "cells",         1,     20,     "cells", "How far the blast reaches in each of the four directions (it stops before a wall)."),
   BOMB_FLAME:     N("bombs.flame",                     "secTicks",      1,     6000,   "ticks", "How long the flame stays on the cells the blast reached."),
-  BOTH_THUMBS_MS: N("input.bothThumbs",                "secMs",         0,     1000,   "ms",    "Touch: pressing the opposite button within this time after the first drops a bomb."),
   // ---- spawn (continued; the bombs rows above keep their place in the order)
   GHOST_TRIES:    N("spawn.ghostTries",                "plain",         1,     10000,  "tries", "How many random cells are tried for a new or eaten ghost far from the players; none found = no new ghost, the eaten one stays."),
   GSAWN_DIST:     N("spawn.gsawnDist",                 "cells",         0,     50,     "cells", "An eaten ghost goes back to a nest cell no closer than this to a living player (else to any open nest cell)."),

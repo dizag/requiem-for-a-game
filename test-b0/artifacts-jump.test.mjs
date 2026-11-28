@@ -4,7 +4,8 @@
 // ghost or another hero, and B on the map, open to the hero, no portal, no
 // tower, not the ghost house, free of ghosts and heroes. It lands on B's
 // centre through w.placeHero (pickups fire) and spends 1; otherwise nothing
-// happens, nothing is spent and the hero turns back. Default map (pacman
+// happens, nothing is spent and the hero keeps its way (owner 2026-11-28:
+// "Пружината на практика сменя посоката" — it used to turn back). Default map (pacman
 // 28x31): row 27 the hero's corridor, (9,26) a single wall, (14,26)-(14,25)
 // a double one. Use runs on STD without bombs (the bombs plugin answers use
 // until Task 7).
@@ -55,14 +56,14 @@ function world(cx, cy, hd, opts = {}){
 function set(m, cx, cy, hd = m.h){ m.x = cx * 1000; m.y = cy * 1000; m.h = hd; m.want = hd; }
 const ghostAt = (w, cx, cy) => set(w.ghosts[0], cx, cy);
 
-// use the jump; it must not happen: null, not spent, the hero turned back
+// use the jump; it must not happen: null, not spent, the hero keeps its way
 function refused(w){
   const h = w.heroes[0];
   assert.equal(jumpTarget(w, h), null);
-  const x = h.x, y = h.y, back = (h.h + HALF_TURN) % DIRS.length;
+  const x = h.x, y = h.y, want = h.want;
   w.stepTick([USE]);
   assert.equal(packOf(w, h)[0].count, 2, "not spent");
-  assert.equal(h.want, back, "turned back");
+  assert.equal(h.want, want, "no turn");
   assert.ok(Math.abs(h.x - x) + Math.abs(h.y - y) < 1000, "no jump");
 }
 

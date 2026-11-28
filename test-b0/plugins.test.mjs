@@ -207,7 +207,11 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 2261817199, "the STD sessionHash with the floor piles");
   // artifacts T9 (timers world.tick tellPacks, the pack reports):
   // 2261817199 (0x86d0976f) -> 2247997339 (0x85fdb79b)
-  assert.equal(h, 2247997339, "the STD sessionHash with the pack reports");
+  assert.notEqual(h, 2247997339, "the STD sessionHash with the pack reports");
+  // owner 2026-11-28 (the useBack row gone: a use that cannot go does
+  // nothing; conquest.cooldown 30 -> 5 s; input.bothThumbs gone):
+  // 2247997339 (0x85fdb79b) -> 3497802444 (0xd07c5ccc)
+  assert.equal(h, 3497802444, "the STD sessionHash: no use turn back, cooldown 5 s");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

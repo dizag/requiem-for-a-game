@@ -120,7 +120,7 @@ test("life adds hp up to max", () => {
   w.stepTick([USE]);
   assert.equal(h.hp, 10);
   assert.equal(packOf(w, h)[0].count, 1, "not spent at hpMax");
-  assert.equal(h.want, back, "the hero turned back");
+  assert.notEqual(h.want, back, "no turn back (owner 2026-11-28)");
 });
 
 test("shield absorbs bomb points", () => {
@@ -204,7 +204,7 @@ test("a timed slot starts off: no tick, no speed, no shield", () => {
   assert.equal(packOf(w, h)[0].hp, T.shield.hp);
 });
 
-test("use turns a timed slot on; a second use does nothing and turns back", () => {
+test("use turns a timed slot on; a second use does nothing (no turn back)", () => {
   const w = world();
   const h = w.heroes[0];
   setPack(w, h, [slot("speed", 1, false)]);
@@ -219,7 +219,7 @@ test("use turns a timed slot on; a second use does nothing and turns back", () =
   assert.notEqual(h.want, turned);
   w.stepTick([USE]);
   assert.equal(packOf(w, h)[0].on, true);
-  assert.equal(h.want, turned, "already on: the hero turned back");
+  assert.notEqual(h.want, turned, "already on: nothing, no turn back");
 });
 
 test("switching away pauses an on slot; it resumes when selected again", () => {

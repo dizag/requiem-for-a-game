@@ -4,7 +4,7 @@
 //   next (units.js INTENT code 5), state artsOn: selectNext, the next
 //        backpack slot (pack.js nextSel; 0 for an empty pack);
 //   use  (code 4), state useOk (artsOn and the selected slot has a use):
-//        useSelected (effects.js), a turn back when nothing happened;
+//        useSelected (effects.js); nothing happens when it cannot go;
 //        state useBack (artsOn, not useOk): turnBack.
 // Task 6 rows (effects.js): lifecycle hero.hurt (artsOn) absorbHit, the
 // selected shield takes what it blocks; timers world.tick (artsOn) artTick;
@@ -39,7 +39,6 @@ import { spawnArtifact, takeArtifact, scatterPack, clearFloor } from "./floor.js
 import { relayCmds, tellPack, tellPacks } from "./relay-cmds.js";
 import { upgradeSnap } from "./upgrade.js";
 import { viewData as artView } from "./view.js";
-import { INTENT_METHODS } from "../../core/machine/intent.js";
 import { CONV } from "../../config/numbers.js";
 import { PERMILLE } from "../../core/units.js";
 
@@ -57,11 +56,6 @@ const checks = {
   isArtPile:    (w, o) => artOf(w) !== null && artOf(w).floor.some((f) => f.key === o.key),
 };
 
-// by "the use happened": nothing more, or the base turn back
-const USED = {
-  true:  (acc) => acc,
-  false: (acc, env) => INTENT_METHODS.turnBack(acc, env),
-};
 
 // the machine's methods (contract fn(acc, env, ...args) -> acc)
 const methods = {
@@ -71,8 +65,10 @@ const methods = {
     s.sel[h.id] = nextSel(p, clampSel(p, s.sel[h.id] ?? 0));
     return acc;
   },
-  // intent useOk hero use: the selected slot's use; nothing happened: back
-  useSelected: (acc, env) => USED[useSelected(env.world, env.subject)](acc, env),
+  // intent useOk hero use: the selected slot's use. Owner 2026-11-28
+  // "Пружината на практика сменя посоката": a use that cannot happen (no
+  // wall to jump, a bombed cell) does nothing; it used to turn the hero back
+  useSelected(acc, { world: w, subject: h }){ useSelected(w, h); return acc; },
   // lifecycle hero.hurt: the amount left over after the selected shield
   absorbHit: (acc, { world: w, subject: { hero, amount, source } }) =>
     absorbHit(w, hero, source, acc ?? amount),

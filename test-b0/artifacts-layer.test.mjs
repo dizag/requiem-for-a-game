@@ -102,7 +102,7 @@ test("next cycles selection", () => {
   assert.equal(selOf(w, h).type, "jump");
 });
 
-test("use with empty pack turns back", () => {
+test("use with empty pack does nothing", () => {
   const plugins = STD_PLUGINS;
   const w = world({ plugins });
   const h = w.heroes[0];
@@ -110,7 +110,7 @@ test("use with empty pack turns back", () => {
   const back = (h.h + HALF_TURN) % DIRS.length;
   assert.notEqual(h.want, back);
   w.stepTick([USE]);
-  assert.equal(h.want, back);
+  assert.notEqual(h.want, back, "no turn back");
 });
 
 test("sel stays valid after spend", () => {
