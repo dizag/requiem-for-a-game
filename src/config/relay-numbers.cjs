@@ -4,6 +4,7 @@
 "use strict";
 
 const N = Object.freeze({
+  MY_ROOM_GHOSTS: 4,   // MY ROOM starts with this many ghosts, however many seats (owner 2026-11-28: "духовете почти не гонят"); at most ghosts.max
   HOME_MAX: 1024,      // records kept (code -> record); a square's record is never dropped
   SWEEP_DIV: 3,        // the world sweep runs every RESUME_MS / SWEEP_DIV ...
   SWEEP_MIN_MS: 50,    // ... but never more often than this (ms) ...

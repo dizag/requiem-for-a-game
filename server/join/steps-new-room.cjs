@@ -8,6 +8,7 @@
 // shapeOf and conquestRoom take the same object)
 "use strict";
 const { upgradeSnap } = require("../world/snap-upgrade.cjs");
+const { MY_ROOM_GHOSTS } = require("../../src/config/relay-numbers.cjs");
 
 // the seats, hot or not, and the kind of an owned / open maze
 function shapeOf(ctx, f) {
@@ -167,7 +168,10 @@ const newRoom = {
       r.worldOpts = { mode: "conquest" };
     }
     if (conquest) conquestRoom(ctx, f, r, sieged, openSq);
-    if (openSq || openRoom) { r.open = true; f.conquests.pinGhosts(r); }
+    if (openSq) { r.open = true; f.conquests.pinGhosts(r); }
+    /* MY ROOM (owner 2026-11-28: one ghost for a room of kids barely
+       chased): a fixed MY_ROOM_GHOSTS, in worldOpts as the pinned count */
+    if (openRoom) { r.open = true; r.worldOpts = { ...r.worldOpts, ghosts: MY_ROOM_GHOSTS }; }
     f.registry.set(code, r);
     r.afterStart = () => f.seats.seatsChanged(r);   // Task 9: doStart's steward
     // нов свят по същия код = нов живот: старият белег „приключила“
