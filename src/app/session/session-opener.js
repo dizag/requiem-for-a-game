@@ -85,7 +85,8 @@ export class SessionOpener {
   // pick: {kind: "solo"|"maze"|"create"|"join"|"watch", code?, seed? (solo),
   // map?/via? (a square through a portal, world-map Task 10),
   // url? (the relay; default this host), resumeSeat? (a BACK link),
-  // mode?/coolTicks? (a conquest room by code), worldOpts? (test harness
+  // mode?/coolTicks? (a conquest room by code), open? (MY ROOM: an open
+  // conquest maze of many seats), worldOpts? (test harness
   // only: extra world options of a room this page creates)}
   async play(pick){
     const s = this.#state, shell = this.#shell, lobby = this.#lobby, fetch = this.#fetch;
@@ -115,6 +116,7 @@ export class SessionOpener {
                        worldOpts: conquestOpts(shell.params.cool) } };
     else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
                   ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
+                  ...(pick.open ? { open: true } : {}),
                   worldOpts: { ...(pick.worldOpts || {}),
                                ...(pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {}) },
                   ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}),

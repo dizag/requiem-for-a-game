@@ -21,7 +21,7 @@
 import { STD_PLUGINS } from "../plugins/index.js";
 import { seeGhost, PLACES } from "./visibility.js";
 import { MS_PER_S } from "./units.js";
-import { keyXY } from "./machine/util.js";
+import { keyXY, winnerSeat } from "./machine/util.js";
 
 /**
  * @typedef {Object} ViewHero
@@ -155,7 +155,7 @@ function buildView(w, me, extras){
     secsLeft: (w.state === "cool" && cq.coolUntil >= 0)
       ? Math.max(0, Math.ceil((cq.coolUntil - w.tick) / tps)) : 0,
     conquered: !!w.conquered,
-    ownerSeat: w.ownerSeat,
+    ownerSeat: winnerSeat(w),
   } : null;
 
   // siege (Task 20, spec §7.3): read only in owned, as sim.js does (a

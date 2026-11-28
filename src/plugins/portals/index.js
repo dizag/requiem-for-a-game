@@ -272,6 +272,9 @@ const hooks = {
     w.portalsLeave = (seat) => { unpark(w, seat); leaveTransit(w, seat); };
     // the cell (x, y) is a portal (artifacts Task 6: no jump lands on one)
     w.isPortal = (x, y) => terrainIs(w, x, y, PORTAL);
+    // the seat whose move won the maze (-1 = none yet): an open maze's
+    // winner is its new owner (machine/util.js winnerSeat)
+    w.finisher = () => (st(w) ? st(w).finisher : -1);
   },
 };
 

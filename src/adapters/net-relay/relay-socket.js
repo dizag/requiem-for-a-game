@@ -101,7 +101,9 @@ export function installSocket(R) {
           R.adminPass = null;
           return;
         }
-        if (conquest) R.sendRaw({ t: "home", id: id });
+        // (MY ROOM's open maze is no home square: no home ask)
+        const open = !!(opts.open && opts.create);
+        if (conquest && !open) R.sendRaw({ t: "home", id: id });
         // net §6.8/§6.9: a page with rules says its protocol version; its
         // create carries the plugin ids and the world options as envelopes
         R.sendRaw({ t: opts.create ? "create" : "join", room: p.room, N: p.n,
@@ -110,7 +112,8 @@ export function installSocket(R) {
                   ...(rulesHex && opts.create && plugins ? { plugins: plugins } : {}),
                   ...(rulesHex && opts.create ? { worldOpts: opts.worldOpts || {} } : {}),
                   ...(opts.watch ? { watch: true } : {}),
-                  ...(conquest && opts.create ? { conquest: true } : {}),
+                  ...(conquest && opts.create && !open ? { conquest: true } : {}),
+                  ...(open ? { open: true } : {}),
                   ...(opts.via ? { via: opts.via } : {}),     // world-map Task 8
                   ...(S.map ? { map: S.map } : {}) });
         R.sendRaw({ t: "start" });

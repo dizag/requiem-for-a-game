@@ -34,12 +34,14 @@ function createCommands(ctx){
       ctx.onClose();
     },
     maze(){ leave({ kind: "maze" }); },
-    // a private classic room: its code from the nick, remembered as MY ROOM
+    // MY ROOM: an open maze with corner towers for everyone (owner
+    // 2026-11-28: the same rules as the other mazes — who takes the four
+    // flags commands the ghosts); its code from the nick
     create(){
       const code = shell.createCode(store.get().rooms);
       cmd.close();
       store.apply("myRoom", code.split("@")[0]);
-      ctx.onPick({ kind: "create", code });
+      ctx.onPick({ kind: "create", code, mode: "conquest", open: true });
     },
     join: enter("join"),
     watch: enter("watch"),

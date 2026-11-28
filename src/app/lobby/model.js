@@ -105,9 +105,11 @@ function roomRow(r, label){
     (a.full ? " · " + t("lobby.full") : "") +
     (a.watch && !a.join ? " · " + t("lobby.watchOnly") : "");
   if (a.stalled) return { kind: "stalled", label, info: info + " · " + t("lobby.stalled"), actions: [] };
+  // an open maze with towers (MY ROOM) is a conquest room: its mode goes along
+  const md = r.mode ? { mode: r.mode } : {};
   const actions = [
-    a.join && { x: "join", code: r.code, text: t("lobby.join"), alt: false },
-    a.watch && { x: "watch", code: r.code, text: t("lobby.watch"), alt: true },
+    a.join && { x: "join", code: r.code, ...md, text: t("lobby.join"), alt: false },
+    a.watch && { x: "watch", code: r.code, ...md, text: t("lobby.watch"), alt: true },
   ].filter(Boolean);
   return { kind: "room", label, info, actions };
 }

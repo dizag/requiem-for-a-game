@@ -25,15 +25,19 @@ function shapeOf(ctx, f) {
      SIEGE_SEATS seats, the ghosts pinned to the 1-seat count */
   const openSq = !sieged && ctx.mRules !== undefined && !!ctx.sqc &&
                  (ctx.coldSq || (conquest && ctx.sqc.owner === ws.cid));
-  const nSeat = (sieged || openSq) ? f.siegeSeats : conquest ? 1 :
+  /* MY ROOM (owner 2026-11-28): an open conquest maze off the world map —
+     corner towers, SIEGE_SEATS seats, nobody's until won */
+  const openRoom = !sieged && !openSq && !conquest && !ctx.coldSq && ctx.isCreate &&
+                   ctx.mRules !== undefined && m.open === true;
+  const nSeat = (sieged || openSq || openRoom) ? f.siegeSeats : conquest ? 1 :
                 Math.max(2, Math.min(f.maxN || 9999, Math.round(Number(m.N) || 2)));
   // HOT по подразбиране (v9): местата на картата НЕ се свиват до
   // дошлите — непостъпилите са обявени дупки от тик 0 и се поемат
   // и насред рунда. PAC_HOT=0 връща старото поведение за регресиите.
   // (an owned maze is always hot: its free seats are holes from 0)
   // (hotDefault reads PAC_HOT now, in net-server.js, as before)
-  const hotOn = (sieged || openSq) ? true : (m.hot != null) ? !!m.hot : f.hotDefault();
-  return { sieged, openSq, nSeat, hotOn };
+  const hotOn = (sieged || openSq || openRoom) ? true : (m.hot != null) ? !!m.hot : f.hotDefault();
+  return { sieged, openSq, openRoom, nSeat, hotOn };
 }
 
 // the conquest maze: one seat (or the owned maze's), the creator's square
@@ -113,7 +117,7 @@ const newRoom = {
       if (old) f.roomSleep.killRoom(old, "собственикът направи нова стая");
     }
     if (who) f.registry.setNickRoom(who, code);
-    const { sieged, openSq, nSeat, hotOn } = shapeOf(ctx, f);
+    const { sieged, openSq, openRoom, nSeat, hotOn } = shapeOf(ctx, f);
     const r = {
       code: code,
       seed: (m.seed >>> 0) || f.randomSeed(),
@@ -152,8 +156,18 @@ const newRoom = {
       f.vacancy.markRoom(r, ctx.sqc);
       r.worldOpts = { mode: "conquest" };
     }
+    if (openRoom) {
+      /* MY ROOM: the cold square's rules on a plain code — the first to
+         win it (every flag, every dot) owns it and commands the ghosts */
+      r.kind = "conquest";
+      r.mode = "conquest";
+      r.creator = ws.cid;
+      r.ownerSeat = 0;
+      r.openRoom = true;
+      r.worldOpts = { mode: "conquest" };
+    }
     if (conquest) conquestRoom(ctx, f, r, sieged, openSq);
-    if (openSq) { r.open = true; f.conquests.pinGhosts(r); }
+    if (openSq || openRoom) { r.open = true; f.conquests.pinGhosts(r); }
     f.registry.set(code, r);
     r.afterStart = () => f.seats.seatsChanged(r);   // Task 9: doStart's steward
     // нов свят по същия код = нов живот: старият белег „приключила“

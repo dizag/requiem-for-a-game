@@ -27,7 +27,7 @@ test("rowsOf: an empty state -> MY MAZE, MY ROOM (new); no SOLO (owner 2026-11-2
   assert.deepEqual(kinds(rows), ["maze", "myRoom"]);
   assert.deepEqual(rows.map((r) => [r.label, r.info, r.actions[0].x]), [
     ["MY MAZE", "conquer your own maze · you alone", "maze"],
-    ["MY ROOM — open a private maze", "you play at once · others can join", "create"],
+    ["MY ROOM — open a maze with flags", "take all four flags to command the ghosts · others can join", "create"],
   ]);
   for (const r of rows) assert.equal(r.mine, true);
 });
@@ -52,7 +52,7 @@ test("rowsOf: a refusal and a dead relay come first, as error rows, refusal firs
 
 test("rowsOf: MY ROOM — none / done (gone or stalled) / live", () => {
   const none = rowsOf(S0())[1];
-  assert.equal(none.label, "MY ROOM — open a private maze");
+  assert.equal(none.label, "MY ROOM — open a maze with flags");
   const gone = rowsOf(S0({ mine: "ME-1" }))[1];
   assert.deepEqual([gone.kind, gone.label, gone.info, gone.actions[0].x],
                    ["myRoom", "MY ROOM — finished", "press to open a new one", "create"]);
@@ -191,7 +191,7 @@ test("commands: maze closes, then picks", () => {
 test("commands: create picks the shell's code and remembers MY ROOM", () => {
   const R = rig({ state: { rooms: [{ code: "X" }] } });
   R.cmd.create();
-  assert.deepEqual(R.picks, [{ kind: "create", code: "ME-1@1" }]);
+  assert.deepEqual(R.picks, [{ kind: "create", code: "ME-1@1", mode: "conquest", open: true }]);
   assert.equal(R.store.get().mine, "ME-1");
   assert.equal(R.store.get().open, false);
 });

@@ -5,6 +5,7 @@
 //   o.lobby: setOwned / open / setRefused; o.panel: isOpen();
 //   o.doc: {hidden}; o.play(pick); o.exitRoom(); o.exitPick (loop.js)
 import { portalReadout } from "../portal/wiring.js";
+import { winnerSeat } from "../../core/machine/util.js";
 export class SessionHooks {
   #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick;
 
@@ -30,7 +31,7 @@ export class SessionHooks {
         const cur = s.cur;
         const w = cur && cur.loop.world();
         // my won maze stays on its win screen: COMMAND (the panel) is there
-        if (w && w.cq && w.state === "win" && w.conquered && cur.loop.seat() === w.ownerSeat &&
+        if (w && w.cq && w.state === "win" && w.conquered && cur.loop.seat() === winnerSeat(w) &&
             (!net || (!st.dead && !st.watch))) return;
         if (net && !st.dead && !(w && w.cq && w.state === "win") && cur && cur.loop.live()) return;
         lobby.setOwned(s.owned || !!(st && st.owned));

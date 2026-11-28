@@ -38,6 +38,14 @@ export const openNeighbors = (open, x, y) =>
 // (shield[seat], owned only) and the mission layer's safe window after a
 // rescue (safe[seat], any mode; economy plan 2026-11-21, Task 4). Both are
 // layer state the core only reads, as it reads siege's; no end = never on.
+// the seat that owns a won conquest maze: in an open maze (many seats) the
+// one whose move won it (the portals plugin's w.finisher seam), else the
+// owner's seat (owner 2026-11-28: "когато спечелиш 4те знамена почваш да
+// контролираш духовете")
+export const winnerSeat = (w) => {
+  const f = w.conquered === true && typeof w.finisher === "function" ? w.finisher() : -1;
+  return Number.isInteger(f) && f >= 0 ? f : w.ownerSeat;
+};
 export const siegeOf = (w) => (w.mode === "owned" && w.layerState && w.layerState.siege) || null;
 const NO_END = -1;
 const missionOf = (w) => (w.layerState && w.layerState.mission) || null;
