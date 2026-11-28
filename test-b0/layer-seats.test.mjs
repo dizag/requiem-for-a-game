@@ -37,10 +37,10 @@ test("seats: in/back alive, out/away not", () => {
   const { "//": note, ...rows } = BASE_TABLES.seats;
   assert.equal(typeof note, "string");
   assert.deepEqual(rows, { seatFree: { hero: {
-    in:   [["setAlive", true],  ["setMoving", false]],
-    out:  [["setAlive", false], ["setMoving", false]],
-    away: [["setAlive", false], ["setMoving", false]],
-    back: [["setAlive", true],  ["setMoving", false]],
+    in:   [["setAlive", true],  ["setMoving", false], ["setStartAlive", true]],
+    out:  [["setAlive", false], ["setMoving", false], ["setStartAlive", false]],
+    away: [["setAlive", false], ["setMoving", false], ["setStartAlive", false]],
+    back: [["setAlive", true],  ["setMoving", false], ["setStartAlive", true]],
   } } });
   assert.deepEqual(BASE_TABLES.states.seatFree, ["!seatClaimed"]);
   assert.deepEqual(SEAT_KINDS, Object.keys(ON));

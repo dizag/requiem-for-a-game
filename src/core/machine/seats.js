@@ -16,7 +16,12 @@
 // Each method follows the machine's contract fn(acc, env, ...args) -> acc,
 // env = {world, subject}:
 //   setAlive(on)   hero.alive = on;
-//   setMoving(on)  hero.moving = on.
+//   setMoving(on)  hero.moving = on;
+//   setStartAlive(on)  a conquest attempt's start copy of the seat's hero
+//                  (w.cq.start.he, world.created) gets alive = on, so a
+//                  reset (world.reset) keeps an empty seat off the scene
+//                  (owner 2026-11-28: "7 players in my maze"); no attempt,
+//                  nothing.
 // A kind argument is one of SEAT_KINDS, a flag argument a JSON boolean (the
 // loader vets both, loader.js).
 "use strict";
@@ -28,7 +33,11 @@ export const SEAT_OBJ = "hero";
 // the core's state (its row is the default)
 const CORE = "seatFree";
 
+// the start copy of the seat's hero, or a dummy (no attempt, no copy)
+const startHero = (w, seat) => (w.cq && w.cq.start && w.cq.start.he[seat]) || {};
+
 const METHODS = {
+  setStartAlive: (acc, { world, subject }, on) => { startHero(world, subject.seat).alive = on; return acc; },
   setAlive:  (acc, { subject }, on) => { subject.hero.alive = on; return acc; },
   setMoving: (acc, { subject }, on) => { subject.hero.moving = on; return acc; },
 };

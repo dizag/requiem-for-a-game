@@ -157,3 +157,21 @@ test("the bundle's scene line carries the kinds on the wire; its replay = the li
     assert.equal(w.tickHash(), live.tickHash(), name + " replay = live");
   }
 });
+
+// owner 2026-11-28 ("7 players in my maze"): a conquest attempt goes back to
+// its start copy (world.created, before the relay's holes came out). A seat
+// that went out or away stays off the scene after the reset; one that came
+// back (or in) is on it again.
+test("a reset keeps the empty seats off the scene", () => {
+  const w = Core.createWorld({ seed: 4, nHeroes: 4, mode: "conquest" });
+  w.start();
+  w.applySys(1, { k: "out" });
+  w.applySys(2, { k: "away" });
+  w.applySys(3, { k: "out" });
+  w.applySys(3, { k: "in" });
+  w.machine.value("lifecycle", "world", "reset", w, w);
+  assert.deepEqual(w.heroes.map((h) => h.alive), [true, false, false, true]);
+  w.applySys(2, { k: "back" });
+  w.machine.value("lifecycle", "world", "reset", w, w);
+  assert.deepEqual(w.heroes.map((h) => h.alive), [true, false, true, true]);
+});

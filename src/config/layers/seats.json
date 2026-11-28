@@ -1,9 +1,9 @@
 {
-  "//": "seats[state][hero][in|out|away|back] (state machine Task 12): a seat event (sim.js applySys, subject {hero, seat, kind}). hero[kind] is what it does to the hero. The core's row is under seatFree (!seatClaimed: no other state with a hero[kind] row holds): in/back on the scene, out/away off it, moving false either way. A plugin takes an event with its own hero[kind] row (siege: siegeIn, siegeOut, siegeAway, siegeBack); while its state holds seatFree does not, so exactly one leaf applies, no first-match. A seats row has only hero by a seat kind (the loader refuses anything else). Inside one leaf the calls run in written order. The methods and checks are in src/core/machine/seats.js.",
+  "//": "seats[state][hero][in|out|away|back] (state machine Task 12): a seat event (sim.js applySys, subject {hero, seat, kind}). hero[kind] is what it does to the hero. The core's row is under seatFree (!seatClaimed: no other state with a hero[kind] row holds): in/back on the scene, out/away off it, moving false either way, and the conquest attempt's start copy follows (setStartAlive: a reset keeps an empty seat off the scene). A plugin takes an event with its own hero[kind] row (siege: siegeIn, siegeOut, siegeAway, siegeBack); while its state holds seatFree does not, so exactly one leaf applies, no first-match. A seats row has only hero by a seat kind (the loader refuses anything else). Inside one leaf the calls run in written order. The methods and checks are in src/core/machine/seats.js.",
   "seatFree": { "hero": {
-    "in":   [["setAlive", true],  ["setMoving", false]],
-    "out":  [["setAlive", false], ["setMoving", false]],
-    "away": [["setAlive", false], ["setMoving", false]],
-    "back": [["setAlive", true],  ["setMoving", false]]
+    "in":   [["setAlive", true],  ["setMoving", false], ["setStartAlive", true]],
+    "out":  [["setAlive", false], ["setMoving", false], ["setStartAlive", false]],
+    "away": [["setAlive", false], ["setMoving", false], ["setStartAlive", false]],
+    "back": [["setAlive", true],  ["setMoving", false], ["setStartAlive", true]]
   } }
 }
