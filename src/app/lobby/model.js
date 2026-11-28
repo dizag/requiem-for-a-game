@@ -3,7 +3,7 @@
 // rowsOf(state); the commands change the state through the store.
 //
 // Rows (top to bottom): the error lines (a refusal, then "no rooms"), MY
-// MAZE (the tab's private conquest maze), SOLO (classic, offline), MY ROOM
+// MAZE (the tab's private conquest maze), MY ROOM
 // (open a private classic room, or the one this tab opened), then every
 // other room. A room reads "live" (the relay runs it) or "open" (not started
 // yet); its actions are JOIN (the first free seat, the relay decides) and
@@ -92,7 +92,8 @@ function createStore(S0){
 
 const WORD = { live: "lobby.live", open: "lobby.open" };
 
-/** A row that is itself the button (MY MAZE, SOLO, MY ROOM new/done). */
+/** A row that is itself the button (MY MAZE, MY ROOM new/done). The owner
+ * took SOLO off the menu on 2026-11-28 (the offline game stays for tests). */
 function pickRow(kind, x, label, info){
   return { kind, label, info, mine: true, actions: [{ x, text: label, alt: false }] };
 }
@@ -164,7 +165,6 @@ function rowsOf(S){
   return [
     ...errors,
     pickRow("maze", "maze", t("lobby.myMaze"), S.owned ? t("conquest.won") : t("lobby.myMazeSub")),
-    pickRow("solo", "solo", t("lobby.solo"), t("lobby.soloSub")),
     MY_ROOM[myKey](S, mine),
     ...others,
   ];

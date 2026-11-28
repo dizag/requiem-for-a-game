@@ -8,7 +8,7 @@
 
 // a row kind -> the template it is cloned from
 const TPL = {
-  error: "lobbyErrTpl", maze: "lobbyPickTpl", solo: "lobbyPickTpl", myRoom: "lobbyPickTpl",
+  error: "lobbyErrTpl", maze: "lobbyPickTpl", myRoom: "lobbyPickTpl",
   room: "lobbyRoomTpl", owned: "lobbyRoomTpl", stalled: "lobbyDeadTpl",
 };
 

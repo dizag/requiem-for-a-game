@@ -34,7 +34,6 @@ function createCommands(ctx){
       ctx.onClose();
     },
     maze(){ leave({ kind: "maze" }); },
-    solo(){ leave({ kind: "solo" }); },
     // a private classic room: its code from the nick, remembered as MY ROOM
     create(){
       const code = shell.createCode(store.get().rooms);

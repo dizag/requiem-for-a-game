@@ -59,8 +59,6 @@ export default {
   "lobby.noRooms": "релето не върна стаи — сървърът работи ли?",
   "lobby.myMaze": "МОЯТ ЛАБИРИНТ",
   "lobby.myMazeSub": "завладей своя лабиринт · само ти",
-  "lobby.solo": "САМ",
-  "lobby.soloSub": "класика, без мрежа",
   "lobby.myRoomNew": "МОЯТА СТАЯ — отвори частен лабиринт",
   "lobby.myRoomNewSub": "играеш веднага · другите могат да влязат",
   "lobby.myRoomDone": "МОЯТА СТАЯ — приключи",

@@ -22,12 +22,11 @@ const LIVE = "тече";
 
 // ---- rowsOf ----
 
-test("rowsOf: an empty state -> MY MAZE, SOLO, MY ROOM (new), each a button row", () => {
+test("rowsOf: an empty state -> MY MAZE, MY ROOM (new); no SOLO (owner 2026-11-28), each a button row", () => {
   const rows = rowsOf(S0());
-  assert.deepEqual(kinds(rows), ["maze", "solo", "myRoom"]);
+  assert.deepEqual(kinds(rows), ["maze", "myRoom"]);
   assert.deepEqual(rows.map((r) => [r.label, r.info, r.actions[0].x]), [
     ["MY MAZE", "conquer your own maze · you alone", "maze"],
-    ["SOLO", "classic, offline", "solo"],
     ["MY ROOM — open a private maze", "you play at once · others can join", "create"],
   ]);
   for (const r of rows) assert.equal(r.mine, true);
@@ -47,21 +46,21 @@ test("rowsOf: a refusal and a dead relay come first, as error rows, refusal firs
   assert.deepEqual(rows[0].actions, []);
   // a list clears the dead-relay line, the refusal stays until reset
   const back = rowsOf(update.rooms(S, []));
-  assert.deepEqual(kinds(back), ["error", "maze", "solo", "myRoom"]);
-  assert.deepEqual(kinds(rowsOf(update.refused(update.rooms(S, []), ""))), ["maze", "solo", "myRoom"]);
+  assert.deepEqual(kinds(back), ["error", "maze", "myRoom"]);
+  assert.deepEqual(kinds(rowsOf(update.refused(update.rooms(S, []), ""))), ["maze", "myRoom"]);
 });
 
 test("rowsOf: MY ROOM — none / done (gone or stalled) / live", () => {
-  const none = rowsOf(S0())[2];
+  const none = rowsOf(S0())[1];
   assert.equal(none.label, "MY ROOM — open a private maze");
-  const gone = rowsOf(S0({ mine: "ME-1" }))[2];
+  const gone = rowsOf(S0({ mine: "ME-1" }))[1];
   assert.deepEqual([gone.kind, gone.label, gone.info, gone.actions[0].x],
                    ["myRoom", "MY ROOM — finished", "press to open a new one", "create"]);
-  const stalled = rowsOf(S0({ mine: "ME-1", rooms: [{ code: "ME-1", players: 1, N: 4, join: false }] }))[2];
+  const stalled = rowsOf(S0({ mine: "ME-1", rooms: [{ code: "ME-1", players: 1, N: 4, join: false }] }))[1];
   assert.equal(stalled.label, "MY ROOM — finished");
   const liveRows = rowsOf(S0({ mine: "ME-1", rooms: [{ code: "ME-1", players: 1, N: 4, state: "x" }] }));
-  assert.equal(liveRows.length, 3, "my room is not listed twice");
-  const live = liveRows[2];
+  assert.equal(liveRows.length, 2, "my room is not listed twice");
+  const live = liveRows[1];
   assert.deepEqual([live.kind, live.label, live.info], ["room", "MY ROOM · ME-1", "1/4 · open"]);
   assert.deepEqual(live.actions, [{ x: "join", code: "ME-1", text: "JOIN", alt: false }]);
 });
@@ -121,21 +120,21 @@ test("lobby: the loader refuses a row other than room by mine", () => {
 });
 
 test("rowsOf: a stalled room has no actions", () => {
-  const r = rowsOf(S0({ rooms: [{ code: "S1", players: 2, N: 4, join: false, state: LIVE }] }))[3];
+  const r = rowsOf(S0({ rooms: [{ code: "S1", players: 2, N: 4, join: false, state: LIVE }] }))[2];
   assert.deepEqual([r.kind, r.label, r.info, r.actions], ["stalled", "S1", "2/4 · live · stalled — no entry", []]);
 });
 
 test("rowsOf: a full open room reads full, no buttons; name and #hid in the label", () => {
-  const r = rowsOf(S0({ rooms: [{ code: "F1", name: "fun", hid: "7", players: 4, N: 4, state: "x" }] }))[3];
+  const r = rowsOf(S0({ rooms: [{ code: "F1", name: "fun", hid: "7", players: 4, N: 4, state: "x" }] }))[2];
   assert.deepEqual([r.kind, r.label, r.info, r.actions], ["room", "fun · #7", "4/4 · open · full", []]);
 });
 
 test("rowsOf: a live room — JOIN only with a hole, WATCH always (alt)", () => {
-  const holed = rowsOf(S0({ rooms: [{ code: "L1", players: 3, N: 4, state: LIVE, holes: [2] }] }))[3];
+  const holed = rowsOf(S0({ rooms: [{ code: "L1", players: 3, N: 4, state: LIVE, holes: [2] }] }))[2];
   assert.equal(holed.info, "3/4 · live");
   assert.deepEqual(holed.actions, [{ x: "join", code: "L1", text: "JOIN", alt: false },
                                    { x: "watch", code: "L1", text: "WATCH", alt: true }]);
-  const tight = rowsOf(S0({ rooms: [{ code: "L2", players: 4, N: 4, state: LIVE, holes: [] }] }))[3];
+  const tight = rowsOf(S0({ rooms: [{ code: "L2", players: 4, N: 4, state: LIVE, holes: [] }] }))[2];
   assert.equal(tight.info, "4/4 · live · watch only");
   assert.deepEqual(acts(tight), [["watch", "WATCH"]]);
 });
@@ -143,12 +142,12 @@ test("rowsOf: a live room — JOIN only with a hole, WATCH always (alt)", () => 
 test("rowsOf: an owned maze — ATTACK for an outsider; ENTER/WATCH for the owner, mode conquest", () => {
   const A = { code: "MZ-A", kind: "owned", owner: "alpha", attackers: 2 };
   const B = { code: "MZ-B", kind: "owned", owner: "beta" };
-  const out = rowsOf(S0({ rooms: [A] }))[3];
+  const out = rowsOf(S0({ rooms: [A] }))[2];
   assert.deepEqual([out.kind, out.label, out.info, out.mine], ["owned", "MZ-A · alpha", "UNDER ATTACK (2)", false]);
   assert.deepEqual(out.actions, [{ x: "join", code: "MZ-A", mode: "conquest", text: "ATTACK", alt: false }]);
   // the owner: its home code enters as MY MAZE, another maze it took as a join
   const S = update.mine(S0({ rooms: [A, B] }), ["MZ-A", "MZ-B"], "MZ-A");
-  const [home, other] = rowsOf(S).slice(3);
+  const [home, other] = rowsOf(S).slice(2);
   assert.equal(home.mine, true);
   assert.equal(other.info, "CONQUERED");
   assert.deepEqual(home.actions, [{ x: "maze", code: "MZ-A", mode: "conquest", text: "ENTER", alt: false },
@@ -181,13 +180,12 @@ function rig(o = {}){
   return { store, cmd, picks, closes, nicks, seenRooms };
 }
 
-test("commands: maze / solo close, then pick", () => {
+test("commands: maze closes, then picks", () => {
   const R = rig();
   R.cmd.maze();
   assert.equal(R.store.get().open, false);
-  R.cmd.solo();
-  assert.deepEqual(R.picks, [{ kind: "maze" }, { kind: "solo" }]);
-  assert.equal(R.closes.length, 2);
+  assert.deepEqual(R.picks, [{ kind: "maze" }]);
+  assert.equal(R.closes.length, 1);
 });
 
 test("commands: create picks the shell's code and remembers MY ROOM", () => {
@@ -237,7 +235,7 @@ test("commands: nick hands the value to the shell", () => {
 test("createLobby exposes the command table and the old API", () => {
   const root = { addEventListener(){}, removeEventListener(){}, classList: { add(){}, remove(){} } };
   const L = createLobby({ root, shell: {}, fetch: async () => null, onPick(){} });
-  assert.deepEqual(Object.keys(L.cmd).sort(), ["close", "create", "join", "maze", "nick", "refresh", "solo", "watch"]);
+  assert.deepEqual(Object.keys(L.cmd).sort(), ["close", "create", "join", "maze", "nick", "refresh", "watch"]);
   for (const k of ["open", "close", "refresh", "isOpen", "setRefused", "setOwned", "setMine", "dispose"])
     assert.equal(typeof L[k], "function", k);
 });

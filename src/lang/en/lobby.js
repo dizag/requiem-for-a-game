@@ -7,8 +7,6 @@ export default {
   "lobby.noRooms": "no rooms from the relay — is the server up?",
   "lobby.myMaze": "MY MAZE",
   "lobby.myMazeSub": "conquer your own maze · you alone",
-  "lobby.solo": "SOLO",
-  "lobby.soloSub": "classic, offline",
   "lobby.myRoomNew": "MY ROOM — open a private maze",
   "lobby.myRoomNewSub": "you play at once · others can join",
   "lobby.myRoomDone": "MY ROOM — finished",
