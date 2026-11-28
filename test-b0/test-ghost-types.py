@@ -8,9 +8,10 @@
 # nothing here needs a ghost to chase, catch or reach a hero.)
 #   G1  A takes its maze (MY MAZE, the injected conquest win, COMMAND):
 #       owned, the panel opens with the four type buttons (GUARD is on).
-#   G3  B ATTACKs from the lobby (G3a the lobby offers it, G3b B is in the
-#       owned maze with a live hero) and stands; it is in before the panel
-#       commands, so each one reaches B live over the relay.
+#   G3  B joins A's maze by its code (the lobby is ENTER only since
+#       2026-11-28: the test harness's play hook, the same pick as DEFEND on
+#       another code) and stands with a live hero in the owned maze; it is in
+#       before the panel commands, so each one reaches B live over the relay.
 #   G2  A walks until ghost 1 is on its canvas; the real panel: a click on
 #       ghost 1, AMBUSH (its hint), a click on a free cell near it (the
 #       home), APPLY -> ghost 1 carries {kind:"ghost.ambush", home} on A's
@@ -201,10 +202,10 @@ WALK = """(goalArg) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
   requestAnimationFrame(step); return true; }"""
 STOP = "() => { window.__WALK_STOP = true; return true; }"
 
-def lobby_row(page, code):
-    return page.evaluate("""(code) => { const b = document.querySelector('#menu button[data-code="' + code + '"]');
-      const row = b && b.closest('.row');
-      return row ? { text: row.innerText, acts: [...row.querySelectorAll('button')].map(x => [x.dataset.x, x.innerText]) } : null; }""", code)
+# B into A's maze by its code: the lobby offers only ENTER (2026-11-28), so
+# the test harness's play hook makes the join DEFEND makes on another code
+JOIN = """(c) => { window.__PAC_APP.lobby.close();
+  window.__PAC_APP.play({kind: 'join', code: c, mode: 'conquest'}); return true; }"""
 
 def tab(b, nick):
     ctx = b.new_context(viewport={"width": 900, "height": 820}); ctx.add_init_script(VIS)
@@ -309,26 +310,23 @@ def run(b):
           "G1e the modifier row: None / Stealth / Rush, None picked", pn)
     code = A.evaluate(SG)["home"]
 
-    # ---------------- G3: B attacks and stands in the owned maze ----------------
-    jb = "#menu button[data-x='join'][data-code='%s']" % code
-    check(bool(wait(lambda: B.is_visible(jb), 8)), "G3a B's lobby offers ATTACK on A's maze",
-          lobby_row(B, code))
+    # ---------------- G3: B joins and stands in the owned maze ----------------
     b_in = lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
                     and x["alive"][x["seat"]] else None)(st(B))
-    B.click(jb)
+    B.evaluate(JOIN, code)
     s = wait(b_in, 10)
-    check(bool(s), "G3b B is in the owned maze with a live hero", st(B))
+    check(bool(s), "G3 B is in the owned maze with a live hero", st(B))
     if not s: return
     # right before each APPLY: B plays the maze, so the command reaches it
     # live over the relay. A's walks (to bring a ghost onto its canvas) move
     # the ghosts, and one may catch the standing B (the auto-exit): then B
-    # attacks again first. What is checked after the APPLY never changes.
+    # joins again first. What is checked after the APPLY never changes.
     def b_ready(tag):
         t0, n = time.time(), 0
         while not b_in() and time.time() - t0 < 60:
-            n += B.is_visible(jb) and (B.click(jb) or 1) or 0
+            n += B.is_visible("#menu") and (B.evaluate(JOIN, code) or 1) or 0
             wait(b_in, 5 if B.is_visible("#menu") else 1)
-        note("%s B in the maze before APPLY: %s (%d new ATTACKs, %.0f s)"
+        note("%s B in the maze before APPLY: %s (%d new joins, %.0f s)"
              % (tag, "yes" if b_in() else "NO", n, time.time() - t0))
 
     # ---------------- G2: AMBUSH on ghost 1 ----------------

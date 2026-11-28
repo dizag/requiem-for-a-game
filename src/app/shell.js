@@ -90,14 +90,6 @@ function createShell(opts){
   const setNick = (s) => { nick = String(s || "").slice(0, 20); };
   const conquestCode = () =>
     "MAZE-" + (fnv1a(String(CID)) >>> 0).toString(16).padStart(8, "0").toUpperCase();
-  function createCode(list){
-    let base = (myNick() || "GUEST").toUpperCase().replace(/[^0-9A-Z_-]/g, "") || "GUEST";
-    base = base.slice(0, 9) + "-" + myId().slice(0, 4);
-    let code = base, k = 2;
-    while ((list || []).some((r) => r.code === code || r.code === code + "@4"))
-      code = base + "-" + (k++);
-    return code + "@4";
-  }
   // the URL's map, or (world-map Task 6) the map named `name`: the home
   // square's form
   async function loadMap(fetchFn, name){
@@ -138,7 +130,7 @@ function createShell(opts){
   // containers-login Task 10: the id this tab plays as (the id book's
   // entry, or a new one the relay gave); cid / myId / conquestCode follow
   const useId = (id) => { if (typeof id === "string" && id) CID = id; };
-  return { params: P, get cid(){ return CID; }, useId, myId, myNick, setNick, conquestCode, createCode,
+  return { params: P, get cid(){ return CID; }, useId, myId, myNick, setNick, conquestCode,
            loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms, fetchRoomMap };
 }
 
