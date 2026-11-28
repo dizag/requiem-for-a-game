@@ -214,7 +214,10 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 3497802444, "the STD sessionHash: no use turn back, cooldown 5 s");
   // owner 2026-11-28 (a flag energizer comes back: towersClock row,
   // TOWER_RESPAWN): 3497802444 -> 3197309912 (0xbe9349d8)
-  assert.equal(h, 3197309912, "the STD sessionHash: flag energizer comes back");
+  assert.notEqual(h, 3197309912, "the STD sessionHash: flag energizer comes back");
+  // owner 2026-11-28 (one ENTER Task 1: the cmd portalWrap, a closed exit
+  // is the tunnel): 3197309912 -> 327390684 (0x138395dc)
+  assert.equal(h, 327390684, "the STD sessionHash: portalWrap");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

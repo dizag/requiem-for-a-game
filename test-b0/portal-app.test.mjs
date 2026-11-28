@@ -4,7 +4,7 @@
 // pure src/app/portal/model.js is read directly.
 //  * the model: the side my seat is parked at (the portals layer), the offer
 //    once the relay's beyond answer for that side came;
-//  * the dispatch on to.whose: closed (to null) -> portalBack at once (R7),
+//  * the dispatch on to.whose: closed (to null) -> portalWrap at once (owner 2026-11-28),
 //    mine -> own, empty -> enter, foreign -> the choice (ATTACK / TRANSIT /
 //    BACK as lang keys) and the pay panel (fee, balance, PAY disabled
 //    below the fee);
@@ -87,7 +87,7 @@ test("the model: parked side, then the offer for that side and square", () => {
                    null, "a side the world does not have");
 });
 
-test("closed portal bounces back", async () => {
+test("closed portal wraps to the opposite one", async () => {
   const f = fakes(null);
   f.ctl.frame(frameOf(f.net, { parked: { 0: "N" } }));
   await flush();
@@ -95,7 +95,7 @@ test("closed portal bounces back", async () => {
   f.ctl.frame(frameOf(f.net, { parked: { 0: "N" } }));
   await flush();
   assert.deepEqual(f.net.asked, ["N"], "beyond asked exactly once for the parking");
-  assert.deepEqual(f.app.cmds, [{ k: "portalBack" }], "portalBack sent once");
+  assert.deepEqual(f.app.cmds, [{ k: "portalWrap" }], "portalWrap sent once");
   assert.deepEqual(f.view.shown, [], "no panel for a closed portal");
   assert.deepEqual(f.app.joins, []);
   // back in; a new parking asks again

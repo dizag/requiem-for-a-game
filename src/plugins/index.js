@@ -17,8 +17,9 @@
 // The bombs spec (2026-11-18) appended bombs last, after ghostAmbush: its
 // timers rows run after the other plugins' (box after the energizer).
 // World map Task 2 (2026-11-19) appended portals last, after bombs: the
-// portal rules (park, portalBack / portalIn / portalOut) and the conquest
-// dot / tower rows that note the finisher (it needs towers' takeTower).
+// portal rules (park, portalBack / portalWrap / portalIn / portalOut) and
+// the conquest dot / tower rows that note the finisher (it needs towers'
+// takeTower).
 // Economy Task 2 (2026-11-21) appended mission last, after portals: the
 // package pickup, the carries flag and the relay's package commands.
 // Artifacts Task 5 (2026-11-22) added artifacts right after ghostAmbush

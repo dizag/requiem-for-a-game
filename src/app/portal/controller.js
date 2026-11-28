@@ -14,8 +14,9 @@
 //   o.world: src/config/world.json
 //
 // A parking (my seat parked at a side) asks net.beyond(side) once; the
-// answer is dispatched on to.whose: closed (to null) -> portalBack at once,
-// no panel (R7); mine -> own; empty -> enter; foreign -> the choice:
+// answer is dispatched on to.whose: closed (to null) -> portalWrap at once,
+// no panel (owner 2026-11-28: the tunnel to the opposite portal of this
+// maze); mine -> own; empty -> enter; foreign -> the choice:
 // ATTACK, TRANSIT (the pay panel: PAY only with you >= fee, then a transit
 // with via.fee) or BACK (portalBack).
 // The transfer: portalOut (resent until it goes out), the seat out (a
@@ -67,6 +68,13 @@ function createPortalController(o){
     phase = "back";
     send({ k: "portalBack" });
   }
+  // a closed exit (owner 2026-11-28): the classic tunnel, out of the
+  // opposite portal of this maze; the same "back" phase as portalBack
+  function wrap(){
+    view.hide();
+    phase = "back";
+    send({ k: "portalWrap" });
+  }
   function transfer(side, to, how){
     view.hide();
     move = { side, to, how, from: last.code };
@@ -93,7 +101,7 @@ function createPortalController(o){
 
   // the dispatch on to.whose (closed: no neighbour)
   const WHOSE = {
-    closed:  () => back(),
+    closed:  () => wrap(),
     mine:    (side, to) => transfer(side, to, "own"),
     empty:   (side, to) => transfer(side, to, "enter"),
     foreign: (side, to) => { phase = "choice"; view.choice(choiceOf(to)); },

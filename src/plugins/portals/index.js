@@ -16,6 +16,13 @@
 //                           floor neighbour of its side's portal, heading
 //                           away (want too, so it does not turn back into
 //                           the portal), standing; the seat is unparked.
+//     portalWrap {}         (owner 2026-11-28, one ENTER) a parked seat at a
+//                           closed exit takes the classic tunnel: the hero
+//                           comes out on the floor neighbour of the
+//                           opposite portal (WORLD.opposite), heading away,
+//                           alive, standing, unparked; no opposite portal
+//                           -> its own side's, as portalBack. The page
+//                           sends it (not RELAY_ONLY).
 //     portalIn {x, y, how}  (R3) right after the seat's "in", on the same
 //                           tick: an alive hero is placed on the floor
 //                           neighbour of portal (x, y), heading away,
@@ -61,24 +68,22 @@
 //   w.isPortal(x, y): the cell is a portal (the artifacts jump's landing).
 // The layer `portals` {parked: {seat: side}, finisher: seat | -1, transit:
 // sorted seats} is serialized and in wireHash (checksum).
+// The pure cell helpers (side, portal, inside, back / wrap cell): ./cells.js.
 // Pure: no DOM, no time, no w.rnd().
 import { sumOf } from "../../core/hash.js";
 import { keyXY } from "../../core/machine/util.js";
 import { rotateCamTo } from "../../core/machine/lifecycle.js";
-import { DIRS } from "../../core/units.js";
-import WORLD from "../../config/world.json" with { type: "json" };
+import { SIDES, PORTAL, terrainIs, sideOf, insideOf, backCell, wrapCell, placeInside } from "./cells.js";
 // the interaction rows enterCell hero portal -> portalPark, the conquest
 // dot / tower rows with portalsMark, the timers row portalsTidy
 import tables from "./tables.json" with { type: "json" };
 
-const SIDES = Object.freeze(Object.keys(WORLD.sides));
 const HOWS = Object.freeze(["own", "enter", "transit", "attack"]);
 // the truce's end tick (Ruling R1): the siege's entry shield held open. A
 // sentinel, not a balance number (the truce ends by an event, never by
 // time): the largest integer the siege layer's restore accepts.
 const TRUCE_END = Number.MAX_SAFE_INTEGER;
 const NOBODY = -1;
-const PORTAL = "portal", FLOOR = "floor", TERRAIN = "terrain";
 
 const st = w => w.layerState.portals;
 const empty = () => ({ parked: {}, finisher: NOBODY, transit: [] });
@@ -110,37 +115,6 @@ const portalsLayer = {
   restore(w, d){ w.layerState.portals = copy(d); },
   checksum(w){ return sumOf(portalsLayer.serialize(w)); },
 };
-
-// the cell (x, y) has terrain `kind` (w.at: off the map is a wall)
-const terrainIs = (w, x, y, kind) => w.at(x, y).some(([layer, k]) => layer === TERRAIN && k === kind);
-const onBoard = (w, x, y) => x >= 0 && x < w.COLS && y >= 0 && y < w.ROWS;
-// the side of the border a cell lies on: its step leads off the board
-const sideOf = (w, x, y) => SIDES.find(s => !onBoard(w, x + WORLD.sides[s][0], y + WORLD.sides[s][1]));
-// the portal cell on `side`'s border, null if none (row by row)
-function portalOn(w, side){
-  for (let y = 0; y < w.ROWS; y++)
-    for (let x = 0; x < w.COLS; x++)
-      if (terrainIs(w, x, y, PORTAL) && sideOf(w, x, y) === side) return { x, y };
-  return null;
-}
-// a portal's one floor neighbour {x, y, h} (h: the heading from the portal
-// to it, DIRS order), null when there is not exactly one
-const ONE = { 1: (cells) => cells[0] };
-function insideOf(w, p){
-  const cells = DIRS.map(([dx, dy], h) => ({ x: p.x + dx, y: p.y + dy, h }))
-    .filter(c => terrainIs(w, c.x, c.y, FLOOR));
-  return (ONE[cells.length] ?? (() => null))(cells);
-}
-// the cell a parked seat comes back to (its side's portal's inside), or null
-const NO_PORTAL = { true: () => null, false: (w, p) => insideOf(w, p) };
-const backCell = (w, side) => { const p = portalOn(w, side); return NO_PORTAL[p === null](w, p); };
-
-// the hero on cell c, heading away from the portal (want too), standing
-function placeInside(h, c, scale){
-  h.x = c.x * scale; h.y = c.y * scale;
-  rotateCamTo(h, c.h);
-  h.want = c.h; h.moving = false;
-}
 
 // world-map Task 12: a seat gone out by a portal waits at its entry spot
 // (w.entrySpot: its start spot or the nearest free cell), standing, off the
@@ -200,6 +174,16 @@ const cmds = {
     apply(w, seat){
       const h = w.heroes[seat];
       placeInside(h, backCell(w, st(w).parked[seat]), w.SCALE);
+      h.alive = true;
+      unpark(w, seat);
+    },
+  },
+  // owner 2026-11-28 (one ENTER): a closed exit is the classic tunnel
+  portalWrap: {
+    check(w, seat){ return isParked(w, seat) && !!w.heroes[seat] && wrapCell(w, st(w).parked[seat]) !== null; },
+    apply(w, seat){
+      const h = w.heroes[seat];
+      placeInside(h, wrapCell(w, st(w).parked[seat]), w.SCALE);
       h.alive = true;
       unpark(w, seat);
     },

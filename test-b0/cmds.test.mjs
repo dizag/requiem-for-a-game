@@ -50,10 +50,10 @@ test("duplicate cmd key throws", () => {
 });
 
 // ghost modifiers Task 1: ghost-mods adds the cmd "mod"
-test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/tpl/tplClear/truceOff; sessionHash covers the keys", () => {
+test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/portalWrap/tpl/tplClear/truceOff; sessionHash covers the keys", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
-  assert.deepEqual(Object.keys(b.cmds).sort(), ["carry", "exit", "give", "kit", "mod", "own", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "tpl", "tplClear", "truceOff"]);
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["carry", "exit", "give", "kit", "mod", "own", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "portalWrap", "tpl", "tplClear", "truceOff"]);
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact)
   // (its commands portalBack / portalIn / portalOut; Task 3: truceOff);

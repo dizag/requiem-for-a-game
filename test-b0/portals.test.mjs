@@ -128,6 +128,64 @@ test("cancel puts it back inside", () => {
   assert.equal(w.applyCmd(0, { k: "portalBack" }), false);
 });
 
+// owner 2026-11-28 (one ENTER, Task 1): a closed exit is the classic tunnel:
+// portalWrap brings the parked hero out of the opposite portal, heading away
+function wrapsTo(from, to){
+  const w = conquest();
+  walkIn(w, 0, from);
+  assert.equal(w.applyCmd(0, { k: "portalWrap" }), true);
+  const h = w.heroes[0], ins = inside(w, to);
+  assert.ok(at(h, ins.cell), "on the opposite portal's floor neighbour");
+  assert.equal(h.h, ins.away, "heading away from that portal");
+  assert.equal(h.alive, true);
+  assert.equal(h.moving, false);
+  assert.equal(P(w).parked[0], undefined);
+}
+
+test("portalWrap: parked at W comes out inside E, heading away", () => {
+  wrapsTo(PAC.W, PAC.E);
+});
+
+test("portalWrap: N comes out at S", () => {
+  wrapsTo(PAC.N, PAC.S);
+});
+
+test("portalWrap: not parked is refused", () => {
+  const w = conquest();
+  assert.equal(w.applyCmd(0, { k: "portalWrap" }), false);
+});
+
+// a single W portal (0, 1): no E portal to come out of
+const ONE_PORTAL = [
+  "#########",
+  "@..P....#",
+  "#.......#",
+  "#...G...#",
+  "#.......#",
+  "#########"].join("\n");
+
+test("portalWrap: no opposite portal falls back to its own side", () => {
+  const w = conquest({ layout: ONE_PORTAL });
+  walkIn(w, 0, [0, 1]);
+  assert.equal(w.applyCmd(0, { k: "portalWrap" }), true);
+  const h = w.heroes[0], ins = inside(w, [0, 1]);
+  assert.ok(at(h, ins.cell), "on W's floor neighbour");
+  assert.equal(h.h, ins.away);
+  assert.equal(h.alive, true);
+  assert.deepEqual(P(w).parked, {});
+});
+
+test("portalWrap is deterministic", () => {
+  const run = () => {
+    const w = conquest();
+    walkIn(w, 0, PAC.W);
+    assert.equal(w.applyCmd(0, { k: "portalWrap" }), true);
+    for (let t = 0; t < 20; t++) w.stepTick();
+    return w.wireHash();
+  };
+  assert.equal(run(), run());
+});
+
 test("portalOut takes the parked seat out", () => {
   const w = conquest({ nHeroes: 2 });
   const before = w.wireHash();
