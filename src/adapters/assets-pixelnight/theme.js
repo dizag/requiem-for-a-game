@@ -45,7 +45,7 @@ const PIXEL_NIGHT = {
   // fog outline of an unknown neighbour, the dot on the square I am in
   worldmap: { mine: "#ffd94a", empty: "#3a4658", fog: "rgba(150,214,246,.45)",
               here: "#ffffff",
-              owners: ["#ff5ad9", "#7dff5a", "#ff8a3d", "#b48cff", "#ff3b30", "#2f6bff"] },
+              owners: ["#ff5ad9", "#7dff5a", "#ff8a3d", "#b48cff", "#4ad9ff", "#2f6bff"] },
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },

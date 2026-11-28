@@ -31,6 +31,7 @@ import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
+import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
 import { MissionWiring } from "./mission/wiring.js";
@@ -108,7 +109,8 @@ const views = {};
 for (const p of Core.STD_PLUGINS)
   if (p.view) import(p.view).then((m) => { views[p.id] = m; },
                                   (e) => { console.error("view " + p.id + ": " + e); });
-const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW });
+const seatTints = createSeatTints();   // the other players' map colours
+const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, seatTint: seatTints.of });
 render.mount($("cv"));
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") });
 
@@ -210,7 +212,7 @@ const opener = new SessionOpener({
   stayEnd: () => portal.stayEnd(),
   relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS }, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => { worldMap.onMap(m); fee.refresh(); },
+  onMap: (m) => { seatTints.onMap(m); worldMap.onMap(m); fee.refresh(); },
 });
 const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
                                 location, history });

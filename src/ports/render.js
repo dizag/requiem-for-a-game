@@ -39,6 +39,9 @@
  *           artifacts T11: the skin's drawings by name, fn(ctx, x, y, size,
  *           theme), `box` the fallback (assets-pixelnight/artifacts.js DRAW);
  *           without it the floor piles are not drawn
+ * @property {function(number): (number|null)} [seatTint] a seat -> its
+ *           player's world-map colour index (app/worldmap/tint.js), null
+ *           when unknown; the minimap paints the other players with it
  */
 
 /**

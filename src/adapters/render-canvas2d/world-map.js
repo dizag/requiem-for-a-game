@@ -9,10 +9,12 @@
 const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
 const HERE_R = 0.25;     // the here dot's radius, as a part of the square
 
+// an owner's colour by its index (any integer, negatives too)
+const ownerColour = (owners, k) => owners[((k % owners.length) + owners.length) % owners.length];
 // a cell's fill -> how it is drawn
 const PAINT = {
   mine:    (ctx, P, c, r) => square(ctx, P.mine, r),
-  foreign: (ctx, P, c, r) => square(ctx, P.owners[c.ownerIdx % P.owners.length], r),
+  foreign: (ctx, P, c, r) => square(ctx, ownerColour(P.owners, c.ownerIdx), r),
   empty:   (ctx, P, c, r) => square(ctx, P.empty, r),
   fog:     (ctx, P, c, r) => outline(ctx, P.fog, r),
 };
@@ -42,4 +44,4 @@ function paintWorldMap(ctx, model, o){
   }
 }
 
-export { paintWorldMap };
+export { paintWorldMap, ownerColour };

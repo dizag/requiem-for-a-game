@@ -39,7 +39,10 @@ class Transits {
     this.alertOwner(r, ws);
     if (ws.room !== r || ws.idx < 0 || !r.sq || !ws.cid || !this.homes.grid) return;
     this.knowledge.addKnown(ws.cid, r.sq.x, r.sq.y);
-    this.knowledge.pushMap(ws.cid);
+    // everyone in the room: the map's seats give the newcomer its colour
+    const cids = new Set([ws.cid]);
+    for (const p of r.players || []) if (p && p.cid) cids.add(p.cid);
+    for (const cid of cids) this.knowledge.pushMap(cid);
   }
   /* World-map Task 9 (R12, R14): the end of a join's turn. A transit that
      paid (ws.paid) and got a live seat is told to the maze's owner —

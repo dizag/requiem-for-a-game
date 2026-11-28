@@ -552,7 +552,8 @@ def run(b):
     near = lambda p, c: sum(abs(a - b) for a, b in zip(p, rgb(c))) <= 60
     pal = px["pal"]
     check(near(pix(0, 0), pal["mine"]), "W7d (0,0) painted in the mine colour %s" % pal["mine"], pix(0, 0))
-    check(near(pix(1, 0), pal["owners"][0]), "W7e (1,0) painted in the first owner colour %s" % pal["owners"][0], pix(1, 0))
+    # B's home is (1,0): its colour is the tint x + 3y = 1 (app/worldmap/tint.js)
+    check(near(pix(1, 0), pal["owners"][1]), "W7e (1,0) painted in B's home colour %s" % pal["owners"][1], pix(1, 0))
     A.click("#mapBtn")
 
     # ---------------- W8: the relay restarts on the same data ----------------

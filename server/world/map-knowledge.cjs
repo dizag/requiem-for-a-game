@@ -104,8 +104,10 @@ class MapKnowledge {
 
   /* World-map Task 8: THE PLAYER'S MAP. {t:"map", here, squares, fog} —
      here: the square of the room this socket plays in (or null); squares:
-     the CID's known squares as it sees them {x, y, whose, label}; fog: the
-     existing squares next to them that it does not know, only {x, y}.
+     the CID's known squares as it sees them {x, y, whose, label, home}
+     (home: the owner's home square, ownerHome); fog: the
+     existing squares next to them that it does not know, only {x, y};
+     seats: my room's seats' home squares (seatsOf).
      Never a CID (labels are owner labels). Pushed to every socket of the
      CID when it enters a square (it becomes known) and when a known square
      changes owner or is freed. */
@@ -119,7 +121,8 @@ class MapKnowledge {
       const [x, y] = c.split(",").map(Number);
       const sq = grid.at(x, y);
       if (!sq) continue;
-      squares.push({ x: x, y: y, whose: this.whoseOf(sq, cid), label: this.labelOf(sq) });
+      squares.push({ x: x, y: y, whose: this.whoseOf(sq, cid), label: this.labelOf(sq),
+                     home: this.ownerHome(sq) });
       for (const side of Object.keys(this.world.sides)) {
         const nb = grid.neighbour(x, y, side);
         if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;
@@ -127,7 +130,23 @@ class MapKnowledge {
         fog.push({ x: nb.x, y: nb.y });
       }
     }
-    return { t: "map", here: here, squares: squares, fog: fog };
+    return { t: "map", here: here, squares: squares, fog: fog, seats: this.seatsOf(r) };
+  }
+  // a square's owner's home square {x, y} (its colour on every map) or null
+  ownerHome(sq) {
+    const rec = this.records.recAt(sq), h = rec ? this.homes.homeSq(rec.cid) : null;
+    return h ? { x: h.x, y: h.y } : null;
+  }
+  /* seats: per seat of my room, its player's home square {x, y} (the
+     colour both maps give that player) or null — never the CID. */
+  seatsOf(r) {
+    if (!r || !Array.isArray(r.seatCid)) return [];
+    const out = [];
+    for (let i = 0; i < (r.N || r.seatCid.length); i++) {
+      const sq = this.homes.homeSq(r.seatCid[i]);
+      out.push(sq ? { x: sq.x, y: sq.y } : null);
+    }
+    return out;
   }
   pushMap(cid) {
     if (!cid || !this.homes.grid) return;

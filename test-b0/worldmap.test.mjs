@@ -2,7 +2,7 @@
 // (spec "Общата карта на страницата"). No DOM, no relay:
 //  * src/app/worldmap/model.js mapModel(msg): the relay's {t:"map", here,
 //    squares, fog} -> cells {x, y, fill, ownerIdx, here, label} + bounds;
-//    one ownerIdx per distinct label (the colour), only the label is kept
+//    ownerIdx from the owner's home square (tint.js, the colour), only the label is kept
 //    (never a CID);
 //  * src/adapters/render-canvas2d/world-map.js paintWorldMap: a square per
 //    known cell (fillRect), an outline per fog cell (strokeRect), a mark
@@ -13,7 +13,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mapModel } from "../src/app/worldmap/model.js";
 import { createWorldMapController } from "../src/app/worldmap/controller.js";
-import { paintWorldMap } from "../src/adapters/render-canvas2d/world-map.js";
+import { paintWorldMap, ownerColour } from "../src/adapters/render-canvas2d/world-map.js";
+import { tintOf, createSeatTints } from "../src/app/worldmap/tint.js";
 import { loadAssets } from "../src/adapters/assets-pixelnight/theme.js";
 import { DEFAULTS } from "../src/config/numbers.js";
 
@@ -22,7 +23,7 @@ const MSG = {
   here: { x: 1, y: 0 },
   squares: [
     { x: 0, y: 0, whose: "mine", label: "ana" },
-    { x: 1, y: 0, whose: "foreign", label: "bob" },
+    { x: 1, y: 0, whose: "foreign", label: "bob", home: { x: 1, y: 0 } },
   ],
   fog: [{ x: -1, y: 0 }, { x: 0, y: 1 }, { x: 2, y: -1 }],
 };
@@ -49,18 +50,48 @@ test("model: an empty square, an unknown whose reads empty, no message is no cel
   assert.deepEqual(mapModel({ t: "map" }).cells, []);
 });
 
-test("same owner same colour: one ownerIdx per distinct label", () => {
-  const m = mapModel({ t: "map", here: null, fog: [], squares: [
-    { x: 0, y: 0, whose: "foreign", label: "bob" },
-    { x: 1, y: 0, whose: "foreign", label: "cid-less carol" },
-    { x: 2, y: 0, whose: "foreign", label: "bob" },
-    { x: 3, y: 0, whose: "mine", label: "ana" },
-  ] });
-  const [b1, c, b2, mine] = m.cells;
+test("same owner same colour: the owner's home square gives it, on every viewer's map", () => {
+  const sq = [
+    { x: 0, y: 0, whose: "foreign", label: "bob", home: { x: 0, y: 0 } },
+    { x: 1, y: 0, whose: "foreign", label: "carol", home: { x: 1, y: 0 } },
+    { x: 2, y: 0, whose: "foreign", label: "bob", home: { x: 0, y: 0 } },
+    { x: 3, y: 0, whose: "mine", label: "ana", home: { x: 3, y: 0 } },
+  ];
+  const [b1, c, b2, mine] = mapModel({ t: "map", here: null, fog: [], squares: sq }).cells;
   assert.equal(b1.ownerIdx, b2.ownerIdx);
   assert.notEqual(b1.ownerIdx, c.ownerIdx);
   assert.ok(Number.isInteger(b1.ownerIdx) && Number.isInteger(c.ownerIdx));
   assert.equal(mine.ownerIdx, null, "my squares have their own colour");
+  // another viewer sees carol first: the colours do not move
+  const other = mapModel({ t: "map", here: null, fog: [], squares: [sq[1], sq[0]] }).cells;
+  assert.equal(other[0].ownerIdx, c.ownerIdx);
+  assert.equal(other[1].ownerIdx, b1.ownerIdx);
+  // no home: the square's own tint
+  const lone = mapModel({ t: "map", fog: [], squares: [{ x: 2, y: 1, whose: "foreign", label: "x" }] });
+  assert.equal(lone.cells[0].ownerIdx, tintOf({ x: 2, y: 1 }));
+});
+
+test("neighbouring homes never share a colour; no owner colour is red", () => {
+  const owners = loadAssets().get("worldmap").owners;
+  const col = (x, y) => ownerColour(owners, tintOf({ x, y }));
+  for (let x = -3; x <= 3; x++) for (let y = -3; y <= 3; y++)
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]])
+      assert.notEqual(col(x, y), col(x + dx, y + dy), `(${x},${y}) vs (${x + dx},${y + dy})`);
+  assert.ok(owners.includes(col(-5, -2)), "a negative tint still picks a colour");
+  for (const c of owners) assert.notEqual(c.toLowerCase(), "#ff3b30");
+  assert.ok(!owners.includes(loadAssets().get("ghost").mini), "not the ghosts' red");
+});
+
+test("seat tints: the map's seats -> each seat's colour index, null when unknown", () => {
+  const st = createSeatTints();
+  assert.equal(st.of(0), null);
+  st.onMap({ t: "map", seats: [{ x: 1, y: 0 }, null, { x: 0, y: 2 }] });
+  assert.equal(st.of(0), tintOf({ x: 1, y: 0 }));
+  assert.equal(st.of(1), null);
+  assert.equal(st.of(2), tintOf({ x: 0, y: 2 }));
+  assert.equal(st.of(7), null);
+  st.onMap({ t: "map" });
+  assert.equal(st.of(0), null, "a map with no seats forgets them");
 });
 
 test("no CID in the model: a cell keeps only the label", () => {
@@ -102,7 +133,7 @@ test("painter colours come from the theme, owners by ownerIdx", () => {
   const ctx = fakeCtx();
   ctx.fillRect = (...a) => seen.push(ctx.fillStyle);
   paintWorldMap(ctx, mapModel(MSG), { cellPx: 20, palette });
-  assert.deepEqual(seen, [palette.mine, palette.owners[0]]);
+  assert.deepEqual(seen, [palette.mine, ownerColour(palette.owners, tintOf({ x: 1, y: 0 }))]);
   for (const k of ["mine", "empty", "fog", "here"]) assert.equal(typeof palette[k], "string", k);
   assert.ok(Array.isArray(palette.owners) && palette.owners.length >= 2);
 });

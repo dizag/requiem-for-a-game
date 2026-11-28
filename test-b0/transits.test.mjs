@@ -115,3 +115,20 @@ test("going back within the resume window pays no new fee", () => {
   t.transits.tellTransit(r, 1, back);
   assert.deepEqual(owner.sent.slice(2), [{ t: "transitOff", code: "MZ1", seat: 1, tick: 77 }]);
 });
+
+test("entered pushes the map to every player of the room (the new seat's colour)", () => {
+  const pushed = [], known = [];
+  const transits = new Transits({
+    wallets: Wallet.createWallets({ addPoints: () => Promise.resolve() }, () => () => {}),
+    events: new RelayEvents(), records: { ownedRec: () => null }, homes: { grid: {} },
+    knowledge: { addKnown: (cid, x, y) => known.push([cid, x, y]), pushMap: (cid) => pushed.push(cid) },
+    timeline: { pushLog: () => {} }, seatAttacks: () => true, attackersIn: () => 0,
+    tagOf: (cid) => "tag-" + cid, clients: () => [],
+  });
+  const a = sock("cid-A"), b = sock("cid-B");
+  const r = { code: "MZ1", sq: { x: 2, y: 3 }, players: [a, null, b] };
+  a.room = r; a.idx = 0; b.room = r; b.idx = 2;
+  transits.entered(r, b);
+  assert.deepEqual(known, [["cid-B", 2, 3]]);
+  assert.deepEqual(pushed.sort(), ["cid-A", "cid-B"]);
+});

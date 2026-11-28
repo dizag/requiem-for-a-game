@@ -97,6 +97,8 @@ test("mapOf marks mine, foreign, empty", () => {
   assert.equal(by[cellOf(a.x, a.y)].whose, "mine");
   assert.equal(by[cellOf(b.x, b.y)].whose, "foreign");
   assert.equal(by[cellOf(b.x, b.y)].label, "Bob");
+  assert.deepEqual(by[cellOf(b.x, b.y)].home, { x: b.x, y: b.y }, "the owner's home square");
+  assert.equal(by[cellOf(c.x, c.y)].home, null);
   assert.equal(by[cellOf(c.x, c.y)].whose, "empty");
   assert.equal(by[cellOf(c.x, c.y)].label, "");
   for (const f of m.fog) assert.ok(!by[cellOf(f.x, f.y)], "fog is not known");
@@ -138,4 +140,18 @@ test("load runs once, before any addKnown", () => {
   const { knowledge: k } = make();
   k.addKnown("cid-A", 0, 0);
   assert.throws(() => k.load({ "cid-B": ["0,0"] }));
+});
+
+test("mapOf gives each seat of my room its player's home square (the colour), never a CID", () => {
+  const { homes, knowledge: k } = make();
+  homes.load([]);
+  const a = homes.placeHome("cid-A");
+  const b = homes.placeHome("cid-B");
+  const s = sock("cid-A");
+  s.room = { N: 4, sq: { x: a.x, y: a.y }, seatCid: ["cid-A", null, "cid-B", "cid-nohome"] };
+  s.idx = 0;
+  const m = k.mapOf("cid-A", s);
+  assert.deepEqual(m.seats, [{ x: a.x, y: a.y }, null, { x: b.x, y: b.y }, null]);
+  assert.ok(!JSON.stringify(m).includes("cid-"), "no CID on the wire");
+  assert.deepEqual(k.mapOf("cid-A", null).seats, []);
 });
