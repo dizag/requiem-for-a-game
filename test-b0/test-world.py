@@ -84,11 +84,12 @@ INIT = ("Object.defineProperty(document,'hidden',{get:()=>false,configurable:tru
         "Object.defineProperty(document,'visibilityState',{get:()=>'visible',configurable:true});"
         # the CID this tab says to the relay (the first id it sends) and the
         # relay's frames as the page reads them
-        "window.__CID = null; window.__RX = [];"
+        "Object.defineProperty(window,'__CID',{configurable:true,get:()=>{ try {"
+        "  const me = JSON.parse(sessionStorage.getItem('pac.me') || 'null'); return (me && me.id) || null;"
+        "  } catch (e) { return null; } }}); window.__RX = [];"
         "(() => { const s0 = WebSocket.prototype.send;"
         "  WebSocket.prototype.send = function(d){"
         "    if (typeof d === 'string'){ try { const m = JSON.parse(d);"
-        "      if (!window.__CID && m && typeof m.id === 'string') window.__CID = m.id;"
         # W3: bend one transit join's via.fee on the wire (window.__BEND)
         "      if (window.__BEND && m && m.via && m.via.how === 'transit' && typeof m.via.fee === 'number'){"
         "        m.via.fee += 1; window.__BEND = 0; window.__BENT = m.via.fee; d = JSON.stringify(m); }"
@@ -126,12 +127,18 @@ WIN = """() => { const w = window.world; w.dots.clear();
   return true; }"""
 NUDGE = "() => { window.__PAC_APP.loop().tap(1); return true; }"
 
-# a probe socket with this tab's CID: one message, the first answer of kind
+# a probe socket that is this tab's player (its ident ticket): one message, the first answer of kind
 PROBE = """([msg, want]) => new Promise((res) => {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room');
   const to = setTimeout(() => { try { ws.close(); } catch (e) {} res(null); }, 4000);
-  ws.onopen = () => ws.send(JSON.stringify(Object.assign({}, msg, { id: window.__CID })));
+  // ident as the page does: this tab's ticket from its book (pac.ids +
+  // pac.me), its own tab token, then the question once the relay answers
+  let me = null, ids = {};
+  try { me = JSON.parse(sessionStorage.getItem('pac.me') || 'null'); ids = JSON.parse(localStorage.getItem('pac.ids') || '{}'); } catch (x) {}
+  const e0 = (me && me.id && ids[me.id]) || {};
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'ident', id: me && me.id, key: e0.key, tab: me && me.tab }));
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (m && m.t === 'ident' && want !== 'ident'){ ws.send(JSON.stringify(msg)); return; }
     if (m && m.t === want){ clearTimeout(to); try { ws.close(); } catch (x) {} res(m); } };
   ws.onerror = () => {}; })"""
 
@@ -253,7 +260,8 @@ def tab(b, nick, tag):
 
 def start_relay():
     env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_DATA=DATA,
-               PAC_RESUME_MS=str(RESUME_MS), PAC_TRANSIT_FEE=str(FEE))
+               PAC_RESUME_MS=str(RESUME_MS), PAC_TRANSIT_FEE=str(FEE),
+               PAC_ID_KEY="test-world-fixed-key")  # W8: tickets outlive the restart, as with deploy/dev.env
     lf = open(LOG, "a")
     r = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env, stdout=lf, stderr=subprocess.STDOUT)
     up = wait(lambda: socket.create_connection(("127.0.0.1", PORT), 0.3).close() or True, 8, 0.1)
