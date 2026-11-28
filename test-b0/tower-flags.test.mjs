@@ -68,3 +68,15 @@ test("towers plugin: the same pennant (theme sizes, dark edge) on every tower", 
   assert.ok(log.some(e => e[0] === "=strokeStyle" && e[1] === PIXEL_NIGHT.tower.edge), "dark edge");
   assert.equal(poleTop(log), 5 * CELL - F.pole * CELL);
 });
+
+// owner 2026-11-28: "виждам я чак когато взрива се нарисува" — a placed bomb
+// was a bare dark disc on the dark floor; now the theme's rim, fuse and spark
+test("artifacts: a placed bomb is drawn with the theme's light rim and lit fuse", async () => {
+  const artView = await import("../src/plugins/artifacts/view.js");
+  const pt = pluginTheme(T);
+  for (const k of ["bomb", "bombRim", "fuse", "spark"]) assert.equal(pt[k], PIXEL_NIGHT.art[k], k);
+  const log = [];
+  artView.draw2d(recCtx(log), { bombs: [{ x: 2, y: 2, fuse: 9 }], flames: [] }, pt);
+  assert.ok(log.some(e => e[0] === "=strokeStyle" && e[1] === PIXEL_NIGHT.art.bombRim), "light rim");
+  assert.ok(log.some(e => e[0] === "=fillStyle" && e[1] === PIXEL_NIGHT.art.spark), "lit spark");
+});

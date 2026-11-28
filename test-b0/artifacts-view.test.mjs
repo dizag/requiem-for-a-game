@@ -117,7 +117,8 @@ test("draw2d draws bombs and flames on a recording context", () => {
   const v = { bombs: [{ x: 1, y: 2, fuse: 5 }], flames: [{ x: 3, y: 3 }], floor: [{ x: 4, y: 4, sprite: "bolt" }] };
   view.draw2d(ctx, v, { cell: 20 });
   const calls = k => ctx.log.filter(e => e[0] === k);
-  assert.equal(calls("arc").length, 1, "one bomb: one circle");
+  assert.equal(calls("arc").length, 3, "one bomb: the ball, its rim, the fuse's spark");
+  assert.equal(calls("stroke").length, 2, "the rim and the fuse");
   assert.equal(calls("fillRect").length, 2, "two flame bars (the piles are the renderer's)");
   assert.doesNotThrow(() => view.draw2d(ctx, null, { cell: 20 }));
 });

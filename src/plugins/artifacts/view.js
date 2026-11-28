@@ -84,6 +84,12 @@ const HALF = 0.5;
 const FULL_TURN = Math.PI * 2;
 // fallback colours when the theme has none
 const BOMB_COLOR = "#1b1b1f";
+const RIM_COLOR = "rgba(255,240,180,.45)";
+const FUSE_COLOR = "#ffd94a";
+const SPARK_COLOR = "#fff2b0";
+const RIM_W = 0.08;       // the bomb's light rim, so it shows on a dark floor
+const FUSE_END = 0.45;    // the fuse's tip, up and right of the centre
+const SPARK_R = 0.12;     // the lit spark at the fuse's tip
 const FLAME_COLOR = "rgba(255,150,40,.85)";
 
 function cross(ctx, cx, cy, len, wid){
@@ -96,10 +102,23 @@ function draw2d(ctx, view, theme){
   const CELL = theme.cell;
   ctx.fillStyle = theme.flame || FLAME_COLOR;
   for (const f of view.flames || []) cross(ctx, f.x * CELL, f.y * CELL, FLAME_LEN * CELL, FLAME_W * CELL);
+  for (const b of view.bombs || []) bomb(ctx, b.x * CELL, b.y * CELL, CELL, theme);
+}
+
+// a dark ball with a light rim and a lit fuse (owner 2026-11-28: "виждам я
+// чак когато взрива се нарисува" — a bare dark disc vanished on the floor)
+function bomb(ctx, cx, cy, CELL, theme){
+  const r = BOMB_R * CELL, tx = cx + FUSE_END * CELL, ty = cy - FUSE_END * CELL;
   ctx.fillStyle = theme.bomb || BOMB_COLOR;
-  for (const b of view.bombs || []){
-    ctx.beginPath(); ctx.arc(b.x * CELL, b.y * CELL, BOMB_R * CELL, 0, FULL_TURN); ctx.fill();
-  }
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, FULL_TURN); ctx.fill();
+  ctx.lineWidth = Math.max(1, RIM_W * CELL);
+  ctx.strokeStyle = theme.bombRim || RIM_COLOR;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, FULL_TURN); ctx.stroke();
+  ctx.strokeStyle = theme.fuse || FUSE_COLOR;
+  ctx.beginPath(); ctx.moveTo(cx + r * HALF, cy - r * HALF); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.fillStyle = theme.spark || SPARK_COLOR;
+  ctx.beginPath(); ctx.arc(tx, ty, SPARK_R * CELL, 0, FULL_TURN); ctx.fill();
 }
 
 export { viewData, draw2d };

@@ -27,7 +27,9 @@ const pluginTheme = (T) => Object.freeze({ cell: CELL, halo: T.tower.halo, core:
                                            neutral: T.tower.neutral, base: T.tower.base,
                                            flag: T.tower.flag, edge: T.tower.edge,
                                            ghost: T.pal.ghost, player: T.pal.player,
-                                           parcel: T.parcel });
+                                           parcel: T.parcel,
+                                           bomb: T.art.bomb, bombRim: T.art.bombRim,
+                                           fuse: T.art.fuse, spark: T.art.spark });
 
 // the "frightened ghost" look for the viewer at `seat` (siege Task 15, spec
 // §7.1): outside owned, any alive hero on power (the core's w.frt); in owned
