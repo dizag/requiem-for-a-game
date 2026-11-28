@@ -14,6 +14,7 @@
    before this class) uses too. */
 "use strict";
 const { NO_EVENTS, emitJoined } = require("../events.cjs");
+const { seatOk } = require("./archive-dense.cjs");
 
 // a command only the relay may stamp (its kind is in `kinds`)
 const isRelayOnly = (kinds, c) => !!c && typeof c === "object" && kinds.has(c.k);
@@ -137,19 +138,8 @@ class Lockstep {
      от сталинг, се завръща в менюто сама. */
   joinFeasible(r) {
     const free = r.free || new Set();
-    const arch = r.arch || new Map();
-    for (let s = 0; s < r.N; s++) {
-      if (free.has(s)) continue;
-      const a = arch.get(s);
-      if (!a || a.size === 0) return false;   // жив и мълчи = нищо за догонване
-      const keys = Array.from(a.keys()).sort((x, y) => x - y);
-      let c = 0;
-      for (const k of keys) {
-        if (k < c) continue;
-        if (k === c) c++;
-        else return false;                    // дупка = стал, не догонване
-      }
-    }
+    for (let s = 0; s < r.N; s++)
+      if (!free.has(s) && !seatOk(r, s)) return false;   // дупка = стал
     return true;
   }
 

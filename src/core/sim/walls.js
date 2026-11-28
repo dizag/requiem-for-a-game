@@ -20,8 +20,8 @@ function installWalls(c, keys){
      What a blocked body does is the movement layer's answer
      (src/config/layers/movement.json, movement[state][kind][onBlock]):
      today a hero stops, a ghost turns back (the reverse heading, no draw).
-     Near = KILL2 of the other's current position: to a hero, an alive
-     other hero; a ghost the step brings closer (stepsInto: a pair already
+     Near = a body the step brings within KILL2 and closer (an alive
+     other hero or a ghost; stepsInto: a pair already
      that close can still part). */
   const probe = (b, keys, out) => probeInteraction(MACH, "hero", b, w, { ...keys, out });
   function heroesBlock(m, o){
@@ -44,10 +44,13 @@ function installWalls(c, keys){
     return n2 < px * px + py * py;
   }
   function heroWall(m, x1, y1){
+    // owner 2026-11-28: "да се появим блокирани един в/у друг" — two
+    // heroes already that close (a late taker at a start spot another
+    // stands on) were walls to each other for good; like a ghost, a step
+    // that does not bring them closer is free, so they can part
     for (const o of w.heroes){
       if (o === m || !o.alive) continue;
-      const dx = x1 - o.x, dy = y1 - o.y;
-      if (dx * dx + dy * dy < KILL2 && heroesBlock(m, o)) return true;
+      if (stepsInto(m, x1, y1, o) && heroesBlock(m, o)) return true;
     }
     for (const g of w.ghosts)
       if (stepsInto(m, x1, y1, g) && ghostBlocks(m, g)) return true;

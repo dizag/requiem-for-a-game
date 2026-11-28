@@ -216,3 +216,18 @@ test("classic hero-hero golden unchanged", () => {
   const p = put(w2, 0, x, y, E), q = put(w2, 1, x + 5, y, W);
   blockedFor(w2, p, q, 40, "classic heads-on");
 });
+
+// owner 2026-11-28: "да се появим блокирани един в/у друг" — a hero put on
+// top of another (a late taker at a start spot someone stands on) walks
+// away: a step that does not bring the pair closer is not a wall
+test("two heroes on one spot can part", () => {
+  const w = ownedWorld();
+  const [x, y] = corridor(w);
+  const a = stand(w, OWNER, x + 3, y);
+  const b = put(w, FOE, x + 3, y, E);
+  b.moving = true; b.want = E;
+  const x0 = b.x;
+  for (let t = 0; t < 30; t++) w.stepTick();
+  assert.ok(a.alive && b.alive, "both alive");
+  assert.ok(b.x > x0, "the hero on top walked off");
+});
