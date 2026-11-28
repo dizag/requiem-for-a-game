@@ -180,7 +180,7 @@ const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, p
     resetPresence();
     for (const c of [...state.mine]) state.dropMine(c);
     state.homeCode = ""; state.owned = false;
-    lobby.setMine(state.mine, ""); lobby.setOwned(false);
+    lobby.setOwned(false);
   },
   playHere(){ resetPresence(); signals.ensurePresence(); },
 } });

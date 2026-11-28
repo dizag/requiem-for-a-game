@@ -149,23 +149,6 @@ test("src/app has no 'waiting' or 'take a seat' wording", () => {
 });
 
 // ---- T14 fix round 1 ----
-import { rowActions } from "../src/app/lobby.js";
-
-test("lobby rows: JOIN/WATCH per the old rules (WATCH only live; live JOIN only with a hole)", () => {
-  const L = "тече", O = "чака";
-  assert.deepEqual(rowActions({ state: O, players: 1, N: 4 }),
-                   { word: "open", join: true, watch: false, stalled: false, full: false });
-  assert.deepEqual(rowActions({ state: O, players: 4, N: 4 }),
-                   { word: "open", join: false, watch: false, stalled: false, full: true });
-  assert.deepEqual(rowActions({ state: L, players: 2, N: 4 }),
-                   { word: "live", join: false, watch: true, stalled: false, full: false },
-                   "live with free seats but no hole: a join would answer full");
-  assert.deepEqual(rowActions({ state: L, players: 3, N: 4, holes: [1] }),
-                   { word: "live", join: true, watch: true, stalled: false, full: false });
-  assert.deepEqual(rowActions({ state: L, players: 1, N: 2, join: false }),
-                   { word: "live", join: false, watch: false, stalled: true, full: false });
-});
-
 test("net open(): the world is built from the welcome's rules, not the requested ones", async () => {
   const made = [];
   const fakeNet = {
@@ -186,30 +169,10 @@ test("net open(): the world is built from the welcome's rules, not the requested
 });
 
 // ---- Siege Task 19: the page side of the siege (DOM-less parts) ----
-import { ownedRow } from "../src/app/lobby.js";
 import { siegeBar, siegeRole } from "../src/adapters/hud-dom/hud.js";
 import { createRelayNet, openPresence } from "../src/adapters/net-relay/relay-net.js";
 import { otherWin, ownerFell } from "../src/app/loop.js";
 import { setLang } from "../src/lang/index.js";
-
-test("lobby: an owned row — ATTACK on someone else's, ENTER/WATCH on mine (MY MAZE code -> maze)", () => {
-  setLang("en");
-  const r = { code: "MAZE-AAAA0001", kind: "owned", owner: "bob", attackers: 2 };
-  assert.deepEqual(ownedRow(r, new Set(), "MAZE-HOME0001"), {
-    label: "MAZE-AAAA0001 · bob", info: "UNDER ATTACK (2)",
-    acts: [{ x: "join", text: "ATTACK", alt: false }] });
-  assert.deepEqual(ownedRow({ ...r, attackers: 0 }, new Set(), "").info, "CONQUERED");
-  // mine, not my MY MAZE code (a maze I took): ENTER is a plain join
-  assert.deepEqual(ownedRow(r, new Set([r.code]), "MAZE-HOME0001").acts, [
-    { x: "join", text: "ENTER", alt: false }, { x: "watch", text: "WATCH", alt: true }]);
-  // mine and my MY MAZE code: ENTER is MY MAZE
-  const h = { code: "MAZE-HOME0001", kind: "owned", owner: "me", attackers: 1 };
-  assert.deepEqual(ownedRow(h, new Set([h.code]), h.code).acts, [
-    { x: "maze", text: "ENTER", alt: false }, { x: "watch", text: "WATCH", alt: true }]);
-  setLang("bg");
-  try { assert.equal(ownedRow(r, new Set(), "").acts[0].text, "АТАКУВАЙ"); }
-  finally { setLang("en"); }
-});
 
 function siegeView(me, alive){
   return { me, mode: "owned", conquest: { ownerSeat: 0 },

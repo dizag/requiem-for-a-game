@@ -2,11 +2,11 @@
 // (any socket: a room's or the lobby's), moved from main.js onSignal.
 // A {t: handler} table: home / owned / lost / alert change PageState and
 // the alert bar, then the lobby socket opens (once I own a maze) and the
-// lobby hears the new mazes; the transit types go to the portal only
+// lobby hears whether I own my maze; the transit types go to the portal only
 // (world-map Task 10, R14). A handler answers false when the message is
 // not one to act on (no code): nothing else happens, as before.
 //   o.state: PageState; o.alertBar: code() / show(code, n) / hide();
-//   o.portal: onTransit(m); o.lobby: setMine(mine, home) / setOwned(owned);
+//   o.portal: onTransit(m); o.lobby: setOwned(owned);
 //   o.openPresence(onMsg, {home}) -> the lobby socket (home() asks a new
 //   MY MAZE; home:false = opened for the shop only, no {t:"home"} yet)
 //   o.econ (economy Task 14, optional): {shop(m), fee(m), changed()} — the
@@ -46,7 +46,7 @@ export class SignalRouter {
     if (!h || !h(m)) return;
     this.ensurePresence();
     const s = this.#state;
-    if (this.#lobby){ this.#lobby.setMine(s.mine, s.homeCode); this.#lobby.setOwned(s.owned); }
+    if (this.#lobby) this.#lobby.setOwned(s.owned);
     this.#econ.changed();
   }
 

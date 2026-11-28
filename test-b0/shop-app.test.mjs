@@ -180,7 +180,7 @@ test("ShopWiring: the relay's shop state reaches the window", () => {
 test("opening the shop from the lobby sends no home", () => {
   const F = fakeWS(), got = [];
   const state = new PageState();
-  const lobbyNull = { setMine(){}, setOwned(){} };
+  const lobbyNull = { setOwned(){} };
   const router = new SignalRouter({ state, alertBar: { code: () => "", show(){}, hide(){} },
     portal: { onTransit(){} }, lobby: lobbyNull,
     openPresence: (onMsg, opt) => openPresence({ url: "ws://x/room", id: "c", WebSocket: F.WS, retryMs: 0,

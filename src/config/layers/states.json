@@ -57,8 +57,5 @@
   "cmdAllowed":      ["cmdKnown", "cmdRights"],
   "visOwner":        ["viewerOwns"],
   "visStealth":      ["!visOwner", "tagStealth"],
-  "visPlain":        ["!visOwner", "!tagStealth"],
-  "myRoomNone":      ["!lobbyHasMine"],
-  "myRoomDone":      ["lobbyHasMine", "!lobbyRoomOpen"],
-  "myRoomLive":      ["lobbyHasMine", "lobbyRoomOpen"]
+  "visPlain":        ["!visOwner", "!tagStealth"]
 }

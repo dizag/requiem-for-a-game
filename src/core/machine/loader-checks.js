@@ -1,7 +1,7 @@
 // loader-checks.js — the loader's checks and argument kinds (loader.js says
 // what a layer and an argument may be): sectionOf, the argument kinds
 // (ARG / IS_KIND / argValue), the CHECKS table with the row rules of the
-// seats / visibility / lobby / passage layers, the states check (conditions,
+// seats / visibility / passage layers, the states check (conditions,
 // cycles) and check(kind, what, ctx). Pure; loader.js imports it.
 "use strict";
 
@@ -11,7 +11,6 @@ import { FIELDS } from "./timers.js";
 import { MESSAGES } from "./goals.js";
 import { SEAT_KINDS, SEAT_OBJ } from "./seats.js";
 import { PLACES, VIS_OBJ } from "./visibility.js";
-import { LOBBY_OBJ, LOBBY_PROPS } from "./lobby.js";
 import { ACTORS, CELLS } from "../cells.js";
 import MAPS from "../../config/maps.json" with { type: "json" };
 
@@ -80,8 +79,6 @@ const CHECKS = {
   seatRow: (entry) => SEAT_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   // a visibility row (Task 14): only ghost, only by a place (VIS_ROW_ODD)
   visRow: (entry) => VIS_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
-  // a lobby row (Task 15): only room, only by mine (LOBBY_ROW_ODD)
-  lobbyRow: (entry) => LOBBY_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
   // a passage row (cells-as-data Task 2): only default, only an actor, only
   // by a terrain kind (PASSAGE_ROW_ODD)
   passageRow: (entry) => PASSAGE_ROW_ODD.flatMap((odd) => odd(entry))[0] ?? null,
@@ -105,8 +102,6 @@ const rowOdd = (obj, keys, what) => [
 const SEAT_ROW_ODD = rowOdd(SEAT_OBJ, SEAT_KINDS, "a seat kind");
 // A visibility row: only ghost by a place (Task 14).
 const VIS_ROW_ODD = rowOdd(VIS_OBJ, PLACES, "a place");
-// A lobby row: only room by mine (Task 15).
-const LOBBY_ROW_ODD = rowOdd(LOBBY_OBJ, LOBBY_PROPS, "a lobby room");
 
 // A passage row: only the default state, only hero or ghost (cells.js
 // ACTORS), each only by a terrain kind of cells.json (cells-as-data Task 2:

@@ -44,9 +44,6 @@
 //   visibility — a state layer whose rows are only ghost[place], place one
 //             of visibility.js PLACES (Task 14; anything else is an error,
 //             VIS_ROW_ODD);
-//   lobby   — a state layer whose rows are only room[prop], prop one of
-//             lobby.js LOBBY_PROPS (Task 15; anything else is an error,
-//             LOBBY_ROW_ODD);
 //   passage — a layer whose only state is default and whose rows are only
 //             hero|ghost[terrain], terrain a key of cells.json terrain
 //             (cells-as-data Task 2; anything else is an error,
@@ -114,7 +111,7 @@ function resolveCall(call, ctx) {
   return [method, ...args.map((a) => argValue(a, ctx))];
 }
 
-const KIND = { [STATES]: "states", interaction: "event", seats: "seats", visibility: "visibility", lobby: "lobby", passage: "passage" };
+const KIND = { [STATES]: "states", interaction: "event", seats: "seats", visibility: "visibility", passage: "passage" };
 const BY_KIND = {
   states: (table, ctx) => checkStates(table, ctx),
   event:  (table, ctx) => resolve(table, ctx),
@@ -128,10 +125,6 @@ const BY_KIND = {
   },
   visibility: (table, ctx) => {
     Object.entries(table).forEach((entry) => check("visRow", entry, ctx));
-    return BY_KIND.state(table, ctx);
-  },
-  lobby: (table, ctx) => {
-    Object.entries(table).forEach((entry) => check("lobbyRow", entry, ctx));
     return BY_KIND.state(table, ctx);
   },
   passage: (table, ctx) => {

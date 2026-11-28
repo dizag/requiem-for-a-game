@@ -17,7 +17,6 @@ function rig(){
   };
   const portal = { onTransit(m){ log.push("transit:" + m.t); } };
   const lobby = {
-    setMine(mine, home){ log.push("mine:" + [...mine].join(",") + "|" + home); },
     setOwned(o){ log.push("owned:" + o); },
   };
   const presence = { home(){ log.push("presence.home"); } };
@@ -34,7 +33,7 @@ test("home sets the home code and owned", () => {
   assert.equal(state.owned, true);
   assert.equal(state.isMine("MAZE-H"), true);
   assert.equal(state.presence, presence);
-  assert.deepEqual(log, ["open", "mine:MAZE-H|MAZE-H", "owned:true"]);
+  assert.deepEqual(log, ["open", "owned:true"]);
   // the lobby socket's messages come back to the router
   presence.onMsg({ t: "owned", code: "MAZE-X" });
   assert.equal(state.isMine("MAZE-X"), true);
@@ -49,7 +48,7 @@ test("lost of my home clears it and asks presence for a new home", () => {
   assert.equal(state.homeCode, "");
   assert.equal(state.owned, false);
   assert.equal(state.isMine("MAZE-H"), false);
-  assert.deepEqual(log, ["hide", "presence.home", "mine:|", "owned:false"]);
+  assert.deepEqual(log, ["hide", "presence.home", "owned:false"]);
 });
 
 test("alert for the room I am in shows no bar", () => {

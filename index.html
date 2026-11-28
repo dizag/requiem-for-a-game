@@ -83,10 +83,8 @@
   #menu .row{display:flex;justify-content:space-between;align-items:center;gap:10px;
     padding:13px 12px;text-align:left;font:inherit;font-size:14px;font-weight:700;
     background:#030614;color:#cfe0ff;border:1px solid rgba(77,242,255,.28);border-radius:12px;cursor:pointer}
-  #menu .row.dead{opacity:.4;cursor:default}
   #menu .row.mine{border-color:rgba(255,94,200,.55);background:#160821}
-  #menu .acts{display:flex;gap:6px}
-  #menu .acts button,#menu .bar button{font:inherit;font-size:13px;font-weight:700;padding:8px 10px;
+  #menu .bar button{font:inherit;font-size:13px;font-weight:700;padding:8px 10px;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
   #menu .bar{display:flex;gap:6px}
   #menu .bar button{flex:1;padding:14px 2px}
@@ -172,9 +170,6 @@
 <template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="fee-slot" data-slot="fee"></div><div class="bar"><button data-x="refresh"></button><button class="alt" data-x="close"></button></div></div></template>
 <template id="lobbyErrTpl"><div class="err"></div></template>
 <template id="lobbyPickTpl"><button class="row mine"><span class="label"></span><span class="info"></span></button></template>
-<template id="lobbyRoomTpl"><div class="row"><span class="label"></span><span class="info"></span><span class="acts"></span></div></template>
-<template id="lobbyDeadTpl"><div class="row dead"><span class="label"></span><span class="info"></span></div></template>
-<template id="lobbyActTpl"><button></button></template>
 <!-- containers-login Task 11: the account panel (src/app/account/view.js
      clones these; [data-x] = a command, [data-t] = its key; no <form>: the
      password goes only to the login provider, never in a URL) -->

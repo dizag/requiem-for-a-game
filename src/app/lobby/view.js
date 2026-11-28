@@ -1,16 +1,12 @@
 // src/app/lobby/view.js — the lobby's only DOM code (task 6). The markup is
-// in index.html's <template> elements (lobbyPanelTpl, one per row shape,
-// lobbyActTpl for a button); this clones them and fills text, attributes
-// and classes from the model's plain data. A click finds the closest
-// [data-x] and calls cmd[x]({code, mode}); typing in the nick field calls
-// cmd.nick({value}). Only the list is repainted on a refresh, so the nick
-// field keeps its caret.
+// in index.html's <template> elements (lobbyPanelTpl, then one per row
+// shape); this clones them and fills text and attributes from the model's plain
+// data. A click finds the closest [data-x] and calls cmd[x](); typing in the
+// nick field calls cmd.nick({value}). Only the list is repainted on a
+// refresh, so the nick field keeps its caret.
 
 // a row kind -> the template it is cloned from
-const TPL = {
-  error: "lobbyErrTpl", maze: "lobbyPickTpl", myRoom: "lobbyPickTpl",
-  room: "lobbyRoomTpl", owned: "lobbyRoomTpl", stalled: "lobbyDeadTpl",
-};
+const TPL = { error: "lobbyErrTpl", maze: "lobbyPickTpl" };
 
 function setText(el, sel, text){ el.querySelector(sel).textContent = text; }
 
@@ -18,15 +14,6 @@ function createView(root, cmd){
   const doc = root.ownerDocument;
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
 
-  function button(a){
-    const b = clone("lobbyActTpl");
-    b.classList.toggle("alt", !!a.alt);
-    b.setAttribute("data-x", a.x);
-    if (a.code != null) b.setAttribute("data-code", a.code);
-    if (a.mode) b.setAttribute("data-mode", a.mode);
-    b.textContent = a.text;
-    return b;
-  }
   // how each template is filled from a row
   const FILL = {
     lobbyErrTpl(el, row){ el.textContent = row.label; },
@@ -34,12 +21,6 @@ function createView(root, cmd){
       el.setAttribute("data-x", row.actions[0].x);
       setText(el, ".label", row.label); setText(el, ".info", row.info);
     },
-    lobbyRoomTpl(el, row){
-      el.classList.toggle("mine", !!row.mine);
-      setText(el, ".label", row.label); setText(el, ".info", row.info);
-      el.querySelector(".acts").replaceChildren(...row.actions.map(button));
-    },
-    lobbyDeadTpl(el, row){ setText(el, ".label", row.label); setText(el, ".info", row.info); },
   };
   function rowEl(row){
     const id = TPL[row.kind];
@@ -77,7 +58,7 @@ function createView(root, cmd){
     if (!b) return;
     e.preventDefault();
     const x = b.getAttribute("data-x");
-    if (Object.hasOwn(cmd, x)) cmd[x]({ code: b.getAttribute("data-code"), mode: b.getAttribute("data-mode") });
+    if (Object.hasOwn(cmd, x)) cmd[x]();
   }
   function input(e){
     if (e.target && e.target.id === "lobbyNick") cmd.nick({ value: e.target.value });
