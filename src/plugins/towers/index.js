@@ -19,6 +19,11 @@
 //   ruled 2026-11-28 as: while one hero holds every flag of a shared maze
 //   (more than one hero), the ghosts do not chase it (w.ghostIgnores, read
 //   by core/machine/ghost-aim.js nearestHero); a touch still counts.
+//   Owner 2026-11-28: "позицията на знамето да е постоянна локация за
+//   появяване на енергайзър през известно време": an eaten tower energizer
+//   comes back on its cell TOWER_RESPAWN ticks later (t.back, -1 = not
+//   coming; timers row towersClock -> towersBack); whoever steps on it gets
+//   the power again and takes the flag.
 // The layer `towers` {list:[{key, taken, holder}]} exists only in conquest worlds;
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
@@ -34,15 +39,17 @@ const st = w => (w.layerState && w.layerState.towers) || null;
 const towersLayer = {
   id: "towers", kind: "EVENT", deps: ["terrain"], modes: ["conquest"],
   init(w){ w.layerState.towers = { list: [] }; },
-  serialize(w){ return { list: st(w).list.map(t => ({ key: t.key, taken: t.taken, holder: t.holder })) }; },
+  serialize(w){ return { list: st(w).list.map(t => ({ key: t.key, taken: t.taken, holder: t.holder, back: t.back })) }; },
   check(w, d){
     if (!d || !Array.isArray(d.list) ||
         !d.list.every(t => t && Number.isInteger(t.key) && typeof t.taken === "boolean" &&
-                           (t.holder === undefined || Number.isInteger(t.holder))))
+                           (t.holder === undefined || Number.isInteger(t.holder)) &&
+                           (t.back === undefined || Number.isInteger(t.back))))
       throw new Error("restore: невалиден пласт towers");
   },
-  // a snapshot from before the holders (no holder): nobody holds it
-  restore(w, d){ st(w).list = d.list.map(t => ({ key: t.key, taken: t.taken, holder: t.holder ?? -1 })); },
+  // a snapshot from before the holders / the return (no holder, no back):
+  // nobody holds it, its energizer is not coming back
+  restore(w, d){ st(w).list = d.list.map(t => ({ key: t.key, taken: t.taken, holder: t.holder ?? -1, back: t.back ?? -1 })); },
   checksum(w){ return sumOf(towersLayer.serialize(w)); },
 };
 
@@ -59,7 +66,7 @@ const hooks = {
   onCreate(w){
     const s = st(w);
     if (!s) return;
-    s.list = w.towerCells.map(key => ({ key, taken: false, holder: -1 }));
+    s.list = w.towerCells.map(key => ({ key, taken: false, holder: -1, back: -1 }));
     w.ghostIgnores = (h) => holdsAll(w, h);
   },
   // owned:true creation: every tower taken, as after a win (takeTower's
@@ -70,7 +77,7 @@ const hooks = {
   },
   onReset(w){
     const s = st(w);
-    if (s) for (const t of s.list){ t.taken = false; t.holder = -1; }
+    if (s) for (const t of s.list){ t.taken = false; t.holder = -1; t.back = -1; }
   },
   legacyHash(w){
     const s = st(w);
@@ -104,9 +111,11 @@ const methods = {
   // the first hero on the tower eats its energizer (power, score); every
   // hero on it holds its flag from then on
   takeTower(acc, { world: w, ctx }, pow, score){
-    FIRST[w.energ.delete(ctx.key)](ctx, pow, score);
+    const ate = w.energ.delete(ctx.key);
+    FIRST[ate](ctx, pow, score);
     const ti = towerAt(w, ctx.key);
-    if (ti >= 0) Object.assign(st(w).list[ti], { taken: true, holder: ctx.subj.a.id });
+    if (ti >= 0) Object.assign(st(w).list[ti], { taken: true, holder: ctx.subj.a.id },
+                               ate ? { back: w.tick + w.numbers.TOWER_RESPAWN } : {});
     return acc;
   },
   // spawn cell.kind: the cell's kind (the state towerCell picked it)
@@ -114,6 +123,15 @@ const methods = {
   // spawn world.reserved and goals world.pending: the untaken towers, added
   // to the rows before
   untakenTowers: (acc = 0, { world: w }) => acc + st(w).list.filter(t => !t.taken).length,
+  // spawn world.reserved: the tower energizers now in w.energ (a returned
+  // one must not push a random energizer out of the cap)
+  readyTowers: (acc = 0, { world: w }) => acc + st(w).list.filter(t => w.energ.has(t.key)).length,
+  // timers (state towersClock): a due tower energizer comes back on its cell
+  towersBack(acc, { world: w }){
+    for (const t of st(w).list)
+      if (t.back !== -1 && t.back <= w.tick){ w.energ.add(t.key); t.back = -1; }
+    return acc;
+  },
 };
 const FIRST = {
   true:  (ctx, pow, score) => { ctx.subj.a.pow = pow; ctx.subj.a.score += score; },
@@ -139,7 +157,7 @@ function viewData(w){
   if (!s) return null;
   return { simMs: w.simMs,
                       // holder: the colour index of the hero who holds it (-1 nobody)
-           towers: s.list.map(t => { const [x, y] = keyXY(t.key); return { x, y, taken: t.taken, holder: t.holder }; }),
+           towers: s.list.map(t => { const [x, y] = keyXY(t.key); return { x, y, taken: t.taken, holder: t.holder, ready: w.energ.has(t.key) }; }),
            // the colour index of the maze's owner (a taken tower flies it)
            ownerCi: ownerCi(w),
            ownCells: s.list.map(t => t.key) };

@@ -77,3 +77,24 @@ test("ghosts: a hero holding all four flags of a shared maze is not chased; alon
   for (const t of solo.layerState.towers.list) step(solo, solo.heroes[0], t);
   assert.equal(solo.ghostIgnores(solo.heroes[0]), false, "a maze of one is plain conquest");
 });
+
+// owner 2026-11-28: "позицията на знамето да е постоянна локация за
+// появяване на енергайзър през известно време"
+test("towers: an eaten flag energizer comes back on its cell after TOWER_RESPAWN", () => {
+  const w = room(), [a, b] = w.heroes, t = w.layerState.towers.list[0];
+  step(w, a, t);
+  assert.ok(!w.energ.has(t.key), "eaten");
+  assert.equal(t.back, w.tick + w.numbers.TOWER_RESPAWN);
+  assert.equal(towers.viewData(w).towers[0].ready, false, "no energizer drawn meanwhile");
+  w.tick = t.back - 1; towers.methods.towersBack(0, { world: w });
+  assert.ok(!w.energ.has(t.key), "not yet");
+  w.tick = t.back; towers.methods.towersBack(0, { world: w });
+  assert.ok(w.energ.has(t.key), "back on the flag cell");
+  assert.equal(t.back, -1);
+  assert.equal(towers.viewData(w).towers[0].ready, true);
+  const score = b.score;
+  step(w, b, t);
+  assert.ok(b.pow > 0 && b.score > score, "the next hero gets the power again");
+  assert.equal(t.holder, b.id, "and the flag");
+  assert.deepEqual(towers.tables.timers.towersClock.world.tick, [["towersBack"]]);
+});

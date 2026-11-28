@@ -211,7 +211,10 @@ test("sessionHash uint32", () => {
   // owner 2026-11-28 (the useBack row gone: a use that cannot go does
   // nothing; conquest.cooldown 30 -> 5 s; input.bothThumbs gone):
   // 2247997339 (0x85fdb79b) -> 3497802444 (0xd07c5ccc)
-  assert.equal(h, 3497802444, "the STD sessionHash: no use turn back, cooldown 5 s");
+  assert.notEqual(h, 3497802444, "the STD sessionHash: no use turn back, cooldown 5 s");
+  // owner 2026-11-28 (a flag energizer comes back: towersClock row,
+  // TOWER_RESPAWN): 3497802444 -> 3197309912 (0xbe9349d8)
+  assert.equal(h, 3197309912, "the STD sessionHash: flag energizer comes back");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

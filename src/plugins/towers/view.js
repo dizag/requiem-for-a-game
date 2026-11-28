@@ -61,7 +61,8 @@ function draw2d(ctx, view, theme){
     const cx = t.x * s, cy = t.y * s, col = flagColour(view, theme, t);
     drawPlinth(ctx, theme, cx, cy, s, col);
     drawFlag(ctx, theme, cx, cy, s, col);
-    if (!t.taken) drawEnergizer(ctx, theme, cx, cy, pulse);
+    // ready: the energizer is on the cell (it comes back after a while)
+    if (t.ready ?? !t.taken) drawEnergizer(ctx, theme, cx, cy, pulse);
   }
 }
 

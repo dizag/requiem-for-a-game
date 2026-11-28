@@ -28,6 +28,7 @@ export const TABLE = {
   RECHARGE_TICKS: N("energizers.recharge",             "secTicks",      20,    72000,  "ticks", "How often a new energizer appears (if there is room)."),
   ENERG_MAX:      N("energizers.max",                  "plain",         0,     50,     "count", "Most random energizers on the map at once; 0 = none appear."),
   COOLDOWN_TICKS: N("conquest.cooldown",               "secTicks",      20,    6000,   "ticks", "Conquest: wait after a failed attempt before the reset."),
+  TOWER_RESPAWN:  N("conquest.towerBack",               "secTicks",      20,    72000,  "ticks", "Conquest: how long an eaten flag energizer stays gone before it comes back on the flag cell."),
   CHASE_MC:       N("ghosts.default.seeDistance",      "cellsMc",       1000,  100000, "mc",    "How far a ghost can see a hero and start the chase."),
   SCT_PERIOD:     N("ghosts.default.huntScatterCycle", "secTicks",      20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),
   SCT_WINDOW:     N("ghosts.default.scatter",          "secTicks",      0,     72000,  "ticks", "Scatter part of each cycle, when ghosts do not chase; 0 = never scatter."),

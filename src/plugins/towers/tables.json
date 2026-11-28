@@ -1,18 +1,5 @@
-{
-  "states": {
-    "towerCell":   ["isTowerCell"],
-    "towersStand": ["hasTowers"]
-  },
-  "interaction": {
-    "enterCell": { "hero": { "tower": {
-      "*": { "*": { "*": { "*": { "*": { "*": [["takeTower", "energizers.power", "score.energizer"]] } } } } }
-    } } }
-  },
-  "spawn": {
-    "towerCell":   { "cell":  { "kind":     [["towerKind"]] } },
-    "towersStand": { "world": { "reserved": [["untakenTowers"]] } }
-  },
-  "goals": {
-    "towersStand": { "world": { "pending": [["untakenTowers"]] } }
-  }
-}
+{"states":{"towerCell":["isTowerCell"],"towersStand":["hasTowers"],"towersClock":["hasTowers"]},
+ "timers":{"towersClock":{"world":{"tick":[["towersBack"]]}}},
+ "interaction":{"enterCell":{"hero":{"tower":{"*":{"*":{"*":{"*":{"*":{"*":[["takeTower","energizers.power","score.energizer"]]}}}}}}}}},
+ "spawn":{"towerCell":{"cell":{"kind":[["towerKind"]]}},"towersStand":{"world":{"reserved":[["readyTowers"]]}}},
+ "goals":{"towersStand":{"world":{"pending":[["untakenTowers"]]}}}}

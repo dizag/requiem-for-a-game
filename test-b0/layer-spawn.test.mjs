@@ -140,10 +140,12 @@ test("spawn: far spot ≥ farDist from every hero or fallback after tries", () =
 test("spawn: energizer respects kindAt and reserved count", () => {
   const w = Core.createWorld({ seed: 3, mode: "conquest" });
   const towers = w.layerState.towers.list;
-  assert.equal(spawn(w, "world", "reserved", w), 4, "four untaken towers");
-  towers[0].taken = true;
+  assert.equal(spawn(w, "world", "reserved", w), 4, "four tower energizers");
+  // owner 2026-11-28: reserved counts the tower energizers in place (one
+  // eaten comes back later), not the untaken towers
+  w.energ.delete(towers[0].key);
   assert.equal(spawn(w, "world", "reserved", w), 3);
-  towers[0].taken = false;
+  w.energ.add(towers[0].key);
   assert.equal(w.kindAt(towers[0].key), "tower");
   assert.equal(w.kindAt(towers[0].key + 1), undefined);
   const c = Core.createWorld({ seed: 3 });
