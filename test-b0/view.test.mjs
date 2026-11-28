@@ -117,7 +117,7 @@ test("view: cq-weave-9 at tick 300 has the 4 towers in plugins.towers", () => {
   assert.ok(t, "towers entry");
   assert.equal(t.towers.length, 4);
   const list = w.layerState.towers.list;
-  assert.deepEqual(t.towers, list.map(q => ({ x: (q.key / 1000) | 0, y: q.key % 1000, taken: q.taken })));
+  assert.deepEqual(t.towers, list.map(q => ({ x: (q.key / 1000) | 0, y: q.key % 1000, taken: q.taken, holder: q.holder })));
   assert.equal(t.simMs, w.simMs);
   // the plugin draws its own towers: their cells leave the base energizers
   for (const q of list) assert.ok(v.energ.indexOf(q.key) < 0, "tower cell in view.energ");

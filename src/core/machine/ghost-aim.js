@@ -67,13 +67,17 @@ function wavesOf(w){
 }
 // a check's steering never draws: steerToward takes no rnd at all
 
+// a plugin's seam w.ghostIgnores(hero): true = the ghosts act as if that
+// hero were not there (towers: it holds every flag); none = nobody ignored
+const NOBODY = () => false;
+const ignoresOf = (w) => (typeof w.ghostIgnores === "function" ? w.ghostIgnores : NOBODY);
 // the nearest alive hero to the ghost's cell (Manhattan, mc; tie = the lower
-// index) and its distance; {h: null} = nobody alive
+// index) and its distance; {h: null} = nobody alive (or all ignored)
 function nearestHero(w, g) {
-  const c = cellOf(g);
+  const c = cellOf(g), ignored = ignoresOf(w);
   let h = null, d = 0x7fffffff;
   for (const o of w.heroes) {
-    if (!o.alive) continue;
+    if (!o.alive || ignored(o)) continue;
     const dd = Math.abs(c.x * SCALE - o.x) + Math.abs(c.y * SCALE - o.y);
     if (dd < d) { d = dd; h = o; }
   }

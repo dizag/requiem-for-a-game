@@ -11,7 +11,15 @@
 //   Task 11, was the hook winCheck), the base check goalsMet wants none.
 //   cqSnap prints the taken bitmask after "|Q" (legacyHash); its bit order is
 //   the map's tower order (see legacyHash, review M11).
-// The layer `towers` {list:[{key, taken}]} exists only in conquest worlds;
+//   Owner 2026-11-28 (MY ROOM, several kids in one maze): "знамената не се
+//   променят когато например аз го взема и след мен някое дете се опита да
+//   го вземе". Each tower now has a holder (a hero id, -1 = nobody): any
+//   hero who steps on it holds it at once; only the first one gets the
+//   energizer. "когато спечелиш 4те знамена почваш да контролираш духовете",
+//   ruled 2026-11-28 as: while one hero holds every flag of a shared maze
+//   (more than one hero), the ghosts do not chase it (w.ghostIgnores, read
+//   by core/machine/ghost-aim.js nearestHero); a touch still counts.
+// The layer `towers` {list:[{key, taken, holder}]} exists only in conquest worlds;
 // in classic every hook is a no-op, so classic stays bit-identical.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { sumOf } from "../../core/hash.js";
@@ -26,13 +34,15 @@ const st = w => (w.layerState && w.layerState.towers) || null;
 const towersLayer = {
   id: "towers", kind: "EVENT", deps: ["terrain"], modes: ["conquest"],
   init(w){ w.layerState.towers = { list: [] }; },
-  serialize(w){ return { list: st(w).list.map(t => ({ key: t.key, taken: t.taken })) }; },
+  serialize(w){ return { list: st(w).list.map(t => ({ key: t.key, taken: t.taken, holder: t.holder })) }; },
   check(w, d){
     if (!d || !Array.isArray(d.list) ||
-        !d.list.every(t => t && Number.isInteger(t.key) && typeof t.taken === "boolean"))
+        !d.list.every(t => t && Number.isInteger(t.key) && typeof t.taken === "boolean" &&
+                           (t.holder === undefined || Number.isInteger(t.holder))))
       throw new Error("restore: невалиден пласт towers");
   },
-  restore(w, d){ st(w).list = d.list.map(t => ({ key: t.key, taken: t.taken })); },
+  // a snapshot from before the holders (no holder): nobody holds it
+  restore(w, d){ st(w).list = d.list.map(t => ({ key: t.key, taken: t.taken, holder: t.holder ?? -1 })); },
   checksum(w){ return sumOf(towersLayer.serialize(w)); },
 };
 
@@ -49,7 +59,8 @@ const hooks = {
   onCreate(w){
     const s = st(w);
     if (!s) return;
-    s.list = w.towerCells.map(key => ({ key, taken: false }));
+    s.list = w.towerCells.map(key => ({ key, taken: false, holder: -1 }));
+    w.ghostIgnores = (h) => holdsAll(w, h);
   },
   // owned:true creation: every tower taken, as after a win (takeTower's
   // writes minus the hero part: out of w.energ, taken = true)
@@ -59,7 +70,7 @@ const hooks = {
   },
   onReset(w){
     const s = st(w);
-    if (s) for (const t of s.list) t.taken = false;
+    if (s) for (const t of s.list){ t.taken = false; t.holder = -1; }
   },
   legacyHash(w){
     const s = st(w);
@@ -90,8 +101,12 @@ const checks = {
 // tower branch. pow and score come from the row (energizers.power,
 // score.energizer).
 const methods = {
+  // the first hero on the tower eats its energizer (power, score); every
+  // hero on it holds its flag from then on
   takeTower(acc, { world: w, ctx }, pow, score){
-    if (w.energ.delete(ctx.key)) take(w, ctx, pow, score);
+    FIRST[w.energ.delete(ctx.key)](ctx, pow, score);
+    const ti = towerAt(w, ctx.key);
+    if (ti >= 0) Object.assign(st(w).list[ti], { taken: true, holder: ctx.subj.a.id });
     return acc;
   },
   // spawn cell.kind: the cell's kind (the state towerCell picked it)
@@ -100,10 +115,14 @@ const methods = {
   // to the rows before
   untakenTowers: (acc = 0, { world: w }) => acc + st(w).list.filter(t => !t.taken).length,
 };
-function take(w, ctx, pow, score){
-  const ti = towerAt(w, ctx.key);
-  if (ti >= 0) st(w).list[ti].taken = true;
-  ctx.subj.a.pow = pow; ctx.subj.a.score += score;
+const FIRST = {
+  true:  (ctx, pow, score) => { ctx.subj.a.pow = pow; ctx.subj.a.score += score; },
+  false: () => undefined,
+};
+// hero h holds every flag of a shared maze (more than one hero, some towers)
+function holdsAll(w, h){
+  const s = st(w);
+  return !!s && w.heroes.length > 1 && s.list.length > 0 && s.list.every(t => t.holder === h.id);
 }
 
 // the owner seat's hero id (its palette index), the seat itself as fallback
@@ -119,7 +138,8 @@ function viewData(w){
   const s = st(w);
   if (!s) return null;
   return { simMs: w.simMs,
-           towers: s.list.map(t => { const [x, y] = keyXY(t.key); return { x, y, taken: t.taken }; }),
+                      // holder: the colour index of the hero who holds it (-1 nobody)
+           towers: s.list.map(t => { const [x, y] = keyXY(t.key); return { x, y, taken: t.taken, holder: t.holder }; }),
            // the colour index of the maze's owner (a taken tower flies it)
            ownerCi: ownerCi(w),
            ownCells: s.list.map(t => t.key) };

@@ -82,7 +82,7 @@ test("towers are the map's T cells; in classic a T is an energizer", () => {
   const T = [1005, 26005, 1022, 26022];          // the corner T cells, row by row
   const cq = Raw.createWorld({ seed: 4, mode: "conquest", layout: PAC, plugins: Raw.STD_PLUGINS });
   assert.deepEqual([...cq.towerCells], T);
-  assert.deepEqual(cq.layerState.towers.list, T.map(key => ({ key, taken: false })));
+  assert.deepEqual(cq.layerState.towers.list, T.map(key => ({ key, taken: false, holder: -1 })));
   for (const k of T) assert.ok(cq.energ.has(k) && !cq.dots.has(k), "tower " + k + ": energizer, no dot");
   const cl = Raw.createWorld({ seed: 4, layout: PAC, plugins: Raw.STD_PLUGINS });
   const asO = Raw.createWorld({ seed: 4, layout: swap(PAC, "T", "o"), plugins: Raw.STD_PLUGINS });

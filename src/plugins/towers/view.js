@@ -5,7 +5,8 @@
 // coloured flags say the maze is (nearly) theirs. It reads only the view
 // object it is given, never the world, NET or globals, and touches no DOM at
 // import time.
-//   view  {simMs, towers:[{x, y, taken}], ownerCi}  (cell coordinates)
+// A held tower (holder >= 0, MY ROOM) flies its holder's colour instead.
+//   view  {simMs, towers:[{x, y, taken, holder}], ownerCi}  (cell coordinates)
 //   theme {cell, halo?, core?, neutral?, base?, player?, flag?, edge?}
 // ctx is already transformed into world space (cell * x, cell * y), as for
 // the energizers in pac-render.js. The plinth sizes are fractions of a cell
@@ -19,7 +20,8 @@ const EDGE = "rgba(2,6,18,.9)";
 function flagColour(view, theme, t){
   const pal = theme.player;
   if (!t.taken || !pal || !pal.length) return theme.neutral || "#8b93a3";
-  return pal[(view.ownerCi || 0) % pal.length];
+  const ci = t.holder >= 0 ? t.holder : (view.ownerCi || 0);
+  return pal[ci % pal.length];
 }
 
 function drawPlinth(ctx, theme, cx, cy, s, col){
