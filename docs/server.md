@@ -276,7 +276,7 @@ docker compose -f deploy/compose.dev.yml down -v   # stops and wipes them
 
 | Service     | What it does |
 |-------------|--------------|
-| `emulators` | `firebase emulators:start --project demo-pacman --only auth,firestore` (firebase-tools pinned in `deploy/Dockerfile.emulators`): Auth on port 9099, Firestore on 8080, as in `firebase.json`, which also points the rules at `deploy/firestore.rules`. Auth (9099) is open to the home network, since the page's login talks to it; Firestore (8080) stays on this computer. Their data is saved to the `emulator-data` volume when they stop and loaded back at start. |
+| `emulators` | `firebase emulators:start --project demo-pacman --only auth,firestore` (firebase-tools pinned in `deploy/Dockerfile.emulators`): Auth on port 9099, Firestore on 8080, as in `firebase.json`, which also points the rules at `deploy/firestore.rules`. Auth (9099) is open to the home network, since the page's login talks to it; Firestore stays on this computer, on port 8180 (8080 is often taken). Their data is saved to the `emulator-data` volume when they stop and loaded back at start. |
 | `relay`     | The relay on port 8787 (open to the home network; `/` is the game, `PAC_HOME_PAGE`), on the emulators (`FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`). Its `PAC_FIREBASE_WEB` carries `"emulator":"http://{host}:9099"`: the page fills in the host it was opened from, so its login goes to the auth emulator on this computer from any device. The guest-id key comes from `deploy/dev.env`. |
 
 Open `http://127.0.0.1:8787`. Sign-up works; the confirmation e-mail is not
@@ -292,7 +292,7 @@ node tools/dev-smoke.cjs --url ws://127.0.0.1:8787/room
 The gated emulator tests run against the same emulators from your computer:
 
 ```
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8180 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
   GCLOUD_PROJECT=demo-pacman node --test test-b0/firebase-emulator.test.mjs
 ```
 

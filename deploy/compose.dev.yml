@@ -11,7 +11,8 @@ name: pacman-dev
 
 services:
   # Auth on 9099 (open to the home network: the page's login talks to it),
-  # Firestore on 8080 (this machine only: only the relay uses it). Their data
+  # Firestore on 8080 inside, 8180 on this machine only (8080 is often taken here;
+  # only the relay uses it, over the inner network). Their data
   # is saved to the emulator-data volume (in save/, since the volume root itself cannot be swapped) when they stop and loaded back at
   # start, so accounts and the world survive restarts.
   emulators:
@@ -31,7 +32,7 @@ services:
       - emulator-data:/srv/data
     ports:
       - "9099:9099"
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8180:8080"
     healthcheck:
       test: ["CMD", "node", "-e",
              "Promise.all([fetch('http://127.0.0.1:9099'),fetch('http://127.0.0.1:8080')]).then(()=>process.exit(0),()=>process.exit(1))"]
