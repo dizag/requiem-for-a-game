@@ -13,14 +13,14 @@ import { t } from "../../lang/index.js";
 
 /** The lobby's state. err is a lang key ("" = none). */
 function initial(){
-  return { open: false, rooms: [], err: "", refused: "", refusedArgs: null, owned: false };
+  return { open: false, err: "", refused: "", refusedArgs: null, owned: false };
 }
 
 /** Pure updates: (state, ...args) -> new state. The store applies them by name. */
 const update = {
   open: (S, v) => ({ ...S, open: !!v }),
-  // a list from the relay replaces the rooms; none (null) keeps them and says so
-  rooms: (S, list) => (list ? { ...S, rooms: list, err: "" } : { ...S, err: "lobby.noRooms" }),
+  // the relay's list only clears or sets the error; no rows come from it
+  rooms: (S, list) => ({ ...S, err: list ? "" : "lobby.noRooms" }),
   refused: (S, key, args) => ({ ...S, refused: key || "", refusedArgs: args }),
   owned: (S, v) => ({ ...S, owned: !!v }),
 };
@@ -62,11 +62,10 @@ function rowsOf(S){
   return [...errors, enterRow(S)];
 }
 
-/** The panel's fixed texts: the title (id · nick), the nick field, the bar. */
+/** The panel's fixed texts: the title (id · nick), the nick field, CLOSE. */
 function panelOf(id, nick){
   return { title: t("lobby.title", { id }) + (nick ? " · " + nick : ""),
-           hint: t("lobby.nickHint", { id }), nick: nick || "",
-           refresh: t("lobby.refresh"), close: t("lobby.close") };
+           hint: t("lobby.nickHint", { id }), nick: nick || "", close: t("lobby.close") };
 }
 
 export { initial, update, createStore, rowsOf, panelOf };

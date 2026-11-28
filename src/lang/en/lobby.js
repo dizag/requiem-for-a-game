@@ -2,10 +2,9 @@
 // Merged by src/lang/en.js in a fixed order (Object.keys order).
 export default {
   // lobby
-  "lobby.title": "ROOMS · YOU: {id}",
+  "lobby.title": "YOU: {id}",
   "lobby.nickHint": "display name — maps to ID {id} (optional)",
-  "lobby.noRooms": "no rooms from the relay — is the server up?",
-  "lobby.refresh": "REFRESH",
+  "lobby.noRooms": "can't reach the relay — is the server up?",
   "lobby.close": "CLOSE MENU",
   "lobby.enter": "ENTER",
   "lobby.enterSub": "your maze on the world map · others can come in",

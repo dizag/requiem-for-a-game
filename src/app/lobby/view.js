@@ -3,7 +3,7 @@
 // shape); this clones them and fills text and attributes from the model's plain
 // data. A click finds the closest [data-x] and calls cmd[x](); typing in the
 // nick field calls cmd.nick({value}). Only the list is repainted on a
-// refresh, so the nick field keeps its caret.
+// relay update, so the nick field keeps its caret.
 
 // a row kind -> the template it is cloned from
 const TPL = { error: "lobbyErrTpl", maze: "lobbyPickTpl" };
@@ -39,7 +39,6 @@ function createView(root, cmd){
     const nick = p.querySelector("#lobbyNick");
     nick.placeholder = panel.hint;
     nick.value = panel.nick;
-    setText(p, "[data-x=refresh]", panel.refresh);
     setText(p, "[data-x=close]", panel.close);
     root.replaceChildren(p);
     drawList(rows);

@@ -10,12 +10,11 @@
 #       COMMAND, so the record has no owned snap. MY MAZE again: the relay's
 #       welcome carries N:8 and owned:true (no snap in home): the clean
 #       owned maze. A leaves: the close snap is owned, the room sleeps.
-#   S2  A WATCHes its sleeping maze from the lobby row: the maze is drawn,
+#   S2  A WATCHes its sleeping maze (the play hook): the maze is drawn,
 #       COMMAND opens the panel, the asleep line shows (net and the HUD's
 #       net line on screen), no death banner, the clock stands, nothing hangs.
-#   S3  B ATTACKs from the lobby (a real click): A, in the lobby, gets the
-#       alert bar (shown, blinking, the 880 Hz beep), the row reads UNDER
-#       ATTACK. B's own hero blinks while its entry shield is on (pixels
+#   S3  B ATTACKs by code (the play hook): A, in the lobby, gets the
+#       alert bar (shown, blinking, the 880 Hz beep). B's own hero blinks while its entry shield is on (pixels
 #       against the renderer's rule) and B's siege bar shows.
 #   S4  A clicks WATCH on the alert bar: the commander. A sends tpl (the
 #       real panel when a ghost is on its canvas, else the panel's command
@@ -29,8 +28,7 @@
 #       its energizer drawn iff the tower is ready, as on every tower). C's page leaves 8 s later; ATTACK again is refused
 #       (refused.cool, ~30 s) and the lobby shows the refusal.
 #   S6  B sends siegeWin: every tab in the maze sees ownerSeat = B's seat.
-#       A hears lost and gets a new starter code, B hears owned. In the
-#       lobby the row is B's (A sees ATTACK, B sees ENTER and WATCH) and A's
+#       A hears lost and gets a new starter code, B hears owned. A's
 #       MY MAZE is a 1-seat conquest again.
 #   S7  after the cool C may ATTACK the maze again.
 # Screenshots go to PAC_SHOTS (default: a new temp dir), printed at the end.
@@ -339,10 +337,11 @@ def tower_checks(tag, pix, expect_holder=None):
               % (tag, t["i"], t["ready"], t["centre"]), t)
     return judged
 
-def lobby_row(page, code):
-    return page.evaluate("""(code) => { const b = document.querySelector('#menu button[data-code="' + code + '"]');
-      const row = b && b.closest('.row');
-      return row ? { text: row.innerText, acts: [...row.querySelectorAll('button')].map(x => [x.dataset.x, x.innerText]) } : null; }""", code)
+# a session by code through the page's play hook: the lobby offers only
+# ENTER (2026-11-28), so WATCH and ATTACK on a code are no longer rows
+PLAY = """([kind, code]) => { window.__PAC_APP.lobby.close();
+  window.__PAC_APP.play({kind, code, mode: 'conquest'}); return true; }"""
+ENTER_ROW = "() => !!document.querySelector(\"#menu button[data-x='maze']\")"
 
 def frames_of(store, kind):
     out = []
@@ -444,13 +443,10 @@ def run(b):
     wait(lambda: st(A)["tick"] > 20, 5)
     leave(A)
     check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S1h EXIT: the lobby (the close snap is owned: the maze sleeps)")
-    row = wait(lambda: lobby_row(A, code), 6, 0.3)
-    check(bool(row) and "CONQUERED" in row["text"] and ["maze", "ENTER"] in row["acts"]
-          and ["watch", "WATCH"] in row["acts"] and ("alpha" in row["text"]),
-          "S1i A's row: code · alpha, CONQUERED, ENTER and WATCH", row)
+    check(bool(wait(lambda: A.evaluate(ENTER_ROW), 6, 0.3)), "S1i the lobby shows the ENTER row")
 
     # ---------------- S2: WATCH the sleeping maze ----------------
-    A.click("#menu button[data-x='watch'][data-code='%s']" % code)
+    A.evaluate(PLAY, ["watch", code])
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["net"] and x["net"]["watch"]
                       and x["net"]["msg"] == ASLEEP else None)(st(A)), 10)
     check(bool(s), "S2a WATCH the sleeping owned maze: an owned world, the asleep line", st(A))
@@ -477,13 +473,8 @@ def run(b):
     # ---------------- S3: B attacks ----------------
     A.mouse.click(5, 300)                                         # a gesture: the beep may play
     beeps0 = len(A.evaluate("() => window.__BEEPS"))
-    btn = "#menu button[data-x='join'][data-code='%s']" % code
-    check(bool(wait(lambda: B.is_visible(btn), 6)), "S3a B's lobby offers ATTACK on A's maze",
-          lobby_row(B, code))
-    rowB = lobby_row(B, code)
-    check(bool(rowB) and rowB["acts"] == [["join", "ATTACK"]], "S3b a foreign maze: only ATTACK", rowB)
     B.evaluate(BLINK)
-    B.click(btn)
+    B.evaluate(PLAY, ["join", code])                              # S3a/b: no ATTACK row now
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
                       and x["alive"][x["seat"]] else None)(st(B)), 10)
     check(bool(s), "S3c B is in the owned maze with a live hero", st(B))
@@ -513,8 +504,6 @@ def run(b):
           (anim, bgs))
     bp = wait(lambda: A.evaluate("() => window.__BEEPS").__len__() > beeps0 and A.evaluate("() => window.__BEEPS"), 3)
     check(bool(bp) and bp[-1] == [880, "square"], "S3g the beep (880 Hz square)", bp)
-    row = wait(lambda: (lambda r: r if r and "UNDER ATTACK (1)" in r["text"] else None)(lobby_row(A, code)), 6, 0.3)
-    check(bool(row), "S3h A's row reads UNDER ATTACK (1)", lobby_row(A, code))
     check(bool(wait(lambda: B.is_visible(".hud-siege") and "DOTS" in B.inner_text(".hud-siege"), 4)),
           "S3i B's siege bar shows (DOTS · TOWERS)", B.evaluate("() => document.querySelector('.hud-siege') && document.querySelector('.hud-siege').outerHTML"))
     time.sleep(3.5)
@@ -596,8 +585,8 @@ def run(b):
     # ---------------- S5: C attacks, A defends, C dies ----------------
     A.mouse.click(5, 300)
     beeps1 = len(A.evaluate("() => window.__BEEPS"))
-    check(bool(wait(lambda: C.is_visible(btn), 6)), "S5a C's lobby offers ATTACK")
-    C.click(btn)
+    check(bool(wait(lambda: C.evaluate(LOBBY), 6)), "S5a C is in the lobby (ATTACK by code: the play hook)")
+    C.evaluate(PLAY, ["join", code])
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
                       and x["seat"] != bseat and x["alive"][x["seat"]] else None)(st(C)), 10)
     check(bool(s), "S5b C is in the owned maze with a live hero", st(C))
@@ -675,7 +664,7 @@ def run(b):
     C.__rx.clear()
     C.evaluate("() => { window.__REFUSED.length = 0; }")
     t_click = time.time()
-    C.click(btn)
+    C.evaluate(PLAY, ["join", code])
     rf = wait(lambda: frames_of(C.__rx, "refused") or C.evaluate("() => window.__REFUSED.slice()"), 5)
     m = rf[-1] if rf else None
     # siege answers В4: the cool (30 s) runs from the death, not from the
@@ -733,11 +722,8 @@ def run(b):
     check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S6g A leaves to the lobby")
     leave(B)
     check(bool(wait(lambda: B.evaluate(LOBBY), 5)), "S6h B leaves to the lobby")
-    rA = wait(lambda: (lambda r: r if r and "bravo" in r["text"] else None)(lobby_row(A, code)), 8, 0.3)
-    check(bool(rA) and rA["acts"] == [["join", "ATTACK"]], "S6i A's lobby: the maze is B's, ATTACK", rA or lobby_row(A, code))
-    rB = wait(lambda: (lambda r: r if r and "bravo" in r["text"] else None)(lobby_row(B, code)), 8, 0.3)
-    check(bool(rB) and ["join", "ENTER"] in rB["acts"] and ["watch", "WATCH"] in rB["acts"],
-          "S6j B's lobby: its maze, ENTER and WATCH", rB or lobby_row(B, code))
+    # S6i/S6j (the lobby's rows of the maze) went with the room list: S6d/S6e
+    # check the new owner by the relay's word
     newhome = A.evaluate(SG)["home"]
     A.__rx.clear()
     A.click("#menu button[data-x='maze']")
@@ -758,7 +744,7 @@ def run(b):
     # ---------------- S7: the cool runs out ----------------
     left = COOL_MS - (time.time() - t_out) * 1000 + 1500
     if left > 0: time.sleep(left / 1000)
-    C.click(btn)
+    C.evaluate(PLAY, ["join", code])
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] >= 0
                       and x["alive"][x["seat"]] else None)(st(C)), 10)
     check(bool(s), "S7a after the cool C may ATTACK again (now B's maze)", st(C))

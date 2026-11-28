@@ -62,9 +62,9 @@ test("lobby: the MY ROOM machine layer is gone", () => {
 });
 
 test("panelOf: title with the nick when there is one, the hint, the bar", () => {
-  assert.deepEqual(panelOf("ABC123", ""), { title: "ROOMS · YOU: ABC123", hint: "display name — maps to ID ABC123 (optional)",
-                                            nick: "", refresh: "REFRESH", close: "CLOSE MENU" });
-  assert.equal(panelOf("ABC123", "zed").title, "ROOMS · YOU: ABC123 · zed");
+  assert.deepEqual(panelOf("ABC123", ""), { title: "YOU: ABC123", hint: "display name — maps to ID ABC123 (optional)",
+                                            nick: "", close: "CLOSE MENU" });
+  assert.equal(panelOf("ABC123", "zed").title, "YOU: ABC123 · zed");
 });
 
 test("the model is pure: an update returns a new state, the old one unchanged", () => {
@@ -98,21 +98,20 @@ test("commands: maze closes, then picks", () => {
   assert.equal(R.closes.length, 1);
 });
 
-test("commands: refresh fills rooms (and onRooms), a dead relay sets the error; closed = no fetch", async () => {
+test("commands: refresh feeds onRooms, a dead relay sets the error; closed = no fetch", async () => {
   const list = [{ code: "A", players: 1, N: 4 }];
-  const R = rig({ rooms: list });
+  const R = rig({ rooms: list, state: { err: "lobby.noRooms" } });
   await R.cmd.refresh();
-  assert.deepEqual(R.store.get().rooms, list);
   assert.equal(R.store.get().err, "");
+  assert.equal("rooms" in R.store.get(), false, "the state keeps no list");
   assert.deepEqual(R.seenRooms, [list]);
-  const D = rig({ rooms: null, state: { rooms: list } });
+  const D = rig({ rooms: null });
   await D.cmd.refresh();
   assert.equal(D.store.get().err, "lobby.noRooms");
-  assert.deepEqual(D.store.get().rooms, list, "a dead relay keeps the last list");
   assert.deepEqual(D.seenRooms, []);
   const C = rig({ rooms: list, state: { open: false } });
   await C.cmd.refresh();
-  assert.deepEqual(C.store.get().rooms, []);
+  assert.deepEqual(C.seenRooms, []);
 });
 
 test("commands: nick hands the value to the shell", () => {

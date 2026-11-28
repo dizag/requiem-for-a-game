@@ -3,8 +3,9 @@
 // as they were. One session at a time: MY MAZE (ENTER, the lobby's one
 // button: this tab's home square on the world map), SOLO (a local world, the
 // tests only), JOIN / WATCH / CREATE by code (a portal's square, the alert
-// bar, EXIT's watch, the tests), or ?room=CODE straight from the link. Leaving a session closes its socket and
-// its loop before the next one opens. (EXIT is RoomExit, ?dev=visit is
+// bar, EXIT's watch, the tests), or ?room=CODE straight from the link.
+// Leaving a session closes its socket and its loop before the next one
+// opens. (EXIT is RoomExit, ?dev=visit is
 // DevVisitSession: final review I2.)
 // Required deps, checked when it is built (final review I2), held as named
 // collaborators, not one bag:
@@ -87,10 +88,10 @@ export class SessionOpener {
   // world-map Task 10), url? (the relay; default this host), resumeSeat? (a
   // BACK link), mode?/coolTicks? (a conquest room by code), worldOpts? (test
   // harness only: extra world options of a room this page creates)}.
-  // kind: "maze" — ENTER (the lobby) and DEFEND on my own code; "join" — a
-  // portal's square (with via), DEFEND on another code, ?room=; "watch" —
-  // EXIT's watch, the alert bar's WATCH; "solo" and "create" — the tests and
-  // harnesses only
+  // kind: "maze" — ENTER (the lobby), DEFEND on my own code and the portal's
+  // way home (portal/wiring.js home); "join" — a portal's square (with
+  // via), DEFEND on another code, ?room=; "watch" — EXIT's watch, the alert
+  // bar's WATCH; "solo" and "create" — the tests and harnesses only
   async play(pick){
     const s = this.#state, shell = this.#shell, lobby = this.#lobby, fetch = this.#fetch;
     await this.leave();

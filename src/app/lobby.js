@@ -2,8 +2,8 @@
 // pac-rooms.js). Owner 2026-11-28: its one button is ENTER (your maze, the
 // home square on the world map); it lists no rooms to join. A page without
 // ?room= opens on it; the end of a round and a dead net come back to it.
-// The relay's list still refreshes
-// every 2 s while open (never cached): onRooms reads it (the alert bar).
+// The relay's list still refreshes every 2 s while open (never cached):
+// onRooms reads it (the alert bar).
 // The nick maps a display name onto the tab's ID, in memory only.
 //
 // Task 6: the lobby is a page of commands over a state. This file only
