@@ -132,7 +132,7 @@ const huds = {
 };
 
 const keys = createKeys(window, { enabled: () => !(state.lobby && state.lobby.isOpen()) });
-const touch = createTouch({ left: $("bl"), right: $("br"), surface: $("cv") },
+const touch = createTouch({ left: $("bl"), use: $("bu"), right: $("br"), surface: $("cv") },
                           { bothMs: DEFAULTS.BOTH_THUMBS_MS });
 
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });

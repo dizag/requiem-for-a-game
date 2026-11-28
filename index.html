@@ -50,6 +50,8 @@
   .btns{display:flex;gap:14px;width:460px;max-width:96vw}
   .btns button{flex:1;padding:20px 0;font:inherit;font-size:19px;font-weight:700;letter-spacing:1px;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:12px;cursor:pointer}
+  /* the middle button: the selected backpack piece (bomb, jump, ...) */
+  .btns button.use{flex:0 0 72px;font-size:26px;background:linear-gradient(180deg,#ffd94a,#ff8a3d)}
   .btns button.small{font-size:14px;padding:12px 0;background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
   /* the owner's command panel (B0 T16): under the maze, never over it */
   #cmd{display:flex;flex-direction:column;align-items:center;gap:6px;width:460px;max-width:96vw}
@@ -214,6 +216,7 @@
   <div id="portal" hidden></div>
   <div class="btns">
     <button id="bl">&#9680; TURN LEFT</button>
+    <button id="bu" class="use" aria-label="USE">&#9733;</button>
     <button id="br">TURN RIGHT &#9681;</button>
   </div>
   <div class="btns"><button id="exit" class="small">EXIT GAME (menu)</button><button id="mapBtn" type="button" class="small"></button></div>

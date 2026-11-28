@@ -24,11 +24,21 @@ function fakeEl(){
 const ev = (timeStamp, extra) => ({ timeStamp, preventDefault(){}, ...(extra || {}) });
 
 function touchRig(){
-  const left = fakeEl(), right = fakeEl(), surface = fakeEl(), got = [];
-  const t = createTouch({ left, right, surface }, { bothMs: BOTH });
+  const left = fakeEl(), right = fakeEl(), use = fakeEl(), surface = fakeEl(), got = [];
+  const t = createTouch({ left, right, use, surface }, { bothMs: BOTH });
   t.onIntent((it) => got.push(it));
-  return { left, right, surface, got };
+  return { left, right, use, surface, got };
 }
+
+// owner 2026-11-28: a third button between the two turns uses the piece
+test("touch: the middle button -> use; a turn right after it stays a turn", () => {
+  const { left, right, use, got } = touchRig();
+  use.fire("pointerdown", ev(1000));
+  left.fire("pointerdown", ev(1005));
+  use.fire("pointerdown", ev(1010));
+  right.fire("pointerdown", ev(1015));
+  assert.deepEqual(got, [{ k: "use" }, { k: "turn", s: -1 }, { k: "use" }, { k: "turn", s: 1 }]);
+});
 
 test("touch: left then right within bothMs -> turn, drop", () => {
   const { left, right, got } = touchRig();

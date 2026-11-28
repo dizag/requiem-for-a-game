@@ -3,6 +3,9 @@
 // a press outside play into a start), a tap on the maze is a start (or the
 // menu once the round is over). target = {left, right, surface} elements;
 // a missing one is skipped.
+//   The middle button (owner 2026-11-28, target.use): one press emits
+// {k:"use"} — the selected backpack piece (a bomb, a jump, ...); it clears
+// the two-thumbs pair, so a turn right after it stays a turn.
 //
 // Bombs Task 6 (Ruling 15), two thumbs: a press on one button emits its
 // turn at once (no added latency); a press on the OTHER button within
@@ -39,6 +42,7 @@ function createTouch(target, opts){
   }
   on(target.left, press(-1));
   on(target.right, press(1));
+  on(target.use, () => { last = null; return { k: "use" }; });
   on(target.surface, () => ({ k: "start" }));
   return {
     onIntent(f){ cb = f; },
