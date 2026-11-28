@@ -1,7 +1,8 @@
 // world-open.test.mjs — world-map Task 7: the squares are open (spec
 // "Стартовият лабиринт вече не е частен"; rulings R4, R5, R13).
 //  1. R4: a conquest world of SIEGE_SEATS seats (the others out at tick 0,
-//     ghosts pinned to the 1-seat count) plays exactly as the 1-seat world;
+//     ghosts pinned to the 1-seat count) plays exactly as the 1-seat world
+//     (the relay's open square now starts with OPEN_MAZE_GHOSTS, 2026-11-28);
 //  2. a stranger takes a seat in a running starter (no refused.private);
 //  3. a cold square (no room) is built on the square's seed and form; an
 //     owned square's sleeping room wakes as today;
@@ -32,6 +33,7 @@ const SERVER = path.join(ROOT, "net-server.js");
 const { WebSocket } = require("ws");
 // world-map Task 9: a transit pays the fee (the relay's default here)
 const FEE = require("../src/config/numbers.js").DEFAULTS.TRANSIT_FEE;
+const { OPEN_MAZE_GHOSTS } = require("../src/config/relay-numbers.cjs");
 const Core = await import("./fixtures/core.mjs");
 const Pac = Core.onMap("pacman-28x31-portals");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
@@ -231,9 +233,8 @@ test("stranger enters a running starter", async () => {
   assert.ok(w, "the starter did not open");
   assert.equal(w.N, SIEGE_SEATS, "R4: the starter has SIEGE_SEATS seats");
   assert.equal(w.role, 0);
-  assert.equal(w.worldOpts.ghosts,
-               Pac.createWorld({ seed: ha.seed, mode: "conquest", nHeroes: 1 }).cq.start.n0,
-               "R4: the ghosts are pinned to the 1-seat count");
+  assert.equal(w.worldOpts.ghosts, OPEN_MAZE_GHOSTS,
+               "owner 2026-11-28: an open square starts with OPEN_MAZE_GHOSTS ghosts");
   o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
   await sleep(60);
   const b = await enter("op-b", ha.code, PORT, "enter", { map: ha.map });

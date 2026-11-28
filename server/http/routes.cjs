@@ -137,13 +137,12 @@ class HttpRoutes {
                     attackers: r.sleeping ? 0 : this.conquests.attackersIn(r), ...mapOf });
         continue;
       }
-      if (r.kind === "conquest" && !r.openRoom) continue;   // частна: само за създателя (спец §3.5)
+      if (r.kind === "conquest") continue;   // частна: само за създателя (спец §3.5)
       const live = r.players.filter((q) => q && q.readyState === 1).length;
       if (!live) continue;
       const e = { code: r.code, name: r.name || r.code, host: r.host || "",
                   hid: r.hid || "",
                   players: live, N: r.N, ...mapOf,
-                  ...(r.openRoom ? { mode: "conquest" } : {}),   // MY ROOM: towers
                   state: r.started ? "тече" : "чака",
                   age: Math.round((this.clock.now() - (r.born || 0)) / 100) / 10 };
       if (r.started) {
