@@ -1,8 +1,9 @@
 // src/app/session/session-opener.js — SOLID split Task 16: opening and
 // closing a session, moved from main.js (play / leave / soloNow / saveOwned)
-// as they were. One session at a time: SOLO (a local world), MY MAZE (this
-// tab's private conquest room), MY ROOM / JOIN / WATCH (classic rooms), or
-// ?room=CODE straight from the link. Leaving a session closes its socket and
+// as they were. One session at a time: MY MAZE (ENTER, the lobby's one
+// button: this tab's home square on the world map), SOLO (a local world, the
+// tests only), JOIN / WATCH / CREATE by code (a portal's square, the alert
+// bar, EXIT's watch, the tests), or ?room=CODE straight from the link. Leaving a session closes its socket and
 // its loop before the next one opens. (EXIT is RoomExit, ?dev=visit is
 // DevVisitSession: final review I2.)
 // Required deps, checked when it is built (final review I2), held as named
@@ -82,12 +83,14 @@ export class SessionOpener {
     return loop;
   }
 
-  // pick: {kind: "solo"|"maze"|"create"|"join"|"watch", code?, seed? (solo),
-  // map?/via? (a square through a portal, world-map Task 10),
-  // url? (the relay; default this host), resumeSeat? (a BACK link),
-  // mode?/coolTicks? (a conquest room by code), open? (MY ROOM: an open
-  // conquest maze of many seats), worldOpts? (test harness
-  // only: extra world options of a room this page creates)}
+  // pick: {kind, code?, seed? (solo), map?/via? (a square through a portal,
+  // world-map Task 10), url? (the relay; default this host), resumeSeat? (a
+  // BACK link), mode?/coolTicks? (a conquest room by code), worldOpts? (test
+  // harness only: extra world options of a room this page creates)}.
+  // kind: "maze" — ENTER (the lobby) and DEFEND on my own code; "join" — a
+  // portal's square (with via), DEFEND on another code, ?room=; "watch" —
+  // EXIT's watch, the alert bar's WATCH; "solo" and "create" — the tests and
+  // harnesses only
   async play(pick){
     const s = this.#state, shell = this.#shell, lobby = this.#lobby, fetch = this.#fetch;
     await this.leave();
@@ -116,7 +119,6 @@ export class SessionOpener {
                        worldOpts: conquestOpts(shell.params.cool) } };
     else room = { code: pick.code, opts: { create: pick.kind === "create", watch: pick.kind === "watch",
                   ...(pick.mode === "conquest" ? { mode: "conquest" } : {}),
-                  ...(pick.open ? { open: true } : {}),
                   worldOpts: { ...(pick.worldOpts || {}),
                                ...(pick.mode === "conquest" ? conquestOpts(pick.coolTicks) : {}) },
                   ...(pick.resumeSeat != null ? { resumeSeat: pick.resumeSeat } : {}),
