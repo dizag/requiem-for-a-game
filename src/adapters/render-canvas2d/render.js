@@ -22,6 +22,7 @@
 /** @typedef {import("../../core/view.js").View} View */
 
 import { heroDown } from "./down.js";
+import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap } from "./overlays.js";
 import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
@@ -64,14 +65,14 @@ function createCanvas2D(opts){
   function drawPlugins(v){ drawPluginsOn(ctx, views, pluginTheme, v); }
   // artifacts T11: the floor piles (under the plugins), the shield halos and
   // the jump arcs (over them), in world space, near my hero
-  const arcs = createArcs(T);
+  const arcs = createArcs(T), fly = createFlights(T);   // a hop grows (jump.js)
   function drawArtifacts(v, px, py, under){
     const art = v.plugins && v.plugins.artifacts;
     if (under) return drawPiles(ctx, T, art, opts.sprites,
                                 (x, y) => Math.abs(x - px) <= R && Math.abs(y - py) <= R);
     const at = (i) => { const h = v.heroes[i]; return h && h.alive ? [h.x * CELL, h.y * CELL] : null; };
     drawHalos(ctx, T, art, at);
-    arcs(ctx, art);
+    arcs(ctx, art); fly.step(art);
   }
 
   const heroCol = (v, i) => colOf(T, v, i);
@@ -160,7 +161,7 @@ function createCanvas2D(opts){
       for (let i = 0; i < v.heroes.length; i++){
         const h = v.heroes[i];
         if (i === v.me || !h.alive) continue;
-        const p = toScreen(h.x, h.y);
+        const f = fly.at(i), p = f ? toScreen(f.x, f.y) : toScreen(h.x, h.y);
         if (off(p)) continue;
         const d = DIRS[h.h];
         const ang = Math.atan2(d[0] * s + d[1] * c, d[0] * c - d[1] * s);
@@ -172,7 +173,7 @@ function createCanvas2D(opts){
         ctx.fillStyle = h.pow > 0 ? T.hero.power : heroCol(v, i);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, 13, mo, Math.PI * 2 - mo);
+        ctx.arc(0, 0, 13 * (f ? f.k : 1), mo, Math.PI * 2 - mo);
         ctx.closePath(); ctx.fill();
         ctx.restore();
         if (h.done) continue;
@@ -182,8 +183,9 @@ function createCanvas2D(opts){
       }
     }
     const mouth = 0.2 + 0.5 * Math.abs(Math.sin(v.simMs / 110));
+    const mf = fly.at(v.me), mp = mf ? toScreen(mf.x, mf.y) : [AX, AY];
     ctx.save();
-    ctx.translate(AX, AY);
+    ctx.translate(mp[0], mp[1]); if (mf) ctx.scale(mf.k, mf.k);
     ctx.rotate(-Math.PI / 2);
     const down = heroDown(hero, ex);        // parked at a portal: not down
     if (down){

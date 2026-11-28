@@ -9,6 +9,8 @@
 
 /** @typedef {import("../../core/view.js").View} View */
 
+import { createNotes } from "./jump.js";
+
 const CELL = 34;                     // pixels per cell (world space)
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N E S W
 
@@ -164,24 +166,12 @@ function drawArc(ctx, T, j, age){
   ctx.stroke();
   ctx.restore();
 }
-// the jump arcs a renderer shows: each note {id, tick, ...} plays
-// T.art.arcFrames frames once. A note stays in the view a few ticks
-// (artifacts.json view.jumpKeep), so `seen` keeps its id:tick while the
-// view still has it: a note seen again is the same arc, never a second one
+// the jump arcs a renderer shows: each note plays T.art.arcFrames frames
+// once (jump.js createNotes: a note kept in the view is never a second arc)
 function createArcs(T){
-  const live = new Map(), seen = new Set();
+  const notes = createNotes(T.art.arcFrames);
   return function draw(ctx, art){
-    const now = new Set(((art && art.jumps) || []).map((j) => j.id + ":" + j.tick));
-    for (const j of (art && art.jumps) || []){
-      const k = j.id + ":" + j.tick;
-      if (!seen.has(k)) live.set(k, { j, age: 0 });
-      seen.add(k);
-    }
-    if (art) for (const k of seen) if (!now.has(k)) seen.delete(k);
-    for (const [k, a] of live){
-      if (a.age >= T.art.arcFrames){ live.delete(k); continue; }
-      drawArc(ctx, T, a.j, a.age++);
-    }
+    for (const a of notes(art && art.jumps, !!art)) drawArc(ctx, T, a.j, a.age);
   };
 }
 
