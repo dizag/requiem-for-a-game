@@ -4,6 +4,15 @@
 "use strict";
 
 // R: createRelayState's context; adds this part's functions to R
+/** review m6 (the legacy reviving()): my hero waits for its BACK — the
+ *  BACK tick not known yet (backPending, a taker), or my reviveAt still
+ *  ahead of the lock's execTick. Not a death: no 8 s auto-exit. */
+export function waitsBack(ls, seat, backPending){
+  if (backPending) return true;
+  const rv = ls ? ls.reviveAt.get(seat) : undefined;
+  return rv !== undefined && rv > ls.execTick;
+}
+
 export function installPump(R) {
   const { S, net, tickMs, now, keepMs } = R;
   function hashStep(T, needHash, h) {
@@ -110,6 +119,7 @@ export function installPump(R) {
       exec: ls ? ls.execTick : -1, acc: S.acc, sent: ls ? ls.sentThrough : -1,
       dead: S.dead, msg: S.msg, tick: R.nextTick(), seat: S.seat, watch: S.watch,
       relTop: S.relTop, backPending: S.backPending, topSure: S.topSure, cut: !!S.cut,
+      reviving: waitsBack(ls, S.seat, S.backPending),
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
       snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
       xcDropped: S.xcDropped, carrying: S.carry.length,

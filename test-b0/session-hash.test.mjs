@@ -25,8 +25,9 @@ test("sessionHash: uint32, stable, changes with the towers version", () => {
 // states shielded / unshielded for the key shield) to 3306467019 (0xc514aecb),
 // and again (AMBUSH_JOIN removed: every living ghost joins) to 3165440776
 // (0xbcaccb08).
-// No test pins a value. A changed number or table must give a
-// different room rules id.
+// "sessionHash uint32" below pins the current STD value (and keeps every
+// earlier one in its notEqual chain). A changed number or table must give a
+// different room rules id, so it is re-pinned in the same commit.
 const { DEFAULTS } = await import("../src/config/numbers.js");
 const mods = (await import("../src/plugins/ghost-mods/index.js")).default;
 const hunt = (await import("../src/plugins/ghost-hunt/index.js")).default;

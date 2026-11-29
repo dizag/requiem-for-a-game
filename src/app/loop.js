@@ -110,11 +110,13 @@ export function createLoop(o){
   const playing = () => S.world.state === "play";
   const netSeat = () => !!net && S.opened && S.seat >= 0 && !net.status().watch;
   const netDead = () => !!net && net.status().dead;
+  // review m6: my hero is due back by its BACK (net status reviving), not dead
+  const reviving = () => !!net && !!net.status().reviving;
   // no hero of my own (a WATCH, the admin's watch): the turn buttons and E
   // pick the player I follow (follow.js)
   const watching = () => !!S.world && !S.world.heroes[S.seat];
   const look = (s) => { S.follow = stepFollow(S.world.heroes, clampFollow(S.world.heroes, S.follow), s); };
-  Object.assign(L, { steps, playing, netSeat, netDead, watching, look });
+  Object.assign(L, { steps, playing, netSeat, netDead, reviving, watching, look });
   installInput(L); installNet(L); installOpen(L); installFrame(L); installClock(L);
 
   return { start: L.start, stop: L.stop, frame: L.frame, live: L.live, world: () => S.world, seat: () => S.seat,

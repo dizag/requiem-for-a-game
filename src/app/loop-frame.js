@@ -42,7 +42,9 @@ export function installFrame(L) {
       if (hooks.onDead) hooks.onDead(net.status().msg);
     }
     const mh = S.seat >= 0 ? S.world.heroes[S.seat] : null;
-    const away = L.isAway();
+    // not a death: parked at a portal, or (review m6) a hero that has yet
+    // to come back by its BACK — no exit timer, and a started one resets
+    const away = L.isAway() || L.reviving();
     if (S.world.state === "play" && mh && !mh.alive && !away){
       if (!S.deathAt) S.deathAt = now();
       else if (!S.exited && L.netSeat() && !L.netDead() && now() - S.deathAt > DEATH_EXIT_MS){

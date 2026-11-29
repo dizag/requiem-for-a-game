@@ -121,6 +121,8 @@
  * @property {boolean} watch
  * @property {number} relTop     the relay's X frontier for my seat (mirror)
  * @property {boolean} backPending a taker before its BACK tick is known
+ * @property {boolean} reviving  my hero waits for its BACK (backPending, or
+ *                               my reviveAt ahead of exec): not a death
  * @property {boolean} topSure   relTop proven equal to the relay's (false
  *                               after a seat bundle until an I/F with
  *                               hi >= C+D-1 reached the relay)
