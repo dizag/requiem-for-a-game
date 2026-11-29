@@ -1,0 +1,135 @@
+// src/adapters/hud-dom/command-plan.js — the COMMAND panel's small live
+// plan of the whole maze (spec 2026-11-29-command-panel-design, Task 3).
+// Pure canvas drawing on a plain 2D ctx: no DOM lookup, no HTML, no theme
+// import; colours come only from col = {ghost(ci), hero(i), ours, foreign,
+// wall}. Plan space: cell (x, y) covers [x*cell, (x+1)*cell) on each axis.
+// Draw order: walls, the picked ghost's points, the ghosts, the live heroes
+// with their marks (ring ours / foreign + a tiny line icon, heroMark).
+import { drawRegion } from "../../plugins/ghost-patrol/view.js";
+import { drawRoute } from "../../plugins/ghost-route/view.js";
+import { drawHome } from "../../plugins/ghost-ambush/view.js";
+import { orderInView } from "./command-orders.js";
+import { ICON } from "./command-plan-icons.js";
+
+const GHOST_ALPHA = { true: 1, false: 0.35 };  // picked ghost vs the rest
+const HERO_R = { true: 0.7, false: 0.45 };     // dot radius / cell: me vs others
+const GHOST_SIDE = 0.8;                        // ghost square side / cell
+const RING_GAP = 0.25;                         // ring radius past the dot / cell
+
+/** the plan's size in a maxW x maxH box: whole cells, at least 2 px each */
+function planLayout(cols, rows, maxW, maxH){
+  const cell = Math.max(2, Math.floor(Math.min(maxW / cols, maxH / rows)));
+  return { cell, w: cols * cell, h: rows * cell };
+}
+
+/** plan pixel (px, py) -> [x, y] cell, null outside the plan */
+function planCell(L, view, px, py){
+  if (!(px >= 0 && py >= 0 && px < L.w && py < L.h)) return null;
+  return [Math.floor(px / L.cell), Math.floor(py / L.cell)];
+}
+
+// ---- heroMark: pure, tables only ----
+
+// the modes where heroes are marked owner / transit / attack
+const MARKED_MODE = { owned: true };
+
+/** "owner" for the owner seat, the seat number for everyone else; the one
+ *  function clans will replace */
+function sideOf(view, i){
+  const own = view.conquest ? view.conquest.ownerSeat : null;
+  return { true: "owner", false: i }[i === own];
+}
+
+// first rule that holds names the why
+const WHY_RULES = [
+  { why: "none",    when: (v) => !Object.hasOwn(MARKED_MODE, v.mode) || !v.conquest },
+  { why: "owner",   when: (v, i) => i === v.conquest.ownerSeat },
+  { why: "transit", when: (v, i) => ((v.plugins && v.plugins.portals && v.plugins.portals.transit) || []).includes(i) },
+  { why: "attack",  when: () => true },
+];
+const SIDE = { true: "ours", false: "foreign" };
+
+/** hero i's marks as seen from view.me -> {side, why} */
+function heroMark(view, i){
+  const why = WHY_RULES.find(r => r.when(view, i)).why;
+  return { side: SIDE[sideOf(view, i) === sideOf(view, view.me)], why };
+}
+
+// ---- drawing ----
+
+function drawWalls(ctx, view, c, col){
+  ctx.fillStyle = col.wall;
+  for (let i = 0; i < view.maze.length; i++){
+    if (view.maze[i] !== 1) continue;
+    ctx.fillRect((i % view.cols) * c, Math.floor(i / view.cols) * c, c, c);
+  }
+}
+
+/** the picked ghost's points: the panel state's, else the View's order */
+function pointsOf(view, S){
+  const own = S.region || (S.route && S.route.length) || S.home;
+  return own ? S : orderInView(view, S.ghost);
+}
+
+// each kind of point -> the plugin's own drawing (cell centres at cell*c,
+// hence the half-cell shift below)
+const POINT_DRAW = [
+  { key: "region", draw: drawRegion },
+  { key: "route",  draw: drawRoute },
+  { key: "home",   draw: drawHome },
+];
+
+function drawPoints(ctx, view, S, c, col){
+  if (!(S && S.ghost >= 0)) return;
+  const g = view.ghosts[S.ghost];
+  const color = col.ghost(g ? g.ci : S.ghost);
+  const P = pointsOf(view, S);
+  ctx.save();
+  ctx.translate(c / 2, c / 2);
+  for (const d of POINT_DRAW) d.draw(ctx, P[d.key], color, c);
+  ctx.restore();
+}
+
+// a ghost square: filled, or hollow while eaten
+const GHOST_RECT = {
+  true:  (ctx, x, y, s, color) => { ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x, y, s, s); },
+  false: (ctx, x, y, s, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, s, s); },
+};
+
+function drawGhosts(ctx, view, S, c, col){
+  const s = Math.max(2, c * GHOST_SIDE);
+  for (let i = 0; i < view.ghosts.length; i++){
+    const g = view.ghosts[i];
+    ctx.globalAlpha = GHOST_ALPHA[!!S && i === S.ghost];
+    GHOST_RECT[!!g.eaten](ctx, (g.x + 0.5) * c - s / 2, (g.y + 0.5) * c - s / 2, s, col.ghost(g.ci));
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** every alive hero (shield and stealth ignored): a dot, a ring, an icon */
+function drawHeroes(ctx, view, c, col){
+  for (let i = 0; i < view.heroes.length; i++){
+    const h = view.heroes[i];
+    if (!h || !h.alive) continue;
+    const x = (h.x + 0.5) * c, y = (h.y + 0.5) * c;
+    const r = Math.max(1, c * HERO_R[i === view.me]);
+    ctx.fillStyle = col.hero(i);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    const m = heroMark(view, i);
+    ctx.strokeStyle = col[m.side];
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, r + Math.max(1, c * RING_GAP), 0, Math.PI * 2); ctx.stroke();
+    ICON[m.why](ctx, x + r, y - r, Math.max(2, r));
+  }
+}
+
+/** the whole plan: walls, the picked ghost's points, ghosts, heroes */
+function drawPlan(ctx, view, S, L, col){
+  const c = L.cell;
+  drawWalls(ctx, view, c, col);
+  drawPoints(ctx, view, S, c, col);
+  drawGhosts(ctx, view, S, c, col);
+  drawHeroes(ctx, view, c, col);
+}
+
+export { planLayout, planCell, drawPlan, heroMark, sideOf };
