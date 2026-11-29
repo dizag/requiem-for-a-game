@@ -186,7 +186,7 @@ class Seats {
     // leaves with dead (its page saw the death) counts from the death and
     // is cooled as died, as a plain leave with dead is
     this.cooldowns.coolSeat(r, pd.cid, dead === null ? this.clock.now() : this.clock.now() - dead,
-             dead !== null || !!this.conquests.attackersIn(r), s);
+             (dead !== null && !pd.self) || !!this.conquests.attackersIn(r), s);
     this.timeline.pushLog(r, { q: ++r.seq, t: "OUT", seat: s, from: at });
     this.events.emit("seatOut", { r, seat: s, cid: pd.cid, dead: dead !== null });   // Task 6: stats
     console.log("[stая " + r.code + "] седалка " + s + " away → out от тик " + at);

@@ -119,7 +119,7 @@ export function createLoop(o){
 
   return { start: L.start, stop: L.stop, frame: L.frame, live: L.live, world: () => S.world, seat: () => S.seat,
            opened: () => S.opened, tap: L.tap, step: L.step, cmd: L.cmd, begin: L.begin, cam: () => S.camA,
-           view: () => S.lastView, deathNow: L.deathNow, deadMs: L.deadMs, acc: () => S.acc,
+           view: () => S.lastView, deathNow: L.deathNow, deadMs: L.deadMs, selfDeath: L.selfDeath, acc: () => S.acc,
            saveOwned: L.saveOwned, restored: () => S.restoredInfo,
            snaps: () => ({ sent: S.snapsSent, last: S.lastSnap }) };
 }

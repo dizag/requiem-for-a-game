@@ -248,6 +248,7 @@ class Lockstep {
       r.players[seat] = null;
       if (r.free) r.free.add(seat);
     } else if (r.pending && r.pending.get(seat) && r.pending.get(seat).cut) {
+      r.pending.get(seat).self = m.self === true;   // its own bomb: no siege death
       this.seats.expireAway(r, seat, r.pending.get(seat), this.deadOf(m.dead));   // §6.7: away -> out now
     } else {
       if (r.pending && r.pending.has(seat)) {
@@ -259,9 +260,11 @@ class Lockstep {
       }
       this.seats.releaseSeat(r, seat, "out");   // net §6.7: leave after exit = out
       // Siege Task 18: out of an owned maze; В4: from the death when
-      // the page says it died (dead ms ago), else from now
+      // the page says it died (dead ms ago), else from now; a death by its
+      // own bomb (m.self, owner 2026-11-29) is no siege death
       const dead = this.deadOf(m.dead);
-      this.cooldowns.coolSeat(r, ws.cid, dead === null ? 0 : this.clock.now() - dead, dead !== null, seat);
+      this.cooldowns.coolSeat(r, ws.cid, dead === null ? 0 : this.clock.now() - dead,
+                              dead !== null && m.self !== true, seat);
       this.events.emit("seatOut", { r, seat, cid: ws.cid, dead: dead !== null });   // Task 6: stats
     }
     try { ws.close(); } catch (e) {}

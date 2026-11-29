@@ -131,9 +131,11 @@ export function installSocket(R) {
   };
   // {t:"leave"} only, the socket stays (the old harness's net.leave);
   // siege В4: opts.dead (ms since my hero died) rides along when given
+  // owner 2026-11-29: opts.self (killed by its own bomb) rides along too
   net.leave = function (opts) {
     const dead = opts && opts.dead;
-    return R.sendRaw(dead == null ? { t: "leave" } : { t: "leave", dead });
+    if (dead == null) return R.sendRaw({ t: "leave" });
+    return R.sendRaw(opts.self ? { t: "leave", dead, self: true } : { t: "leave", dead });
   };
   // a drop: the socket closes without a leave (the old NET.ws.close());
   // onClose then tries the resume as for any lost connection

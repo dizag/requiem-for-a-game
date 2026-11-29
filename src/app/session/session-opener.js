@@ -70,7 +70,7 @@ export class SessionOpener {
       s.owned = s.owned || !!c.net.status().owned;
       // siege В4: dead after my hero died, so the relay's cool counts from it
       const dead = c.loop.deadMs();
-      await c.net.close(dead === null ? undefined : { dead });
+      await c.net.close(dead === null ? undefined : { dead, self: c.loop.selfDeath() });
     }
   }
 

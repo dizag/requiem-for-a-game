@@ -112,6 +112,13 @@ export function installInput(L) {
   // siege В4: ms since my own hero died (deathAt), null while alive or with
   // no seat — the leave tells the relay, whose cool counts from the death
   function deadMs(){ return S.seat >= 0 && S.deathAt ? Math.max(0, now() - S.deathAt) : null; }
-  Object.assign(L, { startOrNext, turn, dir, use, next, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs });
+  // owner 2026-11-29: my hero lies dead by a killer of its own (the core's
+  // marker): the relay does not count that as a siege death
+  const SELF_KILL = new Set(["by.ownBomb"]);
+  function selfDeath(){
+    const h = S.seat >= 0 ? S.world.heroes[S.seat] : null;
+    return !!h && !h.alive && !!h.deadTo && SELF_KILL.has(h.deadTo.key);
+  }
+  Object.assign(L, { startOrNext, turn, dir, use, next, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs, selfDeath });
   for (const inp of inputs) inp.onIntent(L.onIntent);
 }

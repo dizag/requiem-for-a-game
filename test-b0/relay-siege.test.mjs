@@ -464,6 +464,10 @@ test("an eaten owner waits even after the attackers left", async () => {
   const { got: calm } = await run("cid-sg-coral", "cid-sg-delta", "CORAL", {});
   assert.ok(calm && calm.t === "C" && !calm.refused,
             "the owner was cooled after a peaceful exit: " + JSON.stringify(calm && [calm.t, calm.key]));
+  // owner 2026-11-29: killed by its own bomb (self), nobody attacking: no cool
+  const { got: own } = await run("cid-sg-ember", "cid-sg-flint", "EMBER", { dead: 3000, self: true });
+  assert.ok(own && own.t === "C" && !own.refused,
+            "the owner was cooled after its own bomb: " + JSON.stringify(own && [own.t, own.key]));
 });
 
 /* Siege answers В4, fix round 1: a seat whose connection drops is cut
