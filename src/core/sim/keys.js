@@ -3,7 +3,7 @@
 // (keyOf: exactly one state of a dim holds), and the collide fires
 // (heroTouch, ghostTouch). Owns powAtTick (the power at the tick's start).
 "use strict";
-import { siegeOf, safeOn } from "../machine/util.js";
+import { siegeOf, shieldOn } from "../machine/util.js";
 
 // c: {w, MACH, TPL} -> {heroKeys, ghostKeys, heroTouch, ghostTouch,
 // setPowAtTick}; sets w.powHeld
@@ -50,9 +50,10 @@ function installKeys(c){
   // core only fills the key: the plugin's rows decide what a shield does.
   // hero x hero: the pair "<a>/<b>" (e.g. "on/off"), undefined likewise.
   // Economy Task 4: the key also fills for a hero in its safe window after
-  // a rescue (safeOn, any mode); a pair fills when either side's does.
+  // a rescue, and (owner 2026-11-29) in its spawn shield (shieldOn, any
+  // mode); a pair fills when either side's does.
   const SHIELD_STATE = { shielded: "on", unshielded: "off" };
-  const shieldKeyed = (h) => siegeOf(w) !== null || safeOn(w, h);
+  const shieldKeyed = (h) => siegeOf(w) !== null || shieldOn(w, h);
   const shieldState = (h) => keyOf("shield", SHIELD_STATE, h);
   const SHIELD_KEY = {
     false: () => undefined,

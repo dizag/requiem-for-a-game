@@ -167,7 +167,7 @@ async function beyond(c, side) {
 // ---------------------------------------------------------------- beyond
 test("beyond answers the neighbour", async () => {
   const PORT = 8961;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("bz-a", PORT);
   assert.deepEqual([ha.x, ha.y], [0, 0]);
   const hb = await ownMaze("bz-b", PORT);
@@ -197,7 +197,7 @@ test("beyond answers the neighbour", async () => {
 // ---------------------------------------------------------------- transit
 test("transit is not an attack", async () => {
   const PORT = 8962;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("ta-a", PORT);
   const hb = await ownMaze("ta-b", PORT);
   const lobby = await client("ta-b", PORT);     // b, online in the lobby
@@ -237,7 +237,7 @@ test("transit is not an attack", async () => {
 
 test("transit enters a sieged maze", async () => {
   const PORT = 8963;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("ts-a", PORT);
   const hb = await ownMaze("ts-b", PORT);
   await homeOf("ts-c", PORT);
@@ -263,7 +263,7 @@ test("transit enters a sieged maze", async () => {
 // ---------------------------------------------------------------- refusals
 test("wrong mode refused", async () => {
   const PORT = 8964;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("wm-a", PORT);
   const hb = await ownMaze("wm-b", PORT);
   const hc = await homeOf("wm-c", PORT);       // a grey square, nobody's
@@ -302,7 +302,7 @@ test("wrong mode refused", async () => {
 
 test("bad via refused", async () => {
   const PORT = 8965;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("bv-a", PORT);
   const hb = await ownMaze("bv-b", PORT);
   const bad = [
@@ -349,7 +349,8 @@ function realLoop(id, port, map, code, opts) {
       return r;
     });
   } };
-  rec.loop = createLoop({ core: Core.onMap(map), net: spy, render: fakeRender(), hud: fakeHud(),
+  // the page's own numbers: the relay's reference replay builds with them
+  rec.loop = createLoop({ core: Core.onMapLive(map), net: spy, render: fakeRender(), hud: fakeHud(),
                           replay: replayBundle, room: { code, opts: { mode: "conquest", map, ...opts } } });
   return rec;
 }
@@ -368,7 +369,7 @@ function firstSeen(rec, seat, inside, who) {
 
 test("entrant first seen at the portal (running room)", async () => {
   const PORT = 8966;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("ep-a", PORT);
   const hb = await ownMaze("ep-b", PORT);
   await homeOf("ep-c", PORT);
@@ -417,7 +418,7 @@ test("entrant first seen at the portal (running room)", async () => {
 
 test("entrant first seen at the portal (cold room)", async () => {
   const PORT = 8967;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("ec-a", PORT);
   const hb = await ownMaze("ec-b", PORT);       // b away: its maze sleeps
   await homeOf("ec-c", PORT);
@@ -462,7 +463,7 @@ test("entrant first seen at the portal (cold room)", async () => {
 // ---------------------------------------------------------------- portalIn is the relay's
 test("portalIn only from the relay, with the mode it validated", async () => {
   const PORT = 8968;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("pg-a", PORT);
   const hb = await ownMaze("pg-b", PORT);
   await homeOf("pg-c", PORT);
@@ -508,7 +509,7 @@ test("portalIn only from the relay, with the mode it validated", async () => {
 // ---------------------------------------------------------------- the map
 test("map shows only known", async () => {
   const PORT = 8969;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const A = "mp-a-0a1b2c", B = "mp-b-secret-9f8e7d";
   const ha = await homeOf(A, PORT);
   const hb = await ownMaze(B, PORT);
@@ -542,7 +543,7 @@ test("map shows only known", async () => {
 
 test("map pushes on owner change", async () => {
   const PORT = 8970;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("mo-a", PORT);
   const hb = await ownMaze("mo-b", PORT);
   await homeOf("mo-c", PORT);
@@ -580,7 +581,7 @@ test("map pushes on owner change", async () => {
 // ---------------------------------------------------------------- R14
 test("owner's truceOff with code from outside the room", async () => {
   const PORT = 8971;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("tc-a", PORT);
   const hb = await ownMaze("tc-b", PORT);
   await homeOf("tc-c", PORT);
@@ -620,7 +621,7 @@ test("owner's truceOff with code from outside the room", async () => {
 // itself transit (the relay's mode is always the world's portalIn mode)
 test("no self-granted transit: a non-attack via without a portal is refused", async () => {
   const PORT = 8972;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("sg-a", PORT);
   const hb = await ownMaze("sg-b", PORT);
   const lobby = await client("sg-b", PORT);     // b, online in the lobby
@@ -659,7 +660,7 @@ test("no self-granted transit: a non-attack via without a portal is refused", as
 // on the room's map, not on the URL's (spec: by code "като днес")
 test("rooms list carries the room's map", async () => {
   const PORT = 8973;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   await homeOf("rm-a", PORT);
   const hb = await ownMaze("rm-b", PORT);
   assert.ok(hb.map, "the home square has no form");
@@ -676,7 +677,7 @@ const roomMap = async (code, port) =>
   (await fetch("http://127.0.0.1:" + port + "/room-map?code=" + encodeURIComponent(code))).json();
 test("an unlisted square code answers its map", async () => {
   const PORT = 8994;
-  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0" });
+  await startRelay(PORT, { PAC_RESUME_MS: "60000", PAC_TRANSIT_FEE: "0", PAC_ATTACK_COOL: "30000" });
   const ha = await homeOf("um-a", PORT);
   assert.ok(ha.map, "the home square has no form");
   assert.equal((await roomsList(PORT)).some((x) => x.code === ha.code), false, "a cold starter is not listed");

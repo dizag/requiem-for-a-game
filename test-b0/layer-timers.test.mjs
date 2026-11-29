@@ -90,7 +90,8 @@ test("timers: onTick hook gone (HOOKS has no onTick)", () => {
   // owner 2026-11-28: towers first (towersClock: a flag energizer comes back)
   assert.deepEqual(rows, [["towers", ["towersClock"]], ["siege", ["siegeClock", "siegeCalm"]], ["ghost-orders", ["ordersClock"]],
                           ["ghost-ambush", ["ambushClock"]], ["artifacts", ["artsOn", "artRoom"]],
-                          ["portals", ["portalsClock"]]]);
+                          ["portals", ["portalsClock"]], ["spawn-shield", ["spawnClock"]]]);
+  // owner 2026-11-29: spawn-shield last (spawnClock: the spawn shield marks)
 });
 
 test("timers: panic (w.frt) while an alive hero has power, never in owned", () => {

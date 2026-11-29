@@ -28,6 +28,8 @@ const ART = Object.freeze({ heroHp: DEFAULTS.HERO_HP, cat: CATALOG });
 // layer id -> its empty data, for a layer an old snap does not have
 const ADD = Object.freeze({
   mission: () => ({ carry: {}, rescue: {}, safe: {}, parcels: [] }),
+  // spawn shield (2026-11-29): an old maze wakes with every hero shielded
+  spawn: () => ({ until: {}, was: {} }),
 });
 
 const layerIdsOf = (pluginSet) =>

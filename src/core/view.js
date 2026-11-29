@@ -21,7 +21,7 @@
 import { STD_PLUGINS } from "../plugins/index.js";
 import { seeGhost, PLACES } from "./visibility.js";
 import { MS_PER_S } from "./units.js";
-import { keyXY, winnerSeat } from "./machine/util.js";
+import { keyXY, winnerSeat, shieldOn } from "./machine/util.js";
 
 /**
  * @typedef {Object} ViewHero
@@ -180,6 +180,10 @@ function buildView(w, me, extras){
       id: h.id, x: h.x / S, y: h.y / S, h: h.h, want: h.want, moving: h.moving,
       alive: h.alive, done: h.done, pow: h.pow, score: h.score, camTarget: h.camTarget,
       ci: h.id,
+      // shield: nobody catches the hero now (the siege entry shield, the
+      // safe time or the spawn shield; machine/util.js shieldOn): the page
+      // draws it blinking and see-through
+      shield: shieldOn(w, h),
     })),
     ghosts: w.ghosts.map(g => {
       const tags = w.ghostTags(g);

@@ -29,6 +29,8 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const Core = await import("./fixtures/core.mjs");
+// the seats play against a relay: the page's own numbers (spawn shield on)
+const LIVE = Object.freeze({ ...Core, createWorld: Core.createWorldLive });
 
 const PORT = 8836;
 const URL = "ws://127.0.0.1:" + PORT + "/room";
@@ -574,7 +576,7 @@ function fakeNet(opened) {
 
 test("app: the loop sends O from w.out with the tick and the wireHash", async () => {
   const N = fakeNet({ seat: 0, N: 1, seed: 5, mode: "conquest", worldOpts: CQ });
-  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+  const loop = createLoop({ core: LIVE, net: N.net, render: fakeRender(), hud: fakeHud(),
     room: { code: "MAZE-O", opts: { create: true, mode: "conquest" } } });
   await loop.start({ frames: false });
   const w = loop.world();
@@ -595,7 +597,7 @@ test("app: a bundle that replayed the win reports it again until the relay says 
     for (let i = 0; i < 5 && w.state === "play"; i++) w.stepTick([0]);
     return { ok: true };
   };
-  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(), replay,
+  const loop = createLoop({ core: LIVE, net: N.net, render: fakeRender(), hud: fakeHud(), replay,
     room: { code: "MAZE-O", opts: { create: true, mode: "conquest" } } });
   await loop.start({ frames: false });
   N.resume({ seed: 6, N: 1, worldOpts: CQ });
@@ -610,7 +612,7 @@ test("app: a bundle that replayed the win reports it again until the relay says 
 
 test("app: a carry request goes to sendCmdAs and holds the pump until its tick", async () => {
   const N = fakeNet({ seat: 1, N: 2, seed: 5, worldOpts: OWN_OPTS });
-  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+  const loop = createLoop({ core: LIVE, net: N.net, render: fakeRender(), hud: fakeHud(),
     room: { code: "XC", opts: {} } });
   await loop.start({ frames: false });
   assert.equal(typeof N.carry, "function", "the loop registered no carrier");
@@ -646,7 +648,7 @@ function seatLoop(id, code, opts) {
       return t;
     });
   } };
-  rec.loop = createLoop({ core: Core, net: spy, render: fakeRender(), hud: fakeHud(),
+  rec.loop = createLoop({ core: LIVE, net: spy, render: fakeRender(), hud: fakeHud(),
                           replay: replayBundle, room: { code, opts } });
   return rec;
 }

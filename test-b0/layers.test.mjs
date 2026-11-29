@@ -33,7 +33,8 @@ for (const id of ["cl-pac-1", "cq-weave-9"]) {
     // world map Task 2: and the portals layer (every mode, like bombs)
     // artifacts Task 5: and the artifacts layer (every mode)
     // artifacts T7: the bombs layer is gone (the bombs live in artifacts)
-    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers", "siege", "orders", "artifacts", "portals", "mission"] : [...IDS, "artifacts", "portals", "mission"];
+    // owner 2026-11-29: and the spawn layer (conquest/owned family)
+    const ids = sc.opts.mode === "conquest" ? [...IDS, "towers", "siege", "orders", "artifacts", "portals", "mission", "spawn"] : [...IDS, "artifacts", "portals", "mission"];
     assert.deepEqual(Object.keys(w.layerSums()).sort(), [...ids].sort());
     // and the two keep running in step
     for (let t = 0; t < 200; t++) {

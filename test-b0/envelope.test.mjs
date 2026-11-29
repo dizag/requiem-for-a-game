@@ -303,13 +303,13 @@ test("one merge style: relay catch-up and the page build the same world (wireHas
   assert.equal(bun.T0, 0);
   // the page's construction (loop.js roomRules + main.js makeWorld: spreads)
   const pageRules = { ...(bun.worldOpts || {}), ...(bun.plugins ? { plugins: Core.pluginsFor(bun.plugins, REG) } : {}) };
-  const page = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
+  const page = Core.createWorldLive({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
   assert.equal(page.mode, "conquest"); assert.equal(page.cq.coolTicks, 40);
   // the relay's catch-up world at T0 = 0, as it serialized it
-  const relay0 = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
+  const relay0 = Core.createWorldLive({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
   relay0.restore(bun.snap);
   // the relay's snap is taken after the conquest auto-start (state play)
-  const page0 = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
+  const page0 = Core.createWorldLive({ ...pageRules, seed: bun.seed >>> 0, nHeroes: bun.N });
   cqAutoStart(page0);
   assert.equal(relay0.serialize(), page0.serialize(), "relay T0 world != page world");
   assert.equal(relay0.wireHash(), page0.wireHash(), "relay T0 wireHash != page wireHash");
@@ -323,7 +323,7 @@ test("one merge style: relay catch-up and the page build the same world (wireHas
                  arch: new Map([[0, new Map([[0, 0]])], [1, new Map([[0, 0]])]]) };
   const sb = buildBundle(room, Core, { pluginSet: Core.pluginsFor(PIDS, REG), window: 0 });
   assert.ok(sb.ok, sb.why);
-  const src0 = Core.createWorld({ ...pageRules, seed: bun.seed >>> 0, nHeroes: 2 });
+  const src0 = Core.createWorldLive({ ...pageRules, seed: bun.seed >>> 0, nHeroes: 2 });
   src0.restore(sb.msg.snap);
   assert.equal(JSON.parse(sb.msg.snap).layers.probe.v.tag, "same");
   // a hostile worldOpts reaching a catch-up directly is merged like the page does

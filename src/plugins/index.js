@@ -25,6 +25,8 @@
 // Artifacts Task 5 (2026-11-22) added artifacts right after ghostAmbush
 // (the backpack layer, the next / use intents); Task 7: the bombs plugin is
 // merged into artifacts (gone from the list).
+// Owner 2026-11-29 appended spawnShield last: the shield on every entry and
+// respawn (its timers row marks who came alive).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -39,8 +41,9 @@ import ghostAmbush from "./ghost-ambush/index.js";
 import artifacts from "./artifacts/index.js";
 import portals from "./portals/index.js";
 import mission from "./mission/index.js";
+import spawnShield from "./spawn-shield/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, artifacts, portals, mission]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, artifacts, portals, mission, spawnShield]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 

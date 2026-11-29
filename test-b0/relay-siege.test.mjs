@@ -29,7 +29,11 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const PacCore = require(path.join(ROOT, "pacman-core.js"));
 const Core = await import("./fixtures/core.mjs");
-const { SIEGE_SEATS, ATTACK_COOL } = await import("../src/plugins/siege/index.js");
+const { SIEGE_SEATS, ATTACK_COOL: COOL_DEFAULT } = await import("../src/plugins/siege/index.js");
+// owner 2026-11-29: the wait is off by default (siege.attackCool 0, the
+// spawn shield instead); these relays set it to the old 30 s by
+// PAC_ATTACK_COOL so the mechanism stays pinned
+const ATTACK_COOL = 30000;
 
 const PORT = 8861, PORT_C = 8862, PORT_X = 8863;
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -55,9 +59,10 @@ function startRelay(port, env) {
 }
 const socks = [];
 before(async () => {
-  await startRelay(PORT, {});
+  await startRelay(PORT, { PAC_ATTACK_COOL: String(ATTACK_COOL) });
   await startRelay(PORT_C, { PAC_ATTACK_COOL: String(SHORT_COOL) });
-  await startRelay(PORT_X, { PAC_LAG_CUT: String(X_CUT), PAC_AWAY_MS: String(X_AWAY) });
+  await startRelay(PORT_X, { PAC_LAG_CUT: String(X_CUT), PAC_AWAY_MS: String(X_AWAY),
+                             PAC_ATTACK_COOL: String(ATTACK_COOL) });
 });
 after(() => {
   for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
@@ -284,7 +289,7 @@ test("handover moves ownership, loser gets starter", async () => {
 });
 
 test("cool refuses re-entry for 30 s", async () => {
-  assert.equal(ATTACK_COOL, 30000);
+  assert.equal(COOL_DEFAULT, 0, "off by default (owner 2026-11-29)");
   const H = "cid-sg-hotel", K = "cid-sg-kilo", M = "cid-sg-mike";
   const { code } = await ownMaze(H, "HOTEL");
   const k1 = await attack(K, code);

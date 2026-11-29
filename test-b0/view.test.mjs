@@ -346,10 +346,11 @@ test("render-canvas2d: owned heroes in seat colours; a shielded hero blinks", ()
   const plain = run(0, 0);
   assert.ok(plain.some(e => e[0] === "=fillStyle" && e[1] === seat7), "seat 7 in its own colour");
   assert.ok(!plain.some(e => e[0] === "=globalAlpha" && e[1] < 1), "no blink without a shield");
-  // shielded: the blink is dim on one phase and full on the other
+  // shielded: always see-through, and the see-through level blinks between two phases
   const t = w.tick + 60;
-  const phases = [0, 64, 128, 192].map(ms => run(t, ms).some(e => e[0] === "=globalAlpha" && e[1] < 1));
-  assert.ok(phases.includes(true) && phases.includes(false), JSON.stringify(phases));
+  const alphas = [0, 64, 128, 192].map(ms => Math.min(...run(t, ms).filter(e => e[0] === "=globalAlpha").map(e => e[1])));
+  assert.ok(alphas.every(a => a < 1), JSON.stringify(alphas));
+  assert.equal(new Set(alphas).size, 2, JSON.stringify(alphas));
 });
 
 test("render-canvas2d: owned — the owner's power never paints the ghosts frightened", () => {

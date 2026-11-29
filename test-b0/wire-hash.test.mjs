@@ -71,7 +71,7 @@ test("wireHash is the spec formula over the sorted plugin layer ids", () => {
   for (let t = 0; t < 40; t++) w.stepTick();
   const sums = w.layerSums();
   const ids = Object.keys(sums).filter(id => BASE_IDS.indexOf(id) < 0).sort();
-  assert.deepEqual(ids, ["artifacts", "mission", "orders", "portals", "siege", "towers"]);   // ambush-pincer Task 2: + orders; bombs spec: + bombs; world map Task 2: + portals; artifacts Task 5: + artifacts; artifacts Task 7: - bombs
+  assert.deepEqual(ids, ["artifacts", "mission", "orders", "portals", "siege", "spawn", "towers"]);   // spawn shield: + spawn; ambush-pincer Task 2: + orders; bombs spec: + bombs; world map Task 2: + portals; artifacts Task 5: + artifacts; artifacts Task 7: - bombs
   const want = Core.fnv1a(String(w.tickHash()) + "|" +
                           ids.map(id => id + ":" + sums[id]).join(","));
   assert.equal(w.wireHash(), want);

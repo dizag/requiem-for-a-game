@@ -95,7 +95,7 @@ test("net-server.js takes its numbers from src/config/numbers.js (no literal def
   assert.match(src, /PAC_XC_HOLD[^\n]*\n?[^\n]*DEFAULTS\.XC_HOLD|DEFAULTS\.XC_HOLD[^\n]*\n?[^\n]*PAC_XC_HOLD/,
                "XC_HOLD default is DEFAULTS.XC_HOLD, PAC_XC_HOLD wins (siege answers Q7)");
   // the table still has the relay's three numbers
-  assert.equal(DEFAULTS.ATTACK_COOL, 30000);
+  assert.equal(DEFAULTS.ATTACK_COOL, 0, "the wait is off by default (owner 2026-11-29)");
   assert.equal(DEFAULTS.LAG_CUT, 1000);
   assert.equal(DEFAULTS.RESUME_MS, 15000);
   assert.equal(DEFAULTS.XC_HOLD, 60000);

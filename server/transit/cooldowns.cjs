@@ -10,7 +10,10 @@
    kill the owner (siege ownBlocksGhost); a rule change there would widen
    the owner's cool to ghost deaths too.
    seatAttacks/attackersIn are Conquest's (Task 8); they come in as
-   function dependencies. */
+   function dependencies.
+   Owner 2026-11-29: the wait is off by default (siege.attackCool 0): a
+   caught hero comes straight back, shielded for spawn.shield instead
+   (src/plugins/spawn-shield). With coolMs 0 no seat is cooled, no COOL. */
 "use strict";
 
 class Cooldowns {
@@ -27,7 +30,7 @@ class Cooldowns {
   }
 
   coolSeat(r, cid, at, died, seat) {
-    if (!cid || !this.records.ownedRec(r)) return;
+    if (!(this.coolMs > 0) || !cid || !this.records.ownedRec(r)) return;
     if (Number.isInteger(seat) && !this.seatAttacks(r, seat)) return;   // Task 8
     if (cid === r.owner && !died && !this.attackersIn(r)) return;
     const now = this.clock.now();

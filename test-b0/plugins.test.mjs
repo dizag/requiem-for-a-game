@@ -40,10 +40,10 @@ test("plugin shape is spec §11", () => {
   assert.ok(towers.view, "view entry (adapter side)");
 });
 
-test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, artifacts, portals, mission]; index exports sessionHash", () => {
+test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, artifacts, portals, mission, spawn-shield]; index exports sessionHash", () => {
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact)
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield"]);
   assert.equal(typeof Core.sessionHash, "function");
 });
 
@@ -224,7 +224,10 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 2498131856, "the STD sessionHash: no lobby layer");
   // owner 2026-11-29 ("само знамената": conquest.needPct, the check
   // dotsEnough): 2498131856 -> 1718022137
-  assert.equal(h, 1718022137, "the STD sessionHash: conquest.needPct");
+  assert.notEqual(h, 1718022137, "the STD sessionHash: conquest.needPct");
+  // owner 2026-11-29 (the spawn shield: plugin spawn-shield, its layer,
+  // state spawnClock and timers row): 1718022137 -> 1108240431
+  assert.equal(h, 1108240431, "the STD sessionHash: spawn-shield");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

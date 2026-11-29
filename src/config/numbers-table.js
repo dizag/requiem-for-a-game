@@ -86,8 +86,10 @@ export const TABLE = {
   NEED_PCT:       N("siege.needPct",                   "plain",         1,     100,    "%",     "Share of the dots an attacker must eat to take a maze."),
   DOT_BACK:       N("siege.dotBack",                   "secTicks",      20,    72000,  "ticks", "How long an eaten dot stays gone before it comes back."),
   TOWER_BACK:     N("siege.towerBack",                 "secTicks",      20,    72000,  "ticks", "How long a taken tower energizer stays gone before it comes back."),
-  ATTACK_COOL:    N("siege.attackCool",                "secMs",         1000,  600000, "ms",    "Wait before the same maze can be attacked again."),
+  ATTACK_COOL:    N("siege.attackCool",                "secMs",         0,     600000, "ms",    "Wait before the same maze can be attacked again (0 = none)."),
   SHIELD_TICKS:   N("siege.shield",                    "secTicks",      1,     6000,   "ticks", "Short safe time for a hero right after entering a maze."),
+  // ---- spawn shield (src/plugins/spawn-shield/index.js)
+  SPAWN_SHIELD:   N("spawn.shield",                    "secTicks",      0,     6000,   "ticks", "Safe time (blinking, see-through) after every entry and respawn: nobody catches the hero, the hero catches nobody (0 = off)."),
   AWAY_TICKS:     N("relay.resume",                    "secTicks",      0,     72000,  "ticks", "How long an away player's seat waits before it counts as out — the relay's resume time, in ticks."),
   // ---- relay (net-server.js)
   LAG_CUT:        N("relay.lagCut",                    "secMs",         0,     60000,  "ms",    "A seat that holds the others back this long is cut; 0 = never cut."),

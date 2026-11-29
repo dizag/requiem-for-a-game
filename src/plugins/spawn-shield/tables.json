@@ -1,0 +1,4 @@
+{
+  "states": { "spawnClock": ["hasSpawn"] },
+  "timers": { "spawnClock": { "world": { "tick": [["spawnMark"]] } } }
+}

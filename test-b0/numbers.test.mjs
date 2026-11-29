@@ -20,8 +20,8 @@ const TODAY = {
   CQ_NEED_PCT: 0,                      // owner 2026-11-29: the 4 flags alone take your maze
   CHASE_MC: 14000, SCT_PERIOD: 300, SCT_WINDOW: 140,
   POW_MS: 8000, POW_SHORT_MS: 4000,
-  NEED_PCT: 75, DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 30000,
-  SHIELD_TICKS: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
+  NEED_PCT: 75, DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 0,
+  SHIELD_TICKS: 60, SPAWN_SHIELD: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
   LAG_CUT: 1000, RESUME_MS: 15000,
   XC_HOLD: 60000,                      // siege-answers Q7 (new number)
   HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_ESCAPE: 12,   // AMBUSH_JOIN went (follow-up 3: all join)

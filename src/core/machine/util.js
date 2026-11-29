@@ -53,4 +53,17 @@ const siegeEnd = (w, h) => siegeOf(w)?.shield[h.id] ?? NO_END;
 const safeEnd = (w, h) => missionOf(w)?.safe[h.id] ?? NO_END;
 // the hero is in its safe window (the shield key fills outside owned too)
 export const safeOn = (w, h) => w.tick < safeEnd(w, h);
-export const shieldOn = (w, h) => w.tick < Math.max(siegeEnd(w, h), safeEnd(w, h));
+// the spawn shield (spawn-shield plugin, owner 2026-11-29): on from the
+// moment the hero is alive and was not at the last tick start (was), then
+// until its end tick; never longer than SPAWN_SHIELD ahead (a woken owned
+// room's rebase sets the clock back, an old end must not last for as long);
+// spawn.shield 0 = off
+const spawnOf = (w) => (w.layerState && w.layerState.spawn) || null;
+const spawnLeft = (s, w, h) => (s.until[h.id] ?? NO_END) - w.tick;
+const SPAWN_ON = {
+  false: () => false,
+  true:  (s, w, h) => (h.alive && s.was[h.id] !== 1 && w.numbers.SPAWN_SHIELD > 0) ||
+                      (spawnLeft(s, w, h) > 0 && spawnLeft(s, w, h) <= w.numbers.SPAWN_SHIELD),
+};
+export const spawnOn = (w, h) => SPAWN_ON[spawnOf(w) !== null](spawnOf(w), w, h);
+export const shieldOn = (w, h) => w.tick < Math.max(siegeEnd(w, h), safeEnd(w, h)) || spawnOn(w, h);

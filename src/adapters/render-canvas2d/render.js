@@ -30,12 +30,7 @@ import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, h
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
 
 const R = 14;                        // cells drawn around my hero
-
-// siege (Task 20, spec §7.3): the seat's entry shield is on (the core's
-// rule: tick < shield[seat]); outside owned there is no shield
-function shieldedAt(v, seat){
-  return !!(v.siege && v.tick < v.siege.shield[seat]);
-}
+const SHIELD_ALPHA = [0.5, 0.2];     // a shielded hero: see-through, blinking
 
 /** @type {import("../../ports/render.js").CreateRenderer} */
 function createCanvas2D(opts){
@@ -145,8 +140,9 @@ function createCanvas2D(opts){
                                   AY + (wx - px) * CELL * s + (wy - py) * CELL * c];
     const off = p => p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30;
     const anyPow = frightFor(v, v.me);
-    // a shielded hero blinks: dim on every other 64 ms of sim time
-    const blink = i => shieldedAt(v, i) && ((v.simMs >> 6) & 1) === 1;
+    // a shielded hero (view.js heroes[i].shield: siege entry, safe time or
+    // spawn shield) is see-through and blinks every 64 ms (owner 2026-11-29)
+    const blink = i => (v.heroes[i] && v.heroes[i].shield ? SHIELD_ALPHA[(v.simMs >> 6) & 1] : 1);
     // ghost modifiers Task 3: a ghost the View does not let this viewer see
     // in the maze (see.maze false) is not drawn. dataset.ghosts notes the
     // ghosts drawn ("ci") for the gates.
@@ -169,7 +165,7 @@ function createCanvas2D(opts){
         const ang = Math.atan2(d[0] * s + d[1] * c, d[0] * c - d[1] * s);
         const mo = 0.2 + 0.5 * Math.abs(Math.sin((v.simMs + i * 41) / 110));
         ctx.save();
-        if (blink(i)) ctx.globalAlpha = 0.3;
+        ctx.globalAlpha = blink(i);
         ctx.translate(p[0], p[1]);
         ctx.rotate(ang);
         ctx.fillStyle = h.pow > 0 ? T.hero.power : heroCol(v, i);
@@ -196,7 +192,7 @@ function createCanvas2D(opts){
       ctx.arc(0, 0, 14, 0.5, Math.PI * 2 - 0.5);
       ctx.closePath(); ctx.fill();
     } else if (hero.alive){                 // (parked: off the board, not drawn)
-      if (blink(v.me)) ctx.globalAlpha = 0.3;
+      ctx.globalAlpha = blink(v.me);
       ctx.shadowColor = T.hero.glow; ctx.shadowBlur = 14;
       ctx.fillStyle = hero.pow > 0 ? T.hero.power : heroCol(v, v.me);
       ctx.beginPath();

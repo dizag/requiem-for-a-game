@@ -22,7 +22,7 @@ function hashes(opts, n){
 }
 
 test("default world numbers are the defaults", () => {
-  const w = Core.createWorld({ seed: 1 });
+  const w = Core.createWorldLive({ seed: 1 });
   assert.deepEqual({ ...w.numbers }, { ...DEFAULTS });
   assert.ok(Object.isFrozen(w.numbers));
 });
