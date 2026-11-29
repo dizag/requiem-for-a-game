@@ -39,6 +39,9 @@ const PIXEL_NIGHT = {
     seat: ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8",
            "#ff8a3d", "#b48cff"],
     ghost: ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8", "#ff9d2e", "#d0d8e8"],
+    // the command panel's small plan: the ring round a hero of my side /
+    // of another side (command-plan.js heroMark)
+    ours: "#5aff7d", foreign: "#ff4040",
   },
   // the page's world map (render-canvas2d/world-map.js): my squares, an
   // owner's squares by its ownerIdx (owners, round), a nobody's square, the

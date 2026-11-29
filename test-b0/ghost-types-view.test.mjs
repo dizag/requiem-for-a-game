@@ -160,10 +160,10 @@ test("render: the near-ghost frame ignores a ghost not seen in the maze", () => 
   assert.equal(frame(draw(seen).log), true, "the frame shows for a seen near ghost");
 });
 
-test("texts: the four types and the new hints exist in en and bg", () => {
+test("texts: the four types and the panel's texts exist in en and bg", () => {
   const keys = ["cmd.type.guard", "cmd.type.patrol", "cmd.type.hunt", "cmd.type.ambush",
-                "cmd.hintRoute", "cmd.hintHome", "cmd.hintHunt", "cmd.clearRoute",
-                "cmd.route", "cmd.routeNone", "cmd.home", "cmd.homeNone"];
+                "cmd.close", "cmd.ghostN", "cmd.hintPlan",
+                "cmd.key.owner", "cmd.key.transit", "cmd.key.attack"];
   for (const k of keys){
     assert.equal(typeof en[k], "string", "en " + k);
     assert.equal(typeof bg[k], "string", "bg " + k);
@@ -172,7 +172,15 @@ test("texts: the four types and the new hints exist in en and bg", () => {
   assert.equal(en["cmd.type.patrol"], "PATROL");
   assert.equal(en["cmd.type.hunt"], "HUNT");
   assert.equal(en["cmd.type.ambush"], "AMBUSH");
-  assert.equal(en["cmd.hintRoute"], "tap cells for the route");
-  assert.equal(en["cmd.hintHome"], "tap the lookout cell");
-  assert.equal(en["cmd.clearRoute"], "CLEAR ROUTE");
+  assert.equal(en["cmd.close"], "CLOSE");
+  assert.equal(en["cmd.ghostN"], "GHOST {n}");
+  assert.equal(en["cmd.hintPlan"], "tap the plan");
+  assert.equal(bg["cmd.ghostN"], "ДУХ {n}");
+  assert.equal(bg["cmd.key.attack"], "нападател");
+  // the old panel's texts are gone (no APPLY, no drag, no labels)
+  for (const k of ["cmd.apply", "cmd.range", "cmd.clearRoute", "cmd.hint", "cmd.hintRoute",
+                   "cmd.area", "cmd.route", "cmd.home", "cmd.mod", "cmd.mod.none"]){
+    assert.equal(en[k], undefined, "en " + k);
+    assert.equal(bg[k], undefined, "bg " + k);
+  }
 });

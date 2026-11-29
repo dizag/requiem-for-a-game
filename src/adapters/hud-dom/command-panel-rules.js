@@ -1,12 +1,10 @@
 // src/adapters/hud-dom/command-panel-rules.js — the command panel's rules,
-// no DOM: the types / kinds / modifiers tables, picking a ghost, the area /
-// route / home cells, the tpl + mod commands APPLY sends, and a click / drag
-// on the maze per type (TAP / DRAG). command-panel.js re-exports these and
-// keeps the DOM part (createCommandPanel).
+// no DOM: the kinds / modifiers tables, the area / route / home cells and
+// the tpl + mod commands an order sends. command-orders.js (what each press
+// does) builds on these.
 import { DEFAULTS } from "../../config/numbers.js";
 
 // the panel's types -> the template kinds the plugins register
-const TYPES = ["guard", "patrol", "hunt", "ambush"];
 const KINDS = { guard: "ghost.patrol", patrol: "ghost.route", hunt: "ghost.hunt",
                 ambush: "ghost.ambush" };
 // the panel's modifiers (data-mod) -> the {k:"mod"} command's mod, null = none
@@ -14,19 +12,6 @@ const MODS = { none: null, stealth: "stealth", rush: "rush" };
 const MODS_VIEW = "ghost-mods";   // the plugin whose View entry holds the ghosts' modifiers
 // the command limits (config.json "commands"; the plugins check the same numbers)
 const { ROUTE_MIN, ROUTE_MAX, CMD_RANGE_MIN, CMD_RANGE_MAX } = DEFAULTS;
-const PICK_R = 1.0;          // a click within one cell of a ghost picks it
-const DRAG_PX = 6;           // a press that moves less is a click
-
-/** the ghost nearest to (wx, wy) within PICK_R cells -> its ci, else -1 */
-function pickGhost(view, wx, wy){
-  let best = -1, bd = PICK_R * PICK_R;
-  for (const g of view.ghosts){
-    if (g.eaten) continue;
-    const d = (g.x - wx) * (g.x - wx) + (g.y - wy) * (g.y - wy);
-    if (d <= bd){ bd = d; best = g.ci; }
-  }
-  return best;
-}
 
 /** two maze points (cells) -> [x0, y0, x1, y1] whole cells inside the maze */
 function regionOf(view, a, b){
@@ -66,7 +51,7 @@ const TPL = {
 };
 
 /** the panel's choice -> the tpl command, or null when it is not complete.
- *  s.type: one of TYPES, none = "guard" */
+ *  s.type: guard / patrol / hunt / ambush, none = "guard" */
 function tplCmd(s){
   if (!s || !(s.ghost >= 0)) return null;
   const type = s.type || "guard";
@@ -87,31 +72,10 @@ function applyIntents(s){
   return cmds.map(x => ({ k: "cmd", c: x }));
 }
 
-// what each type shows besides the common parts ([data-part] in the template)
-const SHOW = {
-  guard: ["area", "detect"],
-  patrol: ["route", "detect"],
-  hunt: [],
-  ambush: ["home"],
-};
-// the hint under the type buttons, per type (text keys)
-const HINT = { guard: "cmd.hint", patrol: "cmd.hintRoute", hunt: "cmd.hintHunt",
-               ambush: "cmd.hintHome" };
-
 /** true when the whole cell [x, y] is a wall of the View's maze */
 function isWall(view, cell){
   return view.maze[cell[1] * view.cols + cell[0]] === 1;
 }
-
-// a click on an open cell (not on a ghost), per type; other types ignore it
-const TAP = {
-  patrol: (S, cell) => { S.route = addPoint(S.route, cell); },
-  ambush: (S, cell) => { S.home = cell; },
-};
-// a drag from maze point a to b, per type; other types ignore it
-const DRAG = {
-  guard: (S, view, a, b) => { S.region = regionOf(view, a, b); },
-};
 
 /** ghost g's modifier as the row's value, from the ghost-mods plugin's
  *  View entry (there while the panel is open); "none" without one */
@@ -121,34 +85,5 @@ function modInView(view, g){
   return e && Object.hasOwn(MODS, e.mod) ? e.mod : "none";
 }
 
-/** pick ghost g, whose modifier now is mod ("none" when left out); another
- *  ghost than the one picked starts from an empty area / route / home and
- *  its own modifier, so APPLY never sends one ghost's choice for another
- *  and a re-applied type keeps the ghost's modifier */
-function selectGhost(S, g, mod){
-  if (g !== S.ghost){
-    S.region = null; S.route = []; S.home = null;
-    S.mod = Object.hasOwn(MODS, mod) ? mod : "none";
-  }
-  S.ghost = g;
-}
-
-/** a click at maze point w (cells): picks a ghost within PICK_R, else the
- *  type's TAP on that cell — a wall cell adds nothing */
-function tap(S, view, w){
-  const g = pickGhost(view, w[0], w[1]);
-  if (g >= 0){ selectGhost(S, g, modInView(view, g)); return; }
-  const cell = cellAt(view, w);
-  if (isWall(view, cell) || !Object.hasOwn(TAP, S.type)) return;
-  TAP[S.type](S, cell);
-}
-
-/** a drag from maze point a to b: the type's DRAG, if it has one */
-function drag(S, view, a, b){
-  if (Object.hasOwn(DRAG, S.type)) DRAG[S.type](S, view, a, b);
-}
-
-export { TYPES, KINDS, MODS, MODS_VIEW, ROUTE_MIN, ROUTE_MAX, CMD_RANGE_MIN,
-         CMD_RANGE_MAX, PICK_R, DRAG_PX, pickGhost, regionOf, cellAt, addPoint,
-         TPL, tplCmd, applyIntents, SHOW, HINT, isWall, TAP, DRAG, modInView,
-         selectGhost, tap, drag };
+export { CMD_RANGE_MIN, CMD_RANGE_MAX, regionOf, cellAt, addPoint, tplCmd, applyIntents,
+         isWall, modInView };

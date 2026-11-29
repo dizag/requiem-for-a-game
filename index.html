@@ -63,11 +63,14 @@
   .cmdp{width:100%;display:flex;flex-direction:column;gap:6px;font-size:12px;
     background:rgba(7,11,30,.94);border:1px solid rgba(255,210,122,.5);border-radius:12px;padding:8px}
   .cmdp-r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-  .cmdp-g,.cmdp-a{flex:1;color:#ffd27a}
-  .cmdp-h{color:#9fb0e8;font-size:11px}
-  .cmdp input{width:3.2em;font:inherit;background:#030614;color:#dfe6ff;
-    border:1px solid rgba(77,242,255,.35);border-radius:6px;padding:4px}
-  .cmdp-box{position:absolute;border:2px dashed #ffd27a;background:rgba(255,210,122,.12);pointer-events:none}
+  .cmdp-r button{flex:1}
+  .cmdp-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  .cmdp-h{color:#9fb0e8;font-size:11px;text-align:center}
+  .cmdp-pbox{width:100%;height:220px;display:flex;align-items:center;justify-content:center}
+  .cmdp-plan{background:#030614;outline:1px solid rgba(77,242,255,.35);touch-action:none;cursor:crosshair}
+  .cmdp-key{display:flex;gap:12px;justify-content:center;color:#9fb0e8;font-size:11px}
+  .cmdp-key span{display:inline-flex;gap:4px;align-items:center}
+  .cmdp-key canvas{color:#cfe0ff}
   [hidden]{display:none!important}
   #menu{position:fixed;inset:0;z-index:30;display:none;align-items:center;
     justify-content:center;background:rgba(2,4,10,.88);padding:12px}
@@ -178,10 +181,11 @@
 <template id="accountProfileTpl"><div class="account"><div class="account-note"></div><div class="account-r"><button type="button" data-x="profile" data-t="account.profile"></button><button type="button" data-x="logout" class="alt" data-t="account.logout"></button></div><ul class="account-stats" hidden><li data-stat="games"></li><li data-stat="wins"></li><li data-stat="deaths"></li><li data-stat="conquests"></li><li data-stat="defended"></li><li data-stat="transitsPaid"></li><li data-stat="transitsEarned"></li></ul></div></template>
 <template id="accountNoticeTpl"><div class="account"><div class="account-text"></div><div class="account-note"></div><div class="account-r"><button type="button" data-x="playHere" data-t="account.playHere"></button><button type="button" data-x="resend" data-t="account.resend"></button><button type="button" data-x="logout" class="alt" data-t="account.logout"></button></div></div></template>
 <!-- the owner's command panel (src/adapters/hud-dom/command-panel.js clones
-     these; [data-t] = the text key it fills, [data-part] = shown per type) -->
+     these; [data-t] = the text key it fills; data-ghost / data-type /
+     data-detect / data-mod / data-x = the press; .cmdp-plan = the live plan,
+     canvas[data-icon] = the key's icons) -->
 <template id="cmdBtnTpl"><button id="cmdBtn" type="button" data-t="cmd.button"></button></template>
-<template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-r"><button type="button" data-type="guard" data-t="cmd.type.guard"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="hunt" data-t="cmd.type.hunt"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-r"><span class="cmdp-a" data-t="cmd.mod"></span><button type="button" data-mod="none" data-t="cmd.mod.none"></button><button type="button" data-mod="stealth" data-t="cmd.mod.stealth"></button><button type="button" data-mod="rush" data-t="cmd.mod.rush"></button></div><div class="cmdp-h"></div><div class="cmdp-r"><span class="cmdp-g"></span><span class="cmdp-a" data-part="area"></span><span class="cmdp-a" data-part="route"></span><span class="cmdp-a" data-part="home"></span></div><div class="cmdp-r"><button type="button" data-x="passive" data-part="detect" data-t="cmd.passive"></button><button type="button" data-x="aggressive" data-part="detect" data-t="cmd.aggressive"></button><label data-part="detect"><span data-t="cmd.range"></span><input type="number" name="range" min="1" max="8" step="1"></label><button type="button" data-x="clearRoute" data-part="route" class="alt" data-t="cmd.clearRoute"></button><button type="button" data-x="apply" data-t="cmd.apply"></button><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button></div></div></template>
-<template id="cmdBoxTpl"><div class="cmdp-box"></div></template>
+<template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-r"><button type="button" data-ghost="0"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="1"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="2"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="3"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button></div><div class="cmdp-r"><button type="button" data-type="guard" data-t="cmd.type.guard"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="hunt" data-t="cmd.type.hunt"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-r"><button type="button" data-detect="aggressive" data-t="cmd.aggressive"></button><button type="button" data-detect="passive" data-t="cmd.passive"></button><button type="button" data-mod="stealth" data-t="cmd.mod.stealth"></button><button type="button" data-mod="rush" data-t="cmd.mod.rush"></button></div><div class="cmdp-h" data-t="cmd.hintPlan"></div><div class="cmdp-pbox"><canvas class="cmdp-plan" width="1" height="1"></canvas></div><div class="cmdp-key"><span><canvas data-icon="owner" width="14" height="14"></canvas><span data-t="cmd.key.owner"></span></span><span><canvas data-icon="transit" width="14" height="14"></canvas><span data-t="cmd.key.transit"></span></span><span><canvas data-icon="attack" width="14" height="14"></canvas><span data-t="cmd.key.attack"></span></span></div><div class="cmdp-r"><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button><button type="button" data-x="close" class="alt" data-t="cmd.close"></button></div></div></template>
 <!-- world-map Task 10: the portal (src/app/portal/view.js clones these;
      .portal-who = the line it fills, [data-x] = a button id, [data-t] = its key;
      economy Task 13: [data-stat] = the owner's stat lines, .portal-fee, .portal-def and .portal-held) -->

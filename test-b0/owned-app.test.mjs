@@ -10,18 +10,19 @@
 //     Bulgarian message;
 //  4. net: the {k:"own"} intent on a won conquest is sent through sendCmd and
 //     the loop keeps pumping until its tick runs;
-//  5. the panel: pickGhost / regionOf / tplCmd;
+//  5. the panel's rules: regionOf / tplCmd;
 //  6. ghost types Task 5: the type picker's commands (GUARD / PATROL / HUNT /
 //     AMBUSH), the route points (cellAt, addPoint: at most 6);
-//  7. ghost modifiers Task 4: the modifier row (None / Stealth / Rush): APPLY
-//     sends the tpl command, then {k:"mod"} unless the modifier is None;
-//     picking another ghost resets it to None.
+//  7. ghost modifiers Task 4: an order sends the tpl command, then {k:"mod"}
+//     unless the modifier is none; picking a ghost (pressGhost) starts from
+//     that ghost's own modifier, and the core takes both in that order.
+// The press-by-press rules (pick, tap, clear, memo) are in command-panel.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
-import { pickGhost, regionOf, tplCmd, cellAt, addPoint, TYPES, selectGhost, tap, drag, isWall,
-         applyIntents } from "../src/adapters/hud-dom/command-panel.js";
+import { regionOf, tplCmd, cellAt, addPoint, applyIntents } from "../src/adapters/hud-dom/command-panel-rules.js";
+import { newState, pressGhost, pressType } from "../src/adapters/hud-dom/command-orders.js";
 import { buildView } from "../src/core/view.js";
 
 const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
@@ -180,12 +181,9 @@ test("net: own on a won conquest goes through sendCmd; the loop pumps until its 
   loop.stop();
 });
 
-test("panel helpers: pickGhost, regionOf, tplCmd", () => {
+test("panel helpers: regionOf, tplCmd", () => {
   const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   const v = buildView(w, 0);
-  const g = v.ghosts[0];
-  assert.equal(pickGhost(v, g.x + 0.3, g.y - 0.2), g.ci);
-  assert.equal(pickGhost(v, g.x + 5, g.y + 5), -1);
   assert.deepEqual(regionOf(v, [5.4, 9.6], [2.2, 3.1]), [2, 3, 5, 10]);
   assert.deepEqual(regionOf(v, [-3, -2], [v.cols + 4, 1]), [0, 0, v.cols - 1, 1]);
   assert.deepEqual(tplCmd({ ghost: 1, region: [1, 2, 3, 4], onDetect: "aggressive", range: 6 }),
@@ -200,7 +198,6 @@ test("panel helpers: pickGhost, regionOf, tplCmd", () => {
 // fields; AMBUSH needs its home. Every command the panel builds is one the
 // core takes on an owned world.
 test("panel helpers: the four types build their tpl commands", () => {
-  assert.deepEqual(TYPES, ["guard", "patrol", "hunt", "ambush"]);
   const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   const v = buildView(w, 0);
   const open = [];
@@ -236,104 +233,18 @@ test("panel helpers: the four types build their tpl commands", () => {
   }
 });
 
-// final fix wave: the panel's clicks (tap / drag, what onUp calls). Picking
-// another ghost empties the area, route and home, so APPLY never sends ghost
-// 0's route for ghost 1; a click on a wall adds no route point / no home.
 function panelWorld(){
   const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
   const v = buildView(w, 0);
   assert.ok(v.ghosts.length >= 2);
-  const far = (x, y) => v.ghosts.every(g => (g.x - x) ** 2 + (g.y - y) ** 2 > 4);
-  const open = [], walls = [];
-  for (let y = 0; y < w.ROWS; y++)
-    for (let x = 0; x < w.COLS; x++){
-      if (!far(x, y)) continue;
-      if (w.cell(x, y) && w.reach.has(y * w.COLS + x)) open.push([x, y]);
-      else if (!w.cell(x, y)) walls.push([x, y]);
-    }
-  return { w, v, open, walls };
+  return { w, v };
 }
-const freshS = (type) => ({ type, ghost: -1, region: null, route: [], home: null,
-                            onDetect: "passive", range: 3, mod: "none" });
 
-test("panel: picking another ghost empties route / home / area; APPLY sends no old choice", () => {
-  const { v, open } = panelWorld();
-  const g0 = v.ghosts[0], g1 = v.ghosts[1];
-  // PATROL: a route for ghost 0, then a tap on ghost 1
-  const S = freshS("patrol");
-  tap(S, v, [g0.x, g0.y]);
-  assert.equal(S.ghost, g0.ci);
-  for (const p of open.slice(0, 3)) tap(S, v, p);
-  assert.deepEqual(S.route, open.slice(0, 3));
-  assert.equal(tplCmd(S).ghost, g0.ci, "ghost 0's route is complete");
-  tap(S, v, [g1.x + 0.2, g1.y]);
-  assert.equal(S.ghost, g1.ci);
-  assert.deepEqual(S.route, [], "ghost 1 starts with no route");
-  assert.equal(tplCmd(S), null, "APPLY does not send ghost 0's route for ghost 1");
-  // the same ghost again keeps the choice
-  for (const p of open.slice(0, 2)) tap(S, v, p);
-  tap(S, v, [g1.x, g1.y]);
-  assert.deepEqual(S.route, open.slice(0, 2));
-  // AMBUSH: the home goes too
-  const A = freshS("ambush");
-  tap(A, v, [g0.x, g0.y]); tap(A, v, open[4]);
-  assert.deepEqual(A.home, open[4]);
-  tap(A, v, [g1.x, g1.y]);
-  assert.equal(A.home, null);
-  assert.equal(tplCmd(A), null);
-  // GUARD: the area goes too
-  const G = freshS("guard");
-  tap(G, v, [g0.x, g0.y]); drag(G, v, [1, 1], [4, 5]);
-  assert.deepEqual(G.region, [1, 1, 4, 5]);
-  tap(G, v, [g1.x, g1.y]);
-  assert.equal(G.region, null);
-  assert.equal(tplCmd(G), null);
-  // selectGhost on its own
-  const X = { ...freshS("patrol"), ghost: 2, route: [[1, 1], [2, 1]] };
-  selectGhost(X, 2);
-  assert.equal(X.route.length, 2);
-  selectGhost(X, 3);
-  assert.deepEqual(X.route, []);
-});
-
-test("panel: a tap on a wall adds no route point and sets no home", () => {
-  const { v, open, walls } = panelWorld();
-  assert.ok(walls.length && open.length);
-  const wall = walls[0];
-  assert.equal(isWall(v, wall), true);
-  assert.equal(isWall(v, open[0]), false);
-  const S = { ...freshS("patrol"), ghost: 0 };
-  tap(S, v, wall);
-  assert.deepEqual(S.route, [], "a wall is not a route point");
-  tap(S, v, open[0]); tap(S, v, [wall[0] + 0.3, wall[1] - 0.2]);
-  assert.deepEqual(S.route, [open[0]]);
-  const A = { ...freshS("ambush"), ghost: 0 };
-  tap(A, v, wall);
-  assert.equal(A.home, null, "a wall is not a home");
-  tap(A, v, open[1]); tap(A, v, wall);
-  assert.deepEqual(A.home, open[1], "a wall tap keeps the home");
-  // HUNT / GUARD: a tap off a ghost changes nothing
-  for (const type of ["hunt", "guard"]){
-    const H = { ...freshS(type), ghost: 0 };
-    tap(H, v, open[0]);
-    assert.deepEqual(H, { ...freshS(type), ghost: 0 });
-  }
-  // a drag only means something to GUARD
-  const P = { ...freshS("patrol"), ghost: 0 };
-  drag(P, v, [1, 1], [4, 5]);
-  assert.equal(P.region, null);
-});
-
-// ghost modifiers Task 4: the modifier row. APPLY sends the tpl command
-// first (the core refuses {k:"mod"} on a ghost with no template, and a tpl
-// drops any modifier), then the modifier; None sends no modifier command.
-test("panel: APPLY sends tpl then mod; None sends only tpl; another ghost resets to None", () => {
-  const { v } = panelWorld();
-  const g0 = v.ghosts[0], g1 = v.ghosts[1];
-  assert.equal(g0.ci, 0);
-  const S = freshS("hunt");
-  tap(S, v, [g0.x, g0.y]);
-  S.mod = "rush";
+// ghost modifiers Task 4: an order sends the tpl command first (the core
+// refuses {k:"mod"} on a ghost with no template, and a tpl drops any
+// modifier), then the modifier; none sends no modifier command.
+test("panel: an order sends tpl then mod; none sends only tpl", () => {
+  const S = { ...newState(), ghost: 0, type: "hunt", mod: "rush" };
   assert.deepEqual(applyIntents(S), [
     { k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } },
     { k: "cmd", c: { k: "mod", ghost: 0, mod: "rush" } },
@@ -342,32 +253,23 @@ test("panel: APPLY sends tpl then mod; None sends only tpl; another ghost resets
   assert.deepEqual(applyIntents(S)[1], { k: "cmd", c: { k: "mod", ghost: 0, mod: "stealth" } });
   S.mod = "none";
   assert.deepEqual(applyIntents(S), [{ k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } }]);
-  // the same ghost again keeps the modifier, another ghost resets it
-  S.mod = "rush";
-  tap(S, v, [g0.x, g0.y]);
-  assert.equal(S.mod, "rush");
-  tap(S, v, [g1.x, g1.y]);
-  assert.equal(S.ghost, g1.ci);
-  assert.equal(S.mod, "none");
-  assert.equal(applyIntents(S).length, 1);
   // an incomplete choice sends nothing, the modifier neither
-  const P = { ...freshS("patrol"), ghost: 0, mod: "stealth" };
-  assert.deepEqual(applyIntents(P), []);
+  assert.deepEqual(applyIntents({ ...newState(), ghost: 0, type: "patrol", mod: "stealth" }), []);
   // an unknown modifier is no modifier
   assert.equal(applyIntents({ ...S, mod: "fly" }).length, 1);
   // both commands are accepted by the core in that order
   const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
-  for (const i of applyIntents({ ...freshS("hunt"), ghost: 0, mod: "rush" }))
+  for (const i of applyIntents({ ...newState(), ghost: 0, type: "hunt", mod: "rush" }))
     assert.equal(w.applyCmd(0, i.c), true, JSON.stringify(i.c));
   assert.deepEqual({ ...w.tpl[0] }, { kind: "ghost.hunt", mod: "rush" });
 });
 
-// final review fix 1: picking a ghost starts the modifier row from that
-// ghost's own modifier (the ghost-mods plugin's View entry, there while the
-// panel is open), so re-picking a STEALTH ghost to change its type and
-// pressing APPLY does not strip STEALTH (a tpl drops the modifier; the mod
-// that follows puts it back).
-test("panel: picking a ghost starts from its modifier; APPLY keeps it", () => {
+// final review fix 1, kept by the redesign: picking a ghost starts the
+// modifier from that ghost's own modifier (the ghost-mods plugin's View
+// entry, there while the panel is open), so a new type for a STEALTH ghost
+// does not strip STEALTH (a tpl drops the modifier; the mod that follows
+// puts it back).
+test("panel: picking a ghost starts from its modifier; a new order keeps it", () => {
   const { w } = panelWorld();
   const own = w.ownerSeat;
   assert.equal(w.applyCmd(own, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
@@ -377,32 +279,25 @@ test("panel: picking a ghost starts from its modifier; APPLY keeps it", () => {
   const v = buildView(w, own, { panelOpen: true });
   assert.deepEqual(v.plugins["ghost-mods"],
                    { ghosts: [{ ghost: 0, ci: 0, mod: "stealth" }, { ghost: 1, ci: 1, mod: "rush" }] });
-  const g0 = v.ghosts.find(g => g.ci === 0), g1 = v.ghosts.find(g => g.ci === 1);
-  const S = freshS("guard");
-  tap(S, v, [g0.x, g0.y]);
-  assert.equal(S.ghost, 0);
+  const S = newState(), memo = {};
+  pressGhost(S, v, 0, memo);
   assert.equal(S.mod, "stealth");
-  // change only the type (the modifier row is not touched) and APPLY
-  S.type = "hunt";
-  assert.deepEqual(applyIntents(S), [
+  // a new type (HUNT sends at once) keeps the modifier
+  const out = pressType(S, "hunt", memo);
+  assert.deepEqual(out, [
     { k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } },
     { k: "cmd", c: { k: "mod", ghost: 0, mod: "stealth" } },
   ]);
-  for (const i of applyIntents(S)) assert.equal(w.applyCmd(own, i.c), true, JSON.stringify(i.c));
+  for (const i of out) assert.equal(w.applyCmd(own, i.c), true, JSON.stringify(i.c));
   assert.equal(w.tpl[0].mod, "stealth");
-  // another ghost: its own modifier; a ghost with none: None
-  tap(S, v, [g1.x, g1.y]);
+  // another ghost: its own modifier; a ghost with none: none
+  pressGhost(S, v, 1, memo);
   assert.equal(S.mod, "rush");
   assert.equal(w.applyCmd(own, { k: "mod", ghost: 1, mod: null }), true);
   const v2 = buildView(w, own, { panelOpen: true });
-  tap(S, v2, [g0.x, g0.y]);
+  pressGhost(S, v2, 0, memo);
   assert.equal(S.mod, "stealth");
-  tap(S, v2, [g1.x, g1.y]);
-  assert.equal(S.mod, "none");
-  // the same ghost again keeps the row as the owner left it
-  tap(S, v, [g0.x, g0.y]);
-  S.mod = "none";
-  tap(S, v, [g0.x, g0.y]);
+  pressGhost(S, v2, 1, memo);
   assert.equal(S.mod, "none");
   // the entry is there only while the panel is open, and only with a modifier
   assert.equal(buildView(w, own, {}).plugins["ghost-mods"], undefined);
