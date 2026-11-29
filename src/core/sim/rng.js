@@ -35,4 +35,4 @@ function createRng(seed){
   };
 }
 
-export { mulberry32, createRng };
+export { createRng };

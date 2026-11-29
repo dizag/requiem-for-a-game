@@ -82,7 +82,7 @@ const PACE = {
   false: () => BASE_PCT,
 };
 
-export const EFFECTS = Object.freeze({
+const EFFECTS = Object.freeze({
   shield: Object.freeze({
     timed: true,
     use: switchOn,

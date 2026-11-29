@@ -119,5 +119,3 @@ export default {
   view: new URL("./view.js", import.meta.url).href,
   viewData,
 };
-
-export { KIND };

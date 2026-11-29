@@ -1,7 +1,7 @@
 // render-canvas2d/whole.js — the whole-map renderer (admin page Task 6): the
 // Render port on a 2D canvas that fits the whole maze in the surface, for
 // the admin page's map cards and (Task 7) its watch view. Same port as
-// createCanvas2D ({mount, frame, dispose, toScreen, toWorld}), so the app's
+// createCanvas2D ({mount, frame, dispose, toScreen}), so the app's
 // loop can drive it, plus setNames(names) (the hero labels) and
 // setMarks(marks) (the map cards' marked cells, src/app/admin/maps.js
 // mapMarks: the View carries no nest or start cells).
@@ -149,20 +149,15 @@ function createWholeMap(opts){
     drawLabels(v, g);
   }
 
-  // cells <-> surface pixels, as frame() fits that View
+  // cells -> surface pixels, as frame() fits that View
   function toScreen(v, wx, wy){
     if (!el || !v) return null;
     const g = fit(v);
     return [g.ox + (wx + 0.5) * g.cell, g.oy + (wy + 0.5) * g.cell];
   }
-  function toWorld(v, sx, sy){
-    if (!el || !v) return null;
-    const g = fit(v);
-    return [(sx - g.ox) / g.cell - 0.5, (sy - g.oy) / g.cell - 0.5];
-  }
 
   if (opts.canvas) mount(opts.canvas);
-  return { mount, frame, dispose, toScreen, toWorld, setNames, setMarks };
+  return { mount, frame, dispose, toScreen, setNames, setMarks };
 }
 
 export { createWholeMap };

@@ -272,7 +272,7 @@ function createCanvas2D(opts){
 
   // The camera's mapping between a View's world (cells) and the surface's
   // pixels, the same as frame() draws with (the anchor, CELL, the angle):
-  // for the owner's command panel (a click on a ghost, a dragged area).
+  // cells -> surface pixels, for app-hooks.js screenOf.
   function anchor(){ return el ? [el.width / 2, el.height - 140] : [0, 0]; }
   function toScreen(v, wx, wy){
     const hero = v && v.heroes[v.me];
@@ -281,15 +281,8 @@ function createCanvas2D(opts){
     return [AX + (wx - hero.x) * CELL * c - (wy - hero.y) * CELL * s,
             AY + (wx - hero.x) * CELL * s + (wy - hero.y) * CELL * c];
   }
-  function toWorld(v, sx, sy){
-    const hero = v && v.heroes[v.me];
-    if (!hero) return null;
-    const [AX, AY] = anchor(), c = Math.cos(v.camera.angle), s = Math.sin(v.camera.angle);
-    const dx = (sx - AX) / CELL, dy = (sy - AY) / CELL;
-    return [hero.x + dx * c + dy * s, hero.y - dx * s + dy * c];
-  }
 
-  return { mount, frame, dispose, toScreen, toWorld };
+  return { mount, frame, dispose, toScreen };
 }
 
 export { createCanvas2D, frightFor };

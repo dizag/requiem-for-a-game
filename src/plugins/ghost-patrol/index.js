@@ -249,5 +249,4 @@ export default {
   viewData,
 };
 
-export { KIND, regionCells, bfs, detect, key, nearestIntruder, reachableCell, ON_DETECT,
-         ON_DETECT_KEYS };
+export { bfs, detect, key, nearestIntruder, reachableCell, ON_DETECT, ON_DETECT_KEYS };

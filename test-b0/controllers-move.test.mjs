@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { moveHero, heroBudget } = await import("../src/core/controllers/hero-move.js");
+const { moveHero } = await import("../src/core/controllers/hero-move.js");
 const { moveGhost } = await import("../src/core/controllers/ghost-move.js");
 const { SCALE, SUB_MS } = await import("../src/core/units.js");
 
@@ -54,11 +54,6 @@ test("hero-move: rest is spent, nothing moves, nothing is emitted", () => {
   assert.equal(m.rest, SUB_MS);
   assert.equal(m.x, SCALE);
   assert.deepEqual(r.log, []);
-});
-
-test("heroBudget: pace 520 k 1000 equals today's (5000/520|0) per substep", () => {
-  assert.equal(heroBudget({ pace: 520, k: 1000 }), (5000 / 520) | 0);
-  assert.equal(heroBudget({ pace: 330, k: 1000 }), (5000 / 330) | 0);
 });
 
 test("ghost-move: same event order as hero", () => {

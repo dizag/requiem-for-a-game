@@ -53,5 +53,3 @@ export default {
   methods: { huntIntruder },
   checks: { tplHunt: (w, g) => w.mode === "owned" && mine(w, g) },
 };
-
-export { KIND };

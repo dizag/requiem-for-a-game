@@ -128,4 +128,4 @@ function pressClear(S, memo){
 }
 
 export { clampRange, newState, orderInView, pressGhost, pressType, pressDetect,
-         pressMod, tapCell, pressClear, DETECT_TYPES, MOD, ORDER_VIEWS };
+         pressMod, tapCell, pressClear, DETECT_TYPES };

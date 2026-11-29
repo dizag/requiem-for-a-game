@@ -106,12 +106,11 @@ test("createWholeMap: the render port plus setNames / setMarks; the maze fits th
   const v = buildView(w, 0, { commander: true });
   const log = [];
   const r = createWholeMap({ canvas: stubCanvas(log, 280, 392), assets: loadAssets(), t: (k, a) => k + ":" + a.n });
-  for (const f of ["mount", "frame", "dispose", "toScreen", "toWorld", "setNames", "setMarks"])
+  for (const f of ["mount", "frame", "dispose", "toScreen", "setNames", "setMarks"])
     assert.equal(typeof r[f], "function", f);
   // cell = floor(min(280/50, 392/70)) = 5; the maze is centred: ox = 15, oy = 21
   assert.deepEqual(r.toScreen(v, 0, 0), [17.5, 23.5]);
   assert.deepEqual(r.toScreen(v, 49, 69), [262.5, 368.5]);
-  assert.deepEqual(r.toWorld(v, 17.5, 23.5), [0, 0]);
   r.setMarks(mapMarks(w));
   r.setNames(["ANA"]);
   r.frame(v, 0);

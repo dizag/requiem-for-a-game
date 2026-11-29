@@ -248,4 +248,4 @@ const CHECKS = Object.freeze(mergeUnique("check", EVENT_CHECKS, TRIGGER_CHECKS, 
 const METHODS = Object.freeze(mergeUnique("method", EVENT_METHODS, TRIGGER_METHODS, HOME_METHODS,
                                           PINCER_METHODS));
 
-export { KIND, entryOf, CHECKS, METHODS };
+export { KIND, CHECKS, METHODS };

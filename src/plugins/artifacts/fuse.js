@@ -153,4 +153,4 @@ function clearBombs(w){
   s.hit = {};
 }
 
-export { dropBomb, cellBombed, burnDown, fuseDown, detonate, flameHits, clearBombs };
+export { dropBomb, burnDown, fuseDown, detonate, flameHits, clearBombs };

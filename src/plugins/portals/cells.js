@@ -50,4 +50,4 @@ const wrapCell = (w, side) => {
   return NO_OPPOSITE[c === null](w, side, c);
 };
 
-export { SIDES, PORTAL, terrainIs, sideOf, portalOn, insideOf, backCell, wrapCell, placeInside };
+export { SIDES, PORTAL, terrainIs, sideOf, insideOf, backCell, wrapCell, placeInside };

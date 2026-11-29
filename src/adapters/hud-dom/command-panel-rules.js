@@ -34,7 +34,8 @@ function addPoint(route, cell){
 }
 
 // the tpl command of each type from the panel's state s, null when it is
-// not complete; d = {onDetect, range}, already clamped (field order = wire)
+// not complete; d = {onDetect, range}; range is the state's own, clamped
+// once by command-orders.js newState (field order = wire)
 const TPL = {
   guard: (s, d) => (Array.isArray(s.region)
     ? { k: "tpl", ghost: s.ghost, kind: KINDS.guard, region: s.region.slice(),
@@ -56,12 +57,11 @@ function tplCmd(s){
   if (!s || !(s.ghost >= 0)) return null;
   const type = s.type || "guard";
   if (!Object.hasOwn(TPL, type)) return null;
-  const range = Math.max(CMD_RANGE_MIN, Math.min(CMD_RANGE_MAX, Math.round(+s.range) || CMD_RANGE_MIN));
   const onDetect = s.onDetect === "aggressive" ? "aggressive" : "passive";
-  return TPL[type](s, { onDetect, range });
+  return TPL[type](s, { onDetect, range: s.range });
 }
 
-/** what APPLY sends for the panel's choice s: the tpl command, then the
+/** what an order press sends for the panel's choice s: the tpl command, then the
  *  modifier's {k:"mod"} unless it is none, each as a {k:"cmd", c} intent;
  *  [] when the choice is not complete */
 function applyIntents(s){
@@ -85,5 +85,5 @@ function modInView(view, g){
   return e && Object.hasOwn(MODS, e.mod) ? e.mod : "none";
 }
 
-export { CMD_RANGE_MIN, CMD_RANGE_MAX, regionOf, cellAt, addPoint, tplCmd, applyIntents,
+export { CMD_RANGE_MIN, CMD_RANGE_MAX, regionOf, cellAt, addPoint, applyIntents,
          isWall, modInView };

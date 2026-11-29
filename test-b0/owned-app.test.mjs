@@ -10,18 +10,16 @@
 //     Bulgarian message;
 //  4. net: the {k:"own"} intent on a won conquest is sent through sendCmd and
 //     the loop keeps pumping until its tick runs;
-//  5. the panel's rules: regionOf / tplCmd;
-//  6. ghost types Task 5: the type picker's commands (GUARD / PATROL / HUNT /
-//     AMBUSH), the route points (cellAt, addPoint: at most 6);
-//  7. ghost modifiers Task 4: an order sends the tpl command, then {k:"mod"}
+//  5. ghost modifiers Task 4: an order sends the tpl command, then {k:"mod"}
 //     unless the modifier is none; picking a ghost (pressGhost) starts from
 //     that ghost's own modifier, and the core takes both in that order.
-// The press-by-press rules (pick, tap, clear, memo) are in command-panel.test.mjs.
+// The press-by-press rules (pick, tap, clear, memo) are in command-panel.test.mjs;
+// regionOf and the four types' tpl commands are in command-tpl.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
-import { regionOf, tplCmd, cellAt, addPoint, applyIntents } from "../src/adapters/hud-dom/command-panel-rules.js";
+import { applyIntents } from "../src/adapters/hud-dom/command-panel-rules.js";
 import { newState, pressGhost, pressType } from "../src/adapters/hud-dom/command-orders.js";
 import { buildView } from "../src/core/view.js";
 
@@ -179,58 +177,6 @@ test("net: own on a won conquest goes through sendCmd; the loop pumps until its 
   N.tick([[0, { k: "own" }]]);
   assert.equal(loop.world().mode, "owned");
   loop.stop();
-});
-
-test("panel helpers: regionOf, tplCmd", () => {
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
-  const v = buildView(w, 0);
-  assert.deepEqual(regionOf(v, [5.4, 9.6], [2.2, 3.1]), [2, 3, 5, 10]);
-  assert.deepEqual(regionOf(v, [-3, -2], [v.cols + 4, 1]), [0, 0, v.cols - 1, 1]);
-  assert.deepEqual(tplCmd({ ghost: 1, region: [1, 2, 3, 4], onDetect: "aggressive", range: 6 }),
-    { k: "tpl", ghost: 1, kind: "ghost.patrol", region: [1, 2, 3, 4], onDetect: "aggressive", range: 6 });
-  assert.equal(tplCmd({ ghost: -1, region: [1, 2, 3, 4], onDetect: "passive", range: 3 }), null);
-  assert.equal(tplCmd({ ghost: 0, region: null, onDetect: "passive", range: 3 }), null);
-  assert.equal(tplCmd({ ghost: 0, region: [0, 0, 1, 1], onDetect: "passive", range: 9 }).range, 8);
-});
-
-// ghost types Task 5: the four types. GUARD is today's patrol (no type =
-// GUARD); PATROL sends the route only with 2..6 points; HUNT has no
-// fields; AMBUSH needs its home. Every command the panel builds is one the
-// core takes on an owned world.
-test("panel helpers: the four types build their tpl commands", () => {
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
-  const v = buildView(w, 0);
-  const open = [];
-  for (let y = 0; y < w.ROWS && open.length < 7; y++)
-    for (let x = 0; x < w.COLS && open.length < 7; x++)
-      if (w.cell(x, y) && w.reach.has(y * w.COLS + x)) open.push([x, y]);
-  assert.deepEqual(cellAt(v, [open[0][0] + 0.4, open[0][1] - 0.3]), open[0]);
-  assert.deepEqual(cellAt(v, [-5, v.rows + 9]), [0, v.rows - 1]);
-  let route = [];
-  for (const p of open) route = addPoint(route, p);
-  assert.equal(route.length, 6, "a 7th point is ignored");
-  assert.deepEqual(route, open.slice(0, 6));
-  const base = { ghost: 1, onDetect: "aggressive", range: 4 };
-  assert.deepEqual(tplCmd({ ...base, type: "guard", region: [1, 2, 3, 4] }),
-    { k: "tpl", ghost: 1, kind: "ghost.patrol", region: [1, 2, 3, 4], onDetect: "aggressive", range: 4 });
-  assert.equal(tplCmd({ ...base, type: "patrol", route: [] }), null);
-  assert.equal(tplCmd({ ...base, type: "patrol", route: open.slice(0, 1) }), null, "one point: no send");
-  assert.deepEqual(tplCmd({ ...base, type: "patrol", route: open.slice(0, 3) }),
-    { k: "tpl", ghost: 1, kind: "ghost.route", route: open.slice(0, 3), onDetect: "aggressive", range: 4 });
-  assert.equal(tplCmd({ ...base, type: "patrol", route: open.slice(0, 7) }), null, "7 points: no send");
-  assert.deepEqual(tplCmd({ ...base, type: "hunt" }), { k: "tpl", ghost: 1, kind: "ghost.hunt" });
-  assert.equal(tplCmd({ ...base, type: "hunt", ghost: -1 }), null);
-  assert.equal(tplCmd({ ...base, type: "ambush", home: null }), null);
-  assert.deepEqual(tplCmd({ ...base, type: "ambush", home: open[2] }),
-    { k: "tpl", ghost: 1, kind: "ghost.ambush", home: open[2] });
-  // the core takes each of them on an owned world
-  const o = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
-  for (const c of [tplCmd({ ...base, type: "patrol", route: open.slice(0, 3) }),
-                   tplCmd({ ...base, type: "hunt" }),
-                   tplCmd({ ...base, type: "ambush", home: open[2] })]){
-    assert.equal(o.applyCmd(0, c), true, JSON.stringify(c));
-    assert.equal(o.tpl[1].kind, c.kind);
-  }
 });
 
 function panelWorld(){

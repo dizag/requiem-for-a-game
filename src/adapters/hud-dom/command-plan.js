@@ -165,4 +165,4 @@ function drawPlan(ctx, view, S, L, col, sz){
   drawHeroes(ctx, view, c, col, sz);
 }
 
-export { planLayout, planCell, drawPlan, heroMark, sideOf };
+export { planLayout, planCell, drawPlan, heroMark };

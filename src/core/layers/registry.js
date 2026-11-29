@@ -90,4 +90,4 @@ function createLayerSet(extraLayers = []){
   };
 }
 
-export { createLayerSet, KIND_ORDER };
+export { createLayerSet };

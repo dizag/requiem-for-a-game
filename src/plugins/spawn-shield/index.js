@@ -77,5 +77,3 @@ export default {
   // hasSpawn: the world has the spawn layer (the state spawnClock)
   checks: { hasSpawn: w => st(w) !== null },
 };
-
-export { spawnLayer };
