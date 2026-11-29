@@ -306,7 +306,7 @@ TPIX = """() => new Promise(res => requestAnimationFrame(() => {
       ring.push(px(toC(t.x + 13.5 / S * Math.cos(an), t.y + 13.5 / S * Math.sin(an)))); }
     out.push({ i, x: t.x, y: t.y, holder: t.holder, ready: t.ready,
                near: v.heroes.some(h => h.alive && nr(h)) || v.ghosts.some(nr),
-               centre: px(c), ring, pen: px(toC(t.x + 13.33 / S, t.y - 21.5 / S)), cpx: c });
+               centre: px(c), ring, pen: px(toC(t.x + 19.27 / S, t.y - 31.45 / S)), cpx: c });
   });
   res({ me: v.me, tick: v.tick, towers: out });
 }))"""
@@ -371,7 +371,8 @@ def shot(page, name):
     return path
 
 def main():
-    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_TEST_PLUGINS=WIN_MOD)
+    env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_TEST_PLUGINS=WIN_MOD,
+               PAC_ATTACK_COOL=str(COOL_MS))
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:

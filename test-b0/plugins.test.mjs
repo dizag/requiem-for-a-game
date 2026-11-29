@@ -227,7 +227,13 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 1718022137, "the STD sessionHash: conquest.needPct");
   // owner 2026-11-29 (the spawn shield: plugin spawn-shield, its layer,
   // state spawnClock and timers row): 1718022137 -> 1108240431
-  assert.equal(h, 1108240431, "the STD sessionHash: spawn-shield");
+  assert.notEqual(h, 1108240431, "the STD sessionHash: spawn-shield");
+  // panel COMMAND (new numbers in DEFAULTS; the numbers' hash is part of the
+  // session hash): commands.range.default / guard.half (390f89e) 1108240431
+  // -> 1249191917; commands.plan.* (0517bf3) -> 397980439; a plan value
+  // (837af30) -> 78670251; commands.plan.routeR / routeFont (2240c44)
+  // -> 403049970
+  assert.equal(h, 403049970, "the STD sessionHash: command panel numbers");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

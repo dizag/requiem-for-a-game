@@ -165,7 +165,7 @@ const ONE_PORTAL = [
   "#########"].join("\n");
 
 test("portalWrap: no opposite portal falls back to its own side", () => {
-  const w = conquest({ layout: ONE_PORTAL });
+  const w = conquest({ layout: ONE_PORTAL, numbers: { CQ_NEED_PCT: 100 } });
   walkIn(w, 0, [0, 1]);
   assert.equal(w.applyCmd(0, { k: "portalWrap" }), true);
   const h = w.heroes[0], ins = inside(w, [0, 1]);
@@ -279,7 +279,7 @@ test("everyone takes", () => {
 
 // the hero eats the last thing at (13,27), west of the start: the standard win
 function lastDot(plugins){
-  const w = Pac.createWorld({ seed: 1, mode: "conquest", ...(plugins ? { plugins } : {}) });
+  const w = Pac.createWorld({ seed: 1, mode: "conquest", numbers: { CQ_NEED_PCT: 100 }, ...(plugins ? { plugins } : {}) });
   still(w);
   w.dots = new Set([keyOf(13, 27)]);
   for (const t of w.layerState.towers.list){ t.taken = true; w.energ.delete(t.key); }

@@ -229,6 +229,8 @@ def run_visit(b):
           "V1a ?dev=visit plays a local conquest world with 2 heroes, no lobby", P.evaluate(ST))
     if not s: return
     P.evaluate(WIN)
+    P.evaluate("() => { window.world.layerState.portals.finisher = 0; return true; }")
+    P.evaluate(NUDGE)
     btn = wait(lambda: P.is_visible("#cmdBtn"), 5)
     check(bool(btn), "V1b the dev win shows COMMAND", P.evaluate(ST))
     if not btn: return

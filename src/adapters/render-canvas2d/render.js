@@ -107,6 +107,7 @@ function createCanvas2D(opts){
     }
     const hero = v.heroes[v.me];
     if (!hero) return;
+    drawnAt = { me: v.me, x: hero.x, y: hero.y };
     const camA = v.camera.angle;
     const c = Math.cos(camA), s = Math.sin(camA);
 
@@ -273,9 +274,11 @@ function createCanvas2D(opts){
   // The camera's mapping between a View's world (cells) and the surface's
   // pixels, the same as frame() draws with (the anchor, CELL, the angle):
   // cells -> surface pixels, for app-hooks.js screenOf.
+  // drawnAt: the hero frame() last centred on (the smoothed, drawn spot).
+  let drawnAt = null;
   function anchor(){ return el ? [el.width / 2, el.height - 140] : [0, 0]; }
   function toScreen(v, wx, wy){
-    const hero = v && v.heroes[v.me];
+    const hero = v && (drawnAt && drawnAt.me === v.me ? drawnAt : v.heroes[v.me]);
     if (!hero) return null;
     const [AX, AY] = anchor(), c = Math.cos(v.camera.angle), s = Math.sin(v.camera.angle);
     return [AX + (wx - hero.x) * CELL * c - (wy - hero.y) * CELL * s,
