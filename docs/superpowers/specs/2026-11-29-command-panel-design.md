@@ -63,8 +63,9 @@ The game keeps running behind the panel.
 ## Anti-goals
 - An order goes to a ghost other than the one that is lit.
 - Tapping the plan moves my hero or clicks through to the game.
-- The plan lags behind the game or shows a hero the main view would hide (for
-  example while that hero's spawn shield or STEALTH hides it).
+- The plan lags behind the game.
+- A hero missing from the plan. Every live hero is shown, even under the
+  spawn shield (owner, 2026-11-29).
 
 ## Approaches
 1. **Plan inside the panel** (picked, owner's choice): the panel draws its
