@@ -9,3 +9,149 @@ test("config: panel range default and guard half", () => {
   assert.equal(DEFAULTS.GUARD_HALF, 3);
   assert.ok(DEFAULTS.CMD_RANGE_DEF >= DEFAULTS.CMD_RANGE_MIN && DEFAULTS.CMD_RANGE_DEF <= DEFAULTS.CMD_RANGE_MAX);
 });
+
+// ---- Task 2: what each press does (DOM-free) ----
+import { newState, orderInView, pressGhost, pressType, pressDetect, pressMod, tapCell,
+         pressClear, clampRange } from "../src/adapters/hud-dom/command-orders.js";
+
+/** a small fake View: 10x10, a wall at (0,0), the plugins' entries */
+function fakeView(plugins = {}){
+  const maze = new Array(100).fill(0); maze[0] = 1;
+  return { cols: 10, rows: 10, maze, ghosts: [], plugins };
+}
+const V = fakeView();
+const cmds = (out) => out.map(i => { assert.equal(i.k, "cmd"); return i.c; });
+
+test("newState: nothing picked, passive, no mod, empty points, default range", () => {
+  const S = newState();
+  assert.equal(S.ghost, -1); assert.equal(S.type, null);
+  assert.equal(S.onDetect, "passive"); assert.equal(S.mod, "none");
+  assert.equal(S.region, null); assert.deepEqual(S.route, []); assert.equal(S.home, null);
+  assert.equal(S.range, DEFAULTS.CMD_RANGE_DEF);
+});
+test("range is clamped to CMD_RANGE_MIN..CMD_RANGE_MAX", () => {
+  assert.equal(clampRange(DEFAULTS.CMD_RANGE_MAX + 50), DEFAULTS.CMD_RANGE_MAX);
+  assert.equal(clampRange(DEFAULTS.CMD_RANGE_MIN - 50), DEFAULTS.CMD_RANGE_MIN);
+  assert.equal(clampRange(DEFAULTS.CMD_RANGE_DEF), DEFAULTS.CMD_RANGE_DEF);
+});
+test("no ghost picked: every press sends nothing", () => {
+  const S = newState();
+  assert.deepEqual(pressType(S, "hunt", {}), []);
+  assert.deepEqual(tapCell(S, V, [5, 5]), []);
+  assert.deepEqual(pressMod(S, "rush"), []);
+  assert.deepEqual(pressDetect(S, "aggressive"), []);
+  assert.deepEqual(pressClear(S), []);
+});
+test("hunt sends at once", () => {
+  const S = newState(); pressGhost(S, V, 2, {});
+  assert.deepEqual(pressType(S, "hunt", {}), [{ k: "cmd", c: { k: "tpl", ghost: 2, kind: "ghost.hunt" } }]);
+});
+test("other types send nothing on press and empty the points", () => {
+  const S = newState(); pressGhost(S, V, 1, {}); pressType(S, "patrol", {});
+  tapCell(S, V, [2, 2]);
+  for (const ty of ["guard", "patrol", "ambush"]) {
+    assert.deepEqual(pressType(S, ty, {}), []);
+    assert.equal(S.type, ty);
+    assert.deepEqual(S.route, []); assert.equal(S.region, null); assert.equal(S.home, null);
+  }
+});
+test("patrol: 1 point sends nothing, 2 points send the route, the 7th is ignored", () => {
+  const S = newState(); pressGhost(S, V, 1, {}); pressType(S, "patrol", {});
+  assert.deepEqual(tapCell(S, V, [2, 2]), []);
+  const out = tapCell(S, V, [4, 2]);
+  assert.deepEqual(out[0].c, { k: "tpl", ghost: 1, kind: "ghost.route", route: [[2, 2], [4, 2]], onDetect: "passive", range: 3 });
+  const third = cmds(tapCell(S, V, [6, 2]));
+  assert.deepEqual(third[0].route, [[2, 2], [4, 2], [6, 2]]);
+  for (let x = 5; x < 10; x++) tapCell(S, V, [x, 5]);
+  assert.equal(S.route.length, DEFAULTS.ROUTE_MAX);
+});
+test("ambush: a tap sets the home, another tap moves it", () => {
+  const S = newState(); pressGhost(S, V, 1, {}); pressType(S, "ambush", {});
+  assert.deepEqual(cmds(tapCell(S, V, [3, 4])), [{ k: "tpl", ghost: 1, kind: "ghost.ambush", home: [3, 4] }]);
+  assert.deepEqual(cmds(tapCell(S, V, [6, 7]))[0].home, [6, 7]);
+});
+test("guard: a tap is a square of ±GUARD_HALF, clamped", () => {
+  const S = newState(); pressGhost(S, V, 0, {}); pressType(S, "guard", {});
+  assert.deepEqual(tapCell(S, V, [1, 8])[0].c.region, [0, 5, 4, 9]);
+  assert.deepEqual(tapCell(S, V, [5, 5])[0].c.region, [2, 2, 8, 8]);
+});
+test("a type with no tap rule (hunt) ignores taps", () => {
+  const S = newState(); pressGhost(S, V, 2, {}); pressType(S, "hunt", {});
+  assert.deepEqual(tapCell(S, V, [5, 5]), []);
+});
+test("a wall tap adds nothing", () => {
+  const S = newState(); pressGhost(S, V, 1, {}); pressType(S, "patrol", {});
+  assert.deepEqual(tapCell(S, V, [0, 0]), []);
+  assert.deepEqual(S.route, []);
+});
+test("aggressive re-sends the order; on hunt it sends nothing", () => {
+  const S = newState(); pressGhost(S, V, 0, {}); pressType(S, "guard", {});
+  assert.deepEqual(pressDetect(S, "aggressive"), []);           // no area yet
+  tapCell(S, V, [5, 5]);
+  const c = cmds(pressDetect(S, "aggressive"));
+  assert.equal(c.length, 1);
+  assert.equal(c[0].kind, "ghost.patrol"); assert.equal(c[0].onDetect, "aggressive");
+  assert.equal(cmds(pressDetect(S, "passive"))[0].onDetect, "passive");
+  pressType(S, "hunt", {});
+  assert.deepEqual(pressDetect(S, "aggressive"), []);
+  pressType(S, "ambush", {}); tapCell(S, V, [3, 3]);
+  assert.deepEqual(pressDetect(S, "passive"), []);
+});
+test("rush toggles: second press sends the tpl alone (mod dropped)", () => {
+  const S = newState(); pressGhost(S, V, 1, {}); pressType(S, "patrol", {});
+  assert.deepEqual(pressMod(S, "rush"), []);                    // order not complete
+  assert.equal(S.mod, "rush");
+  pressMod(S, "rush"); assert.equal(S.mod, "none");
+  tapCell(S, V, [2, 2]); tapCell(S, V, [4, 2]);
+  const on = cmds(pressMod(S, "rush"));
+  assert.equal(on.length, 2);
+  assert.equal(on[0].kind, "ghost.route");
+  assert.deepEqual(on[1], { k: "mod", ghost: 1, mod: "rush" });
+  const off = cmds(pressMod(S, "rush"));
+  assert.equal(off.length, 1); assert.equal(off[0].kind, "ghost.route");
+  assert.equal(S.mod, "none");
+  const st = cmds(pressMod(S, "stealth"));
+  assert.deepEqual(st[1], { k: "mod", ghost: 1, mod: "stealth" });
+});
+test("orderInView reads the plugins' entries; null type without one", () => {
+  const view = fakeView({
+    "ghost-patrol": { ghosts: [{ ghost: 0, ci: 0, region: [1, 1, 4, 4] }] },
+    "ghost-route": { ghosts: [{ ghost: 3, ci: 3, route: [[1, 1], [3, 3]] }] },
+    "ghost-ambush": { ghosts: [{ ghost: 4, ci: 4, home: [5, 6] }] },
+    "ghost-mods": { ghosts: [{ ghost: 3, ci: 3, mod: "stealth" }] },
+  });
+  assert.deepEqual(orderInView(view, 0), { type: "guard", region: [1, 1, 4, 4], route: [], home: null, mod: "none" });
+  assert.deepEqual(orderInView(view, 3), { type: "patrol", region: null, route: [[1, 1], [3, 3]], home: null, mod: "stealth" });
+  assert.deepEqual(orderInView(view, 4), { type: "ambush", region: null, route: [], home: [5, 6], mod: "none" });
+  assert.equal(orderInView(view, 7).type, null);
+});
+test("picking ghost B loads B's route from the View, not A's points", () => {
+  const view = fakeView({ "ghost-route": { ghosts: [{ ghost: 3, ci: 3, route: [[1, 1], [3, 3]] }] } });
+  const S = newState();
+  assert.deepEqual(pressGhost(S, view, 0, {}), []);
+  pressType(S, "patrol", {}); tapCell(S, view, [5, 5]);
+  pressGhost(S, view, 3, {});
+  assert.equal(S.ghost, 3); assert.equal(S.type, "patrol");
+  assert.deepEqual(S.route, [[1, 1], [3, 3]]);
+  pressGhost(S, view, 0, {});
+  assert.equal(S.type, null); assert.deepEqual(S.route, []);
+});
+test("hunt is remembered for a ghost with no View entry", () => {
+  const memo = {}; const S = newState(); pressGhost(S, V, 2, memo); pressType(S, "hunt", memo);
+  pressGhost(S, V, 0, memo); assert.equal(S.type, null);
+  pressGhost(S, V, 2, memo); assert.equal(S.type, "hunt");
+});
+test("memo records the type a completed tap sends, not a bare press", () => {
+  const memo = {}; const S = newState(); pressGhost(S, V, 1, memo);
+  pressType(S, "ambush", memo);
+  assert.equal(memo[1], undefined);
+  tapCell(S, V, [3, 3], memo);
+  assert.equal(memo[1], "ambush");
+});
+test("clear sends tplClear and empties the points", () => {
+  const memo = {}; const S = newState(); pressGhost(S, V, 1, memo); pressType(S, "patrol", memo);
+  tapCell(S, V, [2, 2], memo); tapCell(S, V, [4, 2], memo);
+  assert.deepEqual(pressClear(S, memo), [{ k: "cmd", c: { k: "tplClear", ghost: 1 } }]);
+  assert.deepEqual(S.route, []); assert.equal(S.region, null); assert.equal(S.home, null);
+  assert.equal(memo[1], undefined);
+});
