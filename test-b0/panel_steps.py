@@ -1,5 +1,5 @@
 # test-b0/panel_steps.py — the COMMAND panel's steps, shared by the browser
-# gates (test-b0-owned.py, test-ghost-types.py, test-siege.py). The panel
+# gates (test-b0-owned.py, test-ghost-types.py, test-siege.py with siege_s1_s4.py). The panel
 # (spec 2026-11-29-command-panel-design): ghost buttons, the four types,
 # onDetect + the modifiers, a live plan of the whole maze (canvas.cmdp-plan,
 # dataset.cell = one cell in CSS px). There is no APPLY: each press and each

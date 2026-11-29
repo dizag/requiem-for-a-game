@@ -147,7 +147,7 @@ def wallet(p):
     return m["points"] if m else None
 
 # walk my hero (this tab's seat) along shortest routes to the nearest goal
-# (test-siege.py's WALK: the turn buttons' path, loop.tap, armed early on a
+# (siege_walk.py's WALK, from test-siege.py: the turn buttons' path, loop.tap, armed early on a
 # shortest route; a double tap = BACK). Goals: "cell:x,y", "ghost" (a live
 # ghost), "dot" (any dot). A walk "safe" keeps off energizers and towers
 # (not a goal): a powered hero would eat a ghost and end its truce (R1).
