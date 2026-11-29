@@ -53,6 +53,8 @@ const TODAY = {
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,
   CMD_RANGE_DEF: 3, GUARD_HALF: 3,
+  // command panel Task 3 fix: the small plan's drawing sizes (% values)
+  PLAN_FADE: 35, PLAN_HERO_R: 45, PLAN_ME_R: 70, PLAN_GHOST: 80, PLAN_RING_GAP: 25, PLAN_ICON: 100,
   // bombs T1 (new numbers, bombs spec 2026-11-18): fuse 2 s, range 3 cells,
   // flame 0.5 s; Artifacts T1: give, max and
   // recharge went to src/config/artifacts.json (types.bombs.count / max,

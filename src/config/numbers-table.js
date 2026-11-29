@@ -127,4 +127,10 @@ export const TABLE = {
   CMD_RANGE_MAX:  N("commands.range.max",              "plain",         1,     100,    "cells", "The largest detect range an owner may give a GUARD or PATROL ghost (path steps)."),
   CMD_RANGE_DEF:  N("commands.range.default",          "plain",         1,     100,    "cells", "The detect range every GUARD / PATROL order from the panel uses (path steps)."),
   GUARD_HALF:     N("commands.guard.half",             "plain",         1,     20,     "cells", "A GUARD area is this many cells on each side of the cell the owner taps."),
+  PLAN_FADE:      N("commands.plan.fadeAlpha",         "plain",         0,     100,    "%",     "The command panel's small plan: how opaque the ghosts not picked are."),
+  PLAN_HERO_R:    N("commands.plan.heroR",             "plain",         10,    100,    "%",     "The small plan: a hero dot's radius, in % of a cell."),
+  PLAN_ME_R:      N("commands.plan.meR",               "plain",         10,    150,    "%",     "The small plan: my own hero dot's radius, in % of a cell."),
+  PLAN_GHOST:     N("commands.plan.ghostSize",         "plain",         10,    100,    "%",     "The small plan: a ghost square's side, in % of a cell."),
+  PLAN_RING_GAP:  N("commands.plan.ringGap",           "plain",         0,     100,    "%",     "The small plan: how far a hero's ours / foreign ring sits past its dot, in % of a cell."),
+  PLAN_ICON:      N("commands.plan.iconSize",          "plain",         10,    300,    "%",     "The small plan: a hero icon's half size (house, arrows, swords), in % of the dot's radius."),
 };

@@ -219,6 +219,9 @@ function fakeCtx(){
   };
   return { ctx, rec };
 }
+// the plan's sizes as main.js hands them from the numbers (% values)
+const SZ = { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
+             ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON };
 const COL = { ghost: (ci) => "G" + ci, hero: (i) => "H" + i, ours: "OURS", foreign: "FOREIGN", wall: "WALL" };
 
 test("planLayout fits the box", () => {
@@ -246,7 +249,7 @@ function planView(extra = {}){
 test("drawPlan draws every live hero, shielded too, and every ghost", () => {
   const { ctx, rec } = fakeCtx();
   const S = newState(); S.ghost = 1;
-  drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL);
+  drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
   const heroDots = rec.arcFills.filter(s => /^H\d$/.test(s));
   assert.deepEqual(heroDots.sort(), ["H0", "H1"]);
   const ghostSq = [...rec.fillRects, ...rec.strokeRects].filter(r => /^G\d$/.test(r.style));
@@ -259,12 +262,12 @@ test("drawPlan draws every live hero, shielded too, and every ghost", () => {
 test("drawPlan draws the picked ghost's points (state first, else the View)", () => {
   const S = newState(); S.ghost = 2; S.route = [[1, 1], [3, 1], [3, 3]];
   const a = fakeCtx();
-  drawPlan(a.ctx, planView(), S, planLayout(10, 10, 100, 100), COL);
+  drawPlan(a.ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
   assert.equal(a.rec.texts, 3, "three numbered route points");
   const S2 = newState(); S2.ghost = 2;
   const b = fakeCtx();
   const plugins = { "ghost-patrol": { show: false, ghosts: [{ ghost: 2, ci: 2, region: [1, 1, 4, 4] }] } };
-  drawPlan(b.ctx, planView({ plugins }), S2, planLayout(10, 10, 100, 100), COL);
+  drawPlan(b.ctx, planView({ plugins }), S2, planLayout(10, 10, 100, 100), COL, SZ);
   assert.equal(b.rec.strokeRects.filter(r => r.style === "G2").length, 1, "the region from the View");
 });
 test("heroMark: owner / transit / attack, ours vs foreign", () => {
@@ -277,11 +280,20 @@ test("heroMark: owner / transit / attack, ours vs foreign", () => {
   assert.equal(heroMark(C, 1).why, "none");
   assert.equal(heroMark(planView({ mode: "conquest", conquest: { ownerSeat: 0 } }), 1).why, "none");
 });
+test("config: the small plan's sizes", () => {
+  assert.deepEqual(SZ, { fadeAlpha: 35, heroR: 45, meR: 70, ghostSize: 80, ringGap: 25, iconSize: 100 });
+});
+test("drawPlan: the picked ghost's fade comes from sz", () => {
+  const { ctx, rec } = fakeCtx();
+  const S = newState(); S.ghost = 1;
+  drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL, { ...SZ, fadeAlpha: 50 });
+  assert.equal(rec.fillRects.find(r => r.style === "G0").alpha, 0.5);
+});
 test("drawPlan rings each hero ours / foreign in owned mode", () => {
   const { ctx } = fakeCtx();
   const strokes = [];
   ctx.stroke = () => strokes.push(ctx.strokeStyle);
   const V = planView({ mode: "owned", conquest: { ownerSeat: 0 }, me: 0, plugins: { portals: { transit: [1] } } });
-  drawPlan(ctx, V, newState(), planLayout(10, 10, 100, 100), COL);
+  drawPlan(ctx, V, newState(), planLayout(10, 10, 100, 100), COL, SZ);
   assert.ok(strokes.includes("OURS") && strokes.includes("FOREIGN"));
 });

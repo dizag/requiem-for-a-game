@@ -2,7 +2,9 @@
 // plan of the whole maze (spec 2026-11-29-command-panel-design, Task 3).
 // Pure canvas drawing on a plain 2D ctx: no DOM lookup, no HTML, no theme
 // import; colours come only from col = {ghost(ci), hero(i), ours, foreign,
-// wall}. Plan space: cell (x, y) covers [x*cell, (x+1)*cell) on each axis.
+// wall}, and the sizes only from sz = {fadeAlpha, heroR, meR, ghostSize,
+// ringGap, iconSize}: the commands.plan.* numbers (numbers-table.js), all
+// in %, handed in by main.js (no config import here either). Plan space: cell (x, y) covers [x*cell, (x+1)*cell) on each axis.
 // Draw order: walls, the picked ghost's points, the ghosts, the live heroes
 // with their marks (ring ours / foreign + a tiny line icon, heroMark).
 import { drawRegion } from "../../plugins/ghost-patrol/view.js";
@@ -11,10 +13,11 @@ import { drawHome } from "../../plugins/ghost-ambush/view.js";
 import { orderInView } from "./command-orders.js";
 import { ICON } from "./command-plan-icons.js";
 
-const GHOST_ALPHA = { true: 1, false: 0.35 };  // picked ghost vs the rest
-const HERO_R = { true: 0.7, false: 0.45 };     // dot radius / cell: me vs others
-const GHOST_SIDE = 0.8;                        // ghost square side / cell
-const RING_GAP = 0.25;                         // ring radius past the dot / cell
+const PCT = 100;                               // the sz values are in %
+// picked ghost vs the rest -> its alpha in %
+const GHOST_ALPHA = { true: () => PCT, false: (sz) => sz.fadeAlpha };
+// me vs others -> the dot's radius in % of a cell
+const HERO_R = { true: (sz) => sz.meR, false: (sz) => sz.heroR };
 
 /** the plan's size in a maxW x maxH box: whole cells, at least 2 px each */
 function planLayout(cols, rows, maxW, maxH){
@@ -96,40 +99,40 @@ const GHOST_RECT = {
   false: (ctx, x, y, s, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, s, s); },
 };
 
-function drawGhosts(ctx, view, S, c, col){
-  const s = Math.max(2, c * GHOST_SIDE);
+function drawGhosts(ctx, view, S, c, col, sz){
+  const s = Math.max(2, c * sz.ghostSize / PCT);
   for (let i = 0; i < view.ghosts.length; i++){
     const g = view.ghosts[i];
-    ctx.globalAlpha = GHOST_ALPHA[!!S && i === S.ghost];
+    ctx.globalAlpha = GHOST_ALPHA[!!S && i === S.ghost](sz) / PCT;
     GHOST_RECT[!!g.eaten](ctx, (g.x + 0.5) * c - s / 2, (g.y + 0.5) * c - s / 2, s, col.ghost(g.ci));
   }
   ctx.globalAlpha = 1;
 }
 
 /** every alive hero (shield and stealth ignored): a dot, a ring, an icon */
-function drawHeroes(ctx, view, c, col){
+function drawHeroes(ctx, view, c, col, sz){
   for (let i = 0; i < view.heroes.length; i++){
     const h = view.heroes[i];
     if (!h || !h.alive) continue;
     const x = (h.x + 0.5) * c, y = (h.y + 0.5) * c;
-    const r = Math.max(1, c * HERO_R[i === view.me]);
+    const r = Math.max(1, c * HERO_R[i === view.me](sz) / PCT);
     ctx.fillStyle = col.hero(i);
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     const m = heroMark(view, i);
     ctx.strokeStyle = col[m.side];
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(x, y, r + Math.max(1, c * RING_GAP), 0, Math.PI * 2); ctx.stroke();
-    ICON[m.why](ctx, x + r, y - r, Math.max(2, r));
+    ctx.beginPath(); ctx.arc(x, y, r + Math.max(1, c * sz.ringGap / PCT), 0, Math.PI * 2); ctx.stroke();
+    ICON[m.why](ctx, x + r, y - r, Math.max(2, r * sz.iconSize / PCT));
   }
 }
 
 /** the whole plan: walls, the picked ghost's points, ghosts, heroes */
-function drawPlan(ctx, view, S, L, col){
+function drawPlan(ctx, view, S, L, col, sz){
   const c = L.cell;
   drawWalls(ctx, view, c, col);
   drawPoints(ctx, view, S, c, col);
-  drawGhosts(ctx, view, S, c, col);
-  drawHeroes(ctx, view, c, col);
+  drawGhosts(ctx, view, S, c, col, sz);
+  drawHeroes(ctx, view, c, col, sz);
 }
 
 export { planLayout, planCell, drawPlan, heroMark, sideOf };
