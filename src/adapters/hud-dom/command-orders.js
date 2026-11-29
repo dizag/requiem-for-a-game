@@ -3,8 +3,8 @@
 // "Behaviour"): there is no APPLY button, so every press returns at once the
 // {k:"cmd", c} intents it sends ([] when there is nothing to send).
 // State S = {ghost, type, onDetect, mod, region, route, home, range}.
-// memo = {ghost: type} — the last type the panel sent per ghost; it covers
-// HUNT, which has no View entry. Every sending press takes it (optional).
+// memo = {ghost: {type, onDetect}} — the last order the panel sent per ghost;
+// it covers HUNT (no View entry) and onDetect (not in the View). Every sending press takes it (optional).
 import { DEFAULTS } from "../../config/numbers.js";
 import { CMD_RANGE_MIN, CMD_RANGE_MAX, applyIntents, modInView, cellAt,
          isWall, addPoint, regionOf } from "./command-panel-rules.js";
@@ -50,18 +50,21 @@ function orderInView(view, g){
 }
 
 /** what the state sends now (applyIntents: tpl, then mod); records in memo
- *  the type of a tpl it sends */
+ *  the type and onDetect of a tpl it sends */
 function send(S, memo){
   const out = applyIntents(S);
-  if (memo && out.some(i => i.c.k === "tpl")) memo[S.ghost] = S.type;
+  if (memo && out.some(i => i.c.k === "tpl")) memo[S.ghost] = { type: S.type, onDetect: S.onDetect };
   return out;
 }
 
-/** pick ghost g and load its order from the View, else memo[g]'s type */
+/** pick ghost g and load its order from the View, else memo[g]'s type;
+ *  onDetect from memo[g], else passive */
 function pressGhost(S, view, g, memo){
   const o = orderInView(view, g);
+  const m = (memo && memo[g]) || null;
   S.ghost = g;
-  S.type = o.type || (memo && memo[g]) || null;
+  S.type = o.type || (m && m.type) || null;
+  S.onDetect = m && m.onDetect === "aggressive" ? "aggressive" : "passive";
   S.region = o.region; S.route = o.route; S.home = o.home; S.mod = o.mod;
   return [];
 }
@@ -125,4 +128,4 @@ function pressClear(S, memo){
 }
 
 export { clampRange, newState, orderInView, pressGhost, pressType, pressDetect,
-         pressMod, tapCell, pressClear, TAP, DETECT_TYPES, MOD, ORDER_VIEWS };
+         pressMod, tapCell, pressClear, DETECT_TYPES, MOD, ORDER_VIEWS };

@@ -146,7 +146,7 @@ test("memo records the type a completed tap sends, not a bare press", () => {
   pressType(S, "ambush", memo);
   assert.equal(memo[1], undefined);
   tapCell(S, V, [3, 3], memo);
-  assert.equal(memo[1], "ambush");
+  assert.deepEqual(memo[1], { type: "ambush", onDetect: "passive" });
 });
 test("clear sends tplClear and empties the points", () => {
   const memo = {}; const S = newState(); pressGhost(S, V, 1, memo); pressType(S, "patrol", memo);
@@ -154,4 +154,15 @@ test("clear sends tplClear and empties the points", () => {
   assert.deepEqual(pressClear(S, memo), [{ k: "cmd", c: { k: "tplClear", ghost: 1 } }]);
   assert.deepEqual(S.route, []); assert.equal(S.region, null); assert.equal(S.home, null);
   assert.equal(memo[1], undefined);
+});
+test("onDetect is per ghost: picking A again restores A's aggressive", () => {
+  const memo = {}; const S = newState();
+  pressGhost(S, V, 0, memo); pressType(S, "guard", memo);
+  pressDetect(S, "aggressive", memo); tapCell(S, V, [5, 5], memo);
+  pressGhost(S, V, 1, memo);
+  assert.equal(S.onDetect, "passive");
+  pressType(S, "guard", memo); pressDetect(S, "passive", memo); tapCell(S, V, [4, 4], memo);
+  pressGhost(S, V, 0, memo);
+  assert.equal(S.onDetect, "aggressive");
+  assert.equal(cmds(tapCell(S, V, [6, 6], memo))[0].onDetect, "aggressive");
 });
