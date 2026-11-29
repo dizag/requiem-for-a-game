@@ -3,8 +3,7 @@
 # real relay with two tabs (owner A, attacker B), each in its own browser
 # context, every command the panel sends lands as the same template on A's
 # and on B's world. Modelled on test-b0-owned.py and test-siege.py.
-# (The AMBUSH behaviour itself — a visible commander that sets off a
-# pincer — is proven without a browser by test-b0/ghost-ambush.test.mjs;
+# (AMBUSH's behaviour is proven without a browser by ghost-ambush.test.mjs;
 # nothing here needs a ghost to chase, catch or reach a hero.)
 #   G1  A takes its maze (MY MAZE, the injected conquest win, COMMAND):
 #       owned, the panel opens: the four types, aggressive / passive,
@@ -26,7 +25,8 @@
 #   G5  PATROL, Stealth pressed again (off: the tpl drops the mod): taps on
 #       7 free cells keep ROUTE_MAX (6) route points, CLEAR empties them and
 #       clears ghost 0's order, aggressive + 3 taps -> ghost 0 carries
-#       ghost.route with those 3 points on A and B.
+#       ghost.route with those 3 points on A and B (taps unpaced: the
+#       panel queues); G5f: ghost 1's AMBUSH is still there.
 #   G6  no page errors.
 # Own relay on a free port (PAC_GT_PORT pins it), killed by its PID.
 # Run (cwd = the repo):
@@ -89,7 +89,6 @@ WIN = """() => { const w = window.__PAC_APP.world(); w.dots.clear();
 # free corridor ahead, so the old gate needed no turn.
 NUDGE = "() => { window.__PAC_APP.loop().tap(1); return true; }"
 
-
 LOBBY = "() => window.__PAC_APP.lobby.isOpen()"
 SG = "() => window.__PAC_APP.siege()"
 # ghost i's `see` in this tab's View ({maze, minimap}), or null
@@ -119,18 +118,15 @@ def main():
         time.sleep(1.2)
         with sync_playwright() as pw:
             b = pw.chromium.launch()
-            try:
-                run(b)
-            finally:
-                b.close()
+            try: run(b)
+            finally: b.close()
     finally:
         try: os.kill(relay.pid, 9)
         except Exception: pass
     if fails:
         print("\nRED: " + "; ".join(fails)); sys.exit(1)
-    print("\nGREEN: the type picker; AMBUSH (home), HUNT, HUNT + Stealth "
-          "(hidden on the attacker's minimap) and PATROL "
-          "(route, CLEAR) through the panel, each landing as the same "
+    print("\nGREEN: the type picker; AMBUSH (home), HUNT, HUNT + Stealth (hidden on the attacker's "
+          "minimap) and PATROL (route, CLEAR) through the panel, each landing as the same "
           "template on the owner's and the attacker's world over the relay")
 
 def pick_ghost(P, i, tag):
@@ -260,6 +256,8 @@ def run(b):
                   "G4e ghost 0 again is picked with its Stealth lit", pn)
 
     # ---------------- G5: PATROL through the panel ----------------
+    # G5f: ghost 1's order (G2's AMBUSH) stays while ghost 0 gets orders
+    keep = lambda t: t and {"kind": t.get("kind"), "home": t.get("home")}; t1 = keep(st(A)["tpls"][1])
     A.click("#cmdPanel button[data-type='patrol']")
     if panel(A)["mod"] == "stealth": A.click("#cmdPanel button[data-mod='stealth']")
     pn = panel(A)
@@ -284,7 +282,7 @@ def run(b):
         cells = open_cells(A, h[0], h[1], 3)
         A.click("#cmdPanel button[data-detect='aggressive']")
         b_ready("G5e")
-        for c in cells: tap_cell(A, c[0], c[1]); time.sleep(0.15)
+        for c in cells: tap_cell(A, c[0], c[1])        # no pacing: the panel queues (I1)
         want = [list(c) for c in cells]
         rt = lambda P: (lambda t: t if t and len(t["route"]) == 3 else None)(tpl_on(P, 0, "ghost.route"))
         tA = wait(lambda: rt(A), 5)
@@ -292,6 +290,8 @@ def run(b):
         check(bool(tA) and tA["route"] == want and tA["onDetect"] == "aggressive" and "mod" not in tA
               and bool(tB) and tB["route"] == want and tB["onDetect"] == "aggressive" and "mod" not in tB,
               "G5e PATROL: aggressive + 3 taps -> ghost 0 walks that route on A and B", (tA, tB, want))
+        t1now = keep(st(A)["tpls"][1]); check(bool(t1) and t1now == t1, "G5f ghost 1's order is untouched by ghost 0's presses", (t1, t1now))
+    else: check(False, "G5 needs %d free cells and ghost 0 picked (G4a)" % n, (len(cells), pn["ghost"]))
 
     check(not A.__errs and not B.__errs, "G6 no page errors", (A.__errs, B.__errs))
     cA.close(); cB.close()

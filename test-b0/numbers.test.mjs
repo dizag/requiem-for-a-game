@@ -56,6 +56,9 @@ const TODAY = {
   // command panel Task 3 fix: the small plan's drawing sizes (% values)
   PLAN_FADE: 60, PLAN_HERO_R: 45, PLAN_ME_R: 70, PLAN_GHOST: 80, PLAN_RING_GAP: 25, PLAN_ICON: 100,
   PLAN_ROUTE_R: 6, PLAN_ROUTE_FONT: 9,
+  // command panel minors: the route disc covers drawRoute's ring (M6); the
+  // panel re-reads a ghost's order from the game 2 s after a send (M2)
+  PLAN_ROUTE_COVER: 40, PANEL_SYNC: 40,
   // bombs T1 (new numbers, bombs spec 2026-11-18): fuse 2 s, range 3 cells,
   // flame 0.5 s; Artifacts T1: give, max and
   // recharge went to src/config/artifacts.json (types.bombs.count / max,

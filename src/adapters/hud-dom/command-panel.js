@@ -19,16 +19,20 @@
 //    latest order per ghost goes out on the next frames (command-queue.js)
 //    and waits until the loop accepts it, so a burst loses nothing.
 //    The panel keeps one memo ({ghost: {type, onDetect}}) for every press,
-//    so picking a ghost again brings back its order.
+//    so picking a ghost again brings back its order. Once nothing waits for
+//    the picked ghost and its last send has had time to land (settle), the
+//    panel re-reads its order from the View (a refused order, or one
+//    changed by a second tab or the commander, shows; final review M2).
+//    The modifiers are dimmed (data-ready) until the order is complete.
 // The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl); this
 // clones it and fills the texts ([data-t] = the text key, textContent only).
 // The plan is drawn by command-plan.js with col / sz handed in by main.js.
 import { t } from "../../lang/index.js";
 import { newState, pressGhost, pressType, pressDetect, pressMod, tapCell, pressClear,
-         DETECT_TYPES } from "./command-orders.js";
+         DETECT_TYPES, orderReady, settleTick, syncFromView } from "./command-orders.js";
 import { planLayout, planCell, drawPlan } from "./command-plan.js";
 import { ICON } from "./command-plan-icons.js";
-import { queueOrders, flushOrders } from "./command-queue.js";
+import { queueOrders, flushOrders, accepted } from "./command-queue.js";
 
 /**
  * @param {Object} o
@@ -45,6 +49,8 @@ function createCommandPanel(o){
   // the orders still to go, latest per ghost (command-queue.js): sent
   // frame by frame in update(), each kept until its send is accepted
   const pending = new Map();
+  // ghost -> the tick from which the View's order counts again (settleTick)
+  const settle = new Map();
 
   // the markup is index.html's cmdBtnTpl / cmdPanelTpl; [data-t] = text key
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
@@ -60,6 +66,7 @@ function createCommandPanel(o){
   const ghostBtns = [...panel.querySelectorAll("button[data-ghost]")];
   for (const b of ghostBtns)
     b.querySelector(".cmdp-gn").textContent = t("cmd.ghostN", { n: +b.dataset.ghost + 1 });
+  const ghostDots = ghostBtns.map(b => b.querySelector(".cmdp-dot"));   // looked up once
   btn.hidden = true; panel.hidden = true;
   root.append(btn, panel);
   // the key under the plan: the plan's own icons, in the key's CSS colour
@@ -75,8 +82,13 @@ function createCommandPanel(o){
     ICON[c.dataset.icon](k, h, h, h - 1);
   }
 
-  // the loop's answer (net: the stamped tick or false); undefined = accepted
-  function emit(i){ return cb ? cb(i) : undefined; }
+  // the loop's answer (net: the stamped tick or false); undefined = accepted.
+  // An accepted ghost order sets that ghost's settle tick (M2)
+  function emit(i){
+    const r = cb ? cb(i) : undefined;
+    if (accepted(r) && i.c && i.c.ghost >= 0) settle.set(i.c.ghost, settleTick(r, view.tick));
+    return r;
+  }
 
   // a button's data attribute -> whether its value is lit now
   const LIT = {
@@ -94,12 +106,13 @@ function createCommandPanel(o){
       if (k) b.classList.toggle("on", LIT[k](b.dataset[k]));
     }
     const gs = (view && view.ghosts) || [];
-    for (const b of ghostBtns){
+    ghostBtns.forEach((b, k) => {
       const i = +b.dataset.ghost, g = gs[i];
       b.hidden = !g;
-      b.querySelector(".cmdp-dot").style.background = col.ghost(g ? g.ci : i);
-    }
+      ghostDots[k].style.background = col.ghost(g ? g.ci : i);
+    });
     const d = panel.dataset;
+    d.ready = orderReady(S) ? "1" : "";
     d.ghost = S.ghost >= 0 ? String(S.ghost) : "";
     d.type = S.type || "";
     d.mod = S.mod;
@@ -128,7 +141,7 @@ function createCommandPanel(o){
     plan.dataset.rows = String(view.rows);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, L.w, L.h);
-    drawPlan(ctx, view, S, L, col, sz);
+    drawPlan(ctx, view, S, L, col, sz, seenFrom(view, lastInfo));
   }
 
   function paint(){
@@ -144,6 +157,10 @@ function createCommandPanel(o){
   const canOwn = (v, info) => isOwner(v, info) && v.mode === "conquest" &&
                               v.state === "win" && v.conquest.conquered;
   const owns = (v, info) => isOwner(v, info) && v.mode === "owned";
+  // the seat the plan's hero marks are seen from: the commander (a watcher,
+  // no seat) sees them from the owner seat (M7)
+  const SEEN = { true: (v) => v.conquest.ownerSeat, false: (v) => v.me };
+  const seenFrom = (v, info) => SEEN[!!(info && info.commander && v.conquest)](v);
 
   btn.addEventListener("click", () => {
     if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "cmd", c: { k: "own" } }); return; }
@@ -200,7 +217,7 @@ function createCommandPanel(o){
   // off my owned maze the picked ghost, the memo and the waiting orders go
   // (another maze's ghost 0 is not this one's)
   function forget(){
-    pending.clear();
+    pending.clear(); settle.clear();
     if (S.ghost >= 0 || Object.keys(memo).length){ S = newState(); memo = {}; }
   }
 
@@ -210,7 +227,10 @@ function createCommandPanel(o){
     update(v, info){
       view = v; lastInfo = info || null; sync();
       if (!owns(view, lastInfo)) forget();
-      else flushOrders(pending, emit);
+      else {
+        flushOrders(pending, emit);
+        if (open) syncFromView(S, view, pending.has(S.ghost), settle.get(S.ghost));
+      }
       paint();
     },
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */

@@ -4,8 +4,9 @@
 // import; colours come only from col = {ghost(ci), hero(i, view), ours,
 // foreign, wall, ink (the route numbers' dark colour)}, and the sizes
 // only from sz = {fadeAlpha, heroR, meR, ghostSize, ringGap, iconSize,
-// routeR, routeFont}: the commands.plan.* numbers (numbers-table.js), in %
-// except routeR / routeFont (CSS px), handed in by main.js (no config
+// routeR, routeFont, routeCover}: the commands.plan.* numbers
+// (numbers-table.js), in % except routeR / routeFont (CSS px), handed in
+// by main.js (no config
 // import here either). Plan space: cell (x, y) covers [x*cell, (x+1)*cell)
 // on each axis.
 // Draw order: walls, the picked ghost's points, the ghosts, the live heroes
@@ -55,10 +56,11 @@ const WHY_RULES = [
 ];
 const SIDE = { true: "ours", false: "foreign" };
 
-/** hero i's marks as seen from view.me -> {side, why} */
-function heroMark(view, i){
+/** hero i's marks as seen from seat me (default view.me; the commander,
+ *  a watcher with no seat, passes the owner seat) -> {side, why} */
+function heroMark(view, i, me = view.me){
   const why = WHY_RULES.find(r => r.when(view, i)).why;
-  return { side: SIDE[sideOf(view, i) === sideOf(view, view.me)], why };
+  return { side: SIDE[sideOf(view, i) === sideOf(view, me)], why };
 }
 
 // ---- drawing ----
@@ -71,10 +73,11 @@ function drawWalls(ctx, view, c, col){
   }
 }
 
-/** the picked ghost's points: the panel state's, else the View's order */
+/** the picked ghost's points: the panel state's once it has a type (a
+ *  fresh type or CLEAR shows its own empty points, never the old order),
+ *  else the View's order */
 function pointsOf(view, S){
-  const own = S.region || (S.route && S.route.length) || S.home;
-  return own ? S : orderInView(view, S.ghost);
+  return S.type ? S : orderInView(view, S.ghost);
 }
 
 // each kind of point -> the plugin's own drawing (cell centres at cell*c,
@@ -85,18 +88,20 @@ const POINT_DRAW = [
   { key: "home",   draw: drawHome },
 ];
 
-/** the route's numbers, readable on the plan: a disc of sz.routeR px in the
- *  ghost's colour per point, its number (sz.routeFont px) in col.ink on it;
- *  drawn over drawRoute's own small rings (the maze keeps those) */
+/** the route's numbers, readable on the plan: a disc of sz.routeR px (at
+ *  least sz.routeCover % of a cell, so it covers drawRoute's own ring on big
+ *  cells) in the ghost's colour per point, its number (sz.routeFont px) in
+ *  col.ink on it; the maze keeps drawRoute's rings */
 function drawRouteLabels(ctx, route, color, c, col, sz){
   if (!Array.isArray(route)) return;
   ctx.font = "700 " + sz.routeFont + "px monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  const rad = Math.max(sz.routeR, c * sz.routeCover / PCT);
   for (let i = 0; i < route.length; i++){
     const x = route[i][0] * c, y = route[i][1] * c;
     ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(x, y, sz.routeR, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = col.ink || col.wall;
     ctx.fillText(String(i + 1), x, y);
   }
@@ -139,8 +144,9 @@ function drawGhosts(ctx, view, S, c, col, sz){
   ctx.globalAlpha = 1;
 }
 
-/** every alive hero (shield and stealth ignored): a dot, a ring, an icon */
-function drawHeroes(ctx, view, c, col, sz){
+/** every alive hero (shield and stealth ignored): a dot, a ring, an icon
+ *  (its half size at most half a cell); marks as seen from seat me */
+function drawHeroes(ctx, view, c, col, sz, me){
   for (let i = 0; i < view.heroes.length; i++){
     const h = view.heroes[i];
     if (!h || !h.alive) continue;
@@ -148,21 +154,22 @@ function drawHeroes(ctx, view, c, col, sz){
     const r = Math.max(1, c * HERO_R[i === view.me](sz) / PCT);
     ctx.fillStyle = col.hero(i, view);
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    const m = heroMark(view, i);
+    const m = heroMark(view, i, me);
     ctx.strokeStyle = col[m.side];
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, r + Math.max(1, c * sz.ringGap / PCT), 0, Math.PI * 2); ctx.stroke();
-    ICON[m.why](ctx, x + r, y - r, Math.max(2, r * sz.iconSize / PCT));
+    ICON[m.why](ctx, x + r, y - r, Math.min(c / 2, Math.max(2, r * sz.iconSize / PCT)));
   }
 }
 
-/** the whole plan: walls, the picked ghost's points, ghosts, heroes */
-function drawPlan(ctx, view, S, L, col, sz){
+/** the whole plan: walls, the picked ghost's points, ghosts, heroes; me =
+ *  the seat the hero marks are seen from (default view.me) */
+function drawPlan(ctx, view, S, L, col, sz, me = view.me){
   const c = L.cell;
   drawWalls(ctx, view, c, col);
   drawPoints(ctx, view, S, c, col, sz);
   drawGhosts(ctx, view, S, c, col, sz);
-  drawHeroes(ctx, view, c, col, sz);
+  drawHeroes(ctx, view, c, col, sz, me);
 }
 
 export { planLayout, planCell, drawPlan, heroMark };

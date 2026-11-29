@@ -266,3 +266,13 @@ test("undefined (a path with no answer) counts as accepted; one ghost per frame"
   assert.equal(pending.size, 0);
   assert.equal(flushOrders(pending, send), 0);
 });
+test("a ghost refused every frame does not starve the others (it goes to the back)", () => {
+  const pending = new Map(), sent = [];
+  queueOrders(pending, [{ k: "cmd", c: { k: "tplClear", ghost: 0 } }]);
+  queueOrders(pending, [{ k: "cmd", c: { k: "tplClear", ghost: 1 } }]);
+  queueOrders(pending, [{ k: "cmd", c: { k: "tplClear", ghost: 2 } }]);
+  const send = (i) => { sent.push(i.c.ghost); return i.c.ghost !== 0 && 5; };   // ghost 0 always refused
+  for (let k = 0; k < 3; k++) flushOrders(pending, send);
+  assert.deepEqual(sent, [0, 1, 2], "each ghost gets its turn");
+  assert.deepEqual([...pending.keys()], [0], "only the refused one still waits");
+});

@@ -9,7 +9,7 @@ import { DEFAULTS } from "../../config/numbers.js";
 import { CMD_RANGE_MIN, CMD_RANGE_MAX, applyIntents, modInView, cellAt,
          isWall, addPoint, regionOf } from "./command-panel-rules.js";
 
-const { CMD_RANGE_DEF, GUARD_HALF } = DEFAULTS;
+const { CMD_RANGE_DEF, GUARD_HALF, PANEL_SYNC } = DEFAULTS;
 
 /** a detect range kept inside CMD_RANGE_MIN..CMD_RANGE_MAX (the plugins
  *  reject any other) */
@@ -127,5 +127,33 @@ function pressClear(S, memo){
   return [{ k: "cmd", c: { k: "tplClear", ghost: S.ghost } }];
 }
 
+/** M3: true when the state's order is complete (it sends a tpl): the
+ *  modifiers only take effect then, so the panel dims them before */
+function orderReady(S){ return applyIntents(S).length > 0; }
+
+/** M2: the tick from which the View may overwrite a ghost's order after a
+ *  send the loop accepted (r: the stamped tick, else the View's own tick) */
+function settleTick(r, viewTick){ return (typeof r === "number" ? r : viewTick) + PANEL_SYNC; }
+
+/** halfway through an order: a type lit but not complete, or no type and a
+ *  modifier lit (it goes out with the order once that completes) */
+const editing = (S) => (S.type ? !orderReady(S) : S.mod !== "none");
+
+/** M2: the picked ghost's order (type, points, mod) re-read from the View,
+ *  so a refused order or one changed elsewhere (a second tab, the
+ *  commander) shows; onDetect stays (the View has none). Only while nothing
+ *  waits for the ghost (waiting), from its settle tick (settleAt, from
+ *  settleTick; none = at once) and when the panel is not halfway through
+ *  an order (editing). HUNT has no View entry, so a lit HUNT stays; a
+ *  ghost with no order loses its type. True when it ran. */
+function syncFromView(S, view, waiting, settleAt){
+  const settled = !waiting && view && view.tick >= (settleAt ?? -Infinity);
+  if (S.ghost < 0 || !settled || editing(S)) return false;
+  const o = orderInView(view, S.ghost);
+  S.type = o.type || (S.type === "hunt" ? "hunt" : null);
+  S.region = o.region; S.route = o.route; S.home = o.home; S.mod = o.mod;
+  return true;
+}
+
 export { clampRange, newState, orderInView, pressGhost, pressType, pressDetect,
-         pressMod, tapCell, pressClear, DETECT_TYPES };
+         pressMod, tapCell, pressClear, DETECT_TYPES, orderReady, settleTick, syncFromView };

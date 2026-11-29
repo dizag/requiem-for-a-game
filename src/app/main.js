@@ -130,7 +130,8 @@ const panel = createCommandPanel({
   },
   sz: { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
         ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
-        routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT },
+        routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
+        routeCover: DEFAULTS.PLAN_ROUTE_COVER },
 });
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {

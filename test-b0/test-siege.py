@@ -548,8 +548,9 @@ def run(b):
     reg, want, gi = guard_ghost(A, "passive")
     check(gi >= 0 and reg == want, "S4d' the commander's panel: a ghost, GUARD, a tap (the +-3 area)",
           (gi, reg, want))
-    tA = wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(A)), 6)
-    tB = wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(B)), 6)
+    # gi = -1 (no live ghost): no tpls[-1] lookup, S4d fails on its own
+    tA = gi >= 0 and wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(A)), 6)
+    tB = gi >= 0 and wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(B)), 6)
     check(bool(tA) and tA == tB and tA["kind"] == "ghost.patrol" and tA["onDetect"] == "passive"
           and tA["range"] == RANGE_DEF and ",".join(map(str, tA["region"])) == reg,
           "S4d the commander's tpl lands on A and B alike", (tA, tB, reg))

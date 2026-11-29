@@ -36,7 +36,8 @@ function fakeCtx(){
 // the plan's sizes as main.js hands them from the numbers (% values)
 const SZ = { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
              ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
-             routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT };
+             routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
+             routeCover: DEFAULTS.PLAN_ROUTE_COVER };
 const COL = { ghost: (ci) => "G" + ci, hero: (i, v) => (assert.ok(v && v.heroes), "H" + i), ink: "INK", ours: "OURS", foreign: "FOREIGN", wall: "WALL" };
 
 test("planLayout fits the box", () => {
@@ -78,7 +79,7 @@ test("drawPlan draws every live hero, shielded too, and every ghost", () => {
   assert.equal(rec.fillRects.filter(r => r.style === "WALL").length, 1);
 });
 test("drawPlan draws the picked ghost's points (state first, else the View)", () => {
-  const S = newState(); S.ghost = 2; S.route = [[1, 1], [3, 1], [3, 3]];
+  const S = newState(); S.ghost = 2; S.type = "patrol"; S.route = [[1, 1], [3, 1], [3, 3]];
   const a = fakeCtx();
   drawPlan(a.ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
   assert.equal(a.rec.texts, 6, "three numbered route points: drawRoute's, then the plan's discs");
@@ -101,7 +102,7 @@ test("heroMark: owner / transit / attack, ours vs foreign", () => {
 });
 test("config: the small plan's sizes", () => {
   assert.deepEqual(SZ, { fadeAlpha: 60, heroR: 45, meR: 70, ghostSize: 80, ringGap: 25, iconSize: 100,
-                        routeR: 6, routeFont: 9 });
+                        routeR: 6, routeFont: 9, routeCover: 40 });
 });
 test("drawPlan: the picked ghost's fade comes from sz", () => {
   const { ctx, rec } = fakeCtx();
@@ -122,9 +123,79 @@ test("drawPlan: the route numbers are readable discs, ink on the ghost's colour"
   const { ctx } = fakeCtx();
   const texts = [];
   ctx.fillText = (txt) => texts.push({ txt, style: ctx.fillStyle, font: ctx.font });
-  const S = newState(); S.ghost = 2; S.route = [[1, 1], [3, 1]];
+  const S = newState(); S.ghost = 2; S.type = "patrol"; S.route = [[1, 1], [3, 1]];
   drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
   const plan = texts.filter(x => x.style === "INK");
   assert.deepEqual(plan.map(x => x.txt), ["1", "2"]);
   assert.ok(plan.every(x => x.font.includes(SZ.routeFont + "px")));
+});
+
+// ---- final review minors (M1, M5, M6, M7, M8) ----
+const PATROL_VIEW = { "ghost-patrol": { show: false, ghosts: [{ ghost: 2, ci: 2, region: [1, 1, 4, 4] }] } };
+
+test("M1: a fresh type (or CLEAR) shows its own empty points, not the View's old order", () => {
+  const S = newState(); S.ghost = 2; S.type = "patrol";             // PATROL lit, no route yet
+  const { ctx, rec } = fakeCtx();
+  drawPlan(ctx, planView({ plugins: PATROL_VIEW }), S, planLayout(10, 10, 100, 100), COL, SZ);
+  assert.equal(rec.strokeRects.filter(r => r.style === "G2").length, 0, "the old GUARD square is not drawn");
+});
+
+/** a fake ctx that records every moveTo / lineTo point and arc radius */
+function pathCtx(){
+  const { ctx, rec } = fakeCtx();
+  rec.pts = []; rec.radii = [];
+  ctx.moveTo = (x, y) => rec.pts.push([x, y]);
+  ctx.lineTo = (x, y) => { rec.lines++; rec.pts.push([x, y]); };
+  ctx.arc = (x, y, r) => rec.radii.push({ r, style: ctx.fillStyle });
+  return { ctx, rec };
+}
+// an owned View with one live hero (seat i) whose mark is why
+function oneHero(i, why){
+  const plugins = { portals: { transit: why === "transit" ? [i] : [] } };
+  const V = planView({ mode: "owned", conquest: { ownerSeat: why === "owner" ? i : 5 }, me: 0, plugins });
+  V.heroes = V.heroes.map((h, k) => ({ ...h, alive: k === i }));
+  V.ghosts = [];
+  return V;
+}
+test("M8: each why draws its own icon beside the hero (house 5, arrows 6, swords 4 lines)", () => {
+  const LINES = { owner: 5, transit: 6, attack: 4 };
+  for (const why of Object.keys(LINES)){
+    const V = oneHero(1, why);
+    assert.equal(heroMark(V, 1).why, why);
+    const { ctx, rec } = pathCtx();
+    drawPlan(ctx, V, newState(), planLayout(10, 10, 100, 100), COL, SZ);
+    assert.equal(rec.lines, LINES[why], why);
+  }
+  const { ctx, rec } = pathCtx();
+  drawPlan(ctx, planView(), newState(), planLayout(10, 10, 100, 100), COL, SZ);
+  assert.equal(rec.lines, 0, "none (not an owned maze) draws no icon");
+});
+test("M5: a hero icon's half size is at most half a cell", () => {
+  const V = oneHero(1, "attack"), L = planLayout(10, 10, 40, 40);       // 4 px cells
+  const { ctx, rec } = pathCtx();
+  drawPlan(ctx, V, newState(), L, COL, { ...SZ, iconSize: 300 });
+  const xs = rec.pts.map(p => p[0]), ys = rec.pts.map(p => p[1]);
+  assert.ok(Math.max(...xs) - Math.min(...xs) <= L.cell + 1e-9, "icon width <= one cell");
+  assert.ok(Math.max(...ys) - Math.min(...ys) <= L.cell + 1e-9, "icon height <= one cell");
+});
+test("M6: on big cells the route disc covers drawRoute's own ring", () => {
+  const S = newState(); S.ghost = 2; S.type = "patrol"; S.route = [[1, 1], [3, 1]];
+  const L = planLayout(10, 10, 300, 300);                              // 30 px cells
+  const { ctx, rec } = pathCtx();
+  drawPlan(ctx, planView(), S, L, COL, SZ);
+  // drawRoute's two rings first (in G2 too), then the plan's two discs
+  const discs = rec.radii.filter(a => a.style === "G2").map(a => a.r).slice(-2);
+  const ring = L.cell * 0.3 + Math.max(1, L.cell / 10) / 2;            // drawRoute's ring, outer edge
+  assert.ok(discs.every(r => r >= ring), discs + " >= " + ring);
+});
+test("M7: the commander (no seat) sees the hero marks from the owner seat", () => {
+  const V = planView({ mode: "owned", conquest: { ownerSeat: 0 }, me: -1, plugins: { portals: { transit: [] } } });
+  assert.equal(heroMark(V, 0).side, "foreign", "from no seat, the owner's hero is not ours");
+  assert.equal(heroMark(V, 0, 0).side, "ours");
+  assert.equal(heroMark(V, 1, 0).side, "foreign");
+  const { ctx } = fakeCtx();
+  const strokes = [];
+  ctx.stroke = () => strokes.push(ctx.strokeStyle);
+  drawPlan(ctx, V, newState(), planLayout(10, 10, 100, 100), COL, SZ, 0);
+  assert.ok(strokes.includes("OURS"));
 });

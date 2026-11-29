@@ -1,7 +1,7 @@
 {
   "name": "pacman-scroll-maze",
   "version": "1.0.0",
-  "description": "Файл: `pacman-scroll-maze.html` — чист JS + canvas, без зависимости. Пуска се с двоен клик в браузър (или: `open pacman-scroll-maze.html`).",
+  "description": "Страницата на играта: `index.html` (JS модули + canvas). Пуска се през сървъра: `sh deploy/dev-up.sh`, после http://127.0.0.1:8787 (виж docs/server.md).",
   "main": "_old_variant.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
