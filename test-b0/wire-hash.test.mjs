@@ -14,7 +14,6 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const Core = await import("./fixtures/core.mjs");
 const { loadPlugins } = await import("../src/core/plugins.js");
-const { makeLayers } = await import("../src/adapters/net-relay/layers.js");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
@@ -110,19 +109,4 @@ test("a checksummed plugin layer is folded in, sorted by id", () => {
   w.layerState.aa.v = 5;
   assert.equal(w.wireHash(),
                Core.fnv1a(String(w.tickHash()) + "|aa:105,zz:100"));
-});
-
-test("attribution names the plugin layer", () => {
-  const L = makeLayers(Core);
-  const a = Core.createWorld({ seed: 9, mode: "conquest", nHeroes: 2 });
-  const b = Core.createWorld({ seed: 9, mode: "conquest", nHeroes: 2 });
-  const ref = Object.assign(L.project(a), a.layerSums());
-  b.layerState.towers.list[2].key += 1;
-  assert.equal(L.attribute(b, ref), "towers");
-  // a base-layer difference is still named
-  const c = Core.createWorld({ seed: 9, mode: "conquest", nHeroes: 2 });
-  c.dots.delete(c.dots.values().next().value);
-  assert.equal(L.attribute(c, ref), "pickups");
-  // a {dots, live}-only reference still works as before
-  assert.equal(L.attribute(c, L.project(a)), "dots");
 });

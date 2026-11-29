@@ -81,11 +81,11 @@
   най-вече test-rejoin-slow.py.
 
 ## Тестове
-`test-headless.js` е ПЕНСИОНИРАН и местен в `legacy/` (сам се пропуска и
- сочи наследниците си). Живият логически контрол без canvas е `node
- test-arena.js` (геометрия) + `node test-bot3.js` (бот с пълна
- информация); Секция Б в test-bot3/test-win пази 10-те canary-кейса от
- стария kernel. Старите коридорни прагове не се съживяват.
+Живите тестове са в `test-b0/` (`node --test test-b0/<файл>.test.mjs`, по
+един файл; браузърните `.py` през `_v9-work/pw.py`). Старите тестове и
+проби в корена (test-arena.js, test-bot3.js, test-net.js, test-rooms.js и
+др.) са изтрити на 2026-11-29: игра и сървър не ги ползваха. Бележките по-долу
+са история и още ги споменават.
 
 ## Gates update (3 Nov 2026, late-join v1 complete)
 

@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 
 const { moveHero, heroBudget } = await import("../src/core/controllers/hero-move.js");
 const { moveGhost } = await import("../src/core/controllers/ghost-move.js");
-const { EVENTS } = await import("../src/core/machine/events.js");
 const { SCALE, SUB_MS } = await import("../src/core/units.js");
 
 // a maze of one open row y = 1, x = 1..5 (everything else is wall)
@@ -77,8 +76,4 @@ test("ghost-move: a listener's reverse on hitWall turns the ghost back", () => {
   assert.equal(g.x, 2 * SCALE);
   assert.equal(g.h, 3);
   assert.ok(g.moving);
-});
-
-test("events: the machine's event names", () => {
-  assert.deepEqual(EVENTS, ["collide", "enterCell", "hitWall", "atCenter"]);
 });

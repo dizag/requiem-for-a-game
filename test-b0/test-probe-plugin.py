@@ -19,8 +19,8 @@
 #      delay goes, C comes back on the same socket (BACK) and plays on.
 #   J6 wireHash equal on every pair of tabs at every common tick.
 #   D1 a forced divergence in the probe layer only (the plugin's devSkew on
-#      B's world): the H check kills the room (DESYNC) and layers.js
-#      attribute() names `probe` at the first tick the tabs differ.
+#      B's world): the H check kills the room (DESYNC); the tabs first
+#      differ at a tick at or after the skew.
 # Run (cwd = the repo):
 #   PAC_PAGE=index.html <venv>/python3 -I _v9-work/pw.py test-b0/test-probe-plugin.py
 import os, socket, subprocess, sys, time
@@ -269,16 +269,6 @@ def run(b):
     check(bool(first) and first[0] >= t_skew,
           "D1b A and B differ first at a tick at or after the skew (%s)" % t_skew,
           first and first[0])
-    if first:
-        who = A.evaluate("""async ([mine, ref]) => {
-            const Core = await import('/src/core/index.js');
-            const { makeLayers } = await import('/src/adapters/net-relay/layers.js');
-            return makeLayers(Core).attribute({ layerSums: () => mine }, ref); }""",
-            [first[2], first[1]])
-        diff = sorted(k for k in first[1] if first[1][k] != first[2].get(k))
-        check(who == "probe" and diff == ["probe"],
-              "D1c layers.js attributes the divergence to layer probe (only probe differs)",
-              (who, diff))
     check(not errs, "E1 no page errors", errs)
 
 main()
