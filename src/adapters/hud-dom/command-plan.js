@@ -2,9 +2,12 @@
 // plan of the whole maze (spec 2026-11-29-command-panel-design, Task 3).
 // Pure canvas drawing on a plain 2D ctx: no DOM lookup, no HTML, no theme
 // import; colours come only from col = {ghost(ci), hero(i, view), ours,
-// foreign, wall}, and the sizes only from sz = {fadeAlpha, heroR, meR, ghostSize,
-// ringGap, iconSize}: the commands.plan.* numbers (numbers-table.js), all
-// in %, handed in by main.js (no config import here either). Plan space: cell (x, y) covers [x*cell, (x+1)*cell) on each axis.
+// foreign, wall, ink (the route numbers' dark colour)}, and the sizes
+// only from sz = {fadeAlpha, heroR, meR, ghostSize, ringGap, iconSize,
+// routeR, routeFont}: the commands.plan.* numbers (numbers-table.js), in %
+// except routeR / routeFont (CSS px), handed in by main.js (no config
+// import here either). Plan space: cell (x, y) covers [x*cell, (x+1)*cell)
+// on each axis.
 // Draw order: walls, the picked ghost's points, the ghosts, the live heroes
 // with their marks (ring ours / foreign + a tiny line icon, heroMark).
 import { drawRegion } from "../../plugins/ghost-patrol/view.js";
@@ -82,7 +85,26 @@ const POINT_DRAW = [
   { key: "home",   draw: drawHome },
 ];
 
-function drawPoints(ctx, view, S, c, col){
+/** the route's numbers, readable on the plan: a disc of sz.routeR px in the
+ *  ghost's colour per point, its number (sz.routeFont px) in col.ink on it;
+ *  drawn over drawRoute's own small rings (the maze keeps those) */
+function drawRouteLabels(ctx, route, color, c, col, sz){
+  if (!Array.isArray(route)) return;
+  ctx.font = "700 " + sz.routeFont + "px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i < route.length; i++){
+    const x = route[i][0] * c, y = route[i][1] * c;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, sz.routeR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col.ink || col.wall;
+    ctx.fillText(String(i + 1), x, y);
+  }
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+}
+
+function drawPoints(ctx, view, S, c, col, sz){
   if (!(S && S.ghost >= 0)) return;
   const g = view.ghosts[S.ghost];
   const color = col.ghost(g ? g.ci : S.ghost);
@@ -90,6 +112,7 @@ function drawPoints(ctx, view, S, c, col){
   ctx.save();
   ctx.translate(c / 2, c / 2);
   for (const d of POINT_DRAW) d.draw(ctx, P[d.key], color, c);
+  drawRouteLabels(ctx, P.route, color, c, col, sz);
   ctx.restore();
 }
 
@@ -137,7 +160,7 @@ function drawHeroes(ctx, view, c, col, sz){
 function drawPlan(ctx, view, S, L, col, sz){
   const c = L.cell;
   drawWalls(ctx, view, c, col);
-  drawPoints(ctx, view, S, c, col);
+  drawPoints(ctx, view, S, c, col, sz);
   drawGhosts(ctx, view, S, c, col, sz);
   drawHeroes(ctx, view, c, col, sz);
 }

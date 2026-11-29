@@ -126,9 +126,11 @@ const panel = createCommandPanel({
     ghost: (ci) => nth(PAL.ghost, ci || 0),
     hero: (i, v) => heroCol({ pal: PAL }, v, i),
     ours: PAL.ours, foreign: PAL.foreign, wall: loadAssets().get("wall").body,
+    ink: loadAssets().get("bg").fill,
   },
   sz: { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
-        ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON },
+        ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
+        routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT },
 });
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {

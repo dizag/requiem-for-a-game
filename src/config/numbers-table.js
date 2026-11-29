@@ -133,4 +133,6 @@ export const TABLE = {
   PLAN_GHOST:     N("commands.plan.ghostSize",         "plain",         10,    100,    "%",     "The small plan: a ghost square's side, in % of a cell."),
   PLAN_RING_GAP:  N("commands.plan.ringGap",           "plain",         0,     100,    "%",     "The small plan: how far a hero's ours / foreign ring sits past its dot, in % of a cell."),
   PLAN_ICON:      N("commands.plan.iconSize",          "plain",         10,    300,    "%",     "The small plan: a hero icon's half size (house, arrows, swords), in % of the dot's radius."),
+  PLAN_ROUTE_R:   N("commands.plan.routeR",            "plain",         2,     30,     "px",    "The small plan: the radius of a route point's numbered disc, in screen (CSS) px."),
+  PLAN_ROUTE_FONT: N("commands.plan.routeFont",        "plain",         5,     30,     "px",    "The small plan: the size of a route point's number, in screen (CSS) px."),
 };
