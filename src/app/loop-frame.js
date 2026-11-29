@@ -3,11 +3,15 @@
 import { buildView } from "../core/view.js";
 import { clampFollow } from "./follow.js";
 import { t } from "../lang/index.js";
-import { WIN_MENU_MS, otherWin, easeCam } from "./loop-rules.js";
+import { WIN_MENU_MS, TICK, SMOOTH_MAX_STEP, otherWin, easeCam } from "./loop-rules.js";
+import { createSmoother } from "./smooth.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installFrame(L) {
   const { S, net, render, hud, hooks, now, DEATH_EXIT_MS } = L;
+  // the maze scrolls at the screen's rate, not in 20 Hz steps (smooth.js)
+  const smooth = createSmoother({ tickMs: TICK, maxStep: SMOOTH_MAX_STEP,
+    now: () => (typeof performance !== "undefined" ? performance.now() : now()) });
   // ---- one frame ----
   // the banner names the killer through the language file; the core's
   // marker (h.deadTo) is a key with its arguments ({key: "by.ghost"} or
@@ -85,7 +89,8 @@ export function installFrame(L) {
         follow: clampFollow(S.world.heroes, S.follow),
       });
       S.lastView = v;
-      render.frame(v, 0, { away: L.isAway() });
+      const drawn = smooth.frame(v, v.tick);
+      render.frame(drawn.view, drawn.alpha, { away: L.isAway() });
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       net: st ? st.msg : t("hud.solo"),
