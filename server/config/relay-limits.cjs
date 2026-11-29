@@ -97,7 +97,7 @@ const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
 /* ---------- КЪДЕ Е ВСЕКОЕ ТАБЛО: релето СМЯТА, вместо да гадае ----------
    И двете места, които затваряха дупка, смятаха от `r.maxT + 25`. При
    1250 ms път обявяването кацаше В МИНАЛОТО на таблото, а неговото правило
-   тогава е да ОТКАЖЕ (net-lockstep.js:318), а не да кърпи — и трите табла
+   тогава е да ОТКАЖЕ (src/adapters/net-relay/lockstep-seats.js, BACK `back > ls.execTick`), а не да кърпи — и трите табла
    се разцепваха. Първата сметка за числата тук („7 + 12.5 + 12.5 ≈ 32″)
    беше грешна и падна при меренето на 10 ное 2026 (сондаж 9,
    dump9-R9fix): бързото табло Т0 НЕ е заставало нито веднъж през рунда
@@ -119,7 +119,7 @@ const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
 /* SOLID split Task 14: LINK_MS and MARGIN (PAC_LINK_MS, PAC_MARGIN) are
    read in net-server.js; the numbers above are theirs. */
 const TICK_MS = 50;   // един тик = 50 ms реално време (TICK в страницата)
-const DLY = 3;        // D = закъснение на входа (net-lockstep.js)
+const DLY = 3;        // D = закъснение на входа (src/adapters/net-relay/lockstep-consts.js)
 const TAIL = 8;       // B = пълният прозорец от кодове в един кадър
 /* World-map Task 8 (R3): the commands only the relay stamps — the
    entrant's portalIn (Lockstep.relayCmd, server/rooms/lockstep.cjs). A

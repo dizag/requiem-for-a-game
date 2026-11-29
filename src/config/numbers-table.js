@@ -136,5 +136,5 @@ export const TABLE = {
   PLAN_ROUTE_R:   N("commands.plan.routeR",            "plain",         2,     30,     "px",    "The small plan: the radius of a route point's numbered disc, in screen (CSS) px."),
   PLAN_ROUTE_FONT: N("commands.plan.routeFont",        "plain",         5,     30,     "px",    "The small plan: the size of a route point's number, in screen (CSS) px."),
   PLAN_ROUTE_COVER: N("commands.plan.routeCover",      "plain",         35,    100,    "%",     "The small plan: a route disc's least radius, in % of a cell (it covers the route plugin's own ring on big cells)."),
-  PANEL_SYNC:     N("commands.panel.syncWait",         "secTicks",      20,    600,    "ticks", "The command panel: how long after a sent order the panel waits before it takes the ghost's order back from the game."),
+  PANEL_SYNC:     N("commands.panel.syncWait",         "secTicks",      20,    600,    "ticks", "The command panel: how long after a sent order the panel waits before it takes the ghost's order back from the game. Kept above the relay's XC_TTL (2 s) plus a round trip."),
 };

@@ -151,7 +151,7 @@ function drawHeroes(ctx, view, c, col, sz, me){
     const h = view.heroes[i];
     if (!h || !h.alive) continue;
     const x = (h.x + 0.5) * c, y = (h.y + 0.5) * c;
-    const r = Math.max(1, c * HERO_R[i === view.me](sz) / PCT);
+    const r = Math.max(1, c * HERO_R[i === me](sz) / PCT);
     ctx.fillStyle = col.hero(i, view);
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     const m = heroMark(view, i, me);

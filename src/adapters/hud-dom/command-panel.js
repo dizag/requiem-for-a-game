@@ -29,7 +29,7 @@
 // The plan is drawn by command-plan.js with col / sz handed in by main.js.
 import { t } from "../../lang/index.js";
 import { newState, pressGhost, pressType, pressDetect, pressMod, tapCell, pressClear,
-         DETECT_TYPES, orderReady, settleTick, syncFromView } from "./command-orders.js";
+         DETECT_TYPES, orderReady, settleTick, rewindSettle, syncFromView } from "./command-orders.js";
 import { planLayout, planCell, drawPlan } from "./command-plan.js";
 import { ICON } from "./command-plan-icons.js";
 import { queueOrders, flushOrders, accepted } from "./command-queue.js";
@@ -51,6 +51,7 @@ function createCommandPanel(o){
   const pending = new Map();
   // ghost -> the tick from which the View's order counts again (settleTick)
   const settle = new Map();
+  let lastTick = null;                      // the View tick last seen (rewindSettle)
 
   // the markup is index.html's cmdBtnTpl / cmdPanelTpl; [data-t] = text key
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
@@ -217,7 +218,7 @@ function createCommandPanel(o){
   // off my owned maze the picked ghost, the memo and the waiting orders go
   // (another maze's ghost 0 is not this one's)
   function forget(){
-    pending.clear(); settle.clear();
+    pending.clear(); settle.clear(); lastTick = null;
     if (S.ghost >= 0 || Object.keys(memo).length){ S = newState(); memo = {}; }
   }
 
@@ -228,6 +229,7 @@ function createCommandPanel(o){
       view = v; lastInfo = info || null; sync();
       if (!owns(view, lastInfo)) forget();
       else {
+        lastTick = rewindSettle(settle, lastTick, view.tick);
         flushOrders(pending, emit);
         if (open) syncFromView(S, view, pending.has(S.ghost), settle.get(S.ghost));
       }

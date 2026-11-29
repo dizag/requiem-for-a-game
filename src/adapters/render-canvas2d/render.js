@@ -86,6 +86,7 @@ function createCanvas2D(opts){
 
   /** @param {View} v @param {number} alpha @param {{away?:boolean}} [ex] */
   function frame(v, alpha, ex){             // alpha: drawn as is (see the port)
+    drawnAt = null;                         // review m1: no early return keeps an old view's spot
     if (!ctx || !v) return;
     const W = el.width, H = el.height;
     const AX = W / 2, AY = H - 140;         // the anchor: my hero on screen

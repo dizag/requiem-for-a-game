@@ -78,71 +78,29 @@
 - Тестово гърло `window.__PAC`: init/tick/turn/blocked/nextDir/stepWorld/
   setPos/snap/ghostsRaw (последните три само за тестове). Пробата
   `probe-lag-ghosts.js` е в `_quarantine-2026-11-08/` (мъртва: гръмна още
-  при зареждането на ядрото); живият контрол на лага е в .py гейтите,
-  най-вече test-rejoin-slow.py.
+  при зареждането на ядрото); живият контрол на лага е в .py гейтите
+  в `test-b0/`.
 
 ## Тестове
 Живите тестове са в `test-b0/` (`node --test test-b0/<файл>.test.mjs`, по
 един файл; браузърните `.py` през `_v9-work/pw.py`). Старите тестове и
 проби в корена (test-arena.js, test-bot3.js, test-net.js, test-rooms.js и
-др.) са изтрити на 2026-11-29: игра и сървър не ги ползваха. Бележките по-долу
-са история и още ги споменават.
+др.) са изтрити на 2026-11-29: игра и сървър не ги ползваха. Бележката за
+готовите карти най-долу е история.
 
-## Gates update (3 Nov 2026, late-join v1 complete)
+## Браузърни гейтове (test-b0)
 
-- `node test-rejoin-page.js` (~40 s): the REAL page script in a vm + PageWS
-  wrapper. R1: browser refresh at tick 2250 cascades to 2600, tick-hashes
-  equal the players, hero=-1 (observer). R2: poisoned snapshot = blind
-  canary, watcher stops with a banner. Room codes in tests: UPPERCASE.
-- Page now handles "C" (bundle -> observer catch-up, refused -> banner);
-  lobby running rooms get a clickable "наблюдавай" button. Server bundles
-  need a RELAY RESTART to go live (a relay predating the code has no
-  late-join at all — that was the observed "refresh cannot rejoin").
-- Full green pack: test-arena, test-hydrate, test-hydrate-net,
-  _probe-catchup, test-net, test-rooms, test-render-smoke, test-rejoin-page.
-  test-loopback/test-resume stay calibration-red (pre-existing, A/B proven).
+Старите гейтове от 3–6 ное 2026 (test-rejoin-url.py, test-rejoin-slow.py,
+test-3p-chain.py, test-hotjoin-e2e.py, test-rejoin-page.js и др.) са
+изтрити заедно със старата страница. Живите браузърни гейтове са в
+`test-b0/` и вървят срещу `index.html`:
 
-## Gates update (5 Nov 2026, hotjoin v7 + packaged 3p chain)
+    PAC_PAGE=index.html ~/projects/.venvs/playwright/bin/python -I _v9-work/pw.py test-b0/<гейт>.py
 
-Playwright gates (real headless Chromium, each spawns its OWN relay —
-kill by PID, never by name; venv python per the playwright-mcp skill):
-
-- `test-rejoin-url.py` (relay :8797, PAC_RESUME_MS=2000, PAC_LOBBY=800):
-  network boots straight FROM the link `?room=CODE[&seat=N]`, no modal,
-  no harness hooks. S1 pair + BACK-by-link on seat 1 after a hole;
-  S2 seatless link = observer; S3 bad `?seat=9` = clean banner, room lives.
-- `test-rejoin-slow.py` (relay :8798, PAC_LOBBY=6000): 1250 ms round-trip
-  tier via a WS wrapper (independent per-direction FIFOs). Slow trio from
-  the start + slow BACK land without desync; room pace drops to ~4.5 t/s
-  (staleness absorbs lag).
-- `test-3p-chain.py` (relay :8795): the packaged e2e_3p chain — three by
-  link (one slow), fast drop, window expiry, slow BACK, then the game
-  CONTINUES with three heroes on the map plus a mid-chaos observer;
-  cross-pair hash compare (A/C/D). Green x2, 0 divergences, pace ~2.1 t/s
-  with TWO slow tabs (room speed = slowest pipe, expected).
-
-Run pattern: `cd` into the project, `PAC_TEST_PORT=<free port> <pw-venv>/bin/python3 <gate>`;
-page is served from disk by your relay — HARD-reload browser tabs (Cmd+Shift+R).
-`?seat` links: within the resume window = shared pause + resume; after it =
-BACK (zeros until the shared tick, then live entry).
-
-## Gates update (6 Nov 2026, hotjoin v8 — Model E verified on latest code)
-
-Full re-run on the 5 Nov edited files (relay restarted first — staleness
-rule). ALL GREEN: test-arena 12/12, test-hydrate, _probe-catchup (rewritten
-contract below), test-net 6/6, test-catchup, test-hydrate-net,
-test-layer-chain, test-rooms, test-rejoin-page, test-hotjoin-unit (4 seeds,
-bit-identical), and on real Chromium: test-hotjoin-e2e x2, test-rejoin-url,
-test-rejoin-slow, test-3p-chain.
-
-- `_probe-catchup.js` test 7 = NEW CONTRACT: dense-but-short archive is
-  VALID (relay records every code incl. 0); only HOLES reject. The vacancy
-  reference kills the vacant hero before his first step — "alive hero with
-  no input" is not a vacant chair and gives a false-red trace.
-- `test-hotjoin-e2e.py` (own relay): real joiner takes a vacant seat by
-  `?seat=N` and presses. P3b IDLE phase: joiner waits 140 room-ticks
-  (gate reds under 25) — kills join-time vs input-time pinning; pairs
-  AvB/AvD/BvD 83/81/81 shared hash-ticks, 0 divergences.
+- `test-b0-owned.py` — притежаван лабиринт, панелът КОМАНДА.
+- `test-ghost-types.py` — видовете духове.
+- `test-siege.py` — обсадата (стъпките са в `siege_*.py`).
+- `test-world.py`, `test-admin.py`, `test-probe-plugin.py`.
 
 ## Preset maps track (6 Nov 2026, weave-50x70 shipped)
 

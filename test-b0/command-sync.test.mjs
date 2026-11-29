@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/config/numbers.js";
-import { newState, pressGhost, pressType, pressMod, tapCell, orderReady, settleTick,
+import { newState, pressGhost, pressType, pressMod, tapCell, orderReady, settleTick, rewindSettle,
          syncFromView } from "../src/adapters/hud-dom/command-orders.js";
 
 /** a 10x10 View at tick, a wall at (0,0), the plugins' entries */
@@ -80,4 +80,17 @@ test("M2 halfway through an order nothing is overwritten; a lit HUNT stays", () 
   assert.equal(syncFromView(H, view(99, mods), false, undefined), true);
   assert.equal(H.type, "hunt", "HUNT has no View entry: kept");
   assert.equal(H.mod, "rush", "the modifier from the View");
+});
+
+test("review m3 rewindSettle: a View tick that goes back drops the settle ticks", () => {
+  const settle = new Map([[1, 500]]);
+  let last = rewindSettle(settle, null, 100);
+  assert.equal(last, 100); assert.equal(settle.size, 1, "first tick: kept");
+  last = rewindSettle(settle, last, 120);
+  assert.equal(settle.size, 1, "forward: kept");
+  last = rewindSettle(settle, last, 120);
+  assert.equal(settle.size, 1, "same tick: kept");
+  last = rewindSettle(settle, last, 40);
+  assert.equal(last, 40); assert.equal(settle.size, 0, "back: dropped");
+  assert.equal(rewindSettle(settle, 40, undefined), 40, "no tick: the last one stays");
 });

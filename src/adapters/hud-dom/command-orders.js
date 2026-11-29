@@ -135,6 +135,14 @@ function orderReady(S){ return applyIntents(S).length > 0; }
  *  send the loop accepted (r: the stamped tick, else the View's own tick) */
 function settleTick(r, viewTick){ return (typeof r === "number" ? r : viewTick) + PANEL_SYNC; }
 
+/** review m3: the settle ticks are dropped when the View's tick goes back
+ *  (a hydrate or reset to an earlier tick), else a ghost could wait for a
+ *  tick the clock no longer reaches. Returns the tick to remember. */
+function rewindSettle(settle, lastTick, tick){
+  if (typeof tick === "number" && typeof lastTick === "number" && tick < lastTick) settle.clear();
+  return typeof tick === "number" ? tick : lastTick;
+}
+
 /** halfway through an order: a type lit but not complete, or no type and a
  *  modifier lit (it goes out with the order once that completes) */
 const editing = (S) => (S.type ? !orderReady(S) : S.mod !== "none");
@@ -156,4 +164,5 @@ function syncFromView(S, view, waiting, settleAt){
 }
 
 export { clampRange, newState, orderInView, pressGhost, pressType, pressDetect,
-         pressMod, tapCell, pressClear, DETECT_TYPES, orderReady, settleTick, syncFromView };
+         pressMod, tapCell, pressClear, DETECT_TYPES, orderReady, settleTick, rewindSettle,
+         syncFromView };

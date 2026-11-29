@@ -199,3 +199,15 @@ test("M7: the commander (no seat) sees the hero marks from the owner seat", () =
   drawPlan(ctx, V, newState(), planLayout(10, 10, 100, 100), COL, SZ, 0);
   assert.ok(strokes.includes("OURS"));
 });
+test("review m4: the big dot follows the same seat as the marks (the commander: the owner seat)", () => {
+  const V = planView({ mode: "owned", conquest: { ownerSeat: 0 }, me: -1, plugins: { portals: { transit: [] } } });
+  const { ctx } = fakeCtx();
+  const fills = [];
+  ctx.arc = (x, y, r) => { ctx._r = r; };
+  ctx.fill = () => fills.push({ style: ctx.fillStyle, r: ctx._r });
+  const L = planLayout(10, 10, 100, 100);
+  drawPlan(ctx, V, newState(), L, COL, SZ, 0);
+  const dot = (h) => fills.find(f => f.style === h).r;
+  assert.equal(dot("H0"), L.cell * SZ.meR / 100, "the owner seat's hero is the big one");
+  assert.equal(dot("H1"), L.cell * SZ.heroR / 100);
+});
