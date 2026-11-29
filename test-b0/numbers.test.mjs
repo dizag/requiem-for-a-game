@@ -55,7 +55,7 @@ const TODAY = {
   // flame 0.5 s; Artifacts T1: give, max and
   // recharge went to src/config/artifacts.json (types.bombs.count / max,
   // spawn.every); T8: onMap went to artifacts.spawn.onMap
-  BOMB_FUSE: 40, BOMB_RANGE: 3, BOMB_FLAME: 10,
+  BOMB_FUSE: 60, BOMB_RANGE: 3, BOMB_FLAME: 10,
   // artifacts T1 (artifacts spec 2026-11-22 §6.1, the common sections of
   // artifacts.json): a new artifact every 45 s, at most 3 on the floor; hero
   // hp 5 of at most 10; a bomb takes 2 hp (of a shield) and kills a hero
@@ -98,7 +98,7 @@ test("defaults equal today's constants, same key set", () => {
 });
 
 test("bombs numbers (spec table) (no two-thumb window)", () => {
-  assert.equal(DEFAULTS.BOMB_FUSE, 40);      // 2.0 s
+  assert.equal(DEFAULTS.BOMB_FUSE, 60);      // 3.0 s
   assert.equal(DEFAULTS.BOMB_RANGE, 3);
   assert.equal(DEFAULTS.BOMB_FLAME, 10);     // 0.5 s
   assert.equal("BOMB_ON_MAP" in DEFAULTS, false);   // artifacts T8: spawn.onMap
