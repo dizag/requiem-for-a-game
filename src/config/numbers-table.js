@@ -125,4 +125,6 @@ export const TABLE = {
   ROUTE_MAX:      N("commands.route.maxPoints",        "plain",         2,     100,    "points", "A PATROL route has at most this many points."),
   CMD_RANGE_MIN:  N("commands.range.min",              "plain",         1,     100,    "cells", "The smallest detect range an owner may give a GUARD or PATROL ghost (path steps)."),
   CMD_RANGE_MAX:  N("commands.range.max",              "plain",         1,     100,    "cells", "The largest detect range an owner may give a GUARD or PATROL ghost (path steps)."),
+  CMD_RANGE_DEF:  N("commands.range.default",          "plain",         1,     100,    "cells", "The detect range every GUARD / PATROL order from the panel uses (path steps)."),
+  GUARD_HALF:     N("commands.guard.half",             "plain",         1,     20,     "cells", "A GUARD area is this many cells on each side of the cell the owner taps."),
 };
