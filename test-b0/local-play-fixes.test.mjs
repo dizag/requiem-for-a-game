@@ -29,13 +29,15 @@ async function rootPage(home){
   return { status: res.status, text: await res.text() };
 }
 
-test("`/` serves the legacy page by default and the home page when one is given", async () => {
-  const legacy = fs.readFileSync(path.join(ROOT, "pacman-scroll-maze.html"), "utf8");
+test("`/` serves the game page by default and the home page when one is given", async () => {
   const game = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  assert.equal((await rootPage(undefined)).text, legacy);
-  const got = await rootPage("/index.html");
+  const admin = fs.readFileSync(path.join(ROOT, "admin.html"), "utf8");
+  const def = await rootPage(undefined);
+  assert.equal(def.status, 200);
+  assert.equal(def.text, game);
+  const got = await rootPage("/admin.html");
   assert.equal(got.status, 200);
-  assert.equal(got.text, game);
+  assert.equal(got.text, admin);
 });
 
 test("a restored unconfirmed user is rechecked at once; confirmed meanwhile -> a fresh token", async () => {
