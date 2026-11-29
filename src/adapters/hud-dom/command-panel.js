@@ -15,7 +15,9 @@
 //  * The panel (owned only), top to bottom: the ghosts (each in its colour),
 //    the four types, onDetect + the modifiers, the small live plan of the
 //    whole maze with its key, CLEAR / CLOSE. There is no APPLY: each press
-//    and each tap on the plan sends at once what command-orders.js says.
+//    and each tap on the plan queues what command-orders.js says; the
+//    latest order per ghost goes out on the next frames (command-queue.js)
+//    and waits until the loop accepts it, so a burst loses nothing.
 //    The panel keeps one memo ({ghost: {type, onDetect}}) for every press,
 //    so picking a ghost again brings back its order.
 // The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl); this
@@ -26,6 +28,7 @@ import { newState, pressGhost, pressType, pressDetect, pressMod, tapCell, pressC
          DETECT_TYPES } from "./command-orders.js";
 import { planLayout, planCell, drawPlan } from "./command-plan.js";
 import { ICON } from "./command-plan-icons.js";
+import { queueOrders, flushOrders } from "./command-queue.js";
 
 /**
  * @param {Object} o
@@ -39,6 +42,9 @@ function createCommandPanel(o){
   const root = o.root, col = o.col, sz = o.sz, doc = root.ownerDocument;
   let cb = null, view = null, open = false, openOnOwn = false, lastInfo = null;
   let S = newState(), memo = {}, L = null;
+  // the orders still to go, latest per ghost (command-queue.js): sent
+  // frame by frame in update(), each kept until its send is accepted
+  const pending = new Map();
 
   // the markup is index.html's cmdBtnTpl / cmdPanelTpl; [data-t] = text key
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
@@ -69,8 +75,8 @@ function createCommandPanel(o){
     ICON[c.dataset.icon](k, h, h, h - 1);
   }
 
-  function emit(i){ if (cb) cb(i); }
-  const emitAll = (out) => { for (const i of out) emit(i); };
+  // the loop's answer (net: the stamped tick or false); undefined = accepted
+  function emit(i){ return cb ? cb(i) : undefined; }
 
   // a button's data attribute -> whether its value is lit now
   const LIT = {
@@ -162,7 +168,7 @@ function createCommandPanel(o){
     if (!b || !panel.contains(b)) return;
     const key = Object.keys(CLICK).find(k => k in b.dataset);
     if (!key) return;
-    emitAll(CLICK[key](b.dataset[key]));
+    queueOrders(pending, CLICK[key](b.dataset[key]));
     paint();
   }
   // a tap on the plan: plan px -> cell -> tapCell; never reaches the maze
@@ -174,7 +180,7 @@ function createCommandPanel(o){
     const cell = planCell(L, view, (e.clientX - r.left) * L.w / r.width,
                                    (e.clientY - r.top) * L.h / r.height);
     if (!cell) return;
-    emitAll(tapCell(S, view, cell, memo));
+    queueOrders(pending, tapCell(S, view, cell, memo));
     paint();
   }
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
@@ -191,9 +197,12 @@ function createCommandPanel(o){
     panel.hidden = !open;
   }
 
-  // off my owned maze the picked ghost and the memo go (another maze's
-  // ghost 0 is not this one's)
-  function forget(){ if (S.ghost >= 0 || Object.keys(memo).length){ S = newState(); memo = {}; } }
+  // off my owned maze the picked ghost, the memo and the waiting orders go
+  // (another maze's ghost 0 is not this one's)
+  function forget(){
+    pending.clear();
+    if (S.ghost >= 0 || Object.keys(memo).length){ S = newState(); memo = {}; }
+  }
 
   return {
     onIntent(f){ cb = f; },
@@ -201,6 +210,7 @@ function createCommandPanel(o){
     update(v, info){
       view = v; lastInfo = info || null; sync();
       if (!owns(view, lastInfo)) forget();
+      else flushOrders(pending, emit);
       paint();
     },
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */

@@ -272,11 +272,11 @@ def run(b):
     cells = open_cells(A, h[0], h[1], n)
     check(len(cells) == n, "G5b %d free cells" % n, cells)
     if len(cells) == n and pn["ghost"] == "0":
-        # each tap sends a tpl: a few ticks apart (the relay's X_PER_TICK = 4)
-        for c in cells: tap_cell(A, c[0], c[1]); time.sleep(0.15)
+        for c in cells: tap_cell(A, c[0], c[1])        # no pacing: the panel queues (I1)
         r = panel(A)["route"]
-        check(r == ";".join("%d,%d" % tuple(c) for c in cells[:ROUTE_MAX]),
-              "G5c %d taps keep %d route points" % (n, ROUTE_MAX), r)
+        wr = wait(lambda: ";".join("%d,%d" % tuple(p) for p in (st(A)["tpls"][0] or {}).get("route", [])) == r, 5)
+        check(r == ";".join("%d,%d" % tuple(c) for c in cells[:ROUTE_MAX]) and bool(wr),
+              "G5c %d quick taps keep %d route points, the world's route = the panel's" % (n, ROUTE_MAX), (r, st(A)["tpls"][0]))
         A.click("#cmdPanel button[data-x='clear']")
         gone = wait(lambda: st(A)["tpls"][0] is None, 5)
         check(panel(A)["route"] == "" and bool(gone), "G5d CLEAR empties the route and clears ghost 0's order",

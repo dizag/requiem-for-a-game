@@ -128,3 +128,31 @@ test("loop: drop outside play starts the round", () => {
   bot.emit({ k: "use" });
   assert.equal(loop.world().state, "play");
 });
+
+// final review I1: the intent path answers the input (the COMMAND panel
+// keeps an order until it is accepted): solo true, net the stamped tick or false
+const rawInput = () => { const I = { cb: null, onIntent(f){ I.cb = f; } }; return I; };
+test("loop: a cmd intent returns the send's result (solo true, net tick / false)", async () => {
+  const solo = rawInput();
+  createLoop({ core: Core, net: null, render: fakeRender(), hud: fakeHud(), inputs: [solo], seed: 3 });
+  assert.equal(solo.cb({ k: "cmd", c: { k: "own" } }), true);
+  let answer = 12;
+  const fakeNet = {
+    onTick() {}, onResume() {},
+    open: async () => ({ seat: 0, N: 1, seed: 9 }),
+    advance() { return 0; }, pump() { return 0; }, startNow() {},
+    sendCode() { return true; },
+    sendCmd() { return answer; }, sendOutcome() { return false; }, sendCmdAs() { return false; }, onCarry() {},
+    status: () => ({ msg: "PLAYING", dead: false, watch: false, owned: false, seat: 0 }),
+    close: async () => {},
+  };
+  const net = rawInput();
+  const loop = createLoop({ core: Core, net: fakeNet, render: fakeRender(), hud: fakeHud(),
+                            inputs: [net], room: { code: "T@1", opts: { create: true } } });
+  await loop.start({ frames: false });
+  assert.equal(net.cb({ k: "cmd", c: { k: "tplClear", ghost: 0 } }), 12);
+  answer = false;
+  assert.equal(net.cb({ k: "cmd", c: { k: "tplClear", ghost: 0 } }), false);
+  assert.equal(net.cb({ k: "nope" }), undefined);
+  loop.stop();
+});

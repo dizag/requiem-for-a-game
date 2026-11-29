@@ -60,7 +60,9 @@ export function installInput(L) {
     next: () => (L.watching() ? L.look(1) : L.next()),
   };
   function onIntent(it){
-    if (it && Object.hasOwn(INTENTS, it.k)) INTENTS[it.k](it);
+    // the result goes back to the input (the panel keeps an order until
+    // its send is accepted; net: the stamped tick or false)
+    if (it && Object.hasOwn(INTENTS, it.k)) return INTENTS[it.k](it);
   }
   for (const inp of inputs) inp.onIntent(L.onIntent);
   const poll = () => { for (const inp of inputs) if (inp.poll) inp.poll(S.world, S.seat); };
