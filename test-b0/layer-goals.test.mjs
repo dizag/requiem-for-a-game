@@ -58,7 +58,7 @@ test("goals: classic all dots → win classic.allDots", () => {
   assert.deepEqual(ends(p), { state: "win", msg: "classic.allDots", msgArgs: null });
 });
 
-test("goals: conquest all dots + every plugin goal → win conquest.won", () => {
+test("goals: conquest every plugin goal (+ conquest.needPct of the dots) → win conquest.won", () => {
   const w = play({ seed: 4, mode: "conquest" });
   w.out = [];
   w.dots = new Set();
@@ -74,10 +74,19 @@ test("goals: conquest all dots + every plugin goal → win conquest.won", () => 
   assert.deepEqual(ends(w), { state: "win", msg: "conquest.won", msgArgs: null });
   assert.equal(w.conquered, true);
   assert.deepEqual(w.out, [{ k: "conquered" }]);
-  // towers taken but a dot left: no win
+  // owner 2026-11-29 ("само знамената"): conquest.needPct 0 = every tower
+  // taken is the win with the dots still there
   const d = play({ seed: 4, mode: "conquest" });
   for (const t of towerList(d)) t.taken = true;
-  assert.equal(goals(d, "dots"), undefined);
+  assert.ok(d.dots.size > 0);
+  assert.equal(goals(d, "dots"), GOAL.end);
+  assert.equal(d.msg, "conquest.won");
+  // conquest.needPct 100: towers taken but a dot left is no win
+  const a = play({ seed: 4, mode: "conquest", numbers: { CQ_NEED_PCT: 100 } });
+  for (const t of towerList(a)) t.taken = true;
+  assert.equal(goals(a, "dots"), undefined);
+  a.dots = new Set();
+  assert.equal(goals(a, "dots"), GOAL.end);
   // no plugin goal (no towers): every dot gone is the win
   const n = play({ seed: 4, mode: "conquest", plugins: [] });
   n.out = [];

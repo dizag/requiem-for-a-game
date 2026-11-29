@@ -53,6 +53,10 @@ const METHODS = {
 const NONE_PENDING = 0;
 const pending = (w) => w.machine.value("goals", "world", "pending", w, w) ?? NONE_PENDING;
 
+const PERCENT = 100;
+const startDots = (w) => (w.cq && w.cq.start ? w.cq.start.dots.length : w.dots.size);
+const eatenOf = (w) => startDots(w) - w.dots.size;
+
 // The checks the goals states (states.json) name:
 //   dotsGone      every dot is eaten;
 //   goalsMet      no plugin goal is open (world.pending);
@@ -62,6 +66,9 @@ const pending = (w) => w.machine.value("goals", "world", "pending", w, w) ?? NON
 //                 conquest run (w.cq; owned has no goals row).
 const CHECKS = {
   dotsGone:     (w) => w.dots.size === 0,
+  // conquest (owner 2026-11-29: "само знамената"): eaten share of the
+  // attempt's start dots >= conquest.needPct (0 = the flags alone, 100 = all)
+  dotsEnough:   (w) => (eatenOf(w) * PERCENT >= w.numbers.CQ_NEED_PCT * startDots(w)),
   goalsMet:     (w) => pending(w) === NONE_PENDING,
   noneAlive:    (w) => !w.heroes.some((h) => h.alive),
   anyDone:      (w) => w.heroes.some((h) => h.done),

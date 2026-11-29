@@ -221,7 +221,10 @@ test("sessionHash uint32", () => {
   // owner 2026-11-28 (one ENTER Task 3: the lobby layer and its states
   // myRoomNone / myRoomDone / myRoomLive gone): 327390684 -> 2498131856
   // (0x94e67790)
-  assert.equal(h, 2498131856, "the STD sessionHash: no lobby layer");
+  assert.notEqual(h, 2498131856, "the STD sessionHash: no lobby layer");
+  // owner 2026-11-29 ("само знамената": conquest.needPct, the check
+  // dotsEnough): 2498131856 -> 1718022137
+  assert.equal(h, 1718022137, "the STD sessionHash: conquest.needPct");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

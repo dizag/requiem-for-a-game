@@ -26,7 +26,7 @@
                   "release": { "at1": 40, "at2": 110, "at3": 180, "count": 1 } },
   "bombs":      { "fuse": 3, "range": 3, "flame": 0.5 },
   "score":      { "dot": 10, "energizer": 100, "ghost": 150 },
-  "conquest":   { "cooldown": 5, "towerBack": 30 },
+  "conquest":   { "cooldown": 5, "towerBack": 30, "needPct": 0 },
   "siege":      { "needPct": 75, "dotBack": 20, "towerBack": 30, "attackCool": 30,
                   "shield": 3 },
   "relay":      { "lagCut": 1, "resume": 15, "xcHold": 60 },

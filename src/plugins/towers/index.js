@@ -6,7 +6,7 @@
 //   whose interaction row (./tables.json, state machine Task 6) calls
 //   takeTower: it takes the tower and gives the full power window.
 //   A taken tower stays down until the attempt resets (onReset).
-//   Conquest is won when every dot is gone and every tower is taken: the
+//   Conquest is won when every tower is taken (and conquest.needPct of the dots, 0 = none): the
 //   goals layer's row world.pending counts the untaken towers (state machine
 //   Task 11, was the hook winCheck), the base check goalsMet wants none.
 //   cqSnap prints the taken bitmask after "|Q" (legacyHash); its bit order is

@@ -11,7 +11,7 @@
 // Base checks: the core's own fields, read with today's truthiness; the
 // ghost's aim checks (hasOrder, tplAims, heroNear ...) are in ghost-aim.js,
 // the timers' (restLeft, frightHeld, anyPowered, coolDue) in timers.js,
-// the goals' (dotsGone, goalsMet, noneAlive, anyDone, attemptFails) in goals.js,
+// the goals' (dotsGone, dotsEnough, goalsMet, noneAlive, anyDone, attemptFails) in goals.js,
 // the seats' (seatClaimed) in seats.js, the lifecycle's (moving, centred,
 // wantTurn, wantFree, headFree, aheadFree, ownedOpt, cmdKnown, cmdRights)
 // in lifecycle.js, the visibility's (viewerOwns, tagStealth) in

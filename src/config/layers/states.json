@@ -40,7 +40,7 @@
   "nestBirth":  ["ghostRoom"],
   "energRoom":  ["!energCapped"],
   "classicCleared":  ["!ownedMode", "!conquestRun", "dotsGone"],
-  "conquestCleared": ["!ownedMode", "conquestRun", "dotsGone", "goalsMet"],
+  "conquestCleared": ["!ownedMode", "conquestRun", "dotsEnough", "goalsMet"],
   "attemptLost":     ["!ownedMode", "noneAlive", "attemptFails"],
   "exitWon":         ["!ownedMode", "noneAlive", "!attemptFails", "anyDone"],
   "allCaught":       ["!ownedMode", "noneAlive", "!attemptFails", "!anyDone"],
