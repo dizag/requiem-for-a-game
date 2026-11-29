@@ -248,6 +248,11 @@ const checks = {
   portalsAnyParked: w => !!st(w) && Object.keys(st(w).parked).length > 0,
 };
 
+// the View (command panel, Task 2b): the seats that came in by paid
+// transit, read-only, for the small map's owner / transit / attacker marks;
+// null without the layer (not owned) or with nobody in transit
+const viewData = w => (st(w)?.transit.length ? { transit: st(w).transit.slice() } : null);
+
 const hooks = {
   onCreate(w){
     w.transit = (seat) => inTransit(w, seat);
@@ -267,6 +272,7 @@ export default {
   layers: [portalsLayer],
   kinds: [],
   tables,
+  viewData,
   methods,
   checks,
   templates: [],
