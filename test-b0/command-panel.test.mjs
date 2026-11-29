@@ -222,7 +222,7 @@ function fakeCtx(){
 // the plan's sizes as main.js hands them from the numbers (% values)
 const SZ = { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
              ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON };
-const COL = { ghost: (ci) => "G" + ci, hero: (i) => "H" + i, ours: "OURS", foreign: "FOREIGN", wall: "WALL" };
+const COL = { ghost: (ci) => "G" + ci, hero: (i, v) => (assert.ok(v && v.heroes), "H" + i), ours: "OURS", foreign: "FOREIGN", wall: "WALL" };
 
 test("planLayout fits the box", () => {
   assert.deepEqual(planLayout(28, 31, 300, 200), { cell: 6, w: 168, h: 186 });
@@ -252,11 +252,14 @@ test("drawPlan draws every live hero, shielded too, and every ghost", () => {
   drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
   const heroDots = rec.arcFills.filter(s => /^H\d$/.test(s));
   assert.deepEqual(heroDots.sort(), ["H0", "H1"]);
-  const ghostSq = [...rec.fillRects, ...rec.strokeRects].filter(r => /^G\d$/.test(r.style));
-  assert.equal(ghostSq.length, 4);
+  const ghostSq = rec.fillRects.filter(r => /^G\d$/.test(r.style));
+  assert.deepEqual(ghostSq.map(r => r.style).sort(), ["G0", "G1", "G2"], "three filled, the eaten one hollow");
   assert.deepEqual(rec.strokeRects.filter(r => r.style === "G3").length, 1, "the eaten ghost is hollow");
   assert.equal(ghostSq.find(r => r.style === "G1").alpha, 1);
-  assert.equal(ghostSq.find(r => r.style === "G0").alpha, 0.35);
+  assert.equal(ghostSq.find(r => r.style === "G0").alpha, 0.6);
+  // the ghosts not picked (not eaten) get a full-alpha rim in their colour
+  const rims = rec.strokeRects.filter(r => r.alpha === 1 && /^G\d$/.test(r.style)).map(r => r.style);
+  assert.deepEqual(rims.sort(), ["G0", "G2"]);
   assert.equal(rec.fillRects.filter(r => r.style === "WALL").length, 1);
 });
 test("drawPlan draws the picked ghost's points (state first, else the View)", () => {
@@ -281,7 +284,7 @@ test("heroMark: owner / transit / attack, ours vs foreign", () => {
   assert.equal(heroMark(planView({ mode: "conquest", conquest: { ownerSeat: 0 } }), 1).why, "none");
 });
 test("config: the small plan's sizes", () => {
-  assert.deepEqual(SZ, { fadeAlpha: 35, heroR: 45, meR: 70, ghostSize: 80, ringGap: 25, iconSize: 100 });
+  assert.deepEqual(SZ, { fadeAlpha: 60, heroR: 45, meR: 70, ghostSize: 80, ringGap: 25, iconSize: 100 });
 });
 test("drawPlan: the picked ghost's fade comes from sz", () => {
   const { ctx, rec } = fakeCtx();

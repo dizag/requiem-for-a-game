@@ -11,7 +11,7 @@ import { DEFAULTS } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
-import { ownerColour } from "../adapters/render-canvas2d/world-map.js";
+import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
@@ -116,15 +116,15 @@ render.mount($("cv"));
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") });
 
 // the COMMAND panel's small plan: the renderer's colours (ghosts by ci, the
-// heroes as on the minimap: the seat's tint, else the seat palette) and the
-// commands.plan.* sizes (% values, command-plan.js divides them)
-const PAL = loadAssets().get("palette"), OWNERS = loadAssets().get("worldmap").owners;
+// heroes by the maze's own rule, draw.js heroCol) and the commands.plan.*
+// sizes (% values, command-plan.js divides them)
+const PAL = loadAssets().get("palette");
 const nth = (list, i) => list[((i % list.length) + list.length) % list.length];
 const panel = createCommandPanel({
   root: $("cmd"),
   col: {
     ghost: (ci) => nth(PAL.ghost, ci || 0),
-    hero(i){ const k = seatTints.of(i); return k === null ? nth(PAL.seat, i) : ownerColour(OWNERS, k); },
+    hero: (i, v) => heroCol({ pal: PAL }, v, i),
     ours: PAL.ours, foreign: PAL.foreign, wall: loadAssets().get("wall").body,
   },
   sz: { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,

@@ -1,8 +1,8 @@
 // src/adapters/hud-dom/command-plan.js — the COMMAND panel's small live
 // plan of the whole maze (spec 2026-11-29-command-panel-design, Task 3).
 // Pure canvas drawing on a plain 2D ctx: no DOM lookup, no HTML, no theme
-// import; colours come only from col = {ghost(ci), hero(i), ours, foreign,
-// wall}, and the sizes only from sz = {fadeAlpha, heroR, meR, ghostSize,
+// import; colours come only from col = {ghost(ci), hero(i, view), ours,
+// foreign, wall}, and the sizes only from sz = {fadeAlpha, heroR, meR, ghostSize,
 // ringGap, iconSize}: the commands.plan.* numbers (numbers-table.js), all
 // in %, handed in by main.js (no config import here either). Plan space: cell (x, y) covers [x*cell, (x+1)*cell) on each axis.
 // Draw order: walls, the picked ghost's points, the ghosts, the live heroes
@@ -94,17 +94,24 @@ function drawPoints(ctx, view, S, c, col){
 }
 
 // a ghost square: filled, or hollow while eaten
+const hollow = (ctx, x, y, s, color) => { ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x, y, s, s); };
 const GHOST_RECT = {
-  true:  (ctx, x, y, s, color) => { ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x, y, s, s); },
+  true:  hollow,
   false: (ctx, x, y, s, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, s, s); },
 };
+// a ghost not picked: a full-alpha outline in its own colour over its faded
+// body, so all of them stay easy to see (the eaten one is an outline already)
+const FADED_RIM = { true: hollow, false: () => {} };
 
 function drawGhosts(ctx, view, S, c, col, sz){
   const s = Math.max(2, c * sz.ghostSize / PCT);
   for (let i = 0; i < view.ghosts.length; i++){
     const g = view.ghosts[i];
-    ctx.globalAlpha = GHOST_ALPHA[!!S && i === S.ghost](sz) / PCT;
-    GHOST_RECT[!!g.eaten](ctx, (g.x + 0.5) * c - s / 2, (g.y + 0.5) * c - s / 2, s, col.ghost(g.ci));
+    const picked = !!S && i === S.ghost, x = (g.x + 0.5) * c - s / 2, y = (g.y + 0.5) * c - s / 2;
+    ctx.globalAlpha = GHOST_ALPHA[picked](sz) / PCT;
+    GHOST_RECT[!!g.eaten](ctx, x, y, s, col.ghost(g.ci));
+    ctx.globalAlpha = 1;
+    FADED_RIM[!picked && !g.eaten](ctx, x, y, s, col.ghost(g.ci));
   }
   ctx.globalAlpha = 1;
 }
@@ -116,7 +123,7 @@ function drawHeroes(ctx, view, c, col, sz){
     if (!h || !h.alive) continue;
     const x = (h.x + 0.5) * c, y = (h.y + 0.5) * c;
     const r = Math.max(1, c * HERO_R[i === view.me](sz) / PCT);
-    ctx.fillStyle = col.hero(i);
+    ctx.fillStyle = col.hero(i, view);
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     const m = heroMark(view, i);
     ctx.strokeStyle = col[m.side];

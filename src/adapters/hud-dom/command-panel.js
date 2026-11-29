@@ -58,8 +58,12 @@ function createCommandPanel(o){
   root.append(btn, panel);
   // the key under the plan: the plan's own icons, in the key's CSS colour
   // (read once the panel is in the page)
+  const dpr = () => doc.defaultView.devicePixelRatio || 1;
   for (const c of panel.querySelectorAll("canvas[data-icon]")){
-    const k = c.getContext("2d"), h = c.width / 2;
+    const k = c.getContext("2d"), w = c.width, h = w / 2, d = dpr();
+    c.style.width = c.style.height = w + "px";          // CSS px; the backing store at dpr
+    c.width = c.height = Math.round(w * d);
+    k.setTransform(d, 0, 0, d, 0, 0);
     k.strokeStyle = doc.defaultView.getComputedStyle(c).color || col.ours;
     k.lineWidth = 1;
     ICON[c.dataset.icon](k, h, h, h - 1);
@@ -99,13 +103,24 @@ function createCommandPanel(o){
     d.home = S.home ? point(S.home) : "";
   }
 
+  // the plan box takes the panel's width and the maze's shape (its height
+  // is capped in CSS); L, the dataset and taps are in CSS px, the backing
+  // store is CSS px x devicePixelRatio
   function paintPlan(){
-    if (!view || !view.maze || !planBox.clientWidth) return;
+    if (!view || !view.maze) return;
+    const shape = view.cols + " / " + view.rows;
+    if (planBox.style.aspectRatio !== shape) planBox.style.aspectRatio = shape;
+    if (!planBox.clientWidth) return;
     L = planLayout(view.cols, view.rows, planBox.clientWidth, planBox.clientHeight);
-    if (plan.width !== L.w || plan.height !== L.h){ plan.width = L.w; plan.height = L.h; }
+    const d = dpr(), bw = Math.round(L.w * d), bh = Math.round(L.h * d);
+    if (plan.width !== bw || plan.height !== bh){
+      plan.width = bw; plan.height = bh;
+      plan.style.width = L.w + "px"; plan.style.height = L.h + "px";
+    }
     plan.dataset.cell = String(L.cell);
     plan.dataset.cols = String(view.cols);
     plan.dataset.rows = String(view.rows);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, L.w, L.h);
     drawPlan(ctx, view, S, L, col, sz);
   }
@@ -156,8 +171,8 @@ function createCommandPanel(o){
     if (!open || !view || !L) return;
     const r = plan.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const cell = planCell(L, view, (e.clientX - r.left) * plan.width / r.width,
-                                   (e.clientY - r.top) * plan.height / r.height);
+    const cell = planCell(L, view, (e.clientX - r.left) * L.w / r.width,
+                                   (e.clientY - r.top) * L.h / r.height);
     if (!cell) return;
     emitAll(tapCell(S, view, cell, memo));
     paint();
