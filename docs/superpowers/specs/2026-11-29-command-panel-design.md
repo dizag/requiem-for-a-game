@@ -26,6 +26,20 @@ The panel is one column, top to bottom:
    - the picked ghost's points: the route numbered and joined by a line, the
      area, or the home.
    You tap the plan to place points. (Added by the owner after the drawing.)
+   - **Each hero carries two marks** (owner, 2026-11-29: "visualise whether
+     he is ours or foreign (later in the clan sense) and whether he came in
+     for transit or to conquer, maybe with icons"):
+     - **ours or foreign:** a ring around the dot, green for ours and red
+       for foreign. Today "ours" means only the maze's owner. When clans
+       come, it will mean my clan, and only one function changes.
+     - **why he is here:** a small icon on the dot. A house means the owner
+       of this maze. Two arrows mean a transit that paid the fee. Crossed
+       swords mean an attacker.
+     - A small key under the plan explains the icons.
+   - This needs one new View entry: the `portals` plugin gives
+     `{transit: [seats]}`. That plugin already keeps this list, it just
+     never shows it. This is a read-only addition. No rule and no wire
+     command changes.
 4. At the bottom, **CLEAR** and **CLOSE**.
 
 The game keeps running behind the panel.
