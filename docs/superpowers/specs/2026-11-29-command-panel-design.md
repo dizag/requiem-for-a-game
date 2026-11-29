@@ -15,9 +15,17 @@ The panel is one column, top to bottom:
    - Row 1: GUARD, PATROL, HUNT, AMBUSH.
    - Row 2: AGGRESSIVE, PASSIVE, STEALTH, RUSH.
    - The lit buttons show what the picked ghost is doing right now.
-3. **A small plan of the whole maze.** It shows the picked ghost's points:
-   the route numbered and joined by a line, the area, or the home. The other
-   ghosts are faded and my hero is a dot. You tap the plan to place points.
+3. **A small plan of the whole maze, live.** It is redrawn every frame from
+   the same View as the game:
+   - **where each of the 4 ghosts is right now.** The picked one is bright
+     and the others are faded but still visible;
+   - **where my hero is**;
+   - **where the opponents are**: every other hero in the maze, such as an
+     attacker or someone passing through, in a colour that stands out from
+     the ghosts;
+   - the picked ghost's points: the route numbered and joined by a line, the
+     area, or the home.
+   You tap the plan to place points. (Added by the owner after the drawing.)
 4. At the bottom, **CLEAR** and **CLOSE**.
 
 The game keeps running behind the panel.
@@ -43,8 +51,8 @@ The game keeps running behind the panel.
 
 ## Goals
 - Picking a ghost and giving an order never needs a click in the big maze.
-- You can see the whole maze, and the picked ghost's current order, at a
-  glance.
+- You can see the whole maze, where the ghosts and the opponents are right
+  now, and the picked ghost's current order, at a glance.
 
 ## Non-goals
 - No change to the wire commands (`tpl`, `mod`, `tplClear`, `own`), the
@@ -55,6 +63,8 @@ The game keeps running behind the panel.
 ## Anti-goals
 - An order goes to a ghost other than the one that is lit.
 - Tapping the plan moves my hero or clicks through to the game.
+- The plan lags behind the game or shows a hero the main view would hide (for
+  example while that hero's spawn shield or STEALTH hides it).
 
 ## Approaches
 1. **Plan inside the panel** (picked, owner's choice): the panel draws its
