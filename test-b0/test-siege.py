@@ -16,10 +16,10 @@
 #   S3  B ATTACKs by code (the play hook): A, in the lobby, gets the
 #       alert bar (shown, blinking, the 880 Hz beep). B's own hero blinks while its entry shield is on (pixels
 #       against the renderer's rule) and B's siege bar shows.
-#   S4  A clicks WATCH on the alert bar: the commander. A sends tpl (the
-#       real panel when a ghost is on its canvas, else the panel's command
-#       shape); A and B apply it and their wireHash is equal at every
-#       common tick.
+#   S4  A clicks WATCH on the alert bar: the commander. A sends tpl through
+#       the real panel (the first live ghost's button, GUARD, passive, one
+#       tap on the plan at the ghost's cell); A and B apply it and their
+#       wireHash is equal at every common tick.
 #   S5  C ATTACKs; A (back in the lobby) gets the alert again and clicks
 #       DEFEND: A's hero enters. C walks to a tower and takes its flag: the
 #       tower is drawn in C's colour with a pennant and no energizer, the
@@ -37,6 +37,8 @@
 #   PAC_PAGE=index.html <venv>/python -I _v9-work/pw.py test-b0/test-siege.py
 import json, os, socket, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from panel_steps import RANGE_DEF, guard_ghost
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.environ.get("PAC_PAGE", "index.html")
@@ -542,37 +544,14 @@ def run(b):
     bm = A.evaluate(BANNER)
     check("DIED" not in bm, "S4c' no death banner over the commander's live maze", bm)
     for P in (A, B): P.evaluate(HREC)
-    vis = A.evaluate("""() => { const a = window.__PAC_APP, v = a.loop().view(), cv = document.getElementById('cv');
-        const r = cv.getBoundingClientRect();
-        for (let i = 0; i < v.ghosts.length; i++){ const g = v.ghosts[i]; if (g.eaten) continue;
-          const p = a.screenOf(g.x, g.y);
-          if (p && p[0] > r.left + 30 && p[0] < r.right - 30 && p[1] > r.top + 30 && p[1] < r.bottom - 30)
-            return [i, p[0], p[1], g.x, g.y]; }
-        return null; }""")
-    if vis:
-        gi = vis[0]
-        A.mouse.click(vis[1], vis[2])
-        sel = wait(lambda: A.evaluate("() => document.getElementById('cmdPanel').dataset.ghost"), 3)
-        a1 = A.evaluate("([x, y]) => window.__PAC_APP.screenOf(x, y)", [vis[3] - 3, vis[4] - 3])
-        a2 = A.evaluate("([x, y]) => window.__PAC_APP.screenOf(x, y)", [vis[3] + 3, vis[4] + 3])
-        A.mouse.move(a1[0], a1[1]); A.mouse.down(); A.mouse.move(a2[0], a2[1], steps=4); A.mouse.up()
-        A.click("#cmdPanel button[data-x='passive']")
-        A.fill("#cmdPanel input[name='range']", "4")
-        A.dispatch_event("#cmdPanel input[name='range']", "input")
-        A.click("#cmdPanel button[data-x='apply']")
-        note("tpl through the real panel (ghost %d on A's canvas, selected %s)" % (gi, sel))
-    else:
-        gi = 0
-        A.evaluate("""() => { const w = window.__PAC_APP.world(), g = w.ghosts[0], S = w.SCALE;
-          const x = Math.round(g.x / S), y = Math.round(g.y / S);
-          window.__PAC_APP.loop().cmd({ k: "tpl", ghost: 0, kind: "ghost.patrol",
-            region: [Math.max(0, x - 3), Math.max(0, y - 3), Math.min(w.COLS - 1, x + 3), Math.min(w.ROWS - 1, y + 3)],
-            onDetect: "passive", range: 4 }); return true; }""")
-        note("no ghost on A's canvas: tpl through loop.cmd in the panel's shape")
+    reg, want, gi = guard_ghost(A, "passive")
+    check(gi >= 0 and reg == want, "S4d' the commander's panel: a ghost, GUARD, a tap (the +-3 area)",
+          (gi, reg, want))
     tA = wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(A)), 6)
     tB = wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(B)), 6)
     check(bool(tA) and tA == tB and tA["kind"] == "ghost.patrol" and tA["onDetect"] == "passive"
-          and tA["range"] == 4, "S4d the commander's tpl lands on A and B alike", (tA, tB))
+          and tA["range"] == RANGE_DEF and ",".join(map(str, tA["region"])) == reg,
+          "S4d the commander's tpl lands on A and B alike", (tA, tB, reg))
     time.sleep(3.0)
     hA, hB = A.evaluate(HGET), B.evaluate(HGET)
     n, bad = cmp_hashes(hA, hB)
