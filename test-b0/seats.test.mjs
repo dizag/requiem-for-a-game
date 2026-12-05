@@ -197,11 +197,12 @@ test("seatState: none/away/taken/paused/free/play", () => {
 
 const { Lockstep } = require("../server/rooms/lockstep.cjs");
 const { refuse, refuseC } = require("../server/protocol/wire.cjs");
-const lockstepOf = (r) => new Lockstep({
+const lockstepOf = (r, over = {}) => new Lockstep({
   registry: { get: (c) => (c === r.code ? r : undefined) }, timeline: {}, clock: { now: () => 100000 },
   queries: new SeatQueries(), portal: { foreign: () => false }, records: { ownedRec: () => null },
   cooldowns: { coolLeft: () => 0 }, transits: {}, seats: {}, snapJudge: {},
   giveSeat: () => true, refuse, refuseC, deadOf: () => null, relayOnlyKinds: new Set(), lobbyMs: 0,
+  ...over,
 });
 
 test("resume refusal carries state", () => {
@@ -228,4 +229,42 @@ test("an owner-reserved seat that is cut stays taken for another identity", () =
   lockstepOf(r).onResume(z, { t: "resume", room: "se1", seat: 0, rules: "ab" });
   assert.equal(z.sent[0].key, "refused.seatTaken");
   assert.equal(z.sent[0].state, "taken");
+});
+
+// final review I3: my identity's stale socket still looks live — a resume
+// from my new socket takes the seat over (giveSeat), the old tab hears
+// "elsewhere"; another identity (or none) is still refused as taken
+test("my own stale socket hands the seat over; another identity stays taken", () => {
+  const { queries } = make();
+  const old = sock("ME", { tab: "t1" }), b = sock("B"), me = sock("ME", { tab: "t2" });
+  const r = room([old, b], { rules: "ab" });
+  assert.equal(queries.seatState(r, 0, me, 100000), "handover", "my identity, another socket");
+  assert.equal(queries.seatState(r, 0, sock("Z"), 100000), "taken", "another identity");
+  assert.equal(queries.seatState(r, 0, sock(""), 100000), "taken", "no identity");
+  const given = [], paused = [];
+  const ls = lockstepOf(r, { giveSeat: (...a) => { given.push(a); return true; },
+                             timeline: { pauseSend: (...a) => paused.push(a.slice(1)) } });
+  ls.onResume(me, { t: "resume", room: "se1", seat: 0, rules: "ab" });
+  assert.equal(given.length, 1, "the seat is handed over");
+  assert.equal(given[0][1], me);
+  assert.equal(given[0][2], 0);
+  assert.equal(given[0][4], false, "a return, not a BACK");
+  assert.deepEqual(me.sent, [], "no refusal");
+  assert.deepEqual(old.sent, [{ t: "ident", k: "elsewhere" }], "the old tab is told");
+  assert.deepEqual(paused, [], "no pause to lift");
+  const z = sock("Z");
+  lockstepOf(r).onResume(z, { t: "resume", room: "se1", seat: 0, rules: "ab" });
+  assert.equal(z.sent[0].key, "refused.seatTaken");
+});
+
+test("handover from the same tab's stale socket: no elsewhere; its pause falls", () => {
+  const old = sock("ME", { tab: "t1", pausedUntil: 100500 }), me = sock("ME", { tab: "t1" });
+  const r = room([old, sock("B")], { rules: "ab" });
+  const given = [], paused = [];
+  lockstepOf(r, { giveSeat: (...a) => { given.push(a); return true; },
+                  timeline: { pauseSend: (...a) => paused.push(a.slice(1)) } })
+    .onResume(me, { t: "resume", room: "se1", seat: 0, rules: "ab" });
+  assert.equal(given.length, 1);
+  assert.deepEqual(old.sent, [], "this tab's own stale socket is not told elsewhere");
+  assert.deepEqual(paused, [[0, 0]], "the stale socket's pause is lifted");
 });

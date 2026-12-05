@@ -206,6 +206,17 @@ class Lockstep {
     if (r.players[seat] === ws) { ws.send(JSON.stringify({ t: "seat", state: state })); return; }
     this.refuseC(ws, "refused.seatGone", { seat: seat }, { state: state });
   }
+  /* Final review I3: my identity's other socket still holds the seat (a
+     phone that redialed before the server saw the old one die). The old
+     socket's tab is told "elsewhere" as an account eviction would (unless
+     it is this very tab's stale socket); a pause it held falls; giveSeat
+     terminates it and sends the bundle to the new one. */
+  handOver(ws, r, seat) {
+    const old = r.players[seat];
+    if (!(old.tab && old.tab === ws.tab)) try { old.send(ELSEWHERE); } catch (e) {}
+    if ((old.pausedUntil || 0) > this.clock.now()) this.timeline.pauseSend(r, seat, 0);
+    this.giveSeat(r, ws, seat, pendOf(r, seat), false);
+  }
   /* Final review I2 (spec §2.2): a BACK onto a seat that went out of
      an owned maze is a new entry — ATTACK_COOL holds here as on
      join/create (an away seat has not gone out) */
@@ -262,12 +273,15 @@ class Lockstep {
 /* P2 resume by seat state (seat-queries.cjs seatState). Връщащият се
    играч праща resume вместо join; отговорът е bundle (giveSeat) или
    отказ, който носи state. none е отказан преди таблицата (noRound). */
+const ELSEWHERE = JSON.stringify({ t: "ident", k: "elsewhere" });
 const pendOf = (r, seat) => r.pending && r.pending.get(seat);
 const RESUME_BY_STATE = {
   none(ws, r, seat, state) { this.refuseC(ws, "refused.noRound", { code: r.code }, { state: state }); },
   // net §6.7: BACK after away — the hole closes at a common tick
   away(ws, r, seat) { this.giveSeat(r, ws, seat, pendOf(r, seat), true); },
   taken(ws, r, seat, state) { this.refuseC(ws, "refused.seatTaken", { seat: seat }, { state: state }); },
+  // final review I3: the same identity on a new socket — the seat moves to it
+  handover(ws, r, seat) { this.handOver(ws, r, seat); },
   // the resume window is open: the seat comes back from mid-stream
   paused(ws, r, seat, state) {
     const pd = pendOf(r, seat);
