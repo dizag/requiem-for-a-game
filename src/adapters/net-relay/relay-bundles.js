@@ -29,7 +29,7 @@ export function installBundles(R) {
     for (const e of (Array.isArray(m.cmds) ? m.cmds : []))
       if (Array.isArray(e) && Number.isInteger(e[0])) R.addPending(e[0], e[1], e[2]);
     S.topSure = true;            // a fresh room: the relay's top starts at -1
-    S.ls = createLock({ me: m.role, N: m.N, send: R.netSend });
+    S.ls = createLock({ me: m.role, N: m.N, send: R.netSend, now: R.now });
     S.ls.preload();
     R.note("net.playing", { role: m.role, n: m.N, seed: S.seed });
     // the room is the authority on its rules (pac-net.js netRoomRules): its
@@ -59,7 +59,7 @@ export function installBundles(R) {
     S.carry = [];             // I1: a reseat starts with no carry
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.seat;
     const RA = (m.resumeAt != null) ? m.resumeAt : m.C;
-    const ls = createLock({ me: m.seat, N: m.N, send: R.netSend, startTick: m.C });
+    const ls = createLock({ me: m.seat, N: m.N, send: R.netSend, startTick: m.C, now: R.now });
     for (const pr of (m.out || [])) {
       if (pr[0] === m.seat) continue;
       ls.out.set(pr[0], pr[1]);

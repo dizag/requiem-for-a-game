@@ -1,14 +1,13 @@
 // src/adapters/net-relay/lockstep-step.js — one lockstep step: status(T)
-// (ok / wait / stall / dead, the NACK of a missing code) and frame(T) (the
+// (ok / wait / stall / lost, the NACK of a missing code) and frame(T) (the
 // codes of tick T, kept in hist for late NACKs). Installed on the lock
 // object ls by createLock (lockstep.js).
 import { D, HOLD_MS } from "./lockstep-consts.js";
 
 /** status and frame on ls; now / send are the lock's clock and out path */
 export function installStep(ls, now, send) {
-  // 'ok' | 'wait:p' | 'stall:p' | 'dead:p'
+  // 'ok' | 'wait:p' | 'stall:p' | 'lost:p'
   ls.status = function (T) {
-    if (ls.dead) return "dead:" + ls.reason;
     const miss = [];
     for (let p = 0; p < ls.N; p++) {
       if (p === ls.me) continue;
@@ -28,16 +27,10 @@ export function installStep(ls, now, send) {
     let held = false;
     for (const p of miss) if (ls.peerPause[p] > now()) held = true;
     ls.held = held; ls.paused = true;
-    if (!held) {
-      if (waited > ls.deadMs) {
-        ls.dead = true;
-        ls.reason = "няма вход " + Math.round(waited / 100) / 10 + "s";
-        return "dead:" + ls.reason;
-      }
-    } else if (waited > HOLD_MS) {
-      ls.dead = true; ls.reason = "паузата отиде на 60s";
-      return "dead:" + ls.reason;
-    }
+    // seat states Task 3: a long wait (or a held pause past HOLD_MS) is not
+    // a death — "lost" makes the pump ask the relay (comeBack). Not sticky:
+    // the input coming (or the relay's seat answer) ends it.
+    if (waited > (held ? HOLD_MS : ls.deadMs)) return "lost:" + miss.join(",");
     // дупка = batch-ите, които покриваха T, са минали и няма да дойдат.
     // Тогава (или след паузата) поискаме кода — при жив канал се заздравява.
     let hole = false;

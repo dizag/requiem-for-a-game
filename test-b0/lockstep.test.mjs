@@ -152,3 +152,30 @@ test("leave frees the seat and ends its transit", () => {
   assert.equal(r.free.has(1), true);
   assert.equal(r.takers.size, 0);
 });
+
+// ---- seat states Task 3: the client lock (src/adapters/net-relay) never
+// dies from waiting; a long wait is "lost" and the pump asks the relay ----
+const { createLock } = await import("../src/adapters/net-relay/lockstep.js");
+
+test("long wait is lost, not dead", () => {
+  let t = 1000;
+  const ls = createLock({ me: 0, N: 2, send: () => {}, now: () => t });
+  assert.match(ls.status(0), /^wait/);
+  t += ls.deadMs + 1;
+  assert.match(ls.status(0), /^lost:1/);
+  assert.ok(!ls.dead, "a long wait does not kill the lock");
+  // not sticky: the input comes, the step goes on
+  ls.boxes.set("0,1", 0);
+  assert.equal(ls.status(0), "ok");
+});
+
+test("a held pause past HOLD_MS is lost, not dead", async () => {
+  const { HOLD_MS } = await import("../src/adapters/net-relay/lockstep.js");
+  let t = 1000;
+  const ls = createLock({ me: 0, N: 2, send: () => {}, now: () => t });
+  ls.status(0);
+  ls.peerPause[1] = t + HOLD_MS * 2;           // the peer keeps saying p on:1
+  t += HOLD_MS + 1;
+  assert.match(ls.status(0), /^lost:1/);
+  assert.ok(!ls.dead);
+});

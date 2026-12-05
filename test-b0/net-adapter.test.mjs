@@ -564,20 +564,23 @@ test("setHidden(true) sends p on:1 every keepMs; setHidden(false) sends p on:0 a
   assert.equal(a.status().dead, false);
 });
 
-test("setHidden(false) after more than deadMs hidden: the net dies (the match is over)", async () => {
+// seat states Task 3: a long hide no longer ends the match on its own —
+// the client asks the relay (comeBack -> resume) and lives
+test("shown after long hide asks the relay", async () => {
   let t = 1000;
+  const sent = [];
   const a = createRelayNet({ url: URL, id: "ffffffff-0000-4000-8000-000000000006", rulesHex: RULES_HEX,
-                             WebSocket: WebSocket, now: () => t });
+                             WebSocket: recordingWS(sent), now: () => t });
   nets.push(a);
   a.onTick(() => {});
   const po = a.open("HIDE2@2", { create: true });
   a.startNow();                       // alone in a 2-seat room: start now
   await po;
   a.setHidden(true);
-  t += 10001;
+  t += 11000;
   a.setHidden(false);
-  assert.equal(a.status().dead, true);
-  assert.match(a.status().msg, /paused 10 s/);
+  assert.equal(sent.filter((m) => m.t === "resume").length, 1, "the relay was asked");
+  assert.equal(a.status().dead, false, a.status().msg);
 });
 
 // §6.8 (Task 7, named contract change): the relay no longer clamps coolTicks;
@@ -641,7 +644,9 @@ function fakeClock() {
   };
   return c;
 }
-async function backNet(id, code, extra) {
+// waitPeer: the room waits for its second seat (the caller seats it and
+// awaits a.opened); else the lone seat starts now
+async function backNet(id, code, extra, waitPeer) {
   const st = { fail: false, hang: false, swallow: false, swallowIdent: false, made: 0, closes: 0,
                closedHung: 0, hung: [], last: null, sent: [] };
   const clk = fakeClock();
@@ -652,6 +657,7 @@ async function backNet(id, code, extra) {
   a.onTick(() => {});
   a.onResume(() => {});
   const po = a.open(code + "@2", { create: true });
+  if (waitPeer) { a.opened = po; await sleep(50); return { a, st, clk }; }
   a.startNow();                       // alone in a 2-seat room: start now
   await po;
   return { a, st, clk };
@@ -784,5 +790,40 @@ test("seat answer clears a stale cut", async () => {
   assert.equal(a.status().cut, true);
   ws.onmessage({ data: JSON.stringify({ t: "seat", state: "play" }) });
   assert.equal(a.status().cut, false, "the seat plays: no cut left");
+  assert.equal(a.status().dead, false, a.status().msg);
+});
+
+// ---- seat states Task 3: a long wait asks the relay, a desync still dies ----
+test("desync still dies", async () => {
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000031", "DSYNC");
+  a.onTick((tick, codes, cmds, stage, needHash) => (needHash ? 7 : undefined));
+  const T = a.status().exec + 10 - ((a.status().exec + 10) % 5) + 4;   // a hashed tick ahead
+  st.last.onmessage({ data: JSON.stringify({ t: "H", tick: T, h: 8, src: 1 }) });
+  for (let i = 0; i < 40 && !a.status().dead; i++) a.pump(8);
+  assert.equal(a.status().dead, true, "a different H kills the net");
+  assert.equal(st.sent.filter((m) => m.t === "resume").length, 0, "no resume after a desync");
+  assert.equal(clk.pending().length, 0, "no back timer");
+});
+
+test("lost asks the relay once per fall, and again on the next fall", async () => {
+  const clock = { t: 1000 };
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000032", "LOSTW", () => ({ now: () => clock.t }), true);
+  const b = makeNet("abcdabcd-0000-4000-8000-000000000033");   // seated, never pumped
+  await b.net.open("LOSTW@2", {});
+  await a.opened;
+  const resumes = () => st.sent.filter((m) => m.t === "resume").length;
+  await until(() => { a.pump(8); return a.status().stalled; }, 3000, "a waits for b");
+  clock.t += 10001;
+  a.pump(8);
+  assert.equal(resumes(), 1, "lost: the relay was asked");
+  a.pump(8); a.pump(8);
+  assert.equal(resumes(), 1, "one comeBack per fall");
+  assert.equal(a.status().dead, false, a.status().msg);
+  await until(() => clk.pending().length === 0, 3000, "the relay's seat answer");
+  a.pump(8);                          // the wait starts again: not lost
+  assert.equal(resumes(), 1);
+  clock.t += 10001;
+  a.pump(8);
+  assert.equal(resumes(), 2, "the next fall asks again");
   assert.equal(a.status().dead, false, a.status().msg);
 });

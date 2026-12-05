@@ -8,7 +8,8 @@
 //   'wait:p'   < pauseMs (300 ms)  = нормален лаг, стъпката просто чака
 //   'stall:p'  > pauseMs           = ОБЩА ПАУЗА, възстановима: поисканият
 //                                    код идва по NACK и играта продължава
-//   'dead:p'   > deadMs (10 s)     = прекъсване, повече няма как да се поднови
+//   'lost:p'   > deadMs (10 s)     = загубен: помпата пита релето (comeBack),
+//                                    не умира сама (seat states Task 3)
 // Нищо НЕ се измисля: отговор на NACK идва само от собствения запис на
 // източника (own или hist). Няма запис = кодът е 0 (няма натискане), също
 // от hist/own, не от предположение.
@@ -47,7 +48,7 @@ export function createLock(opts) {
     sentThrough: -1,
     execTick: opts.startTick || 0,
     waitTick: -1, waitSince: 0, nackAt: 0,
-    paused: false, dead: false, reason: "", held: false,
+    paused: false, held: false,
     peerPause: new Array(opts.N).fill(0),  // p -> краен срок на неговата пауза
     answered: new Map(),              // NACK key -> кога отговорих (анти-спам, НЕ отказ)
     hIn: new Map(),                    // tick -> вражески tickHash (5-та)

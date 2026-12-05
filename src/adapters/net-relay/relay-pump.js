@@ -45,6 +45,25 @@ export function installPump(R) {
     return { needHash: needHash, h: h };
   }
 
+  // a step that cannot run (ls.status): wait / stall note the stall; lost
+  // (seat states Task 3) asks the relay once per fall — S.backing, cleared
+  // when the fall is over (backDone, the seat answer, a status not lost)
+  function stall(ls, T) {
+    S.stalled = true;
+    S.backing = false;
+    R.note(ls.held ? "net.oppPaused" : "net.oppWait", { tick: T });
+  }
+  const NOT_OK = {
+    wait: stall,
+    stall: stall,
+    lost() {
+      S.stalled = true;
+      if (S.backing) return;
+      S.backing = true;
+      R.comeBack();
+    },
+  };
+
   // deliver up to n ready ticks (the runNet loop without the clock)
   net.pump = function (n) {
     n = n == null ? 8 : n;
@@ -67,15 +86,8 @@ export function installPump(R) {
       const T = ls.execTick;
       const st = ls.status(T);
       if (ls.desync) { R.die("net.desync", { why: ls.desync }); break; }
-      if (st !== "ok") {
-        if (st.indexOf("dead") === 0) R.die("net.connLost", { why: st.slice(5) });
-        else {
-          S.stalled = true;
-          if (ls.held) R.note("net.oppPaused", { tick: T });
-          else R.note("net.oppWait", { tick: T });
-        }
-        break;
-      }
+      if (st !== "ok") { NOT_OK[st.slice(0, st.indexOf(":"))](ls, T); break; }
+      S.backing = false;                    // the input came: the fall is over
       if (S.stalled) { S.stalled = false; S.forceH = true; R.note("net.resuming", { tick: T }); }
       const f = ls.frame(T);
       // net §6.7: the bundle's line first (its kinds), then the live
@@ -130,7 +142,7 @@ export function installPump(R) {
   // A hidden tab (pac-loop.js visibilitychange): the pumps stand still and
   // the peers get a 'p' keepalive every 2 s, so they wait (the common pause
   // lasts up to 60 s) instead of declaring a drop. Back after more than
-  // deadMs without our input = the match is over; else 'p' on:0.
+  // deadMs without our input asks the relay (comeBack); else 'p' on:0.
   let keepT = 0, hiddenAt = 0;
   function stopKeep() { if (keepT) { clearInterval(keepT); keepT = 0; } }
   net.setHidden = function (on) {
@@ -151,11 +163,8 @@ export function installPump(R) {
     S.acc = 0;                       // no burst of the hidden time on return
     // dropped or cut while hidden: the way back runs now (relay-back.js)
     if (S.backWhenShown) { S.backWhenShown = false; S.stalled = false; R.comeBack(); return; }
-    const gap = now() - hiddenAt;
-    if (gap > S.ls.deadMs) {
-      R.die("net.otherStopped", { s: (gap / 1000).toFixed(0) });
-      return;
-    }
+    // hidden past deadMs: the relay says where my seat stands (Task 3)
+    if (now() - hiddenAt > S.ls.deadMs) { S.stalled = false; R.comeBack(); return; }
     R.netSend({ t: "p", on: 0, src: S.ls.me });
     S.stalled = false;
   };

@@ -54,6 +54,7 @@ export function createRelayState(o) {
     backTry: 0, backTimer: 0,   // tries since the seat was last back; the one timer
     backDialing: null,          // the dialed socket until its resume goes out
     backWhenShown: false,       // a way back waits for the tab to be shown
+    backing: false,             // the pump's lost fall already called comeBack
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     snapRefused: "", refused: "",
     steward: -1, stewardLive: 0,  // Task 9: {t:"steward"} — the seat that snaps

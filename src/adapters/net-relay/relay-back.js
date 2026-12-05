@@ -62,7 +62,8 @@ export function installBack(R) {
     armBack();
   }
   // BACK or my seat bundle: the seat is back, the next drop starts at 600
-  function backDone() { stopBack(); S.backTry = 0; }
+  // (S.backing: the pump's lost fall is over too — the next one asks again)
+  function backDone() { stopBack(); S.backTry = 0; S.backing = false; }
   // ruling R1 {t:"seat", state}: this socket already is my seat's — play on
   const SEAT_STATE = {
     play() {},
