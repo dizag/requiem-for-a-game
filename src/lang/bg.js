@@ -163,7 +163,7 @@ export default {
   "net.oppWait": "ЧАКАМЕ ПРОТИВНИКА · тик {tick}",
   "net.resuming": "ПРОДЪЛЖАВАМЕ · тик {tick}",
   "net.connRefused": "връзката с {url} е отказана",
-  "net.dropped": "връзката падна — опит {n} за връщане на седалка {seat}…",
+  "net.comingBack": "Връщане…",
   "net.connClosed": "връзката се затвори — R за нова игра",
   "net.roomGoneHome": "Тази стая вече я няма — върна се в своя лабиринт",
   "net.elsewhere": "този играч вече играе в друг раздел",

@@ -827,3 +827,19 @@ test("lost asks the relay once per fall, and again on the next fall", async () =
   assert.equal(resumes(), 2, "the next fall asks again");
   assert.equal(a.status().dead, false, a.status().msg);
 });
+
+// seat states Task 5: the RESUMING line clears once play has flowed 2 s
+test("resuming line clears once play flows", async () => {
+  const clock = { t: 1000 };
+  const { a } = await backNet("abcdabcd-0000-4000-8000-000000000041", "LINEK", () => ({ now: () => clock.t }), true);
+  const b = makeNet("abcdabcd-0000-4000-8000-000000000042");
+  await b.net.open("LINEK@2", {});
+  await a.opened;
+  await until(() => { a.pump(8); return a.status().stalled; }, 3000, "a waits for b");
+  const stop = pumpAll([b]);
+  await until(() => { a.pump(1); return /RESUMING/.test(a.status().msg); }, 3000, "play flows");
+  stop();
+  clock.t += 2100;
+  await until(() => { a.pump(1); return a.status().msg === ""; }, 3000, "the line clears");
+  assert.equal(a.status().msg, "", "cleared after 2 s of play");
+});

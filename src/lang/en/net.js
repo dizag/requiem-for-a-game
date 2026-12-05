@@ -26,7 +26,7 @@ export default {
   "net.oppWait": "WAITING FOR THE OPPONENT · tick {tick}",
   "net.resuming": "RESUMING · tick {tick}",
   "net.connRefused": "connection to {url} refused",
-  "net.dropped": "connection dropped — attempt {n} to return to seat {seat}…",
+  "net.comingBack": "Coming back…",
   "net.cut": "too far behind — seat {seat} rejoins from tick {from}…",
   "net.connClosed": "the connection closed — R for a new game",
   "net.roomGoneHome": "That room is gone — you are back in your own maze",

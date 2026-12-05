@@ -32,6 +32,7 @@ export function createRelayState(o) {
   const isLive = o.isLive || (() => true);
   const onStatus = o.onStatus || null;
   const now = o.now || (() => Date.now());
+  const lineKeep = o.lineKeep || DEFAULTS.LINE_KEEP;   // seat states Task 5
   const keepMs = o.keepMs || 2000;       // pac-loop.js: hidden-tab keepalive
   // seat states Task 2: the way back waits backFirst, doubling up to backMax
   // (relay.backFirst / relay.backMax); the timer through a swappable clock
@@ -154,7 +155,7 @@ export function createRelayState(o) {
     if (R.openRes) { const r = R.openRes; R.openRes = R.openRej = null; r(v); }
   }
   Object.assign(R, { WS, url, id, idh, rulesHex, mapId, plugins, wireMax, tickMs, isLive, onStatus, now,
-                     keepMs, backFirst, backMax, setTimer, clearTimer, isAdmin, onNames, S, onSignal, onMap, onTransit });
+                     keepMs, lineKeep, backFirst, backMax, setTimer, clearTimer, isAdmin, onNames, S, onSignal, onMap, onTransit });
   R.takeWarm = takeWarm;
   R.signal = signal;
   R.homeOf = homeOf;

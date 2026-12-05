@@ -88,7 +88,14 @@ export function installPump(R) {
       if (ls.desync) { R.die("net.desync", { why: ls.desync }); break; }
       if (st !== "ok") { NOT_OK[st.slice(0, st.indexOf(":"))](ls, T); break; }
       S.backing = false;                    // the input came: the fall is over
-      if (S.stalled) { S.stalled = false; S.forceH = true; R.note("net.resuming", { tick: T }); }
+      if (S.stalled) {
+        S.stalled = false; S.forceH = true; R.note("net.resuming", { tick: T });
+        S.lineMsg = S.msg; S.lineAt = R.now() + R.lineKeep;
+      }
+      if (S.lineAt && R.now() >= S.lineAt) {   // 2 s of play: the resuming line goes
+        S.lineAt = 0;
+        if (S.msg === S.lineMsg) { S.msg = ""; if (R.onStatus) try { R.onStatus(""); } catch (e) {} }
+      }
       const f = ls.frame(T);
       // net §6.7: the bundle's line first (its kinds), then the live
       // V/BACK kinds of the seats it does not tell at T

@@ -170,7 +170,9 @@ test("sessionHash uint32", () => {
   // (relay.backFirst / relay.backMax, seat states Task 2: the way back): -> 709523234
   assert.notEqual(h, 709523234, "the STD sessionHash: relay.backFirst / backMax");
   // (relay.reopenGap, seat states Task 4: the reopen guard): -> 2556471660
-  assert.equal(h, 2556471660, "the STD sessionHash: relay.reopenGap added");
+  assert.notEqual(h, 2556471660, "the STD sessionHash: relay.reopenGap added");
+  // (relay.lineKeep, seat states Task 5: the RESUMING line clears): -> 1930665836
+  assert.equal(h, 1930665836, "the STD sessionHash: relay.lineKeep added");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

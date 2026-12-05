@@ -56,7 +56,7 @@ export function installBack(R) {
     if (S.hidden) { S.backWhenShown = true; if (R.stopKeep) R.stopKeep(); return; }
     if (S.backTimer) return;          // a try is out: its timer decides
     if (inFlight()) { armBack(); return; }   // no second socket, no resume past ident
-    R.note("net.dropped", { n: S.backTry + 1, seat: S.seat });
+    R.note("net.comingBack");
     if (S.ws && S.ws.readyState === 1) sendResume();
     else dial();
     armBack();

@@ -103,6 +103,9 @@ export const TABLE = {
   // seat states Task 4: the page reopens my maze after a refused return at
   // most once per reopenGap (session-hooks.js), so a refusal cannot loop
   REOPEN_GAP:     N("relay.reopenGap",                 "secMs",         1000,  600000, "ms",    "After the game refuses a return to a seat, the page opens your maze again at most once in this long."),
+  // seat states Task 5: the RESUMING status line stays this long once play
+  // flows again, then it clears (relay-pump.js)
+  LINE_KEEP:      N("relay.lineKeep",                  "secMs",         500,   60000,  "ms",    "After the game plays on again, the RESUMING line stays on screen this long, then it clears."),
   XC_HOLD:        N("relay.xcHold",                    "secMs",         1000,  600000, "ms",    "An owner command a player holds this long without playing it is dropped."),
   // ---- world map (relay-store.cjs, the relay's world and wallets)
   WORLD_FLUSH_MS: N("world.flush",                     "secMs",         100,   60000,  "ms",    "How often the relay writes the world to its data file."),
