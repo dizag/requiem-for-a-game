@@ -5,6 +5,10 @@
 // Pixel checks: no colour here may enter r(50..100), g>190, b>235 (the
 // window the gates count player 2's cyan in) — the values are the old ones.
 
+// the players' colours: an owned maze's 8 seats, and a player's own colour
+// by its home square (worldmap.owners below)
+const PLAYERS = Object.freeze(["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8",
+                               "#ff8a3d", "#b48cff"]);
 const PIXEL_NIGHT = {
   bg: { fill: "#0b1826", waiting: "#04070f",
         vignetteIn: "rgba(14,26,58,0)", vignetteOut: "rgba(1,2,8,.9)" },
@@ -36,8 +40,7 @@ const PIXEL_NIGHT = {
   palette: {
     player: ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8"],
     // an owned maze's 8 seats (siege): player's 6, then two more
-    seat: ["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8",
-           "#ff8a3d", "#b48cff"],
+    seat: PLAYERS,
     ghost: ["#ff3b30", "#2f6bff", "#bf4d84", "#00b3c8", "#ff9d2e", "#d0d8e8"],
     // the command panel's small plan: the ring round a hero of my side /
     // of another side (command-plan.js heroMark)
@@ -46,9 +49,11 @@ const PIXEL_NIGHT = {
   // the page's world map (render-canvas2d/world-map.js): my squares, an
   // owner's squares by its ownerIdx (owners, round), a nobody's square, the
   // fog outline of an unknown neighbour, the dot on the square I am in
+  // owners: a player's colour by its home square's tint (worldmap/tint.js);
+  // owner 2026-12-05: one colour per player everywhere, so it is the same
+  // list as palette.seat (the hero, its tower flags, its squares)
   worldmap: { mine: "#ffd94a", empty: "#3a4658", fog: "rgba(150,214,246,.45)",
-              here: "#ffffff",
-              owners: ["#ff5ad9", "#7dff5a", "#ff8a3d", "#b48cff", "#4ad9ff", "#2f6bff"] },
+              here: "#ffffff", owners: PLAYERS },
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },

@@ -24,7 +24,6 @@
 import { heroDown } from "./down.js";
 import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap } from "./overlays.js";
-import { ownerColour } from "./world-map.js";
 import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
@@ -38,7 +37,10 @@ function createCanvas2D(opts){
   const views = opts.views || {};
   const t = opts.t || ((key) => key);          // no text port: the keys show
   const T = themeOf(A);
-  const pluginTheme = themeForPlugins(T);
+  // a seat's / the maze owner's own colour index (app/worldmap/tint.js), or null
+  const tintAt = (i) => (opts.seatTint ? opts.seatTint(i) : null);
+  const ownerTint = () => (opts.ownerTint ? opts.ownerTint() : null);
+  const pluginTheme = themeForPlugins(T, { seat: tintAt, owner: ownerTint });
   let el = null, ctx = null;
 
   function mount(surface){ el = surface; ctx = el && el.getContext ? el.getContext("2d") : null; }
@@ -68,21 +70,18 @@ function createCanvas2D(opts){
     arcs(ctx, art); fly.step(art);
   }
 
-  const heroCol = (v, i) => colOf(T, v, i);
+  const heroCol = (v, i) => colOf(T, v, i, tintAt);
 
   // siege towers (Task 20, spec §7.3), world space, around my hero
   function drawSiege(v, px, py){
     const sg = v.siege;
     if (!sg) return;
     drawTowers(ctx, T, v, sg.towers,
-               (x, y) => !(Math.abs(x - px) > R + 1 || Math.abs(y - py) > R + 1));
+               (x, y) => !(Math.abs(x - px) > R + 1 || Math.abs(y - py) > R + 1), tintAt);
   }
 
-  // the minimap's other players: their world-map colour (opts.seatTint(i):
-  // the seat's tint, or null -> the seat palette)
-  const OWNERS = A.get("worldmap").owners, tintAt = (i) => (opts.seatTint ? opts.seatTint(i) : null);
-  const miniCol = (v, i) => { const k = tintAt(i); return k === null ? heroCol(v, i) : ownerColour(OWNERS, k); };
-  function drawMinimap(v, px, py){ minimap(ctx, T, v, px, py, miniCol); }
+  // the minimap's players: their own colour, as in the maze
+  function drawMinimap(v, px, py){ minimap(ctx, T, v, px, py, heroCol); }
 
   /** @param {View} v @param {number} alpha @param {{away?:boolean}} [ex] */
   function frame(v, alpha, ex){             // alpha: drawn as is (see the port)

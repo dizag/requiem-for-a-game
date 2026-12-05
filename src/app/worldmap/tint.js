@@ -6,18 +6,29 @@
 // tintOf({x, y}) -> an integer colour index (the painter takes it modulo
 //   its owner palette): x + 3y, so with 6 colours every neighbouring square,
 //   diagonals too, differs (steps 1, 3, 2, 4).
-// createSeatTints() -> { onMap(msg), of(seat) }: keeps the last map's
-//   seats (each seat's player's home square, or null) -> of(seat) the
-//   seat's tint, null when unknown.
+// createSeatTints() -> { onMap(msg), of(seat), owner() }: keeps the last
+//   map's seats (each seat's player's home square, or null) -> of(seat) the
+//   seat's tint, null when unknown; owner() the tint of the owner of the
+//   square I am in (its home square), null when free or unknown — the
+//   colour of that maze's flags while its owner is away.
 const STEP_Y = 3;
 const tintOf = (sq) => sq.x + STEP_Y * sq.y;
 const isSq = (s) => !!s && Number.isInteger(s.x) && Number.isInteger(s.y);
 
+const sameSq = (a, b) => a.x === b.x && a.y === b.y;
+// the home square of the owner of the square `here`, from the map's squares
+function ownerHome(msg){
+  const here = msg && msg.here, list = msg && Array.isArray(msg.squares) ? msg.squares : [];
+  const sq = isSq(here) ? list.find((s) => isSq(s) && sameSq(s, here)) : null;
+  return sq && isSq(sq.home) ? sq.home : null;
+}
+
 function createSeatTints(){
-  let seats = [];
+  let seats = [], home = null;
   return {
-    onMap(msg){ seats = msg && Array.isArray(msg.seats) ? msg.seats : []; },
+    onMap(msg){ seats = msg && Array.isArray(msg.seats) ? msg.seats : []; home = ownerHome(msg); },
     of(seat){ const s = seats[seat]; return isSq(s) ? tintOf(s) : null; },
+    owner(){ return home ? tintOf(home) : null; },
   };
 }
 

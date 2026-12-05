@@ -61,7 +61,10 @@ test("same owner same colour: the owner's home square gives it, on every viewer'
   assert.equal(b1.ownerIdx, b2.ownerIdx);
   assert.notEqual(b1.ownerIdx, c.ownerIdx);
   assert.ok(Number.isInteger(b1.ownerIdx) && Number.isInteger(c.ownerIdx));
-  assert.equal(mine.ownerIdx, null, "my squares have their own colour");
+  // owner 2026-12-05: one colour per player, mine too (my home square's)
+  assert.equal(mine.ownerIdx, tintOf({ x: 3, y: 0 }), "my squares in my own colour");
+  const homeless = mapModel({ t: "map", fog: [], squares: [{ x: 4, y: 0, whose: "mine", label: "a" }] });
+  assert.equal(homeless.cells[0].ownerIdx, null, "no home: the palette's mine");
   // another viewer sees carol first: the colours do not move
   const other = mapModel({ t: "map", here: null, fog: [], squares: [sq[1], sq[0]] }).cells;
   assert.equal(other[0].ownerIdx, c.ownerIdx);
@@ -92,6 +95,18 @@ test("seat tints: the map's seats -> each seat's colour index, null when unknown
   assert.equal(st.of(7), null);
   st.onMap({ t: "map" });
   assert.equal(st.of(0), null, "a map with no seats forgets them");
+});
+
+// owner 2026-12-05: the maze I am in flies its owner's colour while it is away
+test("seat tints: owner() is the tint of the owner of the square I am in", () => {
+  const st = createSeatTints();
+  assert.equal(st.owner(), null);
+  st.onMap({ t: "map", here: { x: 2, y: 0 }, squares: [
+    { x: 1, y: 0, whose: "foreign", home: { x: 9, y: 9 } },
+    { x: 2, y: 0, whose: "foreign", home: { x: 5, y: -1 } }] });
+  assert.equal(st.owner(), tintOf({ x: 5, y: -1 }));
+  st.onMap({ t: "map", here: { x: 2, y: 0 }, squares: [{ x: 2, y: 0, whose: "empty" }] });
+  assert.equal(st.owner(), null, "a free square has no owner colour");
 });
 
 test("no CID in the model: a cell keeps only the label", () => {

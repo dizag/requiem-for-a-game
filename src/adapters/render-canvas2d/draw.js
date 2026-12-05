@@ -10,6 +10,7 @@
 /** @typedef {import("../../core/view.js").View} View */
 
 import { createNotes } from "./jump.js";
+import { ownerColour } from "./world-map.js";
 
 const CELL = 34;                     // pixels per cell (world space)
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N E S W
@@ -25,7 +26,14 @@ function themeOf(A){
   };
 }
 // what a plugin's draw2d gets as its theme (src/ports/render.js PluginTheme)
-const pluginTheme = (T) => Object.freeze({ cell: CELL, halo: T.tower.halo, core: T.tower.core,
+// tints: {seat(i), owner()} -> a colour index or null (render.js opts);
+// the plugins get them as colours: seatColour(i) / ownerColour() -> a
+// colour or null (the towers' flags, owner 2026-12-05)
+const tintColour = (T, f) => (...a) => { const k = f ? f(...a) : null;
+  return Number.isInteger(k) ? ownerColour(T.pal.seat, k) : null; };
+const pluginTheme = (T, tints = {}) => Object.freeze({ cell: CELL,
+                                           seatColour: tintColour(T, tints.seat),
+                                           ownerColour: tintColour(T, tints.owner), halo: T.tower.halo, core: T.tower.core,
                                            neutral: T.tower.neutral, base: T.tower.base,
                                            flag: T.tower.flag, edge: T.tower.edge,
                                            ghost: T.pal.ghost, player: T.pal.player,
@@ -45,7 +53,12 @@ function frightFor(v, seat){
 
 // an owned maze's 8 seats need 8 colours; elsewhere the player palette
 const seatPal = (T, v) => (v.siege && T.pal.seat) || T.pal.player;
-function heroCol(T, v, i){
+// a hero's colour: its player's own (tint(i): its home square's index into
+// palette.seat, as on the world map; owner 2026-12-05) when known, else its
+// seat's
+function heroCol(T, v, i, tint){
+  const k = tint ? tint(i) : null;
+  if (Number.isInteger(k)) return ownerColour(T.pal.seat, k);
   const PP = seatPal(T, v), h = v.heroes[i];
   return PP[(h && Number.isInteger(h.ci) ? h.ci : i) % PP.length];
 }
@@ -196,12 +209,12 @@ function drawPennant(ctx, TW, cx, cy, s, col){
   ctx.strokeStyle = TW.edge; ctx.lineWidth = F.edgeW; ctx.stroke();
 }
 
-function drawTowers(ctx, T, v, towers, keep){
+function drawTowers(ctx, T, v, towers, keep, tint){
   const epulse = pulseAt(v);
   for (const tw of towers){
     if (!keep(tw.x, tw.y)) continue;
     const cx = tw.x * CELL, cy = tw.y * CELL;
-    const col = tw.holder >= 0 ? heroCol(T, v, tw.holder) : (T.tower.neutral || T.hero.dead);
+    const col = tw.holder >= 0 ? heroCol(T, v, tw.holder, tint) : (T.tower.neutral || T.hero.dead);
     ctx.fillStyle = T.tower.base || T.wall.shade;
     ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = col; ctx.lineWidth = 3;

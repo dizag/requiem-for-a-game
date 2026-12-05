@@ -7,7 +7,9 @@
 //     {x, y, whose, label, home}; fog = their unknown neighbours {x, y}.
 //   cells: [{x, y, fill, ownerIdx, here, label}] — fill is "mine",
 //     "foreign", "empty" or "fog"; ownerIdx = a foreign square's owner's
-//     colour, the tint of its home square (tint.js); null otherwise.
+//     colour, the tint of its home square (tint.js); a mine square's my
+//     home square's tint (null without one: the palette's "mine"); null
+//     otherwise.
 //     Only the label is kept of an owner (never a CID).
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
 import { tintOf } from "./tint.js";
@@ -24,7 +26,10 @@ function mapModel(msg){
   const isHere = (c) => !!here && c.x === here.x && c.y === here.y;
   // the owner's colour index: foreign squares only, by the owner's home
   // square (tint.js; no home: the square's own)
-  const IDX = { foreign: (s) => tintOf(isSq(s.home) ? s.home : s) };
+  // owner 2026-12-05: my squares too, in my colour (my home square's), as
+  // the others see them; without a home they keep the palette's "mine"
+  const IDX = { foreign: (s) => tintOf(isSq(s.home) ? s.home : s),
+                mine: (s) => (isSq(s.home) ? tintOf(s.home) : null) };
   const idxOf = (fill, s) => (Object.hasOwn(IDX, fill) ? IDX[fill](s) : null);
 
   const cells = [];

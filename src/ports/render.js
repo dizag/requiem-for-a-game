@@ -41,7 +41,11 @@
  *           without it the floor piles are not drawn
  * @property {function(number): (number|null)} [seatTint] a seat -> its
  *           player's world-map colour index (app/worldmap/tint.js), null
- *           when unknown; the minimap paints the other players with it
+ *           when unknown; the heroes, their tower flags and the minimap
+ *           are painted with it (owner 2026-12-05: one colour per player)
+ * @property {function(): (number|null)} [ownerTint] the colour index of
+ *           the owner of the maze I am in, null when free or unknown (its
+ *           flags while the owner is away)
  */
 
 /**

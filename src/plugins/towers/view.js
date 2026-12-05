@@ -7,7 +7,8 @@
 // import time.
 // A held tower (holder >= 0, MY ROOM) flies its holder's colour instead.
 //   view  {simMs, towers:[{x, y, taken, holder}], ownerCi}  (cell coordinates)
-//   theme {cell, halo?, core?, neutral?, base?, player?, flag?, edge?}
+//   theme {cell, halo?, core?, neutral?, base?, player?, flag?, edge?,
+//          seatColour?(seat), ownerColour?()} (a player's own colour or null)
 // ctx is already transformed into world space (cell * x, cell * y), as for
 // the energizers in pac-render.js. The plinth sizes are fractions of a cell
 // (as draw.js drawTowers); the flag's are the theme's (theme.flag, shared
@@ -17,9 +18,14 @@ const SIZE = Object.freeze({ plinth: 0.45, ring: 0.4 });
 const FLAG = Object.freeze({ pole: 1.2, poleX: 0.3, foot: 0.2, w: 0.8, h: 0.55, poleW: 3, edgeW: 2 });
 const EDGE = "rgba(2,6,18,.9)";
 
+// a taken flag: its player's own colour when the page knows it
+// (theme.seatColour / ownerColour, owner 2026-12-05), else the palette's
+const own = (f, ...a) => (typeof f === "function" ? f(...a) : null);
 function flagColour(view, theme, t){
   const pal = theme.player;
   if (!t.taken || !pal || !pal.length) return theme.neutral || "#8b93a3";
+  const mine = t.holder >= 0 ? own(theme.seatColour, t.holder) : own(theme.ownerColour);
+  if (mine) return mine;
   const ci = t.holder >= 0 ? t.holder : (view.ownerCi || 0);
   return pal[ci % pal.length];
 }

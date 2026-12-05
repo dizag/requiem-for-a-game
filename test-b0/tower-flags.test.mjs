@@ -69,6 +69,30 @@ test("towers plugin: the same pennant (theme sizes, dark edge) on every tower", 
   assert.equal(poleTop(log), 5 * CELL - F.pole * CELL);
 });
 
+// owner 2026-12-05: "когато играч влезе да му се назначи цвят и с този цвят
+// да се оцветяват взетите кули и лабиринти" — a known player's own colour
+// (its home square's tint into palette.seat) wins over the seat's
+test("a player's own colour: hero, siege flag and plugin flag", async () => {
+  const { heroCol } = await import("../src/adapters/render-canvas2d/draw.js");
+  const { ownerColour } = await import("../src/adapters/render-canvas2d/world-map.js");
+  const own = ownerColour(T.pal.seat, 5);
+  const v = { simMs: 0, heroes: [{ ci: 0 }, { ci: 1 }], nHeroes: 8, siege: { towers: [] } };
+  const tint = (i) => (i === 1 ? 5 : null);
+  assert.equal(heroCol(T, v, 1, tint), own, "the hero in its own colour");
+  assert.equal(heroCol(T, v, 0, tint), heroCol(T, v, 0), "unknown: the seat's colour");
+  const log = [];
+  drawTowers(recCtx(log), T, v, [{ x: 3, y: 5, holder: 1, ready: false }], () => true, tint);
+  assert.deepEqual(pennants(log), [own], "the siege flag in the holder's own colour");
+  const pt = pluginTheme(T, { seat: tint, owner: () => 2 });
+  const plog = [];
+  towersView.draw2d(recCtx(plog), { simMs: 0, ownerCi: 0, towers: [
+    { x: 1, y: 5, taken: true, holder: 1 }, { x: 2, y: 5, taken: true }, { x: 3, y: 5, taken: true, holder: 0 }] }, pt);
+  assert.deepEqual(pennants(plog), [own, ownerColour(T.pal.seat, 2), T.pal.player[0]],
+                   "holder's own, the away owner's own, else the seat palette");
+  const wm = loadAssets(PIXEL_NIGHT).get("worldmap").owners;
+  assert.deepEqual([...wm], [...T.pal.seat], "the maps and the maze share one list");
+});
+
 // owner 2026-11-28: "виждам я чак когато взрива се нарисува" — a placed bomb
 // was a bare dark disc on the dark floor; now the theme's rim, fuse and spark
 test("artifacts: a placed bomb is drawn with the theme's light rim and lit fuse", async () => {
