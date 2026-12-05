@@ -7,7 +7,7 @@
 //   o.home(): my home-maze code (shell.conquestCode), optional
 import { portalReadout } from "../portal/wiring.js";
 import { winnerSeat } from "../../core/machine/util.js";
-import { lostMyRoom } from "./lost-room.js";
+import { lostLive } from "./lost-room.js";
 export class SessionHooks {
   #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home;
 
@@ -56,7 +56,7 @@ export class SessionHooks {
       // itself (once); anything else shows the reason in the list
       onDead: (msg) => {
         const why = net && net.status().refused;
-        if (!reopened && lostMyRoom(why, s, s.curCode, this.#home)){
+        if (!reopened && lostLive(why, s, net, this.#home)){
           reopened = true;
           this.#play({ kind: "maze" });
           return;

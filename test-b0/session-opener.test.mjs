@@ -124,9 +124,16 @@ test("a lost BACK link to my maze opens my maze anew", async () => {
   assert.ok(!log.some((l) => l.startsWith("refused:refused")));
 });
 
-test("a lost foreign room shows the refusal", async () => {
-  const { log, opener, nets } = rig({ lost: true });
+test("a lost BACK link to any room after a reload opens my maze", async () => {
+  const { opener, nets, loops } = rig({ lost: true });
   await opener.play({ kind: "join", code: "MAZE-OTHER", resumeSeat: 0 });
+  assert.equal(nets.length, 2);
+  assert.equal(loops[1].opts.room.opts.create, true);
+});
+
+test("a lost foreign room joined by code shows the refusal", async () => {
+  const { log, opener, nets } = rig({ lost: true });
+  await opener.play({ kind: "join", code: "MAZE-OTHER" });
   assert.equal(nets.length, 1);
   assert.deepEqual(log.slice(-2), ["refused:gone", "open"]);
 });

@@ -19,7 +19,7 @@ import { byCode, roomMapOf } from "../shell.js";
 import { requireDeps } from "./require-deps.js";
 import { LoopMaker } from "./loop-maker.js";
 import { RelayDialer } from "./relay-dialer.js";
-import { lostMyRoom } from "./lost-room.js";
+import { lostOnReturn } from "./lost-room.js";
 
 // leaving a room drops ?room= / ?seat= from the address (the old netExit's
 // history.replaceState): a reload opens the list, not the room again
@@ -131,12 +131,13 @@ export class SessionOpener {
     if (shell.mapFile()) room.opts.map = shell.mapFile();
 
     loop = this.#loops.room(net, room);
-    s.cur = { loop, net };
+    s.cur = { loop, net, myMaze: pick.kind === "maze" };   // lost-room.js
     try { await loop.start(); }
     catch (e){
       if (!(s.cur && s.cur.net === net)) return;
-      // a BACK link (?room=) to my maze the relay lost: open my maze anew
-      if (pick.kind !== "maze" && lostMyRoom(net.status().refused, s, s.curCode, this.#shell.conquestCode))
+      // a BACK link (?room=&seat=, a reload) or my maze the relay lost:
+      // my maze anew (the seat went with the room; nothing to go back to)
+      if (pick.kind !== "maze" && lostOnReturn(net.status().refused, pick, s, this.#shell.conquestCode))
         return this.play({ kind: "maze" });
       lobby.setRefused(String(e.message || e)); lobby.open();
     }

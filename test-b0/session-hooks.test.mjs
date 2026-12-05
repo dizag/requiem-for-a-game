@@ -101,7 +101,9 @@ test("onDead after a lost room reopens my maze once", () => {
   const { log, state, hooks } = rig();
   state.addMine("MAZE-AAAA0001");
   state.curCode = "MAZE-AAAA0001";
-  const h = hooks.for(lostNet());
+  const net = lostNet();
+  state.cur = { loop: wonLoop(0), net };
+  const h = hooks.for(net);
   h.onDead("gone");
   assert.deepEqual(log, ["play:maze"]);
   h.onDead("gone");
@@ -116,7 +118,9 @@ test("onDead after a lost room: home code counts as mine after reload", () => {
     play: (p) => log.push("play:" + p.kind), exitRoom(){}, exitPick: () => null,
     home: () => "MAZE-AAAA0002" });
   state.curCode = "MAZE-AAAA0002";
-  hooks.for(lostNet()).onDead("gone");
+  const net = lostNet();
+  state.cur = { loop: wonLoop(0), net };
+  hooks.for(net).onDead("gone");
   assert.deepEqual(log, ["play:maze"]);
 });
 
@@ -135,6 +139,17 @@ test("onDead: my grey starter (home code, not taken) freed while away reopens", 
   const { log, state, hooks } = rig();
   state.homeCode = "MAZE-AAAA0003";
   state.curCode = "MAZE-AAAA0003";
-  hooks.for(lostNet()).onDead("gone");
+  const net = lostNet();
+  state.cur = { loop: wonLoop(0), net };
+  hooks.for(net).onDead("gone");
+  assert.deepEqual(log, ["play:maze"]);
+});
+
+test("onDead: opened as MY MAZE reopens even after the home code was cleared", () => {
+  const { log, state, hooks } = rig();
+  state.curCode = "MAZE-AAAA0004";          // the relay's "lost" cleared homeCode
+  const net = lostNet();
+  state.cur = { loop: wonLoop(0), net, myMaze: true };
+  hooks.for(net).onDead("gone");
   assert.deepEqual(log, ["play:maze"]);
 });
