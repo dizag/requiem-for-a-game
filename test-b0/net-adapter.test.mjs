@@ -603,6 +603,11 @@ test("the welcome carries the room's worldOpts unchanged; the core clamps coolTi
 function flakyWS(st) {
   return function FlakyWS(url) {
     st.made++;
+    if (st.hang) {                    // a dial that never connects (slow link)
+      const f = { readyState: 0, send() {}, close() { if (f.readyState < 2) { f.readyState = 3; st.closes++; st.closedHung++; } } };
+      st.hung.push(f);
+      return f;
+    }
     if (st.fail) {
       const f = { readyState: 0, send() {}, close() {} };
       setImmediate(() => { f.readyState = 3; st.closes++; if (f.onclose) f.onclose(); });
@@ -614,6 +619,7 @@ function flakyWS(st) {
       let m = null; try { m = JSON.parse(String(d)); } catch (e) {}
       if (m) st.sent.push(m);
       if (m && m.t === "resume" && st.swallow) return;
+      if (m && m.t === "ident" && st.swallowIdent) return;   // the relay never answers
       send(d);
     };
     w.on("close", () => { st.closes++; });
@@ -635,11 +641,13 @@ function fakeClock() {
   };
   return c;
 }
-async function backNet(id, code) {
-  const st = { fail: false, swallow: false, made: 0, closes: 0, last: null, sent: [] };
+async function backNet(id, code, extra) {
+  const st = { fail: false, hang: false, swallow: false, swallowIdent: false, made: 0, closes: 0,
+               closedHung: 0, hung: [], last: null, sent: [] };
   const clk = fakeClock();
   const a = createRelayNet({ url: URL, id: id, rulesHex: RULES_HEX, WebSocket: flakyWS(st),
-                             setTimeout: clk.setTimeout, clearTimeout: clk.clearTimeout });
+                             setTimeout: clk.setTimeout, clearTimeout: clk.clearTimeout,
+                             ...(extra ? extra(st) : {}) });
   nets.push(a);
   a.onTick(() => {});
   a.onResume(() => {});
@@ -683,7 +691,9 @@ test("back resets the wait", async () => {
   await until(() => clk.pending().length === 1, 3000, "first wait");
   await sleep(20);
   clk.fire();                         // a fake: the wait grows to 1200
-  await until(() => st.closes >= 2, 3000, "the fake closed");
+  // the real socket and both fakes closed (a fake still connecting is a
+  // try in flight: the timer would only re-arm)
+  await until(() => st.closes >= 3, 3000, "the fake closed");
   st.fail = false;
   clk.fire();                         // a real socket: the seat comes back
   await until(() => resumed > 0, 5000, "resumed");
@@ -717,4 +727,62 @@ test("seat answer: stop the timer, reset the tries, unpause", async () => {
   a.dropSocket();
   await until(() => clk.waits.length > n, 3000, "the next drop's wait");
   assert.equal(clk.waits[n], 600, "the tries were reset");
+});
+
+// fix round 1: the timer fires while the last try is still on its way —
+// (a) the dial is still CONNECTING: no second socket, the timer re-arms
+test("a try in flight (connecting): the timer re-arms, no second socket", async () => {
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000025", "BACKC");
+  st.hang = true;
+  a.dropSocket();
+  await until(() => st.hung.length === 1 && clk.pending().length === 1, 3000, "the slow dial");
+  const made = st.made;
+  clk.fire();                         // 600 ms passed, the socket still connects
+  assert.equal(st.made, made, "no second socket while the first connects");
+  assert.equal(clk.pending().length, 1, "the timer re-armed");
+  assert.deepEqual(clk.waits, [600, 1200]);
+  st.hang = false;
+  st.hung[0].readyState = 3; st.closes++;
+  st.hung[0].onclose();               // the slow dial gave up
+  assert.equal(st.made, made, "a close while the timer waits does not dial");
+  clk.fire();                         // the next try dials a new socket
+  assert.equal(st.made, made + 1);
+  assert.equal(a.status().dead, false, a.status().msg);
+});
+
+// (b) the socket is open but its ident answer is held (an account): the
+// timer sends no resume around the hold; one resume leaves after the answer
+test("a try in flight (ident held): no resume past the hold, one after it", async () => {
+  let hold = false;
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000026", "BACKI", (st) => {
+    st.swallowIdent = true;
+    return { ident: () => ({ id: "x" }), waitReply: () => hold };
+  });
+  hold = true;
+  st.swallow = true;                  // the relay never hears a resume: count them
+  a.dropSocket();
+  await until(() => st.last && st.last.readyState === 1 &&
+                    st.sent.filter((m) => m.t === "ident").length >= 2, 3000, "redialed, ident out");
+  const ws = st.last;
+  const resumes = () => st.sent.filter((m) => m.t === "resume").length;
+  assert.equal(resumes(), 0, "the resume waits for the ident answer");
+  clk.fire();                         // 600 ms: ident still held
+  assert.equal(resumes(), 0, "the timer sent no resume around the hold");
+  assert.equal(clk.pending().length, 1, "the timer re-armed");
+  assert.equal(st.last, ws, "no new socket");
+  ws.onmessage({ data: JSON.stringify({ t: "ident", k: "ok" }) });
+  assert.equal(resumes(), 1, "one resume after the ident answer");
+  assert.equal(a.status().dead, false, a.status().msg);
+});
+
+// owner-review minor: {t:"seat"} clears a stale cut so the pump runs on
+test("seat answer clears a stale cut", async () => {
+  const { a, st } = await backNet("abcdabcd-0000-4000-8000-000000000027", "BACKU");
+  st.swallow = true;
+  const ws = st.last;
+  ws.onmessage({ data: JSON.stringify({ t: "cut", from: a.status().tick + 50 }) });
+  assert.equal(a.status().cut, true);
+  ws.onmessage({ data: JSON.stringify({ t: "seat", state: "play" }) });
+  assert.equal(a.status().cut, false, "the seat plays: no cut left");
+  assert.equal(a.status().dead, false, a.status().msg);
 });

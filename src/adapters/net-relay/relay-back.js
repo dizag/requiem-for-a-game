@@ -13,17 +13,31 @@ export function installBack(R) {
     return R.sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
                        ...(rulesHex ? { rules: rulesHex } : {}) });
   }
-  // a new socket; after its ident the resume goes out. A failed dial waits
-  // for the timer like a socket that closed.
+  // a new socket; after its ident the resume goes out. Until then it is the
+  // try in flight (S.backDialing). A failed dial waits for the timer like a
+  // socket that closed; a socket left behind is closed, never kept idle.
   function dial() {
+    const old = S.ws;
     let w2 = null;
     try { w2 = new WS(url); } catch (e) { w2 = null; }
     if (!w2) return;
     S.ws = w2;
+    S.backDialing = w2;
+    if (old && old.readyState <= 1) try { old.close(); } catch (e) {}
     R.attach(w2, () => {
       if (S.dead || S.ws !== w2) return;
-      idh.open(w2, () => { if (!S.dead && S.ws === w2) sendResume(); });
+      idh.open(w2, () => {
+        if (S.backDialing === w2) S.backDialing = null;
+        if (!S.dead && S.ws === w2) sendResume();
+      });
     });
+  }
+  // fix round 1: the last dial still connects, or waits on its ident answer
+  function inFlight() {
+    const w = S.backDialing;
+    if (w && w === S.ws && w.readyState <= 1) return true;
+    S.backDialing = null;
+    return false;
   }
   function stopBack() {
     if (S.backTimer) { clearTimer(S.backTimer); S.backTimer = 0; }
@@ -41,6 +55,7 @@ export function installBack(R) {
     // holds the others again (owner 2026-12-05)
     if (S.hidden) { S.backWhenShown = true; if (R.stopKeep) R.stopKeep(); return; }
     if (S.backTimer) return;          // a try is out: its timer decides
+    if (inFlight()) { armBack(); return; }   // no second socket, no resume past ident
     R.note("net.dropped", { n: S.backTry + 1, seat: S.seat });
     if (S.ws && S.ws.readyState === 1) sendResume();
     else dial();
@@ -59,6 +74,7 @@ export function installBack(R) {
   };
   function onSeatState(m) {
     backDone();
+    if (SEAT_STATE[m.state]) S.cut = false;   // the seat plays: no stale cut
     if (S.ls) S.ls.waitSince = R.now();
     const f = SEAT_STATE[m.state];
     if (f) f();

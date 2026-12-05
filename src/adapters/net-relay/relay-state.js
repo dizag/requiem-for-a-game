@@ -52,6 +52,7 @@ export function createRelayState(o) {
     watch: false, hidden: false, room: "", mode: "classic", map: "", N: 0, seed: 0,
     stalled: false, forceH: false, wire: [], drop: false, dropN: 0,
     backTry: 0, backTimer: 0,   // tries since the seat was last back; the one timer
+    backDialing: null,          // the dialed socket until its resume goes out
     backWhenShown: false,       // a way back waits for the tab to be shown
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     snapRefused: "", refused: "",
