@@ -1,8 +1,8 @@
 // layer-speed.test.mjs — state machine Task 5: the speed layer. A hero's and
 // a ghost's pace (ms per cell) and factor k (‰) come from the machine:
 // machine.value("speed", "hero"|"ghost", "pace", world, subject) -> {pace, k}.
-// The ghost has its own pace (measured from today's core: 604 ms/cell at the
-// start, one step of 14 every 40 dots, floor 362) and no longer follows the
+// The ghost has its own pace (config: 465 ms/cell at the start, one step
+// of 11 every 40 dots, floor 280; owner 2026-12-05, was 604/14/362) and no longer follows the
 // hero: it moves while no hero moves. Frozen only with no hero alive or out
 // of play.
 import { test } from "node:test";
@@ -36,21 +36,21 @@ const HUNTER = { mode: "owned", tpl: [{ kind: "ghost.hunt" }] };
 const ORDERED = { layerState: { orders: { s: [{ ev: 1, act: "chase", cell: null, hero: 0 }] } },
                   heroes: [hero({ x: 3000 })] };
 
-test("speed: ghost base pace 604 at progress 0", () => {
-  assert.deepEqual(ghostPace(fakeWorld()), { pace: 604, k: 1000 });
+test("speed: ghost base pace 465 at progress 0", () => {
+  assert.deepEqual(ghostPace(fakeWorld()), { pace: 465, k: 1000 });
 });
 
-test("speed: ghost pace steps 14 every 40 dots down to 362", () => {
+test("speed: ghost pace steps 11 every 40 dots down to 280", () => {
   const at = (p) => ghostPace(fakeWorld({}, p)).pace;
-  assert.deepEqual([0, 39, 40, 80, 1000].map(at), [604, 604, 590, 576, 362]);
+  assert.deepEqual([0, 39, 40, 80, 1000].map(at), [465, 465, 454, 443, 280]);
 });
 
-test("speed: hero pace 520→330 shape unchanged", () => {
+test("speed: hero pace 400→255 shape unchanged", () => {
   const at = (p) => heroPace(fakeWorld({}, p)).pace;
-  // today: max(330, 520 - floor(eaten/40)*11)
+  // today: max(255, 400 - floor(eaten/40)*8) (owner 2026-12-05: ~25% faster)
   for (const p of [0, 39, 40, 80, 400, 680, 720, 1000])
-    assert.equal(at(p), Math.max(330, 520 - ((p / 40) | 0) * 11), "progress " + p);
-  assert.deepEqual(heroPace(fakeWorld()), { pace: 520, k: 1000 });
+    assert.equal(at(p), Math.max(255, 400 - ((p / 40) | 0) * 8), "progress " + p);
+  assert.deepEqual(heroPace(fakeWorld()), { pace: 400, k: 1000 });
   assert.equal(heroPace(fakeWorld(), hero({ pow: 5000 })).k, DEFAULTS.HPOW);
 });
 
@@ -92,7 +92,7 @@ test("speed: ghost speed independent of hero power", () => {
   const off = ghostPace(fakeWorld({ heroes: [hero()] }));
   const on = ghostPace(fakeWorld({ heroes: [hero({ pow: 5000 })] }));
   assert.deepEqual(on, off);
-  assert.deepEqual(on, { pace: 604, k: 1000 });
+  assert.deepEqual(on, { pace: 465, k: 1000 });
 });
 
 // ground covered by all live ghosts over `ticks` ticks with no input

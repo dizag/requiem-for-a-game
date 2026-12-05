@@ -54,9 +54,9 @@ function ghostTravel(numbers){
 // state machine Task 5: GSPD (‰ of the hero's pace) is gone; the ghost has its
 // own pace in ms per cell, so "faster" is a smaller GHOST_PACE
 test("GHOST_PACE override makes ghosts faster", () => {
-  const def = ghostTravel(null), fast = ghostTravel({ GHOST_PACE: 500 });
+  const def = ghostTravel(null), fast = ghostTravel({ GHOST_PACE: 350 });
   assert.ok(def > 0, "ghosts moved: " + def);
-  assert.ok(fast > def, "GHOST_PACE 500 travel " + fast + " > default " + def);
+  assert.ok(fast > def, "GHOST_PACE 350 travel " + fast + " > default " + def);
 });
 
 function trackPow(h){   // highest value ever written to h.pow

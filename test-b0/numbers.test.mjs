@@ -13,8 +13,9 @@ const TODAY = {
   KILL_MC: 550, GSPD_FRT: 761, GSPD_DOT: 543, RESPAWN_MS: 3000,
   // state machine Task 5: hero and ghost pace (ms/cell) and its progress step;
   // the ghost pace is measured from the old core (604 → 362), GSPD is gone
-  HERO_PACE: 520, HERO_EVERY: 40, HERO_BY: 11, HERO_MIN: 330,
-  GHOST_PACE: 604, GHOST_EVERY: 40, GHOST_BY: 14, GHOST_MIN: 362,
+  // owner 2026-12-05: about 25% faster (was hero 520/11/330, ghost 604/14/362)
+  HERO_PACE: 400, HERO_EVERY: 40, HERO_BY: 8, HERO_MIN: 255,
+  GHOST_PACE: 465, GHOST_EVERY: 40, GHOST_BY: 11, GHOST_MIN: 280,
   HPOW: 1100, RECHARGE_TICKS: 1200, ENERG_MAX: 5, COOLDOWN_TICKS: 100,
   TOWER_RESPAWN: 600,                  // owner 2026-11-28: the flag energizer comes back after 30 s
   CQ_NEED_PCT: 0,                      // owner 2026-11-29: the 4 flags alone take your maze
@@ -103,7 +104,7 @@ test("defaults equal today's constants, same key set", () => {
   assert.deepEqual({ ...DEFAULTS }, TODAY);
   assert.deepEqual(Object.keys(NUMBERS).sort(), Object.keys(TODAY).sort());
   assert.equal(DEFAULTS.NEED_PCT, 75);
-  assert.equal(DEFAULTS.GHOST_PACE, 604);
+  assert.equal(DEFAULTS.GHOST_PACE, 465);
 });
 
 test("bombs numbers (spec table) (no two-thumb window)", () => {

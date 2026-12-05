@@ -255,7 +255,8 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 // artifacts Task 8: the floor spawn schedule draws at attempt tick 0 (1
 // pickType draw + 2 a placement try), so every later wander value shifts:
 // 329481684 -> 2518273390. loopErr empty.
-const PATROL_HASH_600 = 2518273390;
+// owner 2026-12-05 (ghost pace 604 -> 465): 2518273390 -> 92001167.
+const PATROL_HASH_600 = 92001167;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);

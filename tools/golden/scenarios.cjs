@@ -23,7 +23,7 @@ const START = [{ t: 0, op: "start" }];
 const T = 3000;
 // cq-cool's ghostSet cell (see cq-cool below) and cq-win's towers on weave
 // (the map's T cells, row by row, as w.towerCells lists them)
-const COOL_X = 25, COOL_Y = 41.5;
+const COOL_X = 21, COOL_Y = 46; // recomputed 2026-12-05 for the faster speed
 const TOWERS = [[1, 1], [48, 1], [1, 68], [48, 68]];
 
 const oldScenarios = [
