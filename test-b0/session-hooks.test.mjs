@@ -130,3 +130,11 @@ test("onDead in a foreign room or for another reason shows the list", () => {
   hooks.for({ status: () => ({ dead: true, refused: "refused.full" }) }).onDead("full");
   assert.deepEqual(log, ["refused:full", "open"]);
 });
+
+test("onDead: my grey starter (home code, not taken) freed while away reopens", () => {
+  const { log, state, hooks } = rig();
+  state.homeCode = "MAZE-AAAA0003";
+  state.curCode = "MAZE-AAAA0003";
+  hooks.for(lostNet()).onDead("gone");
+  assert.deepEqual(log, ["play:maze"]);
+});

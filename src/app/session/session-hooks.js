@@ -56,7 +56,7 @@ export class SessionHooks {
       // itself (once); anything else shows the reason in the list
       onDead: (msg) => {
         const why = net && net.status().refused;
-        if (!reopened && lostMyRoom(why, s.curCode, (c) => this.#myMaze(c))){
+        if (!reopened && lostMyRoom(why, s, s.curCode, this.#home)){
           reopened = true;
           this.#play({ kind: "maze" });
           return;
@@ -71,8 +71,6 @@ export class SessionHooks {
       away: () => !!net && portal.away(),
     };
   }
-
-  #myMaze(code){ return this.#state.isMine(code) || code === this.#home(); }
 
   // world-map Task 10: what the portal controller reads of the session
   // (portal/wiring.js portalReadout, SOLID split Task 16)

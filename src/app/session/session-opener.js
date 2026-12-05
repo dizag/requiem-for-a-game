@@ -136,15 +136,10 @@ export class SessionOpener {
     catch (e){
       if (!(s.cur && s.cur.net === net)) return;
       // a BACK link (?room=) to my maze the relay lost: open my maze anew
-      if (pick.kind !== "maze" && lostMyRoom(net.status().refused, s.curCode, (c) => this.#mine(c)))
+      if (pick.kind !== "maze" && lostMyRoom(net.status().refused, s, s.curCode, this.#shell.conquestCode))
         return this.play({ kind: "maze" });
       lobby.setRefused(String(e.message || e)); lobby.open();
     }
-  }
-
-  #mine(code){
-    const s = this.#state;
-    return s.isMine(code) || code === s.homeCode || code === this.#shell.conquestCode();
   }
 }
 
