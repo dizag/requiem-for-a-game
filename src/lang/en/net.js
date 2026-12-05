@@ -30,7 +30,6 @@ export default {
   "net.dropped": "connection dropped — attempt {n} to return to seat {seat}…",
   "net.cut": "too far behind — seat {seat} rejoins from tick {from}…",
   "net.connLost": "CONNECTION LOST · {why} — R for a new game",
-  "net.noConn": "no connection — R for a new game",
   "net.connClosed": "the connection closed — R for a new game",
   "net.elsewhere": "this player is now playing in another tab",
   "net.closed": "closed",

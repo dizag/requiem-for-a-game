@@ -140,6 +140,7 @@ export function installBundles(R) {
   // a relay refusal ({t:"refused"} or {t:"C", refused:true}) names a key
   function refusedBy(m) {
     S.refused = String(m.key || "");
+    if (R.stopBack) R.stopBack();   // a refusal ends the way back
     return R.die("net.refused", { why: t(S.refused, m.args) });
   }
   R.onWelcome = onWelcome;

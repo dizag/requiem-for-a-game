@@ -6,7 +6,7 @@ import { TRANSIT_T, ECON_T } from "./relay-protocol.js";
 
 // R: createRelayState's context; adds this part's functions to R
 export function installInbox(R) {
-  const { S, id, idh, rulesHex, isAdmin, onNames, onMap, onTransit } = R;
+  const { S, idh, isAdmin, onNames, onMap, onTransit } = R;
   function onMessage(ws, data) {
     // (an old socket's late message is handled too, as pac-net.js does)
     let m; try { m = JSON.parse(typeof data === "string" ? data : String(data)); } catch (e) { return; }
@@ -76,13 +76,15 @@ export function installInbox(R) {
     if (m.t === "XC") { if (m.ok === false) S.xcDropped++; return; }
     if (m.t === "snapRefused") { S.snapRefused = String(m.why || ""); return; }
     if (m.t === "refused") return R.refusedBy(m);
+    // ruling R1: my resume asked on the socket that already is my seat's
+    if (m.t === "seat") return R.onSeatState(m);
     if (m.t === "nick") { R.note("net.nickTaken", { taken: m.taken, use: m.use }); return; }
     if (m.t === "roomGone") return R.die("net.roomGone");
     if (m.t === "full") return R.die("net.full");
     if (m.t === "C") {
       if (m.refused) return R.refusedBy(m);
       if (R.rulesDiffer(m)) return;
-      if (m.seat !== undefined) return R.onSeatBundle(m);
+      if (m.seat !== undefined) { R.backDone(); return R.onSeatBundle(m); }
       return R.onWatchBundle(m);
     }
     if (m.t === "X") {
@@ -96,7 +98,7 @@ export function installInbox(R) {
     if (m.t === "BACK" && m.seat === S.seat && S.seat >= 0) {
       S.relTop = Math.max(S.relTop, (m.from | 0) - 1);   // seedTop(at-1)
       S.backPending = false;
-      S.rc = 0;                // back in: a later drop gets its tries again
+      R.backDone();            // back in: a later drop starts at backFirst
     }
     // net §6.7: the relay cut my seat (my codes were LAG_CUT late): the
     // pump stops, and BACK runs on this same socket (the resume bundle)
@@ -105,10 +107,7 @@ export function installInbox(R) {
       S.cut = true;
       S.ls.onMsg(m);
       R.note("net.cut", { seat: S.seat, from: m.from });
-      // a hidden tab (locked phone) comes back only when shown again:
-      // resuming now would hold the others once more (owner 2026-12-05)
-      if (S.hidden) { S.resumeLater = true; if (R.stopKeep) R.stopKeep(); return; }
-      R.sendResume();
+      R.comeBack();            // a hidden tab waits to be shown (relay-back.js)
       return;
     }
     if (S.watch && S.feed) {
@@ -128,8 +127,6 @@ export function installInbox(R) {
     if (S.ownH.has(tick) && S.ownH.get(tick) !== h)
       R.die("net.desyncTick", { tick: tick });
   }
-  R.sendResume = () => R.sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
-                                   ...(rulesHex ? { rules: rulesHex } : {}) });
   R.onMessage = onMessage;
   R.checkH = checkH;
 }

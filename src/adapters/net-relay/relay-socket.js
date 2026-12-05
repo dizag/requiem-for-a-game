@@ -1,6 +1,6 @@
 // src/adapters/net-relay/relay-socket.js — the room's socket: open (join,
 // create, resume, admin login), the home ask, the reconnect after a drop,
-// the start key, leave, drop and close.
+// the start key, leave, drop and close (the way back: relay-back.js).
 "use strict";
 import { PROTO } from "./relay-protocol.js";
 
@@ -17,33 +17,9 @@ export function installSocket(R) {
     if (S.ws !== ws) return;
     if (S.dead) return;
     S.carry = [];             // I1: the relay re-hands what I held
-    if (!S.watch && S.seat >= 0 && S.ls && isLive() && S.rc < 2) {
-      // a hidden tab (locked phone) redials only when shown: redialing now
-      // burns the tries and holds the others again (owner 2026-12-05)
-      if (S.hidden) { S.redialLater = true; return; }
-      redial(ws);
-      return;
-    }
+    // a seated player comes back (relay-back.js), with no limit of tries
+    if (!S.watch && S.seat >= 0 && S.ls && isLive()) { R.comeBack(); return; }
     R.die("net.connClosed");
-  }
-  function redial(ws) {
-    S.rc++;
-    R.note("net.dropped", { n: S.rc, seat: S.seat });
-    setTimeout(() => {
-      if (S.dead || S.ws !== ws || !isLive()) return;
-      let w2 = null;
-      try { w2 = new WS(url); } catch (e) { w2 = null; }
-      if (!w2) { R.die("net.noConn"); return; }
-      S.ws = w2;
-      attach(w2, () => {
-        if (S.dead || S.ws !== w2) return;
-        idh.open(w2, () => {
-          if (!S.dead && S.ws === w2)
-            R.sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
-                      ...(rulesHex ? { rules: rulesHex } : {}) });
-        });
-      });
-    }, 600);
   }
   net.home = function () {
     return new Promise((res, rej) => {
@@ -171,5 +147,4 @@ export function installSocket(R) {
   };
   R.attach = attach;
   R.onClose = onClose;
-  R.redial = () => { S.redialLater = false; redial(S.ws); };
 }

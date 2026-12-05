@@ -101,6 +101,13 @@ test("net-server.js takes its numbers from src/config/numbers.js (no literal def
   assert.equal(DEFAULTS.XC_HOLD, 60000);
 });
 
+// seat states Task 2: the client's way back waits backFirst, doubling up to
+// backMax (relay.backFirst 0.6 s, relay.backMax 5 s in config.json)
+test("relay.backFirst and relay.backMax default to 600 and 5000 ms", () => {
+  assert.equal(DEFAULTS.BACK_FIRST, 600);
+  assert.equal(DEFAULTS.BACK_MAX, 5000);
+});
+
 function raw() {
   return new Promise((res, rej) => {
     const c = { msgs: [], ws: new WebSocket(URL) };

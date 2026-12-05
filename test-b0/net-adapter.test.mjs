@@ -594,3 +594,127 @@ test("the welcome carries the room's worldOpts unchanged; the core clamps coolTi
   assert.equal(op.coolTicks, undefined, "no named coolTicks on the wire any more");
   assert.equal(Core.createWorld({ seed: 1, ...op.worldOpts }).cq.coolTicks, 20, "the core clamps cool to 20..6000");
 });
+
+// ---- seat states Task 2: one way back, R.comeBack() ----
+// a WebSocket factory the test can turn bad: while st.fail every new socket
+// is a fake that closes at once; st.swallow keeps a real socket's resume
+// from leaving (the relay never hears it). st.made counts the sockets made,
+// st.last is the newest real one, st.sent what the real ones sent.
+function flakyWS(st) {
+  return function FlakyWS(url) {
+    st.made++;
+    if (st.fail) {
+      const f = { readyState: 0, send() {}, close() {} };
+      setImmediate(() => { f.readyState = 3; st.closes++; if (f.onclose) f.onclose(); });
+      return f;
+    }
+    const w = new WebSocket(url);
+    const send = w.send.bind(w);
+    w.send = (d) => {
+      let m = null; try { m = JSON.parse(String(d)); } catch (e) {}
+      if (m) st.sent.push(m);
+      if (m && m.t === "resume" && st.swallow) return;
+      send(d);
+    };
+    w.on("close", () => { st.closes++; });
+    st.last = w;
+    return w;
+  };
+}
+// the back timer through a swapped clock: every wait is recorded, none
+// runs by itself; fire() runs the one pending wait
+function fakeClock() {
+  const c = { waits: [], all: [] };
+  c.setTimeout = (f, ms) => { const e = { f, ms, off: false }; c.all.push(e); c.waits.push(ms); return c.all.length; };
+  c.clearTimeout = (id) => { if (c.all[id - 1]) c.all[id - 1].off = true; };
+  c.pending = () => c.all.filter((e) => !e.off && !e.ran);
+  c.fire = () => {
+    const p = c.pending();
+    assert.equal(p.length, 1, "exactly one back timer pending (" + p.length + ")");
+    p[0].ran = true; p[0].f();
+  };
+  return c;
+}
+async function backNet(id, code) {
+  const st = { fail: false, swallow: false, made: 0, closes: 0, last: null, sent: [] };
+  const clk = fakeClock();
+  const a = createRelayNet({ url: URL, id: id, rulesHex: RULES_HEX, WebSocket: flakyWS(st),
+                             setTimeout: clk.setTimeout, clearTimeout: clk.clearTimeout });
+  nets.push(a);
+  a.onTick(() => {});
+  a.onResume(() => {});
+  const po = a.open(code + "@2", { create: true });
+  a.startNow();                       // alone in a 2-seat room: start now
+  await po;
+  return { a, st, clk };
+}
+
+test("retries forever with growing wait", async () => {
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000021", "BACKF");
+  st.fail = true;
+  a.dropSocket();
+  for (let i = 0; i < 6; i++) {
+    await until(() => clk.pending().length === 1 && st.closes > i, 3000, "drop " + i);
+    await sleep(20);                  // the fake's close ran: still one timer
+    clk.fire();
+  }
+  await until(() => st.closes >= 7, 3000, "the 6th fake closed");
+  assert.equal(a.status().dead, false, a.status().msg);
+  assert.deepEqual(clk.waits.slice(0, 6), [600, 1200, 2400, 4800, 5000, 5000]);
+});
+
+test("elsewhere stops the return", async () => {
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000022", "BACKE");
+  const ws = st.last, made = st.made;
+  ws.onmessage({ data: JSON.stringify({ t: "ident", k: "elsewhere" }) });
+  ws.close();
+  await sleep(150);
+  assert.equal(a.status().dead, true);
+  assert.equal(st.made, made, "no new socket");
+  assert.equal(clk.pending().length, 0, "no back timer");
+});
+
+test("back resets the wait", async () => {
+  let resumed = 0;
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000023", "BACKR");
+  a.onResume(() => { resumed++; });
+  st.fail = true;
+  a.dropSocket();
+  await until(() => clk.pending().length === 1, 3000, "first wait");
+  await sleep(20);
+  clk.fire();                         // a fake: the wait grows to 1200
+  await until(() => st.closes >= 2, 3000, "the fake closed");
+  st.fail = false;
+  clk.fire();                         // a real socket: the seat comes back
+  await until(() => resumed > 0, 5000, "resumed");
+  await sleep(50);
+  assert.equal(clk.pending().length, 0, "the bundle stopped the timer");
+  const n = clk.waits.length;
+  assert.deepEqual(clk.waits, [600, 1200, 2400]);
+  st.fail = true;
+  a.dropSocket();
+  await until(() => clk.waits.length > n, 3000, "the next drop's wait");
+  assert.equal(clk.waits[n], 600, "back: the wait starts again at 600");
+  assert.equal(a.status().dead, false, a.status().msg);
+});
+
+// ruling R1: {t:"seat", state} — the asking socket already is the seat's:
+// the timer stops, the tries reset, a paused seat says p on:0 and plays on
+test("seat answer: stop the timer, reset the tries, unpause", async () => {
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000024", "BACKS");
+  st.swallow = true;                  // the relay never hears the resume
+  a.dropSocket();
+  await until(() => st.last && st.last.readyState === 1 &&
+                    st.sent.filter((m) => m.t === "resume").length === 1, 3000, "redialed, resume out");
+  assert.equal(clk.pending().length, 1, "a back timer waits");
+  const ws = st.last;
+  ws.onmessage({ data: JSON.stringify({ t: "seat", state: "paused" }) });
+  assert.equal(clk.pending().length, 0, "the seat answer stopped the timer");
+  assert.deepEqual(st.sent.filter((m) => m.t === "p").at(-1), { t: "p", on: 0, src: a.status().seat });
+  assert.equal(a.status().dead, false, a.status().msg);
+  const n = clk.waits.length;
+  st.swallow = false;
+  a.dropSocket();
+  await until(() => clk.waits.length > n, 3000, "the next drop's wait");
+  assert.equal(clk.waits[n], 600, "the tries were reset");
+});

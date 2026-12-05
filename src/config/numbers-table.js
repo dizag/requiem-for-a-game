@@ -96,6 +96,10 @@ export const TABLE = {
   RESUME_MS:      N("relay.resume",                    "secMs",         0,     300000, "ms",    "How long a vanished player's seat waits for them; 0 = it frees at once."),
   VACATE_MS:      N("relay.vacate",                    "secMs",         0,     604800000, "ms", "How long a square waits for its owner once its maze stands empty or the owner is away, then it is freed; 0 = never freed (owner 2026-12-05: a maze never disappears)."),
   PAUSE_HOLD:     N("relay.pauseHold",                 "secMs",         1000,  50000,  "ms",    "A player whose game is hidden (phone locked, another app) holds the others at most this long, then they play on without them; stays under the 60 s after which a waiting game gives up (owner 2026-12-05)."),
+  // seat states Task 2: the client's way back to its seat (relay-back.js)
+  // waits backFirst, doubling each try up to backMax, and never gives up
+  BACK_FIRST:     N("relay.backFirst",                 "secMs",         100,   60000,  "ms",    "A player who lost the connection tries to come back after this long; each further try waits twice as long, up to the most below."),
+  BACK_MAX:       N("relay.backMax",                   "secMs",         100,   600000, "ms",    "The longest wait between two tries to come back to the game."),
   XC_HOLD:        N("relay.xcHold",                    "secMs",         1000,  600000, "ms",    "An owner command a player holds this long without playing it is dropped."),
   // ---- world map (relay-store.cjs, the relay's world and wallets)
   WORLD_FLUSH_MS: N("world.flush",                     "secMs",         100,   60000,  "ms",    "How often the relay writes the world to its data file."),

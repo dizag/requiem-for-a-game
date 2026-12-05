@@ -166,7 +166,9 @@ test("sessionHash uint32", () => {
   // (faster game a4c8adb: hero 400 ms, ghosts 465 ms): 1110964543 -> 292300178
   // (relay.vacate, owner 2026-12-05: a maze never disappears): -> 1583855364
   // (relay.pauseHold, owner 2026-12-05: a locked phone no longer kills the visitor): -> 758103134
-  assert.equal(h, 758103134, "the STD sessionHash: relay.pauseHold added");
+  assert.notEqual(h, 758103134, "the STD sessionHash: relay.pauseHold");
+  // (relay.backFirst / relay.backMax, seat states Task 2: the way back): -> 709523234
+  assert.equal(h, 709523234, "the STD sessionHash: relay.backFirst / backMax added");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

@@ -5,6 +5,7 @@
 import { t } from "../../lang/index.js";
 import { TOP_JUMP } from "./relay-protocol.js";
 import { identHook } from "./relay-ident.js";
+import { DEFAULTS } from "../../config/numbers.js";
 
 // o -> R, the context every part of createRelayNet reads and fills
 export function createRelayState(o) {
@@ -32,6 +33,12 @@ export function createRelayState(o) {
   const onStatus = o.onStatus || null;
   const now = o.now || (() => Date.now());
   const keepMs = o.keepMs || 2000;       // pac-loop.js: hidden-tab keepalive
+  // seat states Task 2: the way back waits backFirst, doubling up to backMax
+  // (relay.backFirst / relay.backMax); the timer through a swappable clock
+  const backFirst = o.backFirst || DEFAULTS.BACK_FIRST;
+  const backMax = o.backMax || DEFAULTS.BACK_MAX;
+  const setTimer = o.setTimeout || ((f, ms) => setTimeout(f, ms));
+  const clearTimer = o.clearTimeout || ((h) => clearTimeout(h));
   // Task 7: the admin password (kept until open() sends it, then dropped)
   // and the names sink. No closure here holds `o` itself, so the caller's
   // options object (and its o.admin) is not kept alive by this net.
@@ -43,7 +50,9 @@ export function createRelayState(o) {
   const S = {
     ws: null, ls: null, feed: null, dead: false, msg: "", seat: -1,
     watch: false, hidden: false, room: "", mode: "classic", map: "", N: 0, seed: 0,
-    stalled: false, forceH: false, wire: [], drop: false, dropN: 0, rc: 0,
+    stalled: false, forceH: false, wire: [], drop: false, dropN: 0,
+    backTry: 0, backTimer: 0,   // tries since the seat was last back; the one timer
+    backWhenShown: false,       // a way back waits for the tab to be shown
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     snapRefused: "", refused: "",
     steward: -1, stewardLive: 0,  // Task 9: {t:"steward"} — the seat that snaps
@@ -143,7 +152,7 @@ export function createRelayState(o) {
     if (R.openRes) { const r = R.openRes; R.openRes = R.openRej = null; r(v); }
   }
   Object.assign(R, { WS, url, id, idh, rulesHex, mapId, plugins, wireMax, tickMs, isLive, onStatus, now,
-                     keepMs, isAdmin, onNames, S, onSignal, onMap, onTransit });
+                     keepMs, backFirst, backMax, setTimer, clearTimer, isAdmin, onNames, S, onSignal, onMap, onTransit });
   R.takeWarm = takeWarm;
   R.signal = signal;
   R.homeOf = homeOf;

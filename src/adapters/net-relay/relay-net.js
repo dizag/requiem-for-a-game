@@ -58,15 +58,17 @@
 // The parts (one job each): relay-protocol.js (limits, message sets),
 // relay-ident.js (ident hook), relay-state.js (shared state, sends, notes),
 // relay-cmds.js (X / XC / carry), relay-bundles.js (welcome, C bundles),
-// relay-inbox.js (message routing), relay-socket.js (open, reconnect,
-// close), relay-pump.js (stepping, hashes, hidden tab), relay-api.js (the
-// smaller asks), relay-presence.js (the lobby's line).
+// relay-inbox.js (message routing), relay-socket.js (open, close),
+// relay-back.js (the way back to my seat), relay-pump.js (stepping, hashes,
+// hidden tab), relay-api.js (the smaller asks), relay-presence.js (the
+// lobby's line).
 import { D } from "./lockstep.js";
 import { createRelayState } from "./relay-state.js";
 import { installCmds } from "./relay-cmds.js";
 import { installBundles } from "./relay-bundles.js";
 import { installInbox } from "./relay-inbox.js";
 import { installSocket } from "./relay-socket.js";
+import { installBack } from "./relay-back.js";
 import { installPump } from "./relay-pump.js";
 import { installApi } from "./relay-api.js";
 import { openPresence } from "./relay-presence.js";
@@ -80,6 +82,7 @@ export function createRelayNet(o) {
   installBundles(R);
   installInbox(R);
   installSocket(R);
+  installBack(R);
   installApi(R);
   installPump(R);
   return R.net;
