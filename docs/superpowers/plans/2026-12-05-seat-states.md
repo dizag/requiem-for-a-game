@@ -37,7 +37,7 @@
 
 ---
 
-### Задача 1: Сървърът — едно състояние на място
+### Task 1: Сървърът — едно състояние на място
 
 **Files:**
 - Modify: `server/rooms/seat-queries.cjs` (добави `seatState`)
@@ -66,7 +66,7 @@
 - [ ] **Step 5:** Пусни поотделно `seats`, `lag-cut`, `world-open`, `relay-siege`, `outcome`. Очаквано: всички зелени.
 - [ ] **Step 6:** Commit: `Сървър: seatState — едно състояние на място; resume по таблица, отказът носи state`.
 
-### Задача 2: Клиентът — един път обратно `R.comeBack()`
+### Task 2: Клиентът — един път обратно `R.comeBack()`
 
 **Files:**
 - Modify: `src/config/numbers-table.js` (BACK_FIRST, BACK_MAX), `src/config/config.json` (`relay.backFirst: 0.6, relay.backMax: 5`)
@@ -109,7 +109,7 @@
 - [ ] **Step 7:** Пусни поотделно `net-adapter`, `lag-cut`, `numbers-relay`, `world-open`, `owned-app`. Очаквано: всички зелени, включително „hidden seat sent out waits to be shown before it redials“.
 - [ ] **Step 8:** Commit: `Клиент: един път обратно comeBack() — без лимит от 2 опита, изчакване 0.6→5 s`.
 
-### Задача 3: Клиентът не умира сам от чакане
+### Task 3: Клиентът не умира сам от чакане
 
 **Files:**
 - Modify: `src/adapters/net-relay/lockstep-step.js:28-40`
@@ -132,7 +132,7 @@
 - [ ] **Step 6:** Пусни поотделно `lockstep`, `net-adapter`, `lag-cut`, `lockstep-dispatch`, `relay-siege`. Очаквано: зелени.
 - [ ] **Step 7:** Commit: `Клиент: дълго чакане не убива — пита сървъра (comeBack)`.
 
-### Задача 4: Приложението — влез наново или се прибери у дома
+### Task 4: Приложението — влез наново или се прибери у дома
 
 **Files:**
 - Modify: `src/app/session/lost-room.js`
@@ -162,7 +162,7 @@
 - [ ] **Step 5:** Пусни поотделно `session-hooks`, `session-opener`, `session-parts`, `owned-app`, `reports-path`. Очаквано: зелени, като се помнят старите падания (виж по-долу).
 - [ ] **Step 6:** Commit: `Приложение: отказ при връщане — моят лабиринт наново, от чужд у дома, списък само при окончателен отказ`.
 
-### Задача 5: Надписите
+### Task 5: Надписите
 
 **Files:**
 - Modify: `src/lang/en/*.js`, където е `net.resuming`. Добави `net.comingBack`: „Coming back…“.
@@ -177,7 +177,7 @@
 - [ ] **Step 4:** Пусни `net-adapter`, `numbers-relay`. Очаквано: зелени.
 - [ ] **Step 5:** Commit: `Надпис: „Coming back…“ по време на връщане; RESUMING изчезва, щом играта тръгне`.
 
-### Задача 6: Проверка на живо
+### Task 6: Проверка на живо
 
 - [ ] **Step 1:** Рестартирай dev с `sh deploy/dev-up.sh`. Не пипай :8766/:8776.
 - [ ] **Step 2:** Отвори два таба: дете на `localhost:8787` и посетител на `127.0.0.1:8787` в лабиринта на детето.
