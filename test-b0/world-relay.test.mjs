@@ -138,7 +138,7 @@ test("home twice same square; the next CID gets spiral idx 1, the other form", a
   assert.equal(Number.isInteger(h1.seed), true);
   const hb = await homeOf("w-b", PORT);
   assert.deepEqual([hb.x, hb.y], spiralAt(1), "b is not at spiral idx 1");
-  assert.equal(hb.map, WORLD.forms[1].map, "b's square does not have the other form");
+  assert.equal(hb.map, WORLD.newForms[1 % WORLD.newForms.length], "b's square: the next new form");
   assert.notEqual(hb.code, h1.code);
   // asked again later: still the same square
   assert.deepEqual(pick(await homeOf("w-a", PORT)), pick(h1));

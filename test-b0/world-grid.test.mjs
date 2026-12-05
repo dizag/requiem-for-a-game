@@ -98,10 +98,12 @@ test("always connected", () => {
   assert.equal(reached.size, all.length);
 });
 
-test("forms by order", () => {
+test("forms by order, out of newForms only (owner 2026-12-05: classic only)", () => {
   const g = grid();
   const forms = ["a", "b", "c"].map((p) => g.place(p).form);
-  assert.deepEqual(forms, [WORLD.forms[0].map, WORLD.forms[1].map, WORLD.forms[0].map]);
+  const n = WORLD.newForms;
+  assert.deepEqual(forms, [0, 1, 2].map((i) => n[i % n.length]));
+  assert.deepEqual(n, ["pacman-28x31-portals"]);
 });
 
 test("neighbour and sides", () => {

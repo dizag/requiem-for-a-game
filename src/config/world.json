@@ -3,6 +3,8 @@
   "sides": { "N": [0, -1], "E": [1, 0], "S": [0, 1], "W": [-1, 0] },
   "opposite": { "N": "S", "E": "W", "S": "N", "W": "E" },
   "pick": "byOrder",
+  "newForms//": "The forms a NEW square may take (owner 2026-12-05: classic only). forms stays the full list: older squares keep their form and its portals.",
+  "newForms": ["pacman-28x31-portals"],
   "forms": [
     { "map": "pacman-28x31-portals", "portals": { "N": [14, 0], "E": [27, 15], "S": [14, 30], "W": [0, 15] } },
     { "map": "weave-50x70-portals",  "portals": { "N": [25, 0], "E": [49, 35], "S": [25, 69], "W": [0, 35] } }

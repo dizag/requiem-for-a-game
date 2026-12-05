@@ -45,7 +45,10 @@ function spiralAt(i) {
   return [sx + m * dx, sy + m * dy];
 }
 
-// How a new square takes its form (world.json `pick`).
+// How a new square takes its form (world.json `pick`), out of the forms
+// world.json `newForms` names (all of `forms` when it has none)
+const newFormsOf = (world) => Array.isArray(world.newForms)
+  ? world.forms.filter((f) => world.newForms.includes(f.map)) : world.forms;
 const PICKS = {
   byOrder: (forms, idx) => forms[idx % forms.length].map,
 };
@@ -89,7 +92,7 @@ function createGrid({ world, squares = [], rnd }) {
   function fresh() {
     const idx = nextIdx;
     const [x, y] = spiralAt(idx);
-    const sq = { x, y, code: squareCode(x, y, 0), form: pick(world.forms, idx), owner: null, seed: rnd(), gen: 0, idx, placed: null };
+    const sq = { x, y, code: squareCode(x, y, 0), form: pick(newFormsOf(world), idx), owner: null, seed: rnd(), gen: 0, idx, placed: null };
     index(sq);
     return sq;
   }
