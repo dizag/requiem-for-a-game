@@ -86,7 +86,7 @@ export function installPump(R) {
       const T = ls.execTick;
       const st = ls.status(T);
       if (ls.desync) { R.die("net.desync", { why: ls.desync }); break; }
-      if (st !== "ok") { NOT_OK[st.slice(0, st.indexOf(":"))](ls, T); break; }
+      if (st !== "ok") { (NOT_OK[st.slice(0, st.indexOf(":"))] || stall)(ls, T); break; }
       S.backing = false;                    // the input came: the fall is over
       if (S.stalled) {
         S.stalled = false; S.forceH = true; R.note("net.resuming", { tick: T });
@@ -170,9 +170,9 @@ export function installPump(R) {
     stopKeep();
     S.acc = 0;                       // no burst of the hidden time on return
     // dropped or cut while hidden: the way back runs now (relay-back.js)
-    if (S.backWhenShown) { S.backWhenShown = false; S.stalled = false; R.comeBack(); return; }
+    if (S.backWhenShown) { S.backWhenShown = false; S.stalled = false; R.comeBackShown(); return; }
     // hidden past deadMs: the relay says where my seat stands (Task 3)
-    if (now() - hiddenAt > S.ls.deadMs) { S.stalled = false; R.comeBack(); return; }
+    if (now() - hiddenAt > S.ls.deadMs) { S.stalled = false; R.comeBackShown(); return; }
     R.netSend({ t: "p", on: 0, src: S.ls.me });
     S.stalled = false;
   };

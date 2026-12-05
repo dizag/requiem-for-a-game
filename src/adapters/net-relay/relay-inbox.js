@@ -10,8 +10,11 @@ export function installInbox(R) {
   function onMessage(ws, data) {
     // (an old socket's late message is handled too, as pac-net.js does)
     let m; try { m = JSON.parse(typeof data === "string" ? data : String(data)); } catch (e) { return; }
+    if (ws === S.ws) S.lastRx = R.now();   // final review I1: the socket speaks
     // Task 10: a newer tab of this id took over: no reconnect from here
-    if (m.t === "ident") { idh.reply(ws, m); if (m.k === "elsewhere") R.die("net.elsewhere"); return; }
+    // (final review I3: told on a socket this net already left — my own
+    // stale one, handed over — it is not about this tab)
+    if (m.t === "ident") { idh.reply(ws, m); if (m.k === "elsewhere" && ws === S.ws) R.die("net.elsewhere"); return; }
     const ent = { d: "rx", t: m.t, tk: m.tick, src: m.t === "X" ? m.seat : m.src };
     if (m.t === "I" && Array.isArray(m.codes)) ent.hi = m.tick + m.codes.length - 1;
     R.log(ent);

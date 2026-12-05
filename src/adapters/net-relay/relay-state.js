@@ -56,6 +56,10 @@ export function createRelayState(o) {
     backDialing: null,          // the dialed socket until its resume goes out
     backWhenShown: false,       // a way back waits for the tab to be shown
     backing: false,             // the pump's lost fall already called comeBack
+    lastRx: 0,                  // final review I1: the last message on S.ws (R.now())
+    askAt: 0,                   // the first resume still unanswered (0: none)
+    dialAt: 0,                  // when the try in flight was dialed
+    lineAt: 0, lineMsg: "",     // Task 5: the status line that goes at lineAt
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
     snapRefused: "", refused: "", refusedState: "",
     steward: -1, stewardLive: 0,  // Task 9: {t:"steward"} — the seat that snaps

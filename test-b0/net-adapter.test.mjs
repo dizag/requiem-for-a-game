@@ -626,6 +626,11 @@ function flakyWS(st) {
       send(d);
     };
     w.on("close", () => { st.closes++; });
+    // st.deaf: the socket the test turns half-open (open, nothing comes in);
+    // a direct w.onmessage(...) call still reaches the net
+    let h = null;
+    Object.defineProperty(w, "onmessage", { configurable: true, get: () => h, set: (f) => { h = f; } });
+    w.addEventListener("message", (e) => { if (st.deaf !== w && h) h(e); });
     st.last = w;
     return w;
   };
@@ -842,4 +847,86 @@ test("resuming line clears once play flows", async () => {
   clock.t += 2100;
   await until(() => { a.pump(1); return a.status().msg === ""; }, 3000, "the line clears");
   assert.equal(a.status().msg, "", "cleared after 2 s of play");
+});
+
+// ---- final review I1: a try that hears nothing is dropped for a new socket ----
+// a half-open socket (open, silent): the resume goes out again on it until
+// backMax passes with no word since the ask, then a fresh socket comes back
+// (the client closes the silent one; the relay gives the seat to the new)
+test("a silent socket is replaced after backMax of silence; a message on it keeps it", async () => {
+  const clock = { t: 1000 };
+  let resumed = 0;
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000051", "HALFO", () => ({ now: () => clock.t }));
+  a.onResume(() => { resumed++; });
+  const ws = st.last, made = st.made;
+  const resumes = () => st.sent.filter((m) => m.t === "resume").length;
+  st.deaf = ws;
+  a.setHidden(true);
+  clock.t += 11000;
+  a.setHidden(false);                 // hidden past deadMs: ask on the open socket
+  assert.equal(resumes(), 1);
+  for (const ms of [600, 1200, 2400]) { clock.t += ms; clk.fire(); }
+  assert.equal(st.made, made, "4.2 s of silence: still the same socket");
+  assert.equal(resumes(), 4, "the resume went out again on it");
+  ws.onmessage({ data: JSON.stringify({ t: "names", names: [] }) });   // the socket spoke
+  clock.t += 4800; clk.fire();
+  assert.equal(st.made, made, "4.8 s since its last message: kept");
+  clock.t += 5000; clk.fire();
+  assert.equal(st.made, made + 1, "past backMax of silence: a fresh socket");
+  assert.ok(ws.readyState >= 2, "the silent socket is closed");
+  await until(() => resumed > 0, 5000, "the seat comes back on the fresh socket");
+  assert.equal(a.status().dead, false, a.status().msg);
+});
+
+test("a dial stuck connecting past backMax is closed and dialed again", async () => {
+  const clock = { t: 1000 };
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000052", "STUCK", () => ({ now: () => clock.t }));
+  st.hang = true;
+  a.dropSocket();
+  await until(() => st.hung.length === 1 && clk.pending().length === 1, 3000, "the slow dial");
+  const made = st.made;
+  clock.t += 600; clk.fire();
+  assert.equal(st.made, made, "still connecting, under backMax: kept");
+  clock.t += 4500; clk.fire();
+  assert.equal(st.made, made + 1, "past backMax: a new dial");
+  assert.equal(st.closedHung, 1, "the stuck dial was closed");
+  assert.equal(a.status().dead, false, a.status().msg);
+});
+
+test("an ident answer that never comes: the socket is replaced after backMax", async () => {
+  const clock = { t: 1000 };
+  let hold = false;
+  const { a, st, clk } = await backNet("abcdabcd-0000-4000-8000-000000000053", "IDENT", (st) => {
+    st.swallowIdent = true;
+    return { now: () => clock.t, ident: () => ({ id: "x" }), waitReply: () => hold };
+  });
+  hold = true;
+  st.swallow = true;
+  a.dropSocket();
+  await until(() => st.last && st.last.readyState === 1 &&
+                    st.sent.filter((m) => m.t === "ident").length >= 2, 3000, "redialed, ident out");
+  const ws = st.last;
+  clock.t += 600; clk.fire();
+  assert.equal(st.last, ws, "under backMax: the same socket waits");
+  clock.t += 5000; clk.fire();
+  assert.notEqual(st.last, ws, "past backMax: a fresh socket");
+  await until(() => ws.readyState === 3, 3000, "the held socket closed");
+  assert.equal(a.status().dead, false, a.status().msg);
+});
+
+// ---- final review I2: a seat answer clears "Coming back…" after play flows ----
+test("seat answer: the coming-back line clears once play flows", async () => {
+  const clock = { t: 1000 };
+  const { a, clk } = await backNet("abcdabcd-0000-4000-8000-000000000054", "LINES", () => ({ now: () => clock.t }));
+  for (let i = 0; i < 10; i++) { a.pump(4); await sleep(20); clock.t += 50; }
+  a.setHidden(true);
+  await sleep(50);
+  clock.t += 11000;
+  a.setHidden(false);
+  assert.match(a.status().msg, /Coming back/);
+  await until(() => clk.pending().length === 0, 3000, "the relay's seat answer");
+  assert.equal(a.status().stalled, false, "no stall: the RESUMING step never runs");
+  for (let i = 0; i < 100 && a.status().msg !== ""; i++) { a.pump(4); await sleep(20); clock.t += 50; }
+  assert.equal(a.status().msg, "", "the line went after 2 s of play");
+  assert.equal(a.status().dead, false);
 });
