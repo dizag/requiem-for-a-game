@@ -163,7 +163,8 @@ test("sessionHash uint32", () => {
   // commands.panel.syncWait came in): 403049970 -> 2712289239; review m2
   // (commands.panel.syncWait 2 -> 4 s): 2712289239 -> 1110964543
   assert.notEqual(h, 2712289239, "the STD sessionHash: routeCover / syncWait");
-  assert.equal(h, 1110964543, "the STD sessionHash: panel syncWait 4 s");
+  // (faster game a4c8adb: hero 400 ms, ghosts 465 ms): 1110964543 -> 292300178
+  assert.equal(h, 292300178, "the STD sessionHash: faster hero and ghosts");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

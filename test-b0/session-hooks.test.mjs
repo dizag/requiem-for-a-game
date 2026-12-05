@@ -86,9 +86,47 @@ test("frame hands the portal the session's readout", () => {
   h.frame();
   assert.deepEqual(log, ["frame:MAZE-A"]);
   assert.deepEqual(hooks.readout(net), { net, code: "MAZE-A", home: "MAZE-H", seat: 0, opened: true,
-                                         parked: {}, score: 7, dead: false });
+                                         parked: {}, score: 7, dead: false, owned: false });
   assert.equal(h.away(), true);
   assert.equal(hooks.for(null).away(), false);
   assert.equal(h.hidden(), false);
   assert.equal(h.panelOpen(), false);
+});
+
+// the relay restarted and lost the room: my own maze reopens by itself,
+// only once; a foreign room shows the reason in the list
+function lostNet(){ return { status: () => ({ dead: true, refused: "refused.noRound" }) }; }
+
+test("onDead after a lost room reopens my maze once", () => {
+  const { log, state, hooks } = rig();
+  state.addMine("MAZE-AAAA0001");
+  state.curCode = "MAZE-AAAA0001";
+  const h = hooks.for(lostNet());
+  h.onDead("gone");
+  assert.deepEqual(log, ["play:maze"]);
+  h.onDead("gone");
+  assert.deepEqual(log, ["play:maze", "refused:gone", "open"]);
+});
+
+test("onDead after a lost room: home code counts as mine after reload", () => {
+  const log = [];
+  const state = new PageState();
+  const hooks = new SessionHooks({ state, portal: {}, panel: {}, doc: {},
+    lobby: { open(){ log.push("open"); }, setRefused(m){ log.push("refused:" + m); } },
+    play: (p) => log.push("play:" + p.kind), exitRoom(){}, exitPick: () => null,
+    home: () => "MAZE-AAAA0002" });
+  state.curCode = "MAZE-AAAA0002";
+  hooks.for(lostNet()).onDead("gone");
+  assert.deepEqual(log, ["play:maze"]);
+});
+
+test("onDead in a foreign room or for another reason shows the list", () => {
+  const { log, state, hooks } = rig();
+  state.curCode = "MAZE-BBBB0001";
+  hooks.for(lostNet()).onDead("gone");
+  assert.deepEqual(log, ["refused:gone", "open"]);
+  log.length = 0;
+  state.addMine("MAZE-BBBB0001");
+  hooks.for({ status: () => ({ dead: true, refused: "refused.full" }) }).onDead("full");
+  assert.deepEqual(log, ["refused:full", "open"]);
 });
