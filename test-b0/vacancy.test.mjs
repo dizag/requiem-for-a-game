@@ -34,7 +34,7 @@ const fakeClock = () => {
   c.setTimeout = () => {}; c.clearTimeout = () => {};
   return c;
 };
-const make = ({ squares = [] } = {}) => {
+const make = ({ squares = [], vacateMs = RESUME } = {}) => {
   const store = fakeStore(), events = new RelayEvents(), clock = fakeClock();
   const sockets = [], dropped = [];
   const onStoreErr = () => () => {};
@@ -48,7 +48,7 @@ const make = ({ squares = [] } = {}) => {
   events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
   const rooms = new RoomRegistry({ endedMs: 0, clock });
   const dropRoom = (r) => { dropped.push(r.code); rooms.delete(r.code); };
-  const vacancy = new Vacancy({ rooms, homes, records, knowledge, clock, resumeMs: RESUME,
+  const vacancy = new Vacancy({ rooms, homes, records, knowledge, clock, resumeMs: RESUME, vacateMs,
                                 dropRoom, tagOf: (cid) => "tag-" + cid, clients: () => sockets });
   homes.load(squares);
   return { homes, records, knowledge, rooms, vacancy, clock, sockets, dropped };
@@ -142,4 +142,20 @@ test("after a restart every owner counts as offline from start", () => {
   clock.t = 500 + 2 * RESUME; vacancy.sweepWorld();
   assert.equal(owned(homes, "cid-A"), 0);
   assert.equal(owned(homes, "cid-B"), 0);
+});
+
+test("vacate 0 (owner 2026-12-05): no square is ever freed — gone owner, quiet room", () => {
+  const { homes, rooms, vacancy, clock, sockets, dropped } = make({ vacateMs: 0 });
+  const sq = homes.placeHome("cid-A");
+  const s = sock("cid-A");
+  sockets.push(s);
+  const r = { code: "R1", players: [s] };
+  rooms.set("R1", r);
+  vacancy.markRoom(r, sq);
+  s.readyState = 3;
+  vacancy.cidMaybeGone("cid-A");
+  for (let t = 1; t <= 50; t++) { clock.t = t * RESUME; vacancy.sweepWorld(); }
+  assert.equal(owned(homes, "cid-A"), 1);
+  assert.deepEqual(dropped, []);
+  assert.equal(rooms.get("R1"), r);
 });

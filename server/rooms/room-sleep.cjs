@@ -84,9 +84,20 @@ class RoomSleep {
   /* Task 9 (net §6.8): the empty maze. A rules room (not a private
      conquest maze) whose last seat left sleeps on its last accepted snap;
      without one it is forgotten as before. */
+  /* Owner 2026-12-05 ("не трябва въобще да изчезва"): a maze on a world
+     square (the owner's grey starter, a cold square) sleeps on its snap
+     too, never wiped, never evicted; its owner's next ENTER wakes it. */
   canSleep(r) {
     return !!(r.rules && r.hot && r.started && r.snap &&
-              (r.kind !== "conquest" || (r.sieged && r.N === this.siegeSeats && this.records.ownedRec(r) && r.snapMode === "owned")));
+              (r.kind !== "conquest" || (r.open && !!r.sq) ||
+               (r.sieged && r.N === this.siegeSeats && this.records.ownedRec(r) && r.snapMode === "owned")));
+  }
+  // a square's maze whose seats are all away (the resume wait): it sleeps
+  // now, so a create on it wakes it instead of making a new world
+  napNow(r) {
+    if (r.sleeping || !r.open || !r.sq || !allGone(r) || !this.canSleep(r)) return false;
+    this.sleepRoom(r);
+    return true;
   }
   sleepRoom(r) {
     if (r.oRep) { for (const e of r.oRep.values()) this.clock.clearTimeout(e.timer); r.oRep.clear(); }
@@ -101,8 +112,9 @@ class RoomSleep {
     this.seats.seatsChanged(r);                  // steward -1; the XC clocks stop
     this.timeline.pushLog(r, { q: ++r.seq, t: "SLEEP", at: r.snap.at });
     console.log("[stая " + r.code + "] празна → спи на снимката (тик " + r.snap.at + ")");
-    // (a conquered maze is not evicted: it lives on its record, spec §7.2)
-    const sleepers = Array.from(this.registry.values()).filter((q) => q.sleeping && !this.records.ownedRec(q));
+    // (a conquered maze is not evicted: it lives on its record, spec §7.2;
+    //  nor a square's maze: owner 2026-12-05)
+    const sleepers = Array.from(this.registry.values()).filter((q) => q.sleeping && !this.records.ownedRec(q) && !q.sq);
     if (sleepers.length > this.sleepMax) {
       sleepers.sort((x, y) => x.sleptAt - y.sleptAt);
       this.killRoom(sleepers[0], "твърде много празни лабиринти");

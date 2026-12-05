@@ -57,7 +57,7 @@ const make = ({ steps = STEPS, cools = new Map(), owned = new Map() } = {}) => {
                                   seatAttacks: () => false, attackersIn: () => 0,
                                   tagOf: (c) => "t-" + c, clients: () => [] });
   const roomSleep = {
-    buildOwnedRoom: () => null, dropRoom: mut("dropRoom"),
+    buildOwnedRoom: () => null, dropRoom: mut("dropRoom"), napNow: () => false,
     killRoom: (r, why) => { muts.push(["killRoom", r.code, why]); registry.delete(r.code);
                             registry.markEnded(r.code, { seed: r.seed }); },
   };

@@ -143,7 +143,7 @@ const ownedCreate = {
       } else if (r.sieged) ctx.isCreate = false;
       // (the live 1-seat maze of the win: its owner's repeat create is
       // refused.codeTaken below, as before)
-    } else if (r && ctx.isCreate && r.sleeping) ctx.isCreate = false;
+    } else if (r && ctx.isCreate && (r.sleeping || f.roomSleep.napNow(r))) ctx.isCreate = false;
     return null;
   },
 };

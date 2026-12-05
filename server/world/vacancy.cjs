@@ -1,6 +1,8 @@
 // vacancy.cjs — Vacancy: freeing abandoned world-map squares.
 /* VACATING (world-map Task 6, R13). A room on a square carries r.sq =
    {x, y, gen}; it is "live" while a seat of it has an open socket.
+   The waits below are VACATE_MS (relay.vacate); 0 = nothing is ever freed
+   (owner 2026-12-05: "не трябва въобще да изчезва").
    - a square whose room was live and is quiet RESUME_MS: grey (no record)
      -> freed, even if its player is online elsewhere (R13);
    - a CID with no open socket RESUME_MS is gone: its squares are freed,
@@ -22,14 +24,15 @@ const sqOfRoom = (r, sq) => !!r.sq && r.sq.x === sq.x && r.sq.y === sq.y && r.sq
 const roomLive = (r) => r.players.some((p) => p && p.readyState === 1);
 
 class Vacancy {
-  constructor({ rooms, homes, records, knowledge, clock, resumeMs, dropRoom, tagOf, clients,
+  constructor({ rooms, homes, records, knowledge, clock, resumeMs, vacateMs = resumeMs, dropRoom, tagOf, clients,
                 keeps = () => false, store = null, onStoreErr = () => () => {} }) {
     this.rooms = rooms;             // RoomRegistry
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
     this.knowledge = knowledge;     // MapKnowledge
     this.clock = clock;
-    this.resumeMs = resumeMs;
+    this.resumeMs = resumeMs;       // the sweep's period comes from it
+    this.vacateMs = vacateMs;       // VACATE_MS: the wait before a square is freed; 0 = never
     this.dropRoom = dropRoom;       // r -> the room dropped without a trace
     this.tagOf = tagOf;             // cid -> its short log tag
     this.clients = clients;         // () -> the open sockets (any state)
@@ -84,7 +87,7 @@ class Vacancy {
   }
   sweepWorld() {
     const grid = this.homes.grid;
-    if (!grid) return;
+    if (!grid || !this.vacateMs) return;      // owner 2026-12-05: 0 = a maze never disappears
     const now = this.clock.now();
     for (const c of this.clients()) if (c.cid && c.readyState === 1) this.offSince.delete(c.cid);
     const live = new Set();
@@ -94,16 +97,16 @@ class Vacancy {
       if (sq.owner === null || this.keeps(sq.owner)) continue;
       const k = cellOf(sq.x, sq.y);
       if (live.has(k + "#" + sq.gen)) { this.quiet.delete(k); continue; }
-      const gone = this.offSince.has(sq.owner) && now - this.offSince.get(sq.owner) >= this.resumeMs;
+      const gone = this.offSince.has(sq.owner) && now - this.offSince.get(sq.owner) >= this.vacateMs;
       const seen = this.seenRoom.has(k + "#" + sq.gen);
       if (!seen && !gone) continue;
       if (!this.quiet.has(k)) this.quiet.set(k, now);
-      if (now - this.quiet.get(k) < this.resumeMs) continue;
+      if (now - this.quiet.get(k) < this.vacateMs) continue;
       if (gone) this.freeSquare(sq, "собственикът " + this.tagOf(sq.owner) + " го няма");
       else if (!this.records.recAt(sq)) this.freeSquare(sq, "сив, стаята му е празна");
     }
     for (const [cid, t] of this.offSince)
-      if (now - t >= this.resumeMs && grid.ownedBy(cid).length === 0) this.offSince.delete(cid);
+      if (now - t >= this.vacateMs && grid.ownedBy(cid).length === 0) this.offSince.delete(cid);
   }
   // a socket of `cid` closed: with none left it is offline from now
   cidMaybeGone(cid) {

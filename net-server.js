@@ -100,6 +100,9 @@ const MAXN = Number(process.env.PAC_N || 16);  // макс. места на ка
 // P2 resume: the window for a vanished player's return (0 = instant hole)
 const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? DEFAULTS.RESUME_MS
                               : process.env.PAC_RESUME_MS);
+// a square's wait for its away owner before it is freed (0 = never)
+const VACATE_MS = Number(process.env.PAC_VACATE_MS == null ? DEFAULTS.VACATE_MS
+                              : process.env.PAC_VACATE_MS);
 // World-map Task 6: the data file (PAC_DATA; none = memory only), flush period
 const DATA_PATH = String(process.env.PAC_DATA || "");
 const WORLD_FLUSH_MS = Number(process.env.PAC_WORLD_FLUSH_MS == null ? DEFAULTS.WORLD_FLUSH_MS
@@ -186,7 +189,7 @@ function startServer(port) {
   events.on("roomEmpty", (r) => roomSleep.restRoom(r));
   // VACATING (world-map Task 6, R13): abandoned squares are freed
   const vacancy = new Vacancy({ rooms: registry, homes, records, knowledge, clock,
-                                resumeMs: RESUME_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
+                                resumeMs: RESUME_MS, vacateMs: VACATE_MS, dropRoom: (r) => roomSleep.dropRoom(r), tagOf: cidTag,
                                 clients: () => wss.clients, keeps: (pid) => account.profiles.isAccount(pid),
                                 store, onStoreErr: storeErr });   // final fix I2: a guest's doc goes
   // the steward's snaps and the swap guard; siegeNow wakes through "wakeRoom"

@@ -164,7 +164,8 @@ test("sessionHash uint32", () => {
   // (commands.panel.syncWait 2 -> 4 s): 2712289239 -> 1110964543
   assert.notEqual(h, 2712289239, "the STD sessionHash: routeCover / syncWait");
   // (faster game a4c8adb: hero 400 ms, ghosts 465 ms): 1110964543 -> 292300178
-  assert.equal(h, 292300178, "the STD sessionHash: faster hero and ghosts");
+  // (relay.vacate, owner 2026-12-05: a maze never disappears): -> 1583855364
+  assert.equal(h, 1583855364, "the STD sessionHash: relay.vacate added");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

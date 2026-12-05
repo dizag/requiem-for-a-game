@@ -286,3 +286,37 @@ test("a watcher of a sleeping room gets today's answer", () => {
   assert.equal(rr.sent[0].T0, 10);
   assert.equal(run.log.at(-1).t, "C");
 });
+
+test("a square's maze (grey starter, cold square) sleeps on its snap, is never evicted (owner 2026-12-05)", () => {
+  const env = make();
+  const sq = { x: 1, y: 2, gen: 0 };
+  const grey = room(env, "MAZE-G", [sock("A", { readyState: 3 })],
+                    { kind: "conquest", open: true, sq, snap: { at: 9 } });
+  assert.equal(env.sleep.canSleep(grey), true);
+  env.sleep.restRoom(grey);
+  assert.equal(grey.sleeping, true);
+  for (const [i, code] of ["S1", "S2", "S3", "S4"].entries()) {
+    env.clock.set(600000 + i);
+    env.sleep.restRoom(room(env, code, [null], { snap: { at: 5 } }));
+  }
+  assert.equal(env.registry.get("MAZE-G"), grey);
+  // off a square, a private conquest maze still does not sleep
+  const priv = room(env, "PRIV", [null], { kind: "conquest", snap: { at: 9 } });
+  assert.equal(env.sleep.canSleep(priv), false);
+});
+
+test("napNow: a square's maze with every seat away sleeps at once; others are left", () => {
+  const env = make();
+  const sq = { x: 1, y: 2, gen: 0 };
+  const away = room(env, "MAZE-W", [sock("A", { readyState: 3 }), null],
+                    { kind: "conquest", open: true, sq, snap: { at: 9 } });
+  assert.equal(env.sleep.napNow(away), true);
+  assert.equal(away.sleeping, true);
+  assert.equal(env.sleep.napNow(away), false);                       // already asleep
+  const live = room(env, "MAZE-L", [sock("B")], { kind: "conquest", open: true, sq, snap: { at: 9 } });
+  assert.equal(env.sleep.napNow(live), false);
+  const nosnap = room(env, "MAZE-N", [null], { kind: "conquest", open: true, sq });
+  assert.equal(env.sleep.napNow(nosnap), false);
+  const lobby = room(env, "LOB", [null], { snap: { at: 9 } });
+  assert.equal(env.sleep.napNow(lobby), false);
+});
