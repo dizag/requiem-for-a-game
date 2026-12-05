@@ -11,10 +11,12 @@
 /* Seat states (2026-12-05): the rules in order, the first that holds wins.
    Each is (r, seat, ws, now) -> bool; r is a started, awake room. */
 const STATE_RULES = [
+  // net §6.3а: the owner's seat is never another identity's, cut or not
+  ["taken", (r, s, ws, now, q) => q.reserved(r, s, ws)],
   ["away", (r, s) => !!(r.pending && r.pending.get(s) && r.pending.get(s).cut)],
-  ["taken", (r, s, ws, now, q) => {
+  ["taken", (r, s, ws) => {
     const p = r.players[s];
-    return (!!p && p !== ws && p.readyState === 1) || q.reserved(r, s, ws);
+    return !!p && p !== ws && p.readyState === 1;
   }],
   ["paused", (r, s, ws, now) => (!!r.pending && r.pending.has(s)) ||
                                  ((r.players[s] && r.players[s].pausedUntil) || 0) > now],

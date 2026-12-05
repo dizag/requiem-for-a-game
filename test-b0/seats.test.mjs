@@ -218,3 +218,14 @@ test("resume from the seat's own playing socket answers {t:\"seat\", state:\"pla
   assert.deepEqual(a.sent, [{ t: "seat", state: "play" }]);
   assert.equal(r.players[0], a, "nothing else changes");
 });
+
+test("an owner-reserved seat that is cut stays taken for another identity", () => {
+  const { queries } = make();
+  const own = sock("OWN"), b = sock("B"), z = sock("Z");
+  const r = room([own, b], { pending: new Map([[0, { cut: true }]]), owner: "OWN", ownerSeat: 0, rules: "ab" });
+  assert.equal(queries.seatState(r, 0, z, 100000), "taken", "another identity");
+  assert.equal(queries.seatState(r, 0, sock("OWN"), 100000), "away", "the owner itself");
+  lockstepOf(r).onResume(z, { t: "resume", room: "se1", seat: 0, rules: "ab" });
+  assert.equal(z.sent[0].key, "refused.seatTaken");
+  assert.equal(z.sent[0].state, "taken");
+});
