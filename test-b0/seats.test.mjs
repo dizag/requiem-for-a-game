@@ -155,3 +155,20 @@ test("lagSweep cuts a seat past the lag limit", () => {
   assert.equal(a.sent.some((m) => m.t === "cut"), false, "the leader stays");
   assert.deepEqual(V(a), [{ t: "V", seat: 1, from: 51, codes: [], kind: "away" }]);
 });
+
+// owner 2026-12-05: a kid locked the phone in their maze and the visitor's
+// game died ("паузата отиде на 60s"). A hidden tab keeps its pause alive,
+// so after HOLD the relay must cut it even with the keepalive running.
+test("lagSweep cuts a paused seat once the hold runs out, keepalive or not", () => {
+  const { seats, clock, rooms } = make();
+  const a = sock("A"), b = sock("B");
+  const r = room([a, b], { proto: 1, top: new Map([[0, 100], [1, 50]]) });
+  rooms.set(r.code, r);
+  seats.start();
+  const keep = () => { b.pausedUntil = clock.now() + 5000; b.pauseSince = b.pauseSince || 100000; };
+  keep(); clock.fireMs(10);
+  clock.set(100000 + 59999); keep(); clock.fireMs(10);
+  assert.equal(b.sent.some((m) => m.t === "cut"), false, "the hold still covers it");
+  clock.set(100000 + 60000); keep(); clock.fireMs(10);
+  assert.deepEqual(b.sent.find((m) => m.t === "cut"), { t: "cut", from: 51 });
+});

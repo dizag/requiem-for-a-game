@@ -225,8 +225,12 @@ class Seats {
       if (!p || p.readyState !== 1 || (r.pending && r.pending.has(s))) continue;
       const at = r.leadAt.get(timeline.topOf(r, s) + DLY);
       if (at === undefined) continue;
-      if ((p.pausedUntil || 0) > now && now - (p.pauseSince || now) < this.holdMs) continue;
-      if (now - Math.max(at, p.seatAt || 0, p.pausedUntil || 0) >= this.lagCut) this.cutSeat(r, s);
+      const held = (p.pausedUntil || 0) > now;
+      if (held && now - (p.pauseSince || now) < this.holdMs) continue;
+      // past the hold the keepalive no longer counts: the others play on
+      // (owner 2026-12-05: a locked phone killed the visitor's game)
+      const last = held ? Math.max(at, p.seatAt || 0) : Math.max(at, p.seatAt || 0, p.pausedUntil || 0);
+      if (now - last >= this.lagCut) this.cutSeat(r, s);
     }
   }
   // the LAG_CUT sweep over every room, every 10 ms (never cleared, as before)

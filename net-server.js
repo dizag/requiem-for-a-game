@@ -109,6 +109,9 @@ const WORLD_FLUSH_MS = Number(process.env.PAC_WORLD_FLUSH_MS == null ? DEFAULTS.
                                    : process.env.PAC_WORLD_FLUSH_MS);
 // Net §6.7 (siege Task 10): the clock deadline (0 = off) and the away window
 const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? DEFAULTS.LAG_CUT : process.env.PAC_LAG_CUT);
+// owner 2026-12-05: a hidden tab holds the others at most PAUSE_HOLD, well under the
+// clients' own 60 s give-up (lockstep-consts HOLD_MS), so the relay cuts it first
+const PAUSE_HOLD = Number(process.env.PAC_PAUSE_HOLD == null ? DEFAULTS.PAUSE_HOLD : process.env.PAC_PAUSE_HOLD);
 const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
 // Admin page Task 1: the admin password, read once here; empty = login off
 const ADMIN_PASS = secretOf(process.env, "PAC_ADMIN_PASS", fs) || "";   // Task 13: or _FILE
@@ -181,7 +184,7 @@ function startServer(port) {
                             sendNames: (r) => events.emit("sendNames", r),
                             restRoom: (r) => events.emit("roomEmpty", r), allGone,
                             awayMs: AWAY_MS, lagCut: LAG_CUT, dly: L.DLY, tail: L.TAIL,
-                            holdMs: L.HOLD_MS });
+                            holdMs: PAUSE_HOLD });
   // a room's end: sleep, wipe, kill, drop, the owned maze's sleeping room
   const roomSleep = new RoomSleep({ registry, timeline, clock, records, homes, roomMaps, archive,
                                     transits, seats, events, createWorld: NewCore.createWorld,
