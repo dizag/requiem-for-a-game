@@ -27,6 +27,7 @@ const TODAY = {
   XC_HOLD: 60000,                      // siege-answers Q7 (new number)
   PAUSE_HOLD: 10000,                   // owner 2026-12-05: a hidden tab holds the others at most 10 s (new number)
   BACK_FIRST: 600, BACK_MAX: 5000,      // seat states Task 2: the way back waits 0.6 s doubling to 5 s (new numbers)
+  REOPEN_GAP: 10000,                   // seat states Task 4: my maze reopens at most once per 10 s (new number)
   VACATE_MS: 0,                        // owner 2026-12-05: a maze never disappears (new number)
   HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_ESCAPE: 12,   // AMBUSH_JOIN went (follow-up 3: all join)
   AMBUSH_REST: 200,

@@ -30,7 +30,7 @@
   "siege":      { "needPct": 75, "dotBack": 20, "towerBack": 30, "attackCool": 0,
                   "shield": 3 },
   "relay":      { "lagCut": 1, "resume": 15, "xcHold": 60, "vacate": 0, "pauseHold": 10,
-                  "backFirst": 0.6, "backMax": 5 },
+                  "backFirst": 0.6, "backMax": 5, "reopenGap": 10 },
   "world":      { "flush": 2 },
   "wallet":     { "ledgerKeep": 100, "earnMax": 100000 },
   "transit":    { "fee": 100, "feeMin": 10, "feeMax": 1000 },

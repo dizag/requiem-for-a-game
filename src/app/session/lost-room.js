@@ -1,12 +1,41 @@
-// src/app/session/lost-room.js — a room the relay no longer has answers a
-// resume or a BACK link with "refused.noRound". It happens when the relay
-// restarts (rooms live in its memory) and, more often, when my grey
-// (untaken) maze stood empty relay.resume seconds — I went into another
-// maze, or the phone slept — and its square was freed (world-map R13; the
-// relay's "lost" push then clears state.homeCode, so codes alone can't say
-// it was mine). Then the page opens my maze again instead of the refusal.
-//   state: PageState; home(): this tab's own code (shell.conquestCode)
-const NO_ROUND = "refused.noRound";
+// src/app/session/lost-room.js — seat states Task 4: what the page does
+// after the relay refuses a return to a seat ({t:"refused", key, state},
+// net.status().refused / refusedState). The room may be gone: the relay
+// restarted (rooms live in its memory), or a room stood empty relay.resume
+// seconds and its square was freed (world-map R13; the relay's "lost" push
+// then clears state.homeCode, so codes alone can't say it was mine).
+//   afterRefusal({key, state}, {mine}) -> "reopen" | "home" | "list":
+//   the KEY first (a final refusal is final whatever its state; seatGone /
+//   noRound are a room or seat that is gone), then the state ("none": no
+//   such room). Gone + mine -> "reopen" (my maze anew); gone + foreign ->
+//   "home" (my maze too, never through a portal: no fee — only the line
+//   says the room is gone); anything else -> "list" (the reason, the list).
+//   isMyRoom(state, code, home): state: PageState; home(): this tab's own
+//   code (shell.conquestCode)
+const GONE = "gone", FINAL = "final";
+// by key; "" is no refusal at all (net.elsewhere, a desync, a close)
+const BY_KEY = {
+  "refused.noRound": GONE, "refused.seatGone": GONE,
+  "refused.seatTaken": FINAL, "refused.cool": FINAL, "refused.private": FINAL,
+  "refused.rules": FINAL, "refused.badSeat": FINAL, "refused.noMap": FINAL,
+  // the portal's own refusals (portal/controller.js REFUSED) stay its own
+  "refused.fee": FINAL, "refused.funds": FINAL, "refused.via": FINAL,
+  "": FINAL,
+};
+const BY_STATE = { none: GONE };
+const OUTCOME = {
+  [GONE]:  (mine) => (mine ? "reopen" : "home"),
+  [FINAL]: () => "list",
+};
+
+export function afterRefusal({ key, state }, { mine }){
+  const k = String(key || ""), st = String(state || "");
+  const kind = Object.hasOwn(BY_KEY, k) ? BY_KEY[k] : Object.hasOwn(BY_STATE, st) ? BY_STATE[st] : FINAL;
+  return OUTCOME[kind](!!mine);
+}
+
+// the line each outcome shows over my maze (src/lang keys; none: no line)
+export const SAY = { reopen: "", home: "net.roomGoneHome", list: "" };
 
 // mine: opened as MY MAZE (state.cur.myMaze), a taken maze (state.mine),
 // my starter (state.homeCode) or the tab's own code
@@ -16,14 +45,9 @@ export function isMyRoom(state, code, home){
   return !!code && (state.isMine(code) || code === state.homeCode || code === home());
 }
 
-// after a live drop (session-hooks onDead): only my own maze reopens; a
-// foreign room shows the plain reason
-export function lostLive(refused, state, net, home){
-  return refused === NO_ROUND && !!state.cur && state.cur.net === net && isMyRoom(state, state.curCode, home);
-}
-
-// on a reload's BACK link (?room=&seat=) or a pick of my own code: my maze
-// anew — the seat went with the room
-export function lostOnReturn(refused, pick, state, home){
-  return refused === NO_ROUND && (pick.resumeSeat != null || isMyRoom(state, state.curCode, home));
+// a refusal read off a session's net, decided for the room it was in
+export function refusalOf(net, state, home){
+  const st = net.status();
+  return afterRefusal({ key: st.refused, state: st.refusedState },
+                      { mine: isMyRoom(state, state.curCode, home) });
 }

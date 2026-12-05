@@ -134,6 +134,7 @@ export function installPump(R) {
       reviving: waitsBack(ls, S.seat, S.backPending),
       desync: (ls && ls.desync) || (S.feed && S.feed.desync) || false,
       snapRefused: S.snapRefused, owned: S.owned, home: S.home, refused: S.refused,
+      refusedState: S.refusedState,
       xcDropped: S.xcDropped, carrying: S.carry.length,
       steward: S.steward, stewardLive: S.stewardLive,
     };

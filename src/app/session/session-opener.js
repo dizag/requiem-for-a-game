@@ -15,11 +15,12 @@
 //              hooksFor(net) (SessionHooks.for);
 //   RelayDialer: relay {url, rulesHex, plugins}, createRelayNet,
 //              onSignal(m) / onTransit(m) / onMap(m) (the room socket's pushes).
+// Optional: say(key) (a line over the page, the portal's notice).
 import { byCode, roomMapOf } from "../shell.js";
 import { requireDeps } from "./require-deps.js";
 import { LoopMaker } from "./loop-maker.js";
 import { RelayDialer } from "./relay-dialer.js";
-import { lostOnReturn } from "./lost-room.js";
+import { refusalOf, isMyRoom, SAY } from "./lost-room.js";
 
 // leaving a room drops ?room= / ?seat= from the address (the old netExit's
 // history.replaceState): a reload opens the list, not the room again
@@ -43,7 +44,7 @@ function soloSeed(){
 const conquestOpts = (cool) => ({ mode: "conquest", ...(cool ? { coolTicks: cool } : {}) });
 
 export class SessionOpener {
-  #state; #shell; #lobby; #alertBar; #fetch; #stayEnd; #loops; #dialer;
+  #state; #shell; #lobby; #alertBar; #fetch; #stayEnd; #loops; #dialer; #say;
 
   constructor(deps){
     requireDeps("SessionOpener", deps, { fns: ["fetch", "stayEnd"],
@@ -52,6 +53,22 @@ export class SessionOpener {
     this.#alertBar = deps.alertBar; this.#fetch = deps.fetch; this.#stayEnd = deps.stayEnd;
     this.#loops = new LoopMaker(deps);
     this.#dialer = new RelayDialer(deps);
+    this.#say = deps.say || (() => {});
+  }
+
+  // seat states Task 4: a refused return — a BACK link (?room=&seat=, a
+  // reload) or my own room — opens my maze anew (reopen) or home from a
+  // foreign room that is gone (lost-room.js afterRefusal); false: the list.
+  // A plain join by code (the lobby, a portal) is no return: its refusal
+  // stays its own. My maze's own pick never comes back here (no loop).
+  async #afterRefusal(pick, net){
+    const s = this.#state, home = this.#shell.conquestCode;
+    if (pick.kind === "maze" || !(pick.resumeSeat != null || isMyRoom(s, s.curCode, home))) return false;
+    const how = refusalOf(net, s, home);
+    if (how === "list") return false;
+    await this.play({ kind: "maze" });
+    if (SAY[how]) this.#say(SAY[how]);
+    return true;
   }
 
   // a session closing: the last seat's steward sends its exit and snap first
@@ -135,10 +152,7 @@ export class SessionOpener {
     try { await loop.start(); }
     catch (e){
       if (!(s.cur && s.cur.net === net)) return;
-      // a BACK link (?room=&seat=, a reload) or my maze the relay lost:
-      // my maze anew (the seat went with the room; nothing to go back to)
-      if (pick.kind !== "maze" && lostOnReturn(net.status().refused, pick, s, this.#shell.conquestCode))
-        return this.play({ kind: "maze" });
+      if (await this.#afterRefusal(pick, net)) return;
       lobby.setRefused(String(e.message || e)); lobby.open();
     }
   }

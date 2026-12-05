@@ -27,6 +27,8 @@
 // square with the refusal; any other refusal keeps the join's own path.
 // stayEnd(): the stay's points, once per stay (the app calls it on every
 // leave and outcome; the transfer calls it before its close).
+// notice(key): the notice panel with a lang key (seat states Task 4: the
+// room of a refused return is gone, I am home), only when no panel is up.
 // The owner's notice (R14): transit -> note; transitOff (my truceOff landed)
 // or transitEnd -> unnote; GHOSTS ATTACK only sends the truceOff.
 // died(): a death outside my home square opens the home square (spec
@@ -196,7 +198,10 @@ function createPortalController(o){
   // not a death for the loop
   const away = () => phase === "out" || phase === "moving" || (!!last && model().at !== null);
 
-  return { frame, pick, stayEnd, onTransit, unleash, died, away };
+  // seat states Task 4: a line over my maze (a refused return sent me home)
+  const notice = (key) => { if (phase === "idle") view.notice(noticeOf(key)); };
+
+  return { frame, pick, stayEnd, onTransit, unleash, died, away, notice };
 }
 
 export { createPortalController };

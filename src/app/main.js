@@ -213,13 +213,14 @@ const signals = new SignalRouter({ state, alertBar, portal, lobby,
           changed: () => fee.refresh() },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick,
-  home: shell.conquestCode });
+  home: shell.conquestCode, say: (key) => portal.notice(key) });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
   inputs: () => [keys, touch, panel, hud], createLoop, hooksFor: (net) => hooks.for(net) };
 const opener = new SessionOpener({
   ...loopParts, state, shell, lobby, alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),
+  say: (key) => portal.notice(key),
   relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS }, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
   onMap: (m) => { mySq = (m && m.here) || null; seatTints.onMap(m); worldMap.onMap(m); fee.refresh(); },

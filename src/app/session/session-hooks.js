@@ -5,13 +5,17 @@
 //   o.lobby: setOwned / open / setRefused; o.panel: isOpen();
 //   o.doc: {hidden}; o.play(pick); o.exitRoom(); o.exitPick (loop.js);
 //   o.home(): my home-maze code (shell.conquestCode), optional
+//   o.say(key): a line over the page (the portal's notice), optional;
+//   o.now(): ms clock for the reopen guard (relay.reopenGap), optional
 import { portalReadout } from "../portal/wiring.js";
 import { winnerSeat } from "../../core/machine/util.js";
-import { lostLive } from "./lost-room.js";
+import { DEFAULTS } from "../../config/numbers.js";
+import { refusalOf, SAY } from "./lost-room.js";
 export class SessionHooks {
-  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home;
+  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home; #say; #now;
+  #reopenAt = -Infinity;   // the last reopen / home (ms): one per relay.reopenGap
 
-  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick, home }){
+  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick, home, say, now }){
     this.#state = state;
     this.#portal = portal;
     this.#lobby = lobby;
@@ -21,11 +25,27 @@ export class SessionHooks {
     this.#exitRoom = exitRoom;
     this.#exitPick = exitPick;
     this.#home = home || (() => "");
+    this.#say = say || (() => {});
+    this.#now = now || (() => Date.now());
+  }
+
+  // seat states Task 4: after a refusal my maze opens (reopen, or home from
+  // a foreign room that is gone — the same play, another line); a final
+  // refusal, a stale session or a second try within relay.reopenGap: false
+  #backHome(net){
+    const s = this.#state;
+    if (!net || !s.cur || s.cur.net !== net) return false;
+    const how = refusalOf(net, s, this.#home);
+    const t = this.#now();
+    if (how === "list" || t - this.#reopenAt < DEFAULTS.REOPEN_GAP) return false;
+    this.#reopenAt = t;
+    const say = SAY[how];
+    Promise.resolve(this.#play({ kind: "maze" })).then(() => { if (say) this.#say(say); });
+    return true;
   }
 
   for(net){
     const s = this.#state, portal = this.#portal, lobby = this.#lobby;
-    let reopened = false;   // my maze reopens once per session, no loop
     return {
       onEnd(){
         portal.stayEnd();         // R12: every outcome reports the stay
@@ -52,15 +72,10 @@ export class SessionHooks {
         this.#exitRoom();
       },
       commander: () => !!net && !!s.curCode && s.isMine(s.curCode),
-      // the relay restarted and lost the room: my own maze opens again by
-      // itself (once); anything else shows the reason in the list
+      // a refused return (lost-room.js afterRefusal): my maze anew or home;
+      // a final refusal shows the reason in the list
       onDead: (msg) => {
-        const why = net && net.status().refused;
-        if (!reopened && lostLive(why, s, net, this.#home)){
-          reopened = true;
-          this.#play({ kind: "maze" });
-          return;
-        }
+        if (this.#backHome(net)) return;
         lobby.setRefused(msg); lobby.open();
       },
       owned: () => s.owned,

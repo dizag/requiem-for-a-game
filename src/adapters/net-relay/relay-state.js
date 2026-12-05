@@ -56,7 +56,7 @@ export function createRelayState(o) {
     backWhenShown: false,       // a way back waits for the tab to be shown
     backing: false,             // the pump's lost fall already called comeBack
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
-    snapRefused: "", refused: "",
+    snapRefused: "", refused: "", refusedState: "",
     steward: -1, stewardLive: 0,  // Task 9: {t:"steward"} — the seat that snaps
     carry: [],                  // {id, seat, c, at, hold}: XR waiting for the app
     xcDropped: 0,               // my XC the relay reported dropped

@@ -100,6 +100,9 @@ export const TABLE = {
   // waits backFirst, doubling each try up to backMax, and never gives up
   BACK_FIRST:     N("relay.backFirst",                 "secMs",         100,   60000,  "ms",    "A player who lost the connection tries to come back after this long; each further try waits twice as long, up to the most below."),
   BACK_MAX:       N("relay.backMax",                   "secMs",         100,   600000, "ms",    "The longest wait between two tries to come back to the game."),
+  // seat states Task 4: the page reopens my maze after a refused return at
+  // most once per reopenGap (session-hooks.js), so a refusal cannot loop
+  REOPEN_GAP:     N("relay.reopenGap",                 "secMs",         1000,  600000, "ms",    "After the game refuses a return to a seat, the page opens your maze again at most once in this long."),
   XC_HOLD:        N("relay.xcHold",                    "secMs",         1000,  600000, "ms",    "An owner command a player holds this long without playing it is dropped."),
   // ---- world map (relay-store.cjs, the relay's world and wallets)
   WORLD_FLUSH_MS: N("world.flush",                     "secMs",         100,   60000,  "ms",    "How often the relay writes the world to its data file."),

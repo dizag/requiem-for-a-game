@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PageState } from "../src/app/session/page-state.js";
 import { SessionHooks } from "../src/app/session/session-hooks.js";
+import { afterRefusal } from "../src/app/session/lost-room.js";
+import { DEFAULTS } from "../src/config/numbers.js";
 
 function rig(o){
   const log = [];
@@ -26,6 +28,8 @@ function rig(o){
     play: (p) => { log.push("play:" + p.kind); },
     exitRoom: () => { log.push("exitRoom"); },
     exitPick: (o && o.exitPick) || (() => null),
+    say: (k) => { log.push("say:" + k); },
+    now: (o && o.now) || (() => 0),
   });
   return { log, state, hooks };
 }
@@ -95,7 +99,7 @@ test("frame hands the portal the session's readout", () => {
 
 // the relay restarted and lost the room: my own maze reopens by itself,
 // only once; a foreign room shows the reason in the list
-function lostNet(){ return { status: () => ({ dead: true, refused: "refused.noRound" }) }; }
+function lostNet(){ return { status: () => ({ dead: true, refused: "refused.noRound", refusedState: "none" }) }; }
 
 test("onDead after a lost room reopens my maze once", () => {
   const { log, state, hooks } = rig();
@@ -124,15 +128,67 @@ test("onDead after a lost room: home code counts as mine after reload", () => {
   assert.deepEqual(log, ["play:maze"]);
 });
 
-test("onDead in a foreign room or for another reason shows the list", () => {
+test("onDead for a final refusal shows the list, even in my maze", () => {
   const { log, state, hooks } = rig();
-  state.curCode = "MAZE-BBBB0001";
-  hooks.for(lostNet()).onDead("gone");
-  assert.deepEqual(log, ["refused:gone", "open"]);
-  log.length = 0;
   state.addMine("MAZE-BBBB0001");
-  hooks.for({ status: () => ({ dead: true, refused: "refused.full" }) }).onDead("full");
-  assert.deepEqual(log, ["refused:full", "open"]);
+  state.curCode = "MAZE-BBBB0001";
+  const net = { status: () => ({ dead: true, refused: "refused.seatTaken", refusedState: "taken" }) };
+  state.cur = { loop: wonLoop(0), net };
+  hooks.for(net).onDead("taken");
+  assert.deepEqual(log, ["refused:taken", "open"]);
+});
+
+// seat states Task 4: a foreign room the relay no longer has -> home (my
+// maze, no portal), with the line that the room is gone
+test("onDead in a foreign room that is gone goes home", async () => {
+  const { log, state, hooks } = rig();
+  state.curCode = "MAZE-BBBB0002";
+  const net = lostNet();
+  state.cur = { loop: wonLoop(0), net };
+  hooks.for(net).onDead("gone");
+  await Promise.resolve();
+  assert.deepEqual(log, ["play:maze", "say:net.roomGoneHome"]);
+});
+
+test("onDead: the reopen guard lets one through per relay.reopenGap", () => {
+  assert.equal(DEFAULTS.REOPEN_GAP, 10000);
+  let at = 0;
+  const { log, state, hooks } = rig({ now: () => at });
+  state.addMine("MAZE-AAAA0009");
+  state.curCode = "MAZE-AAAA0009";
+  const dieIn = () => { const net = lostNet(); state.cur = { loop: wonLoop(0), net }; hooks.for(net).onDead("gone"); };
+  dieIn();                          // a fresh session each time (play makes one)
+  at = 9999; dieIn();
+  assert.deepEqual(log, ["play:maze", "refused:gone", "open"]);
+  log.length = 0;
+  at = 10000; dieIn();
+  assert.deepEqual(log, ["play:maze"]);
+});
+
+// the decision table (afterRefusal): key first, then state
+const AR = [
+  [{ key: "refused.noRound", state: "none" }, true,  "reopen"],
+  [{ key: "refused.noRound", state: "none" }, false, "home"],
+  [{ key: "refused.seatGone", state: "play" }, true, "reopen"],
+  [{ key: "refused.seatGone", state: "free" }, false, "home"],
+  [{ key: "refused.other", state: "none" }, true,  "reopen"],
+  [{ key: "refused.other", state: "none" }, false, "home"],
+  [{ key: "refused.seatTaken", state: "taken" }, true, "list"],
+  [{ key: "refused.cool", state: "none" }, true, "list"],
+  [{ key: "refused.private", state: "none" }, false, "list"],
+  [{ key: "refused.rules", state: "none" }, true, "list"],
+  [{ key: "refused.badSeat", state: "none" }, false, "list"],
+  [{ key: "refused.noMap", state: "none" }, true, "list"],
+  [{ key: "", state: "" }, true, "list"],              // net.elsewhere, desync, close
+  [{ key: "refused.full", state: "play" }, true, "list"],
+];
+for (const [r, mine, want] of AR)
+  test(`afterRefusal ${r.key || "(none)"}/${r.state || "-"} mine=${mine} -> ${want}`, () => {
+    assert.equal(afterRefusal(r, { mine }), want);
+  });
+
+test("afterRefusal: refused.rules with state none is final", () => {
+  assert.equal(afterRefusal({ key: "refused.rules", state: "none" }, { mine: false }), "list");
 });
 
 test("onDead: my grey starter (home code, not taken) freed while away reopens", () => {

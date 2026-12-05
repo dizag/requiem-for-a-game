@@ -29,7 +29,7 @@ function rig(o){
       const net = {
         opts,
         home: async () => (o && o.home) || null,
-        status: () => ({ owned: false, refused: (o && o.lost) ? "refused.noRound" : "" }),
+        status: () => ({ owned: false, ...((o && o.refused) || (o && o.lost ? { refused: "refused.noRound", refusedState: "none" } : { refused: "" })) }),
         close: async (a) => { log.push("close"); },
       };
       nets.push(net);
@@ -41,7 +41,7 @@ function rig(o){
         start: async () => {
           log.push("start");
           // lost: the relay refuses a join, never a create (my maze anew)
-          if (o && o.lost && !opts.room.opts.create) throw new Error("gone");
+          if (o && (o.lost || o.refused) && !opts.room.opts.create) throw new Error("gone");
         },
         saveOwned: () => { log.push("saveOwned"); return false; },
         stop: () => { log.push("stop"); },
@@ -53,6 +53,7 @@ function rig(o){
     hooksFor: (net) => ({ net }),
     stayEnd: () => { log.push("stayEnd"); },
     onSignal(){}, onTransit(){}, onMap(){},
+    say: (k) => { log.push("say:" + k); },
   });
   return { log, state, opener, nets, loops };
 }
@@ -125,10 +126,19 @@ test("a lost BACK link to my maze opens my maze anew", async () => {
 });
 
 test("a lost BACK link to any room after a reload opens my maze", async () => {
-  const { opener, nets, loops } = rig({ lost: true });
+  const { log, opener, nets, loops } = rig({ lost: true });
   await opener.play({ kind: "join", code: "MAZE-OTHER", resumeSeat: 0 });
   assert.equal(nets.length, 2);
   assert.equal(loops[1].opts.room.opts.create, true);
+  // seat states Task 4: a foreign room gone -> home, with its line
+  assert.equal(log[log.length - 1], "say:net.roomGoneHome");
+});
+
+test("a BACK link refused for good (seat taken) shows the list", async () => {
+  const { log, opener, nets } = rig({ refused: { refused: "refused.seatTaken", refusedState: "taken" } });
+  await opener.play({ kind: "join", code: "MAZE-OTHER", resumeSeat: 0 });
+  assert.equal(nets.length, 1);
+  assert.deepEqual(log.slice(-2), ["refused:gone", "open"]);
 });
 
 test("a lost foreign room joined by code shows the refusal", async () => {
