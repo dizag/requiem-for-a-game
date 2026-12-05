@@ -53,7 +53,7 @@ function startRelay(port, env) {
 }
 before(async () => {
   await startRelay(PORT_A, { PAC_LAG_CUT: "1000", PAC_AWAY_MS: "20000", PAC_PAUSE_HOLD: "1500" });
-  await startRelay(PORT_B, { PAC_LAG_CUT: "1000", PAC_AWAY_MS: "1500" });
+  await startRelay(PORT_B, { PAC_LAG_CUT: "1000", PAC_AWAY_MS: "1500", PAC_PAUSE_HOLD: "1500" });
 });
 after(async () => {
   for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
@@ -197,8 +197,8 @@ function fnv(s) {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
   return h;
 }
-function makeNet(id, WS) {
-  const net = createRelayNet({ url: urlOf(PORT_A), id, rulesHex: RULES_HEX,
+function makeNet(id, WS, port) {
+  const net = createRelayNet({ url: urlOf(port || PORT_A), id, rulesHex: RULES_HEX,
                                WebSocket: WS || WebSocket, wireMax: 100000 });
   nets.push(net);
   const rec = { net, hs: new Map(), times: [], stages: [], script: null };
@@ -297,6 +297,36 @@ test("hidden seat is cut after the hold and resumes only when shown", async () =
     assert.equal(a.net.status().dead, false, "a died: " + a.net.status().msg);
     cRuns = true; c.net.setHidden(false);    // the phone is back
     await until(() => resumed > 0, 6000, "the shown seat did not resume");
+    await sleep(800);
+    for (const r of [a, c]) assert.equal(r.net.status().dead, false, r.net.status().msg);
+  } finally { clearInterval(iv); }
+});
+
+test("hidden seat sent out waits to be shown before it redials", async () => {
+  const a = makeNet("cid-hout-a", null, PORT_B), c = makeNet("cid-hout-c", null, PORT_B);
+  let resumed = 0;
+  c.net.onResume(() => { resumed++; c.hs = new Map(); });
+  a.script = (t) => { if (t % 7 === 0) a.net.sendCode(1 + (t % 4)); };
+  const pa = a.net.open("HOUT@2", { create: true });
+  await sleep(150);
+  const [oa, oc] = await Promise.all([pa, c.net.open("HOUT", {})]);
+  assert.deepEqual([oa.seat, oc.seat], [0, 1]);
+  let last = Date.now(), cRuns = true;
+  const iv = setInterval(() => {
+    const now = Date.now(), dt = now - last; last = now;
+    a.net.advance(dt);
+    if (cRuns) c.net.advance(dt);
+  }, 10);
+  try {
+    await sleep(800);
+    c.net.setHidden(true); cRuns = false;    // the phone is locked
+    await until(() => c.net.socketState() === 3, 8000, "the hidden seat was never sent out");
+    await sleep(1500);                       // a redial would have run by now
+    assert.equal(resumed, 0, "the hidden seat came back while hidden");
+    assert.equal(c.net.status().dead, false, "c died while hidden: " + c.net.status().msg);
+    assert.equal(a.net.status().dead, false, "a died: " + a.net.status().msg);
+    cRuns = true; c.net.setHidden(false);    // the phone is back
+    await until(() => resumed > 0, 6000, "the shown seat did not come back");
     await sleep(800);
     for (const r of [a, c]) assert.equal(r.net.status().dead, false, r.net.status().msg);
   } finally { clearInterval(iv); }

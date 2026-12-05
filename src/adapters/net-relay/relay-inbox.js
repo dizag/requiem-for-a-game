@@ -96,6 +96,7 @@ export function installInbox(R) {
     if (m.t === "BACK" && m.seat === S.seat && S.seat >= 0) {
       S.relTop = Math.max(S.relTop, (m.from | 0) - 1);   // seedTop(at-1)
       S.backPending = false;
+      S.rc = 0;                // back in: a later drop gets its tries again
     }
     // net §6.7: the relay cut my seat (my codes were LAG_CUT late): the
     // pump stops, and BACK runs on this same socket (the resume bundle)
