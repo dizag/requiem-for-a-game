@@ -15,6 +15,7 @@
 //  8. R13: the initiator leaves, a stranger stays: the square stays until
 //     the stranger leaves too, then frees after RESUME_MS;
 //  9. the owner's own win (seat 0, or no seat) is today's path.
+//  10. an owner's entry to a cold square is that square's grey maze.
 // Every relay test runs its own relay on its own port (8951–8959).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -289,6 +290,34 @@ test("cold square builds", async () => {
   assert.equal(bw.N, SIEGE_SEATS);
   assert.equal(bw.seed >>> 0, hc.seed >>> 0);
   await closeC(a2);
+});
+
+// owner 2026-12-05 ("refused" on the way into another maze): an owner's
+// entry to a cold neighbour is that square's grey maze, not the owner's
+// own maze built on it (its record, base and pinned ghosts)
+test("owner enters a cold square: the square's grey maze", async () => {
+  const PORT = 8958;
+  await startRelay(PORT, { PAC_RESUME_MS: "60000" });
+  const ho = await homeOf("oc-o", PORT);
+  const o = await openStarter("oc-o", ho, PORT);
+  assert.ok(await waitT(o, "welcome"));
+  o.send({ t: "I", tick: 0, codes: new Array(10).fill(0) });
+  await sleep(60);
+  o.send({ t: "O", tick: 5, r: { k: "conquered" }, h: 7 });
+  assert.ok(await waitT(o, "owned"), "the win was not accepted");
+  o.send({ t: "leave" });
+  await closeC(o);
+  await sleep(300);
+  const hn = await homeOf("oc-n", PORT);   // placed next to it, never opened
+  const c = await enter("oc-o", hn.code, PORT, "enter");
+  const w = await seatOf(c);
+  assert.ok(w && w.t === "welcome", "the owner's entry was not a fresh room: " + JSON.stringify(w));
+  assert.equal(w.seed >>> 0, hn.seed >>> 0, "the room is not on the square's seed");
+  assert.equal(w.map, hn.map);
+  assert.equal(w.owned, undefined, "the owner's own maze was built on the cold square");
+  const d = await debugRoom(hn.code, PORT);
+  assert.equal(d.owner, undefined, "the cold square has the entrant as its owner");
+  await closeC(c);
 });
 
 test("vacated square is open", async () => {

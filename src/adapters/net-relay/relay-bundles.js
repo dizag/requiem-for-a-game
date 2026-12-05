@@ -5,12 +5,19 @@
 import { t } from "../../lang/index.js";
 import { createLock, D } from "./lockstep.js";
 import { createRowFeed, splitBundle } from "./catchup.js";
+import MAPS from "../../config/maps.json" with { type: "json" };
+
+// a map's name without its file ending: the page names the file it loaded
+// ("x.txt"), the relay names a square's room by the square's form ("x")
+// (owner 2026-12-05: an entry into an empty square died as "another map")
+const HAS_EXT = new RegExp(MAPS.names.hasExt);
+const mapName = (s) => String(s || "").toLowerCase().replace(HAS_EXT, "");
 
 // R: createRelayState's context; adds this part's functions to R
 export function installBundles(R) {
   const { S, mapId } = R;
   function onWelcome(m) {
-    if (S.map.toLowerCase() !== String(m.map || "").toLowerCase()) {
+    if (mapName(S.map) !== mapName(m.map)) {
       R.die("net.diffMap", { room: m.map || "generator", mine: S.map || "generator" });
       return;
     }
@@ -29,7 +36,9 @@ export function installBundles(R) {
     // worldOpts and plugin ids come back as the relay stored them (§6.8)
     const res = { seat: m.role, N: m.N, seed: S.seed, mode: m.mode || undefined,
                   worldOpts: m.worldOpts, plugins: m.plugins };
-    if (S.mode === "conquest" && S.home && S.home.owned && S.home.snap){
+    // (my snap is my own maze's base: the relay's welcome says owned only
+    // for it, never for an empty square I enter by a portal)
+    if (m.owned && S.mode === "conquest" && S.home && S.home.owned && S.home.snap){
       res.base = S.home.snap.data; res.snap = S.home.snap;      // T16: the page checks its hash
       // Fix round 1 (I1, net §6.8): the snap holds my exit — my hero comes
       // in at tick 0, the "in" seat event the wake uses (the relay's

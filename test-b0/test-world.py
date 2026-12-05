@@ -3,7 +3,8 @@
 # PAC_RESUME_MS=2000, PAC_TRANSIT_FEE=10). Two tabs, each its own browser
 # context (its own CID, nick set in the lobby): A "alpha", B "bravo".
 #   W1  A opens MY MAZE first: square (0,0) (pacman-28x31-portals); B
-#       second: (1,0) (weave-50x70-portals). B wins its maze (the siege
+#       second: (1,0) (classic too: new squares take the classic form,
+#       world.json newForms, owner 2026-12-05). B wins its maze (the siege
 #       gate's injected win: dots cleared, towers taken, one turn) and opens
 #       MY MAZE again: its clean owned maze, B in it.
 #   W2  A eats dots (score >= 2 fees: two transits), then wins its maze the
@@ -46,9 +47,10 @@ FEE = 10                       # PAC_TRANSIT_FEE (the clamp's minimum, transit.f
 RESUME_MS = 2000
 SIEGE_SEATS = 8
 # src/config/world.json: (0,0) is idx 0 -> forms[0], (1,0) idx 1 -> forms[1]
-A_MAP, B_MAP = "pacman-28x31-portals", "weave-50x70-portals"
+A_MAP = B_MAP = "pacman-28x31-portals"   # every new square is classic (newForms)
+B_COLS = 28
 A_E, A_E_IN = (27, 15), (26, 15)     # A's E portal and the floor cell inside it
-B_W, B_W_IN = (0, 35), (1, 35)       # B's W portal and its inside
+B_W, B_W_IN = (0, 15), (1, 15)       # B's W portal and its inside (classic)
 
 def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0))
@@ -351,7 +353,7 @@ def run(b):
     B.click("button[data-x='maze']")
     sB = wait(in_room(B, mode="conquest"), 12)
     hB = B.evaluate(RX, "home")
-    check(bool(sB) and sB["cols"] == 50 and bool(hB) and hB[-1]["x"] == 1 and hB[-1]["y"] == 0
+    check(bool(sB) and sB["cols"] == B_COLS and bool(hB) and hB[-1]["x"] == 1 and hB[-1]["y"] == 0
           and hB[-1]["map"] == B_MAP, "W1c B's home square is (1,0), %s" % B_MAP, (sB, hB))
     if not (sA and sB): return
     a_code, b_code = hA[-1]["code"], hB[-1]["code"]
@@ -414,8 +416,8 @@ def run(b):
     pts += pk["heroes"][pk["seat"]]["score"] - base       # the stay ends before the join
     A.evaluate("() => { window.__RX.length = 0; }")
     A.click("#portal button[data-x='pay']")
-    s = wait(in_room(A, cols=50, code=b_code), 12)
-    check(bool(s), "W4d A plays in B's maze (weave, B's code)", st(A))
+    s = wait(in_room(A, cols=B_COLS, code=b_code), 12)
+    check(bool(s), "W4d A plays in B's maze (B's code)", st(A))
     if not s: return
     aseat_b = s["seat"]
     for P in (A, B): P.evaluate(FIRST, aseat_b)
@@ -487,7 +489,7 @@ def run(b):
     pn = wait(lambda: (lambda x: x if x and "pay" in [b[0] for b in x["buttons"]] else None)(A.evaluate(PANEL)), 5)
     check(bool(pn) and ("have %d" % w2) in pn["text"], "W6b the pay panel shows the balance %s" % w2, pn)
     A.click("#portal button[data-x='pay']")
-    s = wait(in_room(A, cols=50, code=b_code), 12)
+    s = wait(in_room(A, cols=B_COLS, code=b_code), 12)
     check(bool(s), "W6c A in B's maze by TRANSIT again", st(A))
     if not s: return
     aseat_b = s["seat"]
@@ -511,7 +513,8 @@ def run(b):
         return in_room(A, cols=28, code=a_code)()
     s = wait(home_again, 12, 0.03)
     check(bool(s) and not seen, "W6g no choice: straight back to A's own square", (s, seen))
-    fa = A.evaluate("() => window.__FIRST")
+    # (the hero comes in a few frames after the room: wait for its first frame)
+    fa = wait(lambda: A.evaluate("() => window.__FIRST"), 3, 0.03)
     check(bool(fa) and fa["cols"] == 28 and abs(fa["x"] - A_E_IN[0]) < 0.6 and abs(fa["y"] - A_E_IN[1]) < 0.6,
           "W6h A's hero appears just inside its own E portal %s" % (A_E_IN,), fa)
     check(not A.evaluate(RX, "refused"), "W6i the own entry is not refused", A.evaluate(RX, "refused"))
