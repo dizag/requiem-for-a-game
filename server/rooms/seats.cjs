@@ -141,6 +141,7 @@ class Seats {
     const old = r.pending.get(s);
     if (old) { this.clock.clearInterval(old.iv); this.clock.clearTimeout(old.timer); r.pending.delete(s); }
     const from = this.releaseSeat(r, s, "away");
+    if (ws) { ws.pausedUntil = 0; ws.pauseSince = 0; }   // the cut ends its pause hold
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "cut", from: from }));
     const pd = { cut: true, quiet: true, iv: 0, timer: 0, release: null,
                  cid: (ws && ws.cid) || "" };

@@ -104,8 +104,10 @@ export function installInbox(R) {
       S.cut = true;
       S.ls.onMsg(m);
       R.note("net.cut", { seat: S.seat, from: m.from });
-      R.sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
-                ...(rulesHex ? { rules: rulesHex } : {}) });
+      // a hidden tab (locked phone) comes back only when shown again:
+      // resuming now would hold the others once more (owner 2026-12-05)
+      if (S.hidden) { S.resumeLater = true; if (R.stopKeep) R.stopKeep(); return; }
+      R.sendResume();
       return;
     }
     if (S.watch && S.feed) {
@@ -125,6 +127,8 @@ export function installInbox(R) {
     if (S.ownH.has(tick) && S.ownH.get(tick) !== h)
       R.die("net.desyncTick", { tick: tick });
   }
+  R.sendResume = () => R.sendRaw({ t: "resume", room: S.room, seat: S.seat, id: id,
+                                   ...(rulesHex ? { rules: rulesHex } : {}) });
   R.onMessage = onMessage;
   R.checkH = checkH;
 }

@@ -52,7 +52,7 @@ function startRelay(port, env) {
   });
 }
 before(async () => {
-  await startRelay(PORT_A, { PAC_LAG_CUT: "1000", PAC_AWAY_MS: "20000" });
+  await startRelay(PORT_A, { PAC_LAG_CUT: "1000", PAC_AWAY_MS: "20000", PAC_PAUSE_HOLD: "1500" });
   await startRelay(PORT_B, { PAC_LAG_CUT: "1000", PAC_AWAY_MS: "1500" });
 });
 after(async () => {
@@ -264,6 +264,41 @@ test("slow seat cut after LAG_CUT", async () => {
     }
     assert.ok(common > 15, "only " + common + " common ticks");
     for (const r of recs) assert.equal(r.net.status().dead, false, r.net.status().msg);
+  } finally { clearInterval(iv); }
+});
+
+// owner 2026-12-05: a kid locked the phone in their maze and the visitor's
+// game died. A hidden seat is cut after the pause hold, the others play on,
+// and the hidden one resumes only once it is shown again.
+test("hidden seat is cut after the hold and resumes only when shown", async () => {
+  const a = makeNet("cid-hid-a"), c = makeNet("cid-hid-c");
+  let resumed = 0;
+  c.net.onResume(() => { resumed++; c.hs = new Map(); });
+  a.script = (t) => { if (t % 7 === 0) a.net.sendCode(1 + (t % 4)); };
+  const pa = a.net.open("HID@2", { create: true });
+  await sleep(150);
+  const [oa, oc] = await Promise.all([pa, c.net.open("HID", {})]);
+  assert.deepEqual([oa.seat, oc.seat], [0, 1]);
+  let last = Date.now(), cRuns = true;
+  const iv = setInterval(() => {
+    const now = Date.now(), dt = now - last; last = now;
+    a.net.advance(dt);
+    if (cRuns) c.net.advance(dt);
+  }, 10);
+  try {
+    await sleep(800);
+    c.net.setHidden(true); cRuns = false;    // the phone is locked
+    const sawAway = (r) => r.stages.some((e) => e[1].some((x) => x[0] === 1 && x[1] === "away"));
+    await until(() => sawAway(a), 5000, "the hidden seat was not cut");
+    const tA = a.net.status().tick;
+    await sleep(1500);
+    assert.ok(a.net.status().tick > tA + 15, "the visitor stood still");
+    assert.equal(resumed, 0, "the hidden seat resumed while hidden");
+    assert.equal(a.net.status().dead, false, "a died: " + a.net.status().msg);
+    cRuns = true; c.net.setHidden(false);    // the phone is back
+    await until(() => resumed > 0, 6000, "the shown seat did not resume");
+    await sleep(800);
+    for (const r of [a, c]) assert.equal(r.net.status().dead, false, r.net.status().msg);
   } finally { clearInterval(iv); }
 });
 

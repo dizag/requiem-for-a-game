@@ -149,6 +149,8 @@ export function installPump(R) {
     S.hidden = false;
     stopKeep();
     S.acc = 0;                       // no burst of the hidden time on return
+    // cut while hidden: the seat comes back now, by the resume bundle
+    if (S.resumeLater) { S.resumeLater = false; S.stalled = false; R.sendResume(); return; }
     const gap = now() - hiddenAt;
     if (gap > S.ls.deadMs) {
       R.die("net.otherStopped", { s: (gap / 1000).toFixed(0) });

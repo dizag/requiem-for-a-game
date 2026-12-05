@@ -322,7 +322,7 @@ test("owner enters a cold square: the square's grey maze", async () => {
 
 test("vacated square is open", async () => {
   const PORT = 8953;
-  await startRelay(PORT, { PAC_RESUME_MS: "300" });
+  await startRelay(PORT, { PAC_RESUME_MS: "300", PAC_VACATE_MS: "300" });
   const ha = await homeOf("vc-a", PORT);   // a is gone at once (no socket)
   await homeOf("vc-b", PORT);
   // a grey square of an offline player frees RESUME_MS after it went
@@ -490,7 +490,7 @@ test("transit cannot take an owned maze; an attack can", async () => {
 
 test("initiator gone, strangers stay (R13)", async () => {
   const PORT = 8957;
-  await startRelay(PORT, { PAC_RESUME_MS: "300" });
+  await startRelay(PORT, { PAC_RESUME_MS: "300", PAC_VACATE_MS: "300" });
   const ha = await homeOf("ig-a", PORT);
   await homeOf("ig-b", PORT);
   const lobby = await client("ig-a", PORT);     // a stays online elsewhere
