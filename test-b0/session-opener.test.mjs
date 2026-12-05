@@ -29,7 +29,7 @@ function rig(o){
       const net = {
         opts,
         home: async () => (o && o.home) || null,
-        status: () => ({ owned: false }),
+        status: () => ({ owned: false, refused: (o && o.lost) ? "refused.noRound" : "" }),
         close: async (a) => { log.push("close"); },
       };
       nets.push(net);
@@ -38,7 +38,11 @@ function rig(o){
     createLoop(opts){
       const loop = {
         opts,
-        start: async () => { log.push("start"); },
+        start: async () => {
+          log.push("start");
+          // lost: the relay refuses a join, never a create (my maze anew)
+          if (o && o.lost && !opts.room.opts.create) throw new Error("gone");
+        },
         saveOwned: () => { log.push("saveOwned"); return false; },
         stop: () => { log.push("stop"); },
         deadMs: () => null,
@@ -107,4 +111,22 @@ test("solo starts without a relay", async () => {
   assert.deepEqual(loops[0].opts.hooks, { net: null });
   assert.deepEqual(log, ["refused:", "loadMap:undefined", "start"]);
   assert.equal(state.cur.net, null);
+});
+
+// a BACK link to my maze the relay no longer has (restarted): my maze opens
+// anew instead of the refusal; a foreign room still shows the refusal
+test("a lost BACK link to my maze opens my maze anew", async () => {
+  const { log, opener, nets, loops } = rig({ lost: true });
+  await opener.play({ kind: "join", code: "MAZE-NEW", resumeSeat: 0 });
+  assert.equal(nets.length, 2);
+  assert.equal(loops[1].opts.room.code, "MAZE-NEW");
+  assert.equal(loops[1].opts.room.opts.create, true);
+  assert.ok(!log.some((l) => l.startsWith("refused:refused")));
+});
+
+test("a lost foreign room shows the refusal", async () => {
+  const { log, opener, nets } = rig({ lost: true });
+  await opener.play({ kind: "join", code: "MAZE-OTHER", resumeSeat: 0 });
+  assert.equal(nets.length, 1);
+  assert.deepEqual(log.slice(-2), ["refused:gone", "open"]);
 });

@@ -7,6 +7,7 @@
 //   o.home(): my home-maze code (shell.conquestCode), optional
 import { portalReadout } from "../portal/wiring.js";
 import { winnerSeat } from "../../core/machine/util.js";
+import { lostMyRoom } from "./lost-room.js";
 export class SessionHooks {
   #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home;
 
@@ -55,7 +56,7 @@ export class SessionHooks {
       // itself (once); anything else shows the reason in the list
       onDead: (msg) => {
         const why = net && net.status().refused;
-        if (!reopened && why === "refused.noRound" && this.#myMaze(s.curCode)){
+        if (!reopened && lostMyRoom(why, s.curCode, (c) => this.#myMaze(c))){
           reopened = true;
           this.#play({ kind: "maze" });
           return;
@@ -71,7 +72,7 @@ export class SessionHooks {
     };
   }
 
-  #myMaze(code){ return !!code && (this.#state.isMine(code) || code === this.#home()); }
+  #myMaze(code){ return this.#state.isMine(code) || code === this.#home(); }
 
   // world-map Task 10: what the portal controller reads of the session
   // (portal/wiring.js portalReadout, SOLID split Task 16)
