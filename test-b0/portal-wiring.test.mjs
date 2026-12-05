@@ -19,7 +19,8 @@ test("readout gives code, home, seat, parked and score of the current session", 
   const net = { status: () => ({ dead: true }) };
   state.cur = { loop: { world: () => w, seat: () => 1, opened: () => false }, net };
   state.curCode = "MAZE-A"; state.homeCode = "MAZE-H";
-  assert.deepEqual(wiring.readout(net), { net, code: "MAZE-A", home: "MAZE-H", seat: 1, opened: false,
+  assert.deepEqual(wiring.readout(net), { net, code: "MAZE-A", home: "MAZE-H", owned: false,
+                                          seat: 1, opened: false,
                                           parked: { 1: "N" }, score: 9, dead: true });
   // the app the controller drives: the session's command and the owner's net
   state.cur = null;

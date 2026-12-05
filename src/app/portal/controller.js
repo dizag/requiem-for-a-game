@@ -3,7 +3,7 @@
 //
 // Driven by frame(r) once per drawn frame, r = {net, code, home, seat,
 // opened, parked, score, dead}: the session's net, the room's square code,
-// my home square's code, my seat, the portals layer's parked map, my
+// my home square's code, owned (I have taken my maze), my seat, the portals layer's parked map, my
 // hero's score, the net's death. No DOM, no time: the view and the app are
 // injected (hexagonal ports).
 //   o.view: choice(m) / pay(m) / notice(m) / hide() / note(m) / unnote(code, seat)
@@ -16,7 +16,8 @@
 // A parking (my seat parked at a side) asks net.beyond(side) once; the
 // answer is dispatched on to.whose: closed (to null) -> portalWrap at once,
 // no panel (owner 2026-11-28: the tunnel to the opposite portal of this
-// maze); mine -> own; empty -> enter; foreign -> the choice:
+// maze); owned === false (owner 2026-12-05: no other maze before I have
+// taken my first) is closed too, whatever the answer; mine -> own; empty -> enter; foreign -> the choice:
 // ATTACK, TRANSIT (the pay panel: PAY only with you >= fee, then a transit
 // with via.fee) or BACK (portalBack).
 // The transfer: portalOut (resent until it goes out), the seat out (a
@@ -114,7 +115,9 @@ function createPortalController(o){
   }
   function onAnswer(n, code, side, to){
     if (n !== ask || phase !== "ask" || !last) return;
-    answer = { code, side, to: to === undefined ? null : to };
+    // owner 2026-12-05: not mine yet -> every exit is closed
+    const open = last.owned !== false && to !== undefined;
+    answer = { code, side, to: open ? to : null };
     const m = model();
     if (!m.offer) return;
     WHOSE[whoseOf(m.offer.to)](m.offer.side, m.offer.to);

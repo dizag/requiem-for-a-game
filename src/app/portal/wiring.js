@@ -16,7 +16,8 @@ function portalReadout(state, net){
   const w = cur.loop.world(), seat = cur.loop.seat(), st = net.status();
   const ps = w && w.layerState && w.layerState.portals;
   const h = w && seat >= 0 ? w.heroes[seat] : null;
-  return { net, code: state.curCode, home: state.homeCode, seat, opened: cur.loop.opened(),
+  return { net, code: state.curCode, home: state.homeCode, owned: !!state.owned,
+           seat, opened: cur.loop.opened(),
            parked: (ps && ps.parked) || {}, score: h ? h.score | 0 : 0, dead: !!st.dead };
 }
 
