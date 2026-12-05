@@ -172,3 +172,49 @@ test("lagSweep cuts a paused seat once the hold runs out, keepalive or not", () 
   clock.set(100000 + 60000); keep(); clock.fireMs(10);
   assert.deepEqual(b.sent.find((m) => m.t === "cut"), { t: "cut", from: 51 });
 });
+
+// seat states (2026-12-05): one answer to "where is my seat?" — the rules
+// go in order, the first that holds wins
+test("seatState: none/away/taken/paused/free/play", () => {
+  const { queries } = make();
+  const me = sock("ME"), a = sock("A"), b = sock("B");
+  const r = room([a, b, null, null, me, null], { pending: new Map(), free: new Set([3]) });
+  assert.equal(queries.seatState(null, 0, me, 100000), "none", "no room");
+  assert.equal(queries.seatState({ ...r, sleeping: true }, 0, me, 100000), "none", "asleep");
+  assert.equal(queries.seatState({ ...r, started: false }, 0, me, 100000), "none", "not started");
+  r.pending.set(0, { cut: true });
+  assert.equal(queries.seatState(r, 0, me, 100000), "away", "cut, its socket still open");
+  assert.equal(queries.seatState(r, 1, me, 100000), "taken", "another live socket");
+  r.pending.set(2, {});
+  assert.equal(queries.seatState(r, 2, me, 100000), "paused", "the resume window");
+  assert.equal(queries.seatState(r, 3, me, 100000), "free", "a hole");
+  assert.equal(queries.seatState(r, 4, me, 100000), "play", "its own socket plays");
+  me.pausedUntil = 100001;
+  assert.equal(queries.seatState(r, 4, me, 100000), "paused", "its own socket in pause");
+  r.owner = "OWN"; r.ownerSeat = 5;
+  assert.equal(queries.seatState(r, 5, me, 100000), "taken", "the owner's reserved seat");
+});
+
+const { Lockstep } = require("../server/rooms/lockstep.cjs");
+const { refuse, refuseC } = require("../server/protocol/wire.cjs");
+const lockstepOf = (r) => new Lockstep({
+  registry: { get: (c) => (c === r.code ? r : undefined) }, timeline: {}, clock: { now: () => 100000 },
+  queries: new SeatQueries(), portal: { foreign: () => false }, records: { ownedRec: () => null },
+  cooldowns: { coolLeft: () => 0 }, transits: {}, seats: {}, snapJudge: {},
+  giveSeat: () => true, refuse, refuseC, deadOf: () => null, relayOnlyKinds: new Set(), lobbyMs: 0,
+});
+
+test("resume refusal carries state", () => {
+  const a = sock("A"), z = sock("Z");
+  const r = room([a], { sleeping: true, rules: "ab" });
+  lockstepOf(r).onResume(z, { t: "resume", room: "se1", seat: 0, rules: "ab" });
+  assert.deepEqual(z.sent, [{ t: "C", refused: true, key: "refused.noRound", args: { code: "SE1" }, state: "none" }]);
+});
+
+test("resume from the seat's own playing socket answers {t:\"seat\", state:\"play\"}", () => {
+  const a = sock("A"), b = sock("B");
+  const r = room([a, b], { rules: "ab" });
+  lockstepOf(r).onResume(a, { t: "resume", room: "se1", seat: 0, rules: "ab" });
+  assert.deepEqual(a.sent, [{ t: "seat", state: "play" }]);
+  assert.equal(r.players[0], a, "nothing else changes");
+});

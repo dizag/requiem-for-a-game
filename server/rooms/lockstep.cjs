@@ -185,55 +185,42 @@ class Lockstep {
     const seat = Math.round(Number(m.seat));
     if (r && this.portal.foreign(r, ws)) { this.refuse(ws, "refused.private"); return; }
     if (!r || !r.started || r.sleeping) {   // Task 9: no seat to resume
-      this.refuseC(ws, "refused.noRound", { code: code });
+      this.refuseC(ws, "refused.noRound", { code: code }, { state: "none" });
       return;
     }
     // B0 T11 fix: симетрично с join — правилата на страницата и стаята
     if ((m.rules === null ? undefined : m.rules) !== r.rules) {
-      this.refuseC(ws, "refused.rules");
+      this.refuseC(ws, "refused.rules", undefined, { state: "none" });
       return;
     }
     if (!(seat >= 0 && seat < r.N)) {
-      this.refuseC(ws, "refused.badSeat", { seat: String(m.seat).slice(0, 16) });
+      this.refuseC(ws, "refused.badSeat", { seat: String(m.seat).slice(0, 16) }, { state: "none" });
       return;
     }
-    const old = r.players[seat];
-    const pd = r.pending && r.pending.get(seat);
-    // net §6.7: a cut seat's socket may still be open — the seat is away
-    if ((old && old !== ws && old.readyState === 1 && !(pd && pd.cut)) ||
-        this.queries.reserved(r, seat, ws)) {
-      this.refuseC(ws, "refused.seatTaken", { seat: seat });
-      return;
-    }
-    if (pd && pd.cut) {
-      // BACK after away: the hole closes at a common tick (a refused
-      // bundle turns the away into out via pd.release)
-      this.giveSeat(r, ws, seat, pd, true);
-      return;
-    }
-    // BACK-режим (DESIGN-hotjoin-v1): изтекъл прозорец ≠ отказ. Седалка
-    // в r.free е дупка с ПЪЛЕН архив (нулите са обявено правило).
-    // Връщането затваря дупката от общ тик C и връща героя; нулите
-    // преди C остават изиграни — никой не кърпи минало.
-    const back = !pd && r.free && r.free.has(seat);
-    if (!pd && !back) {
-      this.refuseC(ws, "refused.seatGone", { seat: seat });
-      return;
-    }
-    /* Final review I2 (spec §2.2): a BACK onto a seat that went out of
-       an owned maze is a new entry — ATTACK_COOL holds here as on
-       join/create (an away seat, pd.cut above, has not gone out) */
-    if (back && this.records.ownedRec(r)) {
+    // seat states (2026-12-05): one state, one answer (RESUME_BY_STATE)
+    const state = this.queries.seatState(r, seat, ws, this.clock.now());
+    RESUME_BY_STATE[state].call(this, ws, r, seat, state);
+  }
+  // ruling R1: the seat's own socket asks — it is told, nothing changes
+  ownSeat(ws, r, seat, state) {
+    if (r.players[seat] === ws) { ws.send(JSON.stringify({ t: "seat", state: state })); return; }
+    this.refuseC(ws, "refused.seatGone", { seat: seat }, { state: state });
+  }
+  /* Final review I2 (spec §2.2): a BACK onto a seat that went out of
+     an owned maze is a new entry — ATTACK_COOL holds here as on
+     join/create (an away seat has not gone out) */
+  backFree(ws, r, seat) {
+    if (this.records.ownedRec(r)) {
       if (!ws.cid) { this.refuse(ws, "refused.noId"); return; }   // final review m3
       const left = this.cooldowns.coolLeft(r, ws.cid);
       if (left > 0) {
         this.refuse(ws, "refused.cool", { ms: left });
-        console.log("[stая " + code + "] resume в ATTACK_COOL — отказ (" +
+        console.log("[stая " + r.code + "] resume в ATTACK_COOL — отказ (" +
                     Math.ceil(left / 1000) + " s)");
         return;
       }
     }
-    this.giveSeat(r, ws, seat, pd, back);
+    this.giveSeat(r, ws, seat, undefined, true);
   }
 
   onLeave(ws, m) {
@@ -271,5 +258,26 @@ class Lockstep {
     this.seats.seatsChanged(r);              // Task 9: the steward; the XC queue
   }
 }
+
+/* P2 resume by seat state (seat-queries.cjs seatState). Връщащият се
+   играч праща resume вместо join; отговорът е bundle (giveSeat) или
+   отказ, който носи state. none е отказан преди таблицата (noRound). */
+const pendOf = (r, seat) => r.pending && r.pending.get(seat);
+const RESUME_BY_STATE = {
+  none(ws, r, seat, state) { this.refuseC(ws, "refused.noRound", { code: r.code }, { state: state }); },
+  // net §6.7: BACK after away — the hole closes at a common tick
+  away(ws, r, seat) { this.giveSeat(r, ws, seat, pendOf(r, seat), true); },
+  taken(ws, r, seat, state) { this.refuseC(ws, "refused.seatTaken", { seat: seat }, { state: state }); },
+  // the resume window is open: the seat comes back from mid-stream
+  paused(ws, r, seat, state) {
+    const pd = pendOf(r, seat);
+    if (pd) { this.giveSeat(r, ws, seat, pd, false); return; }
+    this.ownSeat(ws, r, seat, state);
+  },
+  // BACK (DESIGN-hotjoin-v1): a hole with a full archive; the zeros before
+  // the common tick stay played — никой не кърпи минало
+  free(ws, r, seat) { this.backFree(ws, r, seat); },
+  play(ws, r, seat, state) { this.ownSeat(ws, r, seat, state); },
+};
 
 module.exports = { Lockstep, isRelayOnly, deadCut };

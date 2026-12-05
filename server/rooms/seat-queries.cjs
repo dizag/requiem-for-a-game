@@ -1,12 +1,25 @@
 // seat-queries.cjs — SeatQueries: who plays now. A seat with a live socket
 // that is not a hole (a taker counts), the owner's reserved seat, and the
-// number of live seats.
+// number of live seats; seatState, the one answer to "where is my seat?".
 /* SOLID split Task 9. These read only the room and its sockets: no state,
    no collaborators. They are apart from Seats (the seat lifecycle) because
    OwnerCommands and Conquest need them and are built before Seats, which
    in turn needs OwnerCommands, Transits, Cooldowns and Conquest: built
    first, this class breaks that cycle without a forward reference. */
 "use strict";
+
+/* Seat states (2026-12-05): the rules in order, the first that holds wins.
+   Each is (r, seat, ws, now) -> bool; r is a started, awake room. */
+const STATE_RULES = [
+  ["away", (r, s) => !!(r.pending && r.pending.get(s) && r.pending.get(s).cut)],
+  ["taken", (r, s, ws, now, q) => {
+    const p = r.players[s];
+    return (!!p && p !== ws && p.readyState === 1) || q.reserved(r, s, ws);
+  }],
+  ["paused", (r, s, ws, now) => (!!r.pending && r.pending.has(s)) ||
+                                 ((r.players[s] && r.players[s].pausedUntil) || 0) > now],
+  ["free", (r, s) => !!r.free && r.free.has(s)],
+];
 
 class SeatQueries {
   // a seat that plays now: a live socket, not a hole (a taker counts)
@@ -25,6 +38,12 @@ class SeatQueries {
     let n = 0;
     for (let i = 0; i < r.N; i++) if (this.seatLive(r, i)) n++;
     return n;
+  }
+  // "play"|"paused"|"away"|"free"|"taken"|"none" — the seat as `ws` would find it
+  seatState(r, seat, ws, now = Date.now()) {
+    if (!r || r.sleeping || !r.started) return "none";
+    const hit = STATE_RULES.find(([, holds]) => holds(r, seat, ws, now, this));
+    return hit ? hit[0] : "play";
   }
 }
 

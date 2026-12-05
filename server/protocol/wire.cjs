@@ -12,8 +12,9 @@
 const keyed = (key, args) => (args ? { key: key, args: args } : { key: key });
 const refuse = (ws, key, args) =>
   ws.send(JSON.stringify({ t: "refused", ...keyed(key, args) }));
-const refuseC = (ws, key, args) =>
-  ws.send(JSON.stringify({ t: "C", refused: true, ...keyed(key, args) }));
+// `extra` goes on top (seat states: a resume refusal carries its `state`)
+const refuseC = (ws, key, args, extra) =>
+  ws.send(JSON.stringify({ t: "C", refused: true, ...keyed(key, args), ...extra }));
 
 // world-map Task 8: the relay's own X to the seated pages (as a page's X
 // goes: not to a free seat that is no taker) and the watchers; `but` is
