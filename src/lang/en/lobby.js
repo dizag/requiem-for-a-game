@@ -32,7 +32,7 @@ export default {
   "refused.noMap": "Entry refused: the relay has no file for map \"{map}\"",
   "refused.archive": "Entry refused: the room's history is incomplete",
   "refused.ended": "Entry refused: room {code} has ended — the link is for a finished round (R for a new one)",
-  "refused.noRound": "Entry refused: no running round in room {code} — resume works only mid-round",
+  "refused.noRound": "Room {code} is closed — the server restarted or the round is over",
   "refused.badSeat": "Entry refused: invalid seat {seat}",
   "refused.seatTaken": "Entry refused: seat {seat} is held by a live player",
   "refused.seatGone": "Entry refused: seat {seat} is not waiting — its window expired or it never had a player",

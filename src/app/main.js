@@ -212,7 +212,8 @@ const signals = new SignalRouter({ state, alertBar, portal, lobby,
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => mission.onMsg(m),
           changed: () => fee.refresh() },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
-const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick });
+const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick,
+  home: shell.conquestCode });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
   inputs: () => [keys, touch, panel, hud], createLoop, hooksFor: (net) => hooks.for(net) };

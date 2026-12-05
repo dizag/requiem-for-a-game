@@ -3,13 +3,14 @@
 // for(net) builds one hooks object per session (net null: a local one).
 //   o.state: PageState; o.portal: stayEnd() / died() / frame(r) / away();
 //   o.lobby: setOwned / open / setRefused; o.panel: isOpen();
-//   o.doc: {hidden}; o.play(pick); o.exitRoom(); o.exitPick (loop.js)
+//   o.doc: {hidden}; o.play(pick); o.exitRoom(); o.exitPick (loop.js);
+//   o.home(): my home-maze code (shell.conquestCode), optional
 import { portalReadout } from "../portal/wiring.js";
 import { winnerSeat } from "../../core/machine/util.js";
 export class SessionHooks {
-  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick;
+  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home;
 
-  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick }){
+  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick, home }){
     this.#state = state;
     this.#portal = portal;
     this.#lobby = lobby;
@@ -18,10 +19,12 @@ export class SessionHooks {
     this.#play = play;
     this.#exitRoom = exitRoom;
     this.#exitPick = exitPick;
+    this.#home = home || (() => "");
   }
 
   for(net){
     const s = this.#state, portal = this.#portal, lobby = this.#lobby;
+    let reopened = false;   // my maze reopens once per session, no loop
     return {
       onEnd(){
         portal.stayEnd();         // R12: every outcome reports the stay
@@ -48,7 +51,17 @@ export class SessionHooks {
         this.#exitRoom();
       },
       commander: () => !!net && !!s.curCode && s.isMine(s.curCode),
-      onDead(msg){ lobby.setRefused(msg); lobby.open(); },
+      // the relay restarted and lost the room: my own maze opens again by
+      // itself (once); anything else shows the reason in the list
+      onDead: (msg) => {
+        const why = net && net.status().refused;
+        if (!reopened && why === "refused.noRound" && this.#myMaze(s.curCode)){
+          reopened = true;
+          this.#play({ kind: "maze" });
+          return;
+        }
+        lobby.setRefused(msg); lobby.open();
+      },
       owned: () => s.owned,
       panelOpen: () => this.#panel.isOpen(),
       hidden: () => this.#doc.hidden,
@@ -57,6 +70,8 @@ export class SessionHooks {
       away: () => !!net && portal.away(),
     };
   }
+
+  #myMaze(code){ return !!code && (this.#state.isMine(code) || code === this.#home()); }
 
   // world-map Task 10: what the portal controller reads of the session
   // (portal/wiring.js portalReadout, SOLID split Task 16)
