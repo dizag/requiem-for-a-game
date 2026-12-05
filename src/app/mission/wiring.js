@@ -10,7 +10,8 @@
 //   o.now() -> ms; o.timers: {after(ms, fn), every(ms, fn)}, each -> a stop
 //   function; o.noticeMs: how long the paid / gone text stays (config: the
 //   look's notice.missionMs); o.createView: mission/view.js unless a test
-//   hands a fake.
+//   hands a fake; o.here() -> my square {x, y} now or null (the way line;
+//   main.js keeps the last {t:"map"}'s here).
 import { MissionModel } from "./model.js";
 import { createMissionView } from "./view.js";
 
@@ -18,11 +19,12 @@ const SECOND_MS = 1000;   // the countdown shows seconds
 const NONE = () => {};
 
 export class MissionWiring {
-  #model; #view; #now; #timers; #noticeMs; #phase;
+  #model; #view; #now; #timers; #noticeMs; #phase; #here;
   #stopTick = NONE; #stopClose = NONE; #ticking = false;
 
-  constructor({ doc, host, now, timers, noticeMs, createView = createMissionView }){
+  constructor({ doc, host, now, timers, noticeMs, here = () => null, createView = createMissionView }){
     this.#now = now;
+    this.#here = here;
     this.#timers = timers;
     this.#noticeMs = noticeMs;
     this.#model = new MissionModel({ now });
@@ -45,7 +47,7 @@ export class MissionWiring {
     this.#render();
   }
 
-  #render(){ this.#view.render(this.#model.panel(this.#now())); }
+  #render(){ this.#view.render(this.#model.panel(this.#now(), this.#here())); }
 
   // the countdown's repaint runs while on
   #tick(on){

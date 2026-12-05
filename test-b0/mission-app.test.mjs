@@ -29,11 +29,12 @@ const say = (p) => (p ? t(p.key, p.args) : "");
 test("apply taken msg shows dest, reward, time", () => {
   setLang("en");
   const m = new MissionModel({ now: () => 1000 });
-  assert.deepEqual(m.apply(TAKEN), { id: "m1", label: "B3", reward: 150, endsAt: 126000 });
+  assert.deepEqual(m.apply(TAKEN), { id: "m1", label: "B3", dest: { x: 2, y: -1 }, reward: 150, endsAt: 126000 });
   assert.deepEqual(m.leftAt(1000), { min: 2, sec: 5 });
   const p = m.panel(1000);
   assert.equal(p.open, true);
   assert.equal(say(p.to), "Take it to B3");
+  assert.equal(say(p.way), "Where: square 2, -1", "no square of mine known: the square itself");
   assert.equal(say(p.reward), "Reward: 150 points");
   assert.equal(say(p.left), "Time left: 2:05");
   assert.equal(p.note, null);
@@ -41,6 +42,24 @@ test("apply taken msg shows dest, reward, time", () => {
   m.apply({ t: "shop", points: 1 });
   assert.equal(m.state.id, "m1");
   assert.equal(new MissionModel({ now: () => 0 }).panel(0).open, false);
+});
+
+// owner 2026-12-05: the way is said from my square; an unnamed square has no "to" line
+const sayWay = (p) => t(p.way.key, Object.fromEntries(Object.entries(p.way.args || {})
+  .map(([k, v]) => [k, v && v.key ? t(v.key, v.args) : v])));
+test("way line says the way from my square", () => {
+  setLang("en");
+  const m = new MissionModel({ now: () => 0 });
+  m.apply({ ...TAKEN, dest: { x: 2, y: -1, label: "" } });
+  assert.equal(m.panel(0, { x: 0, y: 0 }).to, null, "no label: no to line");
+  assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Where: 1 maze north, 2 mazes east");
+  assert.equal(sayWay(m.panel(0, { x: 2, y: 3 })), "Where: 4 mazes north");
+  assert.equal(sayWay(m.panel(0, { x: 5, y: -1 })), "Where: 3 mazes west");
+  assert.equal(sayWay(m.panel(0, { x: 2, y: -2 })), "Where: 1 maze south");
+  assert.equal(sayWay(m.panel(0, { x: 2, y: -1 })), "Where: this maze");
+  setLang("bg");
+  assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Къде: 1 лабиринт на север, 2 лабиринта на изток");
+  setLang("en");
 });
 
 test("countdown never below 0:00", () => {

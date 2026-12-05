@@ -170,7 +170,9 @@ shop.mount(slotIn($("worldMap"), "shop")); fee.mount("map", slotIn($("worldMap")
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches
 // only the taker (the signal router below, any socket)
+let mySq = null;   // my square now: the last {t:"map"}'s here (the delivery's way line)
 const mission = new MissionWiring({ doc: document, host: $("missionWin"), now: () => Date.now(),
+  here: () => mySq,
   timers: { after: (ms, f) => { const h = setTimeout(f, ms); return () => clearTimeout(h); },
             every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } },
   noticeMs: loadAssets().get("notice").missionMs });
@@ -218,7 +220,7 @@ const opener = new SessionOpener({
   stayEnd: () => portal.stayEnd(),
   relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS }, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => { seatTints.onMap(m); worldMap.onMap(m); fee.refresh(); },
+  onMap: (m) => { mySq = (m && m.here) || null; seatTints.onMap(m); worldMap.onMap(m); fee.refresh(); },
 });
 const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
                                 location, history });

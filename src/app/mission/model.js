@@ -5,12 +5,15 @@
 //   taken  {t:"mission", id, dest:{x, y, label}, reward, left (ms)}
 //   paid   {t:"mission", id, paid: reward}
 //   gone   {t:"mission", id, gone:true}
-// apply(msg) -> the state {id, label, reward, endsAt, paid?, gone?} (null:
+// apply(msg) -> the state {id, label, dest, reward, endsAt, paid?, gone?} (null:
 // no window); the time counts down locally from `left` (endsAt = now +
 // left). A paid or gone for another mission than the one shown changes
 // nothing (a paid with none shown still says what was paid).
-// leftAt(now) -> {min, sec}, never below 0:00; panel(now): what the view
-// shows, as lang keys ({key, args}), never text. close(): no window.
+// leftAt(now) -> {min, sec}, never below 0:00; panel(now, here): what the
+// view shows, as lang keys ({key, args}), never text; the label line only
+// when the square has one, the way line from here (way.js). close(): no window.
+
+import { wayTo } from "./way.js";
 
 const SECOND_MS = 1000;
 const MINUTE_S = 60;
@@ -30,8 +33,8 @@ const kindOf = (m) => (KINDS.find(([, ok]) => ok(m)) || ["none"])[0];
 
 // the new state, by kind (s = the state now, null = none)
 const APPLY = {
-  taken: (s, m, now) => ({ id: m.id, label: String(m.dest.label ?? ""), reward: num(m.reward),
-                           endsAt: now + Math.max(0, num(m.left)) }),
+  taken: (s, m, now) => ({ id: m.id, label: String(m.dest.label ?? ""), dest: { x: m.dest.x, y: m.dest.y },
+                           reward: num(m.reward), endsAt: now + Math.max(0, num(m.left)) }),
   paid: (s, m, now) => (sameOrNone(s, m)
     ? { ...(s || { id: m.id, label: "", reward: m.paid, endsAt: now }), paid: m.paid } : s),
   gone: (s, m) => (s && s.id === m.id ? { ...s, gone: true } : s),
@@ -39,13 +42,14 @@ const APPLY = {
 };
 
 // what the window shows, by the state's phase
-const CLOSED = Object.freeze({ open: false, to: null, reward: null, left: null, note: null });
+const CLOSED = Object.freeze({ open: false, to: null, way: null, reward: null, left: null, note: null });
 const PANEL = {
   none: () => CLOSED,
   paid: (s) => ({ ...CLOSED, open: true, note: { key: "mission.paid", args: { reward: s.paid } } }),
   gone: () => ({ ...CLOSED, open: true, note: { key: "mission.gone" } }),
-  carry: (s, left) => ({ open: true, note: null,
-    to: { key: "mission.to", args: { label: s.label } },
+  carry: (s, left, here) => ({ open: true, note: null,
+    to: s.label ? { key: "mission.to", args: { label: s.label } } : null,
+    way: wayTo(here, s.dest),
     reward: { key: "mission.reward", args: { reward: s.reward } },
     left: { key: "mission.left", args: { min: left.min, sec: String(left.sec).padStart(PAD, "0") } } }),
 };
@@ -82,8 +86,9 @@ export class MissionModel {
     return { min: Math.floor(secs / MINUTE_S), sec: secs % MINUTE_S };
   }
 
-  panel(now){
+  // here: my square now {x, y} or null (the way line is said from it)
+  panel(now, here = null){
     const s = this.#s;
-    return PANEL[phaseOf(s)](s, this.leftAt(now));
+    return PANEL[phaseOf(s)](s, this.leftAt(now), here);
   }
 }
