@@ -42,6 +42,7 @@ function rig(o){
           log.push("start");
           // lost: the relay refuses a join, never a create (my maze anew)
           if (o && (o.lost || o.refused) && !opts.room.opts.create) throw new Error("gone");
+          if (o && o.failCreate && opts.room.opts.create) throw new Error("no start");
         },
         saveOwned: () => { log.push("saveOwned"); return false; },
         stop: () => { log.push("stop"); },
@@ -132,6 +133,14 @@ test("a lost BACK link to any room after a reload opens my maze", async () => {
   assert.equal(loops[1].opts.room.opts.create, true);
   // seat states Task 4: a foreign room gone -> home, with its line
   assert.equal(log[log.length - 1], "say:net.roomGoneHome");
+});
+
+// final review minor: my maze's own start refused — the list, no line over it
+test("a lost BACK link: no home line when my maze does not start", async () => {
+  const { log, opener, nets } = rig({ lost: true, failCreate: true });
+  await opener.play({ kind: "join", code: "MAZE-OTHER", resumeSeat: 0 });
+  assert.equal(nets.length, 2);
+  assert.ok(!log.some((l) => l.startsWith("say:")), log.join(","));
 });
 
 test("a BACK link refused for good (seat taken) shows the list", async () => {

@@ -10,7 +10,7 @@
 import { portalReadout } from "../portal/wiring.js";
 import { winnerSeat } from "../../core/machine/util.js";
 import { DEFAULTS } from "../../config/numbers.js";
-import { refusalOf, SAY } from "./lost-room.js";
+import { refusalOf, sayOverMyMaze } from "./lost-room.js";
 export class SessionHooks {
   #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home; #say; #now;
   #reopenAt = -Infinity;   // the last reopen / home (ms): one per relay.reopenGap
@@ -39,8 +39,7 @@ export class SessionHooks {
     const t = this.#now();
     if (how === "list" || t - this.#reopenAt < DEFAULTS.REOPEN_GAP) return false;
     this.#reopenAt = t;
-    const say = SAY[how];
-    Promise.resolve(this.#play({ kind: "maze" })).then(() => { if (say) this.#say(say); });
+    Promise.resolve(this.#play({ kind: "maze" })).then(() => sayOverMyMaze(s, how, this.#say));
     return true;
   }
 

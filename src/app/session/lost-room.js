@@ -36,6 +36,13 @@ export function afterRefusal({ key, state }, { mine }){
 
 // the line each outcome shows over my maze (src/lang keys; none: no line)
 export const SAY = { reopen: "", home: "net.roomGoneHome", list: "" };
+// final review minor: the line only once my maze really started
+// (state.cur.started, session-opener.js; a start refused there opens the
+// list — no "back in your own maze" over it)
+export function sayOverMyMaze(state, how, say){
+  const key = SAY[how], c = state.cur;
+  if (key && c && c.myMaze && c.started) say(key);
+}
 
 // mine: opened as MY MAZE (state.cur.myMaze), a taken maze (state.mine),
 // my starter (state.homeCode) or the tab's own code

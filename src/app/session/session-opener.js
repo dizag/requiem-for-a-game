@@ -20,7 +20,7 @@ import { byCode, roomMapOf } from "../shell.js";
 import { requireDeps } from "./require-deps.js";
 import { LoopMaker } from "./loop-maker.js";
 import { RelayDialer } from "./relay-dialer.js";
-import { refusalOf, isMyRoom, SAY } from "./lost-room.js";
+import { refusalOf, isMyRoom, sayOverMyMaze } from "./lost-room.js";
 
 // leaving a room drops ?room= / ?seat= from the address (the old netExit's
 // history.replaceState): a reload opens the list, not the room again
@@ -67,7 +67,7 @@ export class SessionOpener {
     const how = refusalOf(net, s, home);
     if (how === "list") return false;
     await this.play({ kind: "maze" });
-    if (SAY[how]) this.#say(SAY[how]);
+    sayOverMyMaze(s, how, this.#say);
     return true;
   }
 
@@ -149,7 +149,7 @@ export class SessionOpener {
 
     loop = this.#loops.room(net, room);
     s.cur = { loop, net, myMaze: pick.kind === "maze" };   // lost-room.js
-    try { await loop.start(); }
+    try { await loop.start(); if (s.cur && s.cur.loop === loop) s.cur.started = true; }
     catch (e){
       if (!(s.cur && s.cur.net === net)) return;
       if (await this.#afterRefusal(pick, net)) return;

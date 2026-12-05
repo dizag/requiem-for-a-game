@@ -25,7 +25,8 @@ function rig(o){
   const doc = { hidden: false };
   const hooks = new SessionHooks({
     state, portal, lobby, panel, doc,
-    play: (p) => { log.push("play:" + p.kind); },
+    // my maze opens (state.cur.myMaze, started) unless o.startFails (the list instead)
+    play: (p) => { log.push("play:" + p.kind); if (p.kind === "maze" && !(o && o.startFails)) state.cur = { myMaze: true, started: true }; },
     exitRoom: () => { log.push("exitRoom"); },
     exitPick: (o && o.exitPick) || (() => null),
     say: (k) => { log.push("say:" + k); },
@@ -148,6 +149,18 @@ test("onDead in a foreign room that is gone goes home", async () => {
   hooks.for(net).onDead("gone");
   await Promise.resolve();
   assert.deepEqual(log, ["play:maze", "say:net.roomGoneHome"]);
+});
+
+// final review minor: my maze's own start refused (the list opens) — no
+// "back in your own maze" line over the list
+test("onDead home: no line when my maze did not start", async () => {
+  const { log, state, hooks } = rig({ startFails: true });
+  state.curCode = "MAZE-BBBB0003";
+  const net = lostNet();
+  state.cur = { loop: wonLoop(0), net };
+  hooks.for(net).onDead("gone");
+  await Promise.resolve();
+  assert.deepEqual(log, ["play:maze"]);
 });
 
 test("onDead: the reopen guard lets one through per relay.reopenGap", () => {
