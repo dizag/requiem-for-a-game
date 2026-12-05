@@ -15,6 +15,7 @@ export default {
   "attempt.n": "ATTEMPT {n}",
   "banner.newGame": "button / Space = new game",
   "banner.menu": "button / Space = menu",
+  "banner.command": "COMMAND button = control the ghosts",
   // death banner (loop): "YOU DIED · by … · leaving in … s"
   "death.by": "by {by}",
   "death.leaving": "leaving in {s} s",

@@ -12,6 +12,7 @@ export default {
   "attempt.n": "ОПИТ {n}",
   "banner.newGame": "бутон / Space = нова игра",
   "banner.menu": "бутон / Space = меню",
+  "banner.command": "бутон КОМАНДА = управлявай духовете",
   "death.by": "от {by}",
   "death.leaving": "излизане след {s} с",
   "by.heroPowered": "П{n} с енерджър",

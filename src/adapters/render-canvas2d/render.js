@@ -261,7 +261,8 @@ function createCanvas2D(opts){
     if (cq){
       if (v.state === "cool"){ txt = t("attempt.retryIn", { s: cq.secsLeft }); sub = ""; }
       else if (v.state === "win" && cq.conquered){
-        txt = t("conquest.won"); sub = t("banner.menu");
+        txt = t("conquest.won");          // the winner stays here: COMMAND, not the menu
+        sub = t(cq.ownerSeat === v.me ? "banner.command" : "banner.menu");
       } else if (v.state === "ready" && cq.attempt > 1){
         txt = t("attempt.n", { n: cq.attempt }); sub = t("start.prompt");
       }
