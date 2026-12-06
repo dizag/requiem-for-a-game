@@ -159,3 +159,19 @@ test("openAdmin: after login a drop calls onClose; close() is quiet", async () =
   assert.equal(two.made[0].readyState, 3);
   assert.deepEqual(closes, ["closed"]);
 });
+
+// admin world map Task 2: the admin map goes to onMap (optional)
+test("openAdmin: adminMap -> onMap; without onMap it is ignored", async () => {
+  for (const withMap of [true, false]){
+    const { WS, made } = fakeWS();
+    const maps = [];
+    const p = openAdmin({ url: "ws://x/room", pass: "x", WebSocket: WS, onRooms(){}, onClose(){},
+                          ...(withMap ? { onMap: (m) => maps.push(m) } : {}) });
+    await tick();
+    made[0].hear({ t: "adminMap", squares: [] });          // before the login: dropped
+    made[0].hear({ t: "admin", ok: true, relay: {} });
+    await p;
+    made[0].hear({ t: "adminMap", squares: [{ x: 0, y: 0 }] });
+    assert.deepEqual(maps, withMap ? [{ t: "adminMap", squares: [{ x: 0, y: 0 }] }] : []);
+  }
+});

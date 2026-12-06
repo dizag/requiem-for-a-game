@@ -32,7 +32,10 @@ function cardWorld(layout){
 /**
  * @param {Object} w  a world from createWorld, at tick 0
  * @returns {{cols:number, rows:number, towers:number, portals:number, dots:number,
- *            energizerCells:number, heroSeats:number}}
+ *            energizerCells:number, heroSeats:number, ghosts:number}}
+ * ghosts: the maze's ghosts at the start (a conquest's start count, else the
+ * world's ghosts now); the map cards do not list it (factRows), the admin
+ * square card does (square-card.js mazeRows)
  */
 function mapFacts(w){
   return {
@@ -42,6 +45,7 @@ function mapFacts(w){
     dots: w.dots.size,
     energizerCells: w.energ.size,          // a tower cell holds one too
     heroSeats: w.heroes.length,
+    ghosts: w.cq && w.cq.start ? w.cq.start.n0 : w.ghosts.length,
   };
 }
 

@@ -5,6 +5,8 @@
 //            goes to onRooms(rows); a later drop calls onClose("closed")
 //   no    -> closes the socket and rejects with the relay's why
 //            (off | bad | wait | busy)
+//   admin world map: every {t:"adminMap"} after the login goes to
+//            onMap(msg) when given (optional)
 //   a socket that fails or closes before the answer rejects with "net".
 // The password is only in this call's closure until it is sent, then the
 // copy is dropped; nothing is stored. No closure here holds `o` itself (its
@@ -12,13 +14,14 @@
 // it, is not kept alive by the socket. close() is the page's own close: it does not call onClose.
 
 /**
- * @param {{url:string, pass:string, onRooms:function(Object[]), onClose:function(string),
+ * @param {{url:string, pass:string, onRooms:function(Object[]), onClose:function(string), onMap?:function(Object),
  *   WebSocket?:Function}} o
  * @returns {Promise<{relay:Object, close:function()}>}
  */
 function openAdmin(o){
   const WS = o.WebSocket || globalThis.WebSocket;
   const { url, onRooms, onClose } = o;
+  const onMap = o.onMap || (() => {});
   let pass = o.pass;
   o = null;
   return new Promise((resolve, reject) => {
@@ -39,6 +42,7 @@ function openAdmin(o){
         reject(String(m.why || "bad"));
       },
       adminRooms(m){ if (state === "in") onRooms(Array.isArray(m.rooms) ? m.rooms : []); },
+      adminMap(m){ if (state === "in") onMap(m); },
     };
     ws.onopen = () => { ws.send(JSON.stringify({ t: "admin", pass })); pass = ""; };
     ws.onmessage = (ev) => {
