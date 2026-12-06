@@ -48,7 +48,7 @@ function make({ nums = {}, known = {}, seed = 1 } = {}) {
   const timeline = new RoomTimeline({ logMax: 200, staleMs: 3000, tickMs: 50, margin: 5 });
   const stamps = new RoomStamps({ timeline, clock, queries, sendX });
   const homes = { grid };
-  const knowledge = new MapKnowledge({ homes, records: null, store, world: WORLD, onStoreErr: () => () => {},
+  const knowledge = new MapKnowledge({ homes, records: { recAt: () => null }, store, world: WORLD, onStoreErr: () => () => {},
                                        tagOf: (c) => c, socketsOf: () => [] });
   knowledge.load(known);
   const maps = new RoomMaps({ maps: Maps, mazesDir: "mazes", fs: null, catchup: null, coreOf: null });

@@ -3,7 +3,9 @@
 // plays now: a running conquest room (r.sq) with the mission plugin and a
 // live seat. The destination is a square of the world grid MISSION_DIST_MIN
 // ..MISSION_DIST_MAX (Manhattan) from the room's square, never that square,
-// that a player seated there knows (the union of their known lists). The
+// that a player seated there knows (the union of their known lists) and that
+// is not the own maze of any of them (economy spec: a destination is never
+// the carrier's own maze — it would never deliver, MissionCarry.isDest). The
 // reward is MISSION_PER_SQUARE x dist, the deadline now + MISSION_DEADLINE_MS.
 // The package's cell is a random "." cell of the room's own map text
 // (pre-flight F21: never "-", the ghost house, nor "o"); it is only a hint,
@@ -19,6 +21,7 @@ const { isRunning } = require("./room-stamps.cjs");
 const { hasMission } = require("./mission-rooms.cjs");
 
 const FLOOR = ".";
+const MINE = "mine";                // MapKnowledge.whoseOf: the asker's own maze
 const pickOf = (rand, list) => list[Math.floor(rand() * list.length)];
 const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 // the "." cells of a map text, as the core parses it (sim.js parseLayout:
@@ -37,7 +40,7 @@ class MissionSpawn {
     this.book = book;               // MissionBook
     this.registry = registry;       // RoomRegistry (values)
     this.homes = homes;             // HomeSquares (grid.at)
-    this.knowledge = knowledge;     // MapKnowledge (knownOf)
+    this.knowledge = knowledge;     // MapKnowledge (knownOf, whoseOf)
     this.queries = queries;         // SeatQueries (seatLive)
     this.stamps = stamps;           // RoomStamps (stamp)
     this.maps = maps;               // RoomMaps (mapOnlyOf: the room's map text)
@@ -89,18 +92,24 @@ class MissionSpawn {
     for (let i = 0; i < r.N; i++) if (this.queries.seatLive(r, i) && r.players[i].cid) out.push(r.players[i].cid);
     return out;
   }
-  // the squares the seated players know, in range of r.sq, on the grid
+  // the squares the seated players know, in range of r.sq, on the grid,
+  // none of them a seated player's own maze
   destsOf(r) {
     const { MISSION_DIST_MIN: lo, MISSION_DIST_MAX: hi } = this.nums;
-    const seen = new Set(), out = [];
-    for (const cid of this.seatedCids(r))
+    const cids = this.seatedCids(r), seen = new Set(), out = [];
+    for (const cid of cids)
       for (const c of this.knowledge.knownOf(cid)) {
         const key = c.x + "," + c.y, d = manhattan(r.sq, c);
-        if (seen.has(key) || d < lo || d > hi || !this.homes.grid.at(c.x, c.y)) continue;
+        if (seen.has(key)) continue;
         seen.add(key);
-        out.push({ x: c.x, y: c.y });
+        if (d >= lo && d <= hi && this.deliverable(c, cids)) out.push({ x: c.x, y: c.y });
       }
     return out;
+  }
+  // a square of the grid that no one of `cids` owns (theirs never delivers)
+  deliverable(c, cids) {
+    const sq = this.homes.grid.at(c.x, c.y);
+    return !!sq && !cids.some((cid) => this.knowledge.whoseOf(sq, cid) === MINE);
   }
   cellsOf(r) {
     const mo = this.maps.mapOnlyOf(r);
