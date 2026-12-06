@@ -5,9 +5,13 @@
 // own: palette is the theme's "worldmap" (src/adapters/assets-pixelnight);
 // cellPx is the config's WORLDMAP_CELL_PX. The map's top-left cell is its
 // model's bounds corner (x0, y0); y grows to the south, as on the grid.
+import { t } from "../../lang/index.js";
 
 const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
 const HERE_R = 0.25;     // the here dot's radius, as a part of the square
+const BADGE_FONT = 0.26; // the tempo badge's font size, as a part of the square
+const BADGE_PAD = 0.04;  // its distance from the square's corner, as a part of the square
+const BADGE_FAMILY = "monospace";
 
 // an owner's colour by its index (any integer, negatives too)
 const ownerColour = (owners, k) => owners[((k % owners.length) + owners.length) % owners.length];
@@ -40,6 +44,15 @@ function star(ctx, colour, r){
   ctx.closePath(); ctx.fill();
 }
 const GOAL = { true: star, false: () => undefined };
+// maze tempo Task 9: a square off the normal speed carries its percent,
+// small, in its top-left corner (the here mark's colour)
+function badge(ctx, P, c, r){
+  ctx.fillStyle = P.here;
+  ctx.font = Math.max(1, Math.round(r.s * BADGE_FONT)) + "px " + BADGE_FAMILY;
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText(t("map.tempo", { pct: c.tempo }), r.x + r.s * BADGE_PAD, r.y + r.s * BADGE_PAD);
+}
+const BADGE = { true: badge, false: () => undefined };
 
 /**
  * @param {CanvasRenderingContext2D} ctx
@@ -55,6 +68,7 @@ function paintWorldMap(ctx, model, o){
     (Object.hasOwn(PAINT, c.fill) ? PAINT[c.fill] : PAINT.empty)(ctx, P, c, r);
     GOAL[c.goal === true](ctx, P.goal, r);
     HERE[c.here === true](ctx, P.here, r);
+    BADGE[Number.isInteger(c.tempo)](ctx, P, c, r);
   }
 }
 

@@ -105,13 +105,16 @@
   .siege-alert button.alt{background:#2a0008;color:#ffd6dc}
   @keyframes siegeBlink{50%{background:#5a000e}}
   .hud-siege{color:#ff9aa8}
+  /* maze tempo T9: the tempo line (src/adapters/hud-dom/tempo.js), top-left over the canvas */
+  .hud-tempo{position:absolute;top:8px;left:10px;color:#ffd27a;font-size:12px;letter-spacing:.6px;pointer-events:none}
+  .hud-tempo[hidden]{display:none}
   /* world-map Task 10: the portal's choice and pay panels (under the maze)
      and the owner's transit notices (every screen, over the lobby) */
   #portal{display:flex;flex-direction:column;align-items:center;width:460px;max-width:96vw}
   .portal{width:100%;display:flex;flex-direction:column;gap:8px;font-size:13px;
     background:rgba(7,11,30,.94);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:10px}
   .portal-who{color:#4df2ff;text-align:center;letter-spacing:.6px}
-  .portal-fee,.portal-def,.portal-held{color:#cfe9ff;text-align:center}
+  .portal-fee,.portal-def,.portal-held,.portal-tempo{color:#cfe9ff;text-align:center}
   .portal-r{display:flex;gap:8px}
   .portal-r button,.transit-note button{flex:1;font:inherit;font-size:14px;font-weight:700;padding:12px 6px;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
@@ -197,8 +200,8 @@
 <template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-r"><button type="button" data-ghost="0"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="1"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="2"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="3"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button></div><div class="cmdp-r"><button type="button" data-type="guard" data-t="cmd.type.guard"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="hunt" data-t="cmd.type.hunt"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-r"><button type="button" data-detect="aggressive" data-t="cmd.aggressive"></button><button type="button" data-detect="passive" data-t="cmd.passive"></button><button type="button" data-mod="stealth" data-t="cmd.mod.stealth"></button><button type="button" data-mod="rush" data-t="cmd.mod.rush"></button></div><div class="cmdp-h" data-t="cmd.hintPlan"></div><div class="cmdp-pbox"><canvas class="cmdp-plan" width="1" height="1"></canvas></div><div class="cmdp-key"><span><canvas data-icon="owner" width="14" height="14"></canvas><span data-t="cmd.key.owner"></span></span><span><canvas data-icon="transit" width="14" height="14"></canvas><span data-t="cmd.key.transit"></span></span><span><canvas data-icon="attack" width="14" height="14"></canvas><span data-t="cmd.key.attack"></span></span></div><div class="cmdp-r"><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button><button type="button" data-x="close" class="alt" data-t="cmd.close"></button></div></div></template>
 <!-- world-map Task 10: the portal (src/app/portal/view.js clones these;
      .portal-who = the line it fills, [data-x] = a button id, [data-t] = its key;
-     economy Task 13: [data-stat] = the owner's stat lines, .portal-fee, .portal-def and .portal-held) -->
-<template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-fee" data-stat="fee"></div><div class="portal-def" data-stat="def"></div><div class="portal-held" data-stat="held"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
+     economy Task 13: [data-stat] = the owner's stat lines, .portal-fee, .portal-def, .portal-held and .portal-tempo) -->
+<template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-fee" data-stat="fee"></div><div class="portal-def" data-stat="def"></div><div class="portal-held" data-stat="held"></div><div class="portal-tempo" data-stat="tempo"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
@@ -222,7 +225,7 @@
 <div id="missionWin"></div>
 <div id="transitNotes" hidden></div>
 <div class="wrap">
-  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div></div></div>
+  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div id="hudTempoLine" class="hud-tempo" hidden></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div></div></div>
   <div id="cmd"></div>
   <div id="portal" hidden></div>
   <div class="btns">

@@ -127,6 +127,11 @@ export default {
   "tempo.save": "Задай",
   "tempo.saved": "Темпото става {pct}%.",
   "tempo.wait": "Следваща смяна след {n} s.",
+  // maze tempo Task 9: отброяването в лабиринта, значката на картата и в портала
+  "tempo.countdown": "Темпо {pct}% след {n} s",
+  "tempo.now": "Темпо {pct}%",
+  "map.tempo": "⚡{pct}%",
+  "portal.stats.tempo": "Темпо: ⚡{pct}%",
   // economy Task 15: прозорецът за доставка (само на поелия я) и пратката
   "mission.minBtn": "−",
   "mission.maxBtn": "+",

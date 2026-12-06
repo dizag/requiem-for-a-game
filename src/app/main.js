@@ -14,6 +14,7 @@ import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { CELL as TERRAIN } from "../core/layers/terrain.js";
 import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
+import { createTempoHud } from "../adapters/hud-dom/tempo.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
 import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
@@ -138,9 +139,10 @@ const panel = createCommandPanel({
         routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
         routeCover: DEFAULTS.PLAN_ROUTE_COVER },
 });
+const tempoHud = createTempoHud($("hudTempoLine"));
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {
-  update(v, info){ hud.update(v, info); panel.update(v, info); },
+  update(v, info){ hud.update(v, info); panel.update(v, info); tempoHud.update(v); },
   dispose(){},
 };
 
