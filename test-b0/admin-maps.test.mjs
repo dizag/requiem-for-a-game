@@ -63,8 +63,9 @@ test("loadMaps: every map of maps.json, with its file, aliases and text; exactly
   const files = { "pacman-28x31.txt": "﻿" + text("pacman-28x31"), "weave-50x70.txt": text("weave-50x70") };
   const asked = [];
   const list = await loadMaps(async (url, o) => { asked.push(url); return okFetch(files)(url, o); });
-  assert.deepEqual(list.map(m => m.name).sort(), ["pacman-28x31", "weave-50x70"]);
-  assert.deepEqual(asked.sort(), ["mazes/pacman-28x31.txt", "mazes/weave-50x70.txt"]);
+  assert.deepEqual(list.map(m => m.name).sort(), ["pacman-28x31", "pacman-28x31-portals", "weave-50x70", "weave-50x70-portals"]);
+  assert.deepEqual(asked.sort(), ["mazes/pacman-28x31-portals.txt", "mazes/pacman-28x31.txt",
+                                  "mazes/weave-50x70-portals.txt", "mazes/weave-50x70.txt"]);
   assert.equal(list.filter(m => m.isDefault).length, 1);
   assert.equal(list.find(m => m.isDefault).name, MAPS.default);
   const pac = list.find(m => m.name === "pacman-28x31");
@@ -76,11 +77,22 @@ test("loadMaps: every map of maps.json, with its file, aliases and text; exactly
 
 test("loadMaps: a map that does not load has layout null (the others still load)", async () => {
   const list = await loadMaps(okFetch({ "weave-50x70.txt": text("weave-50x70") }));
-  assert.equal(list.length, 2);
+  assert.equal(list.length, 4);
   assert.equal(list.find(m => m.name === "pacman-28x31").layout, null);
   assert.equal(typeof list.find(m => m.name === "weave-50x70").layout, "string");
   const thrown = await loadMaps(async () => { throw new Error("offline"); });
-  assert.deepEqual(thrown.map(m => m.layout), [null, null]);
+  assert.deepEqual(thrown.map(m => m.layout), [null, null, null, null]);
+});
+
+test("loadMaps: every world-square form (src/config/world.json) is there, so the admin can watch a square's room (owner 2026-12-06)", async () => {
+  const WORLD = JSON.parse(fs.readFileSync(new URL("../src/config/world.json", import.meta.url), "utf8"));
+  const list = await loadMaps(okFetch({}));
+  for (const f of WORLD.forms){
+    const m = list.find(x => x.name === f.map);
+    assert.ok(m, f.map);
+    assert.equal(m.file, f.map + ".txt");
+    assert.equal(m.isDefault, false);
+  }
 });
 
 // ---- the whole-map renderer (src/adapters/render-canvas2d/whole.js) ----

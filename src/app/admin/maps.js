@@ -4,7 +4,7 @@
 // src/core/sim.js parseLayout); nothing here computes geometry of its own.
 //
 // loadMaps(fetchFn): every map maps.json names (its default and its aliases'
-// targets), fetched from mazes/<file>: [{name, file, aliases, isDefault,
+// targets) and every world-square form of world.json, fetched from mazes/<file>: [{name, file, aliases, isDefault,
 // layout}] (layout = the text without a BOM, or null when it did not load).
 // cardWorld(layout): the world a map card draws — conquest, so the towers
 // are towers, with every siege seat (the seats' start spots are the core's).
@@ -12,6 +12,7 @@
 // marks ([x, y] pairs) — the ghost nest, the seats' start cells, the cells
 // that start with an energizer, the towers.
 import MAPS from "../../config/maps.json" with { type: "json" };
+import WORLD from "../../config/world.json" with { type: "json" };
 import { createWorld } from "../../core/index.js";
 import { CELL as TERRAIN } from "../../core/layers/terrain.js";
 import { keyXY } from "../../core/machine/util.js";
@@ -65,9 +66,10 @@ function factRows(f){
           ...FACT_ROWS.map((k) => ({ key: "admin.maps.fact." + k, value: f[k] }))];
 }
 
-// the map names maps.json gives: the default, then every alias target
+// the map names maps.json gives (the default, then every alias target),
+// then every world-square form (world.json): a square's room is on one
 function mapNames(){
-  return [...new Set([MAPS.default, ...Object.values(MAPS.aliases)])];
+  return [...new Set([MAPS.default, ...Object.values(MAPS.aliases), ...WORLD.forms.map((f) => f.map)])];
 }
 // the page's one map-name rule (src/app/shell.js readParams) gives the file
 const fileOf = (name) => readParams("?maze=" + encodeURIComponent(name)).file;

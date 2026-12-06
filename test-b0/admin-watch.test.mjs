@@ -91,6 +91,12 @@ test("watchStep: fail -> the list with the given note", () => {
                    { view: "list", code: "", map: "", note: "admin.watch.noMap" });
 });
 
+test("watchStep: a fail's params ride with the note (owner 2026-12-06: the text showed a bare {map})", () => {
+  const w = { view: "watch", code: "AB", map: "x", note: "" };
+  assert.deepEqual(watchStep(w, { k: "fail", note: "admin.watch.noMap", params: { map: "odd-map" } }),
+                   { view: "list", code: "", map: "", note: "admin.watch.noMap", params: { map: "odd-map" } });
+});
+
 test("pickRoom: no row is no watch (the guard comes first)", () => {
   assert.deepEqual(pickRoom(WATCH0, null), { action: "none", map: "" });
   assert.deepEqual(pickRoom({ view: "watch", code: "AB", map: "", note: "" }, undefined), { action: "none", map: "" });

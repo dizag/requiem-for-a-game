@@ -194,10 +194,11 @@ function createView(doc, cmd){
       const el = field($("watch"), "status");
       if (el.textContent !== text) el.textContent = text;
     },
-    // the watch ended: the area hides; note = the text key of why ("" = none)
-    watchEnded(note){
+    // the watch ended: the area hides; note = the text key of why ("" = none),
+    // params = its values
+    watchEnded(note, params){
       $("watch").hidden = true;
-      setF($("rooms"), "ended", note ? t(note) : "");
+      setF($("rooms"), "ended", note ? t(note, params) : "");
     },
   };
 }

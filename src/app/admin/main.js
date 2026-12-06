@@ -120,7 +120,7 @@ function endWatch(c, ev){
   if (cur !== c) return;
   closeWatch();
   watchSt = watchStep(watchSt, ev);
-  view.watchEnded(watchSt.note);
+  view.watchEnded(watchSt.note, watchSt.params);
   showRooms();
 }
 
@@ -142,7 +142,7 @@ async function openWatch(st, row){
   const [maps] = await Promise.all([mapsP, viewsReady]);
   if (cur !== c) return;
   const m = mapOf(maps, st.map);
-  if (!m || m.layout === null){ endWatch(c, { k: "fail", note: "admin.watch.noMap" }); return; }
+  if (!m || m.layout === null){ endWatch(c, { k: "fail", note: "admin.watch.noMap", params: { map: st.map } }); return; }
   c.render = createWholeMap({ assets, views, t, portal: TERRAIN.PORTAL, sprites: DRAW });
   c.render.mount(view.watchCanvas());
   c.net = createRelayNet({ url: URL_ROOM, id: "", admin: pass, rulesHex: RULES_HEX, plugins: STD_IDS,

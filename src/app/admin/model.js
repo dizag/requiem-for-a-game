@@ -126,14 +126,14 @@ const endNote = (status) => {
 
 // the controller's transitions: pick (a row clicked), gone (the watch net
 // died: closed or refused; event.status = its status()), fail (this page
-// could not watch: event.note = the key), stop (logout / stop watching)
+// could not watch: event.note = the key, event.params = its values), stop (logout / stop watching)
 const WATCH_STEP = {
   pick(s, e){
     const p = pickRoom(s, e.row);
     return p.action === "watch" ? { view: "watch", code: e.row.code, map: p.map, note: "" } : s;
   },
   gone: (s, e) => ({ ...WATCH0, note: endNote(e.status) }),
-  fail: (s, e) => ({ ...WATCH0, note: String(e.note || "admin.refused.other") }),
+  fail: (s, e) => ({ ...WATCH0, note: String(e.note || "admin.refused.other"), ...(e.params ? { params: e.params } : {}) }),
   stop: () => WATCH0,
 };
 /**
