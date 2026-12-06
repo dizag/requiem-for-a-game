@@ -1,9 +1,9 @@
 {
   "base":       { "speed": 100, "cell": 1, "second": 1 },
   "hero":       { "powerSpeed": 110,
-                  "speed": { "base": 400, "progress": { "every": 40, "by": 8, "min": 255 } } },
+                  "speed": { "base": 333, "progress": { "every": 40, "by": 7, "min": 212 } } },
   "ghosts": {
-    "speed":      { "base": 465, "progress": { "every": 40, "by": 11, "min": 280 } },
+    "speed":      { "base": 388, "progress": { "every": 40, "by": 9, "min": 233 } },
     "frightened": { "speed": 76.1 },
     "onDot":      { "speed": 54.3 },
     "default":  { "catchDistance": 55,

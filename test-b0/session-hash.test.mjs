@@ -172,7 +172,9 @@ test("sessionHash uint32", () => {
   // (relay.reopenGap, seat states Task 4: the reopen guard): -> 2556471660
   assert.notEqual(h, 2556471660, "the STD sessionHash: relay.reopenGap added");
   // (relay.lineKeep, seat states Task 5: the RESUMING line clears): -> 1930665836
-  assert.equal(h, 1930665836, "the STD sessionHash: relay.lineKeep added");
+  assert.notEqual(h, 1930665836, "the STD sessionHash: relay.lineKeep added");
+  // (owner 2026-12-06: 20% faster — hero 333/7/212, ghosts 388/9/233): -> 4255129020
+  assert.equal(h, 4255129020, "the STD sessionHash: 20% faster");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),
