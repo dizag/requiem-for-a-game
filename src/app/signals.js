@@ -15,15 +15,17 @@
 //   field shows where I own a square); economy Task 15: mission(m), the
 //   taker's {t:"mission"} (the delivery window), routed the same way
 //   maze tempo Task 8: tempo(m), the relay's {t:"tempo"} answer (the slider)
+import { AttackBook } from "./command/attack-book.js";
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
 const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, changed(){} };
 
 export class SignalRouter {
-  #state; #alertBar; #portal; #lobby; #openPresence; #table; #econ;
+  #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ;
   #econOnly = false;   // T14 fix round 1: the lobby socket is the shop's only
 
-  constructor({ state, alertBar, portal, lobby, openPresence, econ }){
+  constructor({ state, alertBar, portal, lobby, openPresence, econ, book }){
+    this.#book = book || new AttackBook();
     this.#state = state;
     this.#alertBar = alertBar;
     this.#portal = portal;
@@ -94,6 +96,7 @@ export class SignalRouter {
     if (!m.code) return false;
     const s = this.#state;
     s.dropMine(m.code);
+    this.#book.drop(m.code);
     if (this.#alertBar.code() === m.code) this.#alertBar.hide();
     // my MY MAZE went: the relay has a new starter code for me
     if (m.code === s.homeCode){ s.owned = false; s.homeCode = ""; if (s.presence) s.presence.home(); }
@@ -104,7 +107,11 @@ export class SignalRouter {
     if (!m.code) return false;
     const s = this.#state;
     s.addMine(m.code);
-    if (!(s.cur && s.cur.net && s.curCode === m.code)) this.#alertBar.show(m.code, m.n | 0);
+    const n = m.n | 0;
+    this.#book.note(m.code, n);
+    if (n === 0){
+      if (this.#alertBar.code() === m.code) this.#alertBar.hide();
+    } else if (!(s.cur && s.cur.net && s.curCode === m.code)) this.#alertBar.show(m.code, n);
     return true;
   }
 

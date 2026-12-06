@@ -80,3 +80,24 @@ test("an unknown type does nothing", () => {
   assert.deepEqual(log, []);
   assert.equal(state.presence, null);
 });
+
+test("n 0 for A leaves the bar on B", async () => {
+  const { AttackBook } = await import("../src/app/command/attack-book.js");
+  const log = [];
+  const book = new AttackBook();
+  const alertBar = { c: "", code(){ return this.c; },
+    show(code, n){ this.c = code; log.push("show:" + code + ":" + n); },
+    hide(){ this.c = ""; log.push("hide"); } };
+  const router = new SignalRouter({ state: new PageState(), alertBar, portal: {}, lobby: null,
+    openPresence: () => ({ home(){} }), book });
+  router.onSignal({ t: "alert", code: "A", n: 1 });
+  router.onSignal({ t: "alert", code: "B", n: 1 });
+  log.length = 0;
+  router.onSignal({ t: "alert", code: "A", n: 0 });
+  assert.equal(log.includes("hide"), false);
+  assert.equal(alertBar.code(), "B");
+  assert.equal(book.attacked("A"), false);
+  assert.equal(book.attacked("B"), true);
+  router.onSignal({ t: "lost", code: "B" });
+  assert.equal(book.attacked("B"), false);
+});
