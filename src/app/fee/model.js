@@ -23,6 +23,8 @@ const PLACES = {
   map: (s) => (ownMaze(s) ? "" : firstOwned(s)),
   hud: (s) => ownMaze(s),
 };
+// the same places hold the owner's tempo slider (src/app/tempo/model.js)
+export const OWNED_PLACES = PLACES;
 // a reply -> the field's note
 const NOTE = {
   saved: (r) => ({ key: "fee.saved", args: { fee: r.fee } }),

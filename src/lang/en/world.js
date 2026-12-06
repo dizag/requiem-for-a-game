@@ -39,6 +39,11 @@ export default {
   "fee.label": "Your transit fee",
   "fee.save": "Save",
   "fee.saved": "Fee set to {fee}.",
+  // maze tempo Task 8: the owner's tempo slider
+  "tempo.label": "Maze tempo",
+  "tempo.save": "Set",
+  "tempo.saved": "Tempo will be {pct}%.",
+  "tempo.wait": "Next change in {n} s.",
   // economy Task 15: the delivery window (the taker's only) and the package
   "mission.minBtn": "−",
   "mission.maxBtn": "+",

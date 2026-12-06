@@ -131,21 +131,23 @@
   .worldmap-key{color:#9fb0e8;font-size:11px}
   /* economy Task 14: the shop window and the owner's fee field (a slot each
      in the lobby panel, the world map and under the maze) */
-  .shop-slot,.fee-slot{display:flex;flex-direction:column;gap:6px;width:100%;max-width:96vw}
-  #hudShop,#hudFee{width:460px}
-  .shop-btn,.shop button,.fee button{font:inherit;font-size:13px;font-weight:700;padding:9px 10px;
+  .shop-slot,.fee-slot,.tempo-slot{display:flex;flex-direction:column;gap:6px;width:100%;max-width:96vw}
+  #hudShop,#hudFee,#hudTempo{width:460px}
+  .shop-btn,.shop button,.fee button,.tempo button{font:inherit;font-size:13px;font-weight:700;padding:9px 10px;
     color:#04121a;background:linear-gradient(180deg,#ffd27a,#d99a1e);border:0;border-radius:10px;cursor:pointer}
   .shop button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
-  .shop button:disabled{opacity:.4;cursor:default}
-  .shop,.fee{display:flex;flex-direction:column;gap:6px;font-size:13px;text-align:left;
+  .shop button:disabled,.tempo button:disabled{opacity:.4;cursor:default}
+  .shop,.fee,.tempo{display:flex;flex-direction:column;gap:6px;font-size:13px;text-align:left;
     background:rgba(7,11,30,.94);border:1px solid rgba(255,210,122,.5);border-radius:12px;padding:10px}
   .shop h3{margin:0;font-size:13px;letter-spacing:1px;color:#ffd27a}
   .shop-ware{display:flex;gap:8px;align-items:center}
   .shop-name{flex:1}
-  .shop-price,.shop-bal,.fee-note{color:#9fb0e8}
+  .shop-price,.shop-bal,.fee-note,.tempo-note{color:#9fb0e8}
   .shop-err{color:#ff8a8a}
   .shop-r{display:flex;gap:6px}
-  .fee label{display:flex;gap:6px;align-items:center}
+  .fee label,.tempo label{display:flex;gap:6px;align-items:center}
+  /* maze tempo Task 8: the owner's tempo slider (beside every fee field) */
+  .tempo input{flex:1;min-width:0}
   .fee input{width:6em;font:inherit;background:#030614;color:#dfe6ff;
     border:1px solid rgba(77,242,255,.35);border-radius:6px;padding:4px}
   /* economy Task 15: the delivery window (the package's taker only; over
@@ -177,7 +179,7 @@
 <body>
 <div id="menu"></div>
 <!-- the lobby's markup (src/app/lobby/view.js clones these) -->
-<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="fee-slot" data-slot="fee"></div><div class="bar"><button class="alt" data-x="close"></button></div></div></template>
+<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div><div class="bar"><button class="alt" data-x="close"></button></div></div></template>
 <template id="lobbyErrTpl"><div class="err"></div></template>
 <template id="lobbyPickTpl"><button class="row mine"><span class="label"></span><span class="info"></span></button></template>
 <!-- containers-login Task 11: the account panel (src/app/account/view.js
@@ -200,7 +202,7 @@
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
-<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><canvas width="1" height="1"></canvas><div class="worldmap-key" data-t="map.here"></div><div class="fee-slot" data-slot="fee"></div></div></template>
+<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><canvas width="1" height="1"></canvas><div class="worldmap-key" data-t="map.here"></div><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></template>
 <!-- economy Task 14: the shop and the owner's fee field (src/app/shop/view.js
      and src/app/fee/view.js clone these into each slot: the shop in the lobby
      panel and the HUD, the fee also in the world map; [data-shop-x] / [data-fee-x] = a command, [data-t] = its key) -->
@@ -208,6 +210,9 @@
 <template id="tpl-shop"><div class="shop"><h3 data-t="shop.title"></h3><div class="shop-bal" data-shop-bal></div><div class="shop-wares" data-shop-wares></div><div class="shop-err" data-shop-err hidden></div><div class="shop-r"><button type="button" class="alt" data-shop-x="close" data-t="shop.close"></button></div></div></template>
 <template id="tpl-shop-ware"><div class="shop-ware"><span class="shop-name" data-shop-name></span><span class="shop-price" data-shop-price></span><button type="button" data-shop-x="buy" data-t="shop.buy"></button></div></template>
 <template id="tpl-fee"><div class="fee"><label><span data-t="fee.label"></span><input name="fee" type="text" inputmode="numeric" autocomplete="off" data-fee-input></label><button type="button" data-fee-x="save" data-t="fee.save"></button><div class="fee-note" data-fee-note></div></div></template>
+<!-- maze tempo Task 8: the owner's tempo slider (src/app/tempo/view.js clones it into each slot,
+     beside the fee field; [data-tempo-x] = a command, [data-t] = its key) -->
+<template id="tpl-tempo"><div class="tempo"><label><span data-t="tempo.label"></span><input name="tempo" type="range" data-tempo-input><span data-tempo-val></span></label><button type="button" data-tempo-x="save" data-t="tempo.save"></button><div class="tempo-note" data-tempo-note></div></div></template>
 <!-- economy Task 15: the delivery window (src/app/mission/view.js clones it
      into #missionWin; [data-mission-x] = a part it fills, [data-t] = its key) -->
 <!-- artifacts T11: a pack slot and a heart (src/adapters/hud-dom/pack.js) -->
@@ -229,6 +234,7 @@
   <div id="worldMap" hidden></div>
   <div id="hudShop" class="shop-slot"></div>
   <div id="hudFee" class="fee-slot"></div>
+  <div id="hudTempo" class="tempo-slot"></div>
 </div>
 <script type="module" src="src/app/main.js"></script>
 <script type="module" src="src/harness/pac.js"></script>

@@ -25,7 +25,8 @@ import { identHook } from "./relay-ident.js";
  * economy messages carry o.id, the socket's raw id, as {t:"home"} did.
  * @returns {{home:function(), ownerCmd:function(string, Object):boolean,
  *            shop:function():boolean, buy:function(string, number):boolean,
- *            fee:function(string, number):boolean, close:function()}}
+ *            fee:function(string, number):boolean,
+ *            tempo:function(string, number=):boolean, close:function()}}
  */
 export function openPresence(o) {
   const WS = o.WebSocket || globalThis.WebSocket;
@@ -76,6 +77,7 @@ export function openPresence(o) {
     shop: () => hold(tag(ECON_OUT.shop())),
     buy: (item, n) => { const m = tag(ECON_OUT.buy(item, n)); return !!m && say(m); },
     fee: (code, v) => hold(tag(ECON_OUT.fee(code, v))),
+    tempo: (code, v) => hold(tag(ECON_OUT.tempo(code, v))),   // maze tempo Task 8
     close() {
       closed = true;
       held.clear();

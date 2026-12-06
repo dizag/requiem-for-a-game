@@ -82,6 +82,9 @@ export default {
   "refused.shopFunds": "Нямаш достатъчно точки за това.",
   "refused.feeOwner": "Този лабиринт не е твой.",
   "refused.feeValue": "Таксата трябва да е число.",
+  "refused.tempoOwner": "Само собственикът може да сменя темпото.",
+  "refused.tempoWait": "Опитай след {n} s.",
+  "refused.tempoValue": "Това темпо не е позволено.",
   // world-map Task 10: the portal's choice and pay panels, the owner's transit notice
   "portal.whose": "Лабиринтът на {name}",
   "portal.empty": "Ничий лабиринт",
@@ -119,6 +122,11 @@ export default {
   "fee.label": "Твоята такса за транзит",
   "fee.save": "Запази",
   "fee.saved": "Таксата е {fee}.",
+  // maze tempo Task 8: плъзгачът за темпо на собственика
+  "tempo.label": "Темпо на лабиринта",
+  "tempo.save": "Задай",
+  "tempo.saved": "Темпото става {pct}%.",
+  "tempo.wait": "Следваща смяна след {n} s.",
   // economy Task 15: прозорецът за доставка (само на поелия я) и пратката
   "mission.minBtn": "−",
   "mission.maxBtn": "+",
