@@ -8,8 +8,10 @@
 //   code = "MAZE-" + fnv1a("sq:" + x + "," + y + "#" + gen), 8 upper hex digits;
 //   placed = the pid place() gave this square to, while he still owns it, else
 //   null (so ruling R8's home survives a restart: it is rebuilt from squares).
-// The grid never creates a `fee` slot: the store adds it (null = default).
-// Fields a restored square carries beyond these (such as `fee`) are kept.
+// The grid never creates a `fee` or a `tempo` slot: the store adds the fee
+// (null = default); the tempo (maze tempo 2026-12-06: the owner's slider, in
+// %) is there only once an owner set it (none or null = no slider = 100).
+// Fields a restored square carries beyond these (such as `fee`, `tempo`) are kept.
 //
 // A new player takes the vacated square with the lowest idx, else the next
 // spiral square, so the squares always fill spiral 0..n-1 and stay connected.
@@ -128,11 +130,24 @@ function createGrid({ world, squares = [], rnd }) {
     return out(sq);
   }
 
+  /* maze tempo (2026-12-06): the owner's tempo slider on the square at code
+     (the caller checks owner, bounds and step). give keeps it: the new owner
+     inherits the running tempo; a freed square forgets it (free, below) */
+  function setTempo(code, v) {
+    const sq = byCodeMap.get(code);
+    if (!sq) return null;
+    sq.tempo = v;
+    touch(sq);
+    return out(sq);
+  }
+
   // owner null, gen+1, a new code and a new seed; the old code no longer resolves
-  // (economy Task 12: and an owner's fee goes back to the default)
+  // (economy Task 12: and an owner's fee goes back to the default; maze tempo:
+  // and the slider is gone, a gray maze runs at its map's base)
   function free(sq) {
     byCodeMap.delete(sq.code);
     if (sq.fee != null) sq.fee = null;
+    if (sq.tempo != null) sq.tempo = null;
     sq.owner = null;
     sq.placed = null;
     sq.gen += 1;
@@ -184,6 +199,7 @@ function createGrid({ world, squares = [], rnd }) {
     vacateAt,
     moveOwner,
     setFee,
+    setTempo,
     changed,
     all: () => [...byCell.values()].sort((a, b) => a.idx - b.idx).map(copy),
   };
