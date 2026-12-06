@@ -26,7 +26,7 @@ const sock = (cid, extra = {}) => {
   s.send = (m) => s.sent.push(JSON.parse(m));
   return s;
 };
-const make = () => {
+const make = (more = {}) => {
   const store = fakeStore(), events = new RelayEvents(), onStoreErr = () => () => {};
   const homes = new HomeSquares({ store, world: WORLD, rnd: () => 7, onStoreErr,
                                   addKnown: (cid, x, y) => events.emit("homeKnown", cid, x, y) });
@@ -38,7 +38,7 @@ const make = () => {
   const wallets = Wallet.createWallets(store, () => () => {});
   const feeOf = (sq) => Wallet.feeOf(sq ? sq.fee : null);
   const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf, world: WORLD,
-                                   notAttack: NOT_ATTACK });
+                                   notAttack: NOT_ATTACK, ...more });
   homes.load([]);
   return { homes, records, wallets, feeOf, portal };
 };
@@ -111,16 +111,38 @@ test("beyond answers whose/code/map of the neighbour", () => {
   ws.room = { sq: { x: b.x, y: b.y, gen: b.gen } };
   t.portal.onBeyond(ws, { side: side });
   assert.deepEqual(ws.sent[0], { t: "beyond", side, to: { code: a.code, map: a.form, x: a.x, y: a.y,
-                                                         whose: "empty", label: "" } });
+                                                         whose: "empty", label: "", tempo: 100 } });
   // ... A looks back at B's maze: foreign, with the fee and its balance
   const wa = sock("cid-A", { idx: 0 });
   wa.room = { sq: { x: a.x, y: a.y, gen: a.gen } };
   t.portal.onBeyond(wa, { side: opp });
   assert.deepEqual(wa.sent[0], { t: "beyond", side: opp, to: { code: b.code, map: b.form, x: b.x, y: b.y,
-                                                               whose: "foreign", label: "Bo",
+                                                               whose: "foreign", label: "Bo", tempo: 100,
                                                                fee: t.feeOf(b), you: 0 } });
   // not seated: nothing past
   const off = sock("cid-A");
   t.portal.onBeyond(off, { side: opp });
   assert.deepEqual(off.sent[0], { t: "beyond", side: opp, to: null });
+});
+
+// maze tempo Task 7: what is past a portal carries that maze's tempo
+test("beyond gives the tempo of the neighbour: mine, foreign and empty", () => {
+  const t = make({ tempoOf: (sq) => (sq.tempo ?? 100) });
+  const { a, b, side } = twoSquares(t);
+  const opp = WORLD.opposite[side];
+  t.homes.grid.setTempo(b.code, 120);
+  const look = (cid, from, s) => {
+    const ws = sock(cid, { idx: 0 });
+    ws.room = { sq: { x: from.x, y: from.y, gen: from.gen } };
+    t.portal.onBeyond(ws, { side: s });
+    return ws.sent[0].to;
+  };
+  const foreign = look("cid-A", a, opp);
+  assert.deepEqual([foreign.whose, foreign.tempo], ["foreign", 120]);
+  const empty = look("cid-B", b, side);          // A's square has no record
+  assert.deepEqual([empty.whose, empty.tempo], ["empty", 100]);
+  t.homes.grid.setTempo(a.code, 85);
+  t.records.putRec({ code: a.code, cid: "cid-B", label: "Bo", x: a.x, y: a.y, rules: "r", plugins: [] });
+  const mine = look("cid-B", b, side);           // B owns A's square too now
+  assert.deepEqual([mine.whose, mine.tempo], ["mine", 85]);
 });

@@ -3,6 +3,8 @@
 // past a portal ({t:"beyond"}).
 "use strict";
 
+const { TEMPO_PCT } = require("../../src/config/tempo.js");
+
 // world-map Task 7: the entry modes a join may name (via.how)
 const VIA_HOWS = new Set(["own", "enter", "transit", "attack"]);
 // which squares each mode may enter (by whose, and the record)
@@ -14,7 +16,8 @@ const VIA_FITS = {
 };
 
 class PortalEntry {
-  constructor({ homes, records, knowledge, wallets, feeOf, world, notAttack, statsOf = () => ({}) }) {
+  constructor({ homes, records, knowledge, wallets, feeOf, world, notAttack, statsOf = () => ({}),
+                tempoOf = () => TEMPO_PCT }) {
     this.homes = homes;             // HomeSquares (homes.grid)
     this.records = records;         // MazeRecords (recAt)
     this.knowledge = knowledge;     // MapKnowledge (whoseOf, labelOf)
@@ -23,6 +26,7 @@ class PortalEntry {
     this.world = world;             // world.json (forms and their portals)
     this.notAttack = notAttack;     // the modes that are not an attack
     this.statsOf = statsOf;         // economy Task 13: owner -> {def, held} (owner-stats.cjs)
+    this.tempoOf = tempoOf;         // maze tempo Task 7: sq -> its maze's tempo percent
   }
 
   // via {from, side, how, fee?} on a join to square sq -> {ok, why, portal}
@@ -60,7 +64,8 @@ class PortalEntry {
 
   /* {t:"beyond", side}: what is past the portal on `side` of the square
      this seated socket plays in — {t:"beyond", side, to: null} or to
-     {code, map, x, y, whose, label} (+ fee and the CID's balance `you`
+     {code, map, x, y, whose, label, tempo} (tempo: that maze's speed
+     percent; + fee and the CID's balance `you`
      for another's maze, R12; economy Task 13: + def and held, the owner's
      attacks defended and mazes held). Nothing is learned (known) by asking. */
   onBeyond(ws, m) {
@@ -71,7 +76,8 @@ class PortalEntry {
     const nb = (here && here.gen === r.sq.gen) ? grid.neighbour(here.x, here.y, side) : null;
     if (!nb) { ws.send(JSON.stringify({ t: "beyond", side: side, to: null })); return; }
     const whose = this.knowledge.whoseOf(nb, ws.cid);
-    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: this.knowledge.labelOf(nb) };
+    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: this.knowledge.labelOf(nb),
+                 tempo: this.tempoOf(nb) };
     if (whose === "foreign") {
       to.fee = this.feeOf(nb);
       to.you = this.wallets.points(ws.cid);   // world-map Task 9: the live balance

@@ -26,6 +26,10 @@ const { Transits } = require("../transit/transits.cjs");
 const { PortalEntry } = require("../portal/portal-entry.cjs");
 const { ownerStatsOf } = require("../portal/owner-stats.cjs");
 const { OwnerCommands } = require("../owner/owner-commands.cjs");
+const { tempoOf } = require("../../src/config/tempo.js");
+
+// maze tempo Task 7: a square's final tempo percent (the map and the portal show it)
+const tempoOfSq = (sq) => tempoOf(sq.form, sq.tempo);
 
 // cfg: { world, notAttack, relayOnly, xcTtl, cmdMax, xcHoldMs, coolMs, feeOf }
 // profiles: the accounts' ProfileBook (economy Task 13: the portal's owner stats)
@@ -44,7 +48,7 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
   const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr: storeErr,
                                     homeSq: (cid) => homes.homeSq(cid) });
   const knowledge = new MapKnowledge({ homes, records, store, world: cfg.world, onStoreErr: storeErr,
-                                       tagOf: cidTag,
+                                       tagOf: cidTag, tempoOf: tempoOfSq,
                                        socketsOf: (cid) => [...clients()].filter((c) => c.cid === cid) });
   // a placed home square becomes known (HomeSquares emits, MapKnowledge
   // listens: no cycle); subscribed before load and listen, so before any placeHome
@@ -79,7 +83,7 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                     attackersIn: (r) => conquests.attackersIn(r) });
   const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf: cfg.feeOf,
                                    world: cfg.world, notAttack: cfg.notAttack,
-                                   statsOf: ownerStatsOf({ profiles, records }) });
+                                   statsOf: ownerStatsOf({ profiles, records }), tempoOf: tempoOfSq });
   return { homes, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
            portal };
 }
