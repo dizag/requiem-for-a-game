@@ -202,9 +202,11 @@ test("upgradeRecord: only the pre-plan standard set; pure; others come back as t
   assert.equal(a.snap, old.snap, "the snap is left for upgradeSnap");
   const same = (rec) => assert.equal(upgradeRecord(rec, STD), rec);
   same({ ...storedOld(), plugins: STD.stdIds.slice(), rules: STD.stdRulesHex });  // today's set
-  same({ ...storedOld(), plugins: ["core-cmds"] });                                // classic
-  same({ ...storedOld(), plugins: OLD_NOW.filter((id) => id !== "portals") });     // custom
-  same({ ...storedOld(), plugins: [...OLD_NOW].reverse() });                       // other order
+  // classic, custom, other order: the ids stay, with their own rules of today
+  const own = (plugins) => ({ ...storedOld(), plugins, rules: STD.rulesOf(plugins) });
+  same(own(["core-cmds"]));
+  same(own(OLD_NOW.filter((id) => id !== "portals")));
+  same(own([...OLD_NOW].reverse()));
   // artifacts T10: a custom set naming "bombs" is renamed, with its set's rules
   const custom = upgradeRecord({ ...storedOld(), plugins: OLD.ids.filter((id) => id !== "portals") }, STD);
   assert.deepEqual(custom.plugins, OLD_NOW.filter((id) => id !== "portals"));

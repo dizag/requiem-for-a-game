@@ -22,7 +22,17 @@
    of the renamed set (std.rulesOf). Its snap is upgraded where it is read
    (snap-upgrade.cjs). upgradeKit: a stored kit of before the artifacts
    {bombs: n, rescue} is {pack: [{type:"bombs", count: n}] (none at 0),
-   hp: HERO_HP, rescue}; a current kit comes back as the same object. */
+   hp: HERO_HP, rescue}; a current kit comes back as the same object.
+   Numbers fix (2026-12-06): the rules hex also covers the game's numbers
+   (config.json). A record keeps the hex of the day it was won, so after a
+   number changed (hero / ghost speed) its sleeping room refused every
+   attacker on today's page (refused.rules) for good. A record whose hex is
+   not the one its own plugin ids give today (std.rulesOf) takes that hex,
+   whatever its set. Safe: this runs at load only, when no seat plays in
+   any room, so one running world never has two rule sets; a snap holds
+   state, not numbers, and restores to the same wireHash under any numbers.
+   A maze's own numbers (worldOpts.numbers in rec.baseOpts) are not touched:
+   they travel with the room, outside the rules hex. */
 "use strict";
 
 const { DEFAULTS } = require("../../src/config/numbers.js");
@@ -41,6 +51,13 @@ const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) &&
 const isStdOld = (ids) => sameIds(ids, PRE_ECONOMY_IDS) || sameIds(ids, ECONOMY_IDS);
 const renamed = (ids) => ids.map((id) => (id === OLD_ID ? NEW_ID : id));
 
+// the hex the record's own ids give today; the record's hex when the ids
+// are not a list or the relay does not know one (the load logs it)
+function todayRules(rec, std) {
+  if (!Array.isArray(rec.plugins) || typeof std.rulesOf !== "function") return rec.rules;
+  try { return std.rulesOf(rec.plugins); } catch { return rec.rules; }
+}
+
 // the record's case: an old standard set, another set naming "bombs", or none
 const CASES = [
   [(rec, std) => isStdOld(rec.plugins) && !sameIds(std.stdIds, rec.plugins),
@@ -51,6 +68,9 @@ const CASES = [
      // an id the relay does not know: as it is (the load logs it)
      try { return { ...rec, plugins, rules: std.rulesOf(plugins) }; } catch { return rec; }
    }],
+  // today's ids, the hex of other numbers (or tables): today's hex of its set
+  [(rec, std) => rec.rules !== todayRules(rec, std),
+   (rec, std) => ({ ...rec, rules: todayRules(rec, std) })],
 ];
 
 // std: { stdIds, stdRulesHex, rulesOf } (readPlugins)

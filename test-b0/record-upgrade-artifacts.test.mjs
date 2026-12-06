@@ -100,7 +100,7 @@ test("old record upgrades: plugin id bombs is artifacts", () => {
   assert.deepEqual(custom.plugins, ["core-cmds", "artifacts"]);
   assert.equal(custom.rules, STD.rulesOf(["core-cmds", "artifacts"]));
   // no bombs: the same object
-  const today = rec(STD.stdIds.slice());
+  const today = { ...rec(STD.stdIds.slice()), rules: STD.stdRulesHex };
   assert.equal(upgradeRecord(today, STD), today);
 });
 
