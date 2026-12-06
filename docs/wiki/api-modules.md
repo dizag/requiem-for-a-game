@@ -52,12 +52,34 @@
 
 - `createLoop(o)` в `src/app/loop.js:79`. Опциите са описани в `loop.js:60-78` (core, net, render, hud, inputs, seed, room, makeWorld, replay, now, hooks).
 - Цикълът се сглобява от части: `installClock` (`loop-clock.js:5`), `installInput` (`loop-input.js:7`), `installNet` (`loop-net.js:7`), `installFrame` (`loop-frame.js:10`), `installOpen` (`loop-open.js:6`), `installWin` (`loop-win.js:20`).
-- Правила на цикъла: `src/app/loop-rules.js:6-47` (TICK 50, DBL_MS 350, WIN_MENU_MS 2500, SNAP_TICKS 600, SNAP_MAX 64 KiB, `otherWin`, `myWin`, `ownerFell`, `defendPick`, `exitPick`).
+- Правила на цикъла: `src/app/loop-rules.js:6-49` (TICK 50, DBL_MS 350, WIN_MENU_MS 2500, SNAP_TICKS 600, SNAP_MAX 64 KiB, `otherWin`, `myWin`, `ownerFell`, `exitPick`). `defendPick` вече го няма: бутонът DEFEND е махнат.
 - Корен на сглобяването: `src/app/main.js`. Админ страницата: `src/app/admin/main.js`.
+
+### Команди от разстояние (`src/app/command`)
+
+| Модул | Какво прави | Къде |
+|---|---|---|
+| `AttackBook` | моите нападнати лабиринти: `note(code, n)`, `drop(code)`, `codes()`, `attacked(code)`, `last()`, `onChange`, `fromMap(msg)` | `src/app/command/attack-book.js:5-41` |
+| `SideCommand` | втори сокет, който гледа избрания лабиринт като командир; `SIDE_RENDER` не рисува нищо; `sideLoopMaker` прави цикъла му | `src/app/command/side-command.js:17,26,92` |
+| `CommandTarget` | кой цикъл захранва командния панел: `mainUpdate`, `sideUpdate`, `pick`, `want`, `jumpAlert`, `viewing`, `gone`, `closed`; отваря панела сам | `src/app/command/command-target.js:18-106` |
+| `IntentInput` | вход (порт Input), подаван отвън с `emit(intent)` | `src/app/command/intent-input.js:7` |
+| `CommandWiring` | сглобява горните три, за да ги раздаде `main.js` | `src/app/command/wiring.js:20` |
+
+### Карта на света (`src/app/worldmap`)
+
+| Модул | Какво прави | Къде |
+|---|---|---|
+| `mapModel(msg, goal, marks)`, `cellAt` | модел на картата с `code`, `attacked`, `viewing` за всеки квадрат; пиксел → квадрат | `src/app/worldmap/model.js:77` |
+| `createWorldMapController` | отваря/затваря, `pick` (щракване върху мой лабиринт), `open` | `src/app/worldmap/controller.js:48` |
+| `createWorldMapView` | рисува, приема щракване, движи пулса | `src/app/worldmap/view.js:55` |
+| `createPulse` | пулсът на червената рамка, докато има нападнат лабиринт | `src/app/worldmap/pulse.js:24` |
+| `WorldMapWiring` | сглобява изгледа и контролера; `startOpen`, `marks`, `onPick`, `book` | `src/app/worldmap/wiring.js:17` |
+
+Други нови: `createCarryHud` (иконата на носената пратка, `src/adapters/hud-dom/carry.js:41`), `KEYS` и `resolveAlertKey` (`src/config/keys.js:11,16`).
 
 ## Реле (`server/`)
 
-Коренът е `net-server.js` (`startServer`, редове 141-287).
+Коренът е `net-server.js` (`startServer`, редове 136-288).
 
 | Папка | Главни класове |
 |---|---|
@@ -66,7 +88,7 @@
 | `server/rooms` | Lockstep, FrameRelay, Outcomes, Seats, ResumeWindow, RoomSleep, RoomWake, Snapshots, SeatHandover, архив |
 | `server/identity` | IdTickets, IdentityGate, AccountDesk, AccountSessions, PlayerMove, GuestId |
 | `server/store` | `makeStore`, Firestore адаптер, WriteBudget, store-data |
-| `server/world` | MazeRecords, HomeSquares, Conquest, MapKnowledge, OwnerFees, OwnerTempo, HueBook, Vacancy |
+| `server/world` | MazeRecords, HomeSquares, Conquest, MapKnowledge, OwnerFees, OwnerTempo, OwnerAlerts, HueBook, Vacancy |
 | `server/transit`, `server/portal` | Transits, Cooldowns, PortalEntry |
 | `server/mission` | MissionBook, KitBook, MissionCarry, Shop |
 | `server/profile` | ProfileBook, ProfileQueries, ProfileStats |

@@ -12,7 +12,7 @@
 | Роля | Какво прави | Къде в кода |
 |---|---|---|
 | Нов играч | Получава свой квадрат и лабиринт, събира знамената (кулите) и го завладява | `src/plugins/towers`, `src/config/layers/goals.json` |
-| Собственик | Дава заповеди на духовете, слага такса, сменя скоростта на лабиринта | `src/plugins/ghost-*`, `server/world/owner-fees.cjs`, `server/world/owner-tempo.cjs` |
+| Собственик | Дава заповеди на духовете (и от разстояние, през световната карта), получава тревога при нападение, слага такса, сменя скоростта на лабиринта | `src/plugins/ghost-*`, `src/app/command/`, `server/world/owner-fees.cjs`, `server/world/owner-tempo.cjs` |
 | Нападател | Влиза в чужд лабиринт през портал и взема знамената | `src/plugins/siege`, `server/portal/portal-entry.cjs` |
 | Пътник | Плаща такса и минава безопасно | `src/plugins/portals`, `server/transit/transits.cjs` |
 

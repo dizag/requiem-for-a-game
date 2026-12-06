@@ -13,11 +13,11 @@
 
 ## Без HTML в JS
 
-HTML живее в `index.html` като `<template>` (например `tpl-shop`). JS клонира шаблона и попълва текст. Забранени са `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `createElement` и тагове в низове. Пазят го тестовете `*-app.test.mjs`: shop, fee, tempo, mission, portal, owned (`test-b0/shop-app.test.mjs:125-158`).
+HTML живее в `index.html` като `<template>` (например `tpl-shop`). JS клонира шаблона и попълва текст. Забранени са `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `createElement` и тагове в низове. Пазят го тестовете `shop-app`, `fee-app` и `tempo-app` в `test-b0/` (напр. `test-b0/shop-app.test.mjs:125-160`). Останалите `*-app.test.mjs` (mission, portal, owned) и тестовете на командния панел не проверяват това.
 
 ## Таблици вместо вложени if
 
-Решенията са таблици: обект `{ключ: функция}` или `switch`. Примери: таблицата на съобщенията (`server/compose/message-table.cjs:12-57`), отговорите на IdentityGate (`server/identity/identity-gate.cjs:35`), правилата като данни в `src/config/layers/*.json`.
+Решенията са таблици: обект `{ключ: функция}` или `switch`. Примери: таблицата на съобщенията (`server/compose/message-table.cjs:12-57`), отговорите на IdentityGate (`server/identity/identity-gate.cjs:32-37`), правилата като данни в `src/config/layers/*.json`.
 
 ## Текстове
 

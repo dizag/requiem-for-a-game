@@ -29,7 +29,7 @@ flowchart LR
 
 ## Какво пуска nginx до релето
 
-Само тези адреси (`deploy/nginx/site.conf.template:64-93`): `/room` (WebSocket), `/ident`, `/auth-config`, `/rooms`, `/room-map`. Всичко друго е статичен файл от `/srv/site` (`site.conf.template:99-108`). `/export`, `/debug` и `/drop` не се виждат отвън.
+Само тези адреси (`deploy/nginx/site.conf.template:64-96`): `/room` (WebSocket), `/ident`, `/auth-config`, `/rooms`, `/room-map`. Всичко друго е статичен файл от `/srv/site` (`site.conf.template:99-108`). `/export`, `/debug` и `/drop` не се виждат отвън.
 
 Лимитите са в `deploy/limits.env` (виж [Формати](api-config-formats.md#limitsenv)).
 

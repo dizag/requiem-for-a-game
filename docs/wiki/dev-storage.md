@@ -15,7 +15,7 @@ flowchart TD
     C -- не --> M["memoryStore (губи се при спиране)"]
 ```
 
-Къде: `relay-store.cjs:145-157`.
+Къде: `relay-store.cjs:145-158`.
 
 ## Методи на порта
 
@@ -36,7 +36,7 @@ flowchart TD
 | `exportPage` | страница за износ (за админа) | `:191` |
 | `flush` / `close` | записва и затваря | `:197` / `:198` |
 
-Видове операции в `commit`: square, record, dropRecord, known, points, dropPlayer, wallet, profile, kit, hue, mission, dropMission. Проверката им е `checkOp` в `server/store/store-data.cjs:109`.
+Видове операции в `commit`: square, record, dropRecord, known, points, dropPlayer, wallet, profile, kit, hue, mission, dropMission. Проверката им е `checkOp` в `server/store/store-data.cjs:103` (таблицата `OP_CHECKS`, `:85-101`).
 
 ## Firestore: къде какво стои
 
@@ -63,6 +63,6 @@ flowchart TD
 
 ## Файл (PAC_DATA)
 
-Файловият адаптер пише на всеки `WORLD_FLUSH_MS` (2 s по подразбиране, `relay-store.cjs:149`). Ако файлът е развален или с друга версия, релето спира (виж [Отстраняване на проблеми](ops-troubleshooting.md)).
+Файловият адаптер пише на всеки `WORLD_FLUSH_MS` (2 s по подразбиране, `relay-store.cjs:150`). Ако файлът е развален или с друга версия, релето спира (виж [Отстраняване на проблеми](ops-troubleshooting.md)).
 
 ← [Модел на данните](dev-data-model.md) · Следваща: [Самоличност и вход →](dev-identity.md)

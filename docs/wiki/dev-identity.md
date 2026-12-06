@@ -15,7 +15,7 @@
 
 | Клас | Работа | Отговори | Къде |
 |---|---|---|---|
-| IdentityGate | проверява билета или дава нов гост | ok, new, expired, bad, later | `server/identity/identity-gate.cjs:35-60` |
+| IdentityGate | проверява билета или дава нов гост | ok, new, expired, bad, later | `server/identity/identity-gate.cjs:32-61` |
 | AccountDesk | вход с токен от доставчика (Firebase) | ok, off, busy, bad, unverified, out | `server/identity/account-desk.cjs:3-16`, `:42-94` |
 | PlayerMove | мести притежанията на госта към акаунта с един `commit` | — | `server/identity/player-move.cjs:1-20` |
 | AccountSessions | нов таб на същия акаунт гони стария: `{t:"ident",k:"elsewhere"}` и затваряне с код 4001 | elsewhere | `server/identity/account-sessions.cjs:3-34`, `src/config/relay-numbers.cjs:23` |
@@ -31,8 +31,8 @@
 | Част | Работа | Къде |
 |---|---|---|
 | IdBook | пази id-тата: `localStorage` ключ `pac.ids`, текущото в `sessionStorage` `pac.me` | `src/app/identity/id-book.js` |
-| IdClient | `POST /ident` за билет | `src/app/identity/id-client.js:28-29`, `src/app/main.js:76` |
-| Доставчик на вход | `GET /auth-config`; ако има конфигурация, Firebase SDK 13.2.0, иначе `auth-none` | `src/app/main.js:81-86`, `src/adapters/auth-firebase/firebase-auth.js:20-21`, `src/adapters/auth-none/none-auth.js` |
+| IdClient | `POST /ident` за билет | `src/app/identity/id-client.js:28-29`, `src/app/main.js:78` |
+| Доставчик на вход | `GET /auth-config`; ако има конфигурация, Firebase SDK 13.2.0, иначе `auth-none` | `src/app/main.js:83-93`, `src/adapters/auth-firebase/firebase-auth.js:20-21`, `src/adapters/auth-none/none-auth.js` |
 
 ## Последователност на вход
 

@@ -15,10 +15,12 @@ pacman-conquest/
 ├── src/
 │   ├── core/             детерминистично ядро (sim, machine, layers, controllers, view)
 │   ├── plugins/          14 добавки с правила + 2 само за тестове
-│   ├── config/           config.json, numbers*.js, maps.json, cells.json, world.json, artifacts.json, layers/*.json, relay-numbers.cjs
+│   ├── config/           config.json, numbers*.js, keys.js (клавиши), maps.json, cells.json, world.json, artifacts.json, layers/*.json, relay-numbers.cjs
 │   ├── ports/            договори (JSDoc)
 │   ├── adapters/         изпълнения на портовете
 │   ├── app/              приложение: main.js, цикъл, функции по папки (MVC)
+│   │   ├── command/      команди от разстояние: AttackBook, SideCommand, CommandTarget, IntentInput, wiring
+│   │   └── worldmap/     картата на света: model, view, controller, pulse (пулсът на рамката), tint, wiring
 │   ├── lang/             текстове: en.js + en/*.js, bg.js
 │   └── harness/pac.js    куки за тестовете (window.__PAC)
 ├── server/               частите на релея
@@ -27,7 +29,7 @@ pacman-conquest/
 │   ├── http/             routes, rate-limiter, client-key
 │   ├── join/             веригата от 24 стъпки за влизане
 │   ├── rooms/            стаи, места, lockstep, снимки, резултати, архив
-│   ├── world/            завладяване, квадрати, цветове, такси, темпо, празни квадрати
+│   ├── world/            завладяване, квадрати, цветове, такси, темпо, празни квадрати, тревоги към собственика (owner-alerts.cjs)
 │   ├── transit/ portal/ owner/ mission/ profile/
 │   ├── identity/ auth/ firebase/ store/ admin/ config/
 │   └── events.cjs        шината RelayEvents
@@ -49,6 +51,8 @@ pacman-conquest/
 | нов екран / панел | шаблон в `index.html` + папка в `src/app/<функция>/` (model, view, commands, wiring) |
 | ново съобщение към релея | `server/compose/message-table.cjs` + модул в `server/` |
 | запис в базата | `server/store/store-port.cjs` |
+| команди от разстояние, тревоги | `src/app/command/`, `src/app/worldmap/`, `src/adapters/hud-dom/hud.js` (лентата за тревога) |
+| икони в HUD (напр. носената пратка) | `src/adapters/hud-dom/` (`carry.js`) |
 
 ---
 ← [Архитектура](dev-architecture.md) · Следваща: [Поток на данни →](dev-data-flow.md)

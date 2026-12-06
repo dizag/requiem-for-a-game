@@ -8,9 +8,10 @@
 
 | Файл | Какво съдържа | Влиза ли в хеша на правилата |
 |---|---|---|
-| `src/config/config.json` | числата на играта по групи: base, hero, ghosts, energizers, spawn, bombs, score, conquest, siege, relay, world, wallet, transit, mission, shop, worldMap, tempo, commands | да |
+| `src/config/config.json` | числата на играта по групи: base, hero, ghosts, energizers, spawn, bombs, score, conquest, siege, relay, world, wallet, transit, mission, shop, worldMap, keys, tempo, commands | да (без `keys`) |
 | `src/config/numbers-table.js` | един ред на число: `N(at, conv, min, max, unit, note)` | да (чрез DEFAULTS) |
-| `src/config/numbers.js` | чете config.json и общите части на artifacts.json, проверява и преобразува | — |
+| `src/config/numbers.js` | чете config.json и общите части на artifacts.json, проверява и преобразува; прескача групата `keys` (`numbers.js:115`) | — |
+| `src/config/keys.js` | чете групата `keys` от config.json: `KEYS.alertJump` (по подразбиране `f`) и `resolveAlertKey` | не |
 | `src/config/artifacts.json` | артефакти: spawn, hero, bomb, view, types | общите части да (`numbers.js:30-34`) |
 | `src/config/maps.json` | легенда на картите, псевдоними, предмети | да (част от картата) |
 | `src/config/cells.json` | видове клетки, терени, списъци, стартове | да |
@@ -36,7 +37,7 @@ HERO_PACE: N("hero.speed.base", "plain", 200, 2000, "ms",
 - `min` и `max` са граници във вътрешни единици. Число извън тях е грешка при зареждане.
 - `note` е текстът за админ страницата.
 
-Ключовете на config.json: `base`, `hero`, `ghosts`, `energizers`, `spawn`, `bombs`, `score`, `conquest`, `siege`, `relay`, `world`, `wallet`, `transit`, `mission`, `shop`, `worldMap`, `tempo`, `commands`. Подробно: [Числа](design-numbers.md).
+Ключовете на config.json: `base`, `hero`, `ghosts`, `energizers`, `spawn`, `bombs`, `score`, `conquest`, `siege`, `relay`, `world`, `wallet`, `transit`, `mission`, `shop`, `worldMap`, `keys`, `tempo`, `commands`. Групата `keys` държи имена на клавиши, не числа, и няма редове в numbers-table.js (`src/config/config.json:41`, `src/config/keys.js:1-11`). Подробно: [Числа](design-numbers.md).
 
 ## maps.json и cells.json
 

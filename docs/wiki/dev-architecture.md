@@ -13,6 +13,7 @@
 - **Адаптери** — изпълнения: `src/adapters/assets-pixelnight`, `auth-firebase`, `auth-none`, `hud-dom`, `input-bot`, `input-keys`, `input-touch`, `net-relay`, `render-canvas2d`.
 - **Ядро** `src/core` — чиста логика. Няма DOM, WebSocket, fetch (проверено с grep). Внася само `src/config/*` и списъка с добавки `src/plugins/index.js` (`src/core/sim/options.js:5`, `src/core/index.js:5`, `src/core/view.js:21`).
 - **Приложение** `src/app` — свързва всичко. Единственото място, където се създават адаптерите, е `src/app/main.js` (composition root). Втори такъв е админ страницата `src/app/admin/main.js`.
+- Командите от разстояние (`src/app/command/`) са отделна част на приложението: `CommandWiring` (`src/app/command/wiring.js`) сглобява `AttackBook` (кои мои лабиринти са нападнати), `SideCommand` (втора, „странична“ връзка към релея, която гледа избран мой лабиринт като командир и не рисува на големия екран) и `CommandTarget` (кой цикъл захранва панела за команди: моята игра или страничният). В `main.js` се създава само `CommandWiring`.
 - Адаптерите не внасят ядрото: рисувачът описва изгледа само с JSDoc (`src/adapters/render-canvas2d/render.js:6-7`); мрежата получава света чрез обратни извиквания (`src/adapters/net-relay/relay-net.js:20`).
 
 ```mermaid
@@ -38,7 +39,7 @@ flowchart TB
   subgraph App["Приложение: src/app"]
     MAIN["main.js: сглобяване"]
     LOOP["loop.js: цикъл"]
-    FEAT["lobby, portal, shop, fee, tempo, mission, worldmap, account"]
+    FEAT["lobby, portal, shop, fee, tempo, mission, worldmap, command, account"]
   end
   subgraph Core["Ядро: src/core"]
     SIM["sim.js: createWorld"]

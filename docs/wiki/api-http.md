@@ -25,9 +25,9 @@
 ```
 curl -s http://localhost:8766/rooms
 curl -s "http://localhost:8766/room-map?code=MAZE-0A1B2C3D"
-curl -s -X POST http://localhost:8766/ident -d '{"tab":"t1"}'
+curl -s -X POST http://localhost:8766/ident
 ```
 
-Неясно: точното тяло на `POST /ident` (полета). Гледах `routes.cjs:106-113` и `src/app/identity/id-client.js`. Не проследих до край.
+Тялото на `POST /ident` не се чете: релето винаги дава нов гост `{id, key}` (`routes.cjs:105-113`). Страницата праща заявката без тяло (`src/app/identity/id-client.js:85`). Лимитът 30 на минута е `IDENT_PER_MIN` (`src/config/relay-numbers.cjs:22`).
 
 ← [Мрежови съобщения](api-messages.md) · Следваща: [Модули и функции →](api-modules.md)

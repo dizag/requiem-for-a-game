@@ -66,7 +66,7 @@ flowchart LR
 3. Числата в `src/config/config.json` и `numbers-table.js` (виж [Числа](design-numbers.md)).
 4. Текстовете за играча като ключове в `src/lang/en/*.js` (виж [Текстове](design-texts.md)).
 5. Добави го в `STD_PLUGINS` (`src/plugins/index.js:49`). Редът е важен: той е част от хеша.
-6. Ако има команда само за релето, добави я в `RELAY_ONLY` (`server/config/relay-limits.cjs:130`) и в `relay-net.js` (коментарът на ред 129 казва, че списъкът е същият).
+6. Ако има команда само за релето, добави я в `RELAY_ONLY` (`server/config/relay-limits.cjs:130`) и в `RELAY_ONLY` на страницата: `src/adapters/net-relay/relay-protocol.js:18` (`relay-net.js:76` само го изнася нататък). Коментарът в `relay-limits.cjs:129` казва, че двата списъка са еднакви.
 7. Unit тест в `test-b0/`. Списъкът с позволени хукове се пази в `test-b0/boundary.test.mjs`.
 
 Неясно: точните полета на всяка команда `c` (освен `k`). Не ги изброих за всеки плъгин. Виж `check` на съответната команда.

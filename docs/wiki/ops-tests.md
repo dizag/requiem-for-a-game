@@ -6,18 +6,19 @@
 
 ## Unit тестове (Node)
 
-Всички са в `test-b0/` (225 файла `*.test.mjs`).
+Всички са в `test-b0/` (240 файла `*.test.mjs`).
 
 ```
 node --test test-b0/                       # всички
 node --test test-b0/conquest.test.mjs     # един файл
+node --test --test-timeout=20000 test-b0/side-command.test.mjs   # с таван на времето
 ```
 
 `node --test test-b0/` работи през `test-b0/index.js`. Той зарежда всеки `*.test.mjs` по азбучен ред (`test-b0/index.js:1-11`).
 
 `package.json` няма работещ `test` скрипт (`package.json:6-8`). Не ползвай `npm test`.
 
-Някои тестове пускат реле в същия процес на свободен порт (`startServer(0)` или `listen(0)`). Неясно: точно кои. Около 19 файла споменават `startServer`, `spawn` или `fork`. Двата файла с `PAC_PORT=8831` и `PAC_PORT=8833` ползват фиксирани портове. Гледах с grep в `test-b0/*.test.mjs`.
+Някои тестове пускат реле. 3 файла викат `startServer` в същия процес; около 23 пускат `net-server.js` като отделен процес (`child_process`, с `PAC_PORT`). Поне 7 от тях ползват фиксиран порт: 8831, 8832, 8833, 8871, 8881, 8899, 8903 (напр. `test-b0/relay-b0.test.mjs:37`). Гледах с grep в `test-b0/*.test.mjs`.
 
 Важни тестове-пазачи:
 
@@ -29,6 +30,25 @@ node --test test-b0/conquest.test.mjs     # един файл
 | `fee-app.test.mjs` и подобни `*-app` | без HTML в JS |
 | `golden-new.test.mjs`, `golden-old.test.mjs` | записани игри дават същите хешове |
 | `portal-maps.test.mjs` | порталите в `world.json` съвпадат с картите |
+
+Тестове за командите от разстояние (нови след `8db80c4`):
+
+| Тест | Какво пази |
+|---|---|
+| `attack-book.test.mjs` | книгата с нападнатите лабиринти |
+| `alert-bar.test.mjs`, `signals.test.mjs` | лентата за тревога (MAP, ALERT, WATCH); `n:0` я скрива само за същия лабиринт |
+| `alert-end.test.mjs` | релейът казва на собственика, че обсадата е свършила (`OwnerAlerts`) |
+| `keys-alert.test.mjs` | клавишът F (без Ctrl/Cmd/Alt, без повторение, F при зает клавиш) |
+| `keys-turn-repeat.test.mjs` | задържана стрелка не върти героя; завива само истинско натискане |
+| `command-target.test.mjs`, `command-panel-alert.test.mjs`, `command-panel-remote.test.mjs` | кой лабиринт командва панелът, скок до тревогата |
+| `side-command.test.mjs` | вторият, страничен сокет |
+| `worldmap-frames.test.mjs` | червената и „гледам“ рамката на картата |
+| `worldmap-open.test.mjs` | MAP отваря затворена карта и не затваря отворена |
+| `minimap-towers.test.mjs` | кулите със знамена върху малките карти |
+| `carry-hud.test.mjs` | иконата на пратката в HUD |
+| `main-order.test.mjs` | редът на сглобяване в `main.js`: книгата с тревогите се прави преди командния панел |
+| `relay-refuse-seat.test.mjs` | страница с друга карта или други правила връща мястото |
+| `portal-deadend.test.mjs` | дух с един-единствен изход (напр. в клетката пред портал) не е стена за героя |
 
 ## Браузърни гейтове (Playwright)
 

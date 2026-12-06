@@ -24,7 +24,7 @@ stateDiagram-v2
 | start (doStart) | `server/rooms/lockstep.cjs:72-130` |
 | canSleep | `server/rooms/room-sleep.cjs:90-94` |
 | wipe | `server/rooms/room-sleep.cjs:125` |
-| kill (desync и други) | `server/rooms/lockstep.cjs:48-83` |
+| kill (desync и други) | `server/rooms/room-sleep.cjs:48-83` (`killRoom`) |
 | стая на собственик от запис (buildOwnedRoom) | `server/rooms/room-sleep.cjs:162-203` |
 | събуждане | `server/rooms/room-wake.cjs:64-129` |
 | ENDED_MS (60000 по подразбиране) | `net-server.js` (таблицата в [Пускане локално](ops-local.md#променливи-на-средата)) |
@@ -97,7 +97,7 @@ stateDiagram-v2
 |---|---|
 | `w.start` (само от `ready`) | `src/core/sim.js:231-235` |
 | Методи на жизнения цикъл | `src/core/machine/lifecycle.js:68-162` |
-| Таблица на жизнения цикъл (данни) | `src/config/layers/lifecycle.json:1-16` |
+| Таблица на жизнения цикъл (данни) | `src/config/layers/lifecycle.json:1-14` |
 | `world.enterOwned` = командата own | `src/config/layers/lifecycle.json:2-4` |
 
 Неясно: точният ред `cool → ready` минава през `resetAttempt`. Не потвърдих дали има състояние между тях. Гледах `lifecycle.json` и `lifecycle.js`.

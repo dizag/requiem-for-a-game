@@ -3,7 +3,7 @@
 ← [Админ страница](design-admin.md) · Следваща: [Визуална посока →](design-visual.md)
 
 ## Правилото
-- Ядрото на играта не съдържа текст. То дава **ключ**, напр. `w.msg = "siege.mazeTaken"` (`src/plugins/siege/siege-rules.js:123`).
+- Ядрото на играта не съдържа текст. То дава **ключ**, напр. `w.msg = "siege.mazeTaken"` (`src/plugins/siege/siege-rules.js:124`).
 - Страницата превежда ключа с `t(key, args)` (`src/lang/index.js`).
 - Отказите от relay-я също са ключове: `{t:"refused", key, args}` (`server/protocol/wire.cjs:8-17`).
 
@@ -15,9 +15,19 @@
 | `src/lang/en/game.js`, `command.js`, `lobby.js`, `world.js`, `net.js`, `admin.js`, `account.js` | английските текстове по области |
 | `src/lang/bg.js` | български превод (може да липсват ключове) |
 
+## Нови и махнати ключове (команди от разстояние)
+| Ключ | Английски | Български | Къде |
+|---|---|---|---|
+| `siege.map` | MAP | КАРТА | бутон в лентата за тревога, отваря картата на света (`src/lang/en/lobby.js:17`) |
+| `siege.jump` | ALERT (F) | ТРЕВОГА (F) | бутон в лентата за тревога, скача до нападнатия лабиринт (`src/lang/en/lobby.js:18`) |
+| `cmd.jump` | ALERT (F) | ТРЕВОГА (F) | същият скок, но в командния панел (`src/lang/en/command.js:10`) |
+| `hud.carry` | PACKAGE · take it to the goal | ПРАТКА · занеси я до целта | иконата на носената пратка в HUD (`src/lang/en/game.js:30`) |
+
+Махнати: `siege.defend` (старият бутон DEFEND; на мястото му са MAP и ALERT) и `net.seatFree` (редът „мястото е свободно“ вече не се показва).
+
 ## Избор на език
 - По подразбиране английски.
-- `?lang=bg` в адреса избира български (`src/app/main.js:54-56`).
+- `?lang=bg` в адреса избира български (`src/app/main.js:56-58`).
 - Изборът не се пази никъде (`src/lang/index.js:4`).
 
 ## Как текстът влиза в страницата

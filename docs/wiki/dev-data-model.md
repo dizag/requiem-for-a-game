@@ -76,7 +76,7 @@ classDiagram
         number until
         string where
         string code
-        int cell
+        object cell
         string hint
         string cid
         int seat
@@ -93,12 +93,12 @@ classDiagram
 | MazeRecord | Най-много `HOME_MAX` = 1024 записа. Записът на квадрат не се изтрива | `src/config/relay-numbers.cjs:8`, `server/world/maze-records.cjs:15` |
 | MazeRecord (стар код) | `"MAZE-" + fnv1a(cid)` е старият код на „MY MAZE“ | `server/world/maze-records.cjs:100-106` |
 | Profile.stats | Ключове: games, wins, deaths, conquests, defended, transitsPaid, transitsEarned | `server/store/store-data.cjs` (`STATS`, изнесен на ред 109) |
-| Mission.where | `floor`, `carried`, `hand`, `drop`, `lost` | `server/mission/mission-book.cjs` |
+| Mission.where | `floor`, `carried`, `hand`, `drop`, `lost` | `server/mission/mission-book.cjs:4` |
 | Версия на данните | `VERSION = 1`. Файл с друга версия се отказва | `server/store/store-data.cjs:19`, `:61` |
 | Празни данни | `{v, squares, records, known, wallets, ...}` | `server/store/store-data.cjs:54` |
 
 Неясно:
-- Типовете в класовата диаграма (int, number, string) са по смисъл. Кодът е JavaScript без схема. Проверките са в `DATA_CHECKS` (`store-data.cjs:109`).
-- Точният ред за полето `where` на мисията не съм записал. Търси `where` в `server/mission/mission-book.cjs`.
+- Типовете в класовата диаграма (int, number, string) са по смисъл. Кодът е JavaScript без схема. Проверките са в `DATA_CHECKS` (`store-data.cjs:59`).
+- `Mission.cell` е `{x, y}` или `null` (`mission-book.cjs:4`).
 
 ← [Машини на състоянията](dev-state-machines.md) · Следваща: [Съхранение →](dev-storage.md)
