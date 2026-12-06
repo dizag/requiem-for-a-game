@@ -8,7 +8,7 @@
 // tint), "empty" for a free one (the admin has no "mine"). label: the
 // owner's label, never a CID. busy: a room at the square's code that is
 // awake with a live seat (a game in play). fee, ownedAt, ghosts: null when
-// not set (fee: the owner's transit fee; ownedAt and ghosts: the record's).
+// not set (fee: the owner's transit fee; ownedAt (the game tick it was taken at) and ghosts: the record's).
 "use strict";
 
 const orNull = (v) => (v === undefined || v === null ? null : v);

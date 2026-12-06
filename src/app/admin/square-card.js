@@ -34,7 +34,6 @@ const squareAction = (sq) => ACTION[!!sq && (sq.whose === "foreign" || sq.busy =
 const squareOf = (msg, code) => squaresOf(msg).find((s) => s && s.code === code) || null;
 
 // a time in ms -> "YYYY-MM-DD HH:MM", UTC
-const dateText = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
 const set = (v) => v !== null && v !== undefined;
 const BUSY = { true: "admin.square.inPlay", false: "admin.square.quiet" };
@@ -43,7 +42,7 @@ const SQUARE_ROWS = [
   ["admin.square.pos", () => true, (s) => t("admin.square.posValue", { x: s.x, y: s.y })],
   ["admin.square.code", () => true, (s) => s.code],
   ["admin.square.owner", () => true, (s) => s.label || t("admin.square.free")],
-  ["admin.square.ownedAt", (s) => set(s.ownedAt), (s) => dateText(s.ownedAt)],
+  ["admin.square.ownedAt", (s) => set(s.ownedAt), (s) => t("admin.square.tick", { tick: s.ownedAt })],
   ["admin.square.form", () => true, (s) => s.form],
   ["admin.square.tempo", (s) => set(s.tempo), (s) => t("admin.square.pct", { pct: s.tempo })],
   ["admin.square.fee", (s) => set(s.fee), (s) => s.fee],
@@ -77,4 +76,4 @@ function liveRows(v, names, state){
   ];
 }
 
-export { adminMapModel, squareAction, squareOf, squareRows, mazeRows, liveRows, dateText };
+export { adminMapModel, squareAction, squareOf, squareRows, mazeRows, liveRows };

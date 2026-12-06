@@ -3,12 +3,12 @@
 // click on a square does, and the data card's rows. Pure: no DOM.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adminMapModel, squareAction, squareOf, squareRows, mazeRows, liveRows, dateText }
+import { adminMapModel, squareAction, squareOf, squareRows, mazeRows, liveRows }
   from "../src/app/admin/square-card.js";
 import { t } from "../src/lang/index.js";
 
 const taken = { x: 1, y: 2, whose: "foreign", label: "Ann", home: { x: 1, y: 2 }, tempo: 100, code: "SQ-A",
-                form: "classic", busy: false, fee: 7, attackers: 2, ownedAt: Date.UTC(2026, 11, 6, 9, 5), ghosts: 3 };
+                form: "classic", busy: false, fee: 7, attackers: 2, ownedAt: 634, ghosts: 3 };
 const free = { x: 0, y: 0, whose: "empty", label: "", home: null, tempo: 100, code: "SQ-F",
                form: "portals", busy: true, fee: null, attackers: 0, ownedAt: null, ghosts: null };
 const quiet = { ...free, code: "SQ-Q", x: 2, y: 0, busy: false };
@@ -50,7 +50,8 @@ test("squareRows: a taken square shows owner label, when owned, fee; a free one 
   assert.equal(rows["admin.square.pos"], t("admin.square.posValue", { x: 1, y: 2 }));
   assert.equal(rows["admin.square.code"], "SQ-A");
   assert.equal(rows["admin.square.owner"], "Ann");
-  assert.equal(rows["admin.square.ownedAt"], "2026-12-06 09:05");
+  // the record keeps the game tick it was taken at, not a date (1970 bug)
+  assert.equal(rows["admin.square.ownedAt"], t("admin.square.tick", { tick: 634 }));
   assert.equal(rows["admin.square.form"], "classic");
   assert.equal(rows["admin.square.tempo"], t("admin.square.pct", { pct: 100 }));
   assert.equal(rows["admin.square.fee"], 7);
@@ -61,10 +62,6 @@ test("squareRows: a taken square shows owner label, when owned, fee; a free one 
   assert.ok(!("admin.square.ownedAt" in f));
   assert.ok(!("admin.square.fee" in f));
   assert.equal(f["admin.square.busy"], t("admin.square.inPlay"));
-});
-
-test("dateText: UTC, minutes", () => {
-  assert.equal(dateText(Date.UTC(2026, 0, 2, 3, 4)), "2026-01-02 03:04");
 });
 
 test("mazeRows: the map facts, then the ghosts (the record's, else the map's)", () => {

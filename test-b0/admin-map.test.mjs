@@ -39,7 +39,7 @@ test("every grid square; a taken one is foreign with its label, a free one empty
   const a = homes.placeHome("cid-SECRET-A");
   const b = homes.placeHome("cid-SECRET-B");
   records.putRec({ code: a.code, cid: "cid-SECRET-A", label: "Ann", x: a.x, y: a.y, rules: "r", plugins: [],
-                   ownedAt: 1765000000000, ghosts: 3 });
+                   ownedAt: 634, ghosts: 3 });
   const m = map.message();
   assert.equal(m.t, "adminMap");
   assert.equal(m.squares.length, homes.grid.all().length);
@@ -49,7 +49,7 @@ test("every grid square; a taken one is foreign with its label, a free one empty
   assert.equal(sa.label, "Ann");
   assert.equal(sa.code, a.code);
   assert.equal(sa.form, a.form);
-  assert.equal(sa.ownedAt, 1765000000000);
+  assert.equal(sa.ownedAt, 634);
   assert.equal(sa.ghosts, 3);
   assert.deepEqual(sa.home, { x: a.x, y: a.y });
   assert.equal(sa.tempo, 100);
