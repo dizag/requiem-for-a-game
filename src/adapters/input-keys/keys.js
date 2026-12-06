@@ -11,12 +11,14 @@ import { KEYS as CONFIG_KEYS, resolveAlertKey } from "../../config/keys.js";
 // e.key (lower case) -> the intent it emits; repeat: false = the key's
 // auto-repeat (held down) is ignored (a held Space must not drop, or turn
 // back with no stock, on every tick — review fix round 1; a held E must
-// not spin the selection)
+// not spin the selection; owner 2026-12-06: a held arrow / A / D turned on
+// every repeat, and two same-way turns within the double tap are a U-turn,
+// so the hero spun by itself — a turn is a real press only)
 const KEYS = Object.freeze({
-  arrowleft: { it: { k: "turn", s: -1 }, repeat: true },
-  a: { it: { k: "turn", s: -1 }, repeat: true },
-  arrowright: { it: { k: "turn", s: 1 }, repeat: true },
-  d: { it: { k: "turn", s: 1 }, repeat: true },
+  arrowleft: { it: { k: "turn", s: -1 }, repeat: false },
+  a: { it: { k: "turn", s: -1 }, repeat: false },
+  arrowright: { it: { k: "turn", s: 1 }, repeat: false },
+  d: { it: { k: "turn", s: 1 }, repeat: false },
   " ": { it: { k: "use" }, repeat: false },
   e: { it: { k: "next" }, repeat: false },
   enter: { it: { k: "start" }, repeat: true },
