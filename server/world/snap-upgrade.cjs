@@ -16,12 +16,16 @@
    artifacts upgrade (src/plugins/artifacts/upgrade.js, the very rule the
    page's restore runs: the bombs layer becomes the artifacts layer,
    heroes get hp, v 3) with the relay's HERO_HP and the catalog. The old
-   bombs layer's `paid` fill is gone with that layer. */
+   bombs layer's `paid` fill is gone with that layer.
+   Maze tempo (2026-12-06): a snap of before the tempo plugin gets the
+   tempo layer at the neutral 100 % with nothing pending; the relay then
+   stamps the square's own tempo on the first join (tempo-sync.cjs). */
 "use strict";
 
 const { upgradeSnap: upgradeArtifacts } = require("../../src/plugins/artifacts/upgrade.js");
 const { CATALOG } = require("../../src/plugins/artifacts/catalog.js");
 const { DEFAULTS } = require("../../src/config/numbers.js");
+const { TEMPO_PCT } = require("../../src/config/tempo.js");
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const ART = Object.freeze({ heroHp: DEFAULTS.HERO_HP, cat: CATALOG });
@@ -30,6 +34,8 @@ const ADD = Object.freeze({
   mission: () => ({ carry: {}, rescue: {}, safe: {}, parcels: [] }),
   // spawn shield (2026-11-29): an old maze wakes with every hero shielded
   spawn: () => ({ until: {}, was: {} }),
+  // maze tempo (2026-12-06): an old maze wakes at the normal speed
+  tempo: () => ({ pct: TEMPO_PCT, next: null }),
 });
 
 const layerIdsOf = (pluginSet) =>
