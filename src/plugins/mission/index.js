@@ -9,10 +9,10 @@
 // A package cell is claimed through the spawn row cell.kind (state
 // parcelCell, kind "package", as the bombs' box, pre-flight F9), so random
 // pickups never land on one (spawn.js kindAt / PICKUP_SETS) and
-// heroAtCenter fires `enterCell hero package`: takePackage. A carrier drops
-// its package first (nearest free cell from its own, parcels.js; the cell
-// being taken still holds its package, so it is never the drop), then
-// takes this one and carries.
+// heroAtCenter fires `enterCell hero package`: takeFreeHanded. A hero that
+// already carries walks over it and nothing happens (owner 2026-12-06: the
+// old swap ended the first mission with "the package is gone"); the package
+// stays on its cell, no report.
 //   A carrier's death (hook onHeroDie, after the lifecycle's hero.die):
 // the package lies on the nearest free cell from the death cell, the flag
 // clears.
@@ -21,7 +21,9 @@
 // Set (w.parcels; sorted keys in the snapshot)} is serialized and in
 // wireHash (checksum).
 // Reports (Task 5 adds w.reports; until then a world without it drops them):
-//   {k:"pkgTaken", seat, x, y, drop:[dx,dy]|null}  a hero took a package;
+//   {k:"pkgTaken", seat, x, y, drop:null}          a free-handed hero took a
+//                                                   package (drop: the old
+//                                                   swap's cell, null now);
 //   {k:"pkgDropped", seat, x, y}                    a carrier's package fell
 //                                                   (death, pkgDrop);
 //   {k:"pkgPlaced", ref:"x,y", x, y}               pkgPlace landed (x = y =
@@ -133,11 +135,15 @@ const ON_DEATH = {
   [CARRIES]:  dropAt,
   [NO_CARRY]: () => undefined,
 };
-// by "the hero carries": before a take, the old package falls ([x, y] of
-// its cell, null when it found no free cell); no package = null
-const DROP_FIRST = {
-  [CARRIES]:  (w, h, x, y) => { const c = placeAt(w, x, y); return c ? [c.x, c.y] : null; },
-  [NO_CARRY]: () => null,
+// by "the hero carries": only a free-handed hero takes the package on its
+// cell (the report keeps `drop` for the relay: always null, nothing fell)
+const TAKE = {
+  [CARRIES]:  () => undefined,
+  [NO_CARRY]: (w, h, x, y) => {
+    takeAt(w, x, y);
+    setCarry(w, h, CARRIES);
+    report(w, { k: "pkgTaken", seat: h.id, x, y, drop: null });
+  },
 };
 
 const hooks = {
@@ -157,14 +163,11 @@ const methods = {
   ...rescueMethods,
   // spawn cell.kind: the cell's kind (the state parcelCell picked it)
   parcelKind: () => "package",
-  // interaction enterCell hero package: a carrier drops first (the taken
-  // cell still holds its package: never the drop), then takes and carries
-  takePackage(acc, { world: w, ctx }){
+  // interaction enterCell hero package: a free-handed hero takes it and
+  // carries; a carrier passes over it (one package at a time)
+  takeFreeHanded(acc, { world: w, ctx }){
     const h = ctx.subj.a, [x, y] = keyXY(ctx.key);
-    const drop = DROP_FIRST[carryOf(w, h)](w, h, x, y);
-    takeAt(w, x, y);
-    setCarry(w, h, CARRIES);
-    report(w, { k: "pkgTaken", seat: h.id, x, y, drop });
+    TAKE[carryOf(w, h)](w, h, x, y);
     return acc;
   },
 };

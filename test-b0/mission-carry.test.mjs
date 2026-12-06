@@ -76,20 +76,35 @@ test("agreed pkgTaken: carried, window to taker only", () => {
   assert.deepEqual(w.paid, []);
 });
 
-test("swap: old mission back on the floor at drop", () => {
+// owner 2026-12-06: one package at a time, the first stays (the old swap
+// ended the first mission with "the package is gone"). The core no longer
+// lets a carrier take; a take that still arrives for a carrying seat (its
+// carry stamp had not landed) puts the second package back.
+test("a second take by a carrier: the first stays carried, the second goes back to its cell", () => {
   const w = make();
   const r = room(w, "A", { x: 0, y: 0 }, ["p1"]);
   floor(w, "m1", "A", { x: 4, y: 5 });
   floor(w, "m2", "A", { x: 6, y: 5 });
   report(w, r, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
-  report(w, r, { k: "pkgTaken", seat: 0, x: 6, y: 5, drop: [6, 6] });
-  assert.equal(w.book.get("m2").where, "carried");
-  const m1 = w.book.get("m1");
-  assert.equal(m1.where, "floor");
-  assert.deepEqual(m1.cell, { x: 6, y: 6 });
-  assert.equal(m1.cid, null);
-  assert.equal(w.book.carriedBy("p1").id, "m2");
-  assert.ok(w.sent.some((s) => s.cid === "p1" && s.msg.id === "m1" && s.msg.gone === true));
+  const sentBefore = w.sent.length;
+  report(w, r, { k: "pkgTaken", seat: 0, x: 6, y: 5, drop: null });
+  assert.equal(w.book.carriedBy("p1").id, "m1");
+  assert.equal(w.book.get("m1").where, "carried");
+  const m2 = w.book.get("m2");
+  assert.equal(m2.where, "floor");
+  assert.equal(m2.cell, null, "until its pkgPlaced");
+  assert.deepEqual(m2.hint, { x: 6, y: 5 });
+  assert.equal(m2.cid, null);
+  assert.deepEqual(w.stamps.log.at(-1), { code: "A", seat: null, c: { k: "pkgPlace", x: 6, y: 5 } });
+  assert.equal(w.sent.length, sentBefore, "no window change, nothing gone");
+  report(w, r, { k: "pkgPlaced", ref: "6,5", x: 6, y: 6 });
+  assert.deepEqual(w.book.get("m2").cell, { x: 6, y: 6 });
+  // the room cannot be stamped: the second is lost (placed on its next join)
+  floor(w, "m3", "A", { x: 8, y: 5 });
+  r.running = false;
+  report(w, r, { k: "pkgTaken", seat: 0, x: 8, y: 5, drop: null });
+  assert.equal(w.book.get("m3").where, "lost");
+  assert.equal(w.book.carriedBy("p1").id, "m1");
 });
 
 test("death drop: floor at the death cell", () => {

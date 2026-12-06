@@ -4,9 +4,14 @@
 // package stays where the relay last knew it) and on the relay's own
 // seat events:
 //   pkgPlaced   the stamped pkgPlace landed: MissionBook.placed;
-//   pkgTaken    the floor package at (x, y) is carried by the seat's player
-//               (a carrier's old one lies at `drop`); the taker's window
-//               {t:"mission", id, dest:{x,y,label}, reward, left (ms)};
+//   pkgTaken    the floor package at (x, y) is carried by the seat's player;
+//               the taker's window {t:"mission", id, dest:{x,y,label},
+//               reward, left (ms)}. One package at a time (owner
+//               2026-12-06): the core lets only a free-handed hero take, so
+//               a carrier walks over a second one. A take by a player the
+//               book already has carrying in this seat (its carry stamp had
+//               not landed yet) keeps the first: the second goes back to its
+//               cell (pkgPlace), no window, nothing "gone";
 //   pkgDropped  the seat's package lies at (x, y) (a death, or the relay's
 //               pkgDrop); x = -1: no free cell, the mission ends "noRoom";
 //   carried     carry 1 landed on the seat (a join): in the destination
@@ -83,10 +88,10 @@ class MissionCarry {
       // where it is, and a late report must not undo a later hand-over
       false: () => {},
     };
-    // pkgTaken by "the core dropped the hero's old package first"
-    this.TAKE_DROP = {
-      true:  (r, e, prev, cid) => this.takeSwap(r, e, prev, cid),
-      false: (r, e, prev, cid) => this.takeLost(r, e, prev, cid),
+    // pkgTaken by "the book has this seat's player carrying already"
+    this.TAKE = {
+      true:  (r, e, m) => this.putBack(r, e, m),
+      false: (r, e, m, cid) => this.takeFirst(r, e, m, cid),
     };
     // pkgDropped by "the core found no free cell"
     this.DROPPED = {
@@ -120,8 +125,11 @@ class MissionCarry {
     const cid = cidAt(r, e.seat);
     if (!cid) return;
     this.mark(r, e.seat, false);                         // the hero carries now
-    this.TAKE_DROP[Array.isArray(e.drop)](r, e, this.book.carriedBy(cid), cid);
-    const m = this.book.onFloor(r.code, e.x, e.y);
+    const prev = this.book.carriedBy(cid);
+    const holds = !!prev && prev.where === "carried" && prev.code === r.code && prev.seat === e.seat;
+    this.TAKE[holds](r, e, this.book.onFloor(r.code, e.x, e.y), cid);
+  }
+  takeFirst(r, e, m, cid) {
     if (!m) { this.takePhantom(r, e); return; }
     const held = this.book.set(m.id, { where: "carried", code: r.code, cell: null, cid, seat: e.seat,
                                        handUntil: null });
@@ -131,24 +139,21 @@ class MissionCarry {
                      reward: m.reward, left: Math.max(0, m.until - this.clock.now()) });
     this.ARRIVED[this.isDest(r, held, cid)](r, held, e.seat, cid);
   }
+  // one mission per player, the first stays: the second lies on its cell
+  // again (its pkgPlaced settles the cell; no stamp: lost, placed on the
+  // room's next join). No mission on that cell: nothing to put back.
+  putBack(r, e, m) {
+    if (!m) return;
+    const hint = { x: e.x, y: e.y };
+    const at = this.stamps.stamp(r, null, { k: "pkgPlace", ...hint });
+    this.book.set(m.id, at !== null ? { where: "floor", cell: null, hint, ...ON_FLOOR }
+                                    : { where: "lost", cell: null, ...ON_FLOOR });
+  }
   // final review I2: a package no mission lies on (a stale snapshot's): the
   // hero carries nothing the relay knows, and the cell holds nothing
   takePhantom(r, e) {
     this.carryOff(r, e.seat);
     this.clearOrphan(r, e.x, e.y);
-  }
-  // one mission per player: the old one lies at drop (none known: cleared)
-  takeSwap(r, e, prev, cid) {
-    const [x, y] = e.drop;
-    if (!prev || prev.code !== r.code || prev.seat !== e.seat) { this.clearOrphan(r, x, y); return; }
-    this.book.set(prev.id, { where: "floor", code: r.code, cell: { x, y }, ...ON_FLOOR });
-    this.send(cid, gone(prev.id));
-  }
-  // no drop: the hero carried nothing, or its old package found no free cell
-  takeLost(r, e, prev, cid) {
-    if (!prev || prev.where !== "carried" || prev.code !== r.code || prev.seat !== e.seat) return;
-    this.book.end(prev.id, "noRoom");
-    this.send(cid, gone(prev.id));
   }
 
   dropped(r, e) {

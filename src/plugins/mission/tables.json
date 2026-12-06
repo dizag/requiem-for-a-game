@@ -11,7 +11,7 @@
   },
   "interaction": {
     "enterCell": { "hero": { "package": {
-      "*": { "*": { "*": { "*": { "*": { "*": [["takePackage"]] } } } } }
+      "*": { "*": { "*": { "*": { "*": { "*": [["takeFreeHanded"]] } } } } }
     } } },
     "collide": { "hero": {
       "ghost": {

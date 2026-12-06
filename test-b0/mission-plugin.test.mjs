@@ -92,7 +92,9 @@ test("stepping on a package sets carry", () => {
   assert.deepEqual(r, { k: "pkgTaken", seat: 0, x, y, drop: null });
 });
 
-test("a carrier taking a second package drops the first on a free neighbour", () => {
+// owner 2026-12-06: one package at a time — a carrier walks over a second
+// one and nothing happens (deterministic: only the layer's carry flag decides)
+test("a carrier walking over a second package: nothing happens", () => {
   const w = world(3);
   const h = w.heroes[0];
   const [x, y] = packageNearHero(w);
@@ -100,14 +102,8 @@ test("a carrier taking a second package drops the first on a free neighbour", ()
   w.reports = [];
   stepOn(w, x, y);
   assert.equal(carryOf(w, h), 1);
-  assert.equal(w.parcels.size, 1);
-  const [dk] = [...w.parcels];
-  assert.notEqual(dk, keyOf(x, y));
-  const [dx, dy] = keyXY(dk);
-  assert.equal(Math.abs(dx - x) + Math.abs(dy - y), 1);
-  const r = w.reports.find(e => e.k === "pkgTaken");
-  assert.deepEqual(r.drop, keyXY(dk));
-  assert.equal(r.x, x); assert.equal(r.y, y);
+  assert.deepEqual([...w.parcels], [keyOf(x, y)], "the package stays on its cell");
+  assert.deepEqual(w.reports.filter(e => e.k.startsWith("pkg")), [], "no report");
 });
 
 test("death drops the package on the death cell", () => {

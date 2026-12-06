@@ -178,7 +178,11 @@ test("sessionHash uint32", () => {
   // (owner 2026-12-06, "they don't chase you at all": sight 20, cycle 20 s with 4 s
   // scatter, search 40, the new ghosts.default.defendDistance 12 and the owned
   // state "defending"): -> 1173718779
-  assert.equal(h, 1173718779, "the STD sessionHash: the ghosts hunt");
+  assert.notEqual(h, 1173718779, "the STD sessionHash: the ghosts hunt");
+  // (owner 2026-12-06, one package at a time: the mission plugin's row
+  // enterCell hero package runs takeFreeHanded, a carrier takes no second
+  // package — an older page must not play with a newer one): -> 3570319030
+  assert.equal(h, 3570319030, "the STD sessionHash: one package at a time");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),
