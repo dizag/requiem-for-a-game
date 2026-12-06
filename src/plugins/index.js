@@ -27,6 +27,8 @@
 // merged into artifacts (gone from the list).
 // Owner 2026-11-29 appended spawnShield last: the shield on every entry and
 // respawn (its timers row marks who came alive).
+// Owner 2026-12-06 appended tempo last: the maze's speed percent (its speed
+// rows multiply after every other plugin's).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -42,8 +44,9 @@ import artifacts from "./artifacts/index.js";
 import portals from "./portals/index.js";
 import mission from "./mission/index.js";
 import spawnShield from "./spawn-shield/index.js";
+import tempo from "./tempo/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, artifacts, portals, mission, spawnShield]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, artifacts, portals, mission, spawnShield, tempo]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 

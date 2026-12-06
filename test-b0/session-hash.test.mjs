@@ -181,7 +181,11 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 1173718779, "the STD sessionHash: the ghosts hunt");
   // (maze tempo numbers, spec 2026-12-06: the config section `tempo`, seven
   // new numbers in DEFAULTS): -> 380905010
-  assert.equal(h, 380905010, "the STD sessionHash: maze tempo numbers");
+  assert.notEqual(h, 380905010, "the STD sessionHash: maze tempo numbers");
+  // (maze tempo, spec 2026-12-06: the plugin tempo, last — its layer, the
+  // state tempoOn, the speed rows hero.pace / ghost.pace mulTempo, the cmd
+  // key tempo): -> 392689020. A slider change never moves it.
+  assert.equal(h, 392689020, "the STD sessionHash: the tempo plugin");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

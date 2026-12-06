@@ -53,12 +53,12 @@ test("duplicate cmd key throws", () => {
 test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/portalWrap/tpl/tplClear/truceOff; sessionHash covers the keys", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
-  assert.deepEqual(Object.keys(b.cmds).sort(), ["carry", "exit", "give", "kit", "mod", "own", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "portalWrap", "tpl", "tplClear", "truceOff"]);
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["carry", "exit", "give", "kit", "mod", "own", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "portalWrap", "tempo", "tpl", "tplClear", "truceOff"]);   // maze tempo (spec 2026-12-06): + tempo
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact)
   // (its commands portalBack / portalIn / portalOut; Task 3: truceOff);
   // artifacts Task 5: artifacts right after ghost-ambush (no commands)
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // maze tempo (spec 2026-12-06): + tempo, last
   // spawn-shield (owner 2026-11-29): appended last, no commands
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   // state machine Task 16: no rule table any more (no a.table); the ids
