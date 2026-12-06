@@ -87,6 +87,20 @@ test("hidden for a non-owner", () => {
   assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|createElement|<[a-z]+[ >]/);
 });
 
+test("in my own maze one fee field shows: the HUD's, not the map's above it", () => {
+  setLang("en");
+  const log = [], d = fakeDom();
+  const state = stateOf({ homeCode: "MAZE-H", mine: new Set(["MAZE-H"]), cur: { net: fakeNet(log) }, curCode: "MAZE-H" });
+  const w = new FeeWiring({ state, doc: d.doc, net: () => fakeNet(log) });
+  const map = d.slot(), hud = d.slot();
+  w.mount("map", map); w.mount("hud", hud);
+  assert.deepEqual([map, hud].map((h) => h.children[0].hidden), [true, false]);
+  // in another's maze the map's field is the only one: it sets my own maze's fee
+  state.curCode = "MAZE-O";
+  w.refresh();
+  assert.deepEqual([map, hud].map((h) => h.children[0].hidden), [false, true]);
+});
+
 // ---- fakes ----
 function fakeWS(){
   const F = { all: [] };

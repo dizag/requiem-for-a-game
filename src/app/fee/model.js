@@ -15,10 +15,12 @@ const DIGITS = /^\d+$/;
 const firstOwned = (s) => (s.mine.has(s.homeCode) ? s.homeCode : (s.mine.values().next().value || ""));
 // the maze I play in, when it is mine
 const ownMaze = (s) => (s.cur && s.mine.has(s.curCode) ? s.curCode : "");
-// a field's place -> the square it sets the fee of
+// a field's place -> the square it sets the fee of. The map's field sits
+// right above the HUD's: in my own maze the HUD's field is the one (the map's
+// hides, else the box shows twice); elsewhere the map's sets my first maze
 const PLACES = {
   lobby: (s) => firstOwned(s),
-  map: (s) => ownMaze(s) || firstOwned(s),
+  map: (s) => (ownMaze(s) ? "" : firstOwned(s)),
   hud: (s) => ownMaze(s),
 };
 // a reply -> the field's note
