@@ -10,7 +10,7 @@ const { TEMPO_PCT } = require("../../src/config/tempo.js");
 
 class MapKnowledge {
   constructor({ homes, records, store, world, onStoreErr, tagOf, socketsOf,
-                tempoOf = () => TEMPO_PCT, hues = null, attackersOf = () => 0 }) {
+                tempoOf = () => TEMPO_PCT, normalOf = () => TEMPO_PCT, hues = null, attackersOf = () => 0 }) {
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
     this.store = store;
@@ -19,6 +19,7 @@ class MapKnowledge {
     this.tagOf = tagOf;             // cid -> its short log tag
     this.socketsOf = socketsOf;     // cid -> its sockets (any state)
     this.tempoOf = tempoOf;         // sq -> its maze's tempo percent (maze tempo Task 7)
+    this.normalOf = normalOf;       // sq -> its maze's normal tempo (the map's base; owner 2026-12-06)
     this.attackersOf = attackersOf; // code -> attackers in that maze's live room (0 if none)
     this.hues = hues;               // HueBook (a player's colour square) or null
     this.known = new Map();         // cid -> ["x,y", ...]
@@ -133,7 +134,7 @@ class MapKnowledge {
       if (!sq) continue;
       const whose = this.whoseOf(sq, cid);
       squares.push({ x: x, y: y, whose: whose, label: this.labelOf(sq),
-                     home: this.ownerHome(sq), tempo: this.tempoOf(sq), ...this.mineExtra(sq, whose) });
+                     home: this.ownerHome(sq), tempo: this.tempoOf(sq), normal: this.normalOf(sq), ...this.mineExtra(sq, whose) });
     }
     for (const c of cells) {
       const [x, y] = c.split(",").map(Number);

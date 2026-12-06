@@ -184,6 +184,19 @@ test("mapOf gives each seat of my room its player's home square (the colour), ne
   assert.deepEqual(k.mapOf("cid-A", null).seats, []);
 });
 
+// owner 2026-12-06: every square also says its maze's normal tempo (the
+// map's base), so the badge shows only off it; 100 without a normalOf
+test("mapOf gives each square its normal tempo (the relay's normalOf)", () => {
+  const { homes, knowledge: k } = make([], [], { normalOf: () => 160 });
+  homes.load([]);
+  homes.placeHome("cid-A");
+  assert.equal(k.mapOf("cid-A", null).squares[0].normal, 160);
+  const old = make();
+  old.homes.load([]);
+  old.homes.placeHome("cid-A");
+  assert.equal(old.knowledge.mapOf("cid-A", null).squares[0].normal, 100);
+});
+
 // maze tempo Task 7: every square of the map carries its maze's tempo
 test("mapOf gives each square its tempo (the relay's tempoOf); 100 without one", () => {
   const tempoOf = (sq) => (sq.tempo ?? 100);

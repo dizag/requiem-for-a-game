@@ -28,7 +28,7 @@ const { Transits } = require("../transit/transits.cjs");
 const { PortalEntry } = require("../portal/portal-entry.cjs");
 const { ownerStatsOf } = require("../portal/owner-stats.cjs");
 const { OwnerCommands } = require("../owner/owner-commands.cjs");
-const { tempoOf } = require("../../src/config/tempo.js");
+const { tempoOf, tempoBase } = require("../../src/config/tempo.js");
 
 // maze tempo Task 7: a square's final tempo percent (the map and the portal show it)
 const tempoOfSq = (sq) => tempoOf(sq.form, sq.tempo);
@@ -57,7 +57,7 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
     return (!r || r.sleeping) ? 0 : conquests.attackersIn(r) + conquests.attackersAway(r);
   };
   const knowledge = new MapKnowledge({ homes, records, store, world: cfg.world, onStoreErr: storeErr,
-                                       tagOf: cidTag, tempoOf: tempoOfSq, hues,
+                                       tagOf: cidTag, tempoOf: tempoOfSq, normalOf: (sq) => tempoBase(sq.form), hues,
                                        attackersOf: (code) => attackersInRoom(code),
                                        socketsOf: (cid) => [...clients()].filter((c) => c.cid === cid) });
   // a placed home square becomes known (HomeSquares emits, MapKnowledge

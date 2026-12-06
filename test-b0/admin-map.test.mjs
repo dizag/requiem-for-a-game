@@ -21,7 +21,7 @@ const make = (rooms = new Map()) => {
   const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr,
                                     homeSq: (cid) => homes.homeSq(cid) });
   const knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr, tagOf: () => "t",
-                                       socketsOf: () => [], tempoOf: () => 100,
+                                       socketsOf: () => [], tempoOf: () => 100, normalOf: () => 160,
                                        attackersOf: (code) => (code === "ATT" ? 2 : 0) });
   const map = new AdminMap({ homes, records, knowledge, registry: rooms,
                              live: (r) => r.players.filter((p) => p && p.readyState === 1).length });
@@ -53,6 +53,7 @@ test("every grid square; a taken one is foreign with its label, a free one empty
   assert.equal(sa.ghosts, 3);
   assert.deepEqual(sa.home, { x: a.x, y: a.y });
   assert.equal(sa.tempo, 100);
+  assert.equal(sa.normal, 160, "the badge compares against the map's normal");
   assert.equal(sb.whose, "empty", "a placed starter with no record is free");
   assert.equal(sb.label, "");
   assert.equal(sb.ownedAt, null);

@@ -35,6 +35,7 @@ class AdminMap {
   square(sq) {
     const k = this.knowledge, rec = this.records.recAt(sq);
     return { x: sq.x, y: sq.y, label: k.labelOf(sq), home: k.ownerHome(sq), tempo: k.tempoOf(sq),
+             normal: k.normalOf(sq),
              code: sq.code, form: sq.form, busy: this.busy(sq.code), fee: orNull(sq.fee),
              attackers: k.attackersOf(sq.code), ...TAKEN[!!rec](rec) };
   }

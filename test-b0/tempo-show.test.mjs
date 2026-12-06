@@ -48,6 +48,16 @@ test("map cells: a badge only off 100", () => {
   assert.deepEqual(m.cells.map((c) => c.tempo), [120, null, null, null, null]);
 });
 
+// owner 2026-12-06: the normal speed is 160; a square says its normal
+// ("normal") and the badge shows only off it (no "normal": off 100)
+test("map cells: the badge is off the square's own normal", () => {
+  const m = mapModel({ here: null, squares: [{ x: 0, y: 0, whose: "mine", tempo: 160, normal: 160 },
+                                             { x: 1, y: 0, whose: "foreign", tempo: 192, normal: 160 },
+                                             { x: 2, y: 0, whose: "foreign", tempo: 100, normal: 160 },
+                                             { x: 3, y: 0, whose: "foreign", tempo: 160, normal: "x" }], fog: [] });
+  assert.deepEqual(m.cells.map((c) => c.tempo), [null, 192, 100, 160]);
+});
+
 function fakeCtx(){
   const calls = [];
   const rec = (name) => (...a) => calls.push([name, ...a]);

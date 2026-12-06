@@ -24,8 +24,10 @@ import { TEMPO_PCT } from "../../config/tempo.js";
 // a square's whose -> its fill (an unknown whose reads empty)
 const FILL = { mine: "mine", foreign: "foreign", empty: "empty" };
 const fillOf = (whose) => (Object.hasOwn(FILL, String(whose)) ? FILL[whose] : "empty");
-// a square's tempo for the badge: its percent off the normal speed, or null
-const tempoOf = (s) => (Number.isInteger(s.tempo) && s.tempo !== TEMPO_PCT ? s.tempo : null);
+// a square's tempo for the badge: its percent off its normal speed (the
+// square's "normal", the map's base; TEMPO_PCT without one), or null
+const normalOf = (s) => (Number.isInteger(s.normal) ? s.normal : TEMPO_PCT);
+const tempoOf = (s) => (Number.isInteger(s.tempo) && s.tempo !== normalOf(s) ? s.tempo : null);
 const isSq = (c) => !!c && Number.isInteger(c.x) && Number.isInteger(c.y);
 const list = (a) => (Array.isArray(a) ? a.filter((c) => c && Number.isInteger(c.x) && Number.isInteger(c.y)) : []);
 
