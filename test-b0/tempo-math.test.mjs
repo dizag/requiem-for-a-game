@@ -9,7 +9,7 @@ test("the spec's numbers", () => {
   assert.equal(DEFAULTS.TEMPO_MIN, 80); assert.equal(DEFAULTS.TEMPO_MAX, 150);
   assert.equal(DEFAULTS.TEMPO_STEP, 5);
   assert.equal(DEFAULTS.TEMPO_COUNTDOWN, 100);   // 5 s in 50 ms ticks
-  assert.equal(DEFAULTS.TEMPO_COOLDOWN, 60000);  // 60 s in ms
+  assert.equal(DEFAULTS.TEMPO_COOLDOWN, 20000);  // 20 s in ms (owner 2026-12-06: 20, not 60)
 });
 test("base per map; an unknown map is 100", () => {
   assert.equal(tempoBase("pacman-28x31-portals"), 100);

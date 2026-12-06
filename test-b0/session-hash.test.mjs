@@ -185,7 +185,9 @@ test("sessionHash uint32", () => {
   // (maze tempo, spec 2026-12-06: the plugin tempo, last — its layer, the
   // state tempoOn, the speed rows hero.pace / ghost.pace mulTempo, the cmd
   // key tempo): -> 392689020. A slider change never moves it.
-  assert.equal(h, 392689020, "the STD sessionHash: the tempo plugin");
+  assert.notEqual(h, 392689020, "the STD sessionHash: the tempo plugin");
+  // (owner 2026-12-06: tempo.cooldown 60 -> 20 s): -> 1941767201
+  assert.equal(h, 1941767201, "the STD sessionHash: tempo.cooldown 20 s");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),
