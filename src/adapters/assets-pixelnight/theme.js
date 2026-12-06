@@ -54,7 +54,10 @@ const PIXEL_NIGHT = {
   // owner 2026-12-05: one colour per player everywhere, so it is the same
   // list as palette.seat (the hero, its tower flags, its squares)
   worldmap: { mine: "#ffd94a", empty: "#3a4658", fog: "rgba(150,214,246,.45)",
-              here: "#ffffff", owners: PLAYERS, goal: "#ffb02e" },
+              here: "#ffffff", owners: PLAYERS, goal: "#ffb02e",
+              // remote command: the red pulsing frame of a maze under attack and
+              // the clear white frame of the one the command panel watches
+              attack: "#ff3b30", viewing: "#ffffff" },
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },

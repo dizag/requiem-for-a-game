@@ -4,20 +4,27 @@
 // an entry and an owner change, opening asks again).
 //   o.state: PageState; o.roots: {root, toggle}; o.cellPx; o.palette;
 //   o.goal: () -> my carried package's square or null (the star);
+//   remote command Task 3, all optional: o.marks: () -> {attacked, viewing}
+//   (default: the book's codes, nothing watched); o.onPick(code): my maze
+//   clicked; o.book: an AttackBook, a change of it redraws; o.raf: the view's
+//   animation frame (tests).
 //   o.createView / o.createController: worldmap/view.js and controller.js
 //   unless a test hands fakes.
 import { createWorldMapController } from "./controller.js";
 import { createWorldMapView } from "./view.js";
 
 export class WorldMapWiring {
-  constructor({ state, roots, cellPx, palette, goal = () => null,
+  constructor({ state, roots, cellPx, palette, goal = () => null, marks, onPick, book, raf,
                 createView = createWorldMapView, createController = createWorldMapController }){
     let map = null;
-    const view = createView(roots, { cellPx, palette, onToggle: () => map.toggle() });
+    const view = createView(roots, { cellPx, palette, onToggle: () => map.toggle(),
+                                        onClick: (x, y) => map.pick(x, y), raf });
+    const marksOf = marks || (book ? () => ({ attacked: book.codes(), viewing: "" }) : undefined);
     map = createController({
-      view, goal, ask: () => !!(state.cur && state.cur.net) && state.cur.net.map(),
+      view, goal, marks: marksOf, onPick, cellPx, ask: () => !!(state.cur && state.cur.net) && state.cur.net.map(),
     });
     this.controller = map;
+    if (book) book.onChange(() => map.redraw());
   }
 
   onMap(m){ this.controller.onMap(m); }

@@ -53,6 +53,17 @@ function badge(ctx, P, c, r, text){
 }
 const BADGE = { true: badge, false: () => undefined };
 
+// remote command Task 3: the frames, on the cell's whole box. Under attack:
+// a red frame pulsing in alpha; watched: palette.viewing, one frame inside it.
+function frame(ctx, colour, alpha, cell, f, inward){
+  const o = inward * f + f / 2, s = cell.s - 2 * o;
+  ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.lineWidth = f;
+  ctx.strokeRect(cell.x + o, cell.y + o, s, s);
+  ctx.globalAlpha = 1;
+}
+const ATTACK = { true: (ctx, P, c, box, o) => frame(ctx, P.attack, o.alpha, box, o.f, 0), false: () => undefined };
+const VIEWING = { true: (ctx, P, c, box, o) => frame(ctx, P.viewing, 1, box, o.f, o.c.attacked ? 1 : 0), false: () => undefined };
+
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {{cells:Array, bounds:{x0:number,y0:number,x1:number,y1:number}}} model  mapModel's
@@ -61,6 +72,9 @@ const BADGE = { true: badge, false: () => undefined };
 function paintWorldMap(ctx, model, o){
   const P = o.palette, px = o.cellPx, b = model.bounds;
   const inset = Math.round(px * GAP), text = o.tempoText || String;
+  // the pulse: 0.5 + 0.5 sin(2 pi t / pulseMs); no clock, full strength
+  const alpha = o.pulseMs > 0 && Number.isFinite(o.t) ? 0.5 + 0.5 * Math.sin(2 * Math.PI * o.t / o.pulseMs) : 1;
+  const f = o.framePx > 0 ? o.framePx : 2;
   ctx.clearRect(0, 0, (b.x1 - b.x0 + 1) * px, (b.y1 - b.y0 + 1) * px);
   for (const c of model.cells){
     const r = { x: (c.x - b.x0) * px + inset, y: (c.y - b.y0) * px + inset, s: px - 2 * inset };
@@ -68,6 +82,9 @@ function paintWorldMap(ctx, model, o){
     GOAL[c.goal === true](ctx, P.goal, r);
     HERE[c.here === true](ctx, P.here, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
+    const box = { x: (c.x - b.x0) * px, y: (c.y - b.y0) * px, s: px }, fo = { alpha, f, c };
+    ATTACK[c.attacked === true](ctx, P, c, box, fo);
+    VIEWING[c.viewing === true](ctx, P, c, box, fo);
   }
 }
 

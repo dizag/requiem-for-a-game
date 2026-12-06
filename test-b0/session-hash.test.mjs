@@ -202,7 +202,10 @@ test("sessionHash uint32", () => {
   // (owner 2026-12-06: the flags alone take a maze — siege.needPct 0; a lost
   // flag turns the owner's ghosts on him — states ghostsObey, heroFriend,
   // ghostFriendSide, ghostFoeSide): -> 2596589072
-  assert.equal(h, 2596589072, "the STD sessionHash: flags alone, ghosts revolt");
+  // (remote command Task 3: new numbers WORLDMAP_PULSE_MS, WORLDMAP_FRAME_PX —
+  // the world map's frames; the numbers' hash is in the session hash): -> 940529044
+  assert.notEqual(h, 2596589072, "the STD sessionHash: flags alone, ghosts revolt");
+  assert.equal(h, 940529044, "the STD sessionHash: the world map frame numbers");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

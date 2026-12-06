@@ -134,6 +134,8 @@ export const TABLE = {
   BOMB_KILLS:     N("artifacts.bomb.killsHero",        "flag",          0,     1,      "0/1",   "1: a bomb's blast kills a hero without a shield at once; 0: it takes life points like a shot."),
   // world-map Task 11: the page's world map, screen pixels per square
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
+  WORLDMAP_PULSE_MS: N("worldMap.pulseMs",             "plain",         200,   5000,   "ms",    "The world map: one pulse of the red frame on a maze under attack."),
+  WORLDMAP_FRAME_PX: N("worldMap.framePx",             "plain",         1,     8,      "px",    "The world map: thickness of the attack and viewing frames."),
   // ---- maze tempo (spec 2026-12-06): every maze has a speed percent for
   // heroes and ghosts — the map's base times the owner's slider. A base row's
   // path ends with the map's name (src/config/tempo.js finds it by that).

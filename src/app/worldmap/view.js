@@ -2,13 +2,17 @@
 // code. The markup is index.html's <template id="tpl-worldmap"> (a titled
 // panel with a <canvas>); this clones it into root, fills [data-t] with
 // t(), sizes the canvas to the model's bounds and paints it through the
-// canvas adapter (paintWorldMap) with the theme's palette. Read-only: no
-// click handler on the canvas.
+// canvas adapter (paintWorldMap) with the theme's palette. A click on the
+// canvas -> o.onClick(px, py) in canvas pixels (scaled by the box, as the
+// command panel's plan). While open with a maze under attack it repaints
+// every frame (pulse.js) so the red frame pulses.
 import { t } from "../../lang/index.js";
 import { paintWorldMap } from "../../adapters/render-canvas2d/world-map.js";
+import { DEFAULTS } from "../../config/numbers.js";
+import { createPulse } from "./pulse.js";
 
 // roots: {root, toggle} — the panel's place and the MAP button;
-// o: {cellPx, palette, onToggle}
+// o: {cellPx, palette, onToggle, onClick?, raf?, now?, pulseMs?, framePx?}
 function createWorldMapView(roots, o){
   const root = roots.root;
   const doc = root.ownerDocument;
@@ -22,14 +26,29 @@ function createWorldMapView(roots, o){
     roots.toggle.addEventListener("click", () => o.onToggle());
   }
 
-  function render(model){
-    const b = model.bounds, px = o.cellPx;
-    canvas.width = Math.max(1, (b.x1 - b.x0 + 1) * px);
-    canvas.height = Math.max(1, (b.y1 - b.y0 + 1) * px);
-    paintWorldMap(canvas.getContext("2d"), model, { cellPx: px, palette: o.palette,
-                                                      tempoText: (pct) => t("map.tempo", { pct }) });
+  canvas.addEventListener("click", (e) => {
+    const r = canvas.getBoundingClientRect();
+    if (!o.onClick || !r.width || !r.height) return;
+    o.onClick((e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height);
+  });
+
+  let shown = null;
+  const win = doc.defaultView || {};
+  const raf = o.raf || ((f) => win.requestAnimationFrame(f));
+  const now = o.now || (() => (win.performance ? win.performance.now() : 0));
+  const pulse = createPulse({ raf, now, paint: (ms) => paint(ms),
+                              wanted: () => !root.hidden && !!shown && shown.cells.some((c) => c.attacked) });
+  function paint(ms){
+    const b = shown.bounds, px = o.cellPx;
+    const w = Math.max(1, (b.x1 - b.x0 + 1) * px), h = Math.max(1, (b.y1 - b.y0 + 1) * px);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    paintWorldMap(canvas.getContext("2d"), shown, { cellPx: px, palette: o.palette, t: ms,
+      pulseMs: o.pulseMs || DEFAULTS.WORLDMAP_PULSE_MS, framePx: o.framePx || DEFAULTS.WORLDMAP_FRAME_PX,
+      tempoText: (pct) => t("map.tempo", { pct }) });
   }
-  function show(open){ root.hidden = !open; }
+  function render(model){ shown = model; paint(now()); pulse.kick(); }
+  function show(open){ root.hidden = !open; pulse.kick(); }
   return { render, show };
 }
 

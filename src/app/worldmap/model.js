@@ -15,6 +15,8 @@
 //     Only the label is kept of an owner (never a CID).
 //     tempo = the square's tempo percent when it is off the normal speed
 //     (maze tempo Task 9: the badge), null otherwise and in the fog.
+//     code = my maze's code ("" without one); attacked = my maze whose code is
+//     in marks.attacked; viewing = code is marks.viewing (remote command Task 3).
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
 import { tintOf } from "./tint.js";
 import { TEMPO_PCT } from "../../config/tempo.js";
@@ -27,7 +29,11 @@ const tempoOf = (s) => (Number.isInteger(s.tempo) && s.tempo !== TEMPO_PCT ? s.t
 const isSq = (c) => !!c && Number.isInteger(c.x) && Number.isInteger(c.y);
 const list = (a) => (Array.isArray(a) ? a.filter((c) => c && Number.isInteger(c.x) && Number.isInteger(c.y)) : []);
 
-function mapModel(msg, goal = null){
+// marks: {attacked: Set<code>, viewing: code} — my mazes under attack, and the one watched
+const NO_MARKS = { attacked: new Set(), viewing: "" };
+
+function mapModel(msg, goal = null, marks = NO_MARKS){
+  const attackedSet = marks.attacked || NO_MARKS.attacked, viewingCode = marks.viewing || "";
   const m = msg || {};
   const here = m.here && Number.isInteger(m.here.x) && Number.isInteger(m.here.y) ? m.here : null;
   const isHere = (c) => !!here && c.x === here.x && c.y === here.y;
@@ -43,11 +49,14 @@ function mapModel(msg, goal = null){
   const cells = [];
   for (const s of list(m.squares)){
     const fill = fillOf(s.whose), label = String(s.label || "");
+    const code = typeof s.code === "string" ? s.code : "";
     cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), here: isHere(s), goal: isGoal(s), label,
-                 tempo: tempoOf(s) });
+                 tempo: tempoOf(s), code, attacked: fill === "mine" && code !== "" && attackedSet.has(code),
+                 viewing: code !== "" && code === viewingCode });
   }
   for (const f of list(m.fog))
-    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null });
+    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null,
+                 code: "", attacked: false, viewing: false });
 
   const bounds = cells.length === 0 ? { x0: 0, y0: 0, x1: -1, y1: -1 } : {
     x0: Math.min(...cells.map((c) => c.x)), y0: Math.min(...cells.map((c) => c.y)),
@@ -56,4 +65,13 @@ function mapModel(msg, goal = null){
   return { cells, bounds };
 }
 
-export { mapModel };
+// a canvas pixel -> the cell under it, or null (bounds' corner is pixel 0,0;
+// cell (x0+i, y0+j) covers pixels [i*cellPx, (i+1)*cellPx) across, same down)
+function cellAt(model, cellPx, px, py){
+  const b = model.bounds;
+  if (!(px >= 0 && py >= 0) || !(cellPx > 0)) return null;
+  const x = b.x0 + Math.floor(px / cellPx), y = b.y0 + Math.floor(py / cellPx);
+  return model.cells.find((c) => c.x === x && c.y === y) || null;
+}
+
+export { mapModel, cellAt };

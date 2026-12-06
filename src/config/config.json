@@ -37,7 +37,7 @@
   "mission":    { "every": 60, "maxOpen": 3, "distMin": 2, "distMax": 4,
                   "perSquare": 100, "deadline": 600 },
   "shop":       { "rescuePrice": 200, "rescueMax": 1 },
-  "worldMap":   { "cell": 24 },
+  "worldMap":   { "cell": 24, "pulseMs": 900, "framePx": 2 },
   "tempo":      { "base": { "pacman-28x31-portals": 100, "weave-50x70-portals": 100 },
                   "min": 80, "max": 150, "step": 5, "countdown": 5, "cooldown": 20 },
   "commands":   { "route": { "minPoints": 2, "maxPoints": 6 },
