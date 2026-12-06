@@ -81,6 +81,7 @@ const TOWER_COL = { true: (col, v, h) => col.hero(h, v), false: (col) => col.neu
  *  small flag (pole + triangle) on it, radius sz.tower % of a cell */
 function drawTowers(ctx, view, c, col, sz){
   const r = Math.max(2, c * sz.tower / PCT);
+  ctx.save();                        // the strokes below must not leak to later drawers
   for (const tw of (view.siege ? view.siege.towers : [])){
     const x = (tw.x + 0.5) * c, y = (tw.y + 0.5) * c;
     const color = TOWER_COL[tw.holder >= 0](col, view, tw.holder);
@@ -91,6 +92,7 @@ function drawTowers(ctx, view, c, col, sz){
     ctx.lineTo(x + r, y - r * 1.5); ctx.lineTo(x, y - r); ctx.closePath();
     ctx.fillStyle = color; ctx.fill(); ctx.stroke();
   }
+  ctx.restore();
 }
 
 /** the picked ghost's points: the panel state's once it has a type (a

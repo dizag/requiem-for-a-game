@@ -35,6 +35,7 @@ import { setLang, t } from "../lang/index.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
 import { CommandWiring } from "./command/wiring.js";
+import { AttackBook } from "./command/attack-book.js";
 import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
@@ -128,7 +129,9 @@ const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") 
 // sizes (% values, command-plan.js divides them)
 const PAL = loadAssets().get("palette");
 const nth = (list, i) => list[((i % list.length) + list.length) % list.length];
-const hasAlert = () => command.book.last() !== "";   // the attack book has a maze to jump to
+// the attack book is built before the panel: the panel reads hasAlert() while it is built
+const attackBook = new AttackBook();
+const hasAlert = () => attackBook.last() !== "";   // the book has a maze to jump to
 const panel = createCommandPanel({
   root: $("cmd"),
   col: {
@@ -152,7 +155,7 @@ const panel = createCommandPanel({
 const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
 const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globalThis), relay: RELAY,
   createRelayNet, core: Core, createLoop, worldMaker, registry: PLUGIN_REG, replay: replayBundle,
-  onView: () => worldMap.redraw() });
+  onView: () => worldMap.redraw(), book: attackBook });
 const tempoHud = createTempoHud($("hudTempoLine"));
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {
@@ -171,11 +174,11 @@ const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 const play = (pick) => { signals.releaseEcon(); return opener.play(pick); };
 const exitRoom = () => roomExit.exitRoom();
 // the alert bar (every screen, over the lobby too): MAP opens the world map
-// (never closes it), ALERT jumps to the maze attacked last (the F key too),
+// (never closes it; the lobby closes first), ALERT jumps to the maze attacked last (the F key too),
 // WATCH watches as the commander
 const alertBar = createAlertBar(document, {
-  onMap(){ worldMap.controller.open(); },
-  onJump(){ command.target.jumpAlert(command.book); },
+  onMap(){ lobby.close(); worldMap.controller.open(); },
+  onJump(){ lobby.close(); command.target.jumpAlert(command.book); },
   onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
   hasAlert,
 });

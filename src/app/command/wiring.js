@@ -7,7 +7,8 @@
 //   deps: panel (command-panel.js); state (PageState); shell (cid, layoutOf);
 //   fetch; relay + createRelayNet (RelayDialer's); core, createLoop,
 //   worldMaker, registry, replay (the side loop, sideLoopMaker);
-//   onView() (optional): the viewed maze changed (the world map redraws).
+//   onView() (optional): the viewed maze changed (the world map redraws);
+//   book (optional): an AttackBook built earlier, else one is made here.
 import { AttackBook } from "./attack-book.js";
 import { SideCommand, sideLoopMaker } from "./side-command.js";
 import { CommandTarget } from "./command-target.js";
@@ -17,8 +18,10 @@ const NOOP = () => {};
 
 export class CommandWiring {
   constructor({ panel, state, shell, fetch, relay, createRelayNet,
-                core, createLoop, worldMaker, registry, replay, onView }){
-    this.book = new AttackBook();
+                core, createLoop, worldMaker, registry, replay, onView, book }){
+    // the page may build the book first (the panel's hasAlert reads it while
+    // the panel is built, before this wiring exists)
+    this.book = book || new AttackBook();
     // the side socket's signals, transits and map pushes: the main and the
     // lobby sockets carry the same, so none is routed from here
     const dialer = new RelayDialer({ relay, createRelayNet, onSignal: NOOP, onTransit: NOOP, onMap: NOOP });
