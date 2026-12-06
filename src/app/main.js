@@ -49,6 +49,7 @@ import { SessionHooks } from "./session/session-hooks.js";
 import { SessionOpener } from "./session/session-opener.js";
 import { LoopMaker } from "./session/loop-maker.js";
 import { RoomExit } from "./session/room-exit.js";
+import { HeroBack } from "./session/hero-back.js";
 import { DevVisitSession } from "./session/dev-visit-session.js";
 import { appHooks } from "./app-hooks.js";
 import { testPluginIds, rulesHexOf, worldMaker } from "./rules.js";
@@ -171,7 +172,9 @@ const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
 // the opener's and EXIT's calls the other parts make (bound late: built last)
 // T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
-const play = (pick) => { signals.releaseEcon(); return opener.play(pick); };
+const play = (pick) => { signals.releaseEcon(); heroBack.note(pick); return opener.play(pick); };
+// owner 2026-12-06: while I watch, BACK TO MY PACMAN plays the pick my hero came in by
+const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });
 const exitRoom = () => roomExit.exitRoom();
 // the alert bar (every screen, over the lobby too): MAP opens the world map
 // (never closes it; the lobby closes first), ALERT jumps to the maze attacked last (the F key too),
