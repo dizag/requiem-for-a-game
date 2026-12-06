@@ -1,6 +1,6 @@
 // src/app/shop/wiring.js — economy Task 14: the shop window's model,
 // commands and view, wired. main.js builds one and mounts its SHOP button
-// in each slot (the lobby panel on every open, the world map, the HUD).
+// in each slot (the lobby panel on every open, the HUD).
 //   o.doc: the document (its templates); o.net() -> the net to send on
 //   (the room's in a maze, the lobby line outside one), or null;
 //   o.createView: shop/view.js unless a test hands a fake.

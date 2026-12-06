@@ -161,13 +161,14 @@ const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggl
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap") });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);
-// a SHOP button and a fee field in the lobby panel, the world map, the HUD
+// a SHOP button in the lobby panel and the HUD (not the world map: it opens
+// right above the HUD's, the row would show twice); a fee field in all three
 const lobbyLine = () => { signals.ensurePresence(true); return state.presence; };
 const econNet = () => (state.cur && state.cur.net) || lobbyLine();
 const shop = new ShopWiring({ doc: document, net: econNet });
 const fee = new FeeWiring({ state, doc: document, net: econNet });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
-shop.mount(slotIn($("worldMap"), "shop")); fee.mount("map", slotIn($("worldMap"), "fee"));
+fee.mount("map", slotIn($("worldMap"), "fee"));
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches
 // only the taker (the signal router below, any socket)

@@ -161,6 +161,12 @@ test("view clones tpl-shop, no innerHTML strings", () => {
   for (const id of ["tpl-shop", "tpl-shop-ware", "tpl-shop-btn"]) assert.ok(page.includes('id="' + id + '"'), id);
 });
 
+test("the game screen has one SHOP row: the world map holds no shop slot (the HUD's is under it)", () => {
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page.match(/<template id="tpl-worldmap">.*?<\/template>/s)[0], /data-slot="shop"/);
+  assert.equal((page.match(/id="hudShop"/g) || []).length, 1);
+});
+
 test("ShopWiring: the relay's shop state reaches the window", () => {
   setLang("en");
   const d = fakeDom(), log = [];

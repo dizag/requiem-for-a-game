@@ -1,6 +1,6 @@
 // src/app/shop/view.js — economy Task 14: the shop's only DOM code. The
 // markup is index.html's templates: tpl-shop-btn (the SHOP button of a
-// slot: the lobby panel, the world map, the HUD), tpl-shop (the window:
+// slot: the lobby panel, the HUD), tpl-shop (the window:
 // [data-shop-bal] the balance, [data-shop-wares] the rows, [data-shop-err]
 // a refusal) and tpl-shop-ware (one row: [data-shop-name], [data-shop-price],
 // the BUY button). This clones them and fills text from the model's lang
