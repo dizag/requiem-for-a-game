@@ -47,6 +47,7 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
     },
     dropPlayer: (pid) => {
       delete data.known[pid]; delete data.wallets[pid]; delete data.profiles[pid]; delete data.kits[pid];
+      delete data.hues[pid];
     },
     // final fix I4: a restored wallet, its newest ledgerKeep entries
     wallet: (pid, wal) => { data.wallets[pid] = { points: wal.points, ledger: wal.ledger.slice(-ledgerKeep) }; },
@@ -60,6 +61,7 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
     kit: (pid, kit) => {
       data.kits[pid] = { pack: kit.pack.map((s) => ({ ...s })), hp: kit.hp, rescue: kit.rescue };
     },
+    hue: (pid, sq) => { data.hues[pid] = { x: sq.x, y: sq.y }; },
     mission: (id, m) => { data.missions[id] = m; },
     dropMission: (id) => { delete data.missions[id]; },
   };
@@ -74,6 +76,7 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
     wallet: (op) => w.wallet(op.pid, op.w),
     profile: (op) => w.profile(op.pid, op.p),
     kit: (op) => w.kit(op.pid, op.kit),
+    hue: (op) => w.hue(op.pid, op.sq),
     mission: (op) => w.mission(op.id, op.m),
     dropMission: (op) => w.dropMission(op.id),
   };
@@ -167,6 +170,7 @@ function makeStore(data, { ledgerKeep, historyKeep, achievementsKeep, exportMax,
     // economy Task 8 (coordinator ruling: beside loadAll, like profiles):
     // {pid: {bombs, rescue}} and {id: m}; written only by commit
     loadKits: guard(async () => plain(data.kits)),
+    loadHues: guard(async () => plain(data.hues)),
     loadMissions: guard(async () => plain(data.missions)),
     putProfile: guard(pidOk((pid, p) => {
       if (!isProfile(p)) return fail("a profile is malformed");

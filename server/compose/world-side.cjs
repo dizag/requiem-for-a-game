@@ -20,6 +20,7 @@ const { SeatQueries } = require("../rooms/seat-queries.cjs");
 const { MazeRecords } = require("../world/maze-records.cjs");
 const { HomeSquares } = require("../world/home-squares.cjs");
 const { Conquest } = require("../world/conquest.cjs");
+const { HueBook } = require("../world/hue-book.cjs");
 const { MapKnowledge } = require("../world/map-knowledge.cjs");
 const { Cooldowns } = require("../transit/cooldowns.cjs");
 const { Transits } = require("../transit/transits.cjs");
@@ -42,13 +43,15 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
      Мрежата, записите и познатите квадрати минават през контролера
      (relay-store.cjs): всяка промяна се праща без чакане (играта никога
      не чака диска); при старт всичко се зарежда преди listen. */
+  // a player's colour square, set once at its first placed home
+  const hues = new HueBook({ store, onStoreErr: storeErr, tagOf: cidTag });
   const homes = new HomeSquares({ store, world: cfg.world, rnd: () => crypto.randomInt(2 ** 31),
-                                  onStoreErr: storeErr,
+                                  onStoreErr: storeErr, claimHue: (cid, sq) => hues.claim(cid, sq),
                                   addKnown: (cid, x, y) => events.emit("homeKnown", cid, x, y) });
   const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr: storeErr,
                                     homeSq: (cid) => homes.homeSq(cid) });
   const knowledge = new MapKnowledge({ homes, records, store, world: cfg.world, onStoreErr: storeErr,
-                                       tagOf: cidTag, tempoOf: tempoOfSq,
+                                       tagOf: cidTag, tempoOf: tempoOfSq, hues,
                                        socketsOf: (cid) => [...clients()].filter((c) => c.cid === cid) });
   // a placed home square becomes known (HomeSquares emits, MapKnowledge
   // listens: no cycle); subscribed before load and listen, so before any placeHome
@@ -84,7 +87,7 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
   const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf: cfg.feeOf,
                                    world: cfg.world, notAttack: cfg.notAttack,
                                    statsOf: ownerStatsOf({ profiles, records }), tempoOf: tempoOfSq });
-  return { homes, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
+  return { homes, hues, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
            portal };
 }
 

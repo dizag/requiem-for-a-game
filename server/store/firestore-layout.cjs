@@ -2,7 +2,7 @@
 // mappers between the in-memory data (store-data.cjs) and its docs:
 //   squares/{x},{y} = sq;   records/{code} = rec;
 //   players/{pid}   = {known?: [cells], wallet?: {points, ledger}, profile?: Profile,
-//                      kit?: {pack, hp, rescue}}
+//                      kit?: {pack, hp, rescue}, hue?: {x, y}}
 //                     (a field is there only when the player has it; none = no doc);
 //   missions/{id}   = m (economy Task 8; the id is MISSION_ID-safe).
 // A doc ref here is {col, id}; its key "col/id" names it in a dirty set.
@@ -59,6 +59,7 @@ function playerDoc(data, pid) {
   if (has(data.wallets, pid)) d.wallet = data.wallets[pid];
   if (has(data.profiles, pid)) d.profile = data.profiles[pid];
   if (has(data.kits, pid)) d.kit = data.kits[pid];
+  if (has(data.hues, pid)) d.hue = data.hues[pid];
   return Object.keys(d).length ? d : null;
 }
 
@@ -83,6 +84,7 @@ const FILL = {
     if (d.wallet !== undefined) data.wallets[id] = d.wallet;
     if (d.profile !== undefined) data.profiles[id] = d.profile;
     if (d.kit !== undefined) data.kits[id] = d.kit;
+    if (d.hue !== undefined) data.hues[id] = d.hue;
   },
   missions: (data, id, d) => { data.missions[id] = d; },
 };
@@ -118,6 +120,7 @@ const OP_REFS = {
   wallet: (op) => [playerRef(op.pid)],
   profile: (op) => [playerRef(op.pid)],
   kit: (op) => [playerRef(op.pid)],
+  hue: (op) => [playerRef(op.pid)],
   mission: (op) => [missionRef(op.id)],
   dropMission: (op) => [missionRef(op.id)],
 };

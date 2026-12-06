@@ -14,7 +14,7 @@
 // File format (v 1):
 //   {v: 1, squares: {"x,y": sq}, records: {code: rec},
 //    known: {pid: ["x,y", ...]}, wallets: {pid: {points, ledger: [entry, ...]}},
-//    profiles?: {pid: Profile}, kits?: {pid: {bombs, rescue}}, missions?: {id: m}}
+//    profiles?: {pid: Profile}, kits?: {pid: {bombs, rescue}}, hues?: {pid: {x, y}}, missions?: {id: m}}
 // A square carries its fee slot (null = the config default). A ledger entry
 // is {delta, why, ref, at}. profiles is optional: absent = none, and it is
 // written only when there is at least one (a file without profiles is
@@ -40,6 +40,7 @@ const fromFile = (d) => ({
   wallets: table(Object.entries(d.wallets).map(([k, w]) => [k, { points: w.points, ledger: w.ledger }])),
   profiles: table(Object.entries(d.profiles || {})),
   kits: table(Object.entries(d.kits || {})),
+  hues: table(Object.entries(d.hues || {})),
   missions: table(Object.entries(d.missions || {})),
 });
 // the in-memory shape -> what the file holds (an optional section only

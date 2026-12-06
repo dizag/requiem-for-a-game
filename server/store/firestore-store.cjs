@@ -5,7 +5,7 @@
 //   - loadAll reads every doc of the layout (firestore-layout.cjs) page by
 //     page (orderBy(documentId()).startAfter(last).limit(pageSize)), checks
 //     the result with checkData (a corrupt doc rejects with its reason) and
-//     fills the mirror; loadProfiles and loadKits wait for the same read;
+//     fills the mirror; loadProfiles, loadKits and loadHues wait for the same read;
 //     loadMissions reads the missions collection once, on its own;
 //   - a put marks its doc dirty; a timer writes the dirty docs at most once
 //     per flushMs, in WriteBatches of at most batchMax;
@@ -28,7 +28,7 @@ const { makeStore } = require("./store-port.cjs");
 const { COLS, MISSION_COL, toDoc, dataOf, refsOfOps, PUT_REFS, isAccountRef } = require("./firestore-layout.cjs");
 
 // the mirror's sections loadAll fills; missions are filled by loadMissions
-const MIRROR = Object.freeze(["squares", "records", "known", "wallets", "profiles", "kits"]);
+const MIRROR = Object.freeze(["squares", "records", "known", "wallets", "profiles", "kits", "hues"]);
 
 // every doc of the layout, page by page: {col: [[id, docData], ...]}
 class DocReader {
@@ -241,6 +241,7 @@ function openFirestoreStore({ db, documentId, flushMs, ledgerKeep, historyKeep, 
     loadAll: async () => { await load(); return base.loadAll(); },
     loadProfiles: async () => { await load(); return base.loadProfiles(); },
     loadKits: async () => { await load(); return base.loadKits(); },
+    loadHues: async () => { await load(); return base.loadHues(); },
     loadMissions: async () => { await loadMissions(); return base.loadMissions(); },
     commit: async (ops) => {
       await base.commit(ops);

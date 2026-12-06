@@ -13,12 +13,13 @@ const { createGrid } = require("../../relay-world.cjs");
 const cellOf = (x, y) => x + "," + y;
 
 class HomeSquares {
-  constructor({ store, world, rnd, onStoreErr, addKnown }) {
+  constructor({ store, world, rnd, onStoreErr, addKnown, claimHue = () => {} }) {
     this.store = store;
     this.world = world;
     this.rnd = rnd;
     this.onStoreErr = onStoreErr;   // what -> (e) => log
     this.addKnown = addKnown;       // (cid, x, y): the CID now knows that square
+    this.claimHue = claimHue;       // (cid, sq): the colour square, set once (HueBook)
     this.grid = null;               // set by load, before listen
   }
 
@@ -38,6 +39,7 @@ class HomeSquares {
     const sq = this.grid.place(cid);
     this.saveGrid();
     this.addKnown(cid, sq.x, sq.y);
+    this.claimHue(cid, sq);
     return sq;
   }
 }

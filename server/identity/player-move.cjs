@@ -26,7 +26,7 @@ const { NO_KIT, mergeKits } = require("../mission/shop-items.cjs");
 
 class PlayerMove {
   constructor({ grid, records, knowledge, wallets, homes, vacancy, store, rooms, clients, onStoreErr,
-               tagOf, kits = null, nums = SHOP_NUMS }) {
+               tagOf, kits = null, hues = null, nums = SHOP_NUMS }) {
     // the world grid (relay-world.cjs); Task 8: none = homes.grid at move
     // time (null until homes.load, so a mover built before the load works)
     this.grid = grid;
@@ -43,6 +43,7 @@ class PlayerMove {
     // economy Task 8: the paid kits (KitBook: kitOf(pid) -> kit|null,
     // moveKit(from, to, kit)); none = no kit moves
     this.kits = kits;
+    this.hues = hues;               // HueBook (move(from, to) -> square|null) or none
     this.nums = nums;               // SHOP_RESCUE_MAX
   }
 
@@ -55,10 +56,11 @@ class PlayerMove {
     const cells = this.knowledge.moveList(from, to);
     const delta = this.wallets.moveAll(from, to);
     const kit = this.moveKit(from, to);
+    const hue = this.hues ? this.hues.move(from, to) : null;
     for (const c of this.clients()) if (c.cid === from) c.cid = to;
     moveRoomIds(this.rooms, from, to);
     this.vacancy.forget(from);
-    await this.store.commit(this.opsOf(from, to, { squares, recs, cells, delta, kit }))
+    await this.store.commit(this.opsOf(from, to, { squares, recs, cells, delta, kit, hue }))
       .catch(this.onStoreErr("вход: " + this.tagOf(from) + " -> " + this.tagOf(to)));
   }
 
@@ -72,7 +74,7 @@ class PlayerMove {
     return kit;
   }
 
-  opsOf(from, to, { squares, recs, cells, delta, kit = null }) {
+  opsOf(from, to, { squares, recs, cells, delta, kit = null, hue = null }) {
     return [
       ...squares.map((sq) => ({ k: "square", sq })),
       ...recs.map((rec) => ({ k: "record", rec })),
@@ -80,6 +82,7 @@ class PlayerMove {
       ...(delta ? [{ k: "points", pid: to, delta, why: "login", ref: from }] : []),
       ...(kit ? [{ k: "kit", pid: to, kit }] : []),
       { k: "dropPlayer", pid: from },
+      ...(hue ? [{ k: "hue", pid: to, sq: hue }] : []),
     ];
   }
 }

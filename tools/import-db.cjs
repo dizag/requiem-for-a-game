@@ -33,7 +33,7 @@ const { refsOfOps } = require("../server/store/firestore-layout.cjs");
 
 const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PROJECT: 2, BUDGET: 3 });
 const USAGE = "usage: node tools/import-db.cjs --in <backup.json> [--confirm]";
-const PLAYER_SECTIONS = Object.freeze(["known", "wallets", "profiles", "kits"]);
+const PLAYER_SECTIONS = Object.freeze(["known", "wallets", "profiles", "kits", "hues"]);
 
 class ExitError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -66,7 +66,7 @@ function readBackup(fs, file) {
   }
   const why = checkData(data);
   if (why !== null) throw new ExitError(EXIT.FAIL, "import-db: " + file + ": " + why + " (export-db v" + VERSION + ")");
-  return { ...data, profiles: data.profiles || {}, kits: data.kits || {}, missions: data.missions || {} };
+  return { ...data, profiles: data.profiles || {}, kits: data.kits || {}, hues: data.hues || {}, missions: data.missions || {} };
 }
 
 // ---- what is in Firestore now: every key of a section (the store's mirror)
@@ -96,6 +96,7 @@ const PLAYER_OP = {
   wallets: (pid, v) => ({ k: "wallet", pid, w: v }),
   profiles: (pid, v) => ({ k: "profile", pid, p: v }),
   kits: (pid, v) => ({ k: "kit", pid, kit: v }),
+  hues: (pid, v) => ({ k: "hue", pid, sq: v }),
 };
 function planOf(backup, now) {
   const players = playersOf(backup);

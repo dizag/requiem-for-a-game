@@ -10,14 +10,16 @@ const { upgradeRecord } = require("../world/record-upgrade.cjs");
 const { loseHomeless } = require("../mission/missions-at-load.cjs");
 
 function loadWorld({ store, homes, records, knowledge, wallets, profiles, registry, roomSleep, vacancy,
-                     clock, pluginsOf, storeLabel, kits = null, missions = null, std = null }) {
+                     clock, pluginsOf, storeLabel, kits = null, hues = null, missions = null, std = null }) {
   // economy Task 9: the paid kits (KitBook), read once beside the profiles
   const kitsRead = kits ? store.loadKits() : Promise.resolve(null);
+  // the colour squares (HueBook), read once beside the kits
+  const huesRead = hues ? store.loadHues() : Promise.resolve(null);
   // economy Task 10: the missions (MissionBook), read once before any
   // mission op (on Firestore they are empty until loadMissions)
   const missionsRead = missions ? store.loadMissions() : Promise.resolve(null);
-  return Promise.all([store.loadAll(), store.loadProfiles(), kitsRead, missionsRead])
-    .then(([d, saved, kitMap, missionMap]) => {
+  return Promise.all([store.loadAll(), store.loadProfiles(), kitsRead, huesRead, missionsRead])
+    .then(([d, saved, kitMap, hueMap, missionMap]) => {
       homes.load(d.squares);
       // economy T16: a pre-plan record takes today's rules (record-upgrade.cjs)
       // and is stored so; std = readPlugins' { stdIds, stdRulesHex }
@@ -43,6 +45,7 @@ function loadWorld({ store, homes, records, knowledge, wallets, profiles, regist
       wallets.load(d.wallets);       // world-map Task 9
       profiles.load(saved);          // containers-login Task 5: accounts' squares stay
       if (kits) kits.load(kitMap);   // economy Task 9
+      if (hues) hues.load(hueMap);
       if (missions) {
         missions.load(missionMap);   // economy Task 10
         loseHomeless(missions, registry);   // final review M1: rooms gone with the restart

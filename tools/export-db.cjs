@@ -22,7 +22,7 @@ const { EXPORT_PAGE_MAX } = require("../src/config/relay-numbers.cjs");
 
 const VERSION = 1;
 const SECTIONS = Object.freeze(["squares", "records", "known", "wallets"]);
-const OPTIONAL = Object.freeze(["profiles", "kits", "missions"]);   // written only when not empty
+const OPTIONAL = Object.freeze(["profiles", "kits", "hues", "missions"]);   // written only when not empty
 const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PASS: 2, HTTP: 3 });
 const USAGE = "usage: node tools/export-db.cjs --url <relay url> --out <file.json>";
 

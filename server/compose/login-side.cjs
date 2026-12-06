@@ -30,10 +30,10 @@ function authOf(settings) {
 }
 
 function buildLoginSide({ auth, account, clock, homes, records, knowledge, wallets, vacancy, store, rooms,
-                          clients, kits = null }) {
+                          clients, kits = null, hues = null }) {
   // economy Task 9: kits = KitBook, so a guest's paid kit moves at login
   const mover = new PlayerMove({ records, knowledge, wallets, homes, vacancy, store, rooms, clients,
-                                 onStoreErr: storeErr, tagOf: cidTag, kits });
+                                 onStoreErr: storeErr, tagOf: cidTag, kits, hues });
   const accountDesk = new AccountDesk({ auth, tickets: account.tickets, sessions: account.sessions,
                                         profiles: account.profiles, mover, clock,
                                         tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN });

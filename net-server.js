@@ -170,7 +170,7 @@ function startServer(port) {
   // the world-map side (server/compose/world-side.cjs): homes, records,
   // knowledge, SeatQueries, Conquest, Transits, OwnerCommands, Cooldowns,
   // PortalEntry, with their "homeKnown" and "tellCid" subscriptions
-  const { homes, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
+  const { homes, hues, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
           portal } = buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps,
                                       clients: () => wss.clients, profiles: account.profiles,
                                       cfg: { world: WORLD, notAttack: L.NOT_ATTACK,
@@ -216,7 +216,7 @@ function startServer(port) {
   const { missionReports: reports, kits, missionBook } = eco;   // login T8: a guest's holdings + kit move
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
-                                           clients: () => wss.clients, kits });
+                                           clients: () => wss.clients, kits, hues });
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),
@@ -282,7 +282,7 @@ function startServer(port) {
   });
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
   return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
-                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, std: PLUGINS, kits, missions: missionBook,
+                     roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, std: PLUGINS, kits, hues, missions: missionBook,
                      storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) })
     .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }
