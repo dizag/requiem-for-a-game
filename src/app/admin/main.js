@@ -15,6 +15,11 @@
 // {t:"names"}. The transitions are model.js watchStep (pick / gone / fail
 // / stop). The password stays in this module's memory (`pass`) while
 // logged in, for those watch sockets; logout drops it.
+// Admin world map: the world map on top (world-map.js on the players' map
+// view, every square, no fog; the relay pushes {t:"adminMap"}); a click on a
+// taken or busy square watches its room as a rooms-row click does (no room
+// or an unwatchable one: a note under the map); the watch carries the square
+// card (watch-card.js, card-view.js): the square, the maze, live rows.
 import { NUMBERS, CONFIG, DEFAULTS } from "../../config/numbers.js";
 import { numberGroups, relayRows, WATCH0, watchStep, roomRow } from "./model.js";
 import { createView } from "./view.js";
@@ -30,6 +35,10 @@ import { createWholeMap } from "../../adapters/render-canvas2d/whole.js";
 import { loadAssets } from "../../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../../adapters/assets-pixelnight/artifacts.js";
 import { t } from "../../lang/index.js";
+import { createWorldMapView } from "../worldmap/view.js";
+import { createAdminWorldMap } from "./world-map.js";
+import { createWatchCard } from "./watch-card.js";
+import { createCardView } from "./card-view.js";
 
 const URL_ROOM = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
 
@@ -53,6 +62,31 @@ const assets = loadAssets();
 const views = {};
 const viewsReady = Promise.all(Core.STD_PLUGINS.filter((p) => p.view).map((p) =>
   import(p.view).then((m) => { views[p.id] = m; }, (e) => { console.error("view " + p.id + ": " + e); })));
+
+// ---- admin world map ----
+const cardView = createCardView(document);
+const watchCard = createWatchCard({ card: cardView, factsOf: (layout) => mapFacts(cardWorld(layout)) });
+let pickNote = { key: "", params: undefined };     // the last square click's note
+let world = null;
+const worldView = createWorldMapView({ root: document.getElementById("worldMap") }, {
+  cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: assets.get("worldmap"), onToggle(){},
+  onClick: (x, y) => world.pick(x, y) });
+const showWorldNote = () => cardView.worldNote(...(world.empty() ? ["admin.world.none"] : [pickNote.key, pickNote.params]));
+function onWorld(m){ world.onMap(m); watchCard.map(m); showWorldNote(); }
+const noteFor = (key, params) => { pickNote = { key, params }; showWorldNote(); };
+// a picked square's room (the rooms list row): none, unwatchable, watchable
+const PICK = [
+  [(row) => !row, (sq) => noteFor("admin.world.noRoom", { code: sq.code })],
+  [(row) => row.watchable !== true, (sq, row) => noteFor("admin.world.cantWatch",
+                                                         { code: sq.code, why: roomRow(row, watchSt).note })],
+  [() => true, (sq) => { noteFor(""); cmd.watch({ code: sq.code }); cardView.reveal(); }],
+];
+function pickSquare(sq){
+  const row = rows.find((r) => r.code === sq.code);
+  PICK.find(([hit]) => hit(row))[1](sq, row);
+}
+world = createAdminWorldMap({ view: worldView, cellPx: DEFAULTS.WORLDMAP_CELL_PX, onPick: pickSquare });
+const stateOf = (code) => (rows.find((r) => r.code === code) || {}).state;
 
 // a theme colour by its path ("palette.seat.1" = assets palette.seat[1])
 function colourOf(path){
@@ -110,6 +144,8 @@ function mapOf(maps, name){
 function closeWatch(){
   const c = cur; cur = null;
   if (!c) return;
+  watchCard.close();
+  world.watched("");
   // a watch ended before its parts were made (no map) has only some
   if (c.loop) c.loop.stop();
   if (c.render) c.render.dispose();
@@ -135,7 +171,7 @@ function makeWorldFor(layout){
 }
 
 async function openWatch(st, row){
-  const c = { loop: null, net: null, render: null };
+  const c = { loop: null, net: null, render: null, names: [] };
   cur = c;
   view.watching(st.code, st.map);
   showRooms();
@@ -143,11 +179,14 @@ async function openWatch(st, row){
   if (cur !== c) return;
   const m = mapOf(maps, st.map);
   if (!m || m.layout === null){ endWatch(c, { k: "fail", note: "admin.watch.noMap", params: { map: st.map } }); return; }
+  watchCard.open(st.code, m.layout, world.last());
+  world.watched(st.code);
   c.render = createWholeMap({ assets, views, t, portal: TERRAIN.PORTAL, sprites: DRAW });
   c.render.mount(view.watchCanvas());
   c.net = createRelayNet({ url: URL_ROOM, id: "", admin: pass, rulesHex: RULES_HEX, plugins: STD_IDS,
-                           onNames: (names) => c.render.setNames(names) });
-  const hud = { update: (v, info) => view.watchStatus(info.net), dispose(){} };
+                           onNames: (names) => { c.names = names; c.render.setNames(names); } });
+  const hud = { update: (v, info) => { view.watchStatus(info.net); watchCard.live(v, c.names, stateOf(st.code)); },
+                dispose(){} };
   c.loop = createLoop({
     core: Core, net: c.net, render: c.render, hud, inputs: [],
     room: { code: st.code, opts: { watch: true, map: row.map || "", nick: "",
@@ -170,6 +209,7 @@ const cmd = {
     openAdmin({
       url: URL_ROOM, pass: pass0,
       onRooms: (list) => { rows = list; showRooms(); },
+      onMap: onWorld,
       onClose: (why) => { stopAll(); view.showLogin(why); },
     }).then((a) => {
       pending = false;
@@ -213,6 +253,8 @@ function stopAll(){
   rows = [];
   pass = "";
   mapsP = null;
+  pickNote = { key: "", params: undefined };
+  world.onMap({ t: "adminMap", squares: [] });       // the pulse stops with the map
   if (admin) admin.close();
   admin = null;
   view.watchEnded("");
