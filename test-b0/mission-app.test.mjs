@@ -55,7 +55,7 @@ test("way line says to follow the door, and how many mazes are left", () => {
   assert.equal(m.panel(0, { x: 0, y: 0 }).to, null, "no label: no to line");
   assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Follow the glowing door 📦 · 3 mazes to go");
   assert.equal(sayWay(m.panel(0, { x: 2, y: -2 })), "Follow the glowing door 📦 · the next maze");
-  assert.equal(sayWay(m.panel(0, { x: 2, y: -1 })), "Where: this maze");
+  assert.equal(sayWay(m.panel(0, { x: 2, y: -1 })), "Follow the arrow to the glowing spot 📦");
   setLang("bg");
   assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Следвай светещата врата 📦 · още 3 лабиринта");
   setLang("en");
@@ -124,11 +124,26 @@ function fakeClock(){
   };
 }
 function wired(noticeMs = 3000){
-  const clock = fakeClock(), shown = [];
+  const clock = fakeClock(), shown = [], done = [];
   const w = new MissionWiring({ doc: null, host: null, now: clock.now, timers: clock, noticeMs,
-    createView: () => ({ render: (p) => shown.push(p) }) });
-  return { w, clock, shown, last: () => shown[shown.length - 1] };
+    onPaid: (r) => done.push(r), createView: () => ({ render: (p) => shown.push(p) }) });
+  return { w, clock, shown, done, last: () => shown[shown.length - 1] };
 }
+
+// owner 2026-12-06: a clear "delivery complete" line once the spot is reached
+test("paid: onPaid once with the reward (the toast); the key exists in en and bg", async () => {
+  const { w, done } = wired();
+  w.onMsg(TAKEN);
+  assert.deepEqual(done, []);
+  w.onMsg({ t: "mission", id: "m1", paid: 150 });
+  assert.deepEqual(done, [150]);
+  w.onMsg({ t: "mission", id: "m1", gone: true });
+  assert.deepEqual(done, [150], "gone is no delivery");
+  const en = (await import("../src/lang/en.js")).default;
+  const bg = (await import("../src/lang/bg.js")).default;
+  assert.equal(en["mission.doneToast"], "📦 Delivery complete! +{reward} points");
+  assert.ok(bg["mission.doneToast"]);
+});
 
 test("paid msg shows paid text then closes", () => {
   setLang("en");

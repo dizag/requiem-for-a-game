@@ -195,7 +195,10 @@ test("sessionHash uint32", () => {
   // (owner 2026-12-06: tempo.cooldown 60 -> 20 s): -> 1941767201
   assert.notEqual(h, 1941767201, "the STD sessionHash: tempo.cooldown 20 s");
   // (merge of maze-tempo into main, 2026-12-06: both sides together): -> 3230653147
-  assert.equal(h, 3230653147, "the STD sessionHash: tempo + delivery merged");
+  assert.notEqual(h, 3230653147, "the STD sessionHash: tempo + delivery merged");
+  // (owner 2026-12-06: the delivery ends on a goal cell — the mission's
+  // state goalClock and its timers row world.tick goalCheck): -> 2353115044
+  assert.equal(h, 2353115044, "the STD sessionHash: the delivery's goal cell");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

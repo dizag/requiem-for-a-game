@@ -213,7 +213,7 @@ test("carrier gone, room A closed: lost, placed again on next join there", () =>
   assert.deepEqual(w.book.get("m1").cell, { x: 1, y: 1 });
 });
 
-test("enter the destination alive: paid reward once, ledger mission, carry 0 stamped", () => {
+test("enter the destination: the goal cell is stamped, nothing paid until the carrier stands on it", () => {
   const w = make();
   const a = room(w, "A", { x: 0, y: 0 }, ["p1"]);
   floor(w, "m1", "A", { x: 4, y: 5 });
@@ -222,12 +222,16 @@ test("enter the destination alive: paid reward once, ledger mission, carry 0 sta
   w.events.emit("seatOut", { r: a, seat: 0, cid: "p1", dead: false });
   const d = room(w, "D", { x: 3, y: 0 }, ["p1"]);
   w.events.emit("joined", { r: d, seat: 0, cid: "p1" });
+  assert.deepEqual(w.stamps.log.at(-1).c, { k: "carry", seat: 0, on: 1, gx: 1, gy: 1 });
+  assert.deepEqual(w.book.get("m1").goal, { x: 1, y: 1 });
   report(w, d, { k: "carried", seat: 0, alive: true });
+  assert.deepEqual(w.paid, [], "entering is not delivering");
+  report(w, d, { k: "atGoal", seat: 0 });
   assert.deepEqual(w.paid, [{ cid: "p1", n: 300, why: "mission", ref: "m1" }]);
   assert.equal(w.book.get("m1"), null);
   assert.deepEqual(w.stamps.log.at(-1).c, { k: "carry", seat: 0, on: 0 });
   assert.deepEqual(w.sent.at(-1), { cid: "p1", msg: { t: "mission", id: "m1", paid: 300 } });
-  report(w, d, { k: "carried", seat: 0, alive: true });   // an equal one again
+  report(w, d, { k: "atGoal", seat: 0 });   // an equal one again
   assert.equal(w.paid.length, 1);
 });
 
@@ -239,7 +243,8 @@ test("enter own maze as destination: not delivered", () => {
   report(w, a, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
   const d = room(w, "D", { x: 3, y: 0 }, ["p1"]);
   w.events.emit("joined", { r: d, seat: 0, cid: "p1" });
-  report(w, d, { k: "carried", seat: 0, alive: true });
+  assert.deepEqual(w.stamps.log.at(-1).c, { k: "carry", seat: 0, on: 1 }, "own maze: no goal");
+  report(w, d, { k: "atGoal", seat: 0 });
   assert.deepEqual(w.paid, []);
   assert.equal(w.book.get("m1").where, "carried");
   assert.equal(w.book.get("m1").code, "D");
@@ -253,16 +258,15 @@ test("enter in a siege attack counts", () => {
   report(w, a, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
   const d = room(w, "D", { x: 3, y: 0 }, ["owner", "p1"], { owner: "owner", sieged: true });
   w.events.emit("joined", { r: d, seat: 1, cid: "p1" });
-  report(w, d, { k: "carried", seat: 1, alive: true });
+  report(w, d, { k: "atGoal", seat: 1 });
   assert.deepEqual(w.paid, [{ cid: "p1", n: 300, why: "mission", ref: "m1" }]);
-  // a carrier dead on arrival does not deliver
+  // an atGoal from another room than where it is carried pays nothing
   const w2 = make();
   const a2 = room(w2, "A", { x: 0, y: 0 }, ["p1"]);
   floor(w2, "m1", "A", { x: 4, y: 5 });
   report(w2, a2, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
   const d2 = room(w2, "D", { x: 3, y: 0 }, ["p1"]);
-  w2.events.emit("joined", { r: d2, seat: 0, cid: "p1" });
-  report(w2, d2, { k: "carried", seat: 0, alive: false });
+  report(w2, d2, { k: "atGoal", seat: 0 });
   assert.deepEqual(w2.paid, []);
 });
 
@@ -374,4 +378,18 @@ test("fix 1: joined B, then a late carried report from C: code stays B (I1)", ()
   assert.equal(m.code, "B");
   assert.equal(m.seat, 1);
   assert.deepEqual(w.paid, []);
+});
+
+test("goal: picked once, the same spot on a second visit; a take in the destination stamps it", () => {
+  const w = make();
+  const d = room(w, "D", { x: 3, y: 0 }, ["p1"]);
+  floor(w, "m1", "D", { x: 1, y: 1 });
+  report(w, d, { k: "pkgTaken", seat: 0, x: 1, y: 1, drop: null });
+  assert.deepEqual(w.stamps.log.at(-1).c, { k: "carry", seat: 0, on: 1, gx: 1, gy: 1 });
+  assert.deepEqual(w.paid, []);
+  w.book.set("m1", { goal: { x: 7, y: 8 } });         // as picked before
+  w.events.emit("joined", { r: d, seat: 0, cid: "p1" });
+  assert.deepEqual(w.stamps.log.at(-1).c, { k: "carry", seat: 0, on: 1, gx: 7, gy: 8 });
+  report(w, d, { k: "atGoal", seat: 0 });
+  assert.equal(w.paid.length, 1);
 });

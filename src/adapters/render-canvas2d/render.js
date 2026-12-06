@@ -24,7 +24,7 @@
 import { heroDown } from "./down.js";
 import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap } from "./overlays.js";
-import { doorCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
+import { guideCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
 import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
@@ -43,8 +43,9 @@ function createCanvas2D(opts){
   const ownerTint = () => (opts.ownerTint ? opts.ownerTint() : null);
   const pluginTheme = themeForPlugins(T, { seat: tintAt, owner: ownerTint });
   let el = null, ctx = null;
-  // the delivery guide: opts.goal() -> the side to leave by or null; opts.portal the portal cell value
-  const G = opts.goal ? A.get("guide") : null, door = (v) => G && doorCell(v, opts.goal(), opts.portal);
+  // the delivery guide: opts.goal() -> the side to leave by or null; opts.portal the portal cell value;
+  // in the destination maze the goal spot instead (guide.js guideCell)
+  const G = opts.goal ? A.get("guide") : null, door = (v) => G && guideCell(v, opts.goal(), opts.portal);
 
   function mount(surface){ el = surface; ctx = el && el.getContext ? el.getContext("2d") : null; }
   function dispose(){ el = null; ctx = null; }

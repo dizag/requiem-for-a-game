@@ -16,18 +16,23 @@
 //   o.map() -> the last {t:"map"} or null (goal(): only doors that lead
 //   to an existing square, route.js); o.canLeave() -> I may pass a portal
 //   (I own my maze); false: no door is lit, the window says to take a maze.
+//   o.onPaid(reward): owner 2026-12-06 — a clear "delivered" line over the
+//   game (main.js: the toast), once per paid message.
 import { MissionModel } from "./model.js";
 import { createMissionView } from "./view.js";
 import { goalSide } from "./way.js";
 
 const SECOND_MS = 1000;   // the countdown shows seconds
 const NONE = () => {};
+// by "this message pays": the delivered line, once per paid message
+const PAID = { true: (f, reward) => f(reward), false: NONE };
 
 export class MissionWiring {
-  #model; #view; #now; #timers; #noticeMs; #phase; #here; #map; #canLeave;
+  #model; #view; #now; #timers; #noticeMs; #phase; #here; #map; #canLeave; #onPaid;
   #stopTick = NONE; #stopClose = NONE; #ticking = false;
 
-  constructor({ doc, host, storage = null, now, timers, noticeMs, here = () => null, map = () => null, canLeave = () => true, createView = createMissionView }){
+  constructor({ doc, host, storage = null, now, timers, noticeMs, here = () => null, map = () => null, canLeave = () => true, onPaid = NONE, createView = createMissionView }){
+    this.#onPaid = onPaid;
     this.#now = now;
     this.#here = here;
     this.#map = map;
@@ -58,6 +63,7 @@ export class MissionWiring {
   onMsg(m){
     const was = this.#model.state;
     if (this.#model.apply(m) === was) return;   // not this window's: nothing changes
+    PAID[Number.isFinite(m.paid)](this.#onPaid, m.paid);
     this.#phase[this.#model.phase]();
     this.#render();
   }

@@ -3,7 +3,7 @@
 // (render-canvas2d/guide.js; render.js draws them from opts.goal()).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doorCell, arrowAt } from "../src/adapters/render-canvas2d/guide.js";
+import { doorCell, spotCell, guideCell, arrowAt } from "../src/adapters/render-canvas2d/guide.js";
 
 // a 5x4 maze: portals (2) at (2, 0) and (4, 2)
 const V = { cols: 5, rows: 4, maze: [
@@ -61,4 +61,15 @@ test("the canvas: the goal side's door and the arrow are drawn only while there 
   assert.ok(!fills(() => null).includes(G.door), "no goal: nothing");
   assert.ok(!fills(() => "S").includes(G.door), "no portal on that side: nothing");
   assert.ok(!fills(undefined).includes(G.door), "no goal port: nothing");
+});
+
+// owner 2026-12-06: in the destination maze the guide leads to the goal spot
+test("spotCell / guideCell: my goal spot first, else the door", () => {
+  const goals = [{ id: 1, x: 3, y: 2 }, { id: 0, x: 1, y: 1 }];
+  const v = { ...V, me: 0, plugins: { mission: { goals } } };
+  assert.deepEqual(spotCell(v), { x: 1, y: 1 });
+  assert.deepEqual(guideCell(v, "N", 2), { x: 1, y: 1 }, "the spot beats the door");
+  assert.equal(spotCell({ ...v, me: 2 }), null, "another's spot is not mine");
+  assert.deepEqual(guideCell({ ...V, me: 0, plugins: {} }, "N", 2), { x: 2, y: 0 }, "no spot: the door");
+  assert.equal(guideCell({ ...V, me: 0 }, null, 2), null);
 });

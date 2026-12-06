@@ -190,7 +190,8 @@ const timers = { after: (ms, f) => { const h = setTimeout(f, ms); return () => c
 const toast = new Toast({ doc: document, host: $("toasts"), ms: DEFAULTS.WON_NOTICE_MS, timers });
 const mission = new MissionWiring({ doc: document, host: $("missionWin"), storage: window.localStorage, now: () => Date.now(),
   here: () => (myMap && myMap.here) || null, map: () => myMap, canLeave: () => !!state.owned,
-  timers, noticeMs: loadAssets().get("notice").missionMs });
+  timers, noticeMs: loadAssets().get("notice").missionMs,
+  onPaid: (reward) => toast.show("mission.doneToast", { reward }) });
 // containers-login Task 11: the account panel in the lobby (login, logout,
 // the record, "playing in another tab"). An evicted tab (C1) and a logout
 // (C3) leave the room for the lobby; the lobby socket starts anew as the

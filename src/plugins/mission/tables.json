@@ -1,8 +1,10 @@
 {
   "states": {
     "parcelCell": ["isParcel"],
-    "rescued":    ["hasRescue"]
+    "rescued":    ["hasRescue"],
+    "goalClock":  ["hasGoal"]
   },
+  "timers": { "goalClock": { "world": { "tick": [["goalCheck"]] } } },
   "spawn": {
     "parcelCell": { "cell": { "kind": [["parcelKind"]] } }
   },

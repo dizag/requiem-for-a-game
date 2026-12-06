@@ -28,10 +28,12 @@
 //                                                   (death, pkgDrop);
 //   {k:"pkgPlaced", ref:"x,y", x, y}               pkgPlace landed (x = y =
 //                                                   -1: no free cell);
-//   {k:"carried", seat, alive}                      carry set to 1.
+//   {k:"carried", seat, alive}                      carry set to 1;
+//   {k:"atGoal", seat}                              the carrier reached the
+//                                                   goal cell (goal.js).
 // Relay-only commands (net §6.2 cmds {k: {check, apply}}; the relay stamps
 // them, RELAY_ONLY is Task 5's): pkgPlace{x,y}, pkgDrop{seat}, pkgClear{x,y},
-// carry{seat,on}. Every check refuses a seat out of range, a non-integer
+// carry{seat,on,gx?,gy?} (gx, gy: the delivery's goal cell, goal.js). Every check refuses a seat out of range, a non-integer
 // cell or a cell off the maze. pkgDrop drops at that hero's cell, alive or
 // not, whatever its flag (pre-flight F6: the relay knows it carries); carry
 // sets the flag absolutely (F7: stamped on every join).
@@ -56,6 +58,7 @@ import { sumOf } from "../../core/hash.js";
 import { cellOf, keyXY } from "../../core/machine/util.js";
 import { placeAt, takeAt, inMap } from "./parcels.js";
 import { rescueOf, setRescue, addRescue, clearSafe, rescueChecks, rescueMethods } from "./rescue.js";
+import { goalArgsOk, setGoal, clearGoal, goalCheck, goalChecks, goalsView, goalSnap } from "./goal.js";
 // the states parcelCell / rescued, the spawn row cell.kind, the lifecycle
 // row hero.spare and the interaction rows enterCell hero package and the
 // shield's collide hero ghost / hero hero
@@ -65,7 +68,7 @@ const st = w => (w.layerState && w.layerState.mission) || null;
 
 // an empty layer state; the packages are stored as parcels, the layer's
 // field (w.parcels)
-const empty = () => ({ carry: {}, rescue: {}, safe: {}, parcels: new Set() });
+const empty = () => ({ carry: {}, rescue: {}, safe: {}, goal: {}, parcels: new Set() });
 
 // the snapshot's shape: every check must hold (all of them, no order)
 const isInt = Number.isInteger;
@@ -79,6 +82,7 @@ const VALID = Object.freeze([
   d => byHero(d.rescue, isCount),
   d => byHero(d.safe, isInt),
   d => Array.isArray(d.parcels) && d.parcels.every(isInt),
+  d => d.goal === undefined || byHero(d.goal, isInt),
 ]);
 // by "the snapshot is valid"
 const CHECKED = {
@@ -93,7 +97,7 @@ const missionLayer = {
   serialize(w){
     const s = st(w);
     return { carry: { ...s.carry }, rescue: { ...s.rescue }, safe: { ...s.safe },
-             parcels: [...s.parcels].sort((a, b) => a - b) };
+             parcels: [...s.parcels].sort((a, b) => a - b), ...goalSnap(s) };
   },
   check(w, d){ CHECKED[VALID.every(ok => ok(d ?? null))](); },
   restore(w, d){
@@ -102,6 +106,7 @@ const missionLayer = {
     s.rescue = { ...d.rescue };
     s.safe = { ...d.safe };
     s.parcels = new Set(d.parcels);
+    s.goal = { ...(d.goal ?? {}) };
   },
   checksum(w){ return sumOf(missionLayer.serialize(w)); },
 };
@@ -128,6 +133,7 @@ function dropAt(w, h){
   const { x, y } = cellOf(h);
   const c = placeAt(w, x, y);
   setCarry(w, h, NO_CARRY);
+  clearGoal(w, h);
   report(w, { k: "pkgDropped", seat: h.id, ...xyOr(c) });
 }
 // by "the hero carries": a carrier's death drops its package
@@ -155,12 +161,14 @@ const hooks = {
 const checks = {
   isParcel: (w, o) => st(w) !== null && w.parcels.has(o.key),
   ...rescueChecks,
+  ...goalChecks,
 };
 
 // the machine's methods (contract fn(acc, env, ...args) -> acc, see
 // core/machine/methods.js; useRescue: rescue.js)
 const methods = {
   ...rescueMethods,
+  goalCheck,
   // spawn cell.kind: the cell's kind (the state parcelCell picked it)
   parcelKind: () => "package",
   // interaction enterCell hero package: a free-handed hero takes it and
@@ -206,10 +214,11 @@ const cmds = {
     apply(w, seat, c){ takeAt(w, c.x, c.y); },
   },
   carry: {
-    check: (w, seat, c) => isSeat(w, seat) && !!c && isSeat(w, c.seat) && FLAGS.includes(c.on),
+    check: (w, seat, c) => isSeat(w, seat) && !!c && isSeat(w, c.seat) && FLAGS.includes(c.on) && goalArgsOk(w, c),
     apply(w, seat, c){
       const h = w.heroes[c.seat];
       setCarry(w, h, c.on);
+      setGoal(w, h, c);
       CARRIED[c.on](w, h);
     },
   },
@@ -239,7 +248,8 @@ const CARRIED = {
 
 // Task 15: the plugin's entry in the View, plain data for mission/view.js
 // draw2d: parcels {x, y} in cells (in key order), carried {id, x, y} = a
-// carrying hero's position (cells, as the View's heroes) for its mark. It
+// carrying hero's position (cells, as the View's heroes) for its mark,
+// goals {id, x, y} = a carrier's goal cell (the page's guide lights its own). It
 // only reads the world. null when the layer is absent or nothing is to be
 // drawn (no package, no carrier: no entry).
 const xy = k => { const [x, y] = keyXY(k); return { x, y }; };
@@ -254,7 +264,8 @@ function viewData(w){
   const parcels = [...w.parcels].sort((a, b) => a - b).map(xy);
   const carried = (w.heroes || []).filter(h => carryOf(w, h) === CARRIES)
     .map(h => ({ id: h.id, x: h.x / w.SCALE, y: h.y / w.SCALE }));
-  return ENTRY[parcels.length + carried.length > 0]({ parcels, carried });
+  const goals = goalsView(w);
+  return ENTRY[parcels.length + carried.length + goals.length > 0]({ parcels, carried, goals });
 }
 
 export default {

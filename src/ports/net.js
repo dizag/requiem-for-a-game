@@ -168,7 +168,7 @@
  *           old sendConquered (named contract change)
  * @property {function(number, {k:string}, number): boolean} sendReport
  *           economy Task 5: an agreed report of my world at tick (w.reports:
- *           {k:"pkgPlaced"|"pkgTaken"|"pkgDropped"|"carried"|"spent"|"capped"|"pack",
+ *           {k:"pkgPlaced"|"pkgTaken"|"pkgDropped"|"carried"|"atGoal"|"spent"|"capped"|"pack",
  *           seat?, ref?, …}) with my wireHash there, as {t:"K", tick, r, h};
  *           artifacts Task 9: {k:"pack", seat, pack, hp} is a hero's whole
  *           backpack (slots {type, count, left, hp}) and hp, sent on the

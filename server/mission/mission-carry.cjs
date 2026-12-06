@@ -14,15 +14,19 @@
 //               cell (pkgPlace), no window, nothing "gone";
 //   pkgDropped  the seat's package lies at (x, y) (a death, or the relay's
 //               pkgDrop); x = -1: no free cell, the mission ends "noRoom";
-//   carried     carry 1 landed on the seat (a join): in the destination
-//               square, alive, and not the carrier's own maze -> delivered
-//               (wallets.add reason "mission", carry 0, {t:"mission", id,
-//               paid}); else the mission is carried in this room;
+//   carried     carry 1 landed on the seat: nothing more (the carry stamp
+//               already says where the mission is);
+//   atGoal      (owner 2026-12-06) the carrier stood on the goal cell of
+//               the destination (mission-goal.cjs picks it; the carry
+//               stamp in that room names it, gx/gy): not the carrier's own
+//               maze -> delivered (wallets.add reason "mission", carry 0,
+//               {t:"mission", id, paid});
 //   seatOut     (alive) a carrier left: "hand" for handMs — only
 //               the portal hop (pre-flight F6: seatOut already ends the
 //               resume window); MissionSweep then drops it (handOver);
 //               the hero left behind gets carry 0 (final review M5);
-//   joined      carry{seat, on} absolutely (F7, T11 ruling: on = 1 when the
+//   joined      carry{seat, on, gx?, gy?} absolutely (the goal cell in the
+//               destination) (F7, T11 ruling: on = 1 when the
 //               player holds a mission, a 0 only where the seat is not known
 //               clear this round, SeatMarks); the code's lost missions are
 //               placed again (pkgPlace on a "." cell of the map); commands
@@ -44,6 +48,7 @@ const { cidAt } = require("./kit-book.cjs");
 const { SeatMarks } = require("./seat-marks.cjs");
 const { carryClearIn } = require("./base-holds.cjs");
 const { WakeParcels } = require("./wake-parcels.cjs");
+const { MissionGoal } = require("./mission-goal.cjs");
 
 const NO_CELL = -1;
 const ON = 1, OFF = 0;
@@ -70,22 +75,27 @@ class MissionCarry {
     this.clear = new SeatMarks(carryClearIn);   // per round: the seats known to carry nothing
     this.later = new Map();         // code -> commands to stamp on its next join
     this.wake = new WakeParcels({ book, stamps });   // final review I2: a base's parcels vs the book
+    this.goal = new MissionGoal({ book, maps, rand });    // the destination's goal cell
     this.REPORT = {
       pkgPlaced: (r, e) => this.placed(r, e),
       pkgTaken: (r, e) => this.taken(r, e),
       pkgDropped: (r, e) => this.dropped(r, e),
-      carried: (r, e) => this.carried(r, e),
+      atGoal: (r, e) => this.atGoal(r, e),
     };
     this.EVENT = {
       seatOut: (e) => this.seatOut(e),
       joined: (e) => this.joined(e),
       roomWiped: (e) => this.roomWiped(e),
     };
-    // by "the player arrived alive in the destination, not their own maze"
+    // by "the carrier stands on the goal, in the destination, not their own
+    // maze"; not: nothing (a late report must not undo a later hand-over)
     this.ARRIVED = {
       true:  (r, m, seat, cid) => this.deliver(r, m, seat, cid),
-      // not there: nothing; the carry stamp (carryOn) or the take already set
-      // where it is, and a late report must not undo a later hand-over
+      false: () => {},
+    };
+    // a take by "this room is the destination": the goal cell is stamped
+    this.AIM = {
+      true:  (r, m, seat) => this.stamps.stamp(r, null, { k: "carry", seat, on: ON, ...this.goal.argsFor(r, m) }),
       false: () => {},
     };
     // pkgTaken by "the book has this seat's player carrying already"
@@ -137,7 +147,7 @@ class MissionCarry {
     const label = this.knowledge.labelOf(dest);
     this.send(cid, { t: "mission", id: m.id, dest: { x: m.dest.x, y: m.dest.y, label },
                      reward: m.reward, left: Math.max(0, m.until - this.clock.now()) });
-    this.ARRIVED[this.isDest(r, held, cid)](r, held, e.seat, cid);
+    this.AIM[this.isDest(r, held, cid)](r, held, e.seat);
   }
   // one mission per player, the first stays: the second lies on its cell
   // again (its pkgPlaced settles the cell; no stamp: lost, placed on the
@@ -165,9 +175,10 @@ class MissionCarry {
     if (m.cid) this.send(m.cid, gone(m.id));
   }
 
-  carried(r, e) {
+  atGoal(r, e) {
     const cid = cidAt(r, e.seat), m = cid ? this.book.carriedBy(cid) : null;
-    if (m) this.ARRIVED[e.alive === true && this.isDest(r, m, cid)](r, m, e.seat, cid);
+    if (m) this.ARRIVED[m.where === "carried" && m.code === r.code && m.seat === e.seat &&
+                        this.isDest(r, m, cid)](r, m, e.seat, cid);
   }
 
   deliver(r, m, seat, cid) {
@@ -200,7 +211,8 @@ class MissionCarry {
   carryOn(r, seat, cid) {
     const m = this.book.carriedBy(cid);
     if (!m && this.clear.has(r, seat)) return;
-    const at = this.stamps.stamp(r, seat, { k: "carry", seat, on: m ? ON : OFF });
+    const goal = m && this.isDest(r, m, cid) ? this.goal.argsFor(r, m) : {};
+    const at = this.stamps.stamp(r, seat, { k: "carry", seat, on: m ? ON : OFF, ...goal });
     this.clear.set(r, seat, !m && at !== null);
     if (m && at !== null) this.book.set(m.id, { where: "carried", code: r.code, seat, handUntil: null });
   }

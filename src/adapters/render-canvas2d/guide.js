@@ -8,6 +8,10 @@
 // the theme's `guide` (assets-pixelnight). No DOM, no globals.
 //   doorCell(v, side, portal) -> {x, y} | null: the cell valued `portal` on
 //     that border of v.maze (N top row, S bottom, W left column, E right)
+//   spotCell(v) -> {x, y} | null: my delivery's goal cell in this maze
+//     (the mission plugin's View entry goals, by my hero v.me; owner
+//     2026-12-06: the mission ends on that spot, not at the door)
+//   guideCell(v, side, portal): the spot when I have one here, else the door
 //   arrowAt(anchor, door, gap) -> {x, y, ang} | null: the point `gap` px
 //     from the anchor toward the door and the angle there; null when the
 //     door is no farther than gap (it is right by the hero)
@@ -32,6 +36,13 @@ function doorCell(v, side, portal){
   }
   return null;
 }
+
+function spotCell(v){
+  const goals = v && v.plugins && v.plugins.mission && v.plugins.mission.goals;
+  const g = Array.isArray(goals) ? goals.find((o) => o.id === v.me) : null;
+  return g ? { x: g.x, y: g.y } : null;
+}
+const guideCell = (v, side, portal) => spotCell(v) || doorCell(v, side, portal);
 
 function arrowAt(anchor, door, gap){
   const dx = door[0] - anchor[0], dy = door[1] - anchor[1], d = Math.hypot(dx, dy);
@@ -72,4 +83,4 @@ function drawArrow(ctx, G, at){
   ctx.restore();
 }
 
-export { doorCell, arrowAt, drawDoor, drawArrow };
+export { doorCell, spotCell, guideCell, arrowAt, drawDoor, drawArrow };
