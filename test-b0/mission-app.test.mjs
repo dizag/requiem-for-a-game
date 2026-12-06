@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MissionModel } from "../src/app/mission/model.js";
 import { MissionWiring } from "../src/app/mission/wiring.js";
+import { goalSide } from "../src/app/mission/way.js";
 import { setLang, t } from "../src/lang/index.js";
 import { PageState } from "../src/app/session/page-state.js";
 import { SignalRouter } from "../src/app/signals.js";
@@ -44,22 +45,46 @@ test("apply taken msg shows dest, reward, time", () => {
   assert.equal(new MissionModel({ now: () => 0 }).panel(0).open, false);
 });
 
-// owner 2026-12-05: the way is said from my square; an unnamed square has no "to" line
-const sayWay = (p) => t(p.way.key, Object.fromEntries(Object.entries(p.way.args || {})
-  .map(([k, v]) => [k, v && v.key ? t(v.key, v.args) : v])));
-test("way line says the way from my square", () => {
+// owner 2026-12-06: the maze turns with the player, so the line says to
+// follow the glowing door and how many mazes are left
+const sayWay = (p) => t(p.way.key, p.way.args);
+test("way line says to follow the door, and how many mazes are left", () => {
   setLang("en");
   const m = new MissionModel({ now: () => 0 });
   m.apply({ ...TAKEN, dest: { x: 2, y: -1, label: "" } });
   assert.equal(m.panel(0, { x: 0, y: 0 }).to, null, "no label: no to line");
-  assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Where: 1 maze north, 2 mazes east");
-  assert.equal(sayWay(m.panel(0, { x: 2, y: 3 })), "Where: 4 mazes north");
-  assert.equal(sayWay(m.panel(0, { x: 5, y: -1 })), "Where: 3 mazes west");
-  assert.equal(sayWay(m.panel(0, { x: 2, y: -2 })), "Where: 1 maze south");
+  assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Follow the glowing door 📦 · 3 mazes to go");
+  assert.equal(sayWay(m.panel(0, { x: 2, y: -2 })), "Follow the glowing door 📦 · the next maze");
   assert.equal(sayWay(m.panel(0, { x: 2, y: -1 })), "Where: this maze");
   setLang("bg");
-  assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Къде: 1 лабиринт на север, 2 лабиринта на изток");
+  assert.equal(sayWay(m.panel(0, { x: 0, y: 0 })), "Следвай светещата врата 📦 · още 3 лабиринта");
   setLang("en");
+});
+
+test("goalSide: north/south first, then east/west; none at the square or without one", () => {
+  assert.equal(goalSide({ x: 0, y: 0 }, { x: 2, y: -1 }), "N");
+  assert.equal(goalSide({ x: 0, y: -1 }, { x: 2, y: -1 }), "E");
+  assert.equal(goalSide({ x: 3, y: 0 }, { x: 0, y: 0 }), "W");
+  assert.equal(goalSide({ x: 0, y: 0 }, { x: 0, y: 2 }), "S");
+  assert.equal(goalSide({ x: 2, y: -1 }, { x: 2, y: -1 }), null);
+  assert.equal(goalSide(null, { x: 2, y: -1 }), null);
+  assert.equal(goalSide({ x: 0, y: 0 }, null), null);
+});
+
+test("goal() only while carrying, from my square now", () => {
+  let here = { x: 0, y: 0 };
+  const w = new MissionWiring({ doc: null, host: null, now: () => 0, noticeMs: 10, here: () => here,
+    timers: { after: () => () => {}, every: () => () => {} }, createView: () => ({ render(){} }) });
+  assert.equal(w.goal(), null, "no mission");
+  w.onMsg(TAKEN);
+  assert.deepEqual(w.goal(), { side: "N", dest: { x: 2, y: -1 } });
+  here = { x: 2, y: -1 };
+  assert.equal(w.goal(), null, "in the destination square: no door");
+  here = null;
+  assert.equal(w.goal(), null, "my square unknown");
+  here = { x: 0, y: 0 };
+  w.onMsg({ t: "mission", id: "m1", paid: 150 });
+  assert.equal(w.goal(), null, "paid: no door");
 });
 
 test("countdown never below 0:00", () => {

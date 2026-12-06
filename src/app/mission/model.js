@@ -72,6 +72,9 @@ export class MissionModel {
   // "carry" (counting down), "paid", "gone" or "none"
   get phase(){ return phaseOf(this.#s); }
 
+  // the square the carried package goes to {x, y}; null unless carrying
+  get dest(){ return this.phase === "carry" ? this.#s.dest : null; }
+
   apply(m){
     if (!isMission(m)) return this.#s;
     this.#s = APPLY[kindOf(m)](this.#s, m, this.#now());

@@ -11,9 +11,10 @@
 //   function; o.noticeMs: how long the paid / gone text stays (config: the
 //   look's notice.missionMs); o.createView: mission/view.js unless a test
 //   hands a fake; o.here() -> my square {x, y} now or null (the way line;
-//   main.js keeps the last {t:"map"}'s here).
+//   main.js keeps the last {t:"map"}'s here; goal() reads it too).
 import { MissionModel } from "./model.js";
 import { createMissionView } from "./view.js";
+import { goalSide } from "./way.js";
 
 const SECOND_MS = 1000;   // the countdown shows seconds
 const NONE = () => {};
@@ -39,6 +40,13 @@ export class MissionWiring {
   }
 
   get model(){ return this.#model; }
+
+  // the door to light (owner 2026-12-06): {side, dest} while I carry a
+  // package and its square is not mine now, else null (render + world map)
+  goal(){
+    const dest = this.#model.dest, side = goalSide(this.#here(), dest);
+    return side ? { side, dest } : null;
+  }
 
   onMsg(m){
     const was = this.#model.state;
