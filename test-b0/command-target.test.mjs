@@ -254,3 +254,26 @@ test("without auto (the default) nothing opens by itself", () => {
   assert.equal(a.log.opens, 0);
   assert.deepEqual(a.log.sideOpen, []);
 });
+
+// owner 2026-12-06: the white frame stayed on A after a hop into B — my hero
+// coming into another maze of mine takes the panel (and the frame) along
+test("my hero comes into another maze of mine (B) while the side shows A: the panel follows to B", () => {
+  const { t, panel, state, log } = fakes();
+  t.mainUpdate("mainH", {});                // my hero plays in H
+  t.pick("A");
+  state.curCode = "B";
+  t.mainUpdate("mainB", {});
+  assert.equal(log.sideClose, 1);
+  assert.equal(log.opens, 2);
+  assert.deepEqual(log.updates, ["mainH", "mainB"]);
+  panel.setOpen(true);
+  assert.equal(t.viewing(), "B");
+});
+test("a pick of A while I stay in B still shows A (only the hop moves the panel)", () => {
+  const { t, state, log } = fakes({ cur: "B" });
+  t.mainUpdate("mainB", {});
+  t.pick("A");
+  t.mainUpdate("mainB2", {});
+  assert.equal(log.sideClose, 0);
+  assert.equal(t.viewing(), "A");
+});

@@ -521,6 +521,9 @@ def run(b):
 
     # ---------------- W7: the world map ----------------
     A.evaluate("() => { window.__RX.length = 0; }")
+    # (owner 2026-12-06: the map is open from the start; MAP closes it, and
+    # opening it again asks the relay for a fresh one)
+    if not A.evaluate("() => document.getElementById('worldMap').hidden"): A.click("#mapBtn")
     A.click("#mapBtn")
     mp = wait(lambda: [m for m in A.evaluate(RX, "map") if m["here"]], 5)
     m = mp[-1] if mp else None

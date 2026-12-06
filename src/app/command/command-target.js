@@ -21,6 +21,7 @@ export class CommandTarget {
   #picked = "";        // the side maze the panel shows ("" = the main loop)
   #lastPicked = "";
   #lastView = "";
+  #lastCur;            // the maze my hero was in at the last main frame
   mainInput = new IntentInput();   // the main loop's face of the panel
 
   constructor({ panel, side, state, onView, auto = false }){
@@ -42,9 +43,19 @@ export class CommandTarget {
     // Review Focus 2: my hero walked into the maze the side watches; the
     // panel stays on it, now on the main loop's frames (fix round 1)
     if (sc && sc === this.#state.curCode){ this.#drop(); this.#panel.openWhenOwned(); }
+    else this.#follow(sc);
     if (!this.#sideCode()) this.#panel.update(v, info);
     if (this.#auto && !this.#panel.isOpen()) this.#autoOpen();
     this.#changed();
+  }
+
+  // owner 2026-12-06 (the white frame stayed behind): my hero came into
+  // another maze of mine — the panel (and the map's frame) follows it; a
+  // pick made while I stay where I am is kept
+  #follow(sc){
+    const s = this.#state, hop = this.#lastCur !== undefined && s.curCode !== this.#lastCur;
+    this.#lastCur = s.curCode;
+    if (sc && hop && s.isMine(s.curCode)){ this.#drop(); this.#panel.openWhenOwned(); }
   }
 
   // the panel opens by itself: on my maze here, else on a maze of mine as a side
