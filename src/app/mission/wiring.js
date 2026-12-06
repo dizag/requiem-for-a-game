@@ -6,6 +6,7 @@
 //   carrying: the window repaints every second (the countdown);
 //   paid / gone: it shows the text, then closes after noticeMs;
 //   none: no timer runs.
+//   o.storage: {getItem,setItem} for the minimized choice (or null);
 //   o.doc: the document (tpl-mission); o.host: the window's place;
 //   o.now() -> ms; o.timers: {after(ms, fn), every(ms, fn)}, each -> a stop
 //   function; o.noticeMs: how long the paid / gone text stays (config: the
@@ -23,13 +24,13 @@ export class MissionWiring {
   #model; #view; #now; #timers; #noticeMs; #phase; #here;
   #stopTick = NONE; #stopClose = NONE; #ticking = false;
 
-  constructor({ doc, host, now, timers, noticeMs, here = () => null, createView = createMissionView }){
+  constructor({ doc, host, storage = null, now, timers, noticeMs, here = () => null, createView = createMissionView }){
     this.#now = now;
     this.#here = here;
     this.#timers = timers;
     this.#noticeMs = noticeMs;
     this.#model = new MissionModel({ now });
-    this.#view = createView(doc, host);
+    this.#view = createView(doc, host, storage);
     // the timers by the model's phase
     this.#phase = {
       carry: () => { this.#cancelClose(); this.#tick(true); },

@@ -40,6 +40,10 @@ export default {
   "fee.save": "Save",
   "fee.saved": "Fee set to {fee}.",
   // economy Task 15: the delivery window (the taker's only) and the package
+  "mission.minBtn": "−",
+  "mission.maxBtn": "+",
+  "mission.minimize": "Minimize delivery",
+  "mission.expand": "Expand delivery",
   "mission.title": "Delivery",
   "mission.to": "Take it to {label}",
   "mission.follow": "Follow the glowing door 📦 · {n} mazes to go",

@@ -150,9 +150,14 @@
     border:1px solid rgba(77,242,255,.35);border-radius:6px;padding:4px}
   /* economy Task 15: the delivery window (the package's taker only; over
      the maze and the lobby, top right) */
-  #missionWin{position:fixed;top:8px;right:8px;z-index:42;width:min(60vw,240px)}
+  #missionWin{position:fixed;top:8px;right:8px;z-index:42;width:min(60vw,240px);--mission-alpha:.65}
   .mission{display:flex;flex-direction:column;gap:4px;font-size:13px;text-align:left;
-    background:rgba(7,11,30,.94);border:1px solid rgba(217,160,91,.7);border-radius:12px;padding:8px 10px}
+    background:rgba(7,11,30,var(--mission-alpha));border:1px solid rgba(217,160,91,.7);border-radius:12px;padding:8px 10px}
+  .mission-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .mission-fold{min-width:44px;min-height:44px;margin:-8px -6px -8px 0;font:inherit;font-size:20px;font-weight:700;color:#d9a05b;
+    background:transparent;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  .mission[data-folded="true"] [data-fold-hide],.mission[data-folded="true"] [data-fold-to="min"]{display:none}
+  .mission[data-folded="false"] [data-fold-to="max"]{display:none}
   .mission h3{margin:0;font-size:13px;letter-spacing:1px;color:#d9a05b}
   .mission-pkg,.mission-left{color:#9fb0e8}
   .mission-note{color:#5dff8f;font-weight:700}
@@ -208,7 +213,7 @@
 <!-- artifacts T11: a pack slot and a heart (src/adapters/hud-dom/pack.js) -->
 <template id="tpl-pack-slot"><div class="pack-slot"><canvas class="pack-icon" width="24" height="24"></canvas><span class="pack-count"></span><span class="pack-hp"></span><span class="pack-run" hidden></span><div class="pack-time"><div class="pack-bar"></div></div></div></template>
 <template id="tpl-heart"><canvas class="heart" width="12" height="12"></canvas></template>
-<template id="tpl-mission"><div class="mission"><h3 data-t="mission.title"></h3><div class="mission-pkg" data-t="pickup.package"></div><div data-mission-to></div><div class="mission-way" data-mission-way></div><div data-mission-reward></div><div class="mission-left" data-mission-left></div><div class="mission-note" data-mission-note hidden></div></div></template>
+<template id="tpl-mission"><div class="mission" data-folded="false"><div class="mission-head"><h3 data-t="mission.title"></h3><button type="button" class="mission-fold" data-fold-to="min" data-fold-x="min" data-t="mission.minBtn" data-t-aria="mission.minimize"></button><button type="button" class="mission-fold" data-fold-to="max" data-fold-x="max" data-t="mission.maxBtn" data-t-aria="mission.expand"></button></div><div class="mission-pkg" data-fold-hide data-t="pickup.package"></div><div data-mission-to></div><div class="mission-way" data-fold-hide data-mission-way></div><div data-fold-hide data-mission-reward></div><div class="mission-left" data-fold-hide data-mission-left></div><div class="mission-note" data-mission-note hidden></div></div></template>
 <div id="missionWin"></div>
 <div id="transitNotes" hidden></div>
 <div class="wrap">

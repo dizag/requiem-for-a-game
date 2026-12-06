@@ -120,6 +120,10 @@ export default {
   "fee.save": "Запази",
   "fee.saved": "Таксата е {fee}.",
   // economy Task 15: прозорецът за доставка (само на поелия я) и пратката
+  "mission.minBtn": "−",
+  "mission.maxBtn": "+",
+  "mission.minimize": "Свий доставката",
+  "mission.expand": "Разгъни доставката",
   "mission.title": "Доставка",
   "mission.to": "Занеси я до {label}",
   "mission.follow": "Следвай светещата врата 📦 · още {n} лабиринта",
