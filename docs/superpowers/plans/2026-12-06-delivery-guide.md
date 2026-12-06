@@ -16,6 +16,7 @@
 - Files under 300 lines (`render.js` is at 292: add at most ~6 lines there, the rest goes to `guide.js`).
 - Dispatch tables, no nested ifs; no HTML in JS.
 - Every new number: a row in `src/config/numbers-table.js` + a value in `src/config/config.json`.
+- **Deviation at build time (2026-12-06):** the guide's sizes (door glow, pulse, arrow size and gap) went into the theme (`assets-pixelnight/theme.js`, `guide: {...}`), like `art` and `notice`, not numbers-table: the DEFAULTS numbers are part of the session hash, and how a picture looks must not change it. No game rule changed.
 - Colours in `src/adapters/assets-pixelnight/theme.js` (keep out of r 50..100 / g>190 / b>235 window).
 - Player texts in `src/lang/en.js` + `src/lang/bg.js`.
 - Unit tests one file at a time: `o=$(node --test --test-reporter=tap test-b0/<f>.test.mjs 2>&1); echo "$o" | grep -E '^# (pass|fail)'`.
