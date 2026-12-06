@@ -12,7 +12,10 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { TempoSync } = require("../server/world/tempo-sync.cjs");
-const { DEFAULTS } = await import("../src/config/numbers.js");
+const { DEFAULTS: REAL } = await import("../src/config/numbers.js");
+// these tests pin the slider arithmetic on a neutral base of 100; the real
+// base (160 since 2026-12-06) is pinned by numbers.test.mjs
+const DEFAULTS = { ...REAL, TEMPO_BASE_PACMAN: 100, TEMPO_BASE_WEAVE: 100 };
 
 const PAC = "pacman-28x31-portals", WEAVE = "weave-50x70-portals";
 

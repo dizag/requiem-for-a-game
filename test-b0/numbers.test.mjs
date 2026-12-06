@@ -89,7 +89,7 @@ const TODAY = {
   // world-map Task 11 (a new number): the page's world map, 24 px per square
   WORLDMAP_CELL_PX: 24, WORLDMAP_PULSE_MS: 900, WORLDMAP_FRAME_PX: 2,
   // maze tempo numbers (spec 2026-12-06)
-  TEMPO_BASE_PACMAN: 100, TEMPO_BASE_WEAVE: 100, TEMPO_MIN: 80, TEMPO_MAX: 150,
+  TEMPO_BASE_PACMAN: 160, TEMPO_BASE_WEAVE: 160, TEMPO_MIN: 80, TEMPO_MAX: 150,
   TEMPO_STEP: 5, TEMPO_COUNTDOWN: 100, TEMPO_COOLDOWN: 20000,
   // world-map final review (a new number): one stay adds at most 100000 points
   WALLET_EARN_MAX: 100000,

@@ -17,7 +17,10 @@ const require = createRequire(import.meta.url);
 const { OwnerTempo } = require("../server/world/owner-tempo.cjs");
 const { createGrid } = require("../relay-world.cjs");
 const WORLD = require("../src/config/world.json");
-const { DEFAULTS } = await import("../src/config/numbers.js");
+const { DEFAULTS: REAL } = await import("../src/config/numbers.js");
+// these tests pin the slider arithmetic on a neutral base of 100; the real
+// base (160 since 2026-12-06) is pinned by numbers.test.mjs
+const DEFAULTS = { ...REAL, TEMPO_BASE_PACMAN: 100, TEMPO_BASE_WEAVE: 100 };
 const { RELAY_ONLY } = await import("../src/adapters/net-relay/relay-protocol.js");
 
 // a grid with three squares: a and c owned by cid "o", b by "x"
