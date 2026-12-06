@@ -107,6 +107,7 @@ class Transits {
     if (ws.idx >= 0 && !this.seatAttacks(r, ws.idx)) return;
     const n = this.attackersIn(r);
     this.toCid(r.owner, { t: "alert", code: r.code, n: n });
+    this.knowledge.pushMap(r.owner);   // its squares' `attackers` (a reloaded page shows the frame)
     this.timeline.pushLog(r, { q: ++r.seq, t: "ALERT", n: n });
   }
 }

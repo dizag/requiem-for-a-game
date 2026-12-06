@@ -201,3 +201,18 @@ test("mapOf gives each square its tempo (the relay's tempoOf); 100 without one",
   old.homes.placeHome("cid-A");
   assert.equal(old.knowledge.mapOf("cid-A", null).squares[0].tempo, 100);
 });
+
+test("my square on the map carries its maze code and attackers; others carry neither", () => {
+  const { homes, records, knowledge: k } = make([], [], { attackersOf: (code) => code === "ABC" ? 2 : 9 });
+  homes.load([]);
+  const a = homes.placeHome("cid-A");
+  const b = homes.placeHome("cid-B");
+  records.putRec({ code: "ABC", cid: "cid-A", label: "Ann", x: a.x, y: a.y, rules: "r", plugins: [] });
+  records.putRec({ code: "XYZ", cid: "cid-B", label: "Bob", x: b.x, y: b.y, rules: "r", plugins: [] });
+  k.addKnown("cid-A", b.x, b.y);
+  const by = Object.fromEntries(k.mapOf("cid-A", null).squares.map((s) => [cellOf(s.x, s.y), s]));
+  assert.equal(by[cellOf(a.x, a.y)].code, "ABC");
+  assert.equal(by[cellOf(a.x, a.y)].attackers, 2);
+  assert.equal("code" in by[cellOf(b.x, b.y)], false);
+  assert.equal("attackers" in by[cellOf(b.x, b.y)], false);
+});

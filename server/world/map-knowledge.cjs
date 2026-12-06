@@ -10,7 +10,7 @@ const { TEMPO_PCT } = require("../../src/config/tempo.js");
 
 class MapKnowledge {
   constructor({ homes, records, store, world, onStoreErr, tagOf, socketsOf,
-                tempoOf = () => TEMPO_PCT, hues = null }) {
+                tempoOf = () => TEMPO_PCT, hues = null, attackersOf = () => 0 }) {
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
     this.store = store;
@@ -19,6 +19,7 @@ class MapKnowledge {
     this.tagOf = tagOf;             // cid -> its short log tag
     this.socketsOf = socketsOf;     // cid -> its sockets (any state)
     this.tempoOf = tempoOf;         // sq -> its maze's tempo percent (maze tempo Task 7)
+    this.attackersOf = attackersOf; // code -> attackers in that maze's live room (0 if none)
     this.hues = hues;               // HueBook (a player's colour square) or null
     this.known = new Map();         // cid -> ["x,y", ...]
     this.rank = new Map();          // cid -> when it first got a list
@@ -129,8 +130,9 @@ class MapKnowledge {
       const [x, y] = c.split(",").map(Number);
       const sq = grid.at(x, y);
       if (!sq) continue;
-      squares.push({ x: x, y: y, whose: this.whoseOf(sq, cid), label: this.labelOf(sq),
-                     home: this.ownerHome(sq), tempo: this.tempoOf(sq) });
+      const whose = this.whoseOf(sq, cid);
+      squares.push({ x: x, y: y, whose: whose, label: this.labelOf(sq),
+                     home: this.ownerHome(sq), tempo: this.tempoOf(sq), ...this.mineExtra(sq, whose) });
     }
     for (const c of cells) {
       const [x, y] = c.split(",").map(Number);
@@ -143,6 +145,14 @@ class MapKnowledge {
       }
     }
     return { t: "map", here: here, squares: squares, fog: fog, seats: this.seatsOf(r) };
+  }
+  /* remote command Task 1: only MY squares carry the maze `code` and the
+     `attackers` now in it (a sleeping or unopened maze: 0); others: nothing */
+  mineExtra(sq, whose) {
+    const rec = this.records.recAt(sq);
+    const table = { mine: () => rec ? { code: rec.code, attackers: this.attackersOf(rec.code) } : {},
+                    foreign: () => ({}), empty: () => ({}) };
+    return table[whose]();
   }
   // the "x,y" of every square a maze record sits on (an owned maze)
   ownedCells() {

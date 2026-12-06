@@ -22,6 +22,7 @@ const { HomeSquares } = require("../world/home-squares.cjs");
 const { Conquest } = require("../world/conquest.cjs");
 const { HueBook } = require("../world/hue-book.cjs");
 const { MapKnowledge } = require("../world/map-knowledge.cjs");
+const { OwnerAlerts } = require("../world/owner-alerts.cjs");
 const { Cooldowns } = require("../transit/cooldowns.cjs");
 const { Transits } = require("../transit/transits.cjs");
 const { PortalEntry } = require("../portal/portal-entry.cjs");
@@ -50,8 +51,14 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                   addKnown: (cid, x, y) => events.emit("homeKnown", cid, x, y) });
   const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr: storeErr,
                                     homeSq: (cid) => homes.homeSq(cid) });
+  // remote command Task 1: the live attackers of a maze's room (conquests is built below)
+  const attackersInRoom = (code) => {
+    const r = registry.get(code);
+    return (!r || r.sleeping) ? 0 : conquests.attackersIn(r) + conquests.attackersAway(r);
+  };
   const knowledge = new MapKnowledge({ homes, records, store, world: cfg.world, onStoreErr: storeErr,
                                        tagOf: cidTag, tempoOf: tempoOfSq, hues,
+                                       attackersOf: (code) => attackersInRoom(code),
                                        socketsOf: (cid) => [...clients()].filter((c) => c.cid === cid) });
   // a placed home square becomes known (HomeSquares emits, MapKnowledge
   // listens: no cycle); subscribed before load and listen, so before any placeHome
@@ -69,6 +76,9 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                   attackersIn: (r) => conquests.attackersIn(r), tagOf: cidTag,
                                   clients });
   events.on("tellCid", (cid, msg) => transits.toCid(cid, msg));
+  // the end of a siege: the owner hears alert n 0 and gets a fresh map
+  new OwnerAlerts({ events, toCid: (cid, msg) => transits.toCid(cid, msg),
+                    pushMap: (cid) => knowledge.pushMap(cid) });
   // Task 6: a seat out (Seats, Lockstep) may leave an owned maze defended
   events.on("seatOut", (e) => conquests.noteOut(e));
   // the owner's commands (XC); its constructor subscribes "transitEnded"

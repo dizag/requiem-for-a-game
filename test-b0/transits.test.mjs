@@ -132,3 +132,18 @@ test("entered pushes the map to every player of the room (the new seat's colour)
   assert.deepEqual(known, [["cid-B", 2, 3]]);
   assert.deepEqual(pushed.sort(), ["cid-A", "cid-B"]);
 });
+
+test("an attacker entering an owned maze alerts the owner and pushes its map", () => {
+  const pushed = [], sockets = [sock("cid-O")];
+  const t = new Transits({
+    wallets: {}, events: new RelayEvents(), records: { ownedRec: () => ({}) }, homes: { grid: null },
+    knowledge: { pushMap: (c) => pushed.push(c) }, timeline: { pushLog: () => {} },
+    seatAttacks: () => true, attackersIn: () => 2, tagOf: (c) => "tag-" + c, clients: () => sockets,
+  });
+  const ws = sock("cid-A");
+  const r = { code: "ABC", owner: "cid-O", seq: 0, players: [null, ws] };
+  ws.room = r; ws.idx = 1;
+  t.alertOwner(r, ws);
+  assert.deepEqual(sockets[0].sent, [{ t: "alert", code: "ABC", n: 2 }]);
+  assert.deepEqual(pushed, ["cid-O"]);
+});
