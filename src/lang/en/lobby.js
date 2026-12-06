@@ -21,8 +21,8 @@ export default {
   "siege.flagSeat": "P{n}",
   "siege.flagNone": "—",
   // entry refusals (sent by the relay as keys)
-  "refused.rules": "Entry refused: different rules",
-  "refused.proto": "Entry refused: different game version",
+  "refused.rules": "Entry refused: this page is out of date (different rules) — reload the page",
+  "refused.proto": "Entry refused: this page is out of date (different game version) — reload the page",
   "refused.worldOpts": "Entry refused: invalid world options",
   "refused.cool": "Entry refused: wait before attacking again",
   "refused.noId": "Entry refused: no player id",

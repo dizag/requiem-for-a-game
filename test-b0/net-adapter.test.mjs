@@ -237,7 +237,7 @@ test("cmd ordering (owned room): stamped past the committed frontier, X before t
 test("a create with the wrong rulesHex rejects with the refused.rules text", async () => {
   const r = makeNet("cccccccc-0000-4000-8000-000000000003", "deadbeef");
   await assert.rejects(r.net.open("WRONGRULES@2", { create: true }),
-    { message: "Entry refused: different rules — pick another room or open your own maze" });
+    { message: "Entry refused: this page is out of date (different rules) — reload the page" });
   assert.equal(r.net.status().dead, true);
   assert.equal(r.net.status().refused, "refused.rules");
 });

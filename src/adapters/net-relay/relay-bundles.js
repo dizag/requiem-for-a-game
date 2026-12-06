@@ -10,6 +10,9 @@ import MAPS from "../../config/maps.json" with { type: "json" };
 // a map's name without its file ending: the page names the file it loaded
 // ("x.txt"), the relay names a square's room by the square's form ("x")
 // (owner 2026-12-05: an entry into an empty square died as "another map")
+// a stale page's refusals (an open tab after a numbers / version change):
+// another room would refuse it too, so the line only says to reload
+const STALE = { "refused.rules": "net.refusedStale", "refused.proto": "net.refusedStale" };
 const HAS_EXT = new RegExp(MAPS.names.hasExt);
 const mapName = (s) => String(s || "").toLowerCase().replace(HAS_EXT, "");
 
@@ -143,7 +146,7 @@ export function installBundles(R) {
     S.refusedArgs = m.args || null;           // the key's lang args (a portal refusal shown at home)
     S.refusedState = String(m.state || "");   // seat states Task 1: the seat's state
     if (R.stopBack) R.stopBack();   // a refusal ends the way back
-    return R.die("net.refused", { why: t(S.refused, m.args) });
+    return R.die(Object.hasOwn(STALE, S.refused) ? STALE[S.refused] : "net.refused", { why: t(S.refused, m.args) });
   }
   R.onWelcome = onWelcome;
   R.onSeatBundle = onSeatBundle;

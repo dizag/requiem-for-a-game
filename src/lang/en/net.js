@@ -3,6 +3,7 @@
 export default {
   // net status lines (relay-net note/die; the HUD and the lobby show them)
   "net.refused": "{why} — pick another room or open your own maze",
+  "net.refusedStale": "{why}",
   "net.diffRules": "DIFFERENT RULES: room plays \"{room}\", you have \"{mine}\"",
   "net.diffMap": "DIFFERENT MAP: the room plays \"{room}\", you have \"{mine}\" — share one link (one link = one world)",
   "net.playing": "PLAYING · role {role} of {n} · seed {seed}",
