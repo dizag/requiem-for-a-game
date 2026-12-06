@@ -36,6 +36,16 @@ const isTick = v => isInt(v) && v >= 0;
 const isNext = n => n === null || (isObj(n) && isPct(n.pct) && isTick(n.at));
 const copyNext = n => (n === null ? null : { pct: n.pct, at: n.at });
 const copy = d => ({ pct: d.pct, next: copyNext(d.next) });
+// the pending change is due at this tick
+const due = (s, tick) => s.next !== null && tick >= s.next.at;
+// by "the pending change is due": what a snapshot keeps. A due change is
+// written as the percent itself: next.at is a tick of this round, and a
+// round rebuilt from the snapshot starts its clock again (rebase) — it
+// must not wait for that tick a second time.
+const SNAP = {
+  true:  s => ({ pct: s.next.pct, next: null }),
+  false: s => copy(s),
+};
 
 const VALID = Object.freeze([
   d => isObj(d),
@@ -46,7 +56,7 @@ const VALID = Object.freeze([
 const tempoLayer = {
   id: "tempo", kind: "EVENT", deps: ["actors"], modes: ["conquest", "owned"],
   init(w){ w.layerState.tempo = { pct: TEMPO_PCT, next: null }; },
-  serialize(w){ return copy(st(w)); },
+  serialize(w){ const s = st(w); return SNAP[due(s, w.tick)](s); },
   check(w, d){
     if (!VALID.every(ok => ok(d))) throw new Error("restore: invalid layer tempo");
   },
@@ -54,8 +64,6 @@ const tempoLayer = {
   checksum(w){ return sumOf(tempoLayer.serialize(w)); },
 };
 
-// the pending change is due at this tick
-const due = (s, tick) => s.next !== null && tick >= s.next.at;
 // by "the pending change is due": the percent now
 const NOW = {
   true:  s => s.next.pct,

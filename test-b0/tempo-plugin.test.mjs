@@ -74,3 +74,15 @@ test("a restore refuses a broken layer", () => {
     assert.throws(() => on().restore(s), /invalid layer tempo/, JSON.stringify(bad));
   }
 });
+
+// final review: next.at is a tick of the round the snapshot was taken in; a
+// rebuilt owned round (restore + rebase) starts its clock at 0 again
+test("final review: a snapshot taken after the switch says the new percent, with nothing pending", () => {
+  const a = on(); cmd(a, 120, a.tick + 5);
+  for (let i = 0; i < 9; i++) a.stepTick();
+  const snap = JSON.parse(a.serialize());
+  assert.deepEqual(snap.layers.tempo, { pct: 120, next: null });
+  const b = on(); b.restore(snap);
+  assert.equal(b.wireHash(), a.wireHash());
+  assert.deepEqual(TEMPO.viewData(b), { pct: 120, next: null });
+});

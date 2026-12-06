@@ -14,9 +14,8 @@
 /* What a round runs at is kept per r.cmds (a new round or a wake makes a
    new archive; a gone round's entry goes with it): the last percent
    stamped; before any, a round on a snapshot (readsBase: a wake or the
-   owner's close snap) is read from the snapshot's tempo layer — its
-   pending change if one waits — and an unreadable one is unknown (null:
-   it is stamped); a fresh round starts at TEMPO_PCT. A stamp that did not
+   owner's close snap) is read from the snapshot's tempo layer; one with a
+   pending change, or an unreadable one, is unknown (null: it is stamped); a fresh round starts at TEMPO_PCT. A stamp that did not
    land (no live seat, not running) is not remembered: the next join
    brings it. A room without the tempo plugin (an older record) or without
    a square is never stamped. */
@@ -31,11 +30,18 @@ const isObj = (v) => !!v && typeof v === "object";
 const hasTempo = (r) => Array.isArray(r.plugins) && r.plugins.includes(TEMPO_PLUGIN);
 const sameSq = (a, sq) => !!a && a.x === sq.x && a.y === sq.y && a.gen === sq.gen;
 const pctOr = (v) => (Number.isInteger(v) ? v : null);
-// the percent a snapshot's round ends up at, or null (cannot be read)
+// by "the snapshot has a change that waits": its tick belongs to the round
+// the snapshot was taken in (a rebuilt round's clock starts again), so the
+// percent is unknown and the square's is stamped at once
+const BASE_PCT = {
+  true:  () => null,
+  false: (L) => pctOr(L.pct),
+};
+// the percent a snapshot's round runs at, or null (cannot be read)
 function baseTempo(base) {
   const L = isObj(base) && isObj(base.layers) ? base.layers.tempo : null;
   if (!isObj(L)) return null;
-  return pctOr(isObj(L.next) ? L.next.pct : L.pct);
+  return BASE_PCT[isObj(L.next)](L);
 }
 // by "the round starts on a snapshot": what it runs at before any stamp
 const START = {

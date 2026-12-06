@@ -79,10 +79,15 @@ test("a woken round whose snapshot says 120 on a square back at 100 is brought t
   assert.deepEqual(s.stamped, [{ k: "tempo", pct: 100, at: 0 }]);
 });
 
-test("a snapshot with a pending change that equals the square: nothing stamped", () => {
-  const s = setup({ base: { layers: { tempo: { pct: 100, next: { pct: 120, at: 77 } } } }, baseAt: 10 });
-  s.sq.tempo = 120; s.sync.onJoin(s.r);
-  assert.deepEqual(s.stamped, []);
+// final review: a pending change's tick belongs to the round the snapshot
+// was taken in (a rebuilt round's clock starts at 0 again), so it is not
+// trusted: the square's tempo is set at once, which also drops the old wait
+test("final review: a snapshot with a pending change is unknown: the square's tempo at once, once", () => {
+  for (const want of [120, 100, 90]) {
+    const s = setup({ base: { layers: { tempo: { pct: 100, next: { pct: 120, at: 306 } } } }, baseAt: 10 });
+    s.sq.tempo = want; s.sync.onJoin(s.r); s.sync.onJoin(s.r);
+    assert.deepEqual(s.stamped, [{ k: "tempo", pct: want, at: 0 }], "the square says " + want);
+  }
 });
 
 test("a woken round whose snapshot cannot be read is stamped (unknown)", () => {
