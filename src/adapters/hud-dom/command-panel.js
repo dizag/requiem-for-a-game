@@ -43,7 +43,8 @@ import { queueOrders, flushOrders, accepted } from "./command-queue.js";
  *          ringGap:number, iconSize:number}} o.sz  the plan's sizes (% values)
  * remote-command Task 5, all optional: o.anyMine() -> I own a maze (the
  * button shows on any view then); o.onWant() a click on a view I may not
- * command (CommandTarget.want); o.onClose() the player closed the panel.
+ * command (CommandTarget.want); o.onClose(byUser) the panel shut (byUser: the
+ * player's own close, else a frame not mine).
  * Task 6: the ALERT button on top: o.onJump() a click, o.hasAlert() lights
  * it (data-off when false); refresh() repaints that when the book changes.
  */
@@ -175,12 +176,13 @@ function createCommandPanel(o){
   const SEEN = { true: (v) => v.conquest.ownerSeat, false: (v) => v.me };
   const seenFrom = (v, info) => SEEN[!!(info && info.commander && v.conquest)](v);
 
-  // the player shuts the panel (the button, CLOSE): onClose
-  const shut = () => { open = false; wantOpen = false; onClose(); };
+  // the panel shuts: onClose(byUser), true for the player's own (the button,
+  // CLOSE), false for a frame not mine (sync)
+  const shut = (byUser) => { open = false; wantOpen = false; onClose(byUser === true); };
   btn.addEventListener("click", () => {
     if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "cmd", c: { k: "own" } }); return; }
     if (!owns(view, lastInfo)){ onWant(); return; }
-    if (open) shut(); else open = true;
+    if (open) shut(true); else open = true;
     sync(); paint();
   });
 
@@ -188,7 +190,7 @@ function createCommandPanel(o){
   const ACT = {
     clear: () => pressClear(S, memo),
     jump(){ onJump(); return []; },
-    close(){ shut(); sync(); return []; },
+    close(){ shut(true); sync(); return []; },
   };
   // a button's data attribute -> its press; each returns the intents it sends
   const CLICK = {
@@ -228,7 +230,7 @@ function createCommandPanel(o){
     if (mine && (openOnOwn || wantOpen)){ open = true; openOnOwn = false; wantOpen = false; }
     // an open panel shut by a frame not mine: the same close as the player's
     // (onClose: a side maze's socket goes with it; fix round 1)
-    if (!mine){ if (open) shut(); if (!own) openOnOwn = false; }
+    if (!mine){ if (open) shut(false); if (!own) openOnOwn = false; }
     btn.hidden = !(own || mine || anyMine());
     btn.className = open ? "on" : "";
     panel.hidden = !open;

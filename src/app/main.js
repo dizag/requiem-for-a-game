@@ -147,7 +147,7 @@ const panel = createCommandPanel({
         routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER },
   // remote command Task 5: COMMAND shows wherever I own a maze (command.target)
   anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),
-  onClose: () => command.target.closed(),
+  onClose: (byUser) => command.target.closed(byUser),
   // Task 6: the ALERT button on top of the panel
   onJump: () => command.target.jumpAlert(command.book), hasAlert,
 });
@@ -188,7 +188,7 @@ const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
   goal: () => mission.goal()?.dest ?? null,
-  marks: () => command.marks(), onPick: (c) => command.target.pick(c), book: command.book });
+  marks: () => command.marks(), onPick: (c) => command.target.pick(c), book: command.book, startOpen: true });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);
 // a SHOP button in the lobby panel and the HUD (not the world map: it opens

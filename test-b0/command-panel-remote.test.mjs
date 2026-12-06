@@ -86,17 +86,20 @@ test("openWhenOwned(): opens on the first owned frame, not before", () => {
 test("closing the panel by its button says onClose", () => {
   const d = fakePanelDom();
   let closed = 0;
-  const p = createCommandPanel({ root: d.root, col: COL, sz: {}, onClose: () => { closed++; } });
+  let by = null;
+  const p = createCommandPanel({ root: d.root, col: COL, sz: {}, onClose: (u) => { closed++; by = u; } });
   p.update(ownedView(), CMD);
   d.btn.fire("click");
   d.btn.fire("click");
   assert.equal(p.isOpen(), false);
   assert.equal(closed, 1);
+  assert.equal(by, true, "the player's own close");
 });
 test("fix round 1: an open panel that a not-owned frame shuts says onClose too", () => {
   const d = fakePanelDom();
   let closed = 0;
-  const p = createCommandPanel({ root: d.root, col: COL, sz: {}, onClose: () => { closed++; } });
+  let by = null;
+  const p = createCommandPanel({ root: d.root, col: COL, sz: {}, onClose: (u) => { closed++; by = u; } });
   p.update(foreignView(), CMD);
   assert.equal(closed, 0, "closed already: nothing to say");
   p.update(ownedView(), CMD);
@@ -105,6 +108,7 @@ test("fix round 1: an open panel that a not-owned frame shuts says onClose too",
   p.update(foreignView(), CMD);
   assert.equal(p.isOpen(), false);
   assert.equal(closed, 1);
+  assert.equal(by, false, "a frame's close, not the player's");
   p.reset();
   assert.equal(closed, 1, "reset is not the player's close");
 });

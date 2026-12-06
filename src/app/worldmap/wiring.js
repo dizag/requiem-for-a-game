@@ -7,14 +7,15 @@
 //   remote command Task 3, all optional: o.marks: () -> {attacked, viewing}
 //   (default: the book's codes, nothing watched); o.onPick(code): my maze
 //   clicked; o.book: an AttackBook, a change of it redraws; o.raf: the view's
-//   animation frame (tests).
+//   animation frame (tests). o.startOpen: the map is open from the start
+//   (owner 2026-12-06: no need to press MAP first; MAP still hides it).
 //   o.createView / o.createController: worldmap/view.js and controller.js
 //   unless a test hands fakes.
 import { createWorldMapController } from "./controller.js";
 import { createWorldMapView } from "./view.js";
 
 export class WorldMapWiring {
-  constructor({ state, roots, cellPx, palette, goal = () => null, marks, onPick, book, raf,
+  constructor({ state, roots, cellPx, palette, goal = () => null, marks, onPick, book, raf, startOpen = false,
                 createView = createWorldMapView, createController = createWorldMapController }){
     let map = null;
     const view = createView(roots, { cellPx, palette, onToggle: () => map.toggle(),
@@ -25,6 +26,7 @@ export class WorldMapWiring {
     });
     this.controller = map;
     if (book) book.onChange(() => map.redraw());
+    if (startOpen) map.open();
   }
 
   onMap(m){ this.controller.onMap(m); }

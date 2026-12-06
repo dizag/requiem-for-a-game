@@ -17,7 +17,6 @@ export default {
   "net.nickTaken": "NAME \"{taken}\" IS TAKEN HERE — you play as \"{use}\"",
   "net.roomGone": "ROOM CLOSED (its owner opened a new one) — R or pick another room",
   "net.full": "ROOM FULL OR THE ROUND RUNS WITH NO FREE SEATS — pick another room or open your own maze",
-  "net.seatFree": "seat {seat} is free from tick {from} — continuing without it",
   "net.desync": "DESYNC · {why} — R for a new game",
   "net.desyncCmd": "DESYNC · command for tick {tick} after it ran — R for a new game",
   "net.desyncTick": "DESYNC @tick {tick} — R for a new game",

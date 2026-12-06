@@ -14,3 +14,14 @@ test("open(): closed -> opens and asks; open -> stays open, no second ask", () =
   c.toggle();
   assert.equal(c.isOpen(), false);
 });
+
+test("owner 2026-12-06: WorldMapWiring startOpen opens the map from the start", async () => {
+  const { WorldMapWiring } = await import("../src/app/worldmap/wiring.js");
+  let shown = null;
+  const createView = () => ({ render(){}, show(v){ shown = v; } });
+  const w = new WorldMapWiring({ state: {}, roots: {}, cellPx: 4, palette: {}, createView, startOpen: true });
+  assert.equal(w.controller.isOpen(), true);
+  assert.equal(shown, true);
+  const w2 = new WorldMapWiring({ state: {}, roots: {}, cellPx: 4, palette: {}, createView });
+  assert.equal(w2.controller.isOpen(), false);
+});

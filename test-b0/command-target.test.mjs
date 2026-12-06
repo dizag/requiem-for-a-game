@@ -214,3 +214,43 @@ test("the hero goes to the lobby, then into another maze: the side stays on A", 
   assert.equal(t.viewing(), "A");
   assert.deepEqual(log.updates, ["side1", "side2"]);
 });
+
+// owner 2026-12-06: the panel opens by itself, until the player closes it
+function autoFakes(o){
+  const f = fakes(o);
+  const t = new CommandTarget({ panel: f.panel, side: f.side, state: f.state, auto: true });
+  return { ...f, t };
+}
+test("auto: in my maze the panel opens by itself; off it, my home maze as a side", () => {
+  const a = autoFakes();
+  a.t.mainUpdate("main", {});
+  assert.equal(a.log.opens, 1);
+  assert.deepEqual(a.log.sideOpen, []);
+  const b = autoFakes({ cur: "X" });
+  b.t.mainUpdate("main", {});
+  assert.deepEqual(b.log.sideOpen, ["H"]);
+});
+test("auto: the player's close stops it; a pick on the map turns it on again", () => {
+  const a = autoFakes({ cur: "X" });
+  a.t.mainUpdate("main", {});
+  a.t.closed(true);
+  a.t.mainUpdate("main", {});
+  assert.deepEqual(a.log.sideOpen, ["H"], "no reopen after the player's close");
+  a.t.pick("A");
+  a.t.closed(false);                       // a frame's close: auto stays
+  a.t.mainUpdate("main", {});
+  assert.deepEqual(a.log.sideOpen, ["H", "A", "A"]);
+});
+test("auto: a lost side stops it (no redial every frame)", () => {
+  const a = autoFakes({ cur: "X" });
+  a.t.mainUpdate("main", {});
+  a.t.gone("H");
+  a.t.mainUpdate("main", {});
+  assert.deepEqual(a.log.sideOpen, ["H"]);
+});
+test("without auto (the default) nothing opens by itself", () => {
+  const a = fakes({ cur: "X" });
+  a.t.mainUpdate("main", {});
+  assert.equal(a.log.opens, 0);
+  assert.deepEqual(a.log.sideOpen, []);
+});

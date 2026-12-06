@@ -145,7 +145,7 @@
     text-align:center;color:#eafff6;background:rgba(7,11,30,.55);border:1px solid rgba(95,242,216,.55);
     animation:toastFade var(--toast-ms,7000ms) ease-in forwards}
   @keyframes toastFade{0%,70%{opacity:1}100%{opacity:0}}
-  /* world-map Task 11: the world map (under the buttons; read-only) */
+  /* world-map Task 11: the world map (owner 2026-12-06: right under the maze, above the COMMAND panel) */
   #worldMap{width:460px;max-width:96vw}
   .worldmap{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;
     background:rgba(7,11,30,.94);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:10px}
@@ -249,6 +249,7 @@
 <div id="toasts"></div>
 <div class="wrap">
   <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div id="hudTempoLine" class="hud-tempo" hidden></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div><div id="carry" class="hud-hp hud-carry" hidden><span class="hud-label"></span><canvas width="16" height="16"></canvas></div></div></div>
+  <div id="worldMap" hidden></div>
   <div id="cmd"></div>
   <div id="portal" hidden></div>
   <div class="btns">
@@ -257,7 +258,6 @@
     <button id="br">TURN RIGHT &#9681;</button>
   </div>
   <div class="btns"><button id="exit" class="small">EXIT GAME (menu)</button><button id="mapBtn" type="button" class="small"></button></div>
-  <div id="worldMap" hidden></div>
   <div id="hudShop" class="shop-slot"></div>
   <div id="hudFee" class="fee-slot"></div>
   <div id="hudTempo" class="tempo-slot"></div>

@@ -7,19 +7,24 @@
 //   side: SideCommand (code / open / close / input.emit)
 //   state: PageState (curCode, homeCode, isMine)
 //   onView() (optional): viewing() changed (the world map redraws its frame)
+//   auto (optional): owner 2026-12-06, the panel opens by itself (my maze
+//   here, else the last picked / home maze as a side) until the player
+//   closes it; a pick on the world map (or COMMAND off my maze) turns it on
+//   again. A side that could not open or was lost stops it (no redial loop)
 import { IntentInput } from "./intent-input.js";
 
 const NOOP = () => {};
 
 export class CommandTarget {
-  #panel; #side; #state; #onView;
+  #panel; #side; #state; #onView; #auto;
+  #autoWanted = false;
   #picked = "";        // the side maze the panel shows ("" = the main loop)
   #lastPicked = "";
   #lastView = "";
   mainInput = new IntentInput();   // the main loop's face of the panel
 
-  constructor({ panel, side, state, onView }){
-    this.#panel = panel; this.#side = side; this.#state = state;
+  constructor({ panel, side, state, onView, auto = false }){
+    this.#panel = panel; this.#side = side; this.#state = state; this.#auto = this.#autoWanted = auto;
     this.#onView = onView || NOOP;
     panel.onIntent((it) => this.#order(it));
   }
@@ -38,7 +43,15 @@ export class CommandTarget {
     // panel stays on it, now on the main loop's frames (fix round 1)
     if (sc && sc === this.#state.curCode){ this.#drop(); this.#panel.openWhenOwned(); }
     if (!this.#sideCode()) this.#panel.update(v, info);
+    if (this.#auto && !this.#panel.isOpen()) this.#autoOpen();
     this.#changed();
+  }
+
+  // the panel opens by itself: on my maze here, else on a maze of mine as a side
+  #autoOpen(){
+    const s = this.#state;
+    if (s.isMine(s.curCode)) this.#panel.openWhenOwned();
+    else this.want();
   }
 
   sideUpdate(v, info){
@@ -49,6 +62,7 @@ export class CommandTarget {
     const s = this.#state;
     if (!code || !s.isMine(code)) return;
     this.#lastPicked = code;
+    this.#autoOn();
     if (code === this.#sideCode()){ this.#panel.openWhenOwned(); return; }
     if (code === s.curCode) this.#drop();
     else this.#show(code);
@@ -78,12 +92,14 @@ export class CommandTarget {
   // the side loop ended (SideCommand onGone) or the relay said I lost it
   gone(code){
     if (!code || code !== this.#sideCode()) return;
+    this.#auto = false;
     this.#drop();
     this.#changed();
   }
 
   // the player closed the panel: a side maze's socket goes with it
-  closed(){
+  closed(byUser){
+    if (byUser) this.#auto = false;
     if (!this.#sideCode()) return;
     this.#drop();
     this.#changed();
@@ -91,6 +107,10 @@ export class CommandTarget {
 
   // the main maze's orders are drawn while the panel shows it (hooks.panelOpen)
   mainOpen(){ return this.#panel.isOpen() && !this.#sideCode(); }
+
+  // a pick or COMMAND by the player: the panel opens by itself again
+  // (only where the page asked for it: auto is a constructor choice)
+  #autoOn(){ if (this.#autoWanted) this.#auto = true; }
 
   #show(code){
     this.#panel.reset();

@@ -122,7 +122,7 @@ export function installInbox(R) {
     if (m.t === "peer") return;
     if (S.ls) {
       S.ls.onMsg(m);
-      if (m.t === "V") R.note("net.seatFree", { seat: m.seat, from: m.from });
+      // owner 2026-12-06: no "seat N is free from tick T" line: it told the player nothing
       if (m.t === "H") checkH(m.tick, m.src, m.h);
     }
   }
