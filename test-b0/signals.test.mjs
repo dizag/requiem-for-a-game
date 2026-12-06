@@ -109,3 +109,14 @@ test("n 0 for the shown code hides the bar once", () => {
   router.onSignal({ t: "alert", code: "A", n: 0 });
   assert.equal(log.filter((x) => x === "hide").length, 1);
 });
+
+// remote-command Task 5: a lost maze tells onLost (the side commander shuts)
+test("lost calls onLost(code); no code: not", () => {
+  const lost = [];
+  const alertBar = { code: () => "", show(){}, hide(){} };
+  const router = new SignalRouter({ state: new PageState(), alertBar, portal: {}, lobby: null,
+    openPresence: () => ({ home(){} }), onLost: (c) => lost.push(c) });
+  router.onSignal({ t: "lost", code: "A" });
+  router.onSignal({ t: "lost" });
+  assert.deepEqual(lost, ["A"]);
+});

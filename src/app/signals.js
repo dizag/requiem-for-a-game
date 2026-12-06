@@ -15,17 +15,20 @@
 //   field shows where I own a square); economy Task 15: mission(m), the
 //   taker's {t:"mission"} (the delivery window), routed the same way
 //   maze tempo Task 8: tempo(m), the relay's {t:"tempo"} answer (the slider)
+//   remote command Task 5, optional: o.book (an AttackBook, shared with the
+//   world map); o.onLost(code), a maze of mine lost (the side commander shuts)
 import { AttackBook } from "./command/attack-book.js";
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
 const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, changed(){} };
 
 export class SignalRouter {
-  #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ;
+  #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ; #onLost;
   #econOnly = false;   // T14 fix round 1: the lobby socket is the shop's only
 
-  constructor({ state, alertBar, portal, lobby, openPresence, econ, book }){
+  constructor({ state, alertBar, portal, lobby, openPresence, econ, book, onLost }){
     this.#book = book || new AttackBook();
+    this.#onLost = onLost || (() => {});
     this.#state = state;
     this.#alertBar = alertBar;
     this.#portal = portal;
@@ -97,6 +100,7 @@ export class SignalRouter {
     const s = this.#state;
     s.dropMine(m.code);
     this.#book.drop(m.code);
+    this.#onLost(m.code);
     if (this.#alertBar.code() === m.code) this.#alertBar.hide();
     // my MY MAZE went: the relay has a new starter code for me
     if (m.code === s.homeCode){ s.owned = false; s.homeCode = ""; if (s.presence) s.presence.home(); }

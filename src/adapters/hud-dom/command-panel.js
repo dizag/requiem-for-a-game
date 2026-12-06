@@ -41,10 +41,16 @@ import { queueOrders, flushOrders, accepted } from "./command-queue.js";
  *          ours:string, foreign:string, wall:string}} o.col  the plan's colours
  * @param {{fadeAlpha:number, heroR:number, meR:number, ghostSize:number,
  *          ringGap:number, iconSize:number}} o.sz  the plan's sizes (% values)
+ * remote-command Task 5, all optional: o.anyMine() -> I own a maze (the
+ * button shows on any view then); o.onWant() a click on a view I may not
+ * command (CommandTarget.want); o.onClose() the player closed the panel.
  */
 function createCommandPanel(o){
   const root = o.root, col = o.col, sz = o.sz, doc = root.ownerDocument;
+  const NOOP = () => {};
+  const anyMine = o.anyMine || (() => false), onWant = o.onWant || NOOP, onClose = o.onClose || NOOP;
   let cb = null, view = null, open = false, openOnOwn = false, lastInfo = null;
+  let wantOpen = false;        // openWhenOwned(): open on the next owned frame
   let S = newState(), memo = {}, L = null;
   // the orders still to go, latest per ghost (command-queue.js): sent
   // frame by frame in update(), each kept until its send is accepted
@@ -163,15 +169,19 @@ function createCommandPanel(o){
   const SEEN = { true: (v) => v.conquest.ownerSeat, false: (v) => v.me };
   const seenFrom = (v, info) => SEEN[!!(info && info.commander && v.conquest)](v);
 
+  // the player shuts the panel (the button, CLOSE): onClose
+  const shut = () => { open = false; wantOpen = false; onClose(); };
   btn.addEventListener("click", () => {
     if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "cmd", c: { k: "own" } }); return; }
-    if (owns(view, lastInfo)){ open = !open; sync(); paint(); }
+    if (!owns(view, lastInfo)){ onWant(); return; }
+    if (open) shut(); else open = true;
+    sync(); paint();
   });
 
   // the panel's [data-x] buttons
   const ACT = {
     clear: () => pressClear(S, memo),
-    close(){ open = false; sync(); return []; },
+    close(){ shut(); sync(); return []; },
   };
   // a button's data attribute -> its press; each returns the intents it sends
   const CLICK = {
@@ -208,9 +218,9 @@ function createCommandPanel(o){
 
   function sync(){
     const own = canOwn(view, lastInfo), mine = owns(view, lastInfo);
-    if (mine && openOnOwn){ open = true; openOnOwn = false; }
+    if (mine && (openOnOwn || wantOpen)){ open = true; openOnOwn = false; wantOpen = false; }
     if (!mine){ open = false; if (!own) openOnOwn = false; }
-    btn.hidden = !(own || mine);
+    btn.hidden = !(own || mine || anyMine());
     btn.className = open ? "on" : "";
     panel.hidden = !open;
   }
@@ -237,6 +247,14 @@ function createCommandPanel(o){
     },
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */
     isOpen: () => open,
+    /** the panel opens by itself on the next View I own (a maze picked on the map) */
+    openWhenOwned(){ wantOpen = true; sync(); paint(); },
+    /** another maze from now: forget() and close; the last View goes too */
+    reset(){
+      forget();
+      open = false; openOnOwn = false; wantOpen = false; view = null; lastInfo = null;
+      sync();
+    },
     dispose(){
       cb = null;
       panel.removeEventListener("click", onClick);

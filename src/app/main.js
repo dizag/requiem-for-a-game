@@ -34,6 +34,7 @@ import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
+import { CommandWiring } from "./command/wiring.js";
 import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
@@ -139,11 +140,19 @@ const panel = createCommandPanel({
         ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
         routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
         routeCover: DEFAULTS.PLAN_ROUTE_COVER },
+  // remote command Task 5: COMMAND shows wherever I own a maze (command.target)
+  anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),
+  onClose: () => command.target.closed(),
 });
+// the panel's View and orders: my own loop or a maze picked on the world map
+const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
+const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globalThis), relay: RELAY,
+  createRelayNet, core: Core, createLoop, worldMaker, registry: PLUGIN_REG, replay: replayBundle,
+  onView: () => worldMap.redraw() });
 const tempoHud = createTempoHud($("hudTempoLine"));
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {
-  update(v, info){ hud.update(v, info); panel.update(v, info); tempoHud.update(v); },
+  update(v, info){ hud.update(v, info); command.target.mainUpdate(v, info); tempoHud.update(v); },
   dispose(){},
 };
 
@@ -166,7 +175,8 @@ const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
-  goal: () => mission.goal()?.dest ?? null });
+  goal: () => mission.goal()?.dest ?? null,
+  marks: () => command.marks(), onPick: (c) => command.target.pick(c), book: command.book });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);
 // a SHOP button in the lobby panel and the HUD (not the world map: it opens
@@ -224,23 +234,26 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
     if (r && r.kind === "owned" && !(r.attackers > 0)) alertBar.hide();
   } });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
-const signals = new SignalRouter({ state, alertBar, portal, lobby,
+const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
+  onLost: (c) => command.target.gone(c),
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
           tempo: (m) => tempo.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
-const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick,
+// (the main maze draws its orders only while the panel shows it, not a side maze)
+const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => command.target.mainOpen() },
+  doc: document, play, exitRoom, exitPick,
   home: shell.conquestCode, say: (key) => portal.notice(key),
   won: () => toast.show("conquest.toast") });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
-  inputs: () => [keys, touch, panel, hud], createLoop, hooksFor: (net) => hooks.for(net) };
+  inputs: () => [keys, touch, command.target.mainInput, hud], createLoop, hooksFor: (net) => hooks.for(net) };
 const opener = new SessionOpener({
   ...loopParts, state, shell, lobby, alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),
   say: (key) => portal.notice(key),
-  relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS }, createRelayNet,
+  relay: RELAY, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => { myMap = m || null; seatTints.onMap(m); worldMap.onMap(m); fee.refresh(); },
+  onMap: (m) => { myMap = m || null; seatTints.onMap(m); command.book.fromMap(m); worldMap.onMap(m); fee.refresh(); },
 });
 const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
                                 location, history });
