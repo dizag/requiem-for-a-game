@@ -5,7 +5,6 @@
 // own: palette is the theme's "worldmap" (src/adapters/assets-pixelnight);
 // cellPx is the config's WORLDMAP_CELL_PX. The map's top-left cell is its
 // model's bounds corner (x0, y0); y grows to the south, as on the grid.
-import { t } from "../../lang/index.js";
 
 const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
 const HERE_R = 0.25;     // the here dot's radius, as a part of the square
@@ -46,29 +45,29 @@ function star(ctx, colour, r){
 const GOAL = { true: star, false: () => undefined };
 // maze tempo Task 9: a square off the normal speed carries its percent,
 // small, in its top-left corner (the here mark's colour)
-function badge(ctx, P, c, r){
+function badge(ctx, P, c, r, text){
   ctx.fillStyle = P.here;
   ctx.font = Math.max(1, Math.round(r.s * BADGE_FONT)) + "px " + BADGE_FAMILY;
   ctx.textAlign = "left"; ctx.textBaseline = "top";
-  ctx.fillText(t("map.tempo", { pct: c.tempo }), r.x + r.s * BADGE_PAD, r.y + r.s * BADGE_PAD);
+  ctx.fillText(text(c.tempo), r.x + r.s * BADGE_PAD, r.y + r.s * BADGE_PAD);
 }
 const BADGE = { true: badge, false: () => undefined };
 
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {{cells:Array, bounds:{x0:number,y0:number,x1:number,y1:number}}} model  mapModel's
- * @param {{cellPx:number, palette:Object}} o
+ * @param {{cellPx:number, palette:Object, tempoText?:function(number):string}} o  tempoText: the badge's words for a percent (the caller's text port)
  */
 function paintWorldMap(ctx, model, o){
   const P = o.palette, px = o.cellPx, b = model.bounds;
-  const inset = Math.round(px * GAP);
+  const inset = Math.round(px * GAP), text = o.tempoText || String;
   ctx.clearRect(0, 0, (b.x1 - b.x0 + 1) * px, (b.y1 - b.y0 + 1) * px);
   for (const c of model.cells){
     const r = { x: (c.x - b.x0) * px + inset, y: (c.y - b.y0) * px + inset, s: px - 2 * inset };
     (Object.hasOwn(PAINT, c.fill) ? PAINT[c.fill] : PAINT.empty)(ctx, P, c, r);
     GOAL[c.goal === true](ctx, P.goal, r);
     HERE[c.here === true](ctx, P.here, r);
-    BADGE[Number.isInteger(c.tempo)](ctx, P, c, r);
+    BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
   }
 }
 

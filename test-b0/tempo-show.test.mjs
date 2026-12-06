@@ -62,7 +62,7 @@ test("the painter writes the badge text on a 120 square and nothing on a 100 one
   const palette = loadAssets().get("worldmap");
   const ctx = fakeCtx();
   const m = mapModel({ here: null, squares: [{ x: 0, y: 0, whose: "mine", tempo: 100 }, { x: 1, y: 0, whose: "foreign", tempo: 120 }], fog: [] });
-  paintWorldMap(ctx, m, { cellPx: 40, palette });
+  paintWorldMap(ctx, m, { cellPx: 40, palette, tempoText: (pct) => t("map.tempo", { pct }) });
   const texts = ctx.calls.filter((c) => c[0] === "fillText");
   assert.equal(texts.length, 1);
   assert.equal(texts[0][1], t("map.tempo", { pct: 120 }));

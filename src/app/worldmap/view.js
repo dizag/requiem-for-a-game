@@ -26,7 +26,8 @@ function createWorldMapView(roots, o){
     const b = model.bounds, px = o.cellPx;
     canvas.width = Math.max(1, (b.x1 - b.x0 + 1) * px);
     canvas.height = Math.max(1, (b.y1 - b.y0 + 1) * px);
-    paintWorldMap(canvas.getContext("2d"), model, { cellPx: px, palette: o.palette });
+    paintWorldMap(canvas.getContext("2d"), model, { cellPx: px, palette: o.palette,
+                                                      tempoText: (pct) => t("map.tempo", { pct }) });
   }
   function show(open){ root.hidden = !open; }
   return { render, show };
