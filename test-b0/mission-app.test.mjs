@@ -273,3 +273,21 @@ test("the wiring's goal reads the map", () => {
   w.onMsg({ t: "mission", id: "m1", dest: { x: 1, y: -1, label: "" }, reward: 5, left: 1000 });
   assert.equal(w.goal().side, "E");
 });
+
+// owner 2026-12-06: without a maze of my own every exit is closed for me —
+// no door is lit and the window says what to do first
+test("a carrier who may not pass a portal: no goal, 'take a maze first'", () => {
+  setLang("en");
+  let can = false;
+  const shown = [];
+  const w = new MissionWiring({ doc: null, host: null, now: () => 0, noticeMs: 10, here: () => ({ x: 0, y: 0 }),
+    canLeave: () => can, timers: { after: () => () => {}, every: () => () => {} },
+    createView: () => ({ render(p){ shown.push(p); } }) });
+  w.onMsg(TAKEN);
+  assert.equal(w.goal(), null);
+  assert.equal(say(shown.at(-1).way), "Take a maze of your own first — then the doors open");
+  assert.equal(say(shown.at(-1).reward), "Reward: 150 points", "the rest of the window stays");
+  can = true;
+  assert.equal(w.goal().side, "N");
+  assert.equal(sayWay(w.model.panel(0, { x: 0, y: 0 }, true)), "Follow the glowing door 📦 · 3 mazes to go");
+});

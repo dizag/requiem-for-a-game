@@ -14,7 +14,8 @@
 //   hands a fake; o.here() -> my square {x, y} now or null (the way line;
 //   main.js keeps the last {t:"map"}'s here; goal() reads it too);
 //   o.map() -> the last {t:"map"} or null (goal(): only doors that lead
-//   to an existing square, route.js).
+//   to an existing square, route.js); o.canLeave() -> I may pass a portal
+//   (I own my maze); false: no door is lit, the window says to take a maze.
 import { MissionModel } from "./model.js";
 import { createMissionView } from "./view.js";
 import { goalSide } from "./way.js";
@@ -23,13 +24,14 @@ const SECOND_MS = 1000;   // the countdown shows seconds
 const NONE = () => {};
 
 export class MissionWiring {
-  #model; #view; #now; #timers; #noticeMs; #phase; #here; #map;
+  #model; #view; #now; #timers; #noticeMs; #phase; #here; #map; #canLeave;
   #stopTick = NONE; #stopClose = NONE; #ticking = false;
 
-  constructor({ doc, host, storage = null, now, timers, noticeMs, here = () => null, map = () => null, createView = createMissionView }){
+  constructor({ doc, host, storage = null, now, timers, noticeMs, here = () => null, map = () => null, canLeave = () => true, createView = createMissionView }){
     this.#now = now;
     this.#here = here;
     this.#map = map;
+    this.#canLeave = canLeave;
     this.#timers = timers;
     this.#noticeMs = noticeMs;
     this.#model = new MissionModel({ now });
@@ -48,6 +50,7 @@ export class MissionWiring {
   // the door to light (owner 2026-12-06): {side, dest} while I carry a
   // package and its square is not mine now, else null (render + world map)
   goal(){
+    if (!this.#canLeave()) return null;
     const dest = this.#model.dest, side = goalSide(this.#here(), dest, this.#map());
     return side ? { side, dest } : null;
   }
@@ -59,7 +62,7 @@ export class MissionWiring {
     this.#render();
   }
 
-  #render(){ this.#view.render(this.#model.panel(this.#now(), this.#here())); }
+  #render(){ this.#view.render(this.#model.panel(this.#now(), this.#here(), this.#canLeave())); }
 
   // the countdown's repaint runs while on
   #tick(on){

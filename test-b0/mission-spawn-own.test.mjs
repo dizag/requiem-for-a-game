@@ -37,7 +37,7 @@ const ring = (r) => {
 };
 
 // owned: {"x,y": cid} — the conquered squares' records
-function make({ known, owned }) {
+function make({ known, owned, canLeave }) {
   const store = openStore(), homes = { grid };
   const registry = new RoomRegistry({ endedMs: 0, clock });
   const queries = new SeatQueries();
@@ -51,7 +51,8 @@ function make({ known, owned }) {
   const book = new MissionBook({ store, clock });
   book.load({});
   const spawn = new MissionSpawn({ book, registry, homes, knowledge, queries, stamps, maps,
-                                   nums: { ...DEFAULTS, MISSION_MAX_OPEN: 1 }, clock, rand: stepped() });
+                                   nums: { ...DEFAULTS, MISSION_MAX_OPEN: 1 }, clock, rand: stepped(),
+                                   ...(canLeave ? { canLeave } : {}) });
   return { registry, book, spawn };
 }
 // a running conquest room on (0,0), its seats played by `cids`
@@ -96,4 +97,27 @@ test("every square in range is the player's own: no mission; a visitor there get
   const visit = make({ known: { V: ring(4) }, owned: all });
   room(visit, ["V"]);
   assert.ok(visit.spawn.tick());
+});
+
+// owner 2026-12-06: a player with no maze of its own has every exit closed
+// (portal/controller.js) — a package there could never be delivered
+test("no seated player can leave through a portal: no mission; one who can is enough", () => {
+  const stuck = make({ known: { A: ring(4), B: ring(4) }, owned: {}, canLeave: () => false });
+  room(stuck, ["A", "B"]);
+  assert.equal(stuck.spawn.tick(), null);
+  assert.deepEqual(stuck.book.open(), []);
+  const mixed = make({ known: { A: ring(4), B: ring(4) }, owned: {}, canLeave: (cid) => cid === "B" });
+  room(mixed, ["A", "B"]);
+  assert.ok(mixed.spawn.tick());
+});
+
+test("buildEconomy: canLeave is 'the player owns its maze' (records.ownedBy)", () => {
+  const { buildEconomy } = require("../server/compose/economy.cjs");
+  const e = buildEconomy({ registry: new RoomRegistry({ endedMs: 0, clock }), queries: new SeatQueries(),
+                           outcomes: {}, events: { on() {} }, timeline: {}, clock, sendX: () => {},
+                           oPoll: 1, oAhead: 1, cmdMax: 1, store: openStore(), wallets: {}, homes: { grid },
+                           knowledge: {}, maps: {},
+                           records: { ownedBy: (cid) => (cid === "A" ? { cid } : null) } });
+  assert.equal(e.missionSpawn.canLeave("A"), true);
+  assert.equal(e.missionSpawn.canLeave("B"), false);
 });

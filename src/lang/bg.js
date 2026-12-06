@@ -130,6 +130,7 @@ export default {
   "mission.follow1": "Следвай светещата врата 📦 · следващият лабиринт",
   "mission.wayHere": "Къде: този лабиринт",
   "mission.wayAt": "Къде: квадрат {x}, {y}",
+  "mission.needMaze": "Първо завладей свой лабиринт — тогава вратите се отварят",
   "mission.reward": "Награда: {reward} точки",
   "mission.left": "Остава: {min}:{sec}",
   "mission.paid": "Доставено! +{reward} точки",

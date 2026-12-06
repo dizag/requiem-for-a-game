@@ -50,6 +50,7 @@ export default {
   "mission.follow1": "Follow the glowing door 📦 · the next maze",
   "mission.wayHere": "Where: this maze",
   "mission.wayAt": "Where: square {x}, {y}",
+  "mission.needMaze": "Take a maze of your own first — then the doors open",
   "mission.reward": "Reward: {reward} points",
   "mission.left": "Time left: {min}:{sec}",
   "mission.paid": "Delivered! +{reward} points",

@@ -11,7 +11,9 @@
 // nothing (a paid with none shown still says what was paid).
 // leftAt(now) -> {min, sec}, never below 0:00; panel(now, here): what the
 // view shows, as lang keys ({key, args}), never text; the label line only
-// when the square has one, the way line from here (way.js). close(): no window.
+// when the square has one, the way line from here (way.js) — or, for a
+// player who may not pass a portal yet (canLeave false: no maze of its own),
+// "take a maze first". close(): no window.
 
 import { wayTo } from "./way.js";
 
@@ -41,15 +43,21 @@ const APPLY = {
   none: (s) => s,
 };
 
+// the way line by "I may pass a portal" (owner 2026-12-06: without a maze of
+// my own every exit is closed — the guide would lead nowhere)
+const WAY = {
+  true:  (here, dest) => wayTo(here, dest),
+  false: () => ({ key: "mission.needMaze" }),
+};
 // what the window shows, by the state's phase
 const CLOSED = Object.freeze({ open: false, to: null, way: null, reward: null, left: null, note: null });
 const PANEL = {
   none: () => CLOSED,
   paid: (s) => ({ ...CLOSED, open: true, note: { key: "mission.paid", args: { reward: s.paid } } }),
   gone: () => ({ ...CLOSED, open: true, note: { key: "mission.gone" } }),
-  carry: (s, left, here) => ({ open: true, note: null,
+  carry: (s, left, here, canLeave) => ({ open: true, note: null,
     to: s.label ? { key: "mission.to", args: { label: s.label } } : null,
-    way: wayTo(here, s.dest),
+    way: WAY[canLeave](here, s.dest),
     reward: { key: "mission.reward", args: { reward: s.reward } },
     left: { key: "mission.left", args: { min: left.min, sec: String(left.sec).padStart(PAD, "0") } } }),
 };
@@ -90,8 +98,8 @@ export class MissionModel {
   }
 
   // here: my square now {x, y} or null (the way line is said from it)
-  panel(now, here = null){
+  panel(now, here = null, canLeave = true){
     const s = this.#s;
-    return PANEL[phaseOf(s)](s, this.leftAt(now), here);
+    return PANEL[phaseOf(s)](s, this.leftAt(now), here, !!canLeave);
   }
 }

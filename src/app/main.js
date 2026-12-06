@@ -178,7 +178,7 @@ shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
 // only the taker (the signal router below, any socket)
 let myMap = null;  // the last {t:"map"}: my square now (here) and the squares that exist (the delivery's way)
 const mission = new MissionWiring({ doc: document, host: $("missionWin"), storage: window.localStorage, now: () => Date.now(),
-  here: () => (myMap && myMap.here) || null, map: () => myMap,
+  here: () => (myMap && myMap.here) || null, map: () => myMap, canLeave: () => !!state.owned,
   timers: { after: (ms, f) => { const h = setTimeout(f, ms); return () => clearTimeout(h); },
             every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } },
   noticeMs: loadAssets().get("notice").missionMs });

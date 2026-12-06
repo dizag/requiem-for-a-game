@@ -1,7 +1,9 @@
 // mission-spawn.cjs — MissionSpawn: every MISSION_EVERY_MS the relay may
 // place a mission package (economy plan, Task 10). Only in a maze someone
 // plays now: a running conquest room (r.sq) with the mission plugin and a
-// live seat. The destination is a square of the world grid MISSION_DIST_MIN
+// live seat whose player can leave it through a portal (canLeave: it owns its
+// maze — before that every exit is closed for it, portal/controller.js, and
+// a package it took could never be delivered). The destination is a square of the world grid MISSION_DIST_MIN
 // ..MISSION_DIST_MAX (Manhattan) from the room's square, never that square,
 // that a player seated there knows (the union of their known lists) and that
 // is not the own maze of any of them (economy spec: a destination is never
@@ -36,7 +38,8 @@ function floorCells(text) {
 }
 
 class MissionSpawn {
-  constructor({ book, registry, homes, knowledge, queries, stamps, maps, nums, clock, rand }) {
+  constructor({ book, registry, homes, knowledge, queries, stamps, maps, nums, clock, rand,
+                canLeave = () => true }) {
     this.book = book;               // MissionBook
     this.registry = registry;       // RoomRegistry (values)
     this.homes = homes;             // HomeSquares (grid.at)
@@ -47,6 +50,7 @@ class MissionSpawn {
     this.nums = nums;               // MISSION_* (numbers.js DEFAULTS)
     this.clock = clock;             // { now, setInterval, clearInterval }
     this.rand = rand;               // () -> [0, 1)
+    this.canLeave = canLeave;       // cid -> the player may pass a portal (owns its maze)
     this.timer = null;
     this.seq = 0;
   }
@@ -85,7 +89,7 @@ class MissionSpawn {
     return out;
   }
   played(r) {
-    return isRunning(r) && !!r.sq && hasMission(r) && this.seatedCids(r).length > 0;
+    return isRunning(r) && !!r.sq && hasMission(r) && this.seatedCids(r).some((cid) => this.canLeave(cid));
   }
   seatedCids(r) {
     const out = [];
