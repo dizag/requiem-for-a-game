@@ -2,14 +2,15 @@
 // plan of the whole maze (spec 2026-11-29-command-panel-design, Task 3).
 // Pure canvas drawing on a plain 2D ctx: no DOM lookup, no HTML, no theme
 // import; colours come only from col = {ghost(ci), hero(i, view), ours,
-// foreign, wall, ink (the route numbers' dark colour)}, and the sizes
+// foreign, wall, ink (the route numbers' dark colour), neutral (a tower
+// nobody holds)}, and the sizes
 // only from sz = {fadeAlpha, heroR, meR, ghostSize, ringGap, iconSize,
-// routeR, routeFont, routeCover}: the commands.plan.* numbers
+// routeR, routeFont, routeCover, tower (a tower's radius, % of a cell)}: the commands.plan.* numbers
 // (numbers-table.js), in % except routeR / routeFont (CSS px), handed in
 // by main.js (no config
 // import here either). Plan space: cell (x, y) covers [x*cell, (x+1)*cell)
 // on each axis.
-// Draw order: walls, the picked ghost's points, the ghosts, the live heroes
+// Draw order: walls, the siege towers, the picked ghost's points, the ghosts, the live heroes
 // with their marks (ring ours / foreign + a tiny line icon, heroMark).
 import { drawRegion } from "../../plugins/ghost-patrol/view.js";
 import { drawRoute } from "../../plugins/ghost-route/view.js";
@@ -70,6 +71,25 @@ function drawWalls(ctx, view, c, col){
   for (let i = 0; i < view.maze.length; i++){
     if (view.maze[i] !== 1) continue;
     ctx.fillRect((i % view.cols) * c, Math.floor(i / view.cols) * c, c, c);
+  }
+}
+
+// a tower's holder -> its colour: a hero's, else the neutral grey
+const TOWER_COL = { true: (col, v, h) => col.hero(h, v), false: (col) => col.neutral || col.wall };
+
+/** the siege towers: a disc in the holder's colour with a dark rim and a
+ *  small flag (pole + triangle) on it, radius sz.tower % of a cell */
+function drawTowers(ctx, view, c, col, sz){
+  const r = Math.max(2, c * sz.tower / PCT);
+  for (const tw of (view.siege ? view.siege.towers : [])){
+    const x = (tw.x + 0.5) * c, y = (tw.y + 0.5) * c;
+    const color = TOWER_COL[tw.holder >= 0](col, view, tw.holder);
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = col.ink || col.wall; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - r * 2);
+    ctx.lineTo(x + r, y - r * 1.5); ctx.lineTo(x, y - r); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.stroke();
   }
 }
 
@@ -167,6 +187,7 @@ function drawHeroes(ctx, view, c, col, sz, me){
 function drawPlan(ctx, view, S, L, col, sz, me = view.me){
   const c = L.cell;
   drawWalls(ctx, view, c, col);
+  drawTowers(ctx, view, c, col, sz);
   drawPoints(ctx, view, S, c, col, sz);
   drawGhosts(ctx, view, S, c, col, sz);
   drawHeroes(ctx, view, c, col, sz, me);

@@ -9,7 +9,7 @@
 //     heroes (an arrow when off the strip) and me; heroCol(v, i) a hero's
 //     colour.
 // T is the theme (draw.js themeOf). No DOM, no globals.
-import { font } from "./draw.js";
+import { font, drawTowerMark } from "./draw.js";
 
 export function drawBanner(ctx, T, W, H, txt, sub, color){
   const F = T.hud.font;
@@ -30,6 +30,23 @@ export function drawBanner(ctx, T, W, H, txt, sub, color){
     ctx.fillText(sub, W / 2, H / 2 + 30);
   }
   ctx.textAlign = "left";
+}
+
+// a tower on the minimap: a mark of 1.5 squares' radius, the flag at 4 squares
+const TOWER_R = 1.5, TOWER_FLAG = 4;
+// the holder's colour, as the maze draws it (a hero's, else the neutral one)
+const towerCol = (T, v, heroCol, holder) =>
+  [() => T.tower.neutral || T.hero.dead, () => heroCol(v, holder)][+(holder >= 0)]();
+
+/** the siege towers, in the shown rows only, each in its holder's colour */
+function drawMinimapTowers(ctx, T, v, heroCol, MX, MY, MM, ROFF, MH){
+  for (const tw of (v.siege ? v.siege.towers : [])){
+    const ry = tw.y - ROFF;
+    if (ry < 0 || ry > MH || tw.x < 0 || tw.x >= v.cols) continue;
+    const col = towerCol(T, v, heroCol, tw.holder);
+    const r = MM * TOWER_R;
+    drawTowerMark(ctx, T, MX + tw.x * MM + MM / 2, MY + ry * MM + MM / 2, r, r * 0.8, 1, MM * TOWER_FLAG, col);
+  }
 }
 
 export function drawMinimap(ctx, T, v, px, py, heroCol){
@@ -58,6 +75,7 @@ export function drawMinimap(ctx, T, v, px, py, heroCol){
     if (ry < 0 || ry > MH || gx < 0 || gx >= v.cols) continue;
     ctx.fillRect(MX + gx * MM - 1, MY + ry * MM - 1, MM + 2, MM + 2);
   }
+  drawMinimapTowers(ctx, T, v, heroCol, MX, MY, MM, ROFF, MH);
   ctx.font = "7px monospace";
   for (let i = 0; i < v.heroes.length; i++){
     const h = v.heroes[i];

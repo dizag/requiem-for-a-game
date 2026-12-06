@@ -136,11 +136,12 @@ const panel = createCommandPanel({
     hero: (i, v) => heroCol({ pal: PAL }, v, i),
     ours: PAL.ours, foreign: PAL.foreign, wall: loadAssets().get("wall").body,
     ink: loadAssets().get("bg").fill,
+    neutral: loadAssets().get("tower").neutral || loadAssets().get("hero").dead,
   },
   sz: { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
         ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
         routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
-        routeCover: DEFAULTS.PLAN_ROUTE_COVER },
+        routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER },
   // remote command Task 5: COMMAND shows wherever I own a maze (command.target)
   anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),
   onClose: () => command.target.closed(),

@@ -205,7 +205,10 @@ test("sessionHash uint32", () => {
   // (remote command Task 3: new numbers WORLDMAP_PULSE_MS, WORLDMAP_FRAME_PX —
   // the world map's frames; the numbers' hash is in the session hash): -> 940529044
   assert.notEqual(h, 2596589072, "the STD sessionHash: flags alone, ghosts revolt");
-  assert.equal(h, 940529044, "the STD sessionHash: the world map frame numbers");
+  assert.notEqual(h, 940529044, "the STD sessionHash: the world map frame numbers");
+  // (remote command Task 7: new number PLAN_TOWER, commands.plan.tower —
+  // the plan's tower size; in the numbers' hash): -> 772852753
+  assert.equal(h, 772852753, "the STD sessionHash: the plan tower number");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

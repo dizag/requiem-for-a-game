@@ -37,7 +37,7 @@ function fakeCtx(){
 const SZ = { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
              ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
              routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
-             routeCover: DEFAULTS.PLAN_ROUTE_COVER };
+             routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER };
 const COL = { ghost: (ci) => "G" + ci, hero: (i, v) => (assert.ok(v && v.heroes), "H" + i), ink: "INK", ours: "OURS", foreign: "FOREIGN", wall: "WALL" };
 
 test("planLayout fits the box", () => {
@@ -102,7 +102,7 @@ test("heroMark: owner / transit / attack, ours vs foreign", () => {
 });
 test("config: the small plan's sizes", () => {
   assert.deepEqual(SZ, { fadeAlpha: 60, heroR: 45, meR: 70, ghostSize: 80, ringGap: 25, iconSize: 100,
-                        routeR: 6, routeFont: 9, routeCover: 40 });
+                        routeR: 6, routeFont: 9, routeCover: 40, tower: 85 });
 });
 test("drawPlan: the picked ghost's fade comes from sz", () => {
   const { ctx, rec } = fakeCtx();
@@ -210,4 +210,21 @@ test("review m4: the big dot follows the same seat as the marks (the commander: 
   const dot = (h) => fills.find(f => f.style === h).r;
   assert.equal(dot("H0"), L.cell * SZ.meR / 100, "the owner seat's hero is the big one");
   assert.equal(dot("H1"), L.cell * SZ.heroR / 100);
+});
+
+// ---- remote command Task 7: the siege towers on the plan ----
+test("drawPlan: a tower is filled in its holder's colour, neutral in col.neutral", () => {
+  const col = { ghost: () => "g", hero: (i) => "hero" + i, ours: "o", foreign: "f", wall: "w", neutral: "grey" };
+  const L = planLayout(10, 10, 100, 100);
+  const held = fakeCtx();
+  drawPlan(held.ctx, { ...fakeView(), heroes: [], me: 0, siege: { towers: [{ x: 3, y: 4, holder: 1 }] } },
+           null, L, col, SZ);
+  assert.ok(held.rec.arcFills.includes("hero1"));
+  const free = fakeCtx();
+  drawPlan(free.ctx, { ...fakeView(), heroes: [], me: 0, siege: { towers: [{ x: 3, y: 4, holder: -1 }] } },
+           null, L, col, SZ);
+  assert.ok(free.rec.arcFills.includes("grey"));
+  const none = fakeCtx();
+  drawPlan(none.ctx, { ...fakeView(), heroes: [], me: 0 }, null, L, col, SZ);
+  assert.equal(none.rec.arcFills.length, 0);
 });
