@@ -6,16 +6,17 @@
 //   o.doc: {hidden}; o.play(pick); o.exitRoom(); o.exitPick (loop.js);
 //   o.home(): my home-maze code (shell.conquestCode), optional
 //   o.say(key): a line over the page (the portal's notice), optional;
-//   o.now(): ms clock for the reopen guard (relay.reopenGap), optional
+//   o.now(): ms clock for the reopen guard (relay.reopenGap), optional;
+//   o.won(): my seat conquered the maze (the page's fading line), optional
 import { portalReadout } from "../portal/wiring.js";
 import { winnerSeat } from "../../core/machine/util.js";
 import { DEFAULTS } from "../../config/numbers.js";
 import { refusalOf, sayOverMyMaze } from "./lost-room.js";
 export class SessionHooks {
-  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home; #say; #now;
+  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home; #say; #now; #won;
   #reopenAt = -Infinity;   // the last reopen / home (ms): one per relay.reopenGap
 
-  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick, home, say, now }){
+  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick, home, say, now, won }){
     this.#state = state;
     this.#portal = portal;
     this.#lobby = lobby;
@@ -27,6 +28,7 @@ export class SessionHooks {
     this.#home = home || (() => "");
     this.#say = say || (() => {});
     this.#now = now || (() => Date.now());
+    this.#won = won || (() => {});
   }
 
   // seat states Task 4: after a refusal my maze opens (reopen, or home from
@@ -53,7 +55,8 @@ export class SessionHooks {
         const st = net ? net.status() : null;
         const cur = s.cur;
         const w = cur && cur.loop.world();
-        // my won maze stays on its win screen: COMMAND (the panel) is there
+        // my won maze is not an end: the loop turns it into the owned maze
+        // (loop-win.js) and play goes on
         if (w && w.cq && w.state === "win" && w.conquered && cur.loop.seat() === winnerSeat(w) &&
             (!net || (!st.dead && !st.watch))) return;
         if (net && !st.dead && !(w && w.cq && w.state === "win") && cur && cur.loop.live()) return;
@@ -78,6 +81,7 @@ export class SessionHooks {
         lobby.setRefused(msg); lobby.open();
       },
       owned: () => s.owned,
+      onConquered: () => this.#won(),
       panelOpen: () => this.#panel.isOpen(),
       hidden: () => this.#doc.hidden,
       // world-map Task 10: the portal controller's readout, once per frame

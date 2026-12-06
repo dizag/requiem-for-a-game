@@ -3,6 +3,7 @@
 export default {
   // core messages (w.msg)
   "conquest.won": "THE MAZE IS YOURS",
+  "conquest.toast": "Maze conquered — it's yours!",
   "classic.allDots": "EXIT! ALL DOTS CLEARED",
   "attempt.failed": "ATTEMPT FAILED",
   "classic.exitWon": "EXIT! YOU BEAT THE MAZE",

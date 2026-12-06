@@ -37,6 +37,7 @@ import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
 import { MissionWiring } from "./mission/wiring.js";
+import { Toast } from "./toast/toast.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
@@ -177,11 +178,13 @@ shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches
 // only the taker (the signal router below, any socket)
 let myMap = null;  // the last {t:"map"}: my square now (here) and the squares that exist (the delivery's way)
+const timers = { after: (ms, f) => { const h = setTimeout(f, ms); return () => clearTimeout(h); },
+                 every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } };
+// owner 2026-12-06: a conquest win is a fading line, not a stop (conquest.wonNotice)
+const toast = new Toast({ doc: document, host: $("toasts"), ms: DEFAULTS.WON_NOTICE_MS, timers });
 const mission = new MissionWiring({ doc: document, host: $("missionWin"), storage: window.localStorage, now: () => Date.now(),
   here: () => (myMap && myMap.here) || null, map: () => myMap, canLeave: () => !!state.owned,
-  timers: { after: (ms, f) => { const h = setTimeout(f, ms); return () => clearTimeout(h); },
-            every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } },
-  noticeMs: loadAssets().get("notice").missionMs });
+  timers, noticeMs: loadAssets().get("notice").missionMs });
 // containers-login Task 11: the account panel in the lobby (login, logout,
 // the record, "playing in another tab"). An evicted tab (C1) and a logout
 // (C3) leave the room for the lobby; the lobby socket starts anew as the
@@ -218,7 +221,8 @@ const signals = new SignalRouter({ state, alertBar, portal, lobby,
           changed: () => fee.refresh() },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick,
-  home: shell.conquestCode, say: (key) => portal.notice(key) });
+  home: shell.conquestCode, say: (key) => portal.notice(key),
+  won: () => toast.show("conquest.toast") });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
   inputs: () => [keys, touch, panel, hud], createLoop, hooksFor: (net) => hooks.for(net) };

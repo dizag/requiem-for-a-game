@@ -34,7 +34,8 @@
 // The parts live next to this file (split by job; this file keeps the
 // exports): loop-rules (numbers, otherWin, ownerFell, defendPick, exitPick,
 // easeCam), loop-input (intents, solo), loop-net (net tick, snaps),
-// loop-open (open, runNet), loop-frame (one frame), loop-clock (rAF).
+// loop-open (open, runNet), loop-frame (one frame), loop-clock (rAF),
+// loop-win (my conquest win becomes the owned maze, no button).
 // They share one context L; its S holds the loop's state.
 import { stepFollow, clampFollow } from "./follow.js";
 import { otherWin, ownerFell, defendPick, exitPick, easeCam } from "./loop-rules.js";
@@ -43,6 +44,7 @@ import { installNet } from "./loop-net.js";
 import { installOpen } from "./loop-open.js";
 import { installFrame } from "./loop-frame.js";
 import { installClock } from "./loop-clock.js";
+import { installWin } from "./loop-win.js";
 
 export { otherWin, ownerFell, defendPick, exitPick, easeCam };
 
@@ -64,14 +66,15 @@ const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after deat
  * @param {function(): number} [o.now]   wall clock ms (death/win timers)
  * @param {{onEnd?:Function, onExit?:Function, onDead?:Function,
  *          owned?:Function, hidden?:Function, away?:Function,
- *          frame?:Function}} [o.hooks]
+ *          frame?:Function, onConquered?:Function}} [o.hooks]
  *        onEnd: the round is over (once per end); onExit: a net seat's
  *        8 s after death; onDead(msg): the net died (once); away(): my
  *        hero is off the board at a portal (world-map Task 10: parked or
  *        on the way out), not a death: no exit timer, no death text,
  *        render.frame gets {away: true}; frame(): once per drawn frame,
  *        after the step and before the death checks (the portal
- *        controller's readout)
+ *        controller's readout); onConquered(): my seat conquered the
+ *        maze (once per loop; play goes on, loop-win.js)
  */
 export function createLoop(o){
   const core = o.core, net = o.net || null, render = o.render, hud = o.hud;
@@ -117,7 +120,7 @@ export function createLoop(o){
   const watching = () => !!S.world && !S.world.heroes[S.seat];
   const look = (s) => { S.follow = stepFollow(S.world.heroes, clampFollow(S.world.heroes, S.follow), s); };
   Object.assign(L, { steps, playing, netSeat, netDead, reviving, watching, look });
-  installInput(L); installNet(L); installOpen(L); installFrame(L); installClock(L);
+  installInput(L); installNet(L); installOpen(L); installWin(L); installFrame(L); installClock(L);
 
   return { start: L.start, stop: L.stop, frame: L.frame, live: L.live, world: () => S.world, seat: () => S.seat,
            opened: () => S.opened, tap: L.tap, step: L.step, cmd: L.cmd, begin: L.begin, cam: () => S.camA,

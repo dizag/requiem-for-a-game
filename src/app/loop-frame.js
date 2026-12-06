@@ -56,6 +56,7 @@ export function installFrame(L) {
       }
     } else if ((mh && mh.alive) || away) S.deathAt = 0;
     if (!S.opened) return;
+    L.claimWin();                     // my conquest win: the owned maze, no button
     if (otherWin(S.world, S.seat)) S.cqWinAt = 0;
     else if (S.world.cq && S.world.state === "win"){
       if (!S.cqWinAt) S.cqWinAt = now();

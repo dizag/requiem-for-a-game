@@ -1,6 +1,7 @@
 // src/app/loop-rules.js — the loop's numbers and its small pure rules (whose
 // win, the owner fell, DEFEND / EXIT picks, the camera ease).
 import { INTENT } from "../core/units.js";
+import { winnerSeat } from "../core/machine/util.js";
 
 export const TICK = 50;
 export const USE = INTENT.indexOf("use");     // bombs Ruling 16: intent code 4 on the wire
@@ -20,6 +21,13 @@ export const SMOOTH_MAX_STEP = 1;        // smooth.js: a tick's move longer than
  */
 export function otherWin(w, seat){
   return !!w.cq && w.state === "win" && seat >= 0 && w.nHeroes > 1 && seat !== w.ownerSeat;
+}
+/** Owner 2026-12-06: my own conquest win — this seat finished the maze and
+ *  it still stands on its win state. The loop turns it into the owned maze
+ *  itself (loop-win.js), no button. */
+export function myWin(w, seat){
+  return !!w.cq && w.mode === "conquest" && w.state === "win" && !!w.conquered &&
+    seat >= 0 && seat === winnerSeat(w);
 }
 /** Siege Task 19 (spec §2.2): the owner's hero fell in its owned maze -> commander mode */
 export function ownerFell(w, seat){

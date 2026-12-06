@@ -30,6 +30,7 @@ export const TABLE = {
   COOLDOWN_TICKS: N("conquest.cooldown",               "secTicks",      20,    6000,   "ticks", "Conquest: wait after a failed attempt before the reset."),
   CQ_NEED_PCT:    N("conquest.needPct",                 "plain",         0,     100,    "%",     "Conquest: share of the dots to eat, on top of the 4 flags, to take your maze (0 = the flags alone)."),
   TOWER_RESPAWN:  N("conquest.towerBack",               "secTicks",      20,    72000,  "ticks", "Conquest: how long an eaten flag energizer stays gone before it comes back on the flag cell."),
+  WON_NOTICE_MS:  N("conquest.wonNotice",              "secMs",         1000,  60000,  "ms",    "Conquest: how long the fading \"maze conquered\" line stays on screen after a win; the game goes on under it (owner 2026-12-06)."),
   CHASE_MC:       N("ghosts.default.seeDistance",      "cellsMc",       1000,  100000, "mc",    "How far a ghost can see a hero and start the chase."),
   SCT_PERIOD:     N("ghosts.default.huntScatterCycle", "secTicks",      20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),
   SCT_WINDOW:     N("ghosts.default.scatter",          "secTicks",      0,     72000,  "ticks", "Scatter part of each cycle, when ghosts do not chase; 0 = never scatter."),

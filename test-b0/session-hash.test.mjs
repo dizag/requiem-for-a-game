@@ -182,7 +182,9 @@ test("sessionHash uint32", () => {
   // (owner 2026-12-06, one package at a time: the mission plugin's row
   // enterCell hero package runs takeFreeHanded, a carrier takes no second
   // package — an older page must not play with a newer one): -> 3570319030
-  assert.equal(h, 3570319030, "the STD sessionHash: one package at a time");
+  assert.notEqual(h, 3570319030, "the STD sessionHash: one package at a time");
+  // (conquest.wonNotice, owner 2026-12-06: the win is a fading line, no stop): -> 649696049
+  assert.equal(h, 649696049, "the STD sessionHash: conquest.wonNotice added");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

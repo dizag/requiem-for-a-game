@@ -19,6 +19,7 @@ const TODAY = {
   GHOST_PACE: 388, GHOST_EVERY: 40, GHOST_BY: 9, GHOST_MIN: 233,
   HPOW: 1100, RECHARGE_TICKS: 1200, ENERG_MAX: 5, COOLDOWN_TICKS: 100,
   TOWER_RESPAWN: 600,                  // owner 2026-11-28: the flag energizer comes back after 30 s
+  WON_NOTICE_MS: 7000,                 // owner 2026-12-06: the "maze conquered" line fades after 7 s (new number)
   CQ_NEED_PCT: 0,                      // owner 2026-11-29: the 4 flags alone take your maze
   // owner 2026-12-06 ("they don't chase you at all"): they see farther and scatter
   // less (was sight 14 cells, cycle 15 s with 7 s scatter, search 24 steps)

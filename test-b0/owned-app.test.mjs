@@ -136,6 +136,23 @@ test("net: the welcome's snap is restored, checked, rebased; a snap every 600 ti
   loop.stop();
 });
 
+// owner 2026-12-06: no button — a frame sees my win and queues own, the next runs it
+test("solo: a won conquest becomes the owned maze by itself and play goes on", () => {
+  const w0 = wonWorld(6);
+  let said = 0;
+  const loop = createLoop({ core: Core, net: null, render: fakeRender(), hud: fakeHud(),
+    hooks: { onConquered: () => { said++; } }, inputs: [], seed: 6, makeWorld: () => w0 });
+  loop.frame(60);
+  assert.equal(loop.world().state, "win", "the frame that sees the win");
+  loop.frame(60);
+  assert.equal(loop.world().mode, "owned");
+  assert.equal(loop.world().state, "play");
+  const t0 = loop.world().tick;
+  loop.frame(200);
+  assert.ok(loop.world().tick > t0, "the world steps on");
+  assert.equal(said, 1);
+});
+
 test("net: a snap that does not fit -> a clean owned maze and the mismatch message key", async () => {
   const { snap } = ownedSnap(8);
   const bad = { ...snap, hash: (snap.hash + 1) >>> 0 };
@@ -158,24 +175,37 @@ test("net: a snap that does not fit -> a clean owned maze and the mismatch messa
   loop.stop();
 });
 
-test("net: own on a won conquest goes through sendCmd; the loop pumps until its tick", async () => {
+// owner 2026-12-06: a conquest win does not wait for COMMAND — the loop
+// sends own itself (loop-win.js), once, and tells the page once
+test("net: my conquest win sends own by itself; the loop pumps until its tick", async () => {
   const N = fakeNet({ seat: 0, N: 1, seed: 9, mode: "conquest", worldOpts: { mode: "conquest" } });
   let adv = 0;
   N.net.advance = () => { adv++; return 0; };
   const bot = createBot({});
+  let said = 0, ended = 0;
   const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+    hooks: { onConquered: () => { said++; }, onEnd: () => { ended++; } },
     inputs: [bot], room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
   await loop.start({ frames: false });
   win(loop.world());
   N.tick();
   assert.equal(loop.world().state, "win");
+  assert.deepEqual(N.cmds, [], "nothing before the frame that sees the win");
   loop.frame(50); assert.equal(adv, 0, "a won world does not pump");
-  bot.emit({ k: "cmd", c: { k: "own" } });
-  assert.deepEqual(N.cmds, [{ k: "own" }]);
+  assert.deepEqual(N.cmds, [{ k: "own" }], "no button: the loop sent own");
+  assert.equal(said, 1, "the page hears the win once");
   loop.frame(50); assert.equal(adv, 1, "pumps while the own tick is ahead");
+  assert.equal(N.cmds.length, 1, "one own while its tick is ahead");
+  // COMMAND pressed in that gap is harmless: the core takes the first own
+  bot.emit({ k: "cmd", c: { k: "own" } });
   N.tick(); N.tick();
-  N.tick([[0, { k: "own" }]]);
+  N.tick([[0, { k: "own" }], [0, { k: "own" }]]);
   assert.equal(loop.world().mode, "owned");
+  assert.equal(loop.world().state, "play", "the game goes on");
+  loop.frame(50); loop.frame(50);
+  assert.equal(N.cmds.length, 2, "no own once the maze is owned");
+  assert.equal(said, 1);
+  assert.equal(ended, 0, "no end menu on my win");
   loop.stop();
 });
 
