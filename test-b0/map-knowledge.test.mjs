@@ -216,3 +216,16 @@ test("my square on the map carries its maze code and attackers; others carry nei
   assert.equal("code" in by[cellOf(b.x, b.y)], false);
   assert.equal("attackers" in by[cellOf(b.x, b.y)], false);
 });
+
+// admin world map Task 1: pushAll tells its listeners (the admin map)
+test("onPushAll: every listener runs on pushAll, after the players' maps", () => {
+  const sockets = [sock("cid-A")];
+  const { homes, knowledge: k } = make([], sockets);
+  homes.load([]);
+  homes.placeHome("cid-A");
+  const heard = [];
+  k.onPushAll(() => heard.push(sockets[0].sent.length));
+  k.onPushAll(() => heard.push("second"));
+  k.pushAll();
+  assert.deepEqual(heard, [1, "second"]);
+});

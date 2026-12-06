@@ -24,6 +24,7 @@ class MapKnowledge {
     this.known = new Map();         // cid -> ["x,y", ...]
     this.rank = new Map();          // cid -> when it first got a list
     this.knowers = new Map();       // "x,y" -> Set of cids
+    this.allHeard = [];             // admin world map: () -> after every pushAll
   }
 
   setList(cid, l) {
@@ -192,7 +193,12 @@ class MapKnowledge {
   pushKnowers(x, y) { for (const cid of this.knowersOf(x, y)) this.pushMap(cid); }
   /* 2026-12-06: an owned square changed (owner, tempo, freed) — every map
      shows it, so every CID with a map hears it (offline ones have no socket) */
-  pushAll() { for (const cid of this.known.keys()) this.pushMap(cid); }
+  pushAll() {
+    for (const cid of this.known.keys()) this.pushMap(cid);
+    for (const fn of this.allHeard) fn();
+  }
+  // admin world map Task 1: fn runs after every pushAll (the admin map)
+  onPushAll(fn) { this.allHeard.push(fn); }
 }
 
 module.exports = { MapKnowledge };

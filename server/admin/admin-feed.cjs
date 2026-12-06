@@ -25,12 +25,15 @@ const ADMIN_MSG = Object.freeze({
   start: () => {}, leave: () => {}, X: () => {}, XC: () => {}, O: () => {}, snap: () => {},
 });
 
+// no map: the admin map message is not sent (out() -> null)
+const NO_MAP = Object.freeze({ out: () => null });
+
 // no guard: only the per-socket wait and close (the wiring before final fix I3)
 const NO_GUARD = Object.freeze({ blocked: () => false, fail: () => {}, ok: () => {} });
 
 class AdminFeed {
   constructor({ pass, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
-                refuseC, clients, clock, guard = NO_GUARD }) {
+                refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP }) {
     this.pass = pass;               // ADMIN_PASS ("" = the login is off)
     this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong password
     this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
@@ -43,6 +46,7 @@ class AdminFeed {
     this.clients = clients;         // () -> the relay's sockets
     this.clock = clock;             // { now, setInterval, clearInterval, ... }
     this.guard = guard;             // final fix I3: AdminGuard (per client address, all clients)
+    this.map = map;                 // admin world map: AdminMap (out: the {t:"adminMap"} JSON)
     this.iv = 0;
     // what Admin.adminRow takes: the standard rules hex, live seats, the owned label
     this.h = { std,
@@ -85,7 +89,21 @@ class AdminFeed {
       rooms: Array.from(this.registry.values()).map((r) => Admin.adminRow(r, this.h)) });
   }
   adminListening(c) { return c.admin && !c.room && c.readyState === 1; }
-  adminSend(c, out) { if (this.adminListening(c)) c.send(out || this.adminListOut()); }
+  adminSend(c, out) {
+    if (!this.adminListening(c)) return;
+    c.send(out || this.adminListOut());
+    this.mapSend([c]);
+  }
+  /* admin world map Task 1: the world map goes to listening admin sockets
+     with the list (after login, every listMs) and when every players' map
+     is pushed (MapKnowledge.onPushAll -> sendMapAll: an owner changed) */
+  mapSend(to) {
+    if (!to.length) return;
+    const out = this.map.out();
+    if (out) for (const c of to) c.send(out);
+  }
+  sendMapAll() { this.mapSend(this.listeners()); }
+  listeners() { return Array.from(this.clients()).filter((c) => this.adminListening(c)); }
 
   /* Admin page Task 4: an admin socket only watches — a join with
      watch:true to a room the admin list calls watchable (Admin.adminRow,
@@ -128,10 +146,11 @@ class AdminFeed {
   // one timer per relay over the admin sockets that have not joined a room
   start() {
     this.iv = this.clock.setInterval(() => {
-      const listening = Array.from(this.clients()).filter((c) => this.adminListening(c));
+      const listening = this.listeners();
       if (!listening.length) return;
       const out = this.adminListOut();
-      for (const c of listening) this.adminSend(c, out);
+      for (const c of listening) c.send(out);
+      this.mapSend(listening);
     }, this.listMs);
     if (this.iv.unref) this.iv.unref();
   }

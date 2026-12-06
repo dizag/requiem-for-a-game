@@ -21,7 +21,7 @@ const sock = (extra = {}) => {
   s.close = () => { s.closed++; s.readyState = 3; };
   return s;
 };
-const make = ({ pass = PASS, clients = [] } = {}) => {
+const make = ({ pass = PASS, clients = [], map } = {}) => {
   let t = 100000;
   const ivs = [];
   const clock = { now: () => t, set: (v) => { t = v; }, setTimeout: () => 0, clearTimeout: () => {},
@@ -36,7 +36,7 @@ const make = ({ pass = PASS, clients = [] } = {}) => {
     std: "abcd1234", registry, records: { ownedRec: () => null }, queries: new SeatQueries(),
     roomWake: { watchAsleep: (r, ws) => { watched.push(["asleep", r.code]); return true; },
                 watchRunning: (r, ws) => { watched.push(["running", r.code]); ws.room = r; return true; } },
-    refuseC: (ws, key) => refused.push(key), clients: () => clients, clock });
+    refuseC: (ws, key) => refused.push(key), clients: () => clients, clock, ...(map ? { map } : {}) });
   return { feed, registry, refused, watched, clock, ivs };
 };
 const room = (code, extra = {}) => ({ code, N: 2, players: [null, null], watch: [], rules: "abcd1234",
@@ -95,6 +95,32 @@ test("the list timer sends to listening admin sockets only, and stops", () => {
   assert.equal(inRoom.sent.length + player.sent.length, 0);
   feed.stop();
   assert.equal(ivs[0].on, false);
+});
+
+// admin world map Task 1: the map goes with the list (after login, the
+// timer) and on sendMapAll, to listening admin sockets only
+const MAP = { out: () => JSON.stringify({ t: "adminMap", squares: [] }) };
+test("with a map: login sends it after the list; the timer and sendMapAll send it", () => {
+  const listening = sock({ admin: true });
+  const inRoom = sock({ admin: true, room: {} });
+  const player = sock();
+  const { feed, ivs } = make({ clients: [listening, inRoom, player], map: MAP });
+  const ws = sock();
+  feed.onAdmin(ws, { t: "admin", pass: PASS });
+  assert.deepEqual(ws.sent.map((m) => m.t), ["admin", "adminRooms", "adminMap"]);
+  feed.start();
+  ivs[0].fn();
+  assert.deepEqual(listening.sent.map((m) => m.t), ["adminRooms", "adminMap"]);
+  feed.sendMapAll();
+  assert.deepEqual(listening.sent.map((m) => m.t), ["adminRooms", "adminMap", "adminMap"]);
+  assert.equal(inRoom.sent.length + player.sent.length, 0);
+});
+
+test("without a map: no map message, sendMapAll sends nothing", () => {
+  const listening = sock({ admin: true });
+  const { feed } = make({ clients: [listening] });
+  feed.sendMapAll();
+  assert.equal(listening.sent.length, 0);
 });
 
 test("an admin socket's room messages: the table", () => {

@@ -52,7 +52,7 @@ const { buildEconomySide } = require("./server/compose/economy-side.cjs");
 const { RoomSleep, allGone } = require("./server/rooms/room-sleep.cjs");
 const { RoomWake } = require("./server/rooms/room-wake.cjs");
 const { SeatHandover } = require("./server/rooms/seat-handover.cjs");
-const { AdminFeed } = require("./server/admin/admin-feed.cjs"); const { AdminGuard } = require("./server/admin/admin-guard.cjs");
+const { buildAdminSide } = require("./server/compose/admin-side.cjs");
 const { HttpRoutes } = require("./server/http/routes.cjs");
 const { refuse, refuseC, sendX } = require("./server/protocol/wire.cjs");
 const { MessageRouter } = require("./server/protocol/message-router.cjs");
@@ -244,15 +244,9 @@ function startServer(port) {
                                   hotDefault: () => (process.env.PAC_HOT === undefined ? true
                                                      : Number(process.env.PAC_HOT) !== 0),
                                   randomSeed: () => crypto.randomBytes(4).readUInt32BE(0) });
-  // the admin socket: login, room list, watch, seat labels
-  const adminFeed = new AdminFeed({ pass: ADMIN_PASS, waitMs: L.ADMIN_WAIT_MS, tries: L.ADMIN_TRIES,
-                                    listMs: L.ADMIN_LIST_MS,
-                                    relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT,
-                                                 XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
-                                    std: PLUGINS.stdRulesHex, registry, records, queries: seatQueries,
-                                    roomWake, refuseC, clients: () => wss.clients, clock,
-                                    guard: new AdminGuard({ clock }) });
-  events.on("sendNames", (r) => adminFeed.sendNames(r));
+  const adminFeed = buildAdminSide({ pass: ADMIN_PASS, L, std: PLUGINS.stdRulesHex, registry, records, homes,
+    relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
+    knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events });   // admin socket: login, rooms, world map, watch
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
   seats.start(); adminFeed.start(); vacancy.start(); eco.start();
