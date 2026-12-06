@@ -44,11 +44,14 @@ import { queueOrders, flushOrders, accepted } from "./command-queue.js";
  * remote-command Task 5, all optional: o.anyMine() -> I own a maze (the
  * button shows on any view then); o.onWant() a click on a view I may not
  * command (CommandTarget.want); o.onClose() the player closed the panel.
+ * Task 6: the ALERT button on top: o.onJump() a click, o.hasAlert() lights
+ * it (data-off when false); refresh() repaints that when the book changes.
  */
 function createCommandPanel(o){
   const root = o.root, col = o.col, sz = o.sz, doc = root.ownerDocument;
   const NOOP = () => {};
   const anyMine = o.anyMine || (() => false), onWant = o.onWant || NOOP, onClose = o.onClose || NOOP;
+  const onJump = o.onJump || NOOP, hasAlert = o.hasAlert || (() => false);
   let cb = null, view = null, open = false, openOnOwn = false, lastInfo = null;
   let wantOpen = false;        // openWhenOwned(): open on the next owned frame
   let S = newState(), memo = {}, L = null;
@@ -74,6 +77,9 @@ function createCommandPanel(o){
   for (const b of ghostBtns)
     b.querySelector(".cmdp-gn").textContent = t("cmd.ghostN", { n: +b.dataset.ghost + 1 });
   const ghostDots = ghostBtns.map(b => b.querySelector(".cmdp-dot"));   // looked up once
+  const jumpBtns = buttons.filter(b => b.dataset.x === "jump");
+  const paintJump = () => { for (const b of jumpBtns) b.toggleAttribute("data-off", !hasAlert()); };
+  paintJump();
   btn.hidden = true; panel.hidden = true;
   root.append(btn, panel);
   // the key under the plan: the plan's own icons, in the key's CSS colour
@@ -181,6 +187,7 @@ function createCommandPanel(o){
   // the panel's [data-x] buttons
   const ACT = {
     clear: () => pressClear(S, memo),
+    jump(){ onJump(); return []; },
     close(){ shut(); sync(); return []; },
   };
   // a button's data attribute -> its press; each returns the intents it sends
@@ -247,6 +254,8 @@ function createCommandPanel(o){
       }
       paint();
     },
+    /** the attack book changed: ALERT lights or dims */
+    refresh: paintJump,
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */
     isOpen: () => open,
     /** the panel opens by itself on the next View I own (a maze picked on the map) */

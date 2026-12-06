@@ -11,7 +11,7 @@
 // need): an attacker reads DOTS n/need · TOWERS k/n (n = the map's towers), the owner (seated or
 // the commander outside) ATTACKERS n · FLAGS (who holds each tower), a
 // plain watcher the same without YOU. And the alert bar (createAlertBar):
-// YOUR MAZE IS UNDER ATTACK, blinking, DEFEND / WATCH, on every screen,
+// YOUR MAZE IS UNDER ATTACK, blinking, MAP / ALERT / WATCH, on every screen,
 // with a short WebAudio beep once the page had a user gesture.
 //
 // Artifacts Task 11: the pack strip and the hearts (pack.js, #pack / #hp in
@@ -53,24 +53,25 @@ function siegeBar(v, s, role){
 
 /**
  * The alert bar (spec §7.3): fixed at the top of the page, over the lobby
- * too. show(code, n) / hide(); DEFEND and WATCH call o.onDefend(code) /
- * o.onWatch(code). The beep needs a user gesture first (browser rules):
- * the first pointerdown / keydown unlocks it; before that show() is silent.
+ * too, cloned from <template id="alertBarTpl">. show(code, n) / hide();
+ * MAP calls o.onMap(code) (the bar stays), ALERT o.onJump(), WATCH
+ * o.onWatch(code) (the bar goes). ALERT has data-off while o.hasAlert() is
+ * false; refresh() repaints that (the attack book changed). The beep needs
+ * a user gesture first (browser rules): the first pointerdown / keydown
+ * unlocks it; before that show() is silent.
  * @param {Document} doc
- * @param {{onDefend:function(string), onWatch:function(string)}} o
+ * @param {{onMap:function(string), onWatch:function(string), onJump:function(), hasAlert:function():boolean}} o
  */
 function createAlertBar(doc, o){
   const win = doc.defaultView;
-  const bar = doc.createElement("div");
-  bar.id = "siegeAlert"; bar.className = "siege-alert"; bar.hidden = true;
-  const txt = doc.createElement("span");
-  const bDef = doc.createElement("button"), bWatch = doc.createElement("button");
-  bDef.type = bWatch.type = "button";
-  bDef.setAttribute("data-x", "defend"); bWatch.setAttribute("data-x", "watch");
-  bWatch.className = "alt";
-  bDef.textContent = t("siege.defend"); bWatch.textContent = t("siege.watch");
-  bar.append(txt, bDef, bWatch);
+  const bar = doc.getElementById("alertBarTpl").content.firstElementChild.cloneNode(true);
+  const txt = bar.querySelector("[data-alert-text]");
+  for (const e of bar.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
+  const btns = bar.querySelectorAll("button[data-x]");
+  const jumpBtn = [...btns].find((b) => b.dataset.x === "jump");
   doc.body.appendChild(bar);
+  const refresh = () => jumpBtn.toggleAttribute("data-off", !o.hasAlert());
+  refresh();
   let code = "", gesture = false, ac = null;
   const unlock = () => { gesture = true; };
   win.addEventListener("pointerdown", unlock, true);
@@ -88,17 +89,22 @@ function createAlertBar(doc, o){
       os.start(t0); os.stop(t0 + 0.26);
     } catch (e){}
   }
-  bDef.addEventListener("click", () => { const c = code; hide(); if (c) o.onDefend(c); });
-  bWatch.addEventListener("click", () => { const c = code; hide(); if (c) o.onWatch(c); });
+  const CLICK = {
+    map(){ if (code) o.onMap(code); },
+    jump(){ o.onJump(); },
+    watch(){ const c = code; hide(); if (c) o.onWatch(c); },
+  };
+  for (const b of btns) b.addEventListener("click", () => CLICK[b.dataset.x]());
   function show(c, n){
     const fresh = bar.hidden || c !== code;
     code = c;
     txt.textContent = t("siege.underAttack") + (n > 0 ? " · " + t("siege.attackers", { n }) : "");
     bar.hidden = false;
+    refresh();
     if (fresh) beep();
   }
   function hide(){ code = ""; bar.hidden = true; }
-  return { show, hide, code: () => code, isShown: () => !bar.hidden,
+  return { show, hide, refresh, code: () => code, isShown: () => !bar.hidden,
            dispose(){ bar.remove(); win.removeEventListener("pointerdown", unlock, true);
                       win.removeEventListener("keydown", unlock, true); } };
 }

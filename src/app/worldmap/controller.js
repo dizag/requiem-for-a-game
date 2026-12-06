@@ -7,6 +7,7 @@
 //         back through onMap). Optional.
 // onMap(msg): a {t:"map"} from the relay -> the view, as mapModel(msg).
 // toggle(): opens or closes the map; opening asks for a fresh one.
+// open(): opens the map if it is closed, never closes it (the alert bar's MAP).
 // o.goal: () -> my carried package's square {x, y} or null (the star);
 // o.marks: () -> {attacked: Set<code>, viewing: code} for the frames;
 // o.cellPx: the map's pixels per square; o.onPick(code): my maze picked.
@@ -33,13 +34,15 @@ function createWorldMapController(o){
     view.show(open);
     ON_OPEN[open]();
   }
+  const OPEN = { true: () => undefined, false: toggle };
+  const openIt = () => OPEN[open]();
   // a pixel on my maze with a code -> onPick; any other cell or none: nothing
   const PICK = { true: (cell) => onPick(cell.code), false: () => undefined };
   function pick(px, py){
     const cell = model && cellAt(model, o.cellPx, px, py);
     PICK[!!cell && cell.fill === "mine" && cell.code !== ""](cell);
   }
-  return { onMap, redraw, pick, toggle, isOpen: () => open };
+  return { onMap, redraw, pick, toggle, open: openIt, isOpen: () => open };
 }
 
 export { createWorldMapController };

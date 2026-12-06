@@ -22,7 +22,7 @@ import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
 import { createBot } from "../adapters/input-bot/bot.js";
 import { createVisitPolicy } from "./dev-visit.js";
 import { replayBundle } from "../adapters/net-relay/catchup.js";
-import { createLoop, defendPick, exitPick } from "./loop.js";
+import { createLoop, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createShell } from "./shell.js";
@@ -143,6 +143,8 @@ const panel = createCommandPanel({
   // remote command Task 5: COMMAND shows wherever I own a maze (command.target)
   anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),
   onClose: () => command.target.closed(),
+  // Task 6: the ALERT button on top of the panel
+  onJump: () => command.target.jumpAlert(command.book), hasAlert: () => command.book.last() !== "",
 });
 // the panel's View and orders: my own loop or a maze picked on the world map
 const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
@@ -156,7 +158,8 @@ const huds = {
   dispose(){},
 };
 
-const keys = createKeys(window, { enabled: () => !(state.lobby && state.lobby.isOpen()) });
+const keys = createKeys(window, { enabled: () => !(state.lobby && state.lobby.isOpen()),
+  onAlertJump: () => command.target.jumpAlert(command.book) });
 const touch = createTouch({ left: $("bl"), use: $("bu"), right: $("br"), surface: $("cv") });
 
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
@@ -165,12 +168,17 @@ const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 // T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
 const play = (pick) => { signals.releaseEcon(); return opener.play(pick); };
 const exitRoom = () => roomExit.exitRoom();
-// the alert bar (every screen, over the lobby too): DEFEND enters with the
-// hero (my MY MAZE code: MY MAZE), WATCH watches as the commander
+// the alert bar (every screen, over the lobby too): MAP opens the world map
+// (never closes it), ALERT jumps to the maze attacked last (the F key too),
+// WATCH watches as the commander
+const hasAlert = () => command.book.last() !== "";
 const alertBar = createAlertBar(document, {
-  onDefend(code){ lobby.close(); play(defendPick(code, state.homeCode)); },
+  onMap(){ worldMap.controller.open(); },
+  onJump(){ command.target.jumpAlert(command.book); },
   onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
+  hasAlert,
 });
+command.book.onChange(() => { alertBar.refresh(); panel.refresh(); });
 const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },

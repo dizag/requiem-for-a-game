@@ -32,13 +32,13 @@
 // replay (the net adapter's replayBundle), now (wall clock), hooks.
 //
 // The parts live next to this file (split by job; this file keeps the
-// exports): loop-rules (numbers, otherWin, ownerFell, defendPick, exitPick,
+// exports): loop-rules (numbers, otherWin, ownerFell, exitPick,
 // easeCam), loop-input (intents, solo), loop-net (net tick, snaps),
 // loop-open (open, runNet), loop-frame (one frame), loop-clock (rAF),
 // loop-win (my conquest win becomes the owned maze, no button).
 // They share one context L; its S holds the loop's state.
 import { stepFollow, clampFollow } from "./follow.js";
-import { otherWin, ownerFell, defendPick, exitPick, easeCam } from "./loop-rules.js";
+import { otherWin, ownerFell, exitPick, easeCam } from "./loop-rules.js";
 import { installInput } from "./loop-input.js";
 import { installNet } from "./loop-net.js";
 import { installOpen } from "./loop-open.js";
@@ -46,7 +46,7 @@ import { installFrame } from "./loop-frame.js";
 import { installClock } from "./loop-clock.js";
 import { installWin } from "./loop-win.js";
 
-export { otherWin, ownerFell, defendPick, exitPick, easeCam };
+export { otherWin, ownerFell, exitPick, easeCam };
 
 // here, not in loop-rules.js: relay-siege.test.mjs reads it from this file
 const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after death

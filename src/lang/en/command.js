@@ -7,6 +7,7 @@ export default {
   "cmd.aggressive": "aggressive",
   "cmd.clear": "CLEAR",
   "cmd.close": "CLOSE",
+  "cmd.jump": "ALERT (F)",
   "cmd.ghostN": "GHOST {n}",
   "cmd.hintPlan": "tap the plan",
   // command panel: the ghost types (GUARD = the area patrol)

@@ -6,6 +6,8 @@
 // (the nick) are not controls, nor is anything while opts.enabled() says no
 // (the lobby is open).
 
+import { KEYS as CONFIG_KEYS } from "../../config/keys.js";
+
 // e.key (lower case) -> the intent it emits; repeat: false = the key's
 // auto-repeat (held down) is ignored (a held Space must not drop, or turn
 // back with no stock, on every tick — review fix round 1; a held E must
@@ -21,6 +23,10 @@ const KEYS = Object.freeze({
   r: { it: { k: "start" }, repeat: true },
 });
 
+// the configurable key (src/config/keys.js) -> the opts callback it calls
+// directly: not an intent, the loop and the core never hear of it
+const CALLS = Object.freeze({ [CONFIG_KEYS.alertJump]: "onAlertJump" });
+
 /** @type {import("../../ports/input.js").CreateInput} */
 function createKeys(target, opts){
   const enabled = (opts && opts.enabled) || (() => true);
@@ -30,6 +36,12 @@ function createKeys(target, opts){
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (!enabled() || !cb) return;
     const k = String(e.key || "").toLowerCase();
+    if (Object.hasOwn(CALLS, k)){
+      e.preventDefault();
+      const f = opts && opts[CALLS[k]];
+      if (f && !e.repeat) f();
+      return;
+    }
     const row = Object.hasOwn(KEYS, k) ? KEYS[k] : null;
     if (!row) return;
     e.preventDefault();
