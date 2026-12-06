@@ -96,13 +96,20 @@ function createShell(opts){
     const file = name === undefined ? P.file : mapFileOf(name);
     curFile = file;
     if (!file){ layout = null; mapErr = "no map"; return; }
-    if (layouts.has(file)){ layout = layouts.get(file); mapErr = ""; return; }
     layout = null; mapErr = "";
+    const got = await readFile(fetchFn, file);
+    layout = got.text; mapErr = got.err;
+  }
+  // a map file's text through the cache: {text, err} (text null = not loaded)
+  async function readFile(fetchFn, file){
+    if (layouts.has(file)) return { text: layouts.get(file), err: "" };
     try {
       const r = await fetchFn("mazes/" + file, { cache: "no-store" });
-      if (r.ok){ layout = stripBom(await r.text()); layouts.set(file, layout); }
-      else mapErr = "\"" + file + "\" not loaded (" + r.status + ")";
-    } catch (e){ mapErr = "\"" + file + "\" not loaded"; }
+      if (!r.ok) return { text: null, err: "\"" + file + "\" not loaded (" + r.status + ")" };
+      const text = stripBom(await r.text());
+      layouts.set(file, text);
+      return { text, err: "" };
+    } catch (e){ return { text: null, err: "\"" + file + "\" not loaded" }; }
   }
   const mapFile = () => curFile;
   // the world options the URL asks for (the same link for everyone): the
@@ -127,11 +134,20 @@ function createShell(opts){
       return row && typeof row === "object" ? [row] : null;
     } catch (e){ return null; }
   }
+  // remote-command Task 4: a room's map text by code (the side commander's
+  // maze: fetchRoomMap, then the file through the cache) — the shell's own
+  // layout and map file stay as they are; null = no map
+  async function layoutOf(fetchFn, code){
+    const rows = await fetchRoomMap(fetchFn, code);
+    const name = roomMapOf({ kind: "watch", code }, rows);
+    const file = name === undefined ? P.file : mapFileOf(name);
+    return file ? (await readFile(fetchFn, file)).text : null;
+  }
   // containers-login Task 10: the id this tab plays as (the id book's
   // entry, or a new one the relay gave); cid / myId / conquestCode follow
   const useId = (id) => { if (typeof id === "string" && id) CID = id; };
   return { params: P, get cid(){ return CID; }, useId, myId, myNick, setNick, conquestCode,
-           loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms, fetchRoomMap };
+           loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms, fetchRoomMap, layoutOf };
 }
 
 export { createShell, readParams, stripBom, byCode, roomMapOf };
