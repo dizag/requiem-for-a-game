@@ -152,8 +152,16 @@ export function createRelayState(o) {
   function rulesDiffer(m) {
     const room = m.mode || "classic";
     if (room === S.mode) return false;
-    die("net.diffRules", { room: room, mine: S.mode });
+    refuseSeat("net.diffRules", { room: room, mine: S.mode });
     return true;
+  }
+  /* live test 2026-12-06: a no to a seat the relay already gave — die, and
+     give the seat back ({t:"leave"} + close). A dead page that kept the
+     socket held a silent seat: the maze never slept, its owner was refused. */
+  function refuseSeat(key, args) {
+    die(key, args);
+    sendRaw({ t: "leave" });
+    try { if (S.ws) S.ws.close(); } catch (e) {}
   }
   function resolveOpen(v) {
     if (R.openRes) { const r = R.openRes; R.openRes = R.openRej = null; r(v); }
@@ -170,6 +178,7 @@ export function createRelayState(o) {
   R.netSend = netSend;
   R.parseCode = parseCode;
   R.rulesDiffer = rulesDiffer;
+  R.refuseSeat = refuseSeat;
   R.resolveOpen = resolveOpen;
   return R;
 }

@@ -17,6 +17,7 @@ function ctx(S) {
   const R = { S: { mode: "conquest", map: "pacman-28x31-portals.txt", home: null, ...S },
               mapId: "", died: null, res: null };
   R.die = (key) => { R.died = key; R.S.dead = true; };
+  R.refuseSeat = R.die;
   R.rulesDiffer = () => false;
   R.addPending = () => {};
   R.netSend = () => {};

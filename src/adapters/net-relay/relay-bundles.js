@@ -21,7 +21,7 @@ export function installBundles(R) {
   const { S, mapId } = R;
   function onWelcome(m) {
     if (mapName(S.map) !== mapName(m.map)) {
-      R.die("net.diffMap", { room: m.map || "generator", mine: S.map || "generator" });
+      R.refuseSeat("net.diffMap", { room: m.map || "generator", mine: S.map || "generator" });
       return;
     }
     if (R.rulesDiffer(m)) return;
