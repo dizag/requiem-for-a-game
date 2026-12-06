@@ -143,7 +143,7 @@ test("a create on a missing map is refused.noMap with the map's name", async () 
 });
 
 test("a create with a bad worldOpts.numbers is refused.worldOpts", async () => {
-  const bad = [{ FOO: 1 }, { GHOST_PACE: "604" }, { GHOST_PACE: 604.5 }, { NEED_PCT: 0 }, []];
+  const bad = [{ FOO: 1 }, { GHOST_PACE: "604" }, { GHOST_PACE: 604.5 }, { NEED_PCT: -1 }, []];
   let i = 0;
   for (const numbers of bad) {
     // each one must also be a bad world for the core itself

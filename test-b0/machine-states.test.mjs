@@ -43,7 +43,8 @@ const T13 = new Set(["queueDue", "turning", "walled", "idle", "resumeTurn", "res
 const T14 = new Set(["visOwner", "visStealth", "visPlain"]);
 // the final review added the interaction keys' states (power, sides, the
 // ghost's calm; tested below)
-const TFR = new Set(["graced", "drained", "calm", "sideNone", "sideOwn", "sideForeign"]);
+const TFR = new Set(["graced", "drained", "calm", "sideNone", "sideOwn", "sideForeign",
+  "ghostFriendSide", "ghostFoeSide"]); // the ghost's view of a hero: friend only while every flag is the owner's
 // the follow-up added the key shield's states (sim.js shieldOf; tested below)
 const TFU = new Set(["shielded", "unshielded"]);
 const NAMES = Object.keys(STATES).filter((n) => !T8.has(n) && !T9.has(n) && !T10.has(n) &&

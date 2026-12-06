@@ -40,9 +40,11 @@ function siegeRole(v, info){
 function siegeBar(v, s, role){
   if (!s || !v || v.mode !== "owned" || !v.conquest) return "";
   const own = v.conquest.ownerSeat;
-  if (role === "attacker")
-    return t("siege.dots", { n: s.eaten[v.me] | 0, need: s.need }) + " · " +
-      t("siege.towers", { k: s.flags.filter((f) => f === v.me).length, n: s.flags.length });
+  if (role === "attacker"){
+    const towers = t("siege.towers", { k: s.flags.filter((f) => f === v.me).length, n: s.flags.length });
+    // siege.needPct 0 (owner 2026-12-06): the flags alone, no dots line
+    return s.need > 0 ? t("siege.dots", { n: s.eaten[v.me] | 0, need: s.need }) + " · " + towers : towers;
+  }
   const n = v.heroes.filter((h, i) => i !== own && h.alive).length;
   const who = s.flags.map((f) => f < 0 ? t("siege.flagNone")
     : f === own && role === "owner" ? t("siege.flagYou") : t("siege.flagSeat", { n: f + 1 }));

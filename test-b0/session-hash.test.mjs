@@ -198,7 +198,11 @@ test("sessionHash uint32", () => {
   assert.notEqual(h, 3230653147, "the STD sessionHash: tempo + delivery merged");
   // (owner 2026-12-06: the delivery ends on a goal cell — the mission's
   // state goalClock and its timers row world.tick goalCheck): -> 2353115044
-  assert.equal(h, 2353115044, "the STD sessionHash: the delivery's goal cell");
+  assert.notEqual(h, 2353115044, "the STD sessionHash: the delivery's goal cell");
+  // (owner 2026-12-06: the flags alone take a maze — siege.needPct 0; a lost
+  // flag turns the owner's ghosts on him — states ghostsObey, heroFriend,
+  // ghostFriendSide, ghostFoeSide): -> 2596589072
+  assert.equal(h, 2596589072, "the STD sessionHash: flags alone, ghosts revolt");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

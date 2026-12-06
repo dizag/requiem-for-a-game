@@ -10,7 +10,7 @@ const { TEMPO_PCT } = require("../../src/config/tempo.js");
 
 class MapKnowledge {
   constructor({ homes, records, store, world, onStoreErr, tagOf, socketsOf,
-                tempoOf = () => TEMPO_PCT }) {
+                tempoOf = () => TEMPO_PCT, hues = null }) {
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
     this.store = store;
@@ -19,6 +19,7 @@ class MapKnowledge {
     this.tagOf = tagOf;             // cid -> its short log tag
     this.socketsOf = socketsOf;     // cid -> its sockets (any state)
     this.tempoOf = tempoOf;         // sq -> its maze's tempo percent (maze tempo Task 7)
+    this.hues = hues;               // HueBook (a player's colour square) or null
     this.known = new Map();         // cid -> ["x,y", ...]
     this.rank = new Map();          // cid -> when it first got a list
     this.knowers = new Map();       // "x,y" -> Set of cids
@@ -111,7 +112,7 @@ class MapKnowledge {
      tempo} (home: the owner's home square, ownerHome; tempo: the maze's
      speed percent, a gray one's is its map's base); fog: the
      existing squares next to them that it does not know, only {x, y};
-     seats: my room's seats' home squares (seatsOf).
+     seats: my room's seats' colour squares (seatsOf).
      Never a CID (labels are owner labels). Pushed to every socket of the
      CID when it enters a square (it becomes known) and when a known square
      changes owner or is freed. */
@@ -120,13 +121,20 @@ class MapKnowledge {
     const r = sock && sock.room;
     const here = (r && sock.idx >= 0 && r.sq) ? { x: r.sq.x, y: r.sq.y } : null;
     const cells = this.known.get(cid) || [];
-    const squares = [], fog = [], seen = new Set(cells);
-    for (const c of cells) {
+    // 2026-12-06 (owner): every owned square is on everyone's map, with its
+    // owner's colour, known or not; fog only around the CID's own known ones
+    const shown = [...cells, ...this.ownedCells().filter((c) => !cells.includes(c))];
+    const squares = [], fog = [], seen = new Set(shown);
+    for (const c of shown) {
       const [x, y] = c.split(",").map(Number);
       const sq = grid.at(x, y);
       if (!sq) continue;
       squares.push({ x: x, y: y, whose: this.whoseOf(sq, cid), label: this.labelOf(sq),
                      home: this.ownerHome(sq), tempo: this.tempoOf(sq) });
+    }
+    for (const c of cells) {
+      const [x, y] = c.split(",").map(Number);
+      if (!grid.at(x, y)) continue;
       for (const side of Object.keys(this.world.sides)) {
         const nb = grid.neighbour(x, y, side);
         if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;
@@ -136,19 +144,33 @@ class MapKnowledge {
     }
     return { t: "map", here: here, squares: squares, fog: fog, seats: this.seatsOf(r) };
   }
-  // a square's owner's home square {x, y} (its colour on every map) or null
-  ownerHome(sq) {
-    const rec = this.records.recAt(sq), h = rec ? this.homes.homeSq(rec.cid) : null;
-    return h ? { x: h.x, y: h.y } : null;
+  // the "x,y" of every square a maze record sits on (an owned maze)
+  ownedCells() {
+    return this.homes.grid.all().filter((sq) => this.records.recAt(sq)).map((sq) => cellOf(sq.x, sq.y));
   }
-  /* seats: per seat of my room, its player's home square {x, y} (the
+  /* a player's COLOUR square {x, y} or null: its HueBook square, set once
+     and never moved; a player with none yet (before the HueBook) claims its
+     current home now, so its colour freezes from here on */
+  hueOf(cid) {
+    const set = this.hues ? this.hues.of(cid) : null;
+    if (set) return set;
+    const h = this.homes.homeSq(cid);
+    if (!h) return null;
+    if (this.hues) this.hues.claim(cid, h);
+    return { x: h.x, y: h.y };
+  }
+  // a square's owner's colour square {x, y} (its colour on every map) or null
+  ownerHome(sq) {
+    const rec = this.records.recAt(sq);
+    return rec ? this.hueOf(rec.cid) : null;
+  }
+  /* seats: per seat of my room, its player's colour square {x, y} (the
      colour both maps give that player) or null — never the CID. */
   seatsOf(r) {
     if (!r || !Array.isArray(r.seatCid)) return [];
     const out = [];
     for (let i = 0; i < (r.N || r.seatCid.length); i++) {
-      const sq = this.homes.homeSq(r.seatCid[i]);
-      out.push(sq ? { x: sq.x, y: sq.y } : null);
+      out.push(this.hueOf(r.seatCid[i]));
     }
     return out;
   }
@@ -158,6 +180,9 @@ class MapKnowledge {
       if (c.readyState === 1) c.send(JSON.stringify(this.mapOf(cid, c)));
   }
   pushKnowers(x, y) { for (const cid of this.knowersOf(x, y)) this.pushMap(cid); }
+  /* 2026-12-06: an owned square changed (owner, tempo, freed) — every map
+     shows it, so every CID with a map hears it (offline ones have no socket) */
+  pushAll() { for (const cid of this.known.keys()) this.pushMap(cid); }
 }
 
 module.exports = { MapKnowledge };

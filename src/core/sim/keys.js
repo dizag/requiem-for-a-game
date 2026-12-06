@@ -43,6 +43,10 @@ function installKeys(c){
   }
   const heroPowState = (h) => keyOf("power", POW_KEY, h);
   const sideOf = (h) => keyOf("side", SIDE_KEY, h);
+  // hero x ghost: the owner is "own" only while the ghosts obey it (a flag
+  // lost, owner 2026-12-06: they eat it like any intruder)
+  const GHOST_SIDE_KEY = { sideNone: "none", ghostFriendSide: "own", ghostFoeSide: "foreign" };
+  const ghostSideOf = (h) => keyOf("ghostSide", GHOST_SIDE_KEY, h);
   const heroRel = (a, b) => PAIR_KEY[sideOf(a) + "/" + sideOf(b)];
   // Siege Task 16 (spec §7.1): the key shield: "on" while the seat's entry
   // shield lasts (w.tick < shield[seat], an end tick in the siege layer),
@@ -78,7 +82,7 @@ function installKeys(c){
   // hero x ghost (event "collide", b "ghost"): the keys, shared by
   // killCheck and the wall probe below, each from its states (keyOf).
   function ghostKeys(h, g){
-    return { mode: w.mode, rel: sideOf(h), shield: shieldOf(h),
+    return { mode: w.mode, rel: ghostSideOf(h), shield: shieldOf(h),
              aState: keyOf("hero", HERO_KEY, h), bState: keyOf("ghost", GHOST_KEY, g),
              tpl: gTplOf(g), subj: { a: h, b: g } };
   }

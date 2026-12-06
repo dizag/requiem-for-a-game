@@ -11,7 +11,7 @@
 // near(w, g): the trigger as a bool: the check rushNear (index.js) reads it.
 // No state, no w.rnd() draw. Pure: no DOM, no Math.random, no time.
 import { bfs } from "../ghost-patrol/index.js";
-import { cellOf, cellKey } from "../../core/machine/util.js";
+import { cellOf, cellKey, ghostFriend } from "../../core/machine/util.js";
 
 // the ghost itself may rush (each a reason it may not)
 const LIVE = [
@@ -22,7 +22,7 @@ const LIVE = [
 // h counts as a rush trigger (dist: BFS steps from the ghost's cell)
 const TRIGGER = [
   (w, h) => h.alive,
-  (w, h) => h.id !== w.ownerSeat,
+  (w, h) => !ghostFriend(w, h),
   (w, h) => !(h.pow > 0),
 ];
 

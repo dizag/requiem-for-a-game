@@ -39,7 +39,7 @@
 
 import tables from "./tables.json" with { type: "json" };
 import { DIRS } from "../../core/units.js";
-import { cellOf, cellKey, keyOf, keyXY } from "../../core/machine/util.js";
+import { cellOf, cellKey, keyOf, keyXY, ghostFriend } from "../../core/machine/util.js";
 
 const KIND = "ghost.patrol";
 const key = keyOf;
@@ -120,7 +120,7 @@ function nearestIntruder(w, gx, gy, range){
   const dist = bfs(w, gx, gy, null, range);
   let best = null, bd = range + 1;
   for (const h of w.heroes){
-    if (!h.alive || h.id === w.ownerSeat) continue;
+    if (!h.alive || ghostFriend(w, h)) continue;
     const d = dist.get(cellKey(h));
     if (d !== undefined && (d < bd || (d === bd && h.id < best.id))){ bd = d; best = h; }
   }

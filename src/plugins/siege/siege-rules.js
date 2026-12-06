@@ -105,16 +105,42 @@ function win(w, s){
     // a transit never takes the maze, not even by dots alone on a map with
     // no towers (world map Task 3, owner's ruling): the portals seam
     if (portalsSeam(w, "transit")(seat) === true) continue;
+    // no towers and no dots to eat (siege.needPct 0): nothing to win by,
+    // so the maze is not handed to whoever walks in
+    if (s.flags.length === 0 && s.need === 0) continue;
     if (!s.flags.every(f => f === seat)) continue;
-    w.ownerSeat = seat;
-    // the new owner starts with no orders: each template cleared through
-    // w.tplSet, so onTplSet drops that ghost's order too (ghost-orders)
-    for (let i = 0; i < w.tpl.length; i++) w.tplSet(i, null);
-    s.eaten.fill(0);
-    w.msg = "siege.mazeTaken"; w.msgArgs = null;
-    w.out.push({ k: "owner", seat });
+    takeOver(w, s, seat);
     return;
   }
+}
+
+// the seat takes the maze: the new owner starts with no orders (each
+// template cleared through w.tplSet, so onTplSet drops that ghost's order
+// too, ghost-orders); the relay hears {k:"owner"}
+function takeOver(w, s, seat){
+  w.ownerSeat = seat;
+  for (let i = 0; i < w.tpl.length; i++) w.tplSet(i, null);
+  s.eaten.fill(0);
+  w.msg = "siege.mazeTaken"; w.msgArgs = null;
+  w.out.push({ k: "owner", seat });
+}
+
+// owner's rule (2026-12-06): the owner dies while a foreign hero holds even
+// one flag -> that hero takes the maze (the most flags; a tie: the lowest
+// seat). A transit never takes it. Returns the seat or -1.
+function heirOf(w, s){
+  const count = new Map();
+  for (const f of s.flags)
+    if (f >= 0 && f !== w.ownerSeat && w.heroes[f] && portalsSeam(w, "transit")(f) !== true)
+      count.set(f, (count.get(f) || 0) + 1);
+  let best = -1;
+  for (const [seat, n] of count)
+    if (best < 0 || n > count.get(best) || (n === count.get(best) && seat < best)) best = seat;
+  return best;
+}
+function ownerFell(w, s){
+  const seat = heirOf(w, s);
+  if (seat >= 0) takeOver(w, s, seat);
 }
 
 // the siege is over (spec §2.6.3, §7.1 "Край на нападението"): the maze
@@ -127,4 +153,4 @@ function endSiege(w, s){
   s.on = 0;
 }
 
-export { portalsSeam, siegeOn, owned, SEAT, seatChecks, fall, win, endSiege };
+export { portalsSeam, siegeOn, owned, SEAT, seatChecks, fall, win, ownerFell, endSiege };

@@ -47,6 +47,12 @@ export const winnerSeat = (w) => {
   return Number.isInteger(f) && f >= 0 ? f : w.ownerSeat;
 };
 export const siegeOf = (w) => (w.mode === "owned" && w.layerState && w.layerState.siege) || null;
+// owner 2026-12-06: "ако загубиш дори и едно знаме в твой лабиринт, губиш
+// контрола в/у духовете, т.е. те започват да те гонят" — the ghosts obey the
+// owner only while every flag of the maze is the owner's (no siege layer: always)
+export const ghostsObey = (w) => { const s = siegeOf(w); return !s || s.flags.every((f) => f === w.ownerSeat); };
+// a hero the ghosts leave alone: the owner's, while they obey it
+export const ghostFriend = (w, h) => h.id === w.ownerSeat && ghostsObey(w);
 const NO_END = -1;
 const missionOf = (w) => (w.layerState && w.layerState.mission) || null;
 const siegeEnd = (w, h) => siegeOf(w)?.shield[h.id] ?? NO_END;

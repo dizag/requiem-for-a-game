@@ -85,7 +85,7 @@ export const TABLE = {
   POW_MS:         N("energizers.power",                "secMs",         500,   60000,  "ms",    "Power time after eating an energizer (tower energizer in conquest)."),
   POW_SHORT_MS:   N("energizers.shortPower",           "secMs",         500,   60000,  "ms",    "Conquest: power time after a random (non-tower) energizer."),
   // ---- siege (src/plugins/siege/index.js)
-  NEED_PCT:       N("siege.needPct",                   "plain",         1,     100,    "%",     "Share of the dots an attacker must eat to take a maze."),
+  NEED_PCT:       N("siege.needPct",                   "plain",         0,     100,    "%",     "Share of the dots an attacker must eat, on top of every flag, to take a maze (0 = the flags alone)."),
   DOT_BACK:       N("siege.dotBack",                   "secTicks",      20,    72000,  "ticks", "How long an eaten dot stays gone before it comes back."),
   TOWER_BACK:     N("siege.towerBack",                 "secTicks",      20,    72000,  "ticks", "How long a taken tower energizer stays gone before it comes back."),
   ATTACK_COOL:    N("siege.attackCool",                "secMs",         0,     600000, "ms",    "Wait before the same maze can be attacked again (0 = none)."),

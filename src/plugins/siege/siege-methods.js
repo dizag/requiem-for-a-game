@@ -2,7 +2,7 @@
 // seat events, tower flags, the transit truce rows, dots back) and hooks.
 import { towerAt } from "../towers/index.js";
 import { st, fresh } from "./siege-layer.js";
-import { portalsSeam, siegeOn, owned, SEAT, fall, win, endSiege } from "./siege-rules.js";
+import { portalsSeam, siegeOn, owned, SEAT, fall, win, ownerFell, endSiege } from "./siege-rules.js";
 
 // siegeFlag's flag by "the hero is a paid transit" (R1): a transit gets the
 // tower's energizer but never its flag
@@ -56,7 +56,11 @@ const hooks = {
   onEnterOwned(w){ if (st(w)) w.layerState.siege = fresh(w); },
   onHeroDie(w, h){
     const s = owned(w);
-    if (s){ fall(w, s, h.id); s.reenter[h.id] = 1; }
+    if (!s) return;
+    const wasOwner = h.id === w.ownerSeat;
+    fall(w, s, h.id); s.reenter[h.id] = 1;
+    if (wasOwner) ownerFell(w, s);     // a flag held by a foreigner: the maze is his
+
   },
 };
 

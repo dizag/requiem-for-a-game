@@ -88,7 +88,7 @@ class OwnerTempo {
     this.homes.saveGrid();
     this.changedAt.set(sq.code, this.clock.now());
     this.sync.change(sq.code);
-    this.knowledge.pushKnowers(sq.x, sq.y);
+    this.knowledge.pushAll();
   }
 }
 

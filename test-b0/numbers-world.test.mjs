@@ -116,7 +116,7 @@ test("NEED_PCT override sets the siege need; survives serialize/restore", () => 
 });
 
 test("bad numbers refuse the world", () => {
-  for (const numbers of [{ FOO: 1 }, { GHOST_PACE: "604" }, { GHOST_PACE: 604.5 }, { NEED_PCT: 0 }, []])
+  for (const numbers of [{ FOO: 1 }, { GHOST_PACE: "604" }, { GHOST_PACE: 604.5 }, { NEED_PCT: -1 }, []])
     assert.throws(() => Core.createWorld({ seed: 1, numbers }), /^Error: numbers:/,
                   JSON.stringify(numbers));
 });

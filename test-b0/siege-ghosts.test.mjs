@@ -226,6 +226,46 @@ test("owner and ghost block", () => {
   wallFor(w, h, g, 60, "head-on");
 });
 
+test("owner loses a flag: own ghosts turn on the owner", () => {
+  // every flag the owner's: the ghost is a wall (control)
+  const w0 = ownedWorld();
+  const [x, y] = corridor(w0);
+  const h0 = put(w0, OWNER, x, y, E), g0 = ghost(w0, x + 4, y, W, 1e9);
+  wallFor(w0, h0, g0, 60, "all flags own");
+  // one flag held by an attacker (or dropped, -1): the ghost kills the owner
+  for (const lost of [FOE, -1]){
+    const w = ownedWorld();
+    w.layerState.siege.flags[0] = lost;
+    const h = put(w, OWNER, x, y, E), g = ghost(w, x + 4, y, W, 1e9);
+    let t = 0;
+    while (h.alive && t++ < 60) w.stepTick();
+    assert.equal(h.alive, false, "flag " + lost + ": the owner died");
+    assert.deepEqual(h.deadTo, { key: "by.ghost" });
+    assert.ok(!g.eaten);
+  }
+  // the flag back: the ghost obeys again
+  const w = ownedWorld();
+  w.layerState.siege.flags[0] = FOE;
+  w.layerState.siege.flags[0] = OWNER;
+  const h = put(w, OWNER, x, y, E), g = ghost(w, x + 4, y, W, 1e9);
+  wallFor(w, h, g, 60, "flag back");
+});
+
+test("ghostsObey / ghostFriend", async () => {
+  const { ghostsObey, ghostFriend } = await import("../src/core/machine/util.js");
+  const w = ownedWorld();
+  const own = w.heroes[OWNER], foe = w.heroes[FOE];
+  assert.equal(ghostsObey(w), true);
+  assert.equal(ghostFriend(w, own), true);
+  assert.equal(ghostFriend(w, foe), false);
+  w.layerState.siege.flags[1] = FOE;
+  assert.equal(ghostsObey(w), false);
+  assert.equal(ghostFriend(w, own), false, "the owner is a stranger to the ghosts now");
+  // classic / conquest have no siege: nothing changes
+  const cq = Core.createWorld({ seed: SEED, mode: "conquest" });
+  assert.equal(ghostsObey(cq), true);
+});
+
 test("view hint: frightened ghosts only for a powered attacker in owned", async () => {
   const { frightFor } = await import("../src/adapters/render-canvas2d/render.js");
   const hero = (pow, alive = true) => ({ alive, pow });

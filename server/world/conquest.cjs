@@ -127,7 +127,7 @@ class Conquest {
                ghosts: ghosts, map: r.map || "",
                label: r.host || this.tagOf(r.owner), x: sq.x, y: sq.y });
       knowledge.addKnown(r.owner, sq.x, sq.y);
-      knowledge.pushKnowers(sq.x, sq.y);          // world-map Task 8: the map changed
+      knowledge.pushAll();          // world-map Task 8: the map changed (every map shows owners)
       console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " завладян — запис " + r.code);
       this.events.emit("mazeWon", { cid: r.owner, code: r.code, x: sq.x, y: sq.y, from: null });
       if (was && was !== r.owner) {
@@ -162,7 +162,7 @@ class Conquest {
         knowledge.addKnown(cid, rec.x, rec.y);
       }
       records.saveRec(rec);
-      if (onSquare(rec) && was !== cid) knowledge.pushKnowers(rec.x, rec.y);   // Task 8
+      if (onSquare(rec) && was !== cid) knowledge.pushAll();   // Task 8: every map shows owners
     }
     if (was === cid) { this.owned(r, cid); return; }
     // every tab of the old identity hears it lost the maze; the new one

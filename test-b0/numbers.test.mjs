@@ -26,7 +26,8 @@ const TODAY = {
   CHASE_MC: 20000, SCT_PERIOD: 400, SCT_WINDOW: 80,
   DEFEND_MC: 12000,                    // owner 2026-12-06: owned, no template: it goes for an intruder it sees (new number)
   POW_MS: 8000, POW_SHORT_MS: 4000,
-  NEED_PCT: 75, DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 0,
+  NEED_PCT: 0,                         // owner 2026-12-06: the flags alone take a foreign maze too
+  DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 0,
   SHIELD_TICKS: 60, SPAWN_SHIELD: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
   LAG_CUT: 1000, RESUME_MS: 15000,
   XC_HOLD: 60000,                      // siege-answers Q7 (new number)
@@ -116,7 +117,7 @@ test("defaults equal today's constants, same key set", () => {
   assert.ok(Object.isFrozen(DEFAULTS));
   assert.deepEqual({ ...DEFAULTS }, TODAY);
   assert.deepEqual(Object.keys(NUMBERS).sort(), Object.keys(TODAY).sort());
-  assert.equal(DEFAULTS.NEED_PCT, 75);
+  assert.equal(DEFAULTS.NEED_PCT, 0);
   assert.equal(DEFAULTS.GHOST_PACE, 388);
 });
 
@@ -148,8 +149,8 @@ test("mergeNumbers: no override = frozen defaults; one override changes one key"
   const m = mergeNumbers({ NEED_PCT: 50 });
   assert.ok(Object.isFrozen(m));
   assert.equal(m.NEED_PCT, 50);
-  assert.deepEqual({ ...m, NEED_PCT: 75 }, { ...DEFAULTS });
-  assert.equal(DEFAULTS.NEED_PCT, 75, "defaults untouched");
+  assert.deepEqual({ ...m, NEED_PCT: 0 }, { ...DEFAULTS });
+  assert.equal(DEFAULTS.NEED_PCT, 0, "defaults untouched");
   assert.equal(checkNumbers(undefined), null);
   assert.equal(checkNumbers({ NEED_PCT: 50 }), null);
 });
@@ -164,7 +165,7 @@ test("bad overrides are refused with numbers: <why>", () => {
     { GHOST_PACE: "604" },
     { GHOST_PACE: 604.5 },
     { GHOST_PACE: NaN },
-    { NEED_PCT: 0 },
+    { NEED_PCT: -1 },
     { NEED_PCT: NUMBERS.NEED_PCT.max + 1 },
     { KILL_MC: NUMBERS.KILL_MC.min - 1 },
     JSON.parse('{"__proto__": {"GHOST_PACE": 1}}'),

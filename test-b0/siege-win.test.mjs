@@ -21,10 +21,12 @@ const SEED = 9;
 const OWNER = 0, FOE = 3, OTHER = 5;
 const N = 0, E = 1;                             // DIRS indices
 
-function ownedWorld(seed = SEED){
+function ownedWorld(seed = SEED, numbers = { NEED_PCT: 75 }){
   const G = Core.createWorld({ seed, mode: "conquest" }).cq.start.n0;
+  // the dots rule is tested at its old 75% (owner 2026-12-06: the default
+  // is 0 = the flags alone; the number stays for later)
   const w = Core.createWorld({ seed, mode: "conquest", owned: true,
-    nHeroes: SIEGE_SEATS, ghosts: G });
+    nHeroes: SIEGE_SEATS, ghosts: G, numbers });
   for (const h of w.heroes) h.alive = false;    // nobody in until a test says so
   for (const g of w.ghosts) g.rest = 1e9;       // ghosts stay where they are
   return w;
@@ -93,7 +95,8 @@ const outsOf = w => (w.out || []).filter(e => e.k === "owner");
 test("win at 75% and 4 towers", () => {
   const w = ownedWorld();
   const need = s(w).need;
-  assert.equal(need, Math.ceil(NEED_PCT * w.cq.start.dots.length / 100));
+  assert.equal(NEED_PCT, 0, "the default: the flags alone (owner 2026-12-06)");
+  assert.equal(need, Math.ceil(75 * w.cq.start.dots.length / 100));
   eatTo(w, need, [FOE, FOE, FOE, FOE]);
   assert.equal(w.ownerSeat, OWNER, "decided at the start of the next tick");
   w.stepTick();
@@ -107,6 +110,19 @@ test("win at 75% and 4 towers", () => {
   w.stepTick();
   assert.deepEqual(outsOf(w), []);
   assert.equal(w.ownerSeat, FOE);
+});
+
+test("the default (needPct 0): every flag alone takes the maze, no dot eaten", () => {
+  const w = ownedWorld(SEED, {});
+  assert.equal(s(w).need, 0);
+  attack(w); s(w).flags = [FOE, FOE, FOE, FOE];
+  w.stepTick();
+  assert.equal(w.ownerSeat, FOE);
+  assert.deepEqual(outsOf(w), [{ k: "owner", seat: FOE }]);
+  const v = ownedWorld(SEED, {});
+  attack(v); s(v).flags = [FOE, FOE, FOE, OWNER];
+  v.stepTick();
+  assert.equal(v.ownerSeat, OWNER, "3 flags of 4 do not take it");
 });
 
 test("no win at 74%", () => {
@@ -370,4 +386,34 @@ for (const n of [3, 5]){
 test("a snapshot whose flag count is not the map's tower count is refused", () => {
   const a = ownedOn(withTowers(3)), b = ownedWorld();
   assert.throws(() => b.restore(a.serialize()), /restore: invalid layer siege/);
+});
+
+// owner 2026-12-06: the owner dies while a foreigner holds even one flag —
+// the maze is the flag holder's (most flags; a tie goes to the lowest seat).
+// No foreign flag: the owner keeps it.
+test("owner dies with a foreign flag: the maze goes to the flag holder", () => {
+  const ownerIn = (w) => { w.applySys(OWNER, { k: "in" }); assert.equal(w.heroes[OWNER].alive, true); };
+  const w = ownedWorld(SEED, {});
+  ownerIn(w); attack(w);
+  s(w).flags = [FOE, OWNER, OWNER, OWNER];
+  w.out.length = 0;
+  w.killHeroes([{ h: w.heroes[OWNER], by: "ghost" }], false);
+  assert.equal(w.ownerSeat, FOE);
+  assert.deepEqual(w.out.filter(o => o.k === "owner"), [{ k: "owner", seat: FOE }]);
+  assert.ok(w.tpl.every(p => p === null));
+
+  // no foreign flag: nothing changes hands
+  const w2 = ownedWorld(SEED, {});
+  ownerIn(w2); attack(w2);
+  s(w2).flags = [OWNER, OWNER, OWNER, OWNER];
+  w2.killHeroes([{ h: w2.heroes[OWNER], by: "ghost" }], false);
+  assert.equal(w2.ownerSeat, OWNER);
+
+  // a tie: the lowest seat
+  const w3 = ownedWorld(SEED, {});
+  ownerIn(w3); attack(w3);
+  w3.applySys(OTHER, { k: "in" });
+  s(w3).flags = [OTHER, FOE, OTHER, FOE];
+  w3.killHeroes([{ h: w3.heroes[OWNER], by: "ghost" }], false);
+  assert.equal(w3.ownerSeat, FOE);
 });

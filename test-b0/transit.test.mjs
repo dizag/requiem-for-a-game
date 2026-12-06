@@ -324,7 +324,8 @@ test("rows: the two transit-aware siege rows", () => {
 const TOWERLESS = Weave.MAP.split("\n").map(r => (r.startsWith(";") ? r : r.replace(/T/g, "."))).join("\n");
 function ownedTowerless(){
   const G = Weave.createWorld({ seed: 9, mode: "conquest", layout: TOWERLESS }).cq.start.n0;
-  const w = Weave.createWorld({ seed: 9, mode: "conquest", owned: true, layout: TOWERLESS, nHeroes: SIEGE_SEATS, ghosts: G });
+  const w = Weave.createWorld({ seed: 9, mode: "conquest", owned: true, layout: TOWERLESS, nHeroes: SIEGE_SEATS, ghosts: G,
+                               numbers: { NEED_PCT: 75 } });   // a tower-less map is taken by dots
   for (const h of w.heroes) h.alive = false;
   w.heroes[OWNER].alive = true; w.heroes[OWNER].moving = false;
   for (const g of w.ghosts) g.rest = 1e9;

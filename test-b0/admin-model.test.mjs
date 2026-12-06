@@ -17,12 +17,12 @@ test("numberGroups: groups in config.json key order, starting with hero (base ha
   assert.deepEqual(groups, order);
 });
 
-test("numberGroups: siege has NEED_PCT = 75 in the owner's unit, with its path and note", () => {
+test("numberGroups: siege has NEED_PCT = 0 in the owner's unit, with its path and note", () => {
   const siege = numberGroups(CONFIG, NUMBERS).find((g) => g.group === "siege");
   assert.ok(siege, "a siege group");
   const row = siege.rows.find((r) => r.name === "NEED_PCT");
   assert.ok(row, "a NEED_PCT row");
-  assert.equal(row.value, 75);
+  assert.equal(row.value, 0);
   assert.equal(row.path, "siege.needPct");
   assert.equal(row.unit, NUMBERS.NEED_PCT.unit);
   assert.equal(row.note, NUMBERS.NEED_PCT.note);
@@ -76,7 +76,7 @@ test("numberGroups: pure — a different config gives its own values", () => {
   const row = numberGroups(c, NUMBERS).find((g) => g.group === "siege")
     .rows.find((r) => r.name === "NEED_PCT");
   assert.equal(row.value, 50);
-  assert.equal(CONFIG.siege.needPct, 75);
+  assert.equal(CONFIG.siege.needPct, 0);
 });
 
 // ---- relayRows ----

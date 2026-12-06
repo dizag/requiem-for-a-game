@@ -71,9 +71,8 @@ class Vacancy {
     for (const r of [...this.rooms.values()]) if (sqOfRoom(r, sq) && !roomLive(r)) this.dropRoom(r);
     this.homes.grid.vacateAt(sq.x, sq.y);
     this.homes.saveGrid();
-    const knew = this.knowledge.knowersOf(sq.x, sq.y);     // world-map Task 8: their map changes
     this.knowledge.forgetCell(sq.x, sq.y);
-    for (const cid of knew) this.knowledge.pushMap(cid);
+    this.knowledge.pushAll();                              // world-map Task 8: every map shows owners
     this.quiet.delete(cellOf(sq.x, sq.y));
     this.seenRoom.delete(cellOf(sq.x, sq.y) + "#" + sq.gen);
     console.log("[свят] квадрат " + cellOf(sq.x, sq.y) + " освободен (" + why + ")" +

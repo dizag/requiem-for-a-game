@@ -105,6 +105,34 @@ test("mapOf marks mine, foreign, empty", () => {
   assert.equal(k.whoseOf(homes.grid.at(c.x, c.y), "cid-C"), "mine");
 });
 
+test("mapOf: every owned square is on every map, known or not (2026-12-06)", () => {
+  const sockets = [sock("cid-A"), sock("cid-C")];
+  const { homes, records, knowledge: k } = make([], sockets);
+  homes.load([]);
+  const a = homes.placeHome("cid-A");
+  homes.placeHome("cid-B");
+  const b = homes.grid.homeOf("cid-B");
+  for (let i = 0; i < 6; i++) homes.placeHome("cid-x" + i);
+  const far = homes.placeHome("cid-F");     // a square cid-A never saw
+  records.putRec({ code: far.code, cid: "cid-F", label: "Fay", x: far.x, y: far.y, rules: "r", plugins: [] });
+  assert.ok(!k.known.get("cid-A").includes(cellOf(far.x, far.y)));
+  const m = k.mapOf("cid-A", null);
+  const by = Object.fromEntries(m.squares.map((s) => [cellOf(s.x, s.y), s]));
+  const f = by[cellOf(far.x, far.y)];
+  assert.ok(f, "the far owned square is on the map");
+  assert.equal(f.whose, "foreign");
+  assert.equal(f.label, "Fay");
+  assert.deepEqual(f.home, { x: far.x, y: far.y }, "with its owner's colour");
+  assert.ok(!by[cellOf(b.x, b.y)], "a starter with no record stays unknown");
+  assert.ok(by[cellOf(a.x, a.y)], "my own square");
+  for (const g of m.fog) assert.ok(!by[cellOf(g.x, g.y)], "fog never doubles a shown square");
+  // pushAll: every CID with a map hears it, online sockets only
+  k.addKnown("cid-C", 0, 0);
+  for (const s of sockets) s.sent.length = 0;
+  k.pushAll();
+  assert.deepEqual(sockets.map((s) => s.sent.length), [1, 1]);
+});
+
 test("pushMap sends one map message to each live socket of the CID", () => {
   const sockets = [sock("cid-A"), sock("cid-B"), sock("cid-A", 3), sock("cid-A")];
   const { homes, knowledge: k } = make([], sockets);

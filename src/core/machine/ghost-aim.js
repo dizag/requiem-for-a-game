@@ -46,7 +46,7 @@
 "use strict";
 
 import { SCALE, TICK_MS, CELL_KEY, PERMILLE, PERCENT } from "../units.js";
-import { cellOf } from "./util.js";
+import { cellOf, ghostsObey, ghostFriend } from "./util.js";
 import { steerToward, stepToward, steerAway, wander } from "../controllers/ghost-steer.js";
 
 const STAY = -1, ROAM = -2;
@@ -113,7 +113,7 @@ const steerTo = (w, g, k) => {
 // the default defence of an owned maze: the nearest intruder (never the
 // owner's hero) and the heading toward it, around a hero that blocks the
 // ghost; within SEARCH_DEPTH steps, -1 = no way (or nobody: h null)
-const nearestIntruder = (w, g) => nearestHero(w, g, (o) => o.id === w.ownerSeat);
+const nearestIntruder = (w, g) => nearestHero(w, g, (o) => ghostFriend(w, o));   // a flag lost: the owner too
 const towardIntruder = (w, g, h) => steerToward(g, cellOf(h), pathOf(w, g), w.numbers.SEARCH_DEPTH);
 
 // the answers of the two plugin layers (none = null)
@@ -178,8 +178,13 @@ const CHECKS = {
   hasOrder:     (w, o) => orderOf(w, o) !== null,
   orderSteers:  (w, g) => orderOk(w, g, orderOf(w, g)),
   tplAims:      (w, g) => aimOk(w, g, aimOf(w, g, "aim")),
-  // an owned ghost the owner gave no template (null in w.tpl)
-  noTemplate:   (w, g) => !w.tpl[g.ci],
+  // an owned ghost the owner gave no template (null in w.tpl), or whose
+  // template no longer counts (a flag lost: the ghosts do not obey)
+  noTemplate:   (w, g) => !w.tpl[g.ci] || !ghostsObey(w),
+  // the ghosts obey the maze owner (every flag is the owner's)
+  ghostsObey:   (w) => ghostsObey(w),
+  // a hero is the owner's while the ghosts obey it (the hero x ghost side)
+  heroFriend:   (w, h) => ghostFriend(w, h),
   intruderNear: (w, g) => {
     const { h, d } = nearestIntruder(w, g);
     return h !== null && d <= w.numbers.DEFEND_MC && towardIntruder(w, g, h) >= 0;

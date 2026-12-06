@@ -31,7 +31,7 @@ function setup(nums = DEFAULTS) {
   s.tempo = new OwnerTempo({
     records: { recAt: (sq) => (sq ? recs.get(sq.code) || null : null) },
     homes: { grid, saveGrid: () => { s.saved.push(...grid.changed()); } },
-    knowledge: { pushKnowers: (x, y) => s.pushed.push([x, y]) },
+    knowledge: { pushAll: () => s.pushed.push("all") },   // every map shows the tempo of an owned square
     sync: { change: (code) => s.changed.push(code) },
     clock: { now: () => s.t }, nums, send: (ws, m) => s.sent.push(m),
   });
@@ -44,7 +44,7 @@ test("owner sets 120: stored, saved, synced, answered with the cooldown", () => 
   const s = setup(); s.tempo.onTempo(ws("o"), { t: "tempo", code: s.a.code, v: 120 });
   assert.equal(s.grid.byCode(s.a.code).tempo, 120); assert.equal(s.saved.length, 1);
   assert.deepEqual(s.changed, [s.a.code]);
-  assert.deepEqual(s.pushed, [[s.a.x, s.a.y]]);
+  assert.deepEqual(s.pushed, ["all"]);
   assert.deepEqual(s.sent, [{ t: "tempo", code: s.a.code, v: 120, pct: 120, wait: 20 }]);
 });
 
