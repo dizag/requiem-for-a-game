@@ -6,7 +6,7 @@
 // (the nick) are not controls, nor is anything while opts.enabled() says no
 // (the lobby is open).
 
-import { KEYS as CONFIG_KEYS } from "../../config/keys.js";
+import { KEYS as CONFIG_KEYS, resolveAlertKey } from "../../config/keys.js";
 
 // e.key (lower case) -> the intent it emits; repeat: false = the key's
 // auto-repeat (held down) is ignored (a held Space must not drop, or turn
@@ -23,20 +23,24 @@ const KEYS = Object.freeze({
   r: { it: { k: "start" }, repeat: true },
 });
 
-// the configurable key (src/config/keys.js) -> the opts callback it calls
-// directly: not an intent, the loop and the core never hear of it
-const CALLS = Object.freeze({ [CONFIG_KEYS.alertJump]: "onAlertJump" });
+// the configurable key (src/config/keys.js; never a taken one) -> the opts
+// callback it calls directly: not an intent, the loop and the core never hear of it
+const callsFor = (opts) => ({
+  [resolveAlertKey((opts && opts.alertKey) || CONFIG_KEYS.alertJump, Object.keys(KEYS), opts && opts.warn)]: "onAlertJump",
+});
 
 /** @type {import("../../ports/input.js").CreateInput} */
 function createKeys(target, opts){
   const enabled = (opts && opts.enabled) || (() => true);
   let cb = null;
+  const CALLS = callsFor(opts);
   function onKey(e){
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (!enabled() || !cb) return;
     const k = String(e.key || "").toLowerCase();
     if (Object.hasOwn(CALLS, k)){
+      if (e.ctrlKey || e.metaKey || e.altKey) return;   // Cmd/Ctrl+F stays the browser's Find
       e.preventDefault();
       const f = opts && opts[CALLS[k]];
       if (f && !e.repeat) f();

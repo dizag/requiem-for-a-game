@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createKeys } from "../src/adapters/input-keys/keys.js";
-import { KEYS as CFG } from "../src/config/keys.js";
+import { KEYS as CFG, resolveAlertKey } from "../src/config/keys.js";
 
 function fakeWin(){
   const ls = {};
@@ -34,4 +34,25 @@ test("F in a text field, held down, or while disabled: nothing", () => {
 test("no onAlertJump given: F does nothing and does not throw", () => {
   const w = fakeWin(); createKeys(w, {}).onIntent(() => {});
   w.fire("keydown", ev("f"));
+});
+
+test("Ctrl/Cmd/Alt + F: no jump, no preventDefault (browser Find stays)", () => {
+  const w = fakeWin(); let n = 0, pd = 0;
+  createKeys(w, { onAlertJump: () => { n++; } }).onIntent(() => {});
+  for (const m of ["ctrlKey", "metaKey", "altKey"])
+    w.fire("keydown", ev("f", { [m]: true, preventDefault(){ pd++; } }));
+  assert.equal(n, 0); assert.equal(pd, 0);
+});
+test("resolveAlertKey: a taken key falls back to f with one warn naming it", () => {
+  const warns = [];
+  assert.equal(resolveAlertKey("A", ["a", "d"], (m) => warns.push(m)), "f");
+  assert.equal(warns.length, 1); assert.match(warns[0], /a/);
+  assert.equal(resolveAlertKey("g", ["a"], () => assert.fail("no warn")), "g");
+});
+test("configured key 'a' (taken): the jump is on f and a still steers", () => {
+  const w = fakeWin(), got = []; let n = 0;
+  const k = createKeys(w, { alertKey: "a", onAlertJump: () => { n++; }, warn(){} });
+  k.onIntent((i) => got.push(i));
+  w.fire("keydown", ev("a")); w.fire("keydown", ev("f"));
+  assert.deepEqual(got, [{ k: "turn", s: -1 }]); assert.equal(n, 1);
 });

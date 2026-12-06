@@ -128,6 +128,7 @@ const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") 
 // sizes (% values, command-plan.js divides them)
 const PAL = loadAssets().get("palette");
 const nth = (list, i) => list[((i % list.length) + list.length) % list.length];
+const hasAlert = () => command.book.last() !== "";   // the attack book has a maze to jump to
 const panel = createCommandPanel({
   root: $("cmd"),
   col: {
@@ -144,7 +145,7 @@ const panel = createCommandPanel({
   anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),
   onClose: () => command.target.closed(),
   // Task 6: the ALERT button on top of the panel
-  onJump: () => command.target.jumpAlert(command.book), hasAlert: () => command.book.last() !== "",
+  onJump: () => command.target.jumpAlert(command.book), hasAlert,
 });
 // the panel's View and orders: my own loop or a maze picked on the world map
 const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
@@ -171,7 +172,6 @@ const exitRoom = () => roomExit.exitRoom();
 // the alert bar (every screen, over the lobby too): MAP opens the world map
 // (never closes it), ALERT jumps to the maze attacked last (the F key too),
 // WATCH watches as the commander
-const hasAlert = () => command.book.last() !== "";
 const alertBar = createAlertBar(document, {
   onMap(){ worldMap.controller.open(); },
   onJump(){ command.target.jumpAlert(command.book); },
