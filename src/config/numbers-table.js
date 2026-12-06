@@ -34,6 +34,7 @@ export const TABLE = {
   SCT_PERIOD:     N("ghosts.default.huntScatterCycle", "secTicks",      20,    72000,  "ticks", "Length of one hunt+scatter cycle of the ghosts."),
   SCT_WINDOW:     N("ghosts.default.scatter",          "secTicks",      0,     72000,  "ticks", "Scatter part of each cycle, when ghosts do not chase; 0 = never scatter."),
   SEARCH_DEPTH:   N("ghosts.default.searchDepth",      "cells",         1,     98,     "cells", "How far (path steps) a ghost searches when it chases a hero it sees or flees one in scatter; farther cells count as out of reach."),
+  DEFEND_MC:       N("ghosts.default.defendDistance",    "cellsMc",       1000,  100000, "mc",    "Owned maze: how far a ghost with no template sees an intruder and goes for it (the default defence)."),
   // ---- the classic ghost's wander (state machine Task 8, the ghostBehavior
   // layer's wanderDot / wanderOpen rows; were the literals 60/85 and 500 + 0..699
   // in sim.js decideGhost)

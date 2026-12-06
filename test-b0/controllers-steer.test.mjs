@@ -108,8 +108,9 @@ test("rnd order: classic ghost wander draws same sequence as the recorded trace"
   assert.deepEqual(rn, fix.rn);
 });
 
-test("numbers: SEARCH_DEPTH default 24", () => {
-  assert.equal(DEFAULTS.SEARCH_DEPTH, 24);
+// owner 2026-12-06: 40 (was 24), with the farther sight (seeDistance 20)
+test("numbers: SEARCH_DEPTH default 40", () => {
+  assert.equal(DEFAULTS.SEARCH_DEPTH, 40);
   assert.equal(NUMBERS.SEARCH_DEPTH.at, "ghosts.default.searchDepth");
   assert.equal(NUMBERS.SEARCH_DEPTH.unit, "cells");
 });

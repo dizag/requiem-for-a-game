@@ -178,7 +178,9 @@ test("owner eats dots but eaten not counted", () => {
 });
 
 test("conquest dots never come back", () => {
-  const c = Core.createWorld({ seed: SEED, mode: "conquest" });
+  // no ghosts: a caught hero restarts the attempt and that puts every dot
+  // back — this test is about the DOT_BACK timer only
+  const c = Core.createWorld({ seed: SEED, mode: "conquest", ghosts: 0 });
   c.start();
   const k = c.cq.start.dots[10];
   visit(c, 0, k);

@@ -119,7 +119,8 @@ function installActors(c, maze){
   // a ghost at a cell center: trapped (no open neighbour) = it stays for
   // good; else the ghostBehavior layer turns it (g.h, g.rest) and answers
   // true = stay this tick (no step now). Owned: obeying (the order, layer
-  // ghostOrder) → templated (the template, layer ghostTemplate) → roaming;
+  // ghostOrder) → templated (the template, layer ghostTemplate) → defending
+  // (no template: an intruder it sees, the default defence) → roaming;
   // the fright does not stop a template (in owned it is only speed, nobody
   // eats ghosts). Classic: panicking → fleeing / straying → chasing →
   // wanderDot / wanderOpen. g.ci = its index in w.ghosts (never removed).

@@ -21,7 +21,7 @@ const STATES = { ...BASE_STATES, ...GHOST_HUNT.tables.states, ...GHOST_MODS.tabl
 // layer's keys and what they need, layer-ghost-behavior.test.mjs) and
 // ghost-hunt's "hunter" (the ghostTemplate layer); these tests read the
 // others, the speed and hero states, in the same key order
-const T8 = new Set(["owned", "classic", "orderable", "obeying", "templated", "roaming",
+const T8 = new Set(["owned", "classic", "orderable", "obeying", "templated", "defending", "roaming",
   "panicking", "scatter", "fleeing", "straying", "chasing", "wandering", "wanderDot",
   "wanderOpen", "hunter"]);
 // state machine Task 9 added the timers layer's states (layer-timers.test.mjs)

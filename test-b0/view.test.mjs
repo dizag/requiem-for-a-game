@@ -154,7 +154,9 @@ test("render-canvas2d: no NET or world. anywhere; imports nothing from src/core"
 });
 
 test("render-canvas2d: frame draws base layers, then plugins in plugin order, then actors", () => {
-  const w = worldAt("cq-weave-9", 300);
+  // tick 200, not 300: the ghosts hunt since owner 2026-12-06 and catch the
+  // scripted hero near tick 250 — a caught hero is not drawn
+  const w = worldAt("cq-weave-9", 200);
   const log = [];
   const spy = id => ({ draw2d(ctx, view, theme){
     log.push(["plugin:" + id, view, theme]);

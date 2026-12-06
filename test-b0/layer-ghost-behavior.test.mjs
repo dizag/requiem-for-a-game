@@ -4,7 +4,8 @@
 //   ghostBehavior[state].ghost.target -> [[method, ...args], ...]
 // The states are exclusive (one key per ghost, no first match): owned —
 // obeying (an order it can follow) → templated (a template that aims) →
-// roaming; classic — panicking (fright) → fleeing / straying (scatter) →
+// defending (no template at all and an intruder in sight: the default defence,
+// owner 2026-12-06) → roaming; classic — panicking (fright) → fleeing / straying (scatter) →
 // chasing (a hero within CHASE_MC and a BFS step to it) → wandering (on a
 // dot or in the open: the chance numbers ghosts.default.wanderChance).
 import { test } from "node:test";
@@ -68,7 +69,57 @@ test("ghostBehavior: owned order → template → walk precedence", () => {
   assert.deepEqual(active(w, g), ["obeying"], "the order beats the template");
   Orders.endEvent(w, ev);
   w.tplSet(0, null);
+  intruder.alive = false;
   assert.deepEqual(active(w, g), ["roaming"]);
+});
+
+// owner 2026-12-06 ("they don't chase you at all"): an owned maze nobody set
+// up was only random walkers. A ghost with no template goes for the nearest
+// intruder it sees (DEFEND_MC, a way within SEARCH_DEPTH), never the owner.
+function ownedWorld(numbers){
+  const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true, nHeroes: 4, numbers });
+  noHeroes(w);
+  const at = junction(w);
+  place(w.ghosts[0], at);
+  const [dx, dy] = DIRS.find(([ddx, ddy]) => [1, 2, 3].every((n) => w.cell(at[0] + n * ddx, at[1] + n * ddy)));
+  // seat `i` alive, n cells from the ghost (a straight open run)
+  const near = (i, n = 2) => { w.heroes[i].alive = true; w.setPos(i, at[0] + n * dx, at[1] + n * dy, 0); return w.heroes[i]; };
+  return { w, g: w.ghosts[0], near, foe: (w.ownerSeat + 1) % 4, dir: DIRS.findIndex((d) => d[0] === dx && d[1] === dy) };
+}
+
+test("ghostBehavior: owned, no template = defend against an intruder in sight", () => {
+  assert.deepEqual(leaf("defending"), [["chaseIntruder"]]);
+  const { w, g, near, foe, dir } = ownedWorld();
+  assert.deepEqual(active(w, g), ["roaming"], "nobody in the maze");
+  near(foe);
+  assert.deepEqual(active(w, g), ["defending"]);
+  g.h = (dir + 1) % 4;
+  const rn = rnOf(w);
+  assert.equal(behave(w, g), false, "no stay");
+  assert.equal(g.h, dir, "it heads for the intruder");
+  assert.equal(g.rest, 0);
+  assert.equal(rnOf(w), rn, "no draw");
+  w.tplSet(0, { kind: "ghost.hunt" });
+  assert.deepEqual(active(w, g), ["templated"], "the owner's template rules");
+  w.tplSet(0, null);
+  assert.deepEqual(active(w, g), ["defending"]);
+});
+
+test("ghostBehavior: the default defence spares the owner and sees only DEFEND_MC far", () => {
+  const own = ownedWorld();
+  own.near(own.w.ownerSeat);
+  assert.deepEqual(active(own.w, own.g), ["roaming"], "the owner is no intruder");
+  const rn = rnOf(own.w);
+  behave(own.w, own.g);
+  assert.equal(rnOf(own.w) - rn, 1, "the random walk: one draw");
+  const far = ownedWorld({ DEFEND_MC: 1000 });
+  far.near(far.foe);
+  assert.deepEqual(active(far.w, far.g), ["roaming"], "two cells away is past a 1-cell sight");
+  assert.equal(NUMBERS.DEFEND_MC.at, "ghosts.default.defendDistance");
+  assert.equal(DEFAULTS.DEFEND_MC, 12000);
+  const deep = ownedWorld({ SEARCH_DEPTH: 1 });
+  deep.near(deep.foe, 3);
+  assert.deepEqual(active(deep.w, deep.g), ["roaming"], "no exit of the ghost is within one step of it");
 });
 
 test("ghostBehavior: classic fright = random walk", () => {

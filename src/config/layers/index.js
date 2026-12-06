@@ -7,7 +7,7 @@
 // pass; the block itself is the interaction layer's verdict, machine/probe.js) and
 // ghostBehavior (Task 8: which target method turns a ghost at a cell center,
 // ghostBehavior[state].ghost.target, by the ghost's one behavior state of
-// states.json: obeying / templated / roaming in owned, panicking / fleeing /
+// states.json: obeying / templated / defending / roaming in owned, panicking / fleeing /
 // straying / chasing / wanderDot / wanderOpen in classic; the methods and
 // checks are in src/core/machine/ghost-aim.js) and timers (Task 9: the
 // per-tick timers, timers[state][world|hero|ghost][tick|schedule|substep|

@@ -10,7 +10,14 @@
 //            templated not obeying; the template (layer ghostTemplate, the
 //                      template plugins' rows) aims at -1 or a cell it can
 //                      steer to
-//            roaming   neither: the random walk
+//            defending neither, the ghost has no template entry at all
+//                      (w.tpl), and the nearest intruder (an alive hero
+//                      that is not the owner's) is within DEFEND_MC with a
+//                      way to it within SEARCH_DEPTH: it goes for it (the
+//                      default defender, owner 2026-12-06: "they don't chase
+//                      you at all" — an owned maze nobody set up was only
+//                      random walkers)
+//            roaming   none of these: the random walk
 //   classic  panicking fright (w.frt): the random walk
 //            fleeing   scatter (w.sct), scatterMode "flee", a hero to flee
 //                      and a way away from it
@@ -72,12 +79,13 @@ function wavesOf(w){
 const NOBODY = () => false;
 const ignoresOf = (w) => (typeof w.ghostIgnores === "function" ? w.ghostIgnores : NOBODY);
 // the nearest alive hero to the ghost's cell (Manhattan, mc; tie = the lower
-// index) and its distance; {h: null} = nobody alive (or all ignored)
-function nearestHero(w, g) {
+// index) and its distance; {h: null} = nobody alive (or all ignored, or all
+// `spared`: the heroes this ghost never goes for)
+function nearestHero(w, g, spared = NOBODY) {
   const c = cellOf(g), ignored = ignoresOf(w);
   let h = null, d = 0x7fffffff;
   for (const o of w.heroes) {
-    if (!o.alive || ignored(o)) continue;
+    if (!o.alive || ignored(o) || spared(o)) continue;
     const dd = Math.abs(c.x * SCALE - o.x) + Math.abs(c.y * SCALE - o.y);
     if (dd < d) { d = dd; h = o; }
   }
@@ -101,6 +109,12 @@ const steerTo = (w, g, k) => {
   turn(g, steerToward(g, cellAt(k), pathOf(w, g), depthOf(w)), 0);
   return false;
 };
+
+// the default defence of an owned maze: the nearest intruder (never the
+// owner's hero) and the heading toward it, around a hero that blocks the
+// ghost; within SEARCH_DEPTH steps, -1 = no way (or nobody: h null)
+const nearestIntruder = (w, g) => nearestHero(w, g, (o) => o.id === w.ownerSeat);
+const towardIntruder = (w, g, h) => steerToward(g, cellOf(h), pathOf(w, g), w.numbers.SEARCH_DEPTH);
 
 // the answers of the two plugin layers (none = null)
 const orderOf = (w, g) => w.machine.value("ghostOrder", "ghost", "order", w, g) ?? null;
@@ -142,6 +156,11 @@ const METHODS = {
     turn(subject, stepToward(subject, cellOf(h), mazeOf(world), world.numbers.SEARCH_DEPTH, wavesOf(world)), 0);
     return false;
   },
+  chaseIntruder: (acc, { world, subject }) => {
+    const { h } = nearestIntruder(world, subject);
+    turn(subject, towardIntruder(world, subject, h), 0);
+    return false;
+  },
   // one draw: true = it rests after its exit (the chance missed)
   randomPick: (acc, { world }, chance) => !(((world.rnd() * PERCENT) | 0) < chance),
   // a random exit (one draw), then the rest if randomPick said so (one more)
@@ -159,6 +178,12 @@ const CHECKS = {
   hasOrder:     (w, o) => orderOf(w, o) !== null,
   orderSteers:  (w, g) => orderOk(w, g, orderOf(w, g)),
   tplAims:      (w, g) => aimOk(w, g, aimOf(w, g, "aim")),
+  // an owned ghost the owner gave no template (null in w.tpl)
+  noTemplate:   (w, g) => !w.tpl[g.ci],
+  intruderNear: (w, g) => {
+    const { h, d } = nearestIntruder(w, g);
+    return h !== null && d <= w.numbers.DEFEND_MC && towardIntruder(w, g, h) >= 0;
+  },
   canFlee: (w, g) => {
     const { h } = nearestHero(w, g);
     return (w.opts && w.opts.scatterMode) !== "walk" && h !== null

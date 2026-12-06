@@ -20,7 +20,10 @@ const TODAY = {
   HPOW: 1100, RECHARGE_TICKS: 1200, ENERG_MAX: 5, COOLDOWN_TICKS: 100,
   TOWER_RESPAWN: 600,                  // owner 2026-11-28: the flag energizer comes back after 30 s
   CQ_NEED_PCT: 0,                      // owner 2026-11-29: the 4 flags alone take your maze
-  CHASE_MC: 14000, SCT_PERIOD: 300, SCT_WINDOW: 140,
+  // owner 2026-12-06 ("they don't chase you at all"): they see farther and scatter
+  // less (was sight 14 cells, cycle 15 s with 7 s scatter, search 24 steps)
+  CHASE_MC: 20000, SCT_PERIOD: 400, SCT_WINDOW: 80,
+  DEFEND_MC: 12000,                    // owner 2026-12-06: owned, no template: it goes for an intruder it sees (new number)
   POW_MS: 8000, POW_SHORT_MS: 4000,
   NEED_PCT: 75, DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 0,
   SHIELD_TICKS: 60, SPAWN_SHIELD: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
@@ -35,7 +38,7 @@ const TODAY = {
   AMBUSH_REST: 200,
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
   RUSH_RANGE: 3, RUSH_GSPD: 1300,      // ghost modifiers Task 2 (new numbers)
-  SEARCH_DEPTH: 24,                    // state machine Task 4 (was the literal 24 in sim.js)
+  SEARCH_DEPTH: 40,                    // state machine Task 4 (was the literal 24 in sim.js); owner 2026-12-06: 40
   WANDER_DOT: 60, WANDER_OPEN: 85,     // state machine Task 8 (were literals in sim.js)
   WANDER_REST_MIN: 500, WANDER_REST_SPAN: 700,
   SCORE_DOT: 10, SCORE_ENERG: 100, SCORE_GHOST: 150,   // state machine Task 6 (literals in base-rules.js)

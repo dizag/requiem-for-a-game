@@ -1,6 +1,7 @@
 {
   "obeying":    { "ghost": { "target": [["orderTarget"]] } },
   "templated":  { "ghost": { "target": [["templateTarget"]] } },
+  "defending":  { "ghost": { "target": [["chaseIntruder"]] } },
   "roaming":    { "ghost": { "target": [["walkTarget"]] } },
   "panicking":  { "ghost": { "target": [["walkTarget"]] } },
   "fleeing":    { "ghost": { "target": [["fleeFrom"]] } },
