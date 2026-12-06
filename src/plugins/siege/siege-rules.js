@@ -125,24 +125,6 @@ function takeOver(w, s, seat){
   w.out.push({ k: "owner", seat });
 }
 
-// owner's rule (2026-12-06): the owner dies while a foreign hero holds even
-// one flag -> that hero takes the maze (the most flags; a tie: the lowest
-// seat). A transit never takes it. Returns the seat or -1.
-function heirOf(w, s){
-  const count = new Map();
-  for (const f of s.flags)
-    if (f >= 0 && f !== w.ownerSeat && w.heroes[f] && portalsSeam(w, "transit")(f) !== true)
-      count.set(f, (count.get(f) || 0) + 1);
-  let best = -1;
-  for (const [seat, n] of count)
-    if (best < 0 || n > count.get(best) || (n === count.get(best) && seat < best)) best = seat;
-  return best;
-}
-function ownerFell(w, s){
-  const seat = heirOf(w, s);
-  if (seat >= 0) takeOver(w, s, seat);
-}
-
 // the siege is over (spec §2.6.3, §7.1 "Край на нападението"): the maze
 // goes back whole to its owner
 function endSiege(w, s){
@@ -153,4 +135,4 @@ function endSiege(w, s){
   s.on = 0;
 }
 
-export { portalsSeam, siegeOn, owned, SEAT, seatChecks, fall, win, ownerFell, endSiege };
+export { portalsSeam, siegeOn, owned, SEAT, seatChecks, fall, win, endSiege };

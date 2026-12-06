@@ -388,32 +388,17 @@ test("a snapshot whose flag count is not the map's tower count is refused", () =
   assert.throws(() => b.restore(a.serialize()), /restore: invalid layer siege/);
 });
 
-// owner 2026-12-06: the owner dies while a foreigner holds even one flag —
-// the maze is the flag holder's (most flags; a tie goes to the lowest seat).
-// No foreign flag: the owner keeps it.
-test("owner dies with a foreign flag: the maze goes to the flag holder", () => {
-  const ownerIn = (w) => { w.applySys(OWNER, { k: "in" }); assert.equal(w.heroes[OWNER].alive, true); };
+// owner 2026-12-06: the owner dies while a foreigner holds a flag — the
+// maze stays his (he comes back in); only all four flags take it.
+test("owner dies with a foreign flag: the maze stays the owner's", () => {
   const w = ownedWorld(SEED, {});
-  ownerIn(w); attack(w);
-  s(w).flags = [FOE, OWNER, OWNER, OWNER];
+  w.applySys(OWNER, { k: "in" }); assert.equal(w.heroes[OWNER].alive, true);
+  attack(w);
+  s(w).flags = [FOE, FOE, FOE, OWNER];
   w.out.length = 0;
   w.killHeroes([{ h: w.heroes[OWNER], by: "ghost" }], false);
-  assert.equal(w.ownerSeat, FOE);
-  assert.deepEqual(w.out.filter(o => o.k === "owner"), [{ k: "owner", seat: FOE }]);
-  assert.ok(w.tpl.every(p => p === null));
-
-  // no foreign flag: nothing changes hands
-  const w2 = ownedWorld(SEED, {});
-  ownerIn(w2); attack(w2);
-  s(w2).flags = [OWNER, OWNER, OWNER, OWNER];
-  w2.killHeroes([{ h: w2.heroes[OWNER], by: "ghost" }], false);
-  assert.equal(w2.ownerSeat, OWNER);
-
-  // a tie: the lowest seat
-  const w3 = ownedWorld(SEED, {});
-  ownerIn(w3); attack(w3);
-  w3.applySys(OTHER, { k: "in" });
-  s(w3).flags = [OTHER, FOE, OTHER, FOE];
-  w3.killHeroes([{ h: w3.heroes[OWNER], by: "ghost" }], false);
-  assert.equal(w3.ownerSeat, FOE);
+  w.stepTick();
+  assert.equal(w.ownerSeat, OWNER);
+  assert.deepEqual(w.out.filter(o => o.k === "owner"), []);
+  assert.equal(s(w).reenter[OWNER], 1, "the owner may come back in");
 });
