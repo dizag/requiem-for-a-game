@@ -101,3 +101,11 @@ test("n 0 for A leaves the bar on B", async () => {
   router.onSignal({ t: "lost", code: "B" });
   assert.equal(book.attacked("B"), false);
 });
+
+test("n 0 for the shown code hides the bar once", () => {
+  const { log, alertBar, router } = rig();
+  router.onSignal({ t: "alert", code: "A", n: 1 });
+  assert.equal(alertBar.code(), "A");
+  router.onSignal({ t: "alert", code: "A", n: 0 });
+  assert.equal(log.filter((x) => x === "hide").length, 1);
+});

@@ -9,8 +9,17 @@ export class AttackBook {
 
   note(code, n){
     if (typeof code !== "string" || !code) return;
-    if (n > 0){ this.#m.set(code, { n: n, at: ++this.#seq }); this.#changed(); return; }
+    if (n > 0){ this.#raise(code, n); return; }
     this.drop(code);
+  }
+
+  // a known code keeps its place in last() order; only n moves
+  #raise(code, n){
+    const v = this.#m.get(code);
+    if (!v){ this.#m.set(code, { n: n, at: ++this.#seq }); this.#changed(); return; }
+    if (v.n === n) return;
+    v.n = n;
+    this.#changed();
   }
 
   drop(code){

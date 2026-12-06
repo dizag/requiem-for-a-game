@@ -62,3 +62,26 @@ test("fromMap ignores a missing or malformed message", () => {
   b.fromMap({ squares: [null, 3] });
   assert.equal(b.last(), "");
 });
+
+test("re-noting keeps order and fires no change when n is the same", () => {
+  const b = new AttackBook();
+  b.note("A", 2); b.note("B", 1);
+  let n = 0;
+  b.onChange(() => n++);
+  b.fromMap({ squares: [
+    { whose: "mine", code: "B", attackers: 1 },
+    { whose: "mine", code: "A", attackers: 2 },
+  ] });
+  assert.equal(b.last(), "B");
+  assert.equal(n, 0);
+});
+
+test("re-noting with a different n fires change but keeps last()", () => {
+  const b = new AttackBook();
+  b.note("A", 2); b.note("B", 1);
+  let n = 0;
+  b.onChange(() => n++);
+  b.note("A", 5);
+  assert.equal(n, 1);
+  assert.equal(b.last(), "B");
+});
