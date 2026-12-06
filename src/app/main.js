@@ -11,6 +11,7 @@ import { DEFAULTS } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
+import { CELL as TERRAIN } from "../core/layers/terrain.js";
 import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
@@ -111,8 +112,10 @@ for (const p of Core.STD_PLUGINS)
   if (p.view) import(p.view).then((m) => { views[p.id] = m; },
                                   (e) => { console.error("view " + p.id + ": " + e); });
 const seatTints = createSeatTints();   // the other players' map colours
+// the delivery guide (owner 2026-12-06): the door to leave by, while I carry a package
 const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, seatTint: seatTints.of,
-                               ownerTint: seatTints.owner });
+                               ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
+                               goal: () => mission.goal()?.side ?? null });
 render.mount($("cv"));
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") });
 

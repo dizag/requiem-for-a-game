@@ -24,6 +24,7 @@
 import { heroDown } from "./down.js";
 import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap } from "./overlays.js";
+import { doorCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
 import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
@@ -42,6 +43,8 @@ function createCanvas2D(opts){
   const ownerTint = () => (opts.ownerTint ? opts.ownerTint() : null);
   const pluginTheme = themeForPlugins(T, { seat: tintAt, owner: ownerTint });
   let el = null, ctx = null;
+  // the delivery guide: opts.goal() -> the side to leave by or null; opts.portal the portal cell value
+  const G = opts.goal ? A.get("guide") : null, door = (v) => G && doorCell(v, opts.goal(), opts.portal);
 
   function mount(surface){ el = surface; ctx = el && el.getContext ? el.getContext("2d") : null; }
   function dispose(){ el = null; ctx = null; }
@@ -134,6 +137,7 @@ function createCanvas2D(opts){
     drawPlugins(v);
     drawArtifacts(v, px, py, false);
     drawSiege(v, px, py);
+    const dc = door(v); if (dc) drawDoor(ctx, G, dc, v.simMs, CELL);
     ctx.restore();
 
     // 3. actors (screen space)
@@ -212,6 +216,7 @@ function createCanvas2D(opts){
     ctx.beginPath();
     ctx.moveTo(AX, 16); ctx.lineTo(AX - 8, 32); ctx.lineTo(AX + 8, 32);
     ctx.closePath(); ctx.fill();
+    const ar = dc && arrowAt(mp, toScreen(dc.x, dc.y), G.gap); if (ar) drawArrow(ctx, G, ar);
 
     // 4. overlays
     if (v.state === "play" && hero.want !== hero.h){

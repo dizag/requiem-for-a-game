@@ -57,6 +57,14 @@ const PIXEL_NIGHT = {
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },
+  // the delivery guide (owner 2026-12-06, render-canvas2d/guide.js): the
+  // door to leave by glows (door, a disc glow cells in radius, its rim
+  // rimW px) with a package box (box cells a side) on it, pulsing between
+  // low and full every pulseMs; an arrow (size px) gap px from my hero
+  // points at it
+  guide: { door: "#ffb02e", arrow: "#ffb02e", rim: "rgba(255,240,180,.95)", rimW: 2,
+           boxBody: "#d9a05b", boxTape: "#7a4a1e",
+           glow: 0.95, box: 0.5, low: 0.35, pulseMs: 600, size: 16, gap: 54 },
   // artifacts T11: the artifacts' drawings (artifacts.js DRAW, in the pack
   // HUD and on the floor) and the maze's marks: pile = a floor pile's side
   // in cells, halo = the ring round a hero whose selected slot is a shield
