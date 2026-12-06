@@ -121,9 +121,13 @@
   /* maze tempo T9: the tempo line (src/adapters/hud-dom/tempo.js), top-left over the canvas */
   .hud-tempo{position:absolute;top:8px;left:10px;color:#ffd27a;font-size:12px;letter-spacing:.6px;pointer-events:none}
   .hud-tempo[hidden]{display:none}
-  /* world-map Task 10: the portal's choice and pay panels (under the maze)
-     and the owner's transit notices (every screen, over the lobby) */
-  #portal{display:flex;flex-direction:column;align-items:center;width:460px;max-width:96vw}
+  /* world-map Task 10: the portal's choice and pay panels and the owner's
+     transit notices (every screen, over the lobby). owner 2026-12-06: the
+     choice is a box right over the maze (inside #stage), not under the map
+     and the commands panel, where it fell out of sight */
+  #portal{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;padding:12px;background:rgba(2,4,14,.45)}
+  #portal .portal{width:min(420px,100%)}
   .portal{width:100%;display:flex;flex-direction:column;gap:8px;font-size:13px;
     background:rgba(7,11,30,.94);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:10px}
   .portal-who{color:#4df2ff;text-align:center;letter-spacing:.6px}
@@ -248,10 +252,9 @@
 <template id="tpl-toast"><div class="toast" role="status"></div></template>
 <div id="toasts"></div>
 <div class="wrap">
-  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div id="hudTempoLine" class="hud-tempo" hidden></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div><div id="carry" class="hud-hp hud-carry" hidden><span class="hud-label"></span><canvas width="16" height="16"></canvas></div></div></div>
+  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div id="hudTempoLine" class="hud-tempo" hidden></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div><div id="carry" class="hud-hp hud-carry" hidden><span class="hud-label"></span><canvas width="16" height="16"></canvas></div></div><div id="portal" hidden></div></div>
   <div id="worldMap" hidden></div>
   <div id="cmd"></div>
-  <div id="portal" hidden></div>
   <div class="btns">
     <button id="bl">&#9680; TURN LEFT</button>
     <button id="bu" class="use" aria-label="USE">&#9733;</button>
