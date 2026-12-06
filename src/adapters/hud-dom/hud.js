@@ -17,8 +17,10 @@
 // Artifacts Task 11: the pack strip and the hearts (pack.js, #pack / #hp in
 // the page); the HUD is an input too (src/ports/input.js): onIntent(f) sets
 // the one handler, {k:"next"} on a tap on the strip; dispose drops it. opts {sprites, art}: the skin's drawings and colours.
+// The package I carry (carry.js, #carry): a still icon by the hearts; opts.parcel its colours.
 import { t } from "../../lang/index.js";
 import { createPackHud } from "./pack.js";
+import { createCarryHud } from "./carry.js";
 
 /**
  * Who the bar is for: the commander or my seat = the owner seat -> owner;
@@ -123,6 +125,7 @@ function createHud(root, opts = {}){
   const last = ["", "", "", ""];
   const put = (el, i, s) => { if (last[i] !== s){ last[i] = s; el.textContent = s; } };
   const pack = createPackHud(doc, opts);
+  const carry = createCarryHud(doc, opts.parcel);
 
   function update(v, info){
     const me = v.heroes[v.me] || v.heroes[0];
@@ -131,6 +134,7 @@ function createHud(root, opts = {}){
     const who = Number.isInteger(v.watching) ? t("hud.watching", { n: v.watching + 1 }) + " · " : "";
     put(line1, 0, who + t("hud.score", { score: me ? me.score : 0, pct }));
     pack.update((v.plugins && v.plugins.artifacts) || null);
+    carry.update(v);
     let cq = "";
     if (v.conquest){
       const tws = v.plugins && v.plugins.towers && v.plugins.towers.towers;

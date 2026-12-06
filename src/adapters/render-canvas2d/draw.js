@@ -133,11 +133,11 @@ function drawEnergizers(ctx, T, v, keep){
   }
 }
 
-// each plugin's draw2d, in plugin order, with its own View entry
+// each plugin's draw2d, in plugin order, with its own View entry and my seat
 function drawPlugins(ctx, views, theme, v){
   for (const id of Object.keys(v.plugins)){
     const m = views[id];
-    if (m && typeof m.draw2d === "function") m.draw2d(ctx, v.plugins[id], theme);
+    if (m && typeof m.draw2d === "function") m.draw2d(ctx, v.plugins[id], theme, v.me);
   }
 }
 

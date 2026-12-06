@@ -27,6 +27,7 @@ export default {
   // HUD
   "hud.score": "SCORE {score} · DOTS {pct}%",
   "hud.hp": "HP {hp}/{max}",
+  "hud.carry": "PACKAGE · take it to the goal",
   "hud.pack": "PACK · E / tap = next",
   // follow-up 2026-11-22: the selected timed slot (shield, speed) runs or
   // waits for the use button

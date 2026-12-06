@@ -33,6 +33,7 @@
     letter-spacing:.6px;color:#9fb0e8;text-shadow:0 0 6px #000}
   .hud-pack[hidden],.hud-hp[hidden]{display:none}
   .hud-hp{pointer-events:none}
+  .hud-carry .hud-label{color:#ffd27a}
   /* the pack takes its own full row under the hearts: its slots wrap in rows, never a narrow column */
   .hud-pack{flex:1 1 100%;cursor:pointer;touch-action:manipulation}
   .hud-pack .hud-label,.hud-hp .hud-label{flex-basis:100%}
@@ -247,7 +248,7 @@
 <template id="tpl-toast"><div class="toast" role="status"></div></template>
 <div id="toasts"></div>
 <div class="wrap">
-  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div id="hudTempoLine" class="hud-tempo" hidden></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div></div></div>
+  <div id="stage"><canvas id="cv" width="460" height="640"></canvas><div id="hudTempoLine" class="hud-tempo" hidden></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div><div id="carry" class="hud-hp hud-carry" hidden><span class="hud-label"></span><canvas width="16" height="16"></canvas></div></div></div>
   <div id="cmd"></div>
   <div id="portal" hidden></div>
   <div class="btns">

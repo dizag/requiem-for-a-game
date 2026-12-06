@@ -122,7 +122,7 @@ const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, s
                                ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                                goal: () => mission.goal()?.side ?? null });
 render.mount($("cv"));
-const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") });
+const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel") });
 
 // the COMMAND panel's small plan: the renderer's colours (ghosts by ci, the
 // heroes by the maze's own rule, draw.js heroCol) and the commands.plan.*

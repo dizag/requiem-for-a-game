@@ -22,6 +22,7 @@ export default {
   "by.ownBomb": "собствената ти бомба",
   "hud.score": "ТОЧКИ {score} · ОБРАНИ {pct}%",
   "hud.hp": "ЖИВОТ {hp}/{max}",
+  "hud.carry": "ПРАТКА · занеси я до целта",
   "hud.pack": "РАНИЦА · E / докосни = следващо",
   "hud.packOn": "ВКЛ",
   "hud.packOff": "ИЗКЛ",

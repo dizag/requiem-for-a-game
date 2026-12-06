@@ -12,7 +12,7 @@
  * energizers), in plugin order, with ctx in world space (cell centres at
  * cell * theme.cell), the plugin's own entry view.plugins[id] and the theme.
  * @typedef {Object} PluginView2D
- * @property {function(CanvasRenderingContext2D, Object, PluginTheme): void} draw2d
+ * @property {function(CanvasRenderingContext2D, Object, PluginTheme, number=): void} draw2d  (the last: my seat, v.me)
  */
 
 /**
