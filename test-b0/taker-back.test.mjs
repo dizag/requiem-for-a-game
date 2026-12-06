@@ -25,7 +25,7 @@ test("waitsBack: backPending, or my reviveAt ahead of execTick", () => {
 });
 
 // a net loop (my seat 1 of 2) whose hero 1 is down; st.reviving is the net's word
-async function takerLoop(st){
+async function takerLoop(st, drawn = []){
   let clock = 1000, exits = 0;
   const fakeNet = {
     onTick() {}, onResume() {},
@@ -37,7 +37,7 @@ async function takerLoop(st){
     close: async () => {},
   };
   const loop = createLoop({ core: Core, net: fakeNet, inputs: [], now: () => clock,
-                            render: { mount() {}, dispose() {}, frame() {} },
+                            render: { mount() {}, dispose() {}, frame: (v, a, o) => { drawn.push(o); } },
                             hud: { update() {}, dispose() {} },
                             room: { code: "T@2", opts: { create: true } },
                             hooks: { onExit: () => { exits++; } } });
@@ -67,5 +67,18 @@ test("a started timer resets on reviving; a real death after it counts from zero
   assert.equal(exits(), 0, "5 s from the new start: not yet");
   at(3500);
   assert.equal(exits(), 1, "past 8 s of a real death: out");
+  loop.stop();
+});
+
+test("a taker waiting for BACK is not drawn dead: no banner, no death", async () => {
+  const st = { reviving: true }, drawn = [];
+  const { loop, at } = await takerLoop(st, drawn);
+  at(0);
+  assert.equal(loop.deathNow(), null, "no death while waiting for BACK");
+  assert.equal(loop.view().deathText, "", "no YOU DIED text");
+  assert.equal(drawn.at(-1).away, true, "the renderer hides the death banner");
+  st.reviving = false; at(16);
+  assert.ok(loop.deathNow(), "a real death after it shows");
+  assert.equal(drawn.at(-1).away, false);
   loop.stop();
 });

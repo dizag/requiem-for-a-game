@@ -19,7 +19,7 @@ export function installFrame(L) {
   const KILLER = { true: (by) => t(by.key, by), false: () => "" };
   const killerName = (by) => KILLER[!!(by && by.key)](by);
   function deathText(){
-    if (L.isAway()) return "";        // parked at a portal: no death (Task 10 I1)
+    if (L.notDead()) return "";       // parked at a portal / due back by BACK: no death
     const left = S.deathAt && L.netSeat() && !L.netDead()
       ? Math.ceil((DEATH_EXIT_MS - (now() - S.deathAt)) / 1000) : 0;
     const mh = S.seat >= 0 ? S.world.heroes[S.seat] : null;
@@ -31,11 +31,14 @@ export function installFrame(L) {
   // harness's DEATH_TXT), by: the core's killer marker}; else null
   function deathNow(){
     const mh = S.seat >= 0 ? S.world.heroes[S.seat] : null;
-    return S.world.state === "play" && mh && !mh.alive && !L.isAway()
+    return S.world.state === "play" && mh && !mh.alive && !L.notDead()
       ? { text: L.deathText(), by: mh.deadTo } : null;
   }
   // world-map Task 10: my hero is parked at a portal (the app's word)
   const isAway = () => !!(hooks.away && hooks.away());
+  // a down hero that is not dead: parked at a portal, or (review m6) due
+  // back by its BACK after a late join / takeover — no banner, no exit timer
+  const notDead = () => L.isAway() || L.reviving();
   function afterStep(){
     if (net && L.netDead() && !S.deadFired){
       S.deadFired = true;
@@ -44,7 +47,7 @@ export function installFrame(L) {
     const mh = S.seat >= 0 ? S.world.heroes[S.seat] : null;
     // not a death: parked at a portal, or (review m6) a hero that has yet
     // to come back by its BACK — no exit timer, and a started one resets
-    const away = L.isAway() || L.reviving();
+    const away = L.notDead();
     if (S.world.state === "play" && mh && !mh.alive && !away){
       if (!S.deathAt) S.deathAt = now();
       else if (!S.exited && L.netSeat() && !L.netDead() && now() - S.deathAt > DEATH_EXIT_MS){
@@ -92,7 +95,7 @@ export function installFrame(L) {
       });
       S.lastView = v;
       const drawn = smooth.frame(v, v.tick);
-      render.frame(drawn.view, drawn.alpha, { away: L.isAway() });
+      render.frame(drawn.view, drawn.alpha, { away: L.notDead() });
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       net: st ? st.msg : t("hud.solo"),
@@ -101,5 +104,5 @@ export function installFrame(L) {
                       siege: sg ? { flags: sg.flags.slice(), eaten: sg.eaten.slice(), need: sg.need } : null });
     } catch (e){ S.world.loopErr = String((e && e.stack) || e); }
   }
-  Object.assign(L, { killerName, deathText, deathNow, isAway, afterStep, frame });
+  Object.assign(L, { killerName, deathText, deathNow, isAway, notDead, afterStep, frame });
 }
