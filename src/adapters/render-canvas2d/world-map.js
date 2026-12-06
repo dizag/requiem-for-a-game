@@ -27,6 +27,19 @@ function dot(ctx, colour, r){
   ctx.fill();
 }
 const HERE = { true: dot, false: () => undefined };
+// the square my carried package goes to: a five-point star (owner 2026-12-06)
+const STAR_R = 0.46, STAR_IN = 0.45, POINTS = 5;
+function star(ctx, colour, r){
+  const cx = r.x + r.s / 2, cy = r.y + r.s / 2, R = r.s * STAR_R;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  for (let i = 0; i < POINTS * 2; i++){
+    const a = -Math.PI / 2 + i * Math.PI / POINTS, k = i % 2 ? R * STAR_IN : R;
+    ctx.lineTo(cx + Math.cos(a) * k, cy + Math.sin(a) * k);
+  }
+  ctx.closePath(); ctx.fill();
+}
+const GOAL = { true: star, false: () => undefined };
 
 /**
  * @param {CanvasRenderingContext2D} ctx
@@ -40,6 +53,7 @@ function paintWorldMap(ctx, model, o){
   for (const c of model.cells){
     const r = { x: (c.x - b.x0) * px + inset, y: (c.y - b.y0) * px + inset, s: px - 2 * inset };
     (Object.hasOwn(PAINT, c.fill) ? PAINT[c.fill] : PAINT.empty)(ctx, P, c, r);
+    GOAL[c.goal === true](ctx, P.goal, r);
     HERE[c.here === true](ctx, P.here, r);
   }
 }

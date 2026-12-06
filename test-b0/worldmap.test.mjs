@@ -114,7 +114,7 @@ test("no CID in the model: a cell keeps only the label", () => {
   const m = mapModel({ t: "map", here: { x: 0, y: 0 }, fog: [{ x: 1, y: 0, owner: cid }], squares: [
     { x: 0, y: 0, whose: "foreign", label: "bob", owner: cid, cid } ] });
   for (const c of m.cells)
-    assert.deepEqual(Object.keys(c).sort(), ["fill", "here", "label", "ownerIdx", "x", "y"]);
+    assert.deepEqual(Object.keys(c).sort(), ["fill", "goal", "here", "label", "ownerIdx", "x", "y"]);
   assert.equal(m.cells[0].label, "bob");
   assert.equal(m.cells[1].label, "");
   assert.ok(!JSON.stringify(m).includes(cid));
@@ -126,7 +126,8 @@ function fakeCtx(){
   const rec = (name) => (...a) => calls.push([name, ...a]);
   return { calls, fillStyle: "", strokeStyle: "", lineWidth: 1,
            fillRect: rec("fillRect"), strokeRect: rec("strokeRect"), clearRect: rec("clearRect"),
-           beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke") };
+           beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke"),
+           lineTo: rec("lineTo"), closePath: rec("closePath") };
 }
 
 test("painter draws each cell: a square per known cell, an outline per fog cell, a here mark", () => {
@@ -173,6 +174,42 @@ test("controller: a map message reaches the view; the toggle opens, asks, closes
   assert.equal(asked.length, 1);
   c.onMap({ t: "other" });
   assert.equal(shown.length, 1, "only map messages");
+});
+
+// owner 2026-12-06: a star on the square my carried package goes to
+test("goal: exactly that square's cell is marked; none without a package", () => {
+  const marked = (g) => mapModel(MSG, g).cells.filter((c) => c.goal).map((c) => [c.x, c.y]);
+  assert.deepEqual(marked({ x: 1, y: 0 }), [[1, 0]]);
+  assert.deepEqual(marked({ x: 2, y: -1 }), [[2, -1]], "a fog square too");
+  assert.deepEqual(marked(null), []);
+  assert.deepEqual(marked({ x: 9, y: 9 }), [], "off the known map: no star");
+});
+
+test("painter: a star (one closed path in the goal colour) on the goal cell", () => {
+  const palette = loadAssets().get("worldmap");
+  const fills = [];
+  const ctx = fakeCtx();
+  const fill = ctx.fill;
+  ctx.fill = (...a) => { fills.push(ctx.fillStyle); return fill && fill.apply(ctx, a); };
+  paintWorldMap(ctx, mapModel(MSG, { x: 0, y: 0 }), { cellPx: 20, palette });
+  assert.equal(typeof palette.goal, "string");
+  assert.ok(fills.includes(palette.goal), "the star is filled in the goal colour");
+  const before = fills.length; fills.length = 0;
+  paintWorldMap(ctx, mapModel(MSG), { cellPx: 20, palette });
+  assert.ok(!fills.includes(palette.goal) && fills.length === before - 1, "no star without a goal");
+});
+
+test("controller: redraw paints the last map again with the current goal", () => {
+  const shown = [];
+  let goal = null;
+  const c = createWorldMapController({ view: { render(m){ shown.push(m); }, show(){} }, goal: () => goal });
+  c.redraw();
+  assert.equal(shown.length, 0, "no map yet: nothing to redraw");
+  c.onMap(MSG);
+  goal = { x: 1, y: 0 };
+  c.redraw();
+  assert.equal(shown.length, 2);
+  assert.deepEqual(shown[1], mapModel(MSG, goal));
 });
 
 // final fix 4: the map's canvas fits a small screen — CSS only (index.html)

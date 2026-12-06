@@ -7,16 +7,20 @@
 //         back through onMap). Optional.
 // onMap(msg): a {t:"map"} from the relay -> the view, as mapModel(msg).
 // toggle(): opens or closes the map; opening asks for a fresh one.
+// o.goal: () -> my carried package's square {x, y} or null (the star);
+// redraw(): the last {t:"map"} again (a mission taken, paid or gone).
 import { mapModel } from "./model.js";
 
 function createWorldMapController(o){
-  const view = o.view, ask = o.ask || (() => false);
-  let open = false;
+  const view = o.view, ask = o.ask || (() => false), goal = o.goal || (() => null);
+  let open = false, last = null;
 
   function onMap(msg){
     if (!msg || msg.t !== "map") return;
-    view.render(mapModel(msg));
+    last = msg;
+    view.render(mapModel(msg, goal()));
   }
+  const redraw = () => onMap(last);
   // opening asks; closing does not
   const ON_OPEN = { true: () => ask(), false: () => undefined };
   function toggle(){
@@ -24,7 +28,7 @@ function createWorldMapController(o){
     view.show(open);
     ON_OPEN[open]();
   }
-  return { onMap, toggle, isOpen: () => open };
+  return { onMap, redraw, toggle, isOpen: () => open };
 }
 
 export { createWorldMapController };

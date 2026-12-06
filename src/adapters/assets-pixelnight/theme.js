@@ -48,12 +48,13 @@ const PIXEL_NIGHT = {
   },
   // the page's world map (render-canvas2d/world-map.js): my squares, an
   // owner's squares by its ownerIdx (owners, round), a nobody's square, the
-  // fog outline of an unknown neighbour, the dot on the square I am in
+  // fog outline of an unknown neighbour, the dot on the square I am in, the
+  // star on the square my carried package goes to (goal, the guide's colour)
   // owners: a player's colour by its home square's tint (worldmap/tint.js);
   // owner 2026-12-05: one colour per player everywhere, so it is the same
   // list as palette.seat (the hero, its tower flags, its squares)
   worldmap: { mine: "#ffd94a", empty: "#3a4658", fog: "rgba(150,214,246,.45)",
-              here: "#ffffff", owners: PLAYERS },
+              here: "#ffffff", owners: PLAYERS, goal: "#ffb02e" },
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },

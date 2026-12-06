@@ -161,7 +161,8 @@ const alertBar = createAlertBar(document, {
 const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
-  cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap") });
+  cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
+  goal: () => mission.goal()?.dest ?? null });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);
 // a SHOP button and a fee field in the lobby panel, the world map, the HUD
@@ -212,7 +213,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
-  econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => mission.onMsg(m),
+  econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
           changed: () => fee.refresh() },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick,
