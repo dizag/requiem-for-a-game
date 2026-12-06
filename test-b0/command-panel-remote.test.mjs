@@ -93,3 +93,18 @@ test("closing the panel by its button says onClose", () => {
   assert.equal(p.isOpen(), false);
   assert.equal(closed, 1);
 });
+test("fix round 1: an open panel that a not-owned frame shuts says onClose too", () => {
+  const d = fakePanelDom();
+  let closed = 0;
+  const p = createCommandPanel({ root: d.root, col: COL, sz: {}, onClose: () => { closed++; } });
+  p.update(foreignView(), CMD);
+  assert.equal(closed, 0, "closed already: nothing to say");
+  p.update(ownedView(), CMD);
+  d.btn.fire("click");
+  assert.equal(p.isOpen(), true);
+  p.update(foreignView(), CMD);
+  assert.equal(p.isOpen(), false);
+  assert.equal(closed, 1);
+  p.reset();
+  assert.equal(closed, 1, "reset is not the player's close");
+});

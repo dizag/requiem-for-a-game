@@ -61,14 +61,29 @@ test("a code not mine: nothing", () => {
   assert.deepEqual(log.sideOpen, []);
   assert.equal(log.resets, 0);
 });
-test("Review Focus 2: my hero walks into the maze the side watches -> the side closes", () => {
+test("Review Focus 2: my hero walks into the maze the side watches -> the side closes, the panel stays on it", () => {
   const { t, state, log } = fakes();
   t.pick("A");
   state.curCode = "A";
   t.mainUpdate("main", {});
   assert.equal(log.sideClose, 1);
   assert.equal(log.resets, 2);
+  assert.equal(log.opens, 2, "fix round 1: open again, now on the main loop's frames");
   assert.deepEqual(log.updates, ["main"], "the panel is the main loop's again");
+});
+test("the opening gap: side.code() still empty -> main frames and orders stay off the main loop", () => {
+  const { t, panel, side, log } = fakes();
+  side.open = (c) => { log.sideOpen.push(c); return new Promise(() => {}); };   // never loads, code() stays ""
+  const main = [];
+  t.mainInput.onIntent((it) => { main.push(it); return 3; });
+  t.pick("A");
+  assert.equal(side.code(), "");
+  t.mainUpdate("main", {});
+  assert.deepEqual(log.updates, []);
+  assert.equal(panel.press({ k: "cmd", c: 1 }), 7);
+  assert.deepEqual(log.sideEmit, [{ k: "cmd", c: 1 }]);
+  assert.deepEqual(main, []);
+  assert.equal(t.viewing(), "A");
 });
 test("Review Focus 1: gone(A) resets the panel; the next main frame reaches it", () => {
   const { t, log } = fakes();
@@ -99,7 +114,7 @@ test("an order from the panel: to the side only while there is one, else to the 
   assert.equal(main.length, 1);
   t.mainInput.dispose();
   t.pick("H");
-  assert.equal(panel.press({ k: "cmd", c: 3 }), undefined);
+  assert.equal(panel.press({ k: "cmd", c: 3 }), false, "no loop: not accepted (the shared IntentInput)");
 });
 test("want() with nothing picked yet: pick(homeCode)", () => {
   const { t, log } = fakes({ cur: "X", home: "A" });

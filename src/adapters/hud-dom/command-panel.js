@@ -219,7 +219,9 @@ function createCommandPanel(o){
   function sync(){
     const own = canOwn(view, lastInfo), mine = owns(view, lastInfo);
     if (mine && (openOnOwn || wantOpen)){ open = true; openOnOwn = false; wantOpen = false; }
-    if (!mine){ open = false; if (!own) openOnOwn = false; }
+    // an open panel shut by a frame not mine: the same close as the player's
+    // (onClose: a side maze's socket goes with it; fix round 1)
+    if (!mine){ if (open) shut(); if (!own) openOnOwn = false; }
     btn.hidden = !(own || mine || anyMine());
     btn.className = open ? "on" : "";
     panel.hidden = !open;

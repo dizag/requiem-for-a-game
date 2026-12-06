@@ -170,3 +170,10 @@ test("layoutOf reads a room's map without changing the shell's", async () => {
   assert.equal(await shell.layoutOf(async (u) => (u.startsWith("/room-map")
     ? { ok: true, json: async () => ({ code: "Y", map: "gone-map-x" }) } : down()), "Y"), null);
 });
+
+// fix round 1: one input class for both faces of the panel's orders
+test("SideCommand.input is the shared IntentInput", async () => {
+  const { IntentInput } = await import("../src/app/command/intent-input.js");
+  const { deps } = fakes();
+  assert.ok(new SideCommand(deps).input instanceof IntentInput);
+});

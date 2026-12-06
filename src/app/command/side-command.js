@@ -10,6 +10,7 @@
 // layoutOf(code) -> Promise<layout|null>; makeLoop({net, room, layout, hud,
 // input, hooks, render}) -> loop; onFrame(v, info); onGone(code); doc ({hidden}).
 import { requireDeps } from "../session/require-deps.js";
+import { IntentInput } from "./intent-input.js";
 
 // the methods createLoop calls on its render (src/app/loop-frame.js: frame,
 // the only one) — here they draw nothing
@@ -22,20 +23,11 @@ const NOOP = () => {};
 const shut = (net) => (typeof net.close === "function" ? net.close() : net.leave());
 const ALWAYS = () => true;
 
-/** The side loop's one input: the panel's orders go in by emit(intent). */
-class SideInput {
-  #handler = null;
-  onIntent(f){ this.#handler = typeof f === "function" ? f : null; }
-  dispose(){ this.#handler = null; }
-  // -> the loop's answer (net: the stamped tick or false); no loop: false
-  emit(it){ return this.#handler ? this.#handler(it) : false; }
-}
-
 export class SideCommand {
   #dial; #layoutOf; #makeLoop; #onFrame; #onGone; #doc;
   #cur = null;       // {code, net, loop}
   #gen = 0;          // the latest open; an older one still loading gives up
-  input = new SideInput();
+  input = new IntentInput();     // the side loop's one input: the panel's orders
 
   constructor(deps){
     requireDeps("SideCommand", deps, { fns: ["dial", "layoutOf", "makeLoop", "onFrame", "onGone"] });

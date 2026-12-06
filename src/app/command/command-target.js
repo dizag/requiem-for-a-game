@@ -7,21 +7,16 @@
 //   side: SideCommand (code / open / close / input.emit)
 //   state: PageState (curCode, homeCode, isMine)
 //   onView() (optional): viewing() changed (the world map redraws its frame)
-const NOOP = () => {};
+import { IntentInput } from "./intent-input.js";
 
-/** The main loop's face of the panel: the loop hands it its intent handler. */
-class MainInput {
-  handler = null;
-  onIntent(f){ this.handler = typeof f === "function" ? f : null; }
-  dispose(){ this.handler = null; }
-}
+const NOOP = () => {};
 
 export class CommandTarget {
   #panel; #side; #state; #onView;
   #picked = "";        // the side maze the panel shows ("" = the main loop)
   #lastPicked = "";
   #lastView = "";
-  mainInput = new MainInput();
+  mainInput = new IntentInput();   // the main loop's face of the panel
 
   constructor({ panel, side, state, onView }){
     this.#panel = panel; this.#side = side; this.#state = state;
@@ -34,15 +29,14 @@ export class CommandTarget {
   #sideCode(){ return this.#picked || this.#side.code(); }
 
   #order(it){
-    if (this.#sideCode()) return this.#side.input.emit(it);
-    const h = this.mainInput.handler;
-    return h ? h(it) : undefined;
+    return (this.#sideCode() ? this.#side.input : this.mainInput).emit(it);
   }
 
   mainUpdate(v, info){
     const sc = this.#sideCode();
-    // Review Focus 2: my hero walked into the maze the side watches
-    if (sc && sc === this.#state.curCode) this.#drop();
+    // Review Focus 2: my hero walked into the maze the side watches; the
+    // panel stays on it, now on the main loop's frames (fix round 1)
+    if (sc && sc === this.#state.curCode){ this.#drop(); this.#panel.openWhenOwned(); }
     if (!this.#sideCode()) this.#panel.update(v, info);
     this.#changed();
   }
