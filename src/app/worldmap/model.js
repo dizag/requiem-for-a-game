@@ -1,11 +1,13 @@
 // src/app/worldmap/model.js — world-map Task 11: the world map as plain
 // data. Pure: no DOM, no socket, no time.
 //
-// mapModel(msg) -> {cells, bounds}
+// mapModel(msg, goal) -> {cells, bounds}
 //   msg: the relay's {t:"map", here, squares, fog} (net-server.js mapOf):
 //     here = my room's square {x, y} or null; squares = my known squares
 //     {x, y, whose, label, home}; fog = their unknown neighbours {x, y}.
-//   cells: [{x, y, fill, ownerIdx, here, label}] — fill is "mine",
+//   goal: the square my carried package goes to {x, y}, or null (owner
+//     2026-12-06: a star on it); a cell's goal is true on that square.
+//   cells: [{x, y, fill, ownerIdx, here, goal, label}] — fill is "mine",
 //     "foreign", "empty" or "fog"; ownerIdx = a foreign square's owner's
 //     colour, the tint of its home square (tint.js); a mine square's my
 //     home square's tint (null without one: the palette's "mine"); null
@@ -20,10 +22,11 @@ const fillOf = (whose) => (Object.hasOwn(FILL, String(whose)) ? FILL[whose] : "e
 const isSq = (c) => !!c && Number.isInteger(c.x) && Number.isInteger(c.y);
 const list = (a) => (Array.isArray(a) ? a.filter((c) => c && Number.isInteger(c.x) && Number.isInteger(c.y)) : []);
 
-function mapModel(msg){
+function mapModel(msg, goal = null){
   const m = msg || {};
   const here = m.here && Number.isInteger(m.here.x) && Number.isInteger(m.here.y) ? m.here : null;
   const isHere = (c) => !!here && c.x === here.x && c.y === here.y;
+  const isGoal = (c) => isSq(goal) && c.x === goal.x && c.y === goal.y;
   // the owner's colour index: foreign squares only, by the owner's home
   // square (tint.js; no home: the square's own)
   // owner 2026-12-05: my squares too, in my colour (my home square's), as
@@ -35,10 +38,10 @@ function mapModel(msg){
   const cells = [];
   for (const s of list(m.squares)){
     const fill = fillOf(s.whose), label = String(s.label || "");
-    cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), here: isHere(s), label });
+    cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), here: isHere(s), goal: isGoal(s), label });
   }
   for (const f of list(m.fog))
-    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, here: isHere(f), label: "" });
+    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, here: isHere(f), goal: isGoal(f), label: "" });
 
   const bounds = cells.length === 0 ? { x0: 0, y0: 0, x1: -1, y1: -1 } : {
     x0: Math.min(...cells.map((c) => c.x)), y0: Math.min(...cells.map((c) => c.y)),

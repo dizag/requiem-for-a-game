@@ -11,6 +11,7 @@ import { DEFAULTS } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
+import { CELL as TERRAIN } from "../core/layers/terrain.js";
 import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
@@ -111,8 +112,10 @@ for (const p of Core.STD_PLUGINS)
   if (p.view) import(p.view).then((m) => { views[p.id] = m; },
                                   (e) => { console.error("view " + p.id + ": " + e); });
 const seatTints = createSeatTints();   // the other players' map colours
+// the delivery guide (owner 2026-12-06): the door to leave by, while I carry a package
 const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, seatTint: seatTints.of,
-                               ownerTint: seatTints.owner });
+                               ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
+                               goal: () => mission.goal()?.side ?? null });
 render.mount($("cv"));
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art") });
 
@@ -158,7 +161,8 @@ const alertBar = createAlertBar(document, {
 const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
-  cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap") });
+  cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
+  goal: () => mission.goal()?.dest ?? null });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);
 // a SHOP button in the lobby panel and the HUD (not the world map: it opens
@@ -210,7 +214,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
-  econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => mission.onMsg(m),
+  econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
           changed: () => fee.refresh() },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick,

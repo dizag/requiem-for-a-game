@@ -1,44 +1,41 @@
 // src/app/mission/way.js — where the delivery goes, said from where the
-// player is now (owner 2026-12-05: "Take it to …" alone did not say where;
-// a square's label is the owner's own name for it and is mostly empty).
+// player is now. Owner 2026-12-06: the maze turns with the player, so
+// "2 mazes north" did not tell a child which door; the page now lights the
+// door to take (render-canvas2d/guide.js) and the window says to follow it.
 // Pure: no DOM, no time.
+//   goalSide(here, dest) -> "N"|"S"|"E"|"W"|null: the side of this square
+//     to leave by — north/south first, then east/west (y grows to the
+//     south, as in world.json's sides); null when either is not a square
+//     or here = dest (the delivery happens on entry).
+//   mazesLeft(here, dest) -> how many squares are left (|dx| + |dy|).
 //   wayTo(here, dest) -> {key, args} for the window's way line, or null:
-//     dest not a square            -> null (nothing to say)
-//     here unknown                 -> mission.wayAt {x, y} (the square itself)
-//     here = dest                  -> mission.wayHere
-//     else                         -> mission.way {a} / mission.way2 {a, b},
-//       a and b each a leg {key, args:{n}}: n squares north/south, then
-//       east/west (y grows to the south, as in world.json's sides). The view
-//       fills a leg with t() before the line (an arg that is a {key}).
+//     dest not a square -> null; here unknown -> mission.wayAt {x, y};
+//     here = dest -> mission.wayHere; 1 left -> mission.follow1;
+//     else mission.follow {n}.
 const isSq = (c) => !!c && Number.isInteger(c.x) && Number.isInteger(c.y);
 
-// an axis: its coordinate and its side for a step up / down
-const AXES = [["y", "south", "north"], ["x", "east", "west"]];
-const ONE = 1;   // "1 square" takes the singular key (mission.east1)
+// a step's sign on an axis -> the side, by axis: y first, then x
+const AXES = [["y", { "-1": "N", "1": "S" }], ["x", { "-1": "W", "1": "E" }]];
 
-function legs(here, dest){
-  const out = [];
-  for (const [c, up, down] of AXES){
-    const d = dest[c] - here[c];
-    if (d === 0) continue;
-    const n = Math.abs(d);
-    out.push({ key: "mission." + (d > 0 ? up : down) + (n === ONE ? "1" : ""), args: { n } });
-  }
-  return out;
+function goalSide(here, dest){
+  if (!isSq(here) || !isSq(dest)) return null;
+  const hit = AXES.find(([c]) => dest[c] !== here[c]);
+  return hit ? hit[1][Math.sign(dest[hit[0]] - here[hit[0]])] : null;
 }
 
-// the line by how many legs the way has
-const WAY = [
+const mazesLeft = (here, dest) => Math.abs(dest.x - here.x) + Math.abs(dest.y - here.y);
+
+// the line by how many mazes are left (0: here; 1: the next one; more: n)
+const LINE = [
   () => ({ key: "mission.wayHere" }),
-  ([a]) => ({ key: "mission.way", args: { a } }),
-  ([a, b]) => ({ key: "mission.way2", args: { a, b } }),
+  () => ({ key: "mission.follow1" }),
 ];
+const lineFor = (n) => (LINE[n] ? LINE[n]() : { key: "mission.follow", args: { n } });
 
 function wayTo(here, dest){
   if (!isSq(dest)) return null;
   if (!isSq(here)) return { key: "mission.wayAt", args: { x: dest.x, y: dest.y } };
-  const ls = legs(here, dest);
-  return WAY[ls.length](ls);
+  return lineFor(mazesLeft(here, dest));
 }
 
-export { wayTo };
+export { wayTo, goalSide, mazesLeft };

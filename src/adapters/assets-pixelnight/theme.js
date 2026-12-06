@@ -48,15 +48,24 @@ const PIXEL_NIGHT = {
   },
   // the page's world map (render-canvas2d/world-map.js): my squares, an
   // owner's squares by its ownerIdx (owners, round), a nobody's square, the
-  // fog outline of an unknown neighbour, the dot on the square I am in
+  // fog outline of an unknown neighbour, the dot on the square I am in, the
+  // star on the square my carried package goes to (goal, the guide's colour)
   // owners: a player's colour by its home square's tint (worldmap/tint.js);
   // owner 2026-12-05: one colour per player everywhere, so it is the same
   // list as palette.seat (the hero, its tower flags, its squares)
   worldmap: { mine: "#ffd94a", empty: "#3a4658", fog: "rgba(150,214,246,.45)",
-              here: "#ffffff", owners: PLAYERS },
+              here: "#ffffff", owners: PLAYERS, goal: "#ffb02e" },
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },
+  // the delivery guide (owner 2026-12-06, render-canvas2d/guide.js): the
+  // door to leave by glows (door, a disc glow cells in radius, its rim
+  // rimW px) with a package box (box cells a side) on it, pulsing between
+  // low and full every pulseMs; an arrow (size px) gap px from my hero
+  // points at it
+  guide: { door: "#ffb02e", arrow: "#ffb02e", rim: "rgba(255,240,180,.95)", rimW: 2,
+           boxBody: "#d9a05b", boxTape: "#7a4a1e",
+           glow: 0.95, box: 0.5, low: 0.35, pulseMs: 600, size: 16, gap: 54 },
   // artifacts T11: the artifacts' drawings (artifacts.js DRAW, in the pack
   // HUD and on the floor) and the maze's marks: pile = a floor pile's side
   // in cells, halo = the ring round a hero whose selected slot is a shield
