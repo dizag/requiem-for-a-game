@@ -176,9 +176,9 @@ fee.mount("map", slotIn($("worldMap"), "fee"));
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches
 // only the taker (the signal router below, any socket)
-let mySq = null;   // my square now: the last {t:"map"}'s here (the delivery's way line)
+let myMap = null;  // the last {t:"map"}: my square now (here) and the squares that exist (the delivery's way)
 const mission = new MissionWiring({ doc: document, host: $("missionWin"), storage: window.localStorage, now: () => Date.now(),
-  here: () => mySq,
+  here: () => (myMap && myMap.here) || null, map: () => myMap,
   timers: { after: (ms, f) => { const h = setTimeout(f, ms); return () => clearTimeout(h); },
             every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } },
   noticeMs: loadAssets().get("notice").missionMs });
@@ -228,7 +228,7 @@ const opener = new SessionOpener({
   say: (key) => portal.notice(key),
   relay: { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS }, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => { mySq = (m && m.here) || null; seatTints.onMap(m); worldMap.onMap(m); fee.refresh(); },
+  onMap: (m) => { myMap = m || null; seatTints.onMap(m); worldMap.onMap(m); fee.refresh(); },
 });
 const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
                                 location, history });

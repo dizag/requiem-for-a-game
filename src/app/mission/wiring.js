@@ -12,7 +12,9 @@
 //   function; o.noticeMs: how long the paid / gone text stays (config: the
 //   look's notice.missionMs); o.createView: mission/view.js unless a test
 //   hands a fake; o.here() -> my square {x, y} now or null (the way line;
-//   main.js keeps the last {t:"map"}'s here; goal() reads it too).
+//   main.js keeps the last {t:"map"}'s here; goal() reads it too);
+//   o.map() -> the last {t:"map"} or null (goal(): only doors that lead
+//   to an existing square, route.js).
 import { MissionModel } from "./model.js";
 import { createMissionView } from "./view.js";
 import { goalSide } from "./way.js";
@@ -21,12 +23,13 @@ const SECOND_MS = 1000;   // the countdown shows seconds
 const NONE = () => {};
 
 export class MissionWiring {
-  #model; #view; #now; #timers; #noticeMs; #phase; #here;
+  #model; #view; #now; #timers; #noticeMs; #phase; #here; #map;
   #stopTick = NONE; #stopClose = NONE; #ticking = false;
 
-  constructor({ doc, host, storage = null, now, timers, noticeMs, here = () => null, createView = createMissionView }){
+  constructor({ doc, host, storage = null, now, timers, noticeMs, here = () => null, map = () => null, createView = createMissionView }){
     this.#now = now;
     this.#here = here;
+    this.#map = map;
     this.#timers = timers;
     this.#noticeMs = noticeMs;
     this.#model = new MissionModel({ now });
@@ -45,7 +48,7 @@ export class MissionWiring {
   // the door to light (owner 2026-12-06): {side, dest} while I carry a
   // package and its square is not mine now, else null (render + world map)
   goal(){
-    const dest = this.#model.dest, side = goalSide(this.#here(), dest);
+    const dest = this.#model.dest, side = goalSide(this.#here(), dest, this.#map());
     return side ? { side, dest } : null;
   }
 

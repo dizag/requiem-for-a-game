@@ -238,3 +238,38 @@ test("the mission keys exist in en and bg", async () => {
     "Time left: {min}:{sec}", "Delivered! +{reward} points", "The package is gone.", "Package"]);
   for (const k of keys) assert.ok(bg[k], "bg " + k);
 });
+
+// owner 2026-12-06: the world is a spiral — a door may have no maze behind
+// it (it wraps to the other side of the same maze); the guide only takes
+// doors that lead to an existing square, by the player's map
+test("goalSide with the map: only doors that lead to an existing square", () => {
+  const sq = (x, y) => ({ x, y });
+  // I know (0,0) only; north of it nothing exists, east and south do
+  const map = { squares: [sq(0, 0)], fog: [sq(1, 0), sq(0, 1)] };
+  assert.equal(goalSide(sq(0, 0), sq(1, -2), map), "E", "north does not exist: east, then north beyond");
+  assert.equal(goalSide(sq(0, 0), sq(0, 2), map), "S", "an existing side is taken as before");
+  // only a detour leads on: west of here is the way round
+  const round = { squares: [sq(0, 0)], fog: [sq(-1, 0)] };
+  assert.equal(goalSide(sq(0, 0), sq(0, -2), round), "W");
+  // no door of this square leads anywhere: no guide
+  assert.equal(goalSide(sq(0, 0), sq(0, -2), { squares: [sq(0, 0)], fog: [] }), null);
+  // every square around exists: north/south first, as without a map
+  const open = { squares: [sq(0, 0)], fog: [sq(0, -1), sq(0, 1), sq(-1, 0), sq(1, 0)] };
+  assert.equal(goalSide(sq(0, 0), sq(2, -1), open), "N");
+  assert.equal(goalSide(sq(0, 0), sq(2, 0), open), "E");
+  assert.equal(goalSide(sq(2, 0), sq(2, 0), open), null, "at the square");
+  // a known square farther on: its missing neighbour is not walked through
+  // (the known north square is a dead end: nothing exists around it)
+  const far = { squares: [sq(0, 0), sq(0, -1)], fog: [sq(1, 0)] };
+  assert.equal(goalSide(sq(0, 0), sq(0, -3), far), "E", "north is a dead end: round by the east");
+  // a map message without squares: the old rule
+  assert.equal(goalSide(sq(0, 0), sq(2, -1), {}), "N");
+});
+
+test("the wiring's goal reads the map", () => {
+  const map = { squares: [{ x: 0, y: 0 }], fog: [{ x: 1, y: 0 }] };
+  const w = new MissionWiring({ doc: null, host: null, now: () => 0, noticeMs: 10, here: () => ({ x: 0, y: 0 }),
+    map: () => map, timers: { after: () => () => {}, every: () => () => {} }, createView: () => ({ render(){} }) });
+  w.onMsg({ t: "mission", id: "m1", dest: { x: 1, y: -1, label: "" }, reward: 5, left: 1000 });
+  assert.equal(w.goal().side, "E");
+});
