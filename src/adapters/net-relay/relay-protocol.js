@@ -12,9 +12,10 @@ export const PROTO = 1;           // net-server.js: the net protocol version (§
 
 // net-server.js RELAY_ONLY (world-map Task 8): commands only the relay
 // stamps — the entrant's portalIn; economy Task 5: the mission's package
-// cmds (pkgPlace, pkgDrop, pkgClear, carry) and the shop's kit / give.
+// cmds (pkgPlace, pkgDrop, pkgClear, carry) and the shop's kit / give;
+// maze tempo Task 5: the maze's tempo.
 // A page never sends one. The same list as server/config/relay-limits.cjs.
-export const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give"]);
+export const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give", "tempo"]);
 export const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
 
 export const enc = new TextEncoder();
@@ -29,10 +30,19 @@ export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
    line's onMsg); economy Task 15: so does the taker's {t:"mission"}
    (the relay sends it to every socket of the taker). ECON_OUT builds
    what the page sends — {t:"shop"}, {t:"buy", item, n}, {t:"fee", code,
-   fee} — or null for a bad argument. */
-export const ECON_T = new Set(["shop", "fee", "mission"]);
+   fee} — or null for a bad argument. Maze tempo Task 8: the owner's tempo
+   slider, {t:"tempo", code} (a read) and {t:"tempo", code, v} (a set);
+   the relay's {t:"tempo"} answer goes the same way. */
+export const ECON_T = new Set(["shop", "fee", "mission", "tempo"]);
+const isCode = (code) => typeof code === "string" && !!code;
+// maze tempo Task 8: by "a value came along" — the owner's set, or a read
+const TEMPO_OUT = {
+  true:  (code) => ({ t: "tempo", code: code }),
+  false: (code, v) => (Number.isFinite(v) ? { t: "tempo", code: code, v: v } : null),
+};
 export const ECON_OUT = {
   shop: () => ({ t: "shop" }),
   buy: (item, n) => (typeof item === "string" && Number.isSafeInteger(n) && n > 0 ? { t: "buy", item: item, n: n } : null),
   fee: (code, v) => (typeof code === "string" && code && Number.isFinite(v) ? { t: "fee", code: code, fee: v } : null),
+  tempo: (code, v) => (isCode(code) ? TEMPO_OUT[v === undefined](code, v) : null),
 };

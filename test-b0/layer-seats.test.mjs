@@ -114,7 +114,7 @@ test("seats: onSeat* hooks gone", () => {
 // layer (every mode, in wireHash) is not the seats migration either: minus it.
 // Artifacts Task 5: nor the artifacts layer (every mode, in wireHash);
 // nor the spawn shield's layer (owner 2026-11-29)
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => !["artifacts", "bombs", "portals", "mission", "spawn-shield"].includes(p.id));
+const NO_BOMBS = Core.STD_PLUGINS.filter(p => !["artifacts", "bombs", "portals", "mission", "spawn-shield", "tempo"].includes(p.id));
 const noBombsCore = { ...Core, createWorld: (o) => Core.createWorld({ plugins: NO_BOMBS, ...o }) };
 test("seats: wireHash unchanged for a seat sequence vs pre-migration fixture", () => {
   const now = seatSequence(noBombsCore, Siege.SIEGE_SEATS);

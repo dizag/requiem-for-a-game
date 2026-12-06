@@ -87,7 +87,7 @@ test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTem
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact);
   // artifacts Task 5: artifacts right after ghost-ambush
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield"]);
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // maze tempo (spec 2026-12-06): + tempo, last
   const b = loadPlugins(Core.STD_PLUGINS);
   // state machine Task 16: the bundle has no dims; the template's gTpl()
   // gives the interaction key tpl

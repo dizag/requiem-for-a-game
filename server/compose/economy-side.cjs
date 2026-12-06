@@ -4,16 +4,26 @@
 // ({t:"fee"}, pre-flight F12) and owns the economy's timers: start() starts
 // the mission spawn (MISSION_EVERY_MS) and the mission sweep (deadline and
 // hand window, MISSION_SWEEP_MS), stop() clears both (the server's close).
+// Maze tempo Tasks 5-6: + OwnerTempo ({t:"tempo"}, the owner's slider) and
+// TempoSync (the maze's tempo into its room: on a change, and on "joined").
 "use strict";
 
 const { OwnerFees } = require("../world/owner-fees.cjs");
+const { OwnerTempo } = require("../world/owner-tempo.cjs");
+const { TempoSync } = require("../world/tempo-sync.cjs");
 
-function buildEconomySide({ economy, records, homes, feeOf, send }) {
+function buildEconomySide({ economy, records, homes, feeOf, send, knowledge, clock, nums,
+                            registry, events }) {
   const ownerFees = new OwnerFees({ records, homes, feeOf, send });
+  const tempoSync = new TempoSync({ registry, homes, stamps: economy.roomStamps, nums });
+  const ownerTempo = new OwnerTempo({ records, homes, knowledge, sync: tempoSync, clock, nums, send });
+  events.on("joined", (j) => tempoSync.onJoin(j.r));
   const timers = [economy.missionSpawn, economy.missionSweep];
   return {
     ...economy,
     ownerFees,
+    ownerTempo,
+    tempoSync,
     start: () => { for (const t of timers) t.start(); },
     stop: () => { for (const t of timers) t.stop(); },
   };

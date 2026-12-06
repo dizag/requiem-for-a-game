@@ -13,7 +13,9 @@
 // The panels (choiceOf, payOf, noticeOf, noteOf) carry lang keys, never
 // text: {label: {key, args?}, buttons: [id...]} (a button id names its
 // key in the view's table). Economy Task 13: the choice may carry
-// stats: {fee, def, held} — each {key, args} — the owner's stat lines.
+// stats: {fee, def, held} — each {key, args} — the owner's stat lines;
+// maze tempo Task 9: and tempo, the maze's speed percent when it is not 100.
+import { TEMPO_PCT } from "../../config/tempo.js";
 
 const own = Object.prototype.hasOwnProperty;
 
@@ -36,7 +38,15 @@ const STATS = {
   held: (to) => ({ key: "portal.stats.held", args: { n: to.held } }),
 };
 const hasStats = (to) => Number.isFinite(to.def) && Number.isFinite(to.held);
-const statsOf = (to) => Object.fromEntries(Object.entries(STATS).map(([k, line]) => [k, line(to)]));
+// maze tempo Task 9: the maze's tempo, a line only off the normal speed
+const offTempo = (to) => Number.isInteger(to.tempo) && to.tempo !== TEMPO_PCT;
+const TEMPO_STAT = { tempo: (to) => ({ key: "portal.stats.tempo", args: { pct: to.tempo } }) };
+const NO_LINES = {};
+// by "the answer has it": the lines' table
+const OWNER_LINES = { true: STATS, false: NO_LINES };
+const TEMPO_LINES = { true: TEMPO_STAT, false: NO_LINES };
+const linesOf = (to) => ({ ...OWNER_LINES[hasStats(to)], ...TEMPO_LINES[offTempo(to)] });
+const statsOf = (to) => Object.fromEntries(Object.entries(linesOf(to)).map(([k, line]) => [k, line(to)]));
 // the owner line of a square beyond, by whose it is ("Owner: {name}" with its stats)
 const LABEL = {
   foreign: (to) => ({ key: hasStats(to) ? "portal.stats.owner" : "portal.whose", args: { name: to.label } }),
@@ -44,8 +54,8 @@ const LABEL = {
   empty:   () => ({ key: "portal.empty" }),
 };
 const labelOf = (to) => (own.call(LABEL, to.whose) ? LABEL[to.whose] : LABEL.empty)(to);
-// the stat lines part of a panel ({stats: {fee, def, held}}), or none
-const statsPart = (to) => (hasStats(to) ? { stats: statsOf(to) } : {});
+// the stat lines part of a panel ({stats: {fee, def, held, tempo}}), or none
+const statsPart = (to) => (hasStats(to) || offTempo(to) ? { stats: statsOf(to) } : {});
 // the choice for another player's maze (R6): ATTACK / TRANSIT / BACK
 const choiceOf = (to) => ({ label: labelOf(to), ...statsPart(to),
                             buttons: ["attack", "transit", "cancel"] });

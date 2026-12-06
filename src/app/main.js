@@ -14,6 +14,7 @@ import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { CELL as TERRAIN } from "../core/layers/terrain.js";
 import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
+import { createTempoHud } from "../adapters/hud-dom/tempo.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
 import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
@@ -36,6 +37,7 @@ import { WorldMapWiring } from "./worldmap/wiring.js";
 import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
+import { TempoWiring } from "./tempo/wiring.js";
 import { MissionWiring } from "./mission/wiring.js";
 import { Toast } from "./toast/toast.js";
 import WORLD from "../config/world.json" with { type: "json" };
@@ -138,9 +140,10 @@ const panel = createCommandPanel({
         routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
         routeCover: DEFAULTS.PLAN_ROUTE_COVER },
 });
+const tempoHud = createTempoHud($("hudTempoLine"));
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {
-  update(v, info){ hud.update(v, info); panel.update(v, info); },
+  update(v, info){ hud.update(v, info); panel.update(v, info); tempoHud.update(v); },
   dispose(){},
 };
 
@@ -172,9 +175,12 @@ const lobbyLine = () => { signals.ensurePresence(true); return state.presence; }
 const econNet = () => (state.cur && state.cur.net) || lobbyLine();
 const shop = new ShopWiring({ doc: document, net: econNet });
 const fee = new FeeWiring({ state, doc: document, net: econNet });
+// maze tempo Task 8: the owner's tempo slider, beside every fee field
+const tempo = new TempoWiring({ state, doc: document, net: econNet, nums: DEFAULTS,
+  after: (ms, f) => { setTimeout(f, ms); } });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
-fee.mount("map", slotIn($("worldMap"), "fee"));
-shop.mount($("hudShop")); fee.mount("hud", $("hudFee"));
+fee.mount("map", slotIn($("worldMap"), "fee")); tempo.mount("map", slotIn($("worldMap"), "tempo"));
+shop.mount($("hudShop")); fee.mount("hud", $("hudFee")); tempo.mount("hud", $("hudTempo"));
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches
 // only the taker (the signal router below, any socket)
 let myMap = null;  // the last {t:"map"}: my square now (here) and the squares that exist (the delivery's way)
@@ -207,6 +213,7 @@ const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, p
 const lobbyParts = { mount(host){
   account.mount(host);
   shop.mount(slotIn(host, "shop")); fee.mount("lobby", slotIn(host, "fee"));
+  tempo.mount("lobby", slotIn(host, "tempo"));
 } };
 const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
   account: lobbyParts,
@@ -218,7 +225,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby,
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
-          changed: () => fee.refresh() },
+          tempo: (m) => tempo.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 const hooks = new SessionHooks({ state, portal, lobby, panel, doc: document, play, exitRoom, exitPick,
   home: shell.conquestCode, say: (key) => portal.notice(key),

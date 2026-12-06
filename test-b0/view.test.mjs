@@ -125,7 +125,10 @@ test("view: cq-weave-9 at tick 300 has the 4 towers in plugins.towers", () => {
   // bombs spec Task 7 (intended spec change): the bombs plugin, last in
   // STD_PLUGINS (Ruling 2), now has a View entry in every STD world
   // artifacts T7: the bombs view moved to the artifacts plugin
-  assert.deepEqual(Object.keys(v.plugins), ["towers", "ghost-patrol", "artifacts"], "plugin order");
+  // maze tempo (spec 2026-12-06): the tempo plugin, last, has a View entry
+  // in every conquest world
+  assert.deepEqual(Object.keys(v.plugins), ["towers", "ghost-patrol", "artifacts", "tempo"], "plugin order");
+  assert.deepEqual(v.plugins.tempo, { pct: 100, next: null });
 });
 
 test("view: ghost-patrol entry carries the templated ghosts; show follows extras.panelOpen", () => {

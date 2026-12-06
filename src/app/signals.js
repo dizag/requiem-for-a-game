@@ -14,9 +14,10 @@
 //   happens), and changed() follows every state change above (the fee
 //   field shows where I own a square); economy Task 15: mission(m), the
 //   taker's {t:"mission"} (the delivery window), routed the same way
+//   maze tempo Task 8: tempo(m), the relay's {t:"tempo"} answer (the slider)
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
-const NO_ECON = { shop(){}, fee(){}, mission(){}, changed(){} };
+const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, changed(){} };
 
 export class SignalRouter {
   #state; #alertBar; #portal; #lobby; #openPresence; #table; #econ;

@@ -24,7 +24,7 @@ const sock = (cid, readyState = 1) => {
   s.send = (m) => s.sent.push(JSON.parse(m));
   return s;
 };
-const make = (calls = [], sockets = []) => {
+const make = (calls = [], sockets = [], more = {}) => {
   const store = fakeStore(calls);
   const onStoreErr = (what) => () => calls.push(["err", what]);
   const events = new RelayEvents();
@@ -34,7 +34,7 @@ const make = (calls = [], sockets = []) => {
                                     homeSq: (cid) => homes.homeSq(cid) });
   const knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr,
                                  tagOf: (cid) => "tag-" + cid,
-                                 socketsOf: (cid) => sockets.filter((s) => s.cid === cid) });
+                                 socketsOf: (cid) => sockets.filter((s) => s.cid === cid), ...more });
   events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
   return { homes, records, knowledge };
 };
@@ -154,4 +154,22 @@ test("mapOf gives each seat of my room its player's home square (the colour), ne
   assert.deepEqual(m.seats, [{ x: a.x, y: a.y }, null, { x: b.x, y: b.y }, null]);
   assert.ok(!JSON.stringify(m).includes("cid-"), "no CID on the wire");
   assert.deepEqual(k.mapOf("cid-A", null).seats, []);
+});
+
+// maze tempo Task 7: every square of the map carries its maze's tempo
+test("mapOf gives each square its tempo (the relay's tempoOf); 100 without one", () => {
+  const tempoOf = (sq) => (sq.tempo ?? 100);
+  const { homes, knowledge: k } = make([], [], { tempoOf });
+  homes.load([]);
+  const a = homes.placeHome("cid-A"), b = homes.placeHome("cid-B");
+  homes.grid.setTempo(b.code, 120);
+  k.addKnown("cid-A", b.x, b.y);
+  const by = Object.fromEntries(k.mapOf("cid-A", null).squares.map((s) => [cellOf(s.x, s.y), s]));
+  assert.equal(by[cellOf(a.x, a.y)].tempo, 100);
+  assert.equal(by[cellOf(b.x, b.y)].tempo, 120);
+  // without a tempoOf (an older composition): 100
+  const old = make();
+  old.homes.load([]);
+  old.homes.placeHome("cid-A");
+  assert.equal(old.knowledge.mapOf("cid-A", null).squares[0].tempo, 100);
 });

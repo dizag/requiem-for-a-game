@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Every maze has a tempo (a speed percent for heroes and ghosts): a base per map from config, times the owner's slider (80..150 %, step 5), changed live with a 5 s countdown on every device and at most once per 60 s.
+**Goal:** Every maze has a tempo (a speed percent for heroes and ghosts): a base per map from config, times the owner's slider (80..150 %, step 5), changed live with a 5 s countdown on every device and at most once per 20 s.
 
 **Architecture:** A new core plugin `tempo` holds one number in game state (`pct`, plus a pending `next {pct, at}`) and multiplies the speed layer's factor `k` for heroes and ghosts; it is in snapshots and the wire hash, never in the rules hash. The relay owns the truth of the slider (on the world square, beside the fee), checks owner / bounds / cooldown, and stamps a relay-only command `{k:"tempo", pct, at}` into the lockstep stream; a small reconciler stamps the right value when a round starts or wakes on older state. The page gets a slider panel (owner), a countdown line (everyone in the maze), and a badge on the world map and the portal dialog.
 
@@ -20,7 +20,7 @@
 - commits with `git add <files>` only, Bulgarian messages ending with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - never push
 - never run deploy/dev-up.sh or restart relays
-- Spec values, verbatim: `tempo.base` per map 100 %, `tempo.min` 80, `tempo.max` 150, `tempo.step` 5, `tempo.countdown` 5 s, `tempo.cooldown` 60 s. Final tempo = base x adds x slider; the adds list is empty for now.
+- Spec values, verbatim: `tempo.base` per map 100 %, `tempo.min` 80, `tempo.max` 150, `tempo.step` 5, `tempo.countdown` 5 s, `tempo.cooldown` 20 s (owner 2026-12-06: 20, not 60). Final tempo = base x adds x slider; the adds list is empty for now.
 - The tempo value never enters the rules hash (`sessionHash`). The new numbers and the new plugin move the STD rules hex exactly once (Tasks 1 and 2 re-pin it); after that a slider change must not move it.
 - Before starting: `git status --short` in `/Users/dizag/projects/pacman-conquest`. `src/config/config.json`, `src/config/numbers-table.js`, `test-b0/numbers.test.mjs`, `test-b0/session-hash.test.mjs` were being edited by other work when this plan was written. Do not start Task 1 until they are committed; never stage another worker's hunks.
 - Use absolute paths in commands (`cd /Users/dizag/projects/pacman-conquest && ...`).
@@ -32,7 +32,7 @@ Each line is pinned by a test in the task named at its end.
 1. An old conquered maze (record written before this plan) must still let attackers in: no "different rules" at its portal, and its saved snapshot must restore. (Task 3)
 2. A page that joins or reloads during the 5 s countdown must show the same countdown and switch speed on the same tick as everyone else — the pending change lives in the snapshot. (Task 2)
 3. The owner moves the slider while the maze sleeps or nobody is seated: the next round must start at the new speed, not the snapshot's old one, and without a countdown. (Task 6)
-4. The owner hammers the slider (many messages in one second, values like 81, 500, "120", NaN): one change at most per 60 s, every other message answered with a reason, nothing stamped. (Task 5)
+4. The owner hammers the slider (many messages in one second, values like 81, 500, "120", NaN): one change at most per 20 s, every other message answered with a reason, nothing stamped. (Task 5)
 5. A maze changes hands or is freed: the new owner inherits the running tempo (no jump mid-fight); a freed (gray) maze goes back to the map's base. (Task 4)
 
 ## File Structure
@@ -56,7 +56,7 @@ Each line is pinned by a test in the task named at its end.
 - Test: `test-b0/tempo-math.test.mjs` (new); re-pin `test-b0/numbers.test.mjs`, `test-b0/session-hash.test.mjs`
 
 **Interfaces:**
-- Produces (in `DEFAULTS` / `w.numbers`): `TEMPO_BASE_PACMAN` (100), `TEMPO_BASE_WEAVE` (100), `TEMPO_MIN` (80), `TEMPO_MAX` (150), `TEMPO_STEP` (5), `TEMPO_COUNTDOWN` (100 ticks), `TEMPO_COOLDOWN` (60000 ms).
+- Produces (in `DEFAULTS` / `w.numbers`): `TEMPO_BASE_PACMAN` (100), `TEMPO_BASE_WEAVE` (100), `TEMPO_MIN` (80), `TEMPO_MAX` (150), `TEMPO_STEP` (5), `TEMPO_COUNTDOWN` (100 ticks), `TEMPO_COOLDOWN` (20000 ms).
 - Produces (`src/config/tempo.js`, ESM, pure):
   - `TEMPO_PCT = 100` (the neutral percent)
   - `tempoBase(form: string, nums = DEFAULTS) -> number` — the number whose TABLE row has `at === "tempo.base." + form`; `TEMPO_PCT` for a map with no row.
@@ -75,7 +75,7 @@ test("the spec's numbers", () => {
   assert.equal(DEFAULTS.TEMPO_MIN, 80); assert.equal(DEFAULTS.TEMPO_MAX, 150);
   assert.equal(DEFAULTS.TEMPO_STEP, 5);
   assert.equal(DEFAULTS.TEMPO_COUNTDOWN, 100);   // 5 s in 50 ms ticks
-  assert.equal(DEFAULTS.TEMPO_COOLDOWN, 60000);  // 60 s in ms
+  assert.equal(DEFAULTS.TEMPO_COOLDOWN, 20000);  // 20 s in ms
 });
 test("base per map; an unknown map is 100", () => {
   assert.equal(tempoBase("pacman-28x31-portals"), 100);
@@ -97,7 +97,7 @@ test("slider: integer, in 80..150, on the step", () => {
 ```
 
 - [ ] **Step 2: Run** `tempo-math` — Expected: fail (module not found).
-- [ ] **Step 3: Add the config section and rows.** `config.json`: `"tempo": { "base": { "pacman-28x31-portals": 100, "weave-50x70-portals": 100 }, "min": 80, "max": 150, "step": 5, "countdown": 5, "cooldown": 60 }`. `numbers-table.js`, a `// ---- maze tempo` block: `TEMPO_BASE_PACMAN: N("tempo.base.pacman-28x31-portals", "plain", 50, 200, "%", ...)`, `TEMPO_BASE_WEAVE` likewise, `TEMPO_MIN: N("tempo.min", "plain", 10, 100, "%", ...)`, `TEMPO_MAX: N("tempo.max", "plain", 100, 300, "%", ...)`, `TEMPO_STEP: N("tempo.step", "plain", 1, 50, "%", ...)`, `TEMPO_COUNTDOWN: N("tempo.countdown", "secTicks", 0, 1200, "ticks", ...)`, `TEMPO_COOLDOWN: N("tempo.cooldown", "secMs", 0, 3600000, "ms", ...)`. Notes are plain English sentences for the future admin page.
+- [ ] **Step 3: Add the config section and rows.** `config.json`: `"tempo": { "base": { "pacman-28x31-portals": 100, "weave-50x70-portals": 100 }, "min": 80, "max": 150, "step": 5, "countdown": 5, "cooldown": 20 }`. `numbers-table.js`, a `// ---- maze tempo` block: `TEMPO_BASE_PACMAN: N("tempo.base.pacman-28x31-portals", "plain", 50, 200, "%", ...)`, `TEMPO_BASE_WEAVE` likewise, `TEMPO_MIN: N("tempo.min", "plain", 10, 100, "%", ...)`, `TEMPO_MAX: N("tempo.max", "plain", 100, 300, "%", ...)`, `TEMPO_STEP: N("tempo.step", "plain", 1, 50, "%", ...)`, `TEMPO_COUNTDOWN: N("tempo.countdown", "secTicks", 0, 1200, "ticks", ...)`, `TEMPO_COOLDOWN: N("tempo.cooldown", "secMs", 0, 3600000, "ms", ...)`. Notes are plain English sentences for the future admin page.
 - [ ] **Step 4: Implement `src/config/tempo.js`** to the signatures above. `tempoBase` finds the row by its `at` path in `TABLE` (no second list of map names).
 - [ ] **Step 5: Run** `tempo-math` — Expected: `# pass 4`, `# fail 0`.
 - [ ] **Step 6: Re-pin.** Run `numbers`, `numbers-relay`, `numbers-world`, `numbers-economy`, `numbers-pairs`, `session-hash` one at a time; where a count of rows or the STD hash is pinned, move the pin and add a line in the file's own style ("maze tempo numbers (spec 2026-12-06)"). Expected after: every file `# fail 0`.
@@ -289,7 +289,7 @@ test("owner sets 120: stored, saved, synced, answered with the cooldown", () => 
   const s = setup(); s.tempo.onTempo(ws("o"), { t: "tempo", code: s.a.code, v: 120 });
   assert.equal(s.grid.byCode(s.a.code).tempo, 120); assert.equal(s.saved.length, 1);
   assert.deepEqual(s.changed, [s.a.code]);
-  assert.deepEqual(s.sent, [{ t: "tempo", code: s.a.code, v: 120, pct: 120, wait: 60 }]);
+  assert.deepEqual(s.sent, [{ t: "tempo", code: s.a.code, v: 120, pct: 120, wait: 20 }]);
 });
 test("a read answers without changing anything", () => {
   const s = setup(); s.tempo.onTempo(ws("o"), { t: "tempo", code: s.a.code });
@@ -300,11 +300,11 @@ test("not the owner: refused.tempoOwner (set and read)", () => { /* ws("x") on a
 test("review focus 4: bad values refused.tempoValue, nothing stored", () => {
   for (const v of [79, 151, 81, 500, "120", null, NaN, Infinity, 99.5, [100], { v: 100 }]) { /* refused.tempoValue; grid untouched; changed empty */ }
 });
-test("review focus 4: a second change inside 60 s is refused.tempoWait with the seconds left", () => {
+test("review focus 4: a second change inside 20 s is refused.tempoWait with the seconds left", () => {
   const s = setup(); set(s, 120); s.t += 15000; set(s, 90);
-  assert.deepEqual(s.sent.pop(), { t: "tempo", code: s.a.code, v: 120, pct: 120, wait: 45, refused: "refused.tempoWait", n: 45 });
+  assert.deepEqual(s.sent.pop(), { t: "tempo", code: s.a.code, v: 120, pct: 120, wait: 5, refused: "refused.tempoWait", n: 5 });
   assert.deepEqual(s.changed, [s.a.code]);
-  s.t += 45000; set(s, 90);
+  s.t += 5000; set(s, 90);
   assert.equal(s.grid.byCode(s.a.code).tempo, 90);
 });
 test("the same value again: no cooldown, no sync", () => { /* set 100 on a fresh square; then set 120 at once succeeds */ });
@@ -316,7 +316,7 @@ test("tempo is relay-only on both sides", () => {
 ```
 
 - [ ] **Step 2: Run** — fail. **Step 3: Implement** the class, the two `RELAY_ONLY` entries, and the wiring. **Step 4: Run** `owner-tempo`, then `economy-side`, `message-router`, `owner-fees` — `# fail 0`.
-- [ ] **Step 5: Commit** — message `Темпо: релето приема {t:"tempo"} само от собственика, в граници и стъпка, най-много веднъж на 60 s`.
+- [ ] **Step 5: Commit** — message `Темпо: релето приема {t:"tempo"} само от собственика, в граници и стъпка, най-много веднъж на 20 s`.
 
 ---
 
@@ -414,10 +414,10 @@ test("the panel shows only where I own a square, with the config's bounds", () =
   assert.deepEqual([p.show, p.code, p.v, p.min, p.max, p.step, p.locked], [true, "h", 100, 80, 150, 5, false]);
 });
 test("an answer sets the slider, the lock and the note", () => {
-  m.apply({ t: "tempo", code: "h", v: 120, pct: 120, wait: 60 });
+  m.apply({ t: "tempo", code: "h", v: 120, pct: 120, wait: 20 });
   /* panel: v 120, locked true, note {key:"tempo.saved", args:{pct:120}} */
-  m.apply({ t: "tempo", code: "h", v: 120, pct: 120, wait: 45, refused: "refused.tempoWait", n: 45 });
-  /* note {key:"refused.tempoWait", args:{n:45}}, v stays 120 */
+  m.apply({ t: "tempo", code: "h", v: 120, pct: 120, wait: 5, refused: "refused.tempoWait", n: 5 });
+  /* note {key:"refused.tempoWait", args:{n:5}}, v stays 120 */
 });
 test("refresh asks the relay once per owned maze; save sends the value", () => {
   /* log: [["h", undefined]] after two refresh(); save("lobby", 130) -> log gains ["h", 130] */
@@ -490,9 +490,9 @@ test("the four keys exist in en and bg; tpl-portal has data-stat=tempo", () => {
 - Consumes: everything above. Produces nothing new: this is the gate that the parts meet.
 
 - [ ] **Step 1: Write the test** — two sockets (owner `o` seated in its conquered maze, a second player seated by transit or attack):
-  1. owner sends `{t:"tempo", code, v: 120}` -> hears `{t:"tempo", code, v: 120, pct: 120, wait: 60}`; both seats receive one `X` whose command is `{k:"tempo", pct: 120, at}` with `at` = its tick + `DEFAULTS.TEMPO_COUNTDOWN`;
+  1. owner sends `{t:"tempo", code, v: 120}` -> hears `{t:"tempo", code, v: 120, pct: 120, wait: 20}`; both seats receive one `X` whose command is `{k:"tempo", pct: 120, at}` with `at` = its tick + `DEFAULTS.TEMPO_COUNTDOWN`;
   2. the second player sends `{t:"tempo", code, v: 90}` -> `refused: "refused.tempoOwner"`, no `X`;
-  3. the owner sends 90 at once -> `refused: "refused.tempoWait"`, `n` between 55 and 60, no `X`;
+  3. the owner sends 90 at once -> `refused: "refused.tempoWait"`, `n` between 15 and 20, no `X`;
   4. a seat that sends the command itself (`X` with `{k:"tempo", pct: 150, at: 0}`) is dropped by the relay (relay-only): no seat receives it;
   5. the second player's `{t:"beyond"}` towards that maze from a neighbour, or its `{t:"map"}`, carries `tempo: 120`.
 - [ ] **Step 2: Run** `tempo-relay` — Expected: `# fail 0`. A failure here is a wiring gap in Tasks 5-7: fix it there, with a unit test in that task's file.

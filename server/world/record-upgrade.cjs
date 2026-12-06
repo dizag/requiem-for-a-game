@@ -32,7 +32,12 @@
    any room, so one running world never has two rule sets; a snap holds
    state, not numbers, and restores to the same wireHash under any numbers.
    A maze's own numbers (worldOpts.numbers in rec.baseOpts) are not touched:
-   they travel with the room, outside the rules hex. */
+   they travel with the room, outside the rules hex.
+   Maze tempo (2026-12-06): the plugin "tempo" came last in the standard
+   list. A record of the standard set of before it (PRE_TEMPO_IDS) takes
+   today's standard ids and hex, as the older standard sets do: its portal
+   lets attackers in (no refused.rules) and the maze has a tempo. Its snap
+   gets the tempo layer where it is read (snap-upgrade.cjs). */
 "use strict";
 
 const { DEFAULTS } = require("../../src/config/numbers.js");
@@ -45,10 +50,18 @@ const PRE_ECONOMY_IDS = Object.freeze([
 const OLD_ID = "bombs", NEW_ID = "artifacts";
 const ECONOMY_IDS = Object.freeze([...PRE_ECONOMY_IDS, "mission"]);
 
+// the standard list right before the tempo plugin (STD_PLUGINS at 1642904)
+const PRE_TEMPO_IDS = Object.freeze([
+  "core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route",
+  "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals",
+  "mission", "spawn-shield",
+]);
+const OLD_STD = Object.freeze([PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS]);
+
 const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) &&
   a.length === b.length && a.every((id, i) => id === b[i]);
 
-const isStdOld = (ids) => sameIds(ids, PRE_ECONOMY_IDS) || sameIds(ids, ECONOMY_IDS);
+const isStdOld = (ids) => OLD_STD.some((old) => sameIds(ids, old));
 const renamed = (ids) => ids.map((id) => (id === OLD_ID ? NEW_ID : id));
 
 // the hex the record's own ids give today; the record's hex when the ids
@@ -90,4 +103,4 @@ const KIT = {
 };
 const upgradeKit = (kit) => KIT[isOldKit(kit)](kit);
 
-module.exports = { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS, ECONOMY_IDS };
+module.exports = { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS };

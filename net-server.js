@@ -212,7 +212,7 @@ function startServer(port) {
                                   oPoll: L.O_POLL, cmdMax: L.CMD_MAX });
   const eco = buildEconomySide({ economy: buildEconomy({ registry, outcomes, queries: seatQueries, events,
       store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, homes, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX,
-      knowledge, maps: roomMaps, records }), records, homes, feeOf: (v) => feeOf({ fee: v }) });   // T12: + OwnerFees
+      knowledge, maps: roomMaps, records }), records, homes, feeOf: (v) => feeOf({ fee: v }), knowledge, clock, registry, events });   // + OwnerFees, tempo
   const { missionReports: reports, kits, missionBook } = eco;   // login T8: a guest's holdings + kit move
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,

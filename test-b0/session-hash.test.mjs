@@ -184,7 +184,18 @@ test("sessionHash uint32", () => {
   // package — an older page must not play with a newer one): -> 3570319030
   assert.notEqual(h, 3570319030, "the STD sessionHash: one package at a time");
   // (conquest.wonNotice, owner 2026-12-06: the win is a fading line, no stop): -> 649696049
-  assert.equal(h, 649696049, "the STD sessionHash: conquest.wonNotice added");
+  assert.notEqual(h, 649696049, "the STD sessionHash: conquest.wonNotice added");
+  // (maze tempo numbers, spec 2026-12-06: the config section `tempo`, seven
+  // new numbers in DEFAULTS): -> 380905010
+  assert.notEqual(h, 380905010, "the STD sessionHash: maze tempo numbers");
+  // (maze tempo, spec 2026-12-06: the plugin tempo, last — its layer, the
+  // state tempoOn, the speed rows hero.pace / ghost.pace mulTempo, the cmd
+  // key tempo): -> 392689020. A slider change never moves it.
+  assert.notEqual(h, 392689020, "the STD sessionHash: the tempo plugin");
+  // (owner 2026-12-06: tempo.cooldown 60 -> 20 s): -> 1941767201
+  assert.notEqual(h, 1941767201, "the STD sessionHash: tempo.cooldown 20 s");
+  // (merge of maze-tempo into main, 2026-12-06: both sides together): -> 3230653147
+  assert.equal(h, 3230653147, "the STD sessionHash: tempo + delivery merged");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),

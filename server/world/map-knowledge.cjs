@@ -6,9 +6,11 @@
 // known lists (the order a CID first got a list), as the scan gave it.
 "use strict";
 const { cellOf } = require("./home-squares.cjs");
+const { TEMPO_PCT } = require("../../src/config/tempo.js");
 
 class MapKnowledge {
-  constructor({ homes, records, store, world, onStoreErr, tagOf, socketsOf }) {
+  constructor({ homes, records, store, world, onStoreErr, tagOf, socketsOf,
+                tempoOf = () => TEMPO_PCT }) {
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
     this.store = store;
@@ -16,6 +18,7 @@ class MapKnowledge {
     this.onStoreErr = onStoreErr;   // what -> (e) => log
     this.tagOf = tagOf;             // cid -> its short log tag
     this.socketsOf = socketsOf;     // cid -> its sockets (any state)
+    this.tempoOf = tempoOf;         // sq -> its maze's tempo percent (maze tempo Task 7)
     this.known = new Map();         // cid -> ["x,y", ...]
     this.rank = new Map();          // cid -> when it first got a list
     this.knowers = new Map();       // "x,y" -> Set of cids
@@ -104,8 +107,9 @@ class MapKnowledge {
 
   /* World-map Task 8: THE PLAYER'S MAP. {t:"map", here, squares, fog} —
      here: the square of the room this socket plays in (or null); squares:
-     the CID's known squares as it sees them {x, y, whose, label, home}
-     (home: the owner's home square, ownerHome); fog: the
+     the CID's known squares as it sees them {x, y, whose, label, home,
+     tempo} (home: the owner's home square, ownerHome; tempo: the maze's
+     speed percent, a gray one's is its map's base); fog: the
      existing squares next to them that it does not know, only {x, y};
      seats: my room's seats' home squares (seatsOf).
      Never a CID (labels are owner labels). Pushed to every socket of the
@@ -122,7 +126,7 @@ class MapKnowledge {
       const sq = grid.at(x, y);
       if (!sq) continue;
       squares.push({ x: x, y: y, whose: this.whoseOf(sq, cid), label: this.labelOf(sq),
-                     home: this.ownerHome(sq) });
+                     home: this.ownerHome(sq), tempo: this.tempoOf(sq) });
       for (const side of Object.keys(this.world.sides)) {
         const nb = grid.neighbour(x, y, side);
         if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;

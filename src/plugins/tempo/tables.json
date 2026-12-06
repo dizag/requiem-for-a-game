@@ -1,0 +1,5 @@
+{
+  "states": { "tempoOn": ["hasTempo"] },
+  "speed": { "tempoOn": { "hero":  { "pace": [["mulTempo"]] },
+                          "ghost": { "pace": [["mulTempo"]] } } }
+}

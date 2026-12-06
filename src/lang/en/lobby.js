@@ -44,4 +44,7 @@ export default {
   "refused.shopFunds": "Not enough points for that.",
   "refused.feeOwner": "You do not own that maze.",
   "refused.feeValue": "A fee must be a number.",
+  "refused.tempoOwner": "Only the owner can change the tempo.",
+  "refused.tempoWait": "Try again in {n} s.",
+  "refused.tempoValue": "That tempo is not allowed.",
 };

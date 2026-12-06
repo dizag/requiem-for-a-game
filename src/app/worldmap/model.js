@@ -7,18 +7,23 @@
 //     {x, y, whose, label, home}; fog = their unknown neighbours {x, y}.
 //   goal: the square my carried package goes to {x, y}, or null (owner
 //     2026-12-06: a star on it); a cell's goal is true on that square.
-//   cells: [{x, y, fill, ownerIdx, here, goal, label}] — fill is "mine",
+//   cells: [{x, y, fill, ownerIdx, here, goal, label, tempo}] — fill is "mine",
 //     "foreign", "empty" or "fog"; ownerIdx = a foreign square's owner's
 //     colour, the tint of its home square (tint.js); a mine square's my
 //     home square's tint (null without one: the palette's "mine"); null
 //     otherwise.
 //     Only the label is kept of an owner (never a CID).
+//     tempo = the square's tempo percent when it is off the normal speed
+//     (maze tempo Task 9: the badge), null otherwise and in the fog.
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
 import { tintOf } from "./tint.js";
+import { TEMPO_PCT } from "../../config/tempo.js";
 
 // a square's whose -> its fill (an unknown whose reads empty)
 const FILL = { mine: "mine", foreign: "foreign", empty: "empty" };
 const fillOf = (whose) => (Object.hasOwn(FILL, String(whose)) ? FILL[whose] : "empty");
+// a square's tempo for the badge: its percent off the normal speed, or null
+const tempoOf = (s) => (Number.isInteger(s.tempo) && s.tempo !== TEMPO_PCT ? s.tempo : null);
 const isSq = (c) => !!c && Number.isInteger(c.x) && Number.isInteger(c.y);
 const list = (a) => (Array.isArray(a) ? a.filter((c) => c && Number.isInteger(c.x) && Number.isInteger(c.y)) : []);
 
@@ -38,10 +43,11 @@ function mapModel(msg, goal = null){
   const cells = [];
   for (const s of list(m.squares)){
     const fill = fillOf(s.whose), label = String(s.label || "");
-    cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), here: isHere(s), goal: isGoal(s), label });
+    cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), here: isHere(s), goal: isGoal(s), label,
+                 tempo: tempoOf(s) });
   }
   for (const f of list(m.fog))
-    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, here: isHere(f), goal: isGoal(f), label: "" });
+    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null });
 
   const bounds = cells.length === 0 ? { x0: 0, y0: 0, x1: -1, y1: -1 } : {
     x0: Math.min(...cells.map((c) => c.x)), y0: Math.min(...cells.map((c) => c.y)),
