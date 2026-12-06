@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const { buildEconomy } = require("../server/compose/economy.cjs");
 const { buildEconomySide } = require("../server/compose/economy-side.cjs");
 const { OwnerFees } = require("../server/world/owner-fees.cjs");
+const { OwnerTempo } = require("../server/world/owner-tempo.cjs");
 const { RelayEvents } = require("../server/events.cjs");
 const { MISSION_SWEEP_MS } = require("../src/config/relay-numbers.cjs");
 const { DEFAULTS } = await import("../src/config/numbers.js");
@@ -36,7 +37,8 @@ function build() {
                                  events, timeline: {}, clock, sendX() {}, oPoll: 1, oAhead: 1, cmdMax: 1,
                                  store: {}, wallets: {}, homes: { grid: null }, knowledge: {}, maps: {} });
   const side = buildEconomySide({ economy, records: { recAt: () => null }, homes: { grid: null },
-                                  feeOf: (v) => v, send() {} });
+                                  feeOf: (v) => v, send() {}, knowledge: {}, clock,
+                                  registry: new Map(), events });
   return { events, clock, economy, side };
 }
 
@@ -45,15 +47,19 @@ test("builds all parts and wires report and joined events", () => {
   for (const k of ["missionReports", "roomStamps", "kits", "shop", "missionBook", "missionSpawn",
                    "missionCarry", "missionSweep"]) assert.equal(side[k], economy[k], k + " was rebuilt");
   assert.ok(side.ownerFees instanceof OwnerFees);
+  assert.ok(side.ownerTempo instanceof OwnerTempo);
+  assert.equal(side.ownerTempo.sync, side.tempoSync);
+  assert.equal(side.tempoSync.stamps, economy.roomStamps);
   const seen = [];
   side.kits.onReport = (rep) => seen.push(["kits.report", rep.e.k]);
   side.kits.onJoined = (j) => seen.push(["kits.joined", j.cid]);
   side.missionCarry.onReport = (rep) => seen.push(["carry.report", rep.e.k]);
   side.missionCarry.joined = (j) => seen.push(["carry.joined", j.cid]);
+  side.tempoSync.onJoin = (r) => seen.push(["tempo.joined", r.code]);
   events.emit("report", { r: {}, tick: 5, e: { k: "spent" } });
-  events.emit("joined", { r: {}, seat: 0, cid: "c1" });
+  events.emit("joined", { r: { code: "R1" }, seat: 0, cid: "c1" });
   assert.deepEqual(seen, [["kits.report", "spent"], ["carry.report", "spent"],
-                          ["kits.joined", "c1"], ["carry.joined", "c1"]]);
+                          ["kits.joined", "c1"], ["carry.joined", "c1"], ["tempo.joined", "R1"]]);
 });
 
 test("start runs the spawn and the sweep once; stop clears them", () => {
