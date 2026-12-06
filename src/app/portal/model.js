@@ -56,7 +56,7 @@ function payOf(to){
            label: { key: "portal.fee", args: { fee, you } }, buttons: ["pay", "cancel"] };
 }
 // a refusal after a transfer (shown at home): its key and BACK to close it
-const noticeOf = (key) => ({ label: { key }, buttons: ["cancel"] });
+const noticeOf = (key, args) => ({ label: args ? { key, args } : { key }, buttons: ["cancel"] });
 // the owner's notice (R14): who passes through which maze, GHOSTS ATTACK
 const noteOf = (m) => ({ code: m.code, seat: m.seat, label: { key: "transit.note", args: { name: m.label } },
                          buttons: ["unleash"] });

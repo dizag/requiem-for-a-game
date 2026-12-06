@@ -36,14 +36,14 @@ export class PortalWiring {
         cmd: (c) => !!state.cur && state.cur.loop.cmd(c),
         close: () => leave(),
         // the neighbour square through the portal (via: R2/R3); a refusal
-        // comes back as its key. The old session dies with its seat out
+        // comes back as its key (and the key's lang args). The old session dies with its seat out
         // (portalOut) and its onDead opens the list: the new room closes it,
         // as home does (Task 12's gate)
         async join(to, via){
           lobby.close();
           await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
           const st = state.cur && state.cur.net ? state.cur.net.status() : null;
-          return { refused: st && st.dead ? st.refused : "" };
+          return st && st.dead ? { refused: st.refused, args: st.refusedArgs } : { refused: "" };
         },
         home: () => { lobby.close(); return play({ kind: "maze" }); },
         ownerNet: () => (state.cur && state.cur.net) || state.presence,

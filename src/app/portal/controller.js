@@ -8,7 +8,7 @@
 // injected (hexagonal ports).
 //   o.view: choice(m) / pay(m) / notice(m) / hide() / note(m) / unnote(code, seat)
 //   o.app:  cmd(c) -> truthy when it went out; close() -> Promise (the
-//           session's leave); join(to, via) -> Promise of {refused?: key};
+//           session's leave); join(to, via) -> Promise of {refused?: key, args?};
 //           home() -> Promise (open my home square); ownerNet() -> a net
 //           with ownerCmd (the room's or the lobby's socket)
 //   o.world: src/config/world.json
@@ -23,8 +23,8 @@
 // The transfer: portalOut (resent until it goes out), the seat out (a
 // frame with my seat no longer parked), the stay's points (net.earned,
 // R12) before the close, then the join of to.code with via {from, side:
-// opposite, how, fee?}. A refused.fee / refused.funds answer opens my home
-// square with the refusal; any other refusal keeps the join's own path.
+// opposite, how, fee?}. A refused answer (any key) opens my home square
+// with the refusal; an unrefused join keeps the join's own path.
 // stayEnd(): the stay's points, once per stay (the app calls it on every
 // leave and outcome; the transfer calls it before its close).
 // notice(key): the notice panel with a lang key (seat states Task 4: the
@@ -92,15 +92,19 @@ function createPortalController(o){
     try {
       await app.close();
       const res = (await app.join(m.to, viaOf(world, m.from, m.side, m.to, m.how))) || {};
-      await REFUSED[Object.hasOwn(REFUSED, res.refused) ? res.refused : "other"](res.refused);
+      await REFUSED[Object.hasOwn(REFUSED, res.refused || "") ? res.refused || "" : "other"](res.refused, res.args);
     } finally {
       if (phase === "moving") phase = "idle";
       move = null; answer = null;
     }
   }
-  // a refusal of the transfer's join (R12): a fee or funds one goes home
-  const home = async (key) => { await app.home(); phase = "idle"; view.notice(noticeOf(key)); };
-  const REFUSED = { "refused.fee": home, "refused.funds": home, other: () => undefined };
+  // a refusal of the transfer's join (R12; owner 2026-12-06: any refusal,
+  // not only fee / funds): my home square opens with the reason. The seat
+  // is already out of the old room, so the room list was a dead end; a
+  // carried package comes home too (the relay holds it "in hand" until my
+  // next join, MissionCarry). "" = no refusal: the join's own path.
+  const home = async (key, args) => { await app.home(); phase = "idle"; view.notice(noticeOf(key, args)); };
+  const REFUSED = { "": () => undefined, other: home };
 
   // the dispatch on to.whose (closed: no neighbour)
   const WHOSE = {

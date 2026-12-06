@@ -61,7 +61,7 @@ export function createRelayState(o) {
     dialAt: 0,                  // when the try in flight was dialed
     lineAt: 0, lineMsg: "",     // Task 5: the status line that goes at lineAt
     ownH: new Map(), hIn: new Map(), home: null, owned: false,
-    snapRefused: "", refused: "", refusedState: "",
+    snapRefused: "", refused: "", refusedState: "", refusedArgs: null,
     steward: -1, stewardLive: 0,  // Task 9: {t:"steward"} — the seat that snaps
     carry: [],                  // {id, seat, c, at, hold}: XR waiting for the app
     xcDropped: 0,               // my XC the relay reported dropped

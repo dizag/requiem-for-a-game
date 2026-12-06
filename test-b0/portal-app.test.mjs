@@ -247,14 +247,29 @@ test("a refused fee sends the player home with the refusal", async () => {
   await flush(); await flush();
   assert.equal(f.app.homes, 1);
   assert.deepEqual(f.view.shown.at(-1), ["notice", { label: { key: "refused.fee" }, buttons: ["cancel"] }]);
-  // another refusal (the join's own path shows it): no home
+  // owner 2026-12-06: any other refusal goes home too, with its text and
+  // the key's args (the room list was a dead end, a carried package was lost)
   const g = fakes({ ...FOREIGN, whose: "empty" });
-  g.app.joinAnswer = { refused: "refused.full" };
+  g.app.joinAnswer = { refused: "refused.noRound", args: { code: "MAZE-X" } };
   g.ctl.frame(frameOf(g.net, { parked: { 0: "E" } }));
   await flush();
   g.ctl.frame(frameOf(g.net));
   await flush(); await flush();
+  assert.equal(g.app.homes, 1);
+  assert.deepEqual(g.view.shown.at(-1),
+    ["notice", { label: { key: "refused.noRound", args: { code: "MAZE-X" } }, buttons: ["cancel"] }]);
+});
+
+test("a join that was not refused opens no home and no notice", async () => {
+  const g = fakes({ ...FOREIGN, whose: "empty" });
+  g.app.joinAnswer = { refused: "" };
+  g.ctl.frame(frameOf(g.net, { parked: { 0: "E" } }));
+  await flush();
+  g.ctl.frame(frameOf(g.net));
+  await flush(); await flush();
+  assert.equal(g.app.joins.length, 1);
   assert.equal(g.app.homes, 0);
+  assert.ok(!g.view.shown.some(([k]) => k === "notice"));
 });
 
 test("owner notice", () => {
