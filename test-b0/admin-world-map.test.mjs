@@ -110,4 +110,6 @@ test("admin.html: the world section, the map template, the card template and its
     assert.ok(Object.hasOwn(en, key), "text for " + key);
   }
   assert.ok(html.indexOf('id="world"') < html.indexOf('id="rooms"'), "the map is above the rooms");
+  // owner 2026-12-06: the small world map and the watched maze side by side
+  assert.match(html, /<div class="duo"><div id="worldMap"><\/div>\s*<div id="watch" hidden>/);
 });

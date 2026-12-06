@@ -55,8 +55,13 @@
   #watch .top{width:100%}
   #watchCv{display:block;background:#04070f;border:1px solid rgba(77,242,255,.4);border-radius:10px;
     max-width:100%;height:auto;flex:0 1 720px;min-width:0}
-  /* admin world map: the map on top; the watch box holds the maze and its
-     square card, side by side on a wide screen, the card below on a narrow one */
+  /* admin world map: the small world map and the watched maze side by side
+     (owner 2026-12-06), the maze below the map on a narrow screen; the watch
+     box holds the maze and its square card, the card below when tight */
+  #world.panel{width:min(98vw,1500px)}
+  .duo{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+  #worldMap{flex:0 1 auto;min-width:0}
+  .duo #watch{flex:1 1 520px;min-width:0;margin-top:0}
   #worldMap canvas{display:block;max-width:100%;height:auto;cursor:pointer;background:#04070f;border-radius:8px}
   .watchbox{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
   #squareCard{flex:1 1 220px;min-width:200px}
@@ -93,18 +98,19 @@
     <div class="top"><span></span><button type="button" class="alt" data-x="logout" data-t="admin.logout"></button></div>
     <section id="world" class="panel"><h2 data-t="admin.world.title"></h2>
       <p class="legend" data-t="admin.world.legend"></p>
-      <div id="worldMap"></div>
+      <div class="duo"><div id="worldMap"></div>
+      <div id="watch" hidden>
+        <div class="top"><b data-f="title"></b><button type="button" class="alt" data-x="stopWatch" data-t="admin.watch.stop"></button></div>
+        <div class="note" data-f="status"></div>
+        <div class="watchbox"><canvas id="watchCv" width="720" height="900"></canvas><div id="squareCard"></div></div>
+      </div></div>
       <div class="err" data-f="note"></div></section>
     <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2>
       <p class="legend" data-t="admin.rooms.legend"></p>
       <div class="note" data-f="count"></div>
       <table><thead><tr><th data-t="admin.rooms.code"></th><th data-t="admin.rooms.map"></th><th data-t="admin.rooms.kind"></th><th data-t="admin.rooms.modeHead"></th><th data-t="admin.rooms.players"></th><th data-t="admin.rooms.state"></th><th data-t="admin.rooms.watch"></th></tr></thead><tbody id="roomList"></tbody></table>
       <div class="err" data-f="ended"></div>
-      <div id="watch" hidden>
-        <div class="top"><b data-f="title"></b><button type="button" class="alt" data-x="stopWatch" data-t="admin.watch.stop"></button></div>
-        <div class="note" data-f="status"></div>
-        <div class="watchbox"><canvas id="watchCv" width="720" height="900"></canvas><div id="squareCard"></div></div>
-      </div></section>
+      </section>
     <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><p class="legend" data-t="admin.numbers.legend"></p><div data-f="groups"></div></section>
     <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2><table><tbody data-f="rows"></tbody></table></section>
     <section id="maps" class="panel"><h2 data-t="admin.maps.title"></h2>
