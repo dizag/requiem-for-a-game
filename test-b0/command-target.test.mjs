@@ -199,3 +199,18 @@ test("CommandWiring: pick(A) dials A as a watcher on the page's relay, its loop 
   w.book.note("A", 1);
   assert.deepEqual([...w.marks().attacked], ["A"]);
 });
+// owner 2026-12-06: the side watcher stays while my hero goes to the lobby
+// or into another maze; only the panel's CLOSE, a lost maze or my hero
+// walking into the watched maze close it
+test("the hero goes to the lobby, then into another maze: the side stays on A", () => {
+  const { t, state, log } = fakes();
+  t.pick("A");
+  state.curCode = "";                     // the lobby: no main frames at all
+  t.sideUpdate("side1", {});
+  state.curCode = "X";                    // another player's maze
+  t.mainUpdate("mainX", {});
+  t.sideUpdate("side2", {});
+  assert.equal(log.sideClose, 0);
+  assert.equal(t.viewing(), "A");
+  assert.deepEqual(log.updates, ["side1", "side2"]);
+});
