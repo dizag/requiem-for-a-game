@@ -62,6 +62,11 @@ services:
       # no credential: firebase-admin's libraries would probe Google's
       # metadata server for one; off
       METADATA_SERVER_DETECTION: none
+      # owner 2026-12-06: the admin page's password, a git-ignored file the
+      # owner writes (deploy/secrets/admin_pass); never in the repo
+      PAC_ADMIN_PASS_FILE: /run/secrets/admin_pass
+    secrets:
+      - admin_pass
     # this machine's guest-id key, so guests keep their ids across restarts:
     # a git-ignored file deploy/dev-up.sh makes once (without it, a new key
     # every start)
@@ -79,6 +84,10 @@ services:
       timeout: 3s
       retries: 40
       start_period: 5s
+
+secrets:
+  admin_pass:
+    file: ./secrets/admin_pass
 
 volumes:
   emulator-data:
