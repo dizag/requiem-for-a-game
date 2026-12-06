@@ -43,6 +43,17 @@ function installWalls(c, keys){
     const px = m.x - o.x, py = m.y - o.y;
     return n2 < px * px + py * py;
   }
+  // live test 2026-12-06: a ghost on a cell with one way out for a ghost
+  // (the cell before a portal: a ghost never steps on one) is cornered.
+  // Its one way out is where the hero comes from, so the two stood for
+  // good; a cornered ghost is no wall to a hero (the hero walks through)
+  const openGhost = w.openFor.ghost;
+  function cornered(g){
+    const c = cellOf(g);
+    let ways = 0;
+    for (const [dx, dy] of w.DIRS) if (openGhost(c.x + dx, c.y + dy)) ways++;
+    return ways <= 1;
+  }
   function heroWall(m, x1, y1){
     // owner 2026-11-28: "да се появим блокирани един в/у друг" — two
     // heroes already that close (a late taker at a start spot another
@@ -53,7 +64,7 @@ function installWalls(c, keys){
       if (stepsInto(m, x1, y1, o) && heroesBlock(m, o)) return true;
     }
     for (const g of w.ghosts)
-      if (stepsInto(m, x1, y1, g) && ghostBlocks(m, g)) return true;
+      if (stepsInto(m, x1, y1, g) && !cornered(g) && ghostBlocks(m, g)) return true;
     return false;
   }
   function ghostWall(g, x1, y1){
