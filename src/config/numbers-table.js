@@ -133,6 +133,16 @@ export const TABLE = {
   BOMB_KILLS:     N("artifacts.bomb.killsHero",        "flag",          0,     1,      "0/1",   "1: a bomb's blast kills a hero without a shield at once; 0: it takes life points like a shot."),
   // world-map Task 11: the page's world map, screen pixels per square
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
+  // ---- maze tempo (spec 2026-12-06): every maze has a speed percent for
+  // heroes and ghosts — the map's base times the owner's slider. A base row's
+  // path ends with the map's name (src/config/tempo.js finds it by that).
+  TEMPO_BASE_PACMAN: N("tempo.base.pacman-28x31-portals", "plain",      50,    200,    "%",     "Maze tempo: the base speed of a maze on the classic 28x31 map, in % of the normal speed."),
+  TEMPO_BASE_WEAVE: N("tempo.base.weave-50x70-portals", "plain",        50,    200,    "%",     "Maze tempo: the base speed of a maze on the big 50x70 map, in % of the normal speed."),
+  TEMPO_MIN:      N("tempo.min",                       "plain",         10,    100,    "%",     "The slowest an owner may set the maze's tempo slider."),
+  TEMPO_MAX:      N("tempo.max",                       "plain",         100,   300,    "%",     "The fastest an owner may set the maze's tempo slider."),
+  TEMPO_STEP:     N("tempo.step",                      "plain",         1,     50,     "%",     "The tempo slider moves in steps of this many percent."),
+  TEMPO_COUNTDOWN: N("tempo.countdown",                "secTicks",      0,     1200,   "ticks", "After the owner changes the tempo, everyone in the maze sees a countdown this long before the speed changes."),
+  TEMPO_COOLDOWN: N("tempo.cooldown",                  "secMs",         0,     3600000, "ms",   "An owner may change the tempo of a maze at most once in this long."),
   // ---- owner command limits (ghost-route / ghost-patrol {k:"tpl"} checks)
   ROUTE_MIN:      N("commands.route.minPoints",        "plain",         2,     100,    "points", "A PATROL route has at least this many points."),
   ROUTE_MAX:      N("commands.route.maxPoints",        "plain",         2,     100,    "points", "A PATROL route has at most this many points."),

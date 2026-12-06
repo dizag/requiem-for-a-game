@@ -178,7 +178,10 @@ test("sessionHash uint32", () => {
   // (owner 2026-12-06, "they don't chase you at all": sight 20, cycle 20 s with 4 s
   // scatter, search 40, the new ghosts.default.defendDistance 12 and the owned
   // state "defending"): -> 1173718779
-  assert.equal(h, 1173718779, "the STD sessionHash: the ghosts hunt");
+  assert.notEqual(h, 1173718779, "the STD sessionHash: the ghosts hunt");
+  // (maze tempo numbers, spec 2026-12-06: the config section `tempo`, seven
+  // new numbers in DEFAULTS): -> 380905010
+  assert.equal(h, 380905010, "the STD sessionHash: maze tempo numbers");
 });
 
 // artifacts T1 fix round 1: the plugin reading CATALOG.types (count, max),
