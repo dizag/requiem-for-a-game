@@ -46,7 +46,7 @@
 "use strict";
 
 import { SCALE, TICK_MS, CELL_KEY, PERMILLE, PERCENT } from "../units.js";
-import { cellOf, ghostsObey, ghostFriend } from "./util.js";
+import { cellOf, ghostsObey, ghostFriend, ghostIgnores } from "./util.js";
 import { steerToward, stepToward, steerAway, wander } from "../controllers/ghost-steer.js";
 
 const STAY = -1, ROAM = -2;
@@ -113,7 +113,7 @@ const steerTo = (w, g, k) => {
 // the default defence of an owned maze: the nearest intruder (never the
 // owner's hero) and the heading toward it, around a hero that blocks the
 // ghost; within SEARCH_DEPTH steps, -1 = no way (or nobody: h null)
-const nearestIntruder = (w, g) => nearestHero(w, g, (o) => ghostFriend(w, o));   // a flag lost: the owner too
+const nearestIntruder = (w, g) => nearestHero(w, g, (o) => ghostIgnores(w, o));   // a flag lost: the owner too; a paid passer never
 const towardIntruder = (w, g, h) => steerToward(g, cellOf(h), pathOf(w, g), w.numbers.SEARCH_DEPTH);
 
 // the answers of the two plugin layers (none = null)

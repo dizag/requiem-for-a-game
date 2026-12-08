@@ -53,6 +53,13 @@ export const siegeOf = (w) => (w.mode === "owned" && w.layerState && w.layerStat
 export const ghostsObey = (w) => { const s = siegeOf(w); return !s || s.flags.every((f) => f === w.ownerSeat); };
 // a hero the ghosts leave alone: the owner's, while they obey it
 export const ghostFriend = (w, h) => h.id === w.ownerSeat && ghostsObey(w);
+// a paid passer: in transit (portals plugin's w.transit) with its truce on
+// (siege shield[seat] still ahead; truceOff / an eaten ghost set it to now)
+export const paidPasser = (w, h) =>
+  typeof w.transit === "function" && w.transit(h.id) === true &&
+  (w.layerState?.siege?.shield?.[h.id] ?? -1) > w.tick;
+// a hero the ghosts neither see nor chase: the owner's, or a paid passer
+export const ghostIgnores = (w, h) => ghostFriend(w, h) || paidPasser(w, h);
 const NO_END = -1;
 const missionOf = (w) => (w.layerState && w.layerState.mission) || null;
 const siegeEnd = (w, h) => siegeOf(w)?.shield[h.id] ?? NO_END;
