@@ -2,7 +2,7 @@
 // DOM side. Every [data-view-toggle] button (index.html: #viewToggle in the game's
 // row, one in the lobby panel's template) shows the other view's name
 // (t("view.desktop") while mobile, t("view.mobile") while desktop) and hides
-// without a mouse; a click on one calls onToggle(). hints: [[id, key, sel?]] —
+// in a phone's browser; a click on one calls onToggle(). hints: [[id, key, sel?]] —
 // that button (or, with sel, the one under #id that matches sel: a bar cloned
 // from a template) gets data-hotkey = t(key) once (the CSS shows it in desktop
 // view only). The node must be in the page by then.

@@ -64,16 +64,16 @@ own ("Pixel night" theme today); nothing of that game's look is copied.
 
 ### 1. Detecting a computer and the switch
 
-- "Computer" = the main pointer is a mouse:
-  `matchMedia("(hover: hover) and (pointer: fine)")`. Screen width is not
-  used (a big tablet stays a phone). The guidance says so: media queries
-  for the input device, container queries for component layout.
+- "Computer" = a computer's browser (owner, 2026-12-08: it depends only on
+  the browser, not on a mouse): `navigator.userAgentData.mobile` where the
+  browser gives it, else the user-agent string's phone/tablet words. Screen
+  width is not used.
 - On a computer a toggle button shows ("DESKTOP VIEW" / "MOBILE VIEW") in
-  the lobby and in the game. Without a mouse the button is hidden and the
-  view is always mobile.
+  the lobby and in the game. In a phone's browser the button is hidden and
+  the view is always mobile.
 - Default is the mobile view (the owner: "a button to switch"). The choice
   is remembered in localStorage (`pac.view`; browser storage is allowed for
-  this). A saved "desktop" on a device without a mouse is ignored.
+  this). A saved "desktop" in a phone's browser is ignored.
 - Switching works at any time, in a running game too, without reload and
   without leaving the room.
 

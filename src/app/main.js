@@ -60,6 +60,7 @@ import { DevVisitSession } from "./session/dev-visit-session.js";
 import { appHooks } from "./app-hooks.js";
 import { testPluginIds, rulesHexOf, worldMaker } from "./rules.js";
 import { ViewModel } from "./view-mode/model.js";
+import { isDesktopBrowser } from "./view-mode/browser-kind.js";
 import { createViewMode, byView } from "./view-mode/controller.js";
 import { createViewToggle } from "./view-mode/view.js";
 import { createSurface } from "./view-mode/surface.js";
@@ -305,7 +306,7 @@ document.addEventListener("visibilitychange", () => {
   if (state.cur && state.cur.net) state.cur.net.setHidden(document.hidden);
 });
 // desktop mode Task 7: the view switch. Mobile: today's keys + touch, the
-// turning camera, the 460x640 canvas; desktop (a mouse only): the compass keys
+// turning camera, the 460x640 canvas; desktop (a computer's browser only): the compass keys
 // with the M / C / L / Esc hotkeys, north up, the canvas at its box x DPR and the
 // event log in the side column. "Leave the game?" (Esc with nothing open, EXIT in
 // desktop) leaves as EXIT does in mobile.
@@ -330,10 +331,9 @@ const resizeWatch = (el, f) => {
 const viewToggle = createViewToggle(document, { t, onToggle: () => viewMode.toggle(),
   hints: [["mapBtn", "hint.map"], ["cmdBtn", "hint.command"], ["eventLogBtn", "hint.log"], ["exit", "hint.exit"],
           ["siegeAlert", "hint.jump", '[data-x="jump"]']] });   // the alert bar is in the page (createAlertBar)
-const mouse = window.matchMedia("(hover: hover) and (pointer: fine)");
 const viewMode = createViewMode({
-  model: new ViewModel({ hasMouse: mouse.matches, store: storeOf("localStorage") }),
-  body: document.body, sets: INPUT_SETS, render, view: viewToggle, media: mouse,
+  model: new ViewModel({ desktopBrowser: isDesktopBrowser(navigator), store: storeOf("localStorage") }),
+  body: document.body, sets: INPUT_SETS, render, view: viewToggle,
   parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
                           dpr: () => window.devicePixelRatio || 1 }),
           createDock($("eventLog"), { parent: $("cmd").parentElement, before: $("cmd").nextSibling })],

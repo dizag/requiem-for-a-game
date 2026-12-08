@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ViewModel } from "../src/app/view-mode/model.js";
+import { isDesktopBrowser } from "../src/app/view-mode/browser-kind.js";
 import { createViewMode, byView } from "../src/app/view-mode/controller.js";
 import { createViewToggle } from "../src/app/view-mode/view.js";
 import { createSurface } from "../src/app/view-mode/surface.js";
@@ -26,51 +27,50 @@ function fakeWin(){
 }
 const ev = (key, extra) => { const e = { key, repeat: false, target: { tagName: "BODY" }, prevented: 0, preventDefault(){ e.prevented++; }, ...extra }; return e; };
 const fakeRender = () => ({ modes: [], setCamera(m){ this.modes.push(m); } });
-const fakeMedia = (matches) => { const w = fakeWin(); return { matches, addEventListener: w.addEventListener, removeEventListener: w.removeEventListener, fire: (m) => w.fire("change", { matches: m }) }; };
 
 // ---- the model ----
-test("no mouse with a stored desktop -> mobile, no toggle", () => {
-  const vm = new ViewModel({ hasMouse: false, store: memStore({ "pac.view": "desktop" }) });
+test("a phone browser with a stored desktop -> mobile, no toggle", () => {
+  const vm = new ViewModel({ desktopBrowser: false, store: memStore({ "pac.view": "desktop" }) });
   assert.equal(vm.view(), "mobile");
   assert.equal(vm.canToggle(), false);
   assert.equal(vm.toggle(), "mobile");
   assert.equal(vm.view(), "mobile");
 });
-test("a mouse and nothing stored -> mobile", () => {
-  assert.equal(new ViewModel({ hasMouse: true, store: memStore() }).view(), "mobile");
+test("a computer browser and nothing stored -> mobile", () => {
+  assert.equal(new ViewModel({ desktopBrowser: true, store: memStore() }).view(), "mobile");
 });
 test("toggle -> desktop, saved as pac.view", () => {
   const s = memStore();
-  const vm = new ViewModel({ hasMouse: true, store: s });
+  const vm = new ViewModel({ desktopBrowser: true, store: s });
   assert.equal(vm.toggle(), "desktop");
   assert.equal(s.m["pac.view"], "desktop");
   assert.equal(vm.toggle(), "mobile");
   assert.equal(s.m["pac.view"], "mobile");
 });
-test("a mouse with a stored desktop -> desktop", () => {
-  const vm = new ViewModel({ hasMouse: true, store: memStore({ "pac.view": "desktop" }) });
+test("a computer browser with a stored desktop -> desktop", () => {
+  const vm = new ViewModel({ desktopBrowser: true, store: memStore({ "pac.view": "desktop" }) });
   assert.equal(vm.view(), "desktop");
   assert.equal(vm.canToggle(), true);
 });
 test("a store that throws reads as mobile and toggles in memory", () => {
   const bad = { getItem(){ throw new Error("blocked"); }, setItem(){ throw new Error("blocked"); } };
-  const vm = new ViewModel({ hasMouse: true, store: bad });
+  const vm = new ViewModel({ desktopBrowser: true, store: bad });
   assert.equal(vm.view(), "mobile");
   assert.equal(vm.toggle(), "desktop");
 });
 
 // ---- the controller ----
-function rig({ stored = "desktop", mouse = true } = {}){
-  const win = fakeWin(), body = { dataset: {} }, render = fakeRender(), media = fakeMedia(mouse);
+function rig({ stored = "desktop" } = {}){
+  const win = fakeWin(), body = { dataset: {} }, render = fakeRender();
   const disposed = { mobile: 0, desktop: 0 }, built = { mobile: 0, desktop: 0 };
   const track = (name, inputs) => { built[name]++; return inputs.map((i) => ({ ...i, dispose(){ disposed[name]++; i.dispose(); } })); };
   const sets = {
     mobile: () => track("mobile", [createKeys(win, {})]),
     desktop: () => track("desktop", [createDesktopKeys(win, { warn(){} })]),
   };
-  const model = new ViewModel({ hasMouse: mouse, store: memStore(stored ? { "pac.view": stored } : {}) });
-  const vm = createViewMode({ model, body, sets, render, media });
-  return { win, body, render, media, disposed, built, vm };
+  const model = new ViewModel({ desktopBrowser: true, store: memStore(stored ? { "pac.view": stored } : {}) });
+  const vm = createViewMode({ model, body, sets, render });
+  return { win, body, render, disposed, built, vm };
 }
 test("toggling twice disposes each old set once; one ArrowUp gives one dir", () => {
   const { win, disposed, built, vm } = rig();
@@ -100,19 +100,20 @@ test("body.dataset.view and the camera follow the view", () => {
   assert.equal(body.dataset.view, "mobile");
   assert.equal(render.modes.at(-1), "follow-rotate");
 });
-test("the mouse goes away while in desktop -> mobile", () => {
-  const { body, render, media, vm } = rig();
-  media.fire(false);
-  assert.equal(vm.view(), "mobile");
-  assert.equal(body.dataset.view, "mobile");
-  assert.equal(render.modes.at(-1), "follow-rotate");
+test("the browser decides: userAgentData.mobile first, else the user-agent words", () => {
+  assert.equal(isDesktopBrowser({ userAgentData: { mobile: false }, userAgent: "iPhone" }), true);
+  assert.equal(isDesktopBrowser({ userAgentData: { mobile: true }, userAgent: "Macintosh" }), false);
+  assert.equal(isDesktopBrowser({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15" }), true);
+  assert.equal(isDesktopBrowser({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148" }), false);
+  assert.equal(isDesktopBrowser({ userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari/537.36" }), false);
+  assert.equal(isDesktopBrowser(undefined), false);
 });
 test("parts switch with the view; the view paints the state", () => {
   const calls = [], paints = [];
   const part = { mobile: () => calls.push("m"), desktop: () => calls.push("d") };
-  const model = new ViewModel({ hasMouse: true, store: memStore() });
+  const model = new ViewModel({ desktopBrowser: true, store: memStore() });
   const vm = createViewMode({ model, body: { dataset: {} }, sets: { mobile: () => [], desktop: () => [] },
-    render: fakeRender(), media: fakeMedia(true), parts: [part], view: { paint: (s) => paints.push(s) } });
+    render: fakeRender(), parts: [part], view: { paint: (s) => paints.push(s) } });
   vm.toggle();
   assert.deepEqual(calls, ["m", "d"]);
   assert.deepEqual(paints.at(-1), { view: "desktop", canToggle: true });
@@ -134,7 +135,7 @@ function fakeDoc(els){
   return { ...w, getElementById: (id) => els[id] || null,
     querySelectorAll: (sel) => (sel === "[data-view-toggle]" ? Object.values(els).filter((e) => "viewToggle" in e.attrs) : []) };
 }
-test("the toggle shows the other view's label, hides without a mouse; hints become data-hotkey", () => {
+test("the toggle shows the other view's label, hides in a phone's browser; hints become data-hotkey", () => {
   const els = { viewToggle: fakeEl({ viewToggle: "" }), mapBtn: fakeEl() };
   const doc = fakeDoc(els);
   let toggles = 0;
