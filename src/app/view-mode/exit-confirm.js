@@ -2,9 +2,10 @@
 // dialog. The markup is index.html's <template> (a native <dialog>); this clones
 // it once, fills [data-t] from t(), and opens it with showModal(). Native modal
 // = top layer, inert page, focus on STAY (autofocus), Esc closes it.
-// One Esc press: the window keydown (escChain) comes first and close()s it; the
-// browser's own Esc then finds it closed. close() only acts on an open dialog and
-// ask() only on a closed one, so the pair can never close-then-reopen.
+// One Esc press while it is open: the desktop keys sleep (main.js keysOn() is
+// false while isOpen()), so escChain never sees it and the browser's own
+// cancel closes the dialog. close() only acts on an open dialog and ask() only
+// on a closed one, so the pair can never close-then-reopen.
 // A button click: [data-act] "yes" -> onYes(), any -> closed.
 export function createExitConfirm({ doc, tpl, t, onYes }){
   const dlg = doc.getElementById(tpl).content.firstElementChild.cloneNode(true);
