@@ -10,18 +10,12 @@
 //     Bulgarian message;
 //  4. net: the {k:"own"} intent on a won conquest is sent through sendCmd and
 //     the loop keeps pumping until its tick runs;
-//  5. ghost modifiers Task 4: an order sends the tpl command, then {k:"mod"}
-//     unless the modifier is none; picking a ghost (pressGhost) starts from
-//     that ghost's own modifier, and the core takes both in that order.
-// The press-by-press rules (pick, tap, clear, memo) are in command-panel.test.mjs;
-// regionOf and the four types' tpl commands are in command-tpl.test.mjs.
+// (The panel's order tests went with the old kinds and modifier switches in
+// ghost-command Task 5; the panel's rules are in command-group.test.mjs.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
-import { applyIntents } from "../src/adapters/hud-dom/command-panel-rules.js";
-import { newState, pressGhost, pressType } from "../src/adapters/hud-dom/command-orders.js";
-import { buildView } from "../src/core/view.js";
 
 const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 // maps are data: an owned world on a map starts 1 ghost (the generated
@@ -207,78 +201,6 @@ test("net: my conquest win sends own by itself; the loop pumps until its tick", 
   assert.equal(said, 1);
   assert.equal(ended, 0, "no end menu on my win");
   loop.stop();
-});
-
-function panelWorld(){
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
-  const v = buildView(w, 0);
-  assert.ok(v.ghosts.length >= 2);
-  return { w, v };
-}
-
-// ghost modifiers Task 4: an order sends the tpl command first (the core
-// refuses {k:"mod"} on a ghost with no template, and a tpl drops any
-// modifier), then the modifier; none sends no modifier command.
-test("panel: an order sends tpl then mod; none sends only tpl", () => {
-  const S = { ...newState(), ghost: 0, type: "hunt", mod: "rush" };
-  assert.deepEqual(applyIntents(S), [
-    { k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } },
-    { k: "cmd", c: { k: "mod", ghost: 0, mod: "rush" } },
-  ]);
-  S.mod = "stealth";
-  assert.deepEqual(applyIntents(S)[1], { k: "cmd", c: { k: "mod", ghost: 0, mod: "stealth" } });
-  S.mod = "none";
-  assert.deepEqual(applyIntents(S), [{ k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } }]);
-  // an incomplete choice sends nothing, the modifier neither
-  assert.deepEqual(applyIntents({ ...newState(), ghost: 0, type: "patrol", mod: "stealth" }), []);
-  // an unknown modifier is no modifier
-  assert.equal(applyIntents({ ...S, mod: "fly" }).length, 1);
-  // both commands are accepted by the core in that order
-  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
-  for (const i of applyIntents({ ...newState(), ghost: 0, type: "hunt", mod: "rush" }))
-    assert.equal(w.applyCmd(0, i.c), true, JSON.stringify(i.c));
-  assert.deepEqual({ ...w.tpl[0] }, { kind: "ghost.hunt", mod: "rush" });
-});
-
-// final review fix 1, kept by the redesign: picking a ghost starts the
-// modifier from that ghost's own modifier (the ghost-mods plugin's View
-// entry, there while the panel is open), so a new type for a STEALTH ghost
-// does not strip STEALTH (a tpl drops the modifier; the mod that follows
-// puts it back).
-test("panel: picking a ghost starts from its modifier; a new order keeps it", () => {
-  const { w } = panelWorld();
-  const own = w.ownerSeat;
-  assert.equal(w.applyCmd(own, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
-  assert.equal(w.applyCmd(own, { k: "mod", ghost: 0, mod: "stealth" }), true);
-  assert.equal(w.applyCmd(own, { k: "tpl", ghost: 1, kind: "ghost.hunt" }), true);
-  assert.equal(w.applyCmd(own, { k: "mod", ghost: 1, mod: "rush" }), true);
-  const v = buildView(w, own, { panelOpen: true });
-  assert.deepEqual(v.plugins["ghost-mods"],
-                   { ghosts: [{ ghost: 0, ci: 0, mod: "stealth" }, { ghost: 1, ci: 1, mod: "rush" }] });
-  const S = newState(), memo = {};
-  pressGhost(S, v, 0, memo);
-  assert.equal(S.mod, "stealth");
-  // a new type (HUNT sends at once) keeps the modifier
-  const out = pressType(S, "hunt", memo);
-  assert.deepEqual(out, [
-    { k: "cmd", c: { k: "tpl", ghost: 0, kind: "ghost.hunt" } },
-    { k: "cmd", c: { k: "mod", ghost: 0, mod: "stealth" } },
-  ]);
-  for (const i of out) assert.equal(w.applyCmd(own, i.c), true, JSON.stringify(i.c));
-  assert.equal(w.tpl[0].mod, "stealth");
-  // another ghost: its own modifier; a ghost with none: none
-  pressGhost(S, v, 1, memo);
-  assert.equal(S.mod, "rush");
-  assert.equal(w.applyCmd(own, { k: "mod", ghost: 1, mod: null }), true);
-  const v2 = buildView(w, own, { panelOpen: true });
-  pressGhost(S, v2, 0, memo);
-  assert.equal(S.mod, "stealth");
-  pressGhost(S, v2, 1, memo);
-  assert.equal(S.mod, "none");
-  // the entry is there only while the panel is open, and only with a modifier
-  assert.equal(buildView(w, own, {}).plugins["ghost-mods"], undefined);
-  const bare = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
-  assert.equal(buildView(bare, bare.ownerSeat, { panelOpen: true }).plugins["ghost-mods"], undefined);
 });
 
 // final fix 1: a tab close / reload / navigation (pagehide) sends the owned

@@ -154,6 +154,7 @@ export const TABLE = {
   CMD_RANGE_MAX:  N("commands.range.max",              "plain",         1,     100,    "cells", "The largest detect range an owner may give a GUARD or PATROL ghost (path steps)."),
   CMD_RANGE_DEF:  N("commands.range.default",          "plain",         1,     100,    "cells", "The detect range every GUARD / PATROL order from the panel uses (path steps)."),
   GUARD_HALF:     N("commands.guard.half",             "plain",         1,     20,     "cells", "A GUARD area is this many cells on each side of the cell the owner taps."),
+  PATROL_AREA:    N("commands.patrol.area",            "plain",         1,     10,     "cells", "The panel's PATROL order guards an area this many cells on each side of the cell the owner taps."),
   PLAN_FADE:      N("commands.plan.fadeAlpha",         "plain",         0,     100,    "%",     "The command panel's small plan: how opaque the ghosts not picked are."),
   PLAN_HERO_R:    N("commands.plan.heroR",             "plain",         10,    100,    "%",     "The small plan: a hero dot's radius, in % of a cell."),
   PLAN_ME_R:      N("commands.plan.meR",               "plain",         10,    150,    "%",     "The small plan: my own hero dot's radius, in % of a cell."),

@@ -3,41 +3,44 @@
 // X_PER_TICK commands per tick, so a burst of presses cannot all go out at
 // once. Every press already returns the ghost's whole current order (tpl,
 // then its mod; or a tplClear), so the panel keeps only the latest one per
-// ghost and sends it frame by frame until each command is accepted.
+// ghost (the bait intents, no ghost, wait under their kind) and sends it frame by frame until each command is accepted.
 // pending = Map ghost -> [{k:"cmd", c}, ...] in send order (tpl before mod).
 
 /** a send result counts as accepted unless it is falsy; undefined (a path
  *  that returns nothing) counts as accepted, as before */
 const accepted = (r) => r === undefined || !!r;
 
-/** a press's intents into pending: per ghost, the latest order replaces
- *  the one still waiting (tpl and mod, or a clear) */
+/** the queue key of an intent: its ghost for a ghost command, else its own
+ *  kind (the bait intents have no ghost: the latest one replaces the last) */
+const keyOf = (i) => (i.c ? i.c.ghost : i.k);
+
+/** a press's intents into pending: per key, the latest order replaces the
+ *  one still waiting (tpl, or a clear; one bait intent) */
 function queueOrders(pending, out){
-  const byGhost = new Map();
+  const byKey = new Map();
   for (const i of out){
-    const g = i.c.ghost;
-    if (!byGhost.has(g)) byGhost.set(g, []);
-    byGhost.get(g).push(i);
+    const k = keyOf(i);
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(i);
   }
-  for (const [g, list] of byGhost){
-    pending.delete(g);                 // the latest goes to the back of the line
-    pending.set(g, list);
+  for (const [k, list] of byKey){
+    pending.delete(k);                 // the latest goes to the back of the line
+    pending.set(k, list);
   }
 }
 
-/** one frame: the first waiting ghost's commands in order, until one is
- *  refused (kept for the next frame, with everything after it); an
- *  accepted command leaves pending. A refused ghost goes to the back of
- *  the line, so one ghost refused every frame never starves the others.
- *  Returns how many went out. */
+/** one frame: every waiting key's commands in order, all in this frame,
+ *  until one is refused: it stays with everything after it, goes to the
+ *  back of the line (a key refused every frame never starves the others)
+ *  and nothing more is sent this frame. An accepted command leaves
+ *  pending. Returns how many went out. */
 function flushOrders(pending, send){
-  const first = pending.keys().next();
-  if (first.done) return 0;
-  const g = first.value, list = pending.get(g);
   let n = 0;
-  while (list.length && accepted(send(list[0]))){ list.shift(); n++; }
-  pending.delete(g);
-  if (list.length) pending.set(g, list);   // refused: behind the others
+  for (const [k, list] of [...pending]){
+    while (list.length && accepted(send(list[0]))){ list.shift(); n++; }
+    pending.delete(k);
+    if (list.length){ pending.set(k, list); break; }   // refused: behind the others
+  }
   return n;
 }
 

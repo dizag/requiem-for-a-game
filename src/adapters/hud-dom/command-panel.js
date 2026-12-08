@@ -12,27 +12,23 @@
 //    itself right after the own the button asked for.
 //  * Siege Task 19: the same in commander mode (HudInfo.commander: a
 //    watcher of a maze this tab owns; the loop sends its commands as XC).
-//  * The panel (owned only), top to bottom: the ghosts (each in its colour),
-//    the four types, onDetect + the modifiers, the small live plan of the
-//    whole maze with its key, CLEAR / CLOSE. There is no APPLY: each press
-//    and each tap on the plan queues what command-orders.js says; the
-//    latest order per ghost goes out on the next frames (command-queue.js)
-//    and waits until the loop accepts it, so a burst loses nothing.
-//    The panel keeps one memo ({ghost: {type, onDetect}}) for every press,
-//    so picking a ghost again brings back its order. Once nothing waits for
-//    the picked ghost and its last send has had time to land (settle), the
-//    panel re-reads its order from the View (a refused order, or one
-//    changed by a second tab or the commander, shows; final review M2).
-//    The modifiers are dimmed (data-ready) until the order is complete.
+//  * The panel (owned only), top to bottom: the ghosts (each in its colour;
+//    the group, all picked on open), the two kinds (PATROL / AMBUSH), the
+//    small live plan of the whole maze with its key, CLEAR / CLOSE. There is
+//    no APPLY: a tap on the plan queues what command-orders.js says for
+//    every living ghost of the group; the latest order per ghost goes out
+//    on the next frames (command-queue.js) and waits until the loop accepts
+//    it, so a burst loses nothing. Logic only here: the look, texts and the
+//    bait's relay message are Task 6.
 // The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl); this
 // clones it and fills the texts ([data-t] = the text key, textContent only).
 // The plan is drawn by command-plan.js with col / sz handed in by main.js.
 import { t } from "../../lang/index.js";
-import { newState, pressGhost, pressType, pressDetect, pressMod, tapCell, pressClear,
-         DETECT_TYPES, orderReady, settleTick, rewindSettle, syncFromView } from "./command-orders.js";
+import { newState, pressGhost, pressAll, pressType, tapCell, pressClear,
+         syncFromView } from "./command-orders.js";
 import { planLayout, planCell, drawPlan } from "./command-plan.js";
 import { ICON } from "./command-plan-icons.js";
-import { queueOrders, flushOrders, accepted } from "./command-queue.js";
+import { queueOrders, flushOrders } from "./command-queue.js";
 
 /**
  * @param {Object} o
@@ -55,13 +51,10 @@ function createCommandPanel(o){
   const onJump = o.onJump || NOOP, hasAlert = o.hasAlert || (() => false);
   let cb = null, view = null, open = false, openOnOwn = false, lastInfo = null;
   let wantOpen = false;        // openWhenOwned(): open on the next owned frame
-  let S = newState(), memo = {}, L = null;
+  let S = newState(null), L = null, picked = false;   // picked: S was filled from a View
   // the orders still to go, latest per ghost (command-queue.js): sent
   // frame by frame in update(), each kept until its send is accepted
   const pending = new Map();
-  // ghost -> the tick from which the View's order counts again (settleTick)
-  const settle = new Map();
-  let lastTick = null;                      // the View tick last seen (rewindSettle)
 
   // the markup is index.html's cmdBtnTpl / cmdPanelTpl; [data-t] = text key
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
@@ -100,20 +93,13 @@ function createCommandPanel(o){
     ICON[c.dataset.icon](k, h, h, h - 1);
   }
 
-  // the loop's answer (net: the stamped tick or false); undefined = accepted.
-  // An accepted ghost order sets that ghost's settle tick (M2)
-  function emit(i){
-    const r = cb ? cb(i) : undefined;
-    if (accepted(r) && i.c && i.c.ghost >= 0) settle.set(i.c.ghost, settleTick(r, view.tick));
-    return r;
-  }
+  // the loop's answer (net: the stamped tick or false); undefined = accepted
+  function emit(i){ return cb ? cb(i) : undefined; }
 
   // a button's data attribute -> whether its value is lit now
   const LIT = {
-    ghost: (v) => S.ghost === +v,
+    ghost: (v) => S.sel.has(+v),
     type: (v) => S.type === v,
-    detect: (v) => S.onDetect === v && Object.hasOwn(DETECT_TYPES, S.type),
-    mod: (v) => S.mod === v,
   };
   const litKey = (b) => Object.keys(LIT).find(k => k in b.dataset);
   const point = (p) => p.join(",");
@@ -130,14 +116,8 @@ function createCommandPanel(o){
       ghostDots[k].style.background = col.ghost(g ? g.ci : i);
     });
     const d = panel.dataset;
-    d.ready = orderReady(S) ? "1" : "";
-    d.ghost = S.ghost >= 0 ? String(S.ghost) : "";
-    d.type = S.type || "";
-    d.mod = S.mod;
-    d.onDetect = S.onDetect;
-    d.region = S.region ? point(S.region) : "";
-    d.route = S.route.map(point).join(";");
-    d.home = S.home ? point(S.home) : "";
+    d.sel = [...S.sel].join(",");
+    d.type = S.type;
   }
 
   // the plan box takes the panel's width and the maze's shape (its height
@@ -192,16 +172,15 @@ function createCommandPanel(o){
 
   // the panel's [data-x] buttons
   const ACT = {
-    clear: () => pressClear(S, memo),
+    clear: () => pressClear(),
+    all: () => pressAll(S, view),
     jump(){ onJump(); return []; },
     close(){ shut(true); sync(); return []; },
   };
   // a button's data attribute -> its press; each returns the intents it sends
   const CLICK = {
-    ghost: (v) => pressGhost(S, view, +v, memo),
-    type: (v) => pressType(S, v, memo),
-    detect: (v) => pressDetect(S, v, memo),
-    mod: (v) => pressMod(S, v, memo),
+    ghost: (v) => pressGhost(S, +v),
+    type: (v) => pressType(S, v),
     x: (v) => (Object.hasOwn(ACT, v) ? ACT[v]() : []),
   };
   function onClick(e){
@@ -221,7 +200,7 @@ function createCommandPanel(o){
     const cell = planCell(L, view, (e.clientX - r.left) * L.w / r.width,
                                    (e.clientY - r.top) * L.h / r.height);
     if (!cell) return;
-    queueOrders(pending, tapCell(S, view, cell, memo));
+    queueOrders(pending, tapCell(S, view, cell, packOf(view)));
     paint();
   }
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
@@ -240,11 +219,14 @@ function createCommandPanel(o){
     panel.hidden = !open;
   }
 
-  // off my owned maze the picked ghost, the memo and the waiting orders go
-  // (another maze's ghost 0 is not this one's)
+  // the backpack the AMBUSH bait is taken from (Task 6 may wire a better source)
+  const packOf = (v) => (v && v.plugins && v.plugins.artifacts && v.plugins.artifacts.pack) || null;
+
+  // off my owned maze the group and the waiting orders go (another maze's
+  // ghost 0 is not this one's); a fresh group is every living ghost
   function forget(){
-    pending.clear(); settle.clear(); lastTick = null;
-    if (S.ghost >= 0 || Object.keys(memo).length){ S = newState(); memo = {}; }
+    pending.clear();
+    S = newState(null); picked = false;
   }
 
   return {
@@ -254,9 +236,9 @@ function createCommandPanel(o){
       view = v; lastInfo = info || null; sync();
       if (!owns(view, lastInfo)) forget();
       else {
-        lastTick = rewindSettle(settle, lastTick, view.tick);
+        if (!picked){ S = newState(view); picked = true; }
         flushOrders(pending, emit);
-        if (open) syncFromView(S, view, pending.has(S.ghost), settle.get(S.ghost));
+        if (open) syncFromView(S, view);
       }
       paint();
     },

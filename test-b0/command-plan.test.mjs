@@ -4,7 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/config/numbers.js";
-import { newState } from "../src/adapters/hud-dom/command-orders.js";
+// the plan still reads a picked ghost's points from a {ghost, type, region,
+// route, home} state (Task 6 moves it to the group); a local one, not the panel's
+const newState = () => ({ ghost: -1, type: null, region: null, route: [], home: null });
 
 /** a small fake View: 10x10, a wall at (0,0), the plugins' entries */
 function fakeView(plugins = {}){

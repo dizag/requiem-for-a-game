@@ -1,15 +1,19 @@
 // src/adapters/hud-dom/command-orders.js — what each press of the COMMAND
-// (ghost control) panel does, no DOM (spec 2026-11-29-command-panel-design,
-// "Behaviour"): there is no APPLY button, so every press returns at once the
-// {k:"cmd", c} intents it sends ([] when there is nothing to send).
-// State S = {ghost, type, onDetect, mod, region, route, home, range}.
-// memo = {ghost: {type, onDetect}} — the last order the panel sent per ghost;
-// it covers HUNT (no View entry) and onDetect (not in the View). Every sending press takes it (optional).
+// (ghost control) panel does, no DOM (spec 2026-12-08-ghost-command-design):
+// a group of ghosts, two kinds, one tap. State S = {sel:Set<ghost>, type:
+// "patrol"|"ambush", baitType}. The presses (pressGhost, pressAll, pressType)
+// send nothing; a tap on the plan sends the order of the kind to every
+// living ghost in the group, at once (there is no APPLY).
+//   PATROL: a ghost.patrol template on the area around the tapped cell.
+//   AMBUSH: tplClear (the ghosts roam freely) + the bait intent; the world's
+//           bait radar (ghost-ambush) springs it, so no template is sent.
 import { DEFAULTS } from "../../config/numbers.js";
-import { CMD_RANGE_MIN, CMD_RANGE_MAX, applyIntents, modInView, cellAt,
-         isWall, addPoint, regionOf } from "./command-panel-rules.js";
+import { CMD_RANGE_MIN, CMD_RANGE_MAX, KINDS, modInView, cellAt, nearestOpen,
+         regionOf } from "./command-panel-rules.js";
+import { pickBait, pileAt, baitBlock } from "./command-bait.js";
 
-const { CMD_RANGE_DEF, GUARD_HALF, PANEL_SYNC } = DEFAULTS;
+const { CMD_RANGE_DEF, PATROL_AREA } = DEFAULTS;
+const cmd = (c) => ({ k: "cmd", c });
 
 /** a detect range kept inside CMD_RANGE_MIN..CMD_RANGE_MAX (the plugins
  *  reject any other) */
@@ -17,14 +21,38 @@ function clampRange(r){
   return Math.max(CMD_RANGE_MIN, Math.min(CMD_RANGE_MAX, Math.round(+r) || CMD_RANGE_MIN));
 }
 
-/** a fresh panel state: no ghost, no type, passive, no modifier, no points */
-function newState(){
-  return { ghost: -1, type: null, onDetect: "passive", mod: "none",
-           region: null, route: [], home: null, range: clampRange(CMD_RANGE_DEF) };
+/** the indexes of the View's living ghosts */
+const livingOf = (view) =>
+  ((view && view.ghosts) || []).flatMap((g, i) => (g && !g.eaten ? [i] : []));
+
+/** a fresh panel state: every living ghost picked, PATROL, no bait chosen */
+function newState(view){
+  return { sel: new Set(livingOf(view)), type: "patrol", baitType: null };
 }
 
-/** the points of a state emptied */
-function clearPoints(S){ S.region = null; S.route = []; S.home = null; }
+/** the picked ghosts that live now, in order */
+const livingSel = (S, view) => livingOf(view).filter(g => S.sel.has(g));
+
+/** a ghost's button: out of the group, or back in */
+function pressGhost(S, g){
+  if (!S.sel.delete(g)) S.sel.add(g);
+  return [];
+}
+
+/** ALL: every living ghost picked */
+function pressAll(S, view){
+  S.sel = new Set(livingOf(view));
+  return [];
+}
+
+// the kinds a press may pick
+const TYPES = { patrol: true, ambush: true };
+
+/** the kind of the next tap */
+function pressType(S, type){
+  if (Object.hasOwn(TYPES, type)) S.type = type;
+  return [];
+}
 
 // the plugins whose View entry holds an order -> the panel's type and how
 // the entry's points fill the order (first one with the ghost wins)
@@ -49,120 +77,44 @@ function orderInView(view, g){
   return o;
 }
 
-/** what the state sends now (applyIntents: tpl, then mod); records in memo
- *  the type and onDetect of a tpl it sends */
-function send(S, memo){
-  const out = applyIntents(S);
-  if (memo && out.some(i => i.c.k === "tpl")) memo[S.ghost] = { type: S.type, onDetect: S.onDetect };
-  return out;
-}
-
-/** pick ghost g and load its order from the View, else memo[g]'s type;
- *  onDetect from memo[g], else passive */
-function pressGhost(S, view, g, memo){
-  const o = orderInView(view, g);
-  const m = (memo && memo[g]) || null;
-  S.ghost = g;
-  S.type = o.type || (m && m.type) || null;
-  S.onDetect = m && m.onDetect === "aggressive" ? "aggressive" : "passive";
-  S.region = o.region; S.route = o.route; S.home = o.home; S.mod = o.mod;
-  return [];
-}
-
-// the types sent the moment they are pressed (they need no points)
-const SEND_ON_PRESS = { hunt: true };
-
-/** set the type, empty the points; HUNT is sent at once */
-function pressType(S, type, memo){
-  if (S.ghost < 0) return [];
-  S.type = type; clearPoints(S);
-  return Object.hasOwn(SEND_ON_PRESS, type) ? send(S, memo) : [];
-}
-
-// the types whose order carries onDetect
-const DETECT_TYPES = { guard: true, patrol: true };
-
-/** set onDetect ("passive" | "aggressive"); re-sends a GUARD / PATROL order */
-function pressDetect(S, v, memo){
-  if (S.ghost < 0) return [];
-  S.onDetect = v === "aggressive" ? "aggressive" : "passive";
-  return Object.hasOwn(DETECT_TYPES, S.type) ? send(S, memo) : [];
-}
-
-// the modifiers a press toggles (MODS minus none)
-const MOD = { stealth: true, rush: true };
-
-/** toggle modifier m: the lit one pressed again is none; re-sends the order */
-function pressMod(S, m, memo){
-  if (S.ghost < 0 || !Object.hasOwn(MOD, m)) return [];
-  S.mod = S.mod === m ? "none" : m;
-  return send(S, memo);
-}
-
-// a tap on an open cell of the plan, per type; other types ignore it
+// a tap on an open cell of the plan, per kind: the intents it sends
+// (S.sel's living ghosts only)
 const TAP = {
-  patrol: (S, view, c) => { S.route = addPoint(S.route, c); },
-  ambush: (S, view, c) => { S.home = c; },
-  guard: (S, view, c) => {
-    S.region = regionOf(view, [c[0] - GUARD_HALF, c[1] - GUARD_HALF],
-                              [c[0] + GUARD_HALF, c[1] + GUARD_HALF]);
+  patrol: (S, view, c, ghosts) => {
+    const region = regionOf(view, [c[0] - PATROL_AREA, c[1] - PATROL_AREA],
+                                  [c[0] + PATROL_AREA, c[1] + PATROL_AREA]);
+    return ghosts.map(ghost => cmd({ k: "tpl", ghost, kind: KINDS.patrol, region,
+                                     onDetect: "aggressive", range: clampRange(CMD_RANGE_DEF) }));
+  },
+  ambush: (S, view, c, ghosts, pack) => {
+    const type = pickBait(pack, S.baitType);
+    if (type === null || pileAt(view, c)) return [];
+    S.baitType = type;
+    return ghosts.map(ghost => cmd({ k: "tplClear", ghost }))
+      .concat([{ k: "bait", type, x: c[0], y: c[1] }]);
   },
 };
 
-/** a tap on the plan's cell: the type's TAP, then the order if complete;
- *  a wall cell adds nothing */
-function tapCell(S, view, cell, memo){
-  if (S.ghost < 0 || !Object.hasOwn(TAP, S.type)) return [];
-  const c = cellAt(view, cell);
-  if (isWall(view, c)) return [];
-  TAP[S.type](S, view, c);
-  return send(S, memo);
+/** a tap on the plan's cell: the kind's TAP for the living picked ghosts;
+ *  a wall cell moves to the nearest open one. [] with no ghost to order */
+function tapCell(S, view, cell, pack){
+  const ghosts = livingSel(S, view);
+  if (!ghosts.length || !Object.hasOwn(TAP, S.type)) return [];
+  const c = nearestOpen(view, cellAt(view, cell));
+  return c ? TAP[S.type](S, view, c, ghosts, pack) : [];
 }
 
-/** CLEAR: tplClear for the picked ghost, its points emptied */
-function pressClear(S, memo){
-  if (S.ghost < 0) return [];
-  clearPoints(S);
-  if (memo) delete memo[S.ghost];
-  return [{ k: "cmd", c: { k: "tplClear", ghost: S.ghost } }];
+/** CLEAR: take the bait back (the relay returns it to the pack) */
+function pressClear(){ return [{ k: "bait", clear: true }]; }
+
+/** the group loses the ghosts that died or left the View; true when it
+ *  changed (nothing is re-read from the View: the panel owns the group) */
+function syncFromView(S, view){
+  const alive = new Set(livingOf(view));
+  const gone = [...S.sel].filter(g => !alive.has(g));
+  for (const g of gone) S.sel.delete(g);
+  return gone.length > 0;
 }
 
-/** M3: true when the state's order is complete (it sends a tpl): the
- *  modifiers only take effect then, so the panel dims them before */
-function orderReady(S){ return applyIntents(S).length > 0; }
-
-/** M2: the tick from which the View may overwrite a ghost's order after a
- *  send the loop accepted (r: the stamped tick, else the View's own tick) */
-function settleTick(r, viewTick){ return (typeof r === "number" ? r : viewTick) + PANEL_SYNC; }
-
-/** review m3: the settle ticks are dropped when the View's tick goes back
- *  (a hydrate or reset to an earlier tick), else a ghost could wait for a
- *  tick the clock no longer reaches. Returns the tick to remember. */
-function rewindSettle(settle, lastTick, tick){
-  if (typeof tick === "number" && typeof lastTick === "number" && tick < lastTick) settle.clear();
-  return typeof tick === "number" ? tick : lastTick;
-}
-
-/** halfway through an order: a type lit but not complete, or no type and a
- *  modifier lit (it goes out with the order once that completes) */
-const editing = (S) => (S.type ? !orderReady(S) : S.mod !== "none");
-
-/** M2: the picked ghost's order (type, points, mod) re-read from the View,
- *  so a refused order or one changed elsewhere (a second tab, the
- *  commander) shows; onDetect stays (the View has none). Only while nothing
- *  waits for the ghost (waiting), from its settle tick (settleAt, from
- *  settleTick; none = at once) and when the panel is not halfway through
- *  an order (editing). HUNT has no View entry, so a lit HUNT stays; a
- *  ghost with no order loses its type. True when it ran. */
-function syncFromView(S, view, waiting, settleAt){
-  const settled = !waiting && view && view.tick >= (settleAt ?? -Infinity);
-  if (S.ghost < 0 || !settled || editing(S)) return false;
-  const o = orderInView(view, S.ghost);
-  S.type = o.type || (S.type === "hunt" ? "hunt" : null);
-  S.region = o.region; S.route = o.route; S.home = o.home; S.mod = o.mod;
-  return true;
-}
-
-export { clampRange, newState, orderInView, pressGhost, pressType, pressDetect,
-         pressMod, tapCell, pressClear, DETECT_TYPES, orderReady, settleTick, rewindSettle,
-         syncFromView };
+export { clampRange, newState, orderInView, pressGhost, pressAll, pressType, tapCell,
+         pressClear, livingSel, syncFromView, pickBait, baitBlock };

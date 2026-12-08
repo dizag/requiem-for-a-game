@@ -57,21 +57,22 @@ test("no maze of mine: the button stays hidden on a foreign view", () => {
   p.update(foreignView(), CMD);
   assert.equal(d.btn.hidden, true);
 });
-test("reset() closes the panel and forgets the picked ghost", () => {
+test("reset() closes the panel and forgets the group (a fresh one is every living ghost)", () => {
   const d = fakePanelDom();
   const p = createCommandPanel({ root: d.root, col: COL, sz: {} });
   p.update(ownedView(), CMD);
   d.btn.fire("click");
   assert.equal(p.isOpen(), true);
+  assert.equal(d.panel.dataset.sel, "0", "the group is all living ghosts on open");
   d.panel.fire("click", { target: d.ghost });
-  assert.equal(d.panel.dataset.ghost, "0");
+  assert.equal(d.panel.dataset.sel, "", "pressing a ghost takes it out");
   p.reset();
   assert.equal(p.isOpen(), false);
   assert.equal(d.panel.hidden, true);
   p.update(ownedView(), CMD);
   d.btn.fire("click");
   assert.equal(p.isOpen(), true);
-  assert.equal(d.panel.dataset.ghost, "", "the ghost picked before reset is gone");
+  assert.equal(d.panel.dataset.sel, "0", "the group before reset is gone: all living again");
 });
 test("openWhenOwned(): opens on the first owned frame, not before", () => {
   const d = fakePanelDom();
