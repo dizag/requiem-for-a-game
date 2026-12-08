@@ -73,8 +73,8 @@ The full vision is in [game_design_document.md](game_design_document.md).
 ## TODO
 
 ### Next small steps
-- [ ] A frame around my own squares on the world map
-- [ ] Maze numbers on the world map
+- [x] A frame around my own squares on the world map
+- [x] Maze numbers on the world map
 - [ ] A clear "Commanding: maze N" line in the command panel
 - [ ] Hide the tempo badge when the speed is normal
 - [ ] Admin: reset the whole world (waiting for approval)

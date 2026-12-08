@@ -17,8 +17,10 @@
 //     (maze tempo Task 9: the badge), null otherwise and in the fog.
 //     code = my maze's code ("" without one); attacked = my maze whose code is
 //     in marks.attacked; viewing = code is marks.viewing (remote command Task 3).
+//     no = the maze's number (number.js mazeNo; owner 2026-12-08), null on fog.
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
 import { tintOf, emblemOf } from "./tint.js";
+import { mazeNo } from "./number.js";
 import { TEMPO_PCT } from "../../config/tempo.js";
 
 // a square's whose -> its fill (an unknown whose reads empty)
@@ -57,11 +59,11 @@ function mapModel(msg, goal = null, marks = NO_MARKS){
     const fill = fillOf(s.whose), label = String(s.label || "");
     const code = typeof s.code === "string" ? s.code : "";
     cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), emblem: embOf(fill, s), here: isHere(s), goal: isGoal(s), label,
-                 tempo: tempoOf(s), code, attacked: fill === "mine" && code !== "" && attackedSet.has(code),
+                 tempo: tempoOf(s), no: mazeNo(s), code, attacked: fill === "mine" && code !== "" && attackedSet.has(code),
                  viewing: code !== "" && code === viewingCode });
   }
   for (const f of list(m.fog))
-    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, emblem: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null,
+    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, emblem: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null, no: null,
                  code: "", attacked: false, viewing: false });
 
   const bounds = cells.length === 0 ? { x0: 0, y0: 0, x1: -1, y1: -1 } : {

@@ -71,7 +71,9 @@ const PIXEL_NIGHT = {
               attack: "#ff3b30", viewing: "#ffffff", emblem: EMBLEM,
               // owner 2026-12-08: the frame round my own squares, a light
               // line with a dark one inside, readable on any owner colour
-              own: "#fff2b0", ownRim: "rgba(2,6,18,.9)" },
+              own: "#fff2b0", ownRim: "rgba(2,6,18,.9)",
+              // owner 2026-12-08: the maze number in a square's top-right corner
+              number: "#ffffff", numberRim: "rgba(2,6,18,.85)" },
   // economy Task 15: a mission package (plugins/mission/view.js draws it in
   // code, as the bomb boxes are): its box, the tape cross, the rim
   parcel: { body: "#d9a05b", tape: "#7a4a1e", rim: "rgba(255,240,180,.6)" },

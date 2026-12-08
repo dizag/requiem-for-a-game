@@ -19,7 +19,9 @@ function fakeCtx(){
            lineTo: rec("lineTo"), closePath: rec("closePath"),
            // an owner's emblem (emblems.js) draws a path of its own
            save: rec("save"), restore: rec("restore"), translate: rec("translate"), moveTo: rec("moveTo"),
-           quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect") };
+           quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect"),
+           // the maze number (owner 2026-12-08)
+           fillText: rec("fillText"), strokeText: rec("strokeText") };
 }
 
 // ---- remote command Task 3: attacked and viewing frames, a click picks my maze

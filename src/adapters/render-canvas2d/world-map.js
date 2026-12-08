@@ -13,6 +13,7 @@ const HERE_R = 0.25;     // the here dot's radius, as a part of the square
 const BADGE_FONT = 0.26; // the tempo badge's font size, as a part of the square
 const BADGE_PAD = 0.04;  // its distance from the square's corner, as a part of the square
 const BADGE_FAMILY = "monospace";
+const NUMBER_FONT = 0.26; // the maze number's font size, as a part of the square (top-right corner)
 const EMBLEM_SIZE = 0.42; // an owner's sign in the square's bottom-right corner, as a part of the square
 
 // an owner's colour by its index (any integer, negatives too)
@@ -61,6 +62,16 @@ function emblem(ctx, P, c, r){
   drawEmblem(ctx, P.emblem, c.emblem, r.x + r.s - z * 0.6, r.y + r.s - z * 0.6, z);
 }
 const EMBLEM = { true: emblem, false: () => undefined };
+// owner 2026-12-08: a known square shows its maze number (worldmap/number.js)
+// small in its top-right corner, a light figure with a dark rim
+function number(ctx, P, c, r){
+  const t = String(c.no), x = r.x + r.s * (1 - BADGE_PAD), y = r.y + r.s * BADGE_PAD;
+  ctx.font = Math.max(1, Math.round(r.s * NUMBER_FONT)) + "px " + BADGE_FAMILY;
+  ctx.textAlign = "right"; ctx.textBaseline = "top";
+  ctx.strokeStyle = P.numberRim; ctx.lineWidth = 2; ctx.strokeText(t, x, y);
+  ctx.fillStyle = P.number; ctx.fillText(t, x, y);
+}
+const NUMBER = { true: number, false: () => undefined };
 // owner 2026-12-08: my own squares carry a frame on the square's edge, a
 // light line (palette.own, f px) with a dark 1 px line inside it
 // (palette.ownRim), so it reads on any owner's colour
@@ -102,6 +113,7 @@ function paintWorldMap(ctx, model, o){
     HERE[c.here === true](ctx, P.here, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
     EMBLEM[Number.isInteger(c.emblem)](ctx, P, c, r);
+    NUMBER[Number.isInteger(c.no)](ctx, P, c, r);
     const box = { x: (c.x - b.x0) * px, y: (c.y - b.y0) * px, s: px }, fo = { alpha, f, c };
     ATTACK[c.attacked === true](ctx, P, c, box, fo);
     VIEWING[c.viewing === true](ctx, P, c, box, fo);

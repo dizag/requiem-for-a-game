@@ -21,7 +21,7 @@ function fakeCtx(){
   const ctx = { calls, fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1 };
   for (const k of ["fillRect", "clearRect", "beginPath", "arc", "fill", "stroke", "lineTo", "closePath",
                    "save", "restore", "translate", "moveTo", "quadraticCurveTo", "bezierCurveTo", "rect",
-                   "fillText"]) ctx[k] = (...a) => calls.push([k, ...a]);
+                   "fillText", "strokeText"]) ctx[k] = (...a) => calls.push([k, ...a]);
   ctx.strokeRect = (...a) => calls.push(["strokeRect", ...a, ctx.strokeStyle, ctx.lineWidth]);
   return ctx;
 }

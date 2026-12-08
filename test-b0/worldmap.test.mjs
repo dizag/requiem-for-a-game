@@ -114,7 +114,7 @@ test("no CID in the model: a cell keeps only the label", () => {
   const m = mapModel({ t: "map", here: { x: 0, y: 0 }, fog: [{ x: 1, y: 0, owner: cid }], squares: [
     { x: 0, y: 0, whose: "foreign", label: "bob", owner: cid, cid } ] });
   for (const c of m.cells)
-    assert.deepEqual(Object.keys(c).sort(), ["attacked", "code", "emblem", "fill", "goal", "here", "label", "ownerIdx", "tempo", "viewing", "x", "y"]);
+    assert.deepEqual(Object.keys(c).sort(), ["attacked", "code", "emblem", "fill", "goal", "here", "label", "no", "ownerIdx", "tempo", "viewing", "x", "y"]);
   assert.equal(m.cells[0].label, "bob");
   assert.equal(m.cells[1].label, "");
   assert.ok(!JSON.stringify(m).includes(cid));
@@ -130,7 +130,9 @@ function fakeCtx(){
            lineTo: rec("lineTo"), closePath: rec("closePath"),
            // an owner's emblem (emblems.js) draws a path of its own
            save: rec("save"), restore: rec("restore"), translate: rec("translate"), moveTo: rec("moveTo"),
-           quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect") };
+           quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect"),
+           // the maze number (owner 2026-12-08)
+           fillText: rec("fillText"), strokeText: rec("strokeText") };
 }
 
 test("painter draws each cell: a square per known cell, an outline per fog cell, a here mark", () => {

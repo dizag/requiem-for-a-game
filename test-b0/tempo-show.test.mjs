@@ -64,7 +64,7 @@ function fakeCtx(){
   return { calls, fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "", textBaseline: "",
            fillRect: rec("fillRect"), strokeRect: rec("strokeRect"), clearRect: rec("clearRect"),
            beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke"),
-           lineTo: rec("lineTo"), closePath: rec("closePath"), fillText: rec("fillText"),
+           lineTo: rec("lineTo"), closePath: rec("closePath"), fillText: rec("fillText"), strokeText: rec("strokeText"),
            // an owner's emblem (emblems.js) draws a path of its own
            save: rec("save"), restore: rec("restore"), translate: rec("translate"), moveTo: rec("moveTo"),
            quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect") };
@@ -76,7 +76,8 @@ test("the painter writes the badge text on a 120 square and nothing on a 100 one
   const ctx = fakeCtx();
   const m = mapModel({ here: null, squares: [{ x: 0, y: 0, whose: "mine", tempo: 100 }, { x: 1, y: 0, whose: "foreign", tempo: 120 }], fog: [] });
   paintWorldMap(ctx, m, { cellPx: 40, palette, tempoText: (pct) => t("map.tempo", { pct }) });
-  const texts = ctx.calls.filter((c) => c[0] === "fillText");
+  // the maze numbers (bare figures, top-right) are not the badge
+  const texts = ctx.calls.filter((c) => c[0] === "fillText" && !/^\d+$/.test(c[1]));
   assert.equal(texts.length, 1);
   assert.equal(texts[0][1], t("map.tempo", { pct: 120 }));
   assert.ok(texts[0][2] >= 40 && texts[0][2] < 60, "in the second square's left part");
