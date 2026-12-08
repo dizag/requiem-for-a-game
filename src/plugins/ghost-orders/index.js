@@ -38,6 +38,7 @@ import tables from "./tables.json" with { type: "json" };
 const ORDER_ACTS = Object.freeze(["hold", "chase", "flee"]);
 const ORDER_KEYS = ["act", "cell", "ev", "hero"];
 const EVENT_KEYS = ["by", "hero", "id", "kind", "t0"];
+const EVENT_KEYS_AT = [...EVENT_KEYS, "at"].sort();   // a "bait" event also keeps its point
 
 const isInt = Number.isInteger;
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -62,7 +63,8 @@ const ORDER_CHECKS = [
 ];
 const EVENT_CHECKS = [
   [(e) => isObj(e), "event not an object"],
-  [(e) => sameKeys(e, EVENT_KEYS), "event fields"],
+  [(e) => sameKeys(e, EVENT_KEYS) || sameKeys(e, EVENT_KEYS_AT), "event fields"],
+  [(e) => !("at" in e) || (Array.isArray(e.at) && e.at.length === 2 && e.at.every(isInt)), "bad event at"],
   [(e, n) => isInt(e.id) && e.id >= 1 && e.id < n, "bad event id"],
   [(e) => typeof e.kind === "string", "bad event kind"],
   [(e) => isInt(e.by), "bad event by"],
@@ -89,7 +91,8 @@ const LAYER_CHECKS = [
 ];
 
 const copyOrder = o => (o === null ? null : { ev: o.ev, act: o.act, cell: o.cell, hero: o.hero });
-const copyEvent = e => ({ id: e.id, kind: e.kind, by: e.by, hero: e.hero, t0: e.t0 });
+const copyEvent = e => ({ id: e.id, kind: e.kind, by: e.by, hero: e.hero, t0: e.t0,
+                         ...("at" in e ? { at: e.at.slice() } : {}) });
 
 const ordersLayer = {
   id: "orders", kind: "EVENT", deps: ["actors"], modes: ["conquest"],
@@ -120,13 +123,13 @@ const need = (w) => {
 const refuse = (what, why) => { throw new Error("ghost-orders: " + what + ": " + why); };
 
 // a new live event; its id (from 1, never reused)
-function newEvent(w, { kind, by, hero }){
+function newEvent(w, { kind, by, hero, at }){
   const L = need(w);
-  const e = { id: L.n, kind, by, hero, t0: w.tick };
+  const e = { id: L.n, kind, by, hero, t0: w.tick, ...(at === undefined ? {} : { at }) };
   const why = whyOf(EVENT_CHECKS, e, L.n + 1);
   if (why !== null) refuse("newEvent", why);
   L.n++;
-  L.e.push(e);
+  L.e.push(copyEvent(e));
   return e.id;
 }
 

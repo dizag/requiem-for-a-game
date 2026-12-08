@@ -57,7 +57,7 @@ const SPRING = Object.freeze([
 ]);
 
 function spring(w, b, n){
-  const ev = newEvent(w, { kind: "bait", by: -1, hero: n.h.id });
+  const ev = newEvent(w, { kind: "bait", by: -1, hero: n.h.id, at: [b.x, b.y] });
   const plan = assignPincer(w, pointSpots(w, b.x, b.y), living(w), -1);
   for (const r of plan) give(w, r.ghost, { ev, act: r.act, cell: r.cell, hero: n.h.id });
 }

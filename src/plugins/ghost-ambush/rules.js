@@ -108,11 +108,13 @@ const EVENT_CHECKS = {
   evNoMembers: (w, c) => c.m.length === 0,
   evHeroPowered: (w, c) => powered(c.h),
   // farther than AMBUSH_ESCAPE BFS steps from every member
+  // (a "bait" event also needs the hero past it from the event's fixed point `at`)
   evHeroEscaped: (w, c) => {
     const near = bfs(w, ...xy(c.h), null, N(w).AMBUSH_ESCAPE);
-    return !c.m.some(i => near.has(key(...xy(w.ghosts[i]))));
+    return !c.m.some(i => near.has(key(...xy(w.ghosts[i])))) && !nearPoint(near, c.e);
   },
 };
+const nearPoint = (near, e) => Object.hasOwn(e, "at") && near.has(key(...e.at));
 const end = (w, c) => { endEvent(w, c.e.id); rest(w, c.e.by); };
 const EVENT_METHODS = {
   ambushEnd: (acc, { world, subject }) => end(world, subject),

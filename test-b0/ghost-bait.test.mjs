@@ -126,14 +126,15 @@ test("at RADAR + 1 cells: nothing", () => {
   assert.equal(R(w).restUntil, -1);
 });
 
-test("the owner at 1 cell, and a paid passer: nothing", () => {
-  const a = setup(RADAR - 1);
+test("the owner alive at 1 cell: nothing fires", () => {
+  const a = setup(RADAR + 1);                       // the intruder is out of range
   const [bx, by] = a.bait;
-  a.w.setPos(a.own.id, bx, by, Math.max(0, wallDir(a.w, bx, by)));
-  a.w.setPos(a.intr.id, ...a.spot, wallDir(a.w, ...a.spot));
-  a.intr.alive = false;                    // only the owner is near
-  step(a.w);
+  const [ox, oy] = xyOf([...bfs(a.w, a.bait)].find(([k, v]) => v === 1 && reachable(a.w, ...xyOf(k)))[0]);
+  a.w.setPos(a.own.id, ox, oy, wallDir(a.w, ox, oy) >= 0 ? wallDir(a.w, ox, oy) : 0);
+  assert.ok(a.own.alive && a.intr.alive);
+  for (let t = 0; t < 3; t++) step(a.w);
   assert.equal(ev(a.w).length, 0);
+  assert.equal(R(a.w).restUntil, -1);
 });
 
 test("a live bait event goes on when a new bait is set", () => {
@@ -161,13 +162,39 @@ test("hero dies: the event ends, restUntil = tick + REST, and the radar is quiet
   assert.equal(ev(w).length, 0, "the radar spoke during rest");
 });
 
-test("escape beyond AMBUSH_ESCAPE from all ghosts ends it with a rest", () => {
-  const { w, intr } = setup(RADAR - 1);
+test("escape beyond AMBUSH_ESCAPE from all ghosts and from the bait point ends it with a rest", () => {
+  const { w, intr, bait } = setup(RADAR - 1);
   step(w);
-  const live = w.ghosts.map(cellOf);
-  const dg = bfs(w, ...live);
-  const far = [...dg].find(([k, v]) => v > ESCAPE + 3 && reachable(w, ...xyOf(k)) && wallDir(w, ...xyOf(k)) >= 0);
-  // ghosts at hold cells are near the bait: pull the hero away from all of them
+  const dg = bfs(w, ...w.ghosts.map(cellOf)), db = bfs(w, bait);
+  const far = [...dg].find(([k, v]) => v > ESCAPE + 3 && db.get(k) > ESCAPE + 3
+    && reachable(w, ...xyOf(k)) && wallDir(w, ...xyOf(k)) >= 0);
+  w.setPos(intr.id, ...xyOf(far[0]), wallDir(w, ...xyOf(far[0])));
+  const t = w.tick;
+  step(w);
+  assert.equal(ev(w).length, 0);
+  assert.equal(R(w).restUntil, t + REST);
+});
+
+test("ghosts all farther than ESCAPE: the event stays while the hero is near the bait point", () => {
+  const { w, intr, bait } = setup(RADAR - 1, { near: false });
+  const dg = bfs(w, ...w.ghosts.map(cellOf));
+  assert.ok(dg.get(key(...cellOf(intr))) > ESCAPE);
+  step(w);
+  const [e] = ev(w);
+  assert.ok(e, "no bait event");
+  assert.deepEqual(e.at, bait);
+  assert.deepEqual(JSON.parse(w.serialize()).layers.orders.e[0].at, bait);
+  for (let t = 0; t < 5; t++) step(w);
+  assert.deepEqual(ev(w).map(x => x.id), [e.id], "ended early");
+  assert.ok(slots(w).every(o => o !== null));
+  // the point is fixed: the bait taken, the hero still near it, the event lives
+  w.applyCmd(w.ownerSeat, { k: "baitClear" });
+  step(w);
+  assert.equal(ev(w).length, 1);
+  // the hero leaves the point and every ghost: it ends with a rest
+  const db = bfs(w, bait), dg2 = bfs(w, ...w.ghosts.map(cellOf));
+  const far = [...db].find(([k, v]) => v > ESCAPE + 3 && dg2.get(k) > ESCAPE + 3
+    && reachable(w, ...xyOf(k)) && wallDir(w, ...xyOf(k)) >= 0);
   w.setPos(intr.id, ...xyOf(far[0]), wallDir(w, ...xyOf(far[0])));
   const t = w.tick;
   step(w);
