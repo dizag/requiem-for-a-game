@@ -140,7 +140,7 @@ test("painter draws each cell: a square per known cell, an outline per fog cell,
   paintWorldMap(ctx, m, { cellPx: 20, palette });
   const n = (name) => ctx.calls.filter((c) => c[0] === name).length;
   assert.equal(n("fillRect"), 2, "one square per non-fog cell");
-  assert.equal(n("strokeRect"), 3, "one outline per fog cell");
+  assert.equal(n("strokeRect"), 5, "one outline per fog cell, two lines round my square");
   // the here mark's arc; an owner's emblem draws inside save/restore
   let depth = 0, here = 0;
   for (const [name] of ctx.calls){ depth += name === "save" ? 1 : name === "restore" ? -1 : 0; here += name === "arc" && depth === 0; }

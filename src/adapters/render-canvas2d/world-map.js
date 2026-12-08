@@ -1,6 +1,6 @@
 // render-canvas2d/world-map.js — world-map Task 11: the world map painter on
 // a 2D canvas. Simple shapes: a filled square per known square (mine, an
-// owner's colour by ownerIdx, or empty), an outline per fog cell (a
+// owner's colour by ownerIdx, or empty; mine framed), an outline per fog cell (a
 // neighbour I do not know), a dot on the square I am in. No colour of its
 // own: palette is the theme's "worldmap" (src/adapters/assets-pixelnight);
 // cellPx is the config's WORLDMAP_CELL_PX. The map's top-left cell is its
@@ -61,6 +61,15 @@ function emblem(ctx, P, c, r){
   drawEmblem(ctx, P.emblem, c.emblem, r.x + r.s - z * 0.6, r.y + r.s - z * 0.6, z);
 }
 const EMBLEM = { true: emblem, false: () => undefined };
+// owner 2026-12-08: my own squares carry a frame on the square's edge, a
+// light line (palette.own, f px) with a dark 1 px line inside it
+// (palette.ownRim), so it reads on any owner's colour
+function ring(ctx, colour, r, w, o){
+  ctx.strokeStyle = colour; ctx.lineWidth = w;
+  ctx.strokeRect(r.x + o, r.y + o, r.s - 2 * o, r.s - 2 * o);
+}
+const OWN = { true: (ctx, P, r, f) => { ring(ctx, P.own, r, f, f / 2); ring(ctx, P.ownRim, r, 1, f + 0.5); },
+              false: () => undefined };
 
 // remote command Task 3: the frames, on the cell's whole box. Under attack:
 // a red frame pulsing in alpha; watched: palette.viewing, one frame inside it.
@@ -88,6 +97,7 @@ function paintWorldMap(ctx, model, o){
   for (const c of model.cells){
     const r = { x: (c.x - b.x0) * px + inset, y: (c.y - b.y0) * px + inset, s: px - 2 * inset };
     (Object.hasOwn(PAINT, c.fill) ? PAINT[c.fill] : PAINT.empty)(ctx, P, c, r);
+    OWN[c.fill === "mine"](ctx, P, r, f);
     GOAL[c.goal === true](ctx, P.goal, r);
     HERE[c.here === true](ctx, P.here, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);

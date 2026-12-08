@@ -92,7 +92,7 @@ test("painter: attacked cell -> strokeRect in palette.attack; viewing inside it;
   assert.ok(Math.abs(strokes.filter((s) => s.style === palette.attack)[1].alpha - 1) < 1e-9, "quarter pulse: alpha 1");
   strokes.length = 0;
   paintWorldMap(ctx, mapModel(RC), o);
-  assert.equal(strokes.length, 0);
+  assert.equal(strokes.filter((s) => s.style === palette.attack || s.style === palette.viewing).length, 0);
   // both on one cell: the viewing frame sits inside the attack frame
   strokes.length = 0;
   paintWorldMap(ctx, mapModel(RC, null, { attacked: new Set(["A"]), viewing: "A" }), o);
