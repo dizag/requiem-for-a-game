@@ -1,0 +1,31 @@
+// src/app/eventlog/view.js — the event log's only DOM code: a see-through
+// console in the bottom-left corner of the maze (owner 2026-12-08, "like
+// Counter-Strike"). The markup is index.html's <template id="tpl-evlog-line">;
+// the look and the fade are CSS (.evlog, .evlog-line.fading, --evlog-fade).
+// Text is written with textContent only, from lang keys (t).
+//   host: the console's element (#eventLog); o.fadeMs: the fade's length;
+//   o.text(key, args): the lang lookup (t unless a test gives its own).
+import { t } from "../../lang/index.js";
+
+const TPL = "tpl-evlog-line";
+
+export function createEventLogView(host, { fadeMs = 0, text = t } = {}){
+  const doc = host.ownerDocument;
+  const tpl = doc.getElementById(TPL).content.firstElementChild;
+  host.style.setProperty("--evlog-fade", fadeMs + "ms");
+  host.hidden = true;
+  return {
+    /** lines: [{id, key, args, fading}], oldest first */
+    render(lines){
+      const els = lines.map((l) => {
+        const el = tpl.cloneNode(true);
+        el.textContent = text(l.key, l.args || undefined);
+        el.dataset.id = String(l.id);
+        el.classList.toggle("fading", !!l.fading);
+        return el;
+      });
+      host.replaceChildren(...els);
+      host.hidden = lines.length === 0;
+    },
+  };
+}

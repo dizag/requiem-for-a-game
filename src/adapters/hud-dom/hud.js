@@ -121,6 +121,8 @@ function createHud(root, opts = {}){
   line1.className = "hud-score"; line2.className = "hud-cq"; line3.className = "hud-net";
   line0.className = "hud-siege"; line0.hidden = true;
   box.append(line0, line1, line2, line3);
+  // owner 2026-12-08: opts.tail (the tempo line) goes under these lines, off the minimap's corner
+  if (opts.tail) box.append(opts.tail);
   root.appendChild(box);
   const last = ["", "", "", ""];
   const put = (el, i, s) => { if (last[i] !== s){ last[i] = s; el.textContent = s; } };

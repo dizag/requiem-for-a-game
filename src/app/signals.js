@@ -17,16 +17,25 @@
 //   maze tempo Task 8: tempo(m), the relay's {t:"tempo"} answer (the slider)
 //   remote command Task 5, optional: o.book (an AttackBook, shared with the
 //   world map); o.onLost(code), a maze of mine lost (the side commander shuts)
+//   owner 2026-12-08, optional: o.log {say(key, args)} (the event log): a
+//   maze taken / lost, an attack on my maze starts / ends
 import { AttackBook } from "./command/attack-book.js";
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
 const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, bait(){}, changed(){} };
+const NO_LOG = { say(){} };
+// by "the maze was under attack before this alert" and "it is now": the log's line
+const ATTACK_LINE = {
+  "false,true": "log.underAttack",
+  "true,false": "log.attackOver",
+};
 
 export class SignalRouter {
-  #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ; #onLost;
+  #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ; #onLost; #log;
   #econOnly = false;   // T14 fix round 1: the lobby socket is the shop's only
 
-  constructor({ state, alertBar, portal, lobby, openPresence, econ, book, onLost }){
+  constructor({ state, alertBar, portal, lobby, openPresence, econ, book, onLost, log }){
+    this.#log = log || NO_LOG;
     this.#book = book || new AttackBook();
     this.#onLost = onLost || (() => {});
     this.#state = state;
@@ -92,6 +101,7 @@ export class SignalRouter {
     const s = this.#state;
     s.addMine(m.code);
     if (m.code === s.homeCode) s.owned = true;
+    this.#log.say("log.mazeTaken", { code: m.code });
     return true;
   }
 
@@ -101,6 +111,7 @@ export class SignalRouter {
     s.dropMine(m.code);
     this.#book.drop(m.code);
     this.#onLost(m.code);
+    this.#log.say("log.mazeLost", { code: m.code });
     if (this.#alertBar.code() === m.code) this.#alertBar.hide();
     // my MY MAZE went: the relay has a new starter code for me
     if (m.code === s.homeCode){ s.owned = false; s.homeCode = ""; if (s.presence) s.presence.home(); }
@@ -112,7 +123,9 @@ export class SignalRouter {
     const s = this.#state;
     s.addMine(m.code);
     const n = m.n | 0;
+    const line = ATTACK_LINE[[this.#book.attacked(m.code), n > 0].join()];
     this.#book.note(m.code, n);
+    if (line) this.#log.say(line, { code: m.code });
     if (n === 0){
       if (this.#alertBar.code() === m.code) this.#alertBar.hide();
     } else if (!(s.cur && s.cur.net && s.curCode === m.code)) this.#alertBar.show(m.code, n);

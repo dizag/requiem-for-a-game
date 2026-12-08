@@ -137,6 +137,9 @@ export const TABLE = {
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
   WORLDMAP_PULSE_MS: N("worldMap.pulseMs",             "plain",         200,   5000,   "ms",    "The world map: one pulse of the red frame on a maze under attack."),
   WORLDMAP_FRAME_PX: N("worldMap.framePx",             "plain",         1,     8,      "px",    "The world map: thickness of the attack and viewing frames."),
+  EVENT_LOG_SHOW_MS: N("eventLog.show",               "secMs",         1000,  30000,  "ms",    "The event log (bottom-left of the maze): how long one line stays on screen (owner 2026-12-08: 4-5 s)."),
+  EVENT_LOG_FADE_MS: N("eventLog.fadeMs",             "plain",         0,     5000,   "ms",    "The event log: the fade at the end of a line's time."),
+  EVENT_LOG_MAX:     N("eventLog.max",                "plain",         1,     20,     "lines", "The event log: most lines at once; a new one pushes the oldest out."),
   // ---- maze tempo (spec 2026-12-06): every maze has a speed percent for
   // heroes and ghosts — the map's base times the owner's slider. A base row's
   // path ends with the map's name (src/config/tempo.js finds it by that).

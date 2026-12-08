@@ -40,4 +40,13 @@ export default {
   "hud.towers": "TOWERS {k}/{n}",
   "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
   "hud.solo": "SOLO · offline",
+  // owner 2026-12-08: the event log, bottom-left of the maze (src/app/eventlog)
+  "log.mazeTaken": "You took the maze",
+  "log.mazeLost": "You lost a maze",
+  "log.underAttack": "Your maze is under attack",
+  "log.attackOver": "The attack on your maze is over",
+  "log.died": "You died",
+  "log.flagTaken": "You took a flag ({k}/{n})",
+  "log.flagLost": "You lost a flag ({k}/{n})",
+  "log.delivered": "Delivery complete: +{reward} points",
 };

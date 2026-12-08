@@ -44,6 +44,7 @@ import { TempoWiring } from "./tempo/wiring.js";
 import { BaitWiring } from "./command/bait-wiring.js";
 import { MissionWiring } from "./mission/wiring.js";
 import { Toast } from "./toast/toast.js";
+import { createEventLogWiring } from "./eventlog/wiring.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
@@ -123,8 +124,8 @@ const seatTints = createSeatTints();   // the other players' map colours
 const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, seatTint: seatTints.of, seatEmblem: seatTints.emblem,
                                ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                                goal: () => mission.goal()?.side ?? null });
-render.mount($("cv"));
-const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel") });
+render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
+const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel"), tail: $("hudTempoLine") });
 
 // the COMMAND panel's small plan: the renderer's colours (ghosts by ci, heroes by
 // the maze's own rule, draw.js heroCol) and the commands.plan.* sizes (% values)
@@ -162,16 +163,15 @@ const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globa
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });
 const showCommanding = () => panel.title(commandingNo(command.target.viewing(), myMap));
 const tempoHud = createTempoHud($("hudTempoLine"), () => hereNormal(myMap));
+const eventLog = createEventLogWiring($("eventLog"), { numbers: DEFAULTS });   // signals, my death, flags, a delivery
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
-  update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); },
+  update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); },
   dispose(){},
 };
-
 const keys = createKeys(window, { enabled: () => !(state.lobby && state.lobby.isOpen()),
   onAlertJump: () => command.target.jumpAlert(command.book) });
 const touch = createTouch({ left: $("bl"), use: $("bu"), right: $("br"), surface: $("cv") });
-
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
 // the opener's and EXIT's calls the other parts make (bound late: built last)
@@ -222,7 +222,7 @@ const toast = new Toast({ doc: document, host: $("toasts"), ms: DEFAULTS.WON_NOT
 const mission = new MissionWiring({ doc: document, host: $("missionWin"), storage: window.localStorage, now: () => Date.now(),
   here: () => (myMap && myMap.here) || null, map: () => myMap, canLeave: () => !!state.owned,
   timers, noticeMs: loadAssets().get("notice").missionMs,
-  onPaid: (reward) => toast.show("mission.doneToast", { reward }) });
+  onPaid: (reward) => { toast.show("mission.doneToast", { reward }); eventLog.say("log.delivered", { reward }); } });
 // containers-login Task 11: the account panel in the lobby (login, logout,
 // the record, "playing in another tab"). An evicted tab (C1) and a logout
 // (C3) leave the room for the lobby; the lobby socket starts anew as the
@@ -256,7 +256,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
-  onLost: (c) => command.target.gone(c),
+  onLost: (c) => command.target.gone(c), log: eventLog,
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
           tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });

@@ -14,7 +14,10 @@
 //   3. screen space: ghosts (only those the View says this viewer sees in
 //      the maze, see.maze), other heroes, my hero (each with its emblem
 //      above, emblems.js), the north marker
-//   4. overlays: queued turn, wall hint, minimap, near-ghost frame, banner (the last two: overlays.js)
+//   4. overlays: queued turn, wall hint, near-ghost frame, banner (overlays.js)
+//   5. the minimap, last of all (owner 2026-12-08: no text may cover it), on
+//      the top layer when mount was given one (a canvas over every HUD text),
+//      else on the surface itself
 // Camera: the map turns by view.camera.angle around my hero, who sits at the
 // anchor and always points up; the app smooths the angle (extras.camera).
 
@@ -41,13 +44,23 @@ function createCanvas2D(opts){
   const tintAt = (i) => (opts.seatTint ? opts.seatTint(i) : null);
   const ownerTint = () => (opts.ownerTint ? opts.ownerTint() : null);
   const pluginTheme = themeForPlugins(T, { seat: tintAt, owner: ownerTint });
-  let el = null, ctx = null;
+  let el = null, ctx = null, top = null, topCtx = null;
   // the delivery guide: opts.goal() -> the side to leave by or null; opts.portal the portal cell value;
   // in the destination maze the goal spot instead (guide.js guideCell)
   const G = opts.goal ? A.get("guide") : null, door = (v) => G && guideCell(v, opts.goal(), opts.portal);
 
-  function mount(surface){ el = surface; ctx = el && el.getContext ? el.getContext("2d") : null; }
-  function dispose(){ el = null; ctx = null; }
+  const ctxOf = (c) => (c && c.getContext ? c.getContext("2d") : null);
+  // layer (optional): a see-through canvas laid over the surface and every
+  // HUD text; the minimap draws there (same pixel size as the surface)
+  function mount(surface, layer){ el = surface; ctx = ctxOf(el); top = layer || null; topCtx = ctxOf(top); }
+  function dispose(){ el = null; ctx = null; top = null; topCtx = null; }
+  // the top layer follows the surface's size and starts each frame empty
+  function clearTop(){
+    if (!topCtx) return;
+    if (top.width !== el.width) top.width = el.width;
+    if (top.height !== el.height) top.height = el.height;
+    topCtx.clearRect(0, 0, top.width, top.height);
+  }
 
   function banner(W, H, txt, sub, color){ drawBanner(ctx, T, W, H, txt, sub, color); }
 
@@ -84,12 +97,13 @@ function createCanvas2D(opts){
   }
 
   // the minimap's players: their own colour, as in the maze
-  function drawMinimap(v, px, py){ minimap(ctx, T, v, px, py, heroCol); }
+  function drawMinimap(v, px, py){ minimap(topCtx || ctx, T, v, px, py, heroCol); }
 
   /** @param {View} v @param {number} alpha @param {{away?:boolean}} [ex] */
   function frame(v, alpha, ex){             // alpha: drawn as is (see the port)
     drawnAt = null;                         // review m1: no early return keeps an old view's spot
     if (!ctx || !v) return;
+    clearTop();
     const W = el.width, H = el.height;
     const AX = W / 2, AY = H - 140;         // the anchor: my hero on screen
     const F = T.hud.font;
@@ -237,7 +251,6 @@ function createCanvas2D(opts){
       ctx.fillText("WALL — TURN OR 2×TAP = BACK", W / 2, H - 14);
       ctx.textAlign = "left";
     }
-    drawMinimap(v, px, py);
 
     let near = 99;
     for (const g of v.ghosts){
@@ -277,6 +290,9 @@ function createCanvas2D(opts){
     if (txt)
       banner(W, H, txt, sub, v.state === "win" ? T.hud.win
         : (down || v.state === "over" || v.state === "cool") ? T.hud.lose : T.hud.text);
+
+    // 5. the minimap, over everything
+    drawMinimap(v, px, py);
   }
 
   // The camera's mapping between a View's world (cells) and the surface's

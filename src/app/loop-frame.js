@@ -99,6 +99,7 @@ export function installFrame(L) {
       render.frame(drawn.view, drawn.alpha, { away: L.notDead() });
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
+                      away: L.notDead(),        // parked / due back: no death (the event log)
                       net: st ? st.msg : t("hud.solo"),
                       cmd: !net || (L.netSeat() && !L.netDead()) || commander,
                       commander,

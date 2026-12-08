@@ -53,8 +53,10 @@
 
 /**
  * @typedef {Object} Renderer
- * @property {function(*): void} mount       el = the drawing surface
- *           (a canvas for the 2D adapter)
+ * @property {function(*, *=): void} mount  (el, layer?) el = the drawing
+ *           surface (a canvas for the 2D adapter); layer, optional = a
+ *           see-through surface over every HUD text: the minimap goes there
+ *           (owner 2026-12-08: nothing may cover the minimap)
  * @property {function(View, number, {away?:boolean}=): void} frame  draw
  *           one View; alpha in [0, 1] is the sub-tick fraction (the 2D
  *           canvas draws the tick state as is, as the old page did); the
