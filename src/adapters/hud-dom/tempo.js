@@ -2,8 +2,8 @@
 // maze, for everyone in it (owner, attacker, passer, watcher). It reads only
 // the View's plugins.tempo ({pct, next: null | {pct, left}}, the tempo
 // plugin's view data): a change that waits shows its countdown in seconds
-// (rounded up), a maze off the normal speed shows its percent, a maze at
-// the normal speed (and classic, with no tempo at all) shows nothing.
+// (rounded up), a maze off its normal speed shows its percent, a maze at
+// its normal speed (owner 2026-12-08: the map's base, e.g. 160) (and classic, with no tempo at all) shows nothing.
 // Words come from the text port (t); text is written with textContent only.
 import { t } from "../../lang/index.js";
 import { TICK_MS } from "../../config/numbers.js";
@@ -14,7 +14,7 @@ const secs = (ticks) => Math.ceil(ticks * TICK_MS / MS);
 // by "a change waits"
 const WAITS = {
   true:  (d) => ({ key: "tempo.countdown", args: { pct: d.next.pct, n: secs(d.next.left) } }),
-  false: (d) => NOW[d.pct !== TEMPO_PCT](d),
+  false: (d, normal) => NOW[d.pct !== normal](d),
 };
 // by "the maze is off the normal speed"
 const NOW = {
@@ -25,25 +25,27 @@ const NOW = {
 /**
  * The line's key and args, or null for no line.
  * @param {{pct:number, next:null|{pct:number, left:number}}|null|undefined} d
+ * @param {number|null} [normal]  the maze's own normal speed (unknown: 100)
  * @returns {null|{key:string, args:Object}}
  */
-function tempoLine(d){
+function tempoLine(d, normal){
   if (!d) return null;
-  return WAITS[!!d.next](d);
+  return WAITS[!!d.next](d, Number.isInteger(normal) ? normal : TEMPO_PCT);
 }
 
 const NO_HUD = { update(){} };
 
 /**
  * @param {Element|null} el  the line's element (none: nothing is shown)
+ * @param {function():(number|null)} [normalOf]  the maze's normal speed now
  * @returns {{update:function(Object)}}  update(view) once per frame
  */
-function createTempoHud(el){
+function createTempoHud(el, normalOf = () => null){
   if (!el) return NO_HUD;
   let last = null;
   return {
     update(view){
-      const line = tempoLine(view && view.plugins && view.plugins.tempo);
+      const line = tempoLine(view && view.plugins && view.plugins.tempo, normalOf());
       const s = line === null ? "" : t(line.key, line.args);
       if (s === last) return;
       last = s;

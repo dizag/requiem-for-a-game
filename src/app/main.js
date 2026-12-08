@@ -37,6 +37,7 @@ import { WorldMapWiring } from "./worldmap/wiring.js";
 import { CommandWiring } from "./command/wiring.js";
 import { AttackBook } from "./command/attack-book.js";
 import { commandingNo } from "./command/commanding.js";
+import { hereNormal } from "./tempo/here-normal.js";
 import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
@@ -160,7 +161,7 @@ const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globa
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });
 // the panel's top line: "Commanding: maze N" for the maze it shows
 const showCommanding = () => panel.title(commandingNo(command.target.viewing(), myMap));
-const tempoHud = createTempoHud($("hudTempoLine"));
+const tempoHud = createTempoHud($("hudTempoLine"), () => hereNormal(myMap));
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {
   update(v, info){ hud.update(v, info); command.target.mainUpdate(v, info); tempoHud.update(v); },

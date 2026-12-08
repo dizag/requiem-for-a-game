@@ -76,7 +76,7 @@ The full vision is in [game_design_document.md](game_design_document.md).
 - [x] A frame around my own squares on the world map
 - [x] Maze numbers on the world map
 - [x] A clear "Commanding: maze N" line in the command panel
-- [ ] Hide the tempo badge when the speed is normal
+- [x] Hide the tempo badge when the speed is normal
 - [ ] Admin: reset the whole world (waiting for approval)
 - [ ] Admin: change the game numbers from the page, not only see them
 - [ ] Finish the leftovers of the UI review (texts into the language file)
