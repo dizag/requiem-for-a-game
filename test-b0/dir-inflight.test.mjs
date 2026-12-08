@@ -24,8 +24,8 @@ test("two dir presses then a third after the first code lands", () => {
 test("touch turn then dir keep the count", () => {
   const { S, L, sent } = rig(0, 0);
   L.turn(1);                             // code 2 (right): want 1 in flight
-  L.dir(2);                              // S from want 1 -> [2]
-  assert.deepEqual(sent, [2, 2]);
+  L.dir(2);                              // S is the back of heading N: [3]
+  assert.deepEqual(sent, [2, 3]);
   assert.equal(S.netLeft, 2);
   assert.equal(S.netWant, 2);
 });
