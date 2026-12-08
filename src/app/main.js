@@ -183,7 +183,8 @@ const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globa
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });
 const showCommanding = () => panel.title(commandingNo(command.target.viewing(), myMap));
 const tempoHud = createTempoLog((k, a) => eventLog.say(k, a), () => hereNormal(myMap));
-const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEFAULTS }));   // signals, my death, flags, a delivery
+const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEFAULTS,
+  onLines: sound.logLines }));   // signals, my death, flags, a delivery; a new line plays the log riff
 createLogToggle($("eventLogBtn"), $("eventLog"), { label: t("log.toggle") });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {

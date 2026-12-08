@@ -34,3 +34,18 @@ export const VOICES = Object.freeze({
 export const HAT = Object.freeze({
   center: 6200, q: 0.8, attack: 0.012, release: 0.11, peak: 0.1, noiseSec: 1,
 });
+
+// the distortion guitar (guitar.js): per string two detuned saws and a quiet
+// square an octave down, each note through its own pick filter (a muted note
+// is darker and short, an open one rings), then the amp: a high-pass that
+// keeps the mud out, an overdrive curve, a mid bump and the cabinet's
+// low-pass (its cutoff is config.json "audio".riffToneHz). drive = the
+// curve's steepness at riffDrive 100. pre: the level into the curve.
+export const GUITAR = Object.freeze({
+  detune: 9, subGain: 0.35, pre: 0.5,
+  open: Object.freeze({ cutoff: 4200, attack: 0.004, hold: 0.85, release: 0.18 }),
+  mute: Object.freeze({ cutoff: 650, attack: 0.003, hold: 0.25, release: 0.07 }),
+  slideSec: 0.07, bendShare: 0.45,
+  amp: Object.freeze({ lowCut: 90, midHz: 1200, midQ: 0.9, midDb: 4, cabQ: 0.7, drive: 60,
+                       curvePoints: 2048, out: 0.5, tailSec: 0.3 }),
+});

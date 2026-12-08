@@ -1,19 +1,21 @@
 // src/adapters/audio-webaudio/audio.js — the audio port (src/ports/audio.js)
 // over Web Audio: every sound is synthesized here, no file is loaded. The
 // AudioContext is made on unlock() — the first user gesture — because the
-// browser allows sound only after one. Chain: cues and music -> master ->
-// a soft limiter -> the speakers. A hidden tab suspends it all.
+// browser allows sound only after one. Chain: cues, riffs and music ->
+// master -> a soft limiter -> the speakers. A hidden tab suspends it all.
 //   createAudio({numbers: AUDIO, win, doc, seed}) -> Audio
 import { createBlues } from "./blues-seq.js";
 import { createMusic } from "./music.js";
 import { createVoices, cueTone, makeNoise } from "./voices.js";
 import { CUES } from "./cue-table.js";
+import { createRiffSeq } from "./riff-seq.js";
+import { createRiffs } from "./riffs.js";
 
 const PCT = 100, MS = 1000, FADE_TC = 3, NOISE_SEC = 1;
 const LIMITER = Object.freeze({ threshold: -14, knee: 24, ratio: 6, attack: 0.005, release: 0.25 });
 
 export function createAudio({ numbers, win, doc, seed }){
-  let on = true, ctx = null, cueBus = null, music = null, master = null;
+  let on = true, ctx = null, cueBus = null, music = null, master = null, riffs = null;
   const lastAt = new Map();
 
   function build(){
@@ -32,6 +34,9 @@ export function createAudio({ numbers, win, doc, seed }){
     music = createMusic({ ctx, dest: musicBus, voices: createVoices(ctx, makeNoise(ctx, NOISE_SEC)),
       seq: createBlues({ seed: seed || rootSeed, root: numbers.root, swing: numbers.swing, hatPct: numbers.hatPct,
                          fillPct: numbers.fillPct, restPct: numbers.restPct }), numbers });
+    const riffBus = ctx.createGain(); riffBus.gain.value = numbers.riff / PCT; riffBus.connect(master);
+    riffs = createRiffs({ ctx, dest: riffBus, musicGain: musicBus.gain, numbers,
+      seq: createRiffSeq({ seed: (seed || rootSeed) + 1, root: numbers.root }) });
     if (on) music.start();
   }
   const fadeMaster = (v) => {
@@ -56,6 +61,10 @@ export function createAudio({ numbers, win, doc, seed }){
       if (now - (lastAt.get(name) ?? -Infinity) < numbers.cueGapMs / MS) return;
       lastAt.set(name, now);
       for (const tone of tones) cueTone(ctx, cueBus, tone, now);
+    },
+    riff(kind){
+      if (!ctx || !on) return false;
+      return riffs.play(kind);
     },
     setEnabled(v){
       on = !!v;

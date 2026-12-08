@@ -6,7 +6,7 @@ import { A4, FLOOR, VOICES, HAT } from "./voice-table.js";
 export const hz = (midi) => A4.hz * 2 ** ((midi - A4.midi) / A4.octave);
 
 // level 0 -> peak over `attack`, held to `hold`, then an exponential fade over `release`
-function envelope(param, t, peak, attack, hold, release){
+export function envelope(param, t, peak, attack, hold, release){
   param.setValueAtTime(FLOOR, t);
   param.linearRampToValueAtTime(peak, t + attack);
   param.setValueAtTime(peak, t + attack + hold);

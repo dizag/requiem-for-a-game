@@ -9,6 +9,10 @@
  *           lets sound start only after one; later calls do nothing
  * @property {function(string): void} cue play one short cue by name (a key of
  *           the adapter's cue table); silent while off or before unlock
+ * @property {function(string): boolean} riff play a short distortion-guitar
+ *           riff of a kind ("danger" | "log"), the music ducked under it;
+ *           silent while off, before unlock or while another riff plays
+ *           (answers false then); the cooldown of a kind is the caller's
  * @property {function(boolean): void} setEnabled  sound and music on / off
  *           (the music fades in / out)
  * @property {function(): boolean} enabled
