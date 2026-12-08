@@ -121,7 +121,7 @@
 //                map; a map with no T needs the dots only; never a seat
 //                in transit, world map Task 3) takes the
 //                maze: ownerSeat = seat, every ghost template null, every
-//                eaten 0, w.msg "siege.mazeTaken", w.out {k:"owner", seat}.
+//                eaten 0, no banner (log only), w.out {k:"owner", seat}.
 //                need stays: it is the maze's (cq.start.dots), not the
 //                owner's. The old owner, if alive inside, is now foreign
 //                (rel is read from ownerSeat) and the siege goes on.

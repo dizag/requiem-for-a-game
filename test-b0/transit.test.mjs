@@ -360,5 +360,4 @@ test("a transit that eats every dot on a tower-less owned map does not take it; 
   eatAll(a, OTHER);
   assert.ok(a.heroes[OTHER].alive, "the attacker lived");
   assert.equal(a.ownerSeat, OTHER, "the attacker took the maze as today");
-  assert.equal(a.msg, "siege.mazeTaken");
 });

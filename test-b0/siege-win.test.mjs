@@ -2,8 +2,8 @@
 // "Край на нападението"). At the start of each owned play tick:
 //   win  an alive foreign hero with eaten >= need (NEED_PCT of the maze's
 //        dots) and all four flags its own takes the maze: ownerSeat = its
-//        seat, every ghost template null, every counter 0, w.msg
-//        "siege.mazeTaken", w.out {k:"owner", seat} (once). The old owner,
+//        seat, every ghost template null, every counter 0, no banner
+//        (the event log says it), w.out {k:"owner", seat} (once). The old owner,
 //        if inside, is foreign from then on.
 //   end  a siege was on (an attacker came in) and no foreign hero is alive:
 //        every dot back, dotBack empty, every tower energizer there, all
@@ -101,8 +101,7 @@ test("win at 75% and 4 towers", () => {
   assert.equal(w.ownerSeat, OWNER, "decided at the start of the next tick");
   w.stepTick();
   assert.equal(w.ownerSeat, FOE);
-  assert.equal(w.msg, "siege.mazeTaken");
-  assert.equal(w.msgArgs, null);
+  assert.notEqual(w.msg, "siege.mazeTaken", "no banner: the log says it");
   assert.deepEqual(outsOf(w), [{ k: "owner", seat: FOE }]);
   assert.equal(w.mode, "owned");
   assert.equal(w.state, "play", "the maze goes on");

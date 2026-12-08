@@ -121,7 +121,8 @@ function takeOver(w, s, seat){
   w.ownerSeat = seat;
   for (let i = 0; i < w.tpl.length; i++) w.tplSet(i, null);
   s.eaten.fill(0);
-  w.msg = "siege.mazeTaken"; w.msgArgs = null;
+  // owner 2026-12-08: no banner over the maze — the event log says it to
+  // each player (signals.js: log.mazeTaken / log.mazeLost)
   w.out.push({ k: "owner", seat });
 }
 
