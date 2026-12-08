@@ -5,6 +5,7 @@ import { clampFollow } from "./follow.js";
 import { t } from "../lang/index.js";
 import { WIN_MENU_MS, TICK, SMOOTH_MAX_STEP, otherWin, easeCam } from "./loop-rules.js";
 import { createSmoother } from "./smooth.js";
+import { ordersOf } from "./audio/orders-of.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installFrame(L) {
@@ -102,6 +103,7 @@ export function installFrame(L) {
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       away: L.notDead(),        // parked / due back: no death (the event log)
+                      orders: ordersOf(S.world), // the ghosts' ambush / flee events (the sound; a read only)
                       net: st ? st.msg : t("hud.solo"),
                       cmd: !net || (L.netSeat() && !L.netDead()) || commander,
                       commander,

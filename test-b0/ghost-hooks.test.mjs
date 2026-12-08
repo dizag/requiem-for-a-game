@@ -257,7 +257,9 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 // 329481684 -> 2518273390. loopErr empty.
 // owner 2026-12-05 (ghost pace 604 -> 465): 2518273390 -> 92001167.
 // owner 2026-12-08: round patrol (centre templates, area target, personalities): 92001167 -> 935213050.
-const PATROL_HASH_600 = 935213050;
+// owner 2026-12-08: the ghosts keep apart (plugin ghost-spread: each patrol ghost walks its
+// own way to its target and the one right behind another is slower): 935213050 -> 583541486.
+const PATROL_HASH_600 = 583541486;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);

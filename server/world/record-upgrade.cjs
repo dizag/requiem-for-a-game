@@ -41,7 +41,11 @@
    POSITION (owner 2026-12-08): the plugin "ghost-position" came right after
    "ghost-ambush". A record of the standard set of before it
    (PRE_POSITION_IDS) takes today's standard ids and hex the same way; its
-   snap's old square patrols are set free where it is read. */
+   snap's old square patrols are set free where it is read.
+   The ghosts keep apart (owner 2026-12-08): the plugin "ghost-spread" came
+   right after "ghost-position". A record of the standard set of before it
+   (PRE_SPREAD_IDS) takes today's standard ids and hex the same way; the
+   plugin has no state of its own, so a snap needs nothing. */
 "use strict";
 
 const { DEFAULTS } = require("../../src/config/numbers.js");
@@ -66,7 +70,14 @@ const PRE_POSITION_IDS = Object.freeze([
   "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals",
   "mission", "spawn-shield", "tempo",
 ]);
-const OLD_STD = Object.freeze([PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS, PRE_POSITION_IDS]);
+// the standard list right before ghost-spread (owner 2026-12-08)
+const PRE_SPREAD_IDS = Object.freeze([
+  "core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route",
+  "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "artifacts",
+  "portals", "mission", "spawn-shield", "tempo",
+]);
+const OLD_STD = Object.freeze([PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS, PRE_POSITION_IDS,
+                               PRE_SPREAD_IDS]);
 
 const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) &&
   a.length === b.length && a.every((id, i) => id === b[i]);
@@ -114,4 +125,4 @@ const KIT = {
 const upgradeKit = (kit) => KIT[isOldKit(kit)](kit);
 
 module.exports = { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS,
-                   PRE_POSITION_IDS };
+                   PRE_POSITION_IDS, PRE_SPREAD_IDS };

@@ -29,6 +29,10 @@
 // respawn (its timers row marks who came alive).
 // Owner 2026-12-06 appended tempo last: the maze's speed percent (its speed
 // rows multiply after every other plugin's).
+// Owner 2026-12-08 added ghostSpread right after ghostPosition, the last
+// ghost plugin: its rows of the layers ghostOrder and ghostTemplate come
+// last, so its methods get the other ghost plugins' answers (the ghosts keep
+// apart).
 // Net §6.0: REGISTRY names every plugin a room may ask for by id; the page
 // and the relay load this same file, so a room's plugin set travels as ids.
 import coreCmds from "./core-cmds/index.js";
@@ -41,13 +45,14 @@ import ghostHunt from "./ghost-hunt/index.js";
 import ghostOrders from "./ghost-orders/index.js";
 import ghostAmbush from "./ghost-ambush/index.js";
 import ghostPosition from "./ghost-position/index.js";
+import ghostSpread from "./ghost-spread/index.js";
 import artifacts from "./artifacts/index.js";
 import portals from "./portals/index.js";
 import mission from "./mission/index.js";
 import spawnShield from "./spawn-shield/index.js";
 import tempo from "./tempo/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, ghostPosition, artifacts, portals, mission, spawnShield, tempo]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, ghostPosition, ghostSpread, artifacts, portals, mission, spawnShield, tempo]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 

@@ -66,6 +66,7 @@ const TODAY = {
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,
   CMD_RANGE_DEF: 3, GUARD_HALF: 3, PATROL_AREA: 6,   // owner 2026-12-08: path steps, a circle (was a 3-cell square half)
+  POSITION_GAP: 2, SPREAD_GAP: 2, SPREAD_SIGHT: 4, SPREAD_DETOUR: 8, SPREAD_GSPD: 700,   // owner 2026-12-08: the ghosts keep apart
   POSITION_SPREAD: 4, PERSONA_AHEAD: 6,   // owner 2026-12-08: POSITION and the ghosts' personalities (new numbers)
   // command panel Task 3 fix: the small plan's drawing sizes (% values)
   PLAN_FADE: 60, PLAN_HERO_R: 45, PLAN_ME_R: 70, PLAN_GHOST: 80, PLAN_RING_GAP: 25, PLAN_ICON: 100,
@@ -242,7 +243,7 @@ test("artifacts T1: the common rows read artifacts.json; a bad flag is refused",
 });
 
 test("config.json leaves and NUMBERS paths match (shared paths listed)", () => {
-  const all = leaves(CONFIG).filter((p) => !p.startsWith("base.") && !p.startsWith("keys.") && !p.startsWith("desktop."));
+  const all = leaves(CONFIG).filter((p) => !p.startsWith("base.") && !p.startsWith("keys.") && !p.startsWith("desktop.") && !p.startsWith("audio."));
   const paths = Object.values(NUMBERS).map((e) => e.at);
   assert.deepEqual([...all].sort(), [...new Set(paths)].sort());
   const users = (at) => Object.keys(NUMBERS).filter((k) => NUMBERS[k].at === at).sort();

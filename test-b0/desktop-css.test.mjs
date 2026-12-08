@@ -56,3 +56,13 @@ test("grid items stretch (no vertical centring) and the L button is one row", ()
   assert.match(block, /#eventLogBtn\{[^}]*display:inline-flex[^}]*flex-direction:row/);
   assert.match(block, /#cmd,body\[data-view="desktop"\] #worldMap[^{]*\{width:100%/);
 });
+test("the artifact bar is a fixed-height slot: the maze row never depends on its content", () => {
+  assert.match(block, /#stage\{[^}]*grid-template-rows:minmax\(0,1fr\) 6rem\}/);
+  assert.match(block, /\.hud-art\{[^}]*height:6rem[^}]*overflow-y:auto/);
+});
+test("the ghost picker is a grid in desktop mode: every ghost button keeps its own cell", () => {
+  assert.match(block, /\.cmdp-r:has\(> \[data-ghost\]\)\{[^}]*display:grid[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(block, /\.cmdp-r > \[data-ghost\]\{[^}]*white-space:nowrap/);
+  assert.match(block, /\.cmdp-r > \[data-x="all"\]\{[^}]*grid-column:1 \/ -1/);
+  assert.doesNotMatch(css.slice(0, css.indexOf(MARK)), /data-ghost\]\{[^}]*display:grid/);   // mobile untouched
+});

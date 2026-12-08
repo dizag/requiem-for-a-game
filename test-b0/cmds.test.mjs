@@ -56,7 +56,7 @@ test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/p
   // artifacts T7: bombs is gone (an artifact)
   // (its commands portalBack / portalIn / portalOut; Task 3: truceOff);
   // artifacts Task 5: artifacts right after ghost-ambush (no commands)
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // owner 2026-12-08: + ghost-position after the ambush; maze tempo (spec 2026-12-06): + tempo, last
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "ghost-spread", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // owner 2026-12-08: + ghost-position after the ambush; maze tempo (spec 2026-12-06): + tempo, last
   // spawn-shield (owner 2026-11-29): appended last, no commands
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   // state machine Task 16: no rule table any more (no a.table); the ids

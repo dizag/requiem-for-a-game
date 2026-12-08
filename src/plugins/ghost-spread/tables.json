@@ -1,0 +1,11 @@
+{
+  "states": {
+    "spreadOn":    ["orderable"],
+    "spreadTrail": ["orderable", "spreadTrailing"]
+  },
+  "speed": { "spreadTrail": { "ghost": { "pace": [["mul", "ghosts.spread.speed"]] } } },
+  "ghostOrder": { "spreadOn": { "ghost": { "order": [["spreadOrder"]] } } },
+  "ghostTemplate": {
+    "spreadOn": { "ghost": { "aim": [["spreadAim"]], "target": [["spreadAim"]] } }
+  }
+}

@@ -42,6 +42,17 @@ function steps(w, m, k){
   return d === undefined ? Infinity : d;
 }
 
+// owner 2026-12-08 (plugin ghost-spread, the layer's last row): a far cell
+// is answered as the next cell of the ghost's own way to it (a ghost never
+// turns back, so that cell may be farther at first; ghost-spread.test.mjs
+// pins the way). True = answer a is cell k itself, or an open cell next to
+// the ghost.
+function toward(w, g, a, k){
+  if (a === k) return true;
+  const [ax, ay] = xyOf(a), [gx, gy] = cellOf(g);
+  return w.cell(ax, ay) && Math.abs(ax - gx) + Math.abs(ay - gy) === 1;
+}
+
 // a reachable cell `far` BFS steps from ghost g
 function cellAt(w, g, far){
   const dist = Patrol.bfs(w, ...cellOf(g), null, far);
@@ -85,7 +96,7 @@ test("give + hold: the ghost walks to the cell, then keeps moving around it", ()
   const cell = cellAt(w, g, 12);
   const ev = newEvent(w, { kind: "test", by: 0, hero: 0 });
   give(w, 0, hold(ev, cell));
-  assert.equal(answer(w, g), cell);
+  assert.ok(toward(w, g, answer(w, g), cell), "the answer leads to the cell");
   let t = 0;
   while (steps(w, g, cell) > ROAM && t < 400){ w.stepTick(); t++; }
   assert.ok(steps(w, g, cell) <= ROAM, "never got within GHOST_ROAM of the point");
@@ -135,7 +146,7 @@ test("chase follows the hero; a dead hero ends the answer", () => {
   h.moving = false;
   const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });
   give(w, 0, { ev, act: "chase", cell: null, hero: 1 });
-  assert.equal(answer(w, g), keyOf(h));
+  assert.ok(toward(w, g, answer(w, g), keyOf(h)), "the answer leads to the hero");
   const d0 = steps(w, g, keyOf(h));
   for (let i = 0; i < 40 && h.alive; i++) w.stepTick();
   assert.ok(!h.alive || steps(w, g, keyOf(h)) < d0, "the ghost did not close in");

@@ -5,8 +5,9 @@
 //   {point:[x,y], range:CMD_RANGE_MIN..CMD_RANGE_MAX, slot:0..}
 // slot = the ghost's place in the panel's pick (0, 1, 2 ...): each ghost
 // aims at its own cell around the point (spreadCells: the point, then the
-// end of each corridor from it, at most POSITION_SPREAD steps), so a group
-// does not walk in one file. Stored entry {kind, point, range, slot}.
+// end of each corridor from it, at most POSITION_SPREAD steps, then other
+// cells around it POSITION_GAP apart), so a group does not walk in one file
+// and no two of four ghosts share a cell. Stored entry {kind, point, range, slot}.
 // Each decision (the layer ghostTemplate, state "positioner" = owned + a
 // position entry): its cell, or no aim once there (the core's random walk).
 // Each owned tick (the timers row positionTick, after ghost-orders' prune
@@ -26,9 +27,9 @@
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { newEvent, give, events } from "../ghost-orders/index.js";
 import { corridorEnd, openDirs } from "../ghost-orders/corridor.js";
-import { key, nearestIntruder, reachableCell } from "../ghost-patrol/index.js";
+import { bfs, key, nearestIntruder, reachableCell } from "../ghost-patrol/index.js";
 import { pincerSpots, assignPincer } from "../ghost-ambush/pincer.js";
-import { cellOf, cellKey } from "../../core/machine/util.js";
+import { cellOf, cellKey, keyXY } from "../../core/machine/util.js";
 import tables from "./tables.json" with { type: "json" };
 
 const KIND = "ghost.position";
@@ -56,10 +57,22 @@ const make = c => ({ kind: KIND, point: c.point.slice(), range: c.range, slot: c
 
 const entryOf = (w, i) => { const p = w.tpl && w.tpl[i]; return p && p.kind === KIND ? p : null; };
 
-// the point, then each corridor's end from it (DIRS order), unique
+// the point, then each corridor's end from it (DIRS order), then the other
+// cells within POSITION_SPREAD path steps, the farthest first, each at least
+// POSITION_GAP cells (rows + columns) from every one before it, then the
+// rest: a point in a
+// plain corridor has a cell of its own for each of the four ghosts. Unique.
+const apart = (a, b) => { const [ax, ay] = keyXY(a), [bx, by] = keyXY(b); return Math.abs(ax - bx) + Math.abs(ay - by); };
 function spreadCells(w, [x, y]){
   const ends = openDirs(w, x, y).map(d => corridorEnd(w, x, y, d, N(w).POSITION_SPREAD));
-  return [...new Set([key(x, y), ...ends])];
+  const cells = [...new Set([key(x, y), ...ends])];
+  const around = [...bfs(w, x, y, null, N(w).POSITION_SPREAD).keys()].reverse()
+    .filter(k => reachableCell(w, ...keyXY(k)));
+  // first the well spaced ones, then (a dead end has few) whatever is left
+  for (const gap of [N(w).POSITION_GAP, 1])
+    for (const k of around)
+      if (cells.every(c => apart(c, k) >= gap)) cells.push(k);
+  return cells;
 }
 // the cell ghost entry p heads for
 const cellFor = (w, p) => { const s = spreadCells(w, p.point); return s[p.slot % s.length]; };

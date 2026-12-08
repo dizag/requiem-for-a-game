@@ -112,7 +112,7 @@ const CONFIG_CHECKS = [
   },
   (c, t) => {
     const known = new Set(Object.values(t).map((e) => e.at));
-    const bad = leafPaths(c).find((p) => !p.startsWith("base.") && !p.startsWith("keys.") && !p.startsWith("desktop.") && !known.has(p));
+    const bad = leafPaths(c).find((p) => !p.startsWith("base.") && !p.startsWith("keys.") && !p.startsWith("desktop.") && !p.startsWith("audio.") && !known.has(p));
     return bad === undefined ? null : "unknown " + bad;
   },
   (c, t) => {
@@ -137,7 +137,7 @@ const CONFIG_CHECKS = [
 ];
 
 // null when `config` fits `table` (every path known and present, every value a
-// number >= 0 (the "keys." section is key names: src/config/keys.js; the "desktop." section is view-only: src/config/desktop.js), base values > 0, every converted value in [min, max]),
+// number >= 0 (the "keys." section is key names: src/config/keys.js; the "desktop." section is view-only: src/config/desktop.js; the "audio." section too: src/config/audio.js), base values > 0, every converted value in [min, max]),
 // otherwise a short reason naming the path.
 export function checkConfig(config, table) {
   for (const check of CONFIG_CHECKS) {
@@ -165,6 +165,8 @@ export { CONFIG, TICK_MS };
 
 // The desktop view numbers live outside TABLE/DEFAULTS (the rules id hashes DEFAULTS).
 export { DESKTOP } from "./desktop.js";
+// The sound numbers too (volumes, tempo, fades): src/config/audio.js, config.json "audio".
+export { AUDIO } from "./audio.js";
 
 export const DEFAULTS = Object.freeze(
   Object.fromEntries(Object.entries(NUMBERS).map(([k, e]) => [k, e.def])));

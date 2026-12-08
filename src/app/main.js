@@ -6,7 +6,7 @@
 // lobby. Reconnect, BACK, the held seat and the hidden-tab keepalive stay in the net adapter.
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
-import { DEFAULTS, DESKTOP } from "../config/numbers.js";
+import { DEFAULTS, DESKTOP, AUDIO } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
@@ -48,6 +48,8 @@ import { MissionWiring } from "./mission/wiring.js";
 import { Toast } from "./toast/toast.js";
 import { createEventLogWiring } from "./eventlog/wiring.js";
 import { createLogToggle } from "./eventlog/toggle.js";
+import { createAudioWiring } from "./audio/wiring.js";
+import { createAudio } from "../adapters/audio-webaudio/audio.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
@@ -148,7 +150,11 @@ const nth = (list, i) => list[((i % list.length) + list.length) % list.length];
 // the attack book is built before the panel: the panel reads hasAlert() while it is built
 const attackBook = new AttackBook();
 const hasAlert = () => attackBook.last() !== "";   // the book has a maze to jump to
-const panel = createCommandPanel({
+// the sound (owner 2026-12-08): synthesized cues + a quiet blues bed; it only listens (the view each
+// frame, the log's lines, the panel's orders) and never touches the world
+const sound = createAudioWiring({ button: $("soundBtn"), win: window, doc: document, store: storeOf("localStorage"),
+  numbers: AUDIO, text: t, createAudio });
+const panel = sound.tapPanel(createCommandPanel({
   root: $("cmd"),
   col: {
     ghost: (ci) => nth(PAL.ghost, ci || 0),
@@ -169,7 +175,7 @@ const panel = createCommandPanel({
   // Task 6: the ALERT button on top of the panel
   onJump: () => command.target.jumpAlert(command.book), hasAlert,
   pack: () => bait.pack(), onBait: (i) => bait.send(i),
-});
+}));
 // the panel's View and orders: my own loop or a maze picked on the world map
 const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
 const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globalThis), relay: RELAY,
@@ -177,11 +183,11 @@ const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globa
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });
 const showCommanding = () => panel.title(commandingNo(command.target.viewing(), myMap));
 const tempoHud = createTempoLog((k, a) => eventLog.say(k, a), () => hereNormal(myMap));
-const eventLog = createEventLogWiring($("eventLog"), { numbers: DEFAULTS });   // signals, my death, flags, a delivery
+const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEFAULTS }));   // signals, my death, flags, a delivery
 createLogToggle($("eventLogBtn"), $("eventLog"), { label: t("log.toggle") });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
-  update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); },
+  update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
   dispose(){},
 };
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });

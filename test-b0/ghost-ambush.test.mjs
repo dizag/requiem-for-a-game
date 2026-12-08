@@ -55,6 +55,16 @@ function bfs(w, ...starts){
   return d;
 }
 const stepsOf = (dist, k) => dist.get(k) ?? 1e9;
+// owner 2026-12-08 (plugin ghost-spread, the layer's last row): a far cell
+// is answered as the next cell of the ghost's own way to it (a ghost never
+// turns back, so that cell may be farther at first; ghost-spread.test.mjs
+// pins the way). True = answer a is cell k itself, or an open cell next to
+// the ghost.
+function toward(w, g, a, k){
+  if (a === k) return true;
+  const [ax, ay] = xyOf(a), [gx, gy] = cellOf(g);
+  return w.cell(ax, ay) && Math.abs(ax - gx) + Math.abs(ay - gy) === 1;
+}
 
 // hero i takes a random open non-reverse exit (own LCG, never w.rnd)
 function driver(seed){
@@ -275,7 +285,7 @@ test("roams around home; an intruder at RANGE+1 sets nothing off", () => {
   // away from home (no order): the answer is the home cell
   const far = cellAt(w, bfs(w, home), ROAM + 3);
   w.ghostSet(0, ...xyOf(far), g.h, 0);
-  assert.equal(w.machine.value("ghostTemplate", "ghost", "target", w, g), key(...home));
+  assert.ok(toward(w, g, w.machine.value("ghostTemplate", "ghost", "target", w, g), key(...home)), "it heads home");
 
   // the intruder at RANGE + 1 from the ghost at home: no event, no order
   const b = setup(RANGE + 1);
@@ -965,8 +975,8 @@ test("after the ambush, patrol and route ghosts resume their owner's order exact
   const p = saved[2], to = p.route[p.i];
   const at = cellOf(w.ghosts[2]);
   const next = at[0] === to[0] && at[1] === to[1] ? p.route[(p.i + 1) % p.route.length] : to;
-  assert.equal(w.machine.value("ghostTemplate", "ghost", "aim", w, w.ghosts[2]), key(...next),
-               "the route ghost heads for its route point");
+  assert.ok(toward(w, w.ghosts[2], w.machine.value("ghostTemplate", "ghost", "aim", w, w.ghosts[2]), key(...next)),
+            "the route ghost heads for its route point");
   assert.equal(w.tpl[3], null);
   assert.deepEqual(behaviour(w, 3), ["roaming"], "no owner order: the random walk, as before");
 });

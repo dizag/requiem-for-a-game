@@ -83,7 +83,7 @@ test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTem
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact);
   // artifacts Task 5: artifacts right after ghost-ambush
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // owner 2026-12-08: POSITION after the ambush; maze tempo (spec 2026-12-06): + tempo, last
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "ghost-spread", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // owner 2026-12-08: POSITION after the ambush; maze tempo (spec 2026-12-06): + tempo, last
   const b = loadPlugins(Core.STD_PLUGINS);
   // state machine Task 16: the bundle has no dims; the template's gTpl()
   // gives the interaction key tpl
@@ -97,7 +97,7 @@ test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTem
   const tplRows = Core.STD_PLUGINS.filter(p => p.tables && p.tables.ghostTemplate).map(p => p.id);
   // state machine Task 16: ghost-mods adds a ghostTemplate row too (the
   // ghostTags hook as ghost.tags rows)
-  assert.deepEqual(tplRows, ["ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-ambush", "ghost-position"]);   // owner 2026-12-08: POSITION
+  assert.deepEqual(tplRows, ["ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-ambush", "ghost-position", "ghost-spread"]);   // owner 2026-12-08: POSITION, ghost-spread (the last row: it gets the others' answer)
   assert.equal(b.hooks.legacyHash.length, 1, "ghost-patrol has no legacyHash (cqSnap stays)");
   // state machine Task 6: the touch is the interaction layer's; the template
   // is its key tpl (from the gTpl hook)

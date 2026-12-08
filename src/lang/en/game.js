@@ -73,5 +73,7 @@ export default {
   // a HUD line moved into the log (src/adapters/hud-dom/hud-log.js): the text as it is
   "log.text": "{s}",
   "log.toggle": "Show or hide the log",
+  "sound.on": "Sound on (click to mute)",
+  "sound.off": "Sound off (click to turn on)",
   "log.dots": "Dots eaten: {pct}%",
 };
