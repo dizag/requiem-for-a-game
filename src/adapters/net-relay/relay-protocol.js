@@ -15,7 +15,7 @@ export const PROTO = 1;           // net-server.js: the net protocol version (§
 // cmds (pkgPlace, pkgDrop, pkgClear, carry) and the shop's kit / give;
 // maze tempo Task 5: the maze's tempo.
 // A page never sends one. The same list as server/config/relay-limits.cjs.
-export const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give", "tempo"]);
+export const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give", "tempo", "baitSet", "baitClear", "packTake"]);
 export const relayOnly = (c) => !!c && typeof c === "object" && RELAY_ONLY.has(c.k);
 
 export const enc = new TextEncoder();

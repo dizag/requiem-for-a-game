@@ -126,4 +126,4 @@ function clearFloor(w){
   if (s) s.floor = [];
 }
 
-export { spawnArtifact, takeArtifact, scatterPack, clearFloor };
+export { spawnArtifact, takeArtifact, scatterPack, clearFloor, isFree, inMap };

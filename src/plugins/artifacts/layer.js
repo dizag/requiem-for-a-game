@@ -6,8 +6,8 @@
 //          (`on` a boolean; a snapshot written before it has none: off);
 //   sel:   {[heroId]: int}      the selected slot (a missing entry = 0);
 //   dash:  {[heroId]: ticks}    a running dash;
-//   floor: [{key, type, count, left, hp}]  piles on the map (no `on`: a
-//          picked-up pile starts off);
+//   floor: [{key, type, count, left, hp, bait?}]  piles on the map (no `on`: a
+//          picked-up pile starts off; bait:1 the maze's bait, bait.js);
 //   bombs: [{id, key, fuse, by}], flames: [{id, key, left, by}]  the bombs
 //          plugin's shapes plus the bomb's id (a flame keeps the id of the
 //          bomb whose fire it is);
@@ -57,7 +57,7 @@ const VALID = Object.freeze([
   d => byId(d.pack, p => listOf(p, isPackSlot)),
   d => byId(d.sel, isCount),
   d => byId(d.dash, isCount),
-  d => listOf(d.floor, f => isCount(f.key) && isSlot(f)),
+  d => listOf(d.floor, f => isCount(f.key) && isSlot(f) && (f.bait === undefined || f.bait === 1)),
   d => listOf(d.bombs, b => isCount(b.id) && isInt(b.key) && isCount(b.fuse) && isInt(b.by)),
   d => listOf(d.flames, f => isCount(f.id) && isInt(f.key) && isCount(f.left) && isInt(f.by)),
   d => byId(d.hit, l => Array.isArray(l) && l.every(isInt)),
@@ -72,7 +72,10 @@ const CHECKED = {
 
 // a pack slot (`on` false unless it is true) and a floor pile (no `on`)
 const copySlot = s => ({ type: s.type, count: s.count, left: s.left, hp: s.hp, on: s.on === true });
-const copyPile = f => ({ key: f.key, type: f.type, count: f.count, left: f.left, hp: f.hp });
+// `bait` (ghost-command Task 2) is kept only when 1: a plain pile hashes as before
+const BAIT_KEY = { true: () => ({ bait: 1 }), false: () => ({}) };
+const copyPile = f => ({ key: f.key, type: f.type, count: f.count, left: f.left, hp: f.hp,
+                         ...BAIT_KEY[f.bait === 1]() });
 const mapById = (o, fn) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, fn(v)]));
 // a deep copy of the state (serialize and restore share it)
 const copy = s => ({

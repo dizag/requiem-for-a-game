@@ -20,7 +20,7 @@ const require = createRequire(import.meta.url);
 const Core = await import("./fixtures/core.mjs");
 const LIMITS = require("../server/config/relay-limits.cjs");
 
-const KINDS = ["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give", "tempo"];
+const KINDS = ["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give", "tempo", "baitSet", "baitClear", "packTake"];
 
 // ---- 1. core ----
 test("reports clear each tick and stay out of the hash", () => {

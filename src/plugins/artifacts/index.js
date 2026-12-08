@@ -37,6 +37,7 @@ import { BASE_PCT, canUse, useSelected, absorbHit, pacePct, artTick } from "./ef
 import { burnDown, fuseDown, detonate, flameHits, clearBombs } from "./fuse.js";
 import { spawnArtifact, takeArtifact, scatterPack, clearFloor } from "./floor.js";
 import { relayCmds, tellPack, tellPacks } from "./relay-cmds.js";
+import { baitCmds } from "./bait.js";
 import { upgradeSnap } from "./upgrade.js";
 import { viewData as artView } from "./view.js";
 import { CONV } from "../../config/numbers.js";
@@ -117,7 +118,7 @@ export default {
   checks,
   templates: [],
   hooks: { onReset: clearAll, onOwned: clearAll, onHeroDie, onEnd: tellPacks, upgradeSnap: upgradeOld },
-  cmds: relayCmds,
+  cmds: { ...relayCmds, ...baitCmds },
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData: viewOf,

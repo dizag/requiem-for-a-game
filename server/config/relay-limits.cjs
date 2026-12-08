@@ -127,7 +127,7 @@ const TAIL = 8;       // B = пълният прозорец от кодове �
    Economy Task 5: the mission's pkgPlace / pkgDrop / pkgClear / carry and
    the shop's kit / give. Maze tempo Task 5: the maze's tempo (TempoSync).
    The same list as relay-net.js RELAY_ONLY. */
-const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give", "tempo"]);
+const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carry", "kit", "give", "tempo", "baitSet", "baitClear", "packTake"]);
 /* World-map Task 8: the entry modes that are no attack — no alert, not
    counted, no ATTACK_COOL (in or out). A seat with no mode is an attack,
    as before the modes. */

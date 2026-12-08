@@ -10,7 +10,9 @@
 //            turned on (pack.js; a timed slot runs only when on);
 //   sel      the selected slot, clamped (0 for an empty pack);
 //   hp, hpMax  my hero's hp and the numbers row HERO_HP_MAX;
-//   floor    the piles [{x, y, sprite}] (cells, the row's sprite);
+//   floor    the piles [{x, y, sprite, bait?}] (cells, the row's sprite;
+//            bait:true on the maze's bait for the owner seat or a viewer
+//            with no hero seat, never for a foreign hero);
 //   shielded the ids of alive heroes whose selected slot absorbs and is on
 //            (a halo);
 //   jumps    the recent jumps [{id, x0, y0, x1, y1, tick}] (cells: from,
@@ -46,6 +48,10 @@ const rowOf = (type) => CATALOG.types[type] ?? NO_ROW;
 const fullOf = (row) => (own.call(row, "durTicks") ? row.durTicks : null);
 const slotView = (s) => ({ type: s.type, icon: rowOf(s.type).icon, count: s.count, left: s.left,
                            full: fullOf(rowOf(s.type)), hp: s.hp, on: s.on === true });
+// the floor entry's bait mark: the owner seat and a viewer with no hero (a
+// commander or watcher) see the bait; a foreign hero does not
+const BAIT_SEEN = { true: () => ({ bait: true }), false: () => ({}) };
+const seesBait = (w, h, heroId) => h === null || heroId === w.ownerSeat;
 const slotsOf = (s, h) => (h ? s.pack[h.id] ?? NO_SLOTS : NO_SLOTS);
 
 // the selected slot absorbs hits (its row has blocks) and is on: a halo
@@ -68,7 +74,8 @@ function viewData(w, heroId){
     sel: h ? clampSel(p, s.sel[h.id] ?? 0) : 0,
     hp: h ? h.hp : 0,
     hpMax: w.numbers.HERO_HP_MAX,
-    floor: s.floor.map((f) => ({ ...xy(f.key), sprite: rowOf(f.type).sprite })),
+    floor: s.floor.map((f) => ({ ...xy(f.key), sprite: rowOf(f.type).sprite,
+                                ...BAIT_SEEN[f.bait === 1 && seesBait(w, h, heroId)]() })),
     shielded: heroes.filter((o) => o.alive && absorbs(s, o)).map((o) => o.id),
     jumps: jumpsOf(w),
     bombs: s.bombs.map((b) => ({ ...xy(b.key), fuse: b.fuse })),
