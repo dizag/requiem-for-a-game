@@ -128,7 +128,7 @@ test("wiring: the book's change redraws; click on a pixel picks", async () => {
   const { WorldMapWiring } = await import("../src/app/worldmap/wiring.js");
   const subs = [], seen = {};
   const book = { codes: () => new Set(["A"]), onChange: (f) => subs.push(f) };
-  const w = new WorldMapWiring({ state: { cur: null }, roots: {}, cellPx: 10, palette: {}, book,
+  const w = new WorldMapWiring({ state: { cur: null, addMine(){} }, roots: {}, cellPx: 10, palette: {}, book,
     onPick: () => {},
     createView: (roots, o) => { seen.view = o; return { render(m){ seen.m = m; }, show(){} }; } });
   w.onMap(RC);
@@ -137,7 +137,7 @@ test("wiring: the book's change redraws; click on a pixel picks", async () => {
   subs[0]();
   assert.ok(seen.m, "redraw on change");
   const got = [];
-  const w2 = new WorldMapWiring({ state: { cur: null }, roots: {}, cellPx: 10, palette: {}, onPick: (c) => got.push(c),
+  const w2 = new WorldMapWiring({ state: { cur: null, addMine(){} }, roots: {}, cellPx: 10, palette: {}, onPick: (c) => got.push(c),
     createView: (roots, o) => { seen.v2 = o; return { render(){}, show(){} }; } });
   w2.onMap(RC);
   seen.v2.onClick(5, 5);

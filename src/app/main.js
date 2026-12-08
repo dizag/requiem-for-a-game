@@ -33,6 +33,7 @@ import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
+import { mapPickWatch } from "./worldmap/map-pick.js";
 import { CommandWiring } from "./command/wiring.js";
 import { AttackBook } from "./command/attack-book.js";
 import { commandingNo } from "./command/commanding.js";
@@ -194,10 +195,18 @@ const alertBar = createAlertBar(document, {
 command.book.onChange(() => { alertBar.refresh(); panel.refresh(); });
 const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
+// owner 2026-12-08: without my hero here (I watch as the commander) a pick
+// of another maze of mine moves the screen there; else only the panel
+const mapPick = (code) => {
+  const st = state.cur && state.cur.net ? state.cur.net.status() : null;
+  const watching = !!(st && st.watch);
+  const pick = mapPickWatch({ watching, curCode: state.curCode, isMine: (c) => state.isMine(c) }, code);
+  if (pick) play(pick); else command.target.pick(code);
+};
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
   goal: () => mission.goal()?.dest ?? null,
-  marks: () => command.marks(), onPick: (c) => command.target.pick(c), book: command.book, startOpen: true });
+  marks: () => command.marks(), onPick: mapPick, book: command.book, startOpen: true });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);
 // a SHOP button in the lobby panel and the HUD (not the world map: it opens

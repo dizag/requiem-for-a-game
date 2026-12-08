@@ -13,10 +13,14 @@
 //   unless a test hands fakes.
 import { createWorldMapController } from "./controller.js";
 import { createWorldMapView } from "./view.js";
+import { mineCodesOf } from "./map-pick.js";
 
 export class WorldMapWiring {
+  #state;
+
   constructor({ state, roots, cellPx, palette, goal = () => null, marks, onPick, book, raf, startOpen = false,
                 createView = createWorldMapView, createController = createWorldMapController }){
+    this.#state = state;
     let map = null;
     const view = createView(roots, { cellPx, palette, onToggle: () => map.toggle(),
                                         onClick: (x, y) => map.pick(x, y), raf });
@@ -29,7 +33,11 @@ export class WorldMapWiring {
     if (startOpen) map.open();
   }
 
-  onMap(m){ this.controller.onMap(m); }
+  // the map names my mazes: the page learns them too (a click on one is a pick)
+  onMap(m){
+    for (const code of mineCodesOf(m)) this.#state.addMine(code);
+    this.controller.onMap(m);
+  }
 
   redraw(){ this.controller.redraw(); }
 }
