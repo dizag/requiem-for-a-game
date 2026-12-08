@@ -8,7 +8,7 @@
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
-                        missionReports, shop, ownerFees, ownerTempo }) {
+                        missionReports, shop, ownerFees, ownerTempo, ownerBait }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -28,6 +28,8 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       fee: (ws, m) => ownerFees.onFee(ws, m),
       // maze tempo Task 5: an owner's tempo slider {t:"tempo", code[, v]} (OwnerTempo)
       tempo: (ws, m) => ownerTempo.onTempo(ws, m),
+      // ghost-command Task 4: an owner's bait {t:"bait", code, type, x, y | clear} (OwnerBait)
+      bait: (ws, m) => ownerBait.onBait(ws, m),
       // world-map Task 8: what is past a portal; the player's map
       beyond: (ws, m) => portal.onBeyond(ws, m),
       map: (ws) => worldQueries.onMap(ws),

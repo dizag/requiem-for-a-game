@@ -28,6 +28,7 @@ const { hasMission } = require("./mission-rooms.cjs");
 const { SeatMarks } = require("./seat-marks.cjs");
 const { kitClearIn } = require("./base-holds.cjs");
 const { SeatSince } = require("./seat-since.cjs");
+const { fresh } = require("../../src/plugins/artifacts/pack.js");
 
 const logErr = (e) => console.log("[магазин] записът на комплект не мина — " + e.message);
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -114,6 +115,21 @@ class KitBook {
     const { pack, hp } = checkPack(CATALOG, e.pack, e.hp);
     const kit = this.kitOf(pid) || copyKit(ZERO_KIT);
     this.save(pid, { pack, hp, rescue: kit.rescue });
+  }
+
+  // one piece of `type` out of pid's pack (ghost-command Task 4, the bait):
+  // {type, left, hp} of that piece (the last piece of a slot: the slot's own
+  // wear; else a fresh one), written to the store; null when pid has none
+  takeOne(pid, type) {
+    const kit = pid ? this.kitOf(pid) : null;
+    const i = kit ? kit.pack.findIndex((s) => s.type === type && s.count > 0) : -1;
+    if (i < 0) return null;
+    const s = kit.pack[i];
+    const piece = { type, ...(s.count === 1 ? { left: s.left, hp: s.hp } : fresh(CATALOG, type)) };
+    s.count -= 1;
+    if (s.count === 0) kit.pack.splice(i, 1);
+    this.save(pid, kit);
+    return piece;
   }
 
   // PlayerMove (economy Task 8): `from`'s kit is gone, `to` has `kit`; in

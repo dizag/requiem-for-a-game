@@ -15,6 +15,7 @@ const { buildEconomy } = require("../server/compose/economy.cjs");
 const { buildEconomySide } = require("../server/compose/economy-side.cjs");
 const { OwnerFees } = require("../server/world/owner-fees.cjs");
 const { OwnerTempo } = require("../server/world/owner-tempo.cjs");
+const { OwnerBait } = require("../server/world/owner-bait.cjs");
 const { RelayEvents } = require("../server/events.cjs");
 const { MISSION_SWEEP_MS } = require("../src/config/relay-numbers.cjs");
 const { DEFAULTS } = await import("../src/config/numbers.js");
@@ -48,6 +49,8 @@ test("builds all parts and wires report and joined events", () => {
                    "missionCarry", "missionSweep"]) assert.equal(side[k], economy[k], k + " was rebuilt");
   assert.ok(side.ownerFees instanceof OwnerFees);
   assert.ok(side.ownerTempo instanceof OwnerTempo);
+  assert.ok(side.ownerBait instanceof OwnerBait);
+  assert.equal(side.ownerBait.kits, economy.kits);
   assert.equal(side.ownerTempo.sync, side.tempoSync);
   assert.equal(side.tempoSync.stamps, economy.roomStamps);
   const seen = [];
