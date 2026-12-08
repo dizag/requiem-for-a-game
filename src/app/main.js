@@ -203,7 +203,7 @@ const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggl
 const lobbyLine = () => { signals.ensurePresence(true); return state.presence; };
 const econNet = () => (state.cur && state.cur.net) || lobbyLine();
 const shop = new ShopWiring({ doc: document, net: econNet });
-const fee = new FeeWiring({ state, doc: document, net: econNet });
+const fee = new FeeWiring({ state, doc: document, net: econNet, nums: DEFAULTS });
 // maze tempo Task 8: the owner's tempo slider, beside every fee field
 const tempo = new TempoWiring({ state, doc: document, net: econNet, nums: DEFAULTS,
   after: (ms, f) => { setTimeout(f, ms); } });

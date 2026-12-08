@@ -33,7 +33,7 @@
                   "backFirst": 0.6, "backMax": 5, "reopenGap": 10, "lineKeep": 2 },
   "world":      { "flush": 2 },
   "wallet":     { "ledgerKeep": 100, "earnMax": 100000 },
-  "transit":    { "fee": 100, "feeMin": 10, "feeMax": 1000 },
+  "transit":    { "fee": 10, "feeMin": 10, "feeMax": 100, "feeStep": 1 },
   "mission":    { "every": 60, "maxOpen": 3, "distMin": 2, "distMax": 4,
                   "perSquare": 100, "deadline": 600 },
   "shop":       { "rescuePrice": 200, "rescueMax": 1 },

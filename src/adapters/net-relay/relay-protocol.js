@@ -49,10 +49,16 @@ const BAIT_OUT = {
   false: (code, i) => (typeof i.type === "string" && i.type && cellOk(i.x) && cellOk(i.y)
                        ? { t: "bait", code: code, type: i.type, x: i.x, y: i.y } : null),
 };
+// owner 2026-12-08: the fee slider's read {t:"fee", code} or set {t:"fee", code, fee}
+const FEE_OUT = {
+  true:  (code) => ({ t: "fee", code: code }),
+  false: (code, v) => (Number.isFinite(v) ? { t: "fee", code: code, fee: v } : null),
+};
 export const ECON_OUT = {
   shop: () => ({ t: "shop" }),
   buy: (item, n) => (typeof item === "string" && Number.isSafeInteger(n) && n > 0 ? { t: "buy", item: item, n: n } : null),
-  fee: (code, v) => (typeof code === "string" && code && Number.isFinite(v) ? { t: "fee", code: code, fee: v } : null),
+  // owner 2026-12-08: the fee is a slider too, so like the tempo {t:"fee", code} is a read
+  fee: (code, v) => (isCode(code) ? FEE_OUT[v === undefined](code, v) : null),
   tempo: (code, v) => (isCode(code) ? TEMPO_OUT[v === undefined](code, v) : null),
   bait: (code, i) => (isCode(code) && i ? BAIT_OUT[i.clear === true](code, i) : null),
 };

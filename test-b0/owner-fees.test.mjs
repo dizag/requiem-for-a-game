@@ -50,19 +50,34 @@ function setup() {
 }
 const ws = (cid) => ({ cid });
 
-test("owner sets 250: saved, replied", () => {
+test("owner sets 50: saved, replied", () => {
   const { grid, a, saved, sent, fees } = setup();
-  fees.onFee(ws("o"), { t: "fee", code: a.code, fee: 250 });
-  assert.equal(grid.byCode(a.code).fee, 250);
+  fees.onFee(ws("o"), { t: "fee", code: a.code, fee: 50 });
+  assert.equal(grid.byCode(a.code).fee, 50);
   assert.equal(saved.length, 1);
   assert.equal(saved[0].code, a.code);
-  assert.equal(saved[0].fee, 250);
-  assert.deepEqual(sent, [{ t: "fee", code: a.code, fee: 250 }]);
+  assert.equal(saved[0].fee, 50);
+  assert.deepEqual(sent, [{ t: "fee", code: a.code, fee: 50 }]);
 });
 
-test("5 → 10, 5000 → 1000, 99.6 → 100, -3 → 10", () => {
+test("owner 2026-12-08: {t:fee, code} with no fee reads it — 10 by default, no save", () => {
+  const { grid, a, b, saved, sent, fees } = setup();
+  fees.onFee(ws("o"), { t: "fee", code: a.code });
+  assert.deepEqual(sent.pop(), { t: "fee", code: a.code, fee: 10, read: true });
+  fees.onFee(ws("o"), { t: "fee", code: a.code, fee: 40 });
+  sent.pop();
+  fees.onFee(ws("o"), { t: "fee", code: a.code });
+  assert.deepEqual(sent.pop(), { t: "fee", code: a.code, fee: 40, read: true });
+  assert.equal(saved.length, 1, "a read saves nothing");
+  // another's maze: no read
+  fees.onFee(ws("o"), { t: "fee", code: b.code });
+  assert.equal(sent.pop().refused, "refused.feeOwner");
+  assert.equal(grid.byCode(a.code).fee, 40);
+});
+
+test("5 → 10, 5000 → 100, 99.6 → 100, -3 → 10", () => {
   const { grid, a, sent, fees } = setup();
-  for (const [v, want] of [[5, 10], [5000, 1000], [99.6, 100], [-3, 10]]) {
+  for (const [v, want] of [[5, 10], [5000, 100], [99.6, 100], [-3, 10]]) {
     fees.onFee(ws("o"), { t: "fee", code: a.code, fee: v });
     assert.equal(grid.byCode(a.code).fee, want, v + " was not clamped to " + want);
     assert.deepEqual(sent.pop(), { t: "fee", code: a.code, fee: want });
@@ -204,14 +219,14 @@ test("a join with the old fee still gets refused.fee", async () => {
   const hb = await ownMaze("of-b", PORT);
   await fund("of-a", ha, PORT, 400);
   const b = await client("of-b", PORT);
-  b.send({ t: "fee", code: hb.code, fee: 250 });
-  assert.deepEqual(await waitT(b, "fee"), { t: "fee", code: hb.code, fee: 250 });
-  // a's page saw 100 before the change: refused, nothing paid
-  const a1 = await transit("of-a", ha, hb, PORT, 100);
+  b.send({ t: "fee", code: hb.code, fee: 50 });
+  assert.deepEqual(await waitT(b, "fee"), { t: "fee", code: hb.code, fee: 50 });
+  // a's page saw 10 (the default) before the change: refused, nothing paid
+  const a1 = await transit("of-a", ha, hb, PORT, 10);
   assert.equal(refusalKey(await seatOf(a1)), "refused.fee");
   await closeC(a1);
   // the new fee is what beyond shows and what a transit pays
-  const a2 = await transit("of-a", ha, hb, PORT, 250);
+  const a2 = await transit("of-a", ha, hb, PORT, 50);
   const s = await seatOf(a2);
   assert.equal(refusalKey(s), null, "the transit at the new fee was refused: " + JSON.stringify(s));
   // the other way round: a cannot price b's maze
@@ -219,7 +234,7 @@ test("a join with the old fee still gets refused.fee", async () => {
   a2.send({ t: "fee", code: hb.code, fee: 10 });
   const no = await waitFor(a2, (m) => a2.msgs.indexOf(m) >= n && m.t === "fee");
   assert.equal(no.refused, "refused.feeOwner");
-  assert.equal(no.fee, 250);
+  assert.equal(no.fee, 50);
   await closeC(a2);
   await closeC(b);
 });

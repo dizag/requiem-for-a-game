@@ -10,6 +10,7 @@ import { FeeModel } from "../src/app/fee/model.js";
 import { FeeWiring } from "../src/app/fee/wiring.js";
 import { openPresence } from "../src/adapters/net-relay/relay-net.js";
 import { setLang } from "../src/lang/index.js";
+import { DEFAULTS } from "../src/config/numbers.js";
 
 test("parse '250' → 250, '' / 'abc' / '-3' → null", () => {
   const m = new FeeModel();
@@ -19,7 +20,10 @@ test("parse '250' → 250, '' / 'abc' / '-3' → null", () => {
 });
 
 function fakeNet(log){
-  return { shop: () => true, buy: () => true, fee(code, v){ log.push([code, v]); return true; } };
+  // owner 2026-12-08: a fee with no value is the slider's read
+  log.reads = log.reads || [];
+  return { shop: () => true, buy: () => true,
+           fee(code, v){ (v === undefined ? log.reads : log).push(v === undefined ? code : [code, v]); return true; } };
 }
 function stateOf(o){
   return { cur: null, curCode: "", homeCode: "", owned: false, mine: new Set(), ...o };
@@ -29,7 +33,7 @@ test("save sends {t:fee,fee}", () => {
   setLang("en");
   const log = [], d = fakeDom();
   const state = stateOf({ homeCode: "MAZE-H", owned: true, mine: new Set(["MAZE-H"]) });
-  const w = new FeeWiring({ state, doc: d.doc, net: () => fakeNet(log) });
+  const w = new FeeWiring({ state, doc: d.doc, net: () => fakeNet(log), nums: DEFAULTS });
   const host = d.slot();
   w.mount("lobby", host);
   const el = host.children[0];
@@ -37,7 +41,7 @@ test("save sends {t:fee,fee}", () => {
   assert.equal(el.save.textContent, "Transit fee");   // owner 2026-12-08: the name is the button
   el.input.value = "250";
   el.click(el.save);
-  assert.deepEqual(log, [["MAZE-H", 250]]);
+  assert.deepEqual([...log], [["MAZE-H", 250]]);
   w.onMsg({ t: "fee", code: "MAZE-H", fee: 250 });
   assert.equal(el.note.textContent, "Fee set to 250.");
   w.onMsg({ t: "fee", code: "MAZE-H", fee: 250, refused: "refused.feeOwner" });
@@ -74,7 +78,7 @@ test("hidden for a non-owner", () => {
   setLang("en");
   const log = [], d = fakeDom();
   const state = stateOf({ homeCode: "MAZE-H", cur: { net: fakeNet(log) }, curCode: "MAZE-O" });
-  const w = new FeeWiring({ state, doc: d.doc, net: () => fakeNet(log) });
+  const w = new FeeWiring({ state, doc: d.doc, net: () => fakeNet(log), nums: DEFAULTS });
   const slots = ["lobby", "map", "hud"].map((p) => { const h = d.slot(); w.mount(p, h); return h; });
   for (const h of slots) assert.equal(h.children[0].hidden, true);
   // another's maze: the HUD stays hidden, the map and lobby show my own one
@@ -91,7 +95,7 @@ test("in my own maze one fee field shows: the HUD's, not the map's above it", ()
   setLang("en");
   const log = [], d = fakeDom();
   const state = stateOf({ homeCode: "MAZE-H", mine: new Set(["MAZE-H"]), cur: { net: fakeNet(log) }, curCode: "MAZE-H" });
-  const w = new FeeWiring({ state, doc: d.doc, net: () => fakeNet(log) });
+  const w = new FeeWiring({ state, doc: d.doc, net: () => fakeNet(log), nums: DEFAULTS });
   const map = d.slot(), hud = d.slot();
   w.mount("map", map); w.mount("hud", hud);
   assert.deepEqual([map, hud].map((h) => h.children[0].hidden), [true, false]);
@@ -135,9 +139,10 @@ function fakeDom(){
   const make = () => {
     const el = node({ "data-fee": "" });
     el.input = node({ "data-fee-input": "" });
+    el.val = node({ "data-fee-val": "" });
     el.save = node({ "data-fee-x": "save", "data-t": "fee.label" });
     el.note = node({ "data-fee-note": "" });
-    el.append(el.input, el.save, el.note);
+    el.append(el.input, el.val, el.save, el.note);
     el.click = (target) => el.on.click({ target });
     return el;
   };
@@ -147,3 +152,36 @@ function fakeDom(){
   } };
   return { doc, slot: () => node() };
 }
+
+test("owner 2026-12-08: the fee is a slider 10..100, at 10 until the relay says, read once", () => {
+  setLang("en");
+  const log = [], d = fakeDom();
+  const state = stateOf({ homeCode: "MAZE-H", mine: new Set(["MAZE-H"]) });
+  const net = fakeNet(log);
+  const w = new FeeWiring({ state, doc: d.doc, net: () => net, nums: DEFAULTS });
+  const host = d.slot();
+  w.mount("lobby", host);
+  const el = host.children[0];
+  assert.deepEqual([el.input.min, el.input.max, el.input.step, el.input.value, el.val.textContent],
+                   ["10", "100", "1", "10", "10"]);
+  assert.deepEqual(log.reads, ["MAZE-H"], "the slider asks the relay once");
+  w.refresh();
+  assert.deepEqual(log.reads, ["MAZE-H"], "only once");
+  // the read's answer moves the slider and says nothing
+  w.onMsg({ t: "fee", code: "MAZE-H", fee: 40, read: true });
+  assert.deepEqual([el.input.value, el.val.textContent, el.note.textContent], ["40", "40", ""]);
+  // a save says so; the slider stays where it was set
+  w.onMsg({ t: "fee", code: "MAZE-H", fee: 60 });
+  assert.deepEqual([el.input.value, el.note.textContent], ["60", "Fee set to 60."]);
+  // a refusal keeps the last fee
+  w.onMsg({ t: "fee", code: "MAZE-H", fee: null, refused: "refused.feeOwner" });
+  assert.equal(el.input.value, "60");
+});
+
+test("the read on the wire is {t:fee, code} with no fee", async () => {
+  const { ECON_OUT } = await import("../src/adapters/net-relay/relay-protocol.js");
+  assert.deepEqual(ECON_OUT.fee("MAZE-H"), { t: "fee", code: "MAZE-H" });
+  assert.deepEqual(ECON_OUT.fee("MAZE-H", 30), { t: "fee", code: "MAZE-H", fee: 30 });
+  assert.equal(ECON_OUT.fee("MAZE-H", NaN), null);
+  assert.equal(ECON_OUT.fee("", 30), null);
+});

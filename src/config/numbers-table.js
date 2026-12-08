@@ -117,6 +117,7 @@ export const TABLE = {
   TRANSIT_FEE:    N("transit.fee",                     "plain",         0,     100000, "points", "Default points a transit pays to enter another player's maze."),
   TRANSIT_FEE_MIN: N("transit.feeMin",                 "plain",         0,     100000, "points", "The lowest transit fee a maze may ask."),
   TRANSIT_FEE_MAX: N("transit.feeMax",                 "plain",         0,     100000, "points", "The highest transit fee a maze may ask."),
+  TRANSIT_FEE_STEP: N("transit.feeStep",               "plain",         1,     1000,   "points", "One step of the owner's fee slider."),
   // economy T1 (economy spec 2026-11-21): missions and the shop
   MISSION_EVERY_MS: N("mission.every",                 "secMs",         5000,  3600000, "ms",     "How often the relay may place a mission package."),
   MISSION_MAX_OPEN: N("mission.maxOpen",               "plain",         0,     50,     "missions", "Most missions alive at once."),

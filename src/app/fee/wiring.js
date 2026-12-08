@@ -6,15 +6,17 @@
 // onMsg(m) takes the relay's {t:"fee"} answer; refresh() repaints after
 // the page's state changed (a maze owned or lost, an entry).
 //   o.state: PageState; o.doc: the document; o.net() -> a net with fee()
+//   o.nums: the numbers (TRANSIT_FEE, _MIN, _MAX, _STEP: the slider);
 //   o.createView: fee/view.js unless a test hands a fake.
 import { FeeModel } from "./model.js";
 import { createFeeView } from "./view.js";
 
 export class FeeWiring {
-  #state; #net; #model; #view;
+  #state; #net; #model; #view; #nums;
 
-  constructor({ state, doc, net, createView = createFeeView }){
+  constructor({ state, doc, net, nums, createView = createFeeView }){
     this.#state = state;
+    this.#nums = nums;
     this.#net = net;
     this.#model = new FeeModel();
     this.#view = createView(doc, { save: (place, text) => this.save(place, text) });
@@ -27,7 +29,17 @@ export class FeeWiring {
   }
 
   refresh(){
-    for (const place of this.#view.places()) this.#view.render(place, this.#model.panel(place, this.#state));
+    for (const place of this.#view.places()){
+      const p = this.#model.panel(place, this.#state, this.#nums);
+      this.#view.render(place, p);
+      if (p.show) this.#read(p.code);
+    }
+  }
+
+  // the first read of an owned maze's fee (once a net is there)
+  #read(code){
+    const n = this.#net();
+    if (n && this.#model.asked(code)) n.fee(code);
   }
 
   save(place, text){

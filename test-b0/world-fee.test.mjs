@@ -417,7 +417,7 @@ test("feeOf clamps, also for inverted or broken numbers", () => {
   assert.equal(feeOf(null, n), n.TRANSIT_FEE);
   assert.equal(feeOf(5000, n), n.TRANSIT_FEE_MAX);
   assert.equal(feeOf(0, n), n.TRANSIT_FEE_MIN, "no free transit");
-  assert.equal(feeOf(250, n), 250);
+  assert.equal(feeOf(50, n), 50);
   assert.equal(feeOf(NaN, n), n.TRANSIT_FEE, "a broken slot falls back to the default");
   assert.equal(feeOf("x", n), n.TRANSIT_FEE);
   assert.ok(Number.isInteger(feeOf(12.5, n)));

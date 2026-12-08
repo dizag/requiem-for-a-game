@@ -203,9 +203,8 @@
   .shop-r{display:flex;gap:6px}
   .fee label,.tempo label{display:flex;gap:6px;align-items:center}
   /* maze tempo Task 8: the owner's tempo slider (beside every fee field) */
-  .tempo input{flex:1;min-width:0}
-  .fee input{width:6em;font:inherit;background:#030614;color:#dfe6ff;
-    border:1px solid rgba(77,242,255,.35);border-radius:6px;padding:4px}
+  /* owner 2026-12-08: the fee is a slider too, 10..100 */
+  .tempo input,.fee input{flex:1;min-width:0}
   /* economy Task 15: the delivery window (the package's taker only; over
      the maze and the lobby, top right) */
   #missionWin{position:fixed;top:8px;right:8px;z-index:42;width:min(60vw,240px);--mission-alpha:.65}
@@ -281,7 +280,7 @@
 <template id="tpl-shop-btn"><button type="button" class="shop-btn" data-shop-x="open" data-t="shop.title"></button></template>
 <template id="tpl-shop"><div class="shop"><h3 data-t="shop.title"></h3><div class="shop-bal" data-shop-bal></div><div class="shop-wares" data-shop-wares></div><div class="shop-err" data-shop-err hidden></div><div class="shop-r"><button type="button" class="alt" data-shop-x="close" data-t="shop.close"></button></div></div></template>
 <template id="tpl-shop-ware"><div class="shop-ware"><span class="shop-name" data-shop-name></span><span class="shop-price" data-shop-price></span><button type="button" data-shop-x="buy" data-t="shop.buy"></button></div></template>
-<template id="tpl-fee"><div class="fee"><label><input name="fee" type="text" inputmode="numeric" autocomplete="off" data-fee-input></label><button type="button" data-fee-x="save" data-t="fee.label"></button><div class="fee-note" data-fee-note></div></div></template>
+<template id="tpl-fee"><div class="fee"><label><input name="fee" type="range" data-fee-input><span data-fee-val></span></label><button type="button" data-fee-x="save" data-t="fee.label"></button><div class="fee-note" data-fee-note></div></div></template>
 <!-- maze tempo Task 8: the owner's tempo slider (src/app/tempo/view.js clones it into each slot,
      beside the fee field; [data-tempo-x] = a command, [data-t] = its key) -->
 <template id="tpl-tempo"><div class="tempo"><label><input name="tempo" type="range" data-tempo-input><span data-tempo-val></span></label><button type="button" data-tempo-x="save" data-t="tempo.label"></button><div class="tempo-note" data-tempo-note></div></div></template>
