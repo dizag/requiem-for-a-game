@@ -221,12 +221,13 @@ test("controller: redraw paints the last map again with the current goal", () =>
   assert.deepEqual(shown[1], mapModel(MSG, goal));
 });
 
-// final fix 4: the map's canvas fits a small screen — CSS only (index.html)
-test("the world-map canvas shrinks to its box (CSS)", async () => {
+// final fix 4: the map fits a small screen — CSS only (index.html); owner
+// 2026-12-08: by a box that fits and scrolls, the canvas keeps its full size
+test("the world-map box fits a small screen and scrolls (CSS)", async () => {
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const rule = page.match(/\.worldmap canvas\{([^}]*)\}/);
-  assert.ok(rule, "no .worldmap canvas rule");
+  const rule = page.match(/\.worldmap-scroll\{([^}]*)\}/);
+  assert.ok(rule, "no .worldmap-scroll rule");
   assert.match(rule[1], /max-width:100%/);
-  assert.match(rule[1], /height:auto/);
+  assert.match(rule[1], /overflow:auto/);
 });

@@ -156,7 +156,9 @@
   .worldmap{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;
     background:rgba(7,11,30,.94);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:10px}
   .worldmap h3{margin:0;font-size:13px;letter-spacing:1px;color:#4df2ff}
-  .worldmap canvas{max-height:40vh;max-width:100%;height:auto;box-shadow:none;border-radius:6px}
+  /* owner 2026-12-08: the map grows with the players, so it scrolls in its box at full size */
+  .worldmap-scroll{max-width:100%;max-height:40vh;overflow:auto;border-radius:6px}
+  .worldmap-scroll canvas{max-width:none;max-height:none;width:auto;height:auto;box-shadow:none;border-radius:6px}
   .worldmap-key{color:#9fb0e8;font-size:11px}
   /* economy Task 14: the shop window and the owner's fee field (a slot each
      in the lobby panel, the world map and under the maze) */
@@ -245,7 +247,7 @@
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
-<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><canvas width="1" height="1"></canvas><div class="worldmap-key" data-t="map.here"></div><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></template>
+<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></template>
 <!-- economy Task 14: the shop and the owner's fee field (src/app/shop/view.js
      and src/app/fee/view.js clone these into each slot: the shop in the lobby
      panel and the HUD, the fee also in the world map; [data-shop-x] / [data-fee-x] = a command, [data-t] = its key) -->

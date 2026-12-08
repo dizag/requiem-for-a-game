@@ -63,7 +63,10 @@
   .duo{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
   #worldMap{flex:0 1 auto;min-width:0}
   .duo #watch{flex:1 1 520px;min-width:0;margin-top:0}
-  #worldMap canvas{display:block;max-width:100%;height:auto;cursor:pointer;background:#04070f;border-radius:8px}
+  #worldMap canvas{display:block;cursor:pointer;background:#04070f;border-radius:8px}
+  /* owner 2026-12-08: the map grows with the players, so it scrolls in its box at full size */
+  .worldmap-scroll{max-width:100%;max-height:75vh;overflow:auto;border-radius:8px}
+  .worldmap-scroll canvas{max-width:none;max-height:none;width:auto;height:auto}
   .watchbox{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
   #squareCard{flex:1 1 220px;min-width:200px}
   #squareCard h3:first-child{margin-top:0}
@@ -96,7 +99,7 @@
 <!-- admin world map: #worldMap holds the players' map view (src/app/worldmap/view.js
      clones tpl-worldmap); #squareCard holds one admSquareTpl (src/app/admin/card-view.js),
      its rows admFactTpl rows -->
-<template id="tpl-worldmap"><div class="worldmap"><canvas width="1" height="1"></canvas></div></template>
+<template id="tpl-worldmap"><div class="worldmap"><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div></div></template>
 <template id="admSquareTpl"><div><h3 data-t="admin.card.square"></h3><div class="note" data-f="note"></div><table><tbody data-f="square"></tbody></table><h3 data-t="admin.card.maze"></h3><table><tbody data-f="maze"></tbody></table><h3 data-t="admin.card.live"></h3><table><tbody data-f="live"></tbody></table></div></template>
 <template id="admNoRoomsTpl"><tr><td colspan="7" class="note" data-t="admin.rooms.none"></td></tr></template>
 
