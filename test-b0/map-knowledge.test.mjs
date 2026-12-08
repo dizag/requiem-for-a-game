@@ -242,3 +242,23 @@ test("onPushAll: every listener runs on pushAll, after the players' maps", () =>
   k.pushAll();
   assert.deepEqual(heard, [1, "second"]);
 });
+
+test("owner 2026-12-08: my lobby line's map also says where I play (here), not null", () => {
+  // the page has two sockets: the room's and the lobby line (the shop, the
+  // fee); both get the map, and the one heard last used to wipe "here"
+  const inRoom = sock("cid-A"), lobby = sock("cid-A");
+  const { homes, knowledge: k } = make([], [inRoom, lobby]);
+  homes.load([]);
+  homes.placeHome("cid-A");
+  const sq = homes.homeSq("cid-A");
+  inRoom.room = { sq, N: 1, seatCid: ["cid-A"] };
+  inRoom.idx = 0;
+  k.pushMap("cid-A");
+  assert.deepEqual(inRoom.sent[0].here, { x: sq.x, y: sq.y });
+  assert.deepEqual(lobby.sent[0].here, { x: sq.x, y: sq.y });
+  // out of every room: no here anywhere
+  inRoom.room = null; inRoom.idx = -1;
+  k.pushMap("cid-A");
+  assert.equal(inRoom.sent[1].here, null);
+  assert.equal(lobby.sent[1].here, null);
+});

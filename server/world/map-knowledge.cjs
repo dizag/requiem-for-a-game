@@ -121,8 +121,8 @@ class MapKnowledge {
      changes owner or is freed. */
   mapOf(cid, sock) {
     const grid = this.homes.grid;
-    const r = sock && sock.room;
-    const here = (r && sock.idx >= 0 && r.sq) ? { x: r.sq.x, y: r.sq.y } : null;
+    const r = this.playRoom(cid, sock);
+    const here = (r && r.sq) ? { x: r.sq.x, y: r.sq.y } : null;
     const cells = this.known.get(cid) || [];
     // 2026-12-06 (owner): every owned square is on everyone's map, with its
     // owner's colour, known or not; fog only around the CID's own known ones
@@ -185,6 +185,15 @@ class MapKnowledge {
       out.push(this.hueOf(r.seatCid[i]));
     }
     return out;
+  }
+  /* the room the CID plays in: this socket's, else (owner 2026-12-08) the
+     room of another of its sockets — the page's lobby line (shop, fee) has
+     none, and its map, heard last, wiped "here" off the world map */
+  playRoom(cid, sock) {
+    const seated = (s) => !!s && !!s.room && s.idx >= 0;
+    if (seated(sock)) return sock.room;
+    const other = this.socketsOf(cid).find((s) => s !== sock && s.readyState === 1 && seated(s));
+    return other ? other.room : null;
   }
   pushMap(cid) {
     if (!cid || !this.homes.grid) return;
