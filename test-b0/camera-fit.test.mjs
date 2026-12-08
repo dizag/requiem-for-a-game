@@ -69,3 +69,13 @@ test("one axis fits: x centred, y follows and clamps", () => {
   assert.equal(c.ox, (1000 - 28 * 12) / 2);
   assert.equal(c.oy, 300 - 31 * 12);
 });
+
+test("small area: a standing hero gives a stable view (dead zone never inverts)", () => {
+  const spec = { ...base, areaW: 60, areaH: 50, cols: 50, rows: 70 }; // 2*edge*cell > area
+  const hero = { x: 20, y: 30 };
+  const a = fitCamera(spec, hero, null);
+  const b = fitCamera(spec, hero, { ox: a.ox, oy: a.oy });
+  const c = fitCamera(spec, hero, { ox: b.ox, oy: b.oy });
+  assert.deepEqual([b.ox, b.oy], [a.ox, a.oy]);
+  assert.deepEqual([c.ox, c.oy], [a.ox, a.oy]);
+});

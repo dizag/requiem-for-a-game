@@ -10,7 +10,8 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 function axis(area, n, cell, h, edge, prevO) {
   const span = n * cell;
   if (span <= area) return { o: (area - span) / 2, fit: true };
-  const lo = edge * cell, hi = area - edge * cell;
+  const px = Math.min(edge * cell, area / 2); // cap: the dead zone never inverts
+  const lo = px, hi = area - px;
   const s = prevO == null ? area / 2 : prevO + (h + 0.5) * cell; // hero centre on screen
   let o = prevO == null ? area / 2 - (h + 0.5) * cell : prevO;
   if (prevO != null && s < lo) o = prevO + (lo - s);
