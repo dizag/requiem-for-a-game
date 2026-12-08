@@ -251,6 +251,15 @@
     .pack-slot.sel,#cmd button.on{outline:3px solid Highlight}
     .siege-alert{border-bottom:2px solid CanvasText}
   }
+  /* desktop mode Task 6: the leave dialog (native modal: top layer, Esc, focus) */
+  body[data-view="desktop"] dialog.exit-confirm:modal{overscroll-behavior:contain;font-size:14px;color:#cfe9ff;
+    background:rgba(7,11,30,.96);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:14px;width:min(360px,92vw)}
+  body[data-view="desktop"] dialog.exit-confirm::backdrop{background:rgba(2,4,14,.55);overflow:hidden;overscroll-behavior:contain}
+  body[data-view="desktop"] .exit-confirm h1{margin:0 0 12px;font-size:16px;color:#4df2ff;text-align:center;letter-spacing:.6px}
+  body[data-view="desktop"] .exit-r{display:flex;gap:8px}
+  body[data-view="desktop"] .exit-r button{flex:1;font:inherit;font-size:14px;font-weight:700;padding:10px 6px;
+    color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
+  body[data-view="desktop"] .exit-r button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
 </style>
 </head>
 <body>
@@ -281,6 +290,8 @@
 <template id="tpl-portal"><div class="portal"><div class="portal-who"></div><div class="portal-fee" data-stat="fee"></div><div class="portal-def" data-stat="def"></div><div class="portal-held" data-stat="held"></div><div class="portal-tempo" data-stat="tempo"></div><div class="portal-r"><button type="button" data-x="attack" data-t="portal.attack"></button><button type="button" data-x="transit" data-t="portal.transit"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
+<!-- desktop mode Task 6: the "Leave the game?" dialog (src/app/view-mode/exit-confirm.js clones it, fills [data-t], opens it with showModal) -->
+<template id="exitConfirmTpl"><dialog class="exit-confirm" aria-labelledby="exitAsk"><h1 id="exitAsk" data-t="exit.ask"></h1><div class="exit-r"><button type="button" data-act="yes" data-t="exit.yes"></button><button type="button" data-act="no" class="alt" autofocus data-t="exit.no"></button></div></dialog></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
 <template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></div></template>
 <!-- economy Task 14: the shop and the owner's fee field (src/app/shop/view.js

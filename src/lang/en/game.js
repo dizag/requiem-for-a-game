@@ -1,6 +1,10 @@
 // src/lang/en/game.js — English texts: the core messages, the banners, the death line and the HUD.
 // Merged by src/lang/en.js in a fixed order (Object.keys order).
 export default {
+  // exit dialog (desktop mode)
+  "exit.ask": "Leave the game?",
+  "exit.yes": "LEAVE",
+  "exit.no": "STAY",
   // core messages (w.msg)
   "conquest.won": "THE MAZE IS YOURS",
   "conquest.toast": "Maze conquered — it's yours!",
