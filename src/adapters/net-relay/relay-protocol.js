@@ -33,16 +33,26 @@ export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
    fee} — or null for a bad argument. Maze tempo Task 8: the owner's tempo
    slider, {t:"tempo", code} (a read) and {t:"tempo", code, v} (a set);
    the relay's {t:"tempo"} answer goes the same way. */
-export const ECON_T = new Set(["shop", "fee", "mission", "tempo"]);
+export const ECON_T = new Set(["shop", "fee", "mission", "tempo", "bait"]);
 const isCode = (code) => typeof code === "string" && !!code;
 // maze tempo Task 8: by "a value came along" — the owner's set, or a read
 const TEMPO_OUT = {
   true:  (code) => ({ t: "tempo", code: code }),
   false: (code, v) => (Number.isFinite(v) ? { t: "tempo", code: code, v: v } : null),
 };
+// ghost-command Task 6: the owner's bait, {t:"bait", code, type, x, y} (put
+// one item down) or {t:"bait", code, clear:true}; the answer is {t:"bait",
+// code, ok:true} or {t:"bait", code, refused:key}. By "a clear".
+const cellOk = (n) => Number.isSafeInteger(n) && n >= 0;
+const BAIT_OUT = {
+  true:  (code) => ({ t: "bait", code: code, clear: true }),
+  false: (code, i) => (typeof i.type === "string" && i.type && cellOk(i.x) && cellOk(i.y)
+                       ? { t: "bait", code: code, type: i.type, x: i.x, y: i.y } : null),
+};
 export const ECON_OUT = {
   shop: () => ({ t: "shop" }),
   buy: (item, n) => (typeof item === "string" && Number.isSafeInteger(n) && n > 0 ? { t: "buy", item: item, n: n } : null),
   fee: (code, v) => (typeof code === "string" && code && Number.isFinite(v) ? { t: "fee", code: code, fee: v } : null),
   tempo: (code, v) => (isCode(code) ? TEMPO_OUT[v === undefined](code, v) : null),
+  bait: (code, i) => (isCode(code) && i ? BAIT_OUT[i.clear === true](code, i) : null),
 };

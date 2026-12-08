@@ -40,9 +40,10 @@ The full vision is in [game_design_document.md](game_design_document.md).
   the attacker holds every flag. A newcomer gets a short shield.
 
 ### Ghosts
-- **Four kinds:** guard, patrol, hunter and ambusher, each with its own way
-  of moving.
-- **Modifiers:** hidden and fast.
+- **Two kinds:** patrol, and ambush with a bait. The owner picks a group of
+  ghosts (or ALL) in the command panel and taps the plan: a patrol sweeps the
+  area round the tap; an ambush puts one backpack item down as bait, and
+  ghosts spring on a foreign hero who comes near it.
 - **More ghosts** join as more heroes come in and as the maze is eaten.
 
 ### The world
@@ -87,8 +88,8 @@ The full vision is in [game_design_document.md](game_design_document.md).
 - [ ] **Market** in the style of Heroes of Might and Magic III, starting
   with artifacts and their stats. Today there is only a fixed shop.
 - [ ] **Moving mazes:** a maze's inner walls can shift over time.
-- [ ] **Smarter ghosts:** bait, alert and link modifiers, and simple
-  if-then orders from the owner.
+- [ ] **Smarter ghosts:** bait is in (partly); alert and link modifiers, and
+  simple if-then orders from the owner, are still to do.
 - [ ] **Cargo and trade** between squares; price differences to profit from.
 - [ ] **Politics:** pacts, clans, lending ghosts to allies.
 - [ ] **Game modes:** declared war, capture the flag, king of the hill,

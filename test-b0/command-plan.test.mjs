@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/config/numbers.js";
-// the plan still reads a picked ghost's points from a {ghost, type, region,
-// route, home} state (Task 6 moves it to the group); a local one, not the panel's
-const newState = () => ({ ghost: -1, type: null, region: null, route: [], home: null });
+// the panel's state: the picked group (S.sel); the orders come from the View
+const newState = (...sel) => ({ sel: new Set(sel), type: "patrol", baitType: null });
+const ROUTE_VIEW = { "ghost-route": { ghosts: [{ ghost: 2, ci: 2, route: [[1, 1], [3, 1], [3, 3]] }] } };
 
 /** a small fake View: 10x10, a wall at (0,0), the plugins' entries */
 function fakeView(plugins = {}){
@@ -66,7 +66,7 @@ function planView(extra = {}){
 
 test("drawPlan draws every live hero, shielded too, and every ghost", () => {
   const { ctx, rec } = fakeCtx();
-  const S = newState(); S.ghost = 1;
+  const S = newState(1);
   drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
   const heroDots = rec.arcFills.filter(s => /^H\d$/.test(s));
   assert.deepEqual(heroDots.sort(), ["H0", "H1"]);
@@ -80,17 +80,42 @@ test("drawPlan draws every live hero, shielded too, and every ghost", () => {
   assert.deepEqual(rims.sort(), ["G0", "G2"]);
   assert.equal(rec.fillRects.filter(r => r.style === "WALL").length, 1);
 });
-test("drawPlan draws the picked ghost's points (state first, else the View)", () => {
-  const S = newState(); S.ghost = 2; S.type = "patrol"; S.route = [[1, 1], [3, 1], [3, 3]];
+test("drawPlan draws the picked group's orders from the View", () => {
   const a = fakeCtx();
-  drawPlan(a.ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
+  drawPlan(a.ctx, planView({ plugins: ROUTE_VIEW }), newState(2), planLayout(10, 10, 100, 100), COL, SZ);
   assert.equal(a.rec.texts, 6, "three numbered route points: drawRoute's, then the plan's discs");
   assert.equal(a.rec.arcFills.filter(s => s === "G2").length, 3, "a filled disc per point in the ghost's colour");
-  const S2 = newState(); S2.ghost = 2;
   const b = fakeCtx();
   const plugins = { "ghost-patrol": { show: false, ghosts: [{ ghost: 2, ci: 2, region: [1, 1, 4, 4] }] } };
-  drawPlan(b.ctx, planView({ plugins }), S2, planLayout(10, 10, 100, 100), COL, SZ);
+  drawPlan(b.ctx, planView({ plugins }), newState(2), planLayout(10, 10, 100, 100), COL, SZ);
   assert.equal(b.rec.strokeRects.filter(r => r.style === "G2").length, 1, "the region from the View");
+  const c = fakeCtx();
+  drawPlan(c.ctx, planView({ plugins }), newState(0, 1), planLayout(10, 10, 100, 100), COL, SZ);
+  assert.equal(c.rec.strokeRects.filter(r => r.style === "G2").length, 1, "a ghost out of the group: its rim only, no order");
+});
+test("drawPlan: the whole group is lit, the rest faded", () => {
+  const { ctx, rec } = fakeCtx();
+  drawPlan(ctx, planView(), newState(0, 2), planLayout(10, 10, 100, 100), COL, SZ);
+  const alpha = (g) => rec.fillRects.find(r => r.style === g).alpha;
+  assert.equal(alpha("G0"), 1);
+  assert.equal(alpha("G2"), 1);
+  assert.equal(alpha("G1"), 0.6);
+});
+const BAIT_FLOOR = { artifacts: { floor: [{ x: 4, y: 4, sprite: "box", bait: true }, { x: 6, y: 6, sprite: "box" }] } };
+test("drawPlan: the radar ring round the bait, only with a bait in the View", () => {
+  const a = fakeCtx(); const arcs = [];
+  a.ctx.arc = (x, y, r) => arcs.push({ x, y, r, style: a.ctx.strokeStyle });
+  const col = { ...COL, radar: "RADAR", bait: "BAIT" };
+  const L = planLayout(10, 10, 100, 100);
+  drawPlan(a.ctx, planView({ plugins: BAIT_FLOOR }), newState(), L, col, { ...SZ, baitRadar: 10 });
+  const ring = arcs.filter(x => x.style === "RADAR" && x.r === 10 * L.cell);
+  assert.equal(ring.length, 1, "one ring: the plain pile has none");
+  assert.ok(arcs.every(x => x.r !== 10 * L.cell || x.x === 4.5 * L.cell), "round the bait only");
+  assert.deepEqual([ring[0].x, ring[0].y, ring[0].r], [4.5 * L.cell, 4.5 * L.cell, 10 * L.cell]);
+  const b = fakeCtx(); const arcsB = [];
+  b.ctx.arc = (x, y, r) => arcsB.push(b.ctx.strokeStyle);
+  drawPlan(b.ctx, planView({ plugins: { artifacts: { floor: [{ x: 6, y: 6, sprite: "box" }] } } }), newState(), L, col, { ...SZ, baitRadar: 10 });
+  assert.equal(arcsB.includes("RADAR"), false, "no bait in the View: no ring");
 });
 test("heroMark: owner / transit / attack, ours vs foreign", () => {
   const V = planView({ mode: "owned", conquest: { ownerSeat: 0 }, me: 0,
@@ -108,8 +133,7 @@ test("config: the small plan's sizes", () => {
 });
 test("drawPlan: the picked ghost's fade comes from sz", () => {
   const { ctx, rec } = fakeCtx();
-  const S = newState(); S.ghost = 1;
-  drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL, { ...SZ, fadeAlpha: 50 });
+  drawPlan(ctx, planView(), newState(1), planLayout(10, 10, 100, 100), COL, { ...SZ, fadeAlpha: 50 });
   assert.equal(rec.fillRects.find(r => r.style === "G0").alpha, 0.5);
 });
 test("drawPlan rings each hero ours / foreign in owned mode", () => {
@@ -125,22 +149,13 @@ test("drawPlan: the route numbers are readable discs, ink on the ghost's colour"
   const { ctx } = fakeCtx();
   const texts = [];
   ctx.fillText = (txt) => texts.push({ txt, style: ctx.fillStyle, font: ctx.font });
-  const S = newState(); S.ghost = 2; S.type = "patrol"; S.route = [[1, 1], [3, 1]];
-  drawPlan(ctx, planView(), S, planLayout(10, 10, 100, 100), COL, SZ);
+  drawPlan(ctx, planView({ plugins: ROUTE_VIEW }), newState(2), planLayout(10, 10, 100, 100), COL, SZ);
   const plan = texts.filter(x => x.style === "INK");
-  assert.deepEqual(plan.map(x => x.txt), ["1", "2"]);
+  assert.deepEqual(plan.map(x => x.txt), ["1", "2", "3"]);
   assert.ok(plan.every(x => x.font.includes(SZ.routeFont + "px")));
 });
 
 // ---- final review minors (M1, M5, M6, M7, M8) ----
-const PATROL_VIEW = { "ghost-patrol": { show: false, ghosts: [{ ghost: 2, ci: 2, region: [1, 1, 4, 4] }] } };
-
-test("M1: a fresh type (or CLEAR) shows its own empty points, not the View's old order", () => {
-  const S = newState(); S.ghost = 2; S.type = "patrol";             // PATROL lit, no route yet
-  const { ctx, rec } = fakeCtx();
-  drawPlan(ctx, planView({ plugins: PATROL_VIEW }), S, planLayout(10, 10, 100, 100), COL, SZ);
-  assert.equal(rec.strokeRects.filter(r => r.style === "G2").length, 0, "the old GUARD square is not drawn");
-});
 
 /** a fake ctx that records every moveTo / lineTo point and arc radius */
 function pathCtx(){
@@ -181,12 +196,11 @@ test("M5: a hero icon's half size is at most half a cell", () => {
   assert.ok(Math.max(...ys) - Math.min(...ys) <= L.cell + 1e-9, "icon height <= one cell");
 });
 test("M6: on big cells the route disc covers drawRoute's own ring", () => {
-  const S = newState(); S.ghost = 2; S.type = "patrol"; S.route = [[1, 1], [3, 1]];
   const L = planLayout(10, 10, 300, 300);                              // 30 px cells
   const { ctx, rec } = pathCtx();
-  drawPlan(ctx, planView(), S, L, COL, SZ);
-  // drawRoute's two rings first (in G2 too), then the plan's two discs
-  const discs = rec.radii.filter(a => a.style === "G2").map(a => a.r).slice(-2);
+  drawPlan(ctx, planView({ plugins: ROUTE_VIEW }), newState(2), L, COL, SZ);
+  // drawRoute's three rings first (in G2 too), then the plan's three discs
+  const discs = rec.radii.filter(a => a.style === "G2").map(a => a.r).slice(-3);
   const ring = L.cell * 0.3 + Math.max(1, L.cell / 10) / 2;            // drawRoute's ring, outer edge
   assert.ok(discs.every(r => r >= ring), discs + " >= " + ring);
 });

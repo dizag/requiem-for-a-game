@@ -45,6 +45,8 @@ export function installApi(R) {
   net.fee = function (code, v) { return econ(ECON_OUT.fee(code, v)); };
   // maze tempo Task 8: my maze's tempo slider — a read (no v) or a set
   net.tempo = function (code, v) { return econ(ECON_OUT.tempo(code, v)); };
+  // ghost-command Task 6: my maze's bait (the intent {type, x, y} or {clear:true})
+  net.bait = function (code, i) { return econ(ECON_OUT.bait(code, i)); };
   net.onTick = function (cb) { R.tickCb = cb; };
   net.onResume = function (cb) { R.resumeCb = cb; };
   net.onCarry = function (cb) { R.carryCb = cb; R.tryCarry(); };

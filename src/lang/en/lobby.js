@@ -48,9 +48,9 @@ export default {
   "refused.tempoOwner": "Only the owner can change the tempo.",
   "refused.tempoWait": "Try again in {n} s.",
   "refused.tempoValue": "That tempo is not allowed.",
-  "refused.baitOwner": "Only the owner can put a bait down.",
-  "refused.baitNoItem": "You have no such item.",
+  "refused.baitOwner": "Not your maze",
+  "refused.baitNoItem": "No item for bait",
   "refused.baitCell": "The bait cannot go outside the maze.",
   "refused.baitPackFull": "Your backpack has no room for the bait that would come back.",
-  "refused.baitAsleep": "The maze is asleep; wait until someone plays in it.",
+  "refused.baitAsleep": "The maze is asleep",
 };

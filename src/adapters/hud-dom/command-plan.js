@@ -3,14 +3,16 @@
 // Pure canvas drawing on a plain 2D ctx: no DOM lookup, no HTML, no theme
 // import; colours come only from col = {ghost(ci), hero(i, view), ours,
 // foreign, wall, ink (the route numbers' dark colour), neutral (a tower
-// nobody holds)}, and the sizes
+// nobody holds), radar (the bait's ring), bait (its dot)}, and the sizes
 // only from sz = {fadeAlpha, heroR, meR, ghostSize, ringGap, iconSize,
-// routeR, routeFont, routeCover, tower (a tower's radius, % of a cell)}: the commands.plan.* numbers
+// routeR, routeFont, routeCover, tower (a tower's radius, % of a cell),
+// baitRadar (the bait radar's radius, cells)}: the commands.plan.* numbers
 // (numbers-table.js), in % except routeR / routeFont (CSS px), handed in
 // by main.js (no config
 // import here either). Plan space: cell (x, y) covers [x*cell, (x+1)*cell)
 // on each axis.
-// Draw order: walls, the siege towers, the picked ghost's points, the ghosts, the live heroes
+// Draw order: walls, the siege towers, the bait's radar ring, the picked
+// group's points, the ghosts, the live heroes
 // with their marks (ring ours / foreign + a tiny line icon, heroMark).
 import { drawRegion } from "../../plugins/ghost-patrol/view.js";
 import { drawRoute } from "../../plugins/ghost-route/view.js";
@@ -19,7 +21,7 @@ import { orderInView } from "./command-orders.js";
 import { ICON } from "./command-plan-icons.js";
 
 const PCT = 100;                               // the sz values are in %
-// picked ghost vs the rest -> its alpha in %
+// ghost in the picked group (S.sel) vs the rest -> its alpha in %
 const GHOST_ALPHA = { true: () => PCT, false: (sz) => sz.fadeAlpha };
 // me vs others -> the dot's radius in % of a cell
 const HERO_R = { true: (sz) => sz.meR, false: (sz) => sz.heroR };
@@ -95,13 +97,6 @@ function drawTowers(ctx, view, c, col, sz){
   ctx.restore();
 }
 
-/** the picked ghost's points: the panel state's once it has a type (a
- *  fresh type or CLEAR shows its own empty points, never the old order),
- *  else the View's order */
-function pointsOf(view, S){
-  return S.type ? S : orderInView(view, S.ghost);
-}
-
 // each kind of point -> the plugin's own drawing (cell centres at cell*c,
 // hence the half-cell shift below)
 const POINT_DRAW = [
@@ -131,15 +126,39 @@ function drawRouteLabels(ctx, route, color, c, col, sz){
   ctx.textBaseline = "alphabetic";
 }
 
+// the picked group's ghosts, ascending (S.sel is a Set)
+const pickedOf = (S) => (S && S.sel ? [...S.sel].sort((a, b) => a - b) : []);
+
+/** the orders of the picked group, as the View shows them */
 function drawPoints(ctx, view, S, c, col, sz){
-  if (!(S && S.ghost >= 0)) return;
-  const g = view.ghosts[S.ghost];
-  const color = col.ghost(g ? g.ci : S.ghost);
-  const P = pointsOf(view, S);
+  for (const gi of pickedOf(S)){
+    const g = view.ghosts[gi];
+    const color = col.ghost(g ? g.ci : gi);
+    const P = orderInView(view, gi);
+    ctx.save();
+    ctx.translate(c / 2, c / 2);
+    for (const d of POINT_DRAW) d.draw(ctx, P[d.key], color, c);
+    drawRouteLabels(ctx, P.route, color, c, col, sz);
+    ctx.restore();
+  }
+}
+
+/** the bait on the floor (the View's artifacts floor, bait:true): its dot and
+ *  the radar's ring, sz.baitRadar cells round it, dashed, in col.radar */
+function drawBait(ctx, view, c, col, sz){
+  const a = view.plugins && view.plugins.artifacts;
+  const baits = (a && Array.isArray(a.floor) ? a.floor : []).filter(f => f.bait);
+  if (!baits.length) return;
   ctx.save();
-  ctx.translate(c / 2, c / 2);
-  for (const d of POINT_DRAW) d.draw(ctx, P[d.key], color, c);
-  drawRouteLabels(ctx, P.route, color, c, col, sz);
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  for (const f of baits){
+    const x = (f.x + 0.5) * c, y = (f.y + 0.5) * c;
+    ctx.strokeStyle = col.radar;
+    ctx.beginPath(); ctx.arc(x, y, sz.baitRadar * c, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = col.bait;
+    ctx.beginPath(); ctx.arc(x, y, Math.max(2, c * sz.tower / PCT / 2), 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -157,7 +176,7 @@ function drawGhosts(ctx, view, S, c, col, sz){
   const s = Math.max(2, c * sz.ghostSize / PCT);
   for (let i = 0; i < view.ghosts.length; i++){
     const g = view.ghosts[i];
-    const picked = !!S && i === S.ghost, x = (g.x + 0.5) * c - s / 2, y = (g.y + 0.5) * c - s / 2;
+    const picked = !!(S && S.sel && S.sel.has(i)), x = (g.x + 0.5) * c - s / 2, y = (g.y + 0.5) * c - s / 2;
     ctx.globalAlpha = GHOST_ALPHA[picked](sz) / PCT;
     GHOST_RECT[!!g.eaten](ctx, x, y, s, col.ghost(g.ci));
     ctx.globalAlpha = 1;
@@ -184,12 +203,13 @@ function drawHeroes(ctx, view, c, col, sz, me){
   }
 }
 
-/** the whole plan: walls, the picked ghost's points, ghosts, heroes; me =
+/** the whole plan: walls, the bait, the picked group's points, ghosts, heroes; me =
  *  the seat the hero marks are seen from (default view.me) */
 function drawPlan(ctx, view, S, L, col, sz, me = view.me){
   const c = L.cell;
   drawWalls(ctx, view, c, col);
   drawTowers(ctx, view, c, col, sz);
+  drawBait(ctx, view, c, col, sz);
   drawPoints(ctx, view, S, c, col, sz);
   drawGhosts(ctx, view, S, c, col, sz);
   drawHeroes(ctx, view, c, col, sz, me);

@@ -18,14 +18,19 @@
 //    no APPLY: a tap on the plan queues what command-orders.js says for
 //    every living ghost of the group; the latest order per ghost goes out
 //    on the next frames (command-queue.js) and waits until the loop accepts
-//    it, so a burst loses nothing. Logic only here: the look, texts and the
-//    bait's relay message are Task 6.
+//    it, so a burst loses nothing. The bait row (the backpack, command-pack.js)
+//    and its message line sit under the kinds; AMBUSH is dimmed with an empty
+//    pack. A {k:"bait"} intent does not go to the loop: o.onBait(intent) sends
+//    it to the relay (src/app/command/bait-wiring.js); o.pack() is my own
+//    backpack (my main loop's View, not the commanded maze's).
 // The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl); this
 // clones it and fills the texts ([data-t] = the text key, textContent only).
 // The plan is drawn by command-plan.js with col / sz handed in by main.js.
 import { t } from "../../lang/index.js";
 import { newState, pressGhost, pressAll, pressType, tapCell, pressClear,
-         syncFromView } from "./command-orders.js";
+         syncFromView, baitBlock, pickBait } from "./command-orders.js";
+import { cellAt, nearestOpen } from "./command-panel-rules.js";
+import { createPackRow, pressBait } from "./command-pack.js";
 import { planLayout, planCell, drawPlan } from "./command-plan.js";
 import { ICON } from "./command-plan-icons.js";
 import { queueOrders, flushOrders } from "./command-queue.js";
@@ -43,12 +48,15 @@ import { queueOrders, flushOrders } from "./command-queue.js";
  * player's own close, else a frame not mine).
  * Task 6: the ALERT button on top: o.onJump() a click, o.hasAlert() lights
  * it (data-off when false); refresh() repaints that when the book changes.
+ * ghost-command Task 6: o.pack() -> my backpack [{type, count}] or null;
+ * o.onBait(intent) -> sent (false: not yet, it waits); say(key) shows a line.
  */
 function createCommandPanel(o){
   const root = o.root, col = o.col, sz = o.sz, doc = root.ownerDocument;
   const NOOP = () => {};
   const anyMine = o.anyMine || (() => false), onWant = o.onWant || NOOP, onClose = o.onClose || NOOP;
   const onJump = o.onJump || NOOP, hasAlert = o.hasAlert || (() => false);
+  const packOf = o.pack || (() => null), onBait = o.onBait || NOOP;
   let cb = null, view = null, open = false, openOnOwn = false, lastInfo = null;
   let wantOpen = false;        // openWhenOwned(): open on the next owned frame
   let S = newState(null), L = null, picked = false;   // picked: S was filled from a View
@@ -70,6 +78,7 @@ function createCommandPanel(o){
   const TITLE = { true: (n) => t("cmd.commanding", { n }), false: () => "" };
   if (titleEl) titleEl.hidden = true;
   const ctx = plan.getContext("2d");
+  const pack = createPackRow({ row: panel.querySelector(".cmdp-pack"), msg: panel.querySelector(".cmdp-msg"), doc });
   const buttons = [...panel.querySelectorAll("button")];
   const ghostBtns = [...panel.querySelectorAll("button[data-ghost]")];
   for (const b of ghostBtns)
@@ -94,13 +103,17 @@ function createCommandPanel(o){
   }
 
   // the loop's answer (net: the stamped tick or false); undefined = accepted
-  function emit(i){ return cb ? cb(i) : undefined; }
+  // a bait intent goes to the relay, the others to the loop
+  const SINK = { true: (i) => onBait(i), false: (i) => (cb ? cb(i) : undefined) };
+  function emit(i){ return SINK[i.k === "bait"](i); }
 
   // a button's data attribute -> whether its value is lit now
   const LIT = {
     ghost: (v) => S.sel.has(+v),
     type: (v) => S.type === v,
   };
+  // a button's data attribute -> whether its value is dimmed now
+  const OFF = { type: (v) => v === "ambush" && pickBait(packOf(), S.baitType) === null };
   const litKey = (b) => Object.keys(LIT).find(k => k in b.dataset);
   const point = (p) => p.join(",");
 
@@ -108,7 +121,9 @@ function createCommandPanel(o){
     for (const b of buttons){
       const k = litKey(b);
       if (k) b.classList.toggle("on", LIT[k](b.dataset[k]));
+      if (k in OFF) b.toggleAttribute("data-off", OFF[k](b.dataset[k]));
     }
+    pack.paint(packOf(), S);
     const gs = (view && view.ghosts) || [];
     ghostBtns.forEach((b, k) => {
       const i = +b.dataset.ghost, g = gs[i];
@@ -163,7 +178,7 @@ function createCommandPanel(o){
   // the panel shuts: onClose(byUser), true for the player's own (the button,
   // CLOSE), false for a frame not mine (sync)
   // every open starts a fresh group: all the living ghosts of this View
-  const openIt = () => { open = true; S = newState(view); picked = true; };
+  const openIt = () => { open = true; S = newState(view); picked = true; pack.say(null); };
   const shut = (byUser) => { open = false; wantOpen = false; onClose(byUser === true); };
   btn.addEventListener("click", () => {
     if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "cmd", c: { k: "own" } }); return; }
@@ -183,6 +198,7 @@ function createCommandPanel(o){
   const CLICK = {
     ghost: (v) => pressGhost(S, +v),
     type: (v) => pressType(S, v),
+    bait: (v) => { pack.say(null); return pressBait(S, v); },
     x: (v) => (Object.hasOwn(ACT, v) ? ACT[v]() : []),
   };
   function onClick(e){
@@ -202,7 +218,9 @@ function createCommandPanel(o){
     const cell = planCell(L, view, (e.clientX - r.left) * L.w / r.width,
                                    (e.clientY - r.top) * L.h / r.height);
     if (!cell) return;
-    queueOrders(pending, tapCell(S, view, cell, packOf(view)));
+    const at = nearestOpen(view, cellAt(view, cell)) || cell;
+    pack.say(S.type === "ambush" ? baitBlock(S, view, at, packOf()) : null);
+    queueOrders(pending, tapCell(S, view, cell, packOf()));
     paint();
   }
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
@@ -220,9 +238,6 @@ function createCommandPanel(o){
     btn.className = open ? "on" : "";
     panel.hidden = !open;
   }
-
-  // the backpack the AMBUSH bait is taken from (Task 6 may wire a better source)
-  const packOf = (v) => (v && v.plugins && v.plugins.artifacts && v.plugins.artifacts.pack) || null;
 
   // off my owned maze the group and the waiting orders go (another maze's
   // ghost 0 is not this one's); a fresh group is every living ghost
@@ -251,6 +266,8 @@ function createCommandPanel(o){
       titleEl.textContent = TITLE[has](n);
       titleEl.hidden = !has;
     },
+    /** a line under the plan: a lang key (the relay's refusal); null clears it */
+    say(key){ pack.say(key); },
     /** the attack book changed: ALERT lights or dims */
     refresh: paintJump,
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */

@@ -52,6 +52,8 @@ const PIXEL_NIGHT = {
     // the command panel's small plan: the ring round a hero of my side /
     // of another side (command-plan.js heroMark)
     ours: "#5aff7d", foreign: "#ff4040",
+    // the plan's bait: the radar ring round it and the bait's own dot
+    radar: "rgba(255,160,60,.8)", bait: "#ffa03c",
   },
   // the page's world map (render-canvas2d/world-map.js): my squares, an
   // owner's squares by its ownerIdx (owners, round), a nobody's square, the

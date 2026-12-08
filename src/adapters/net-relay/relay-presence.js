@@ -78,6 +78,7 @@ export function openPresence(o) {
     buy: (item, n) => { const m = tag(ECON_OUT.buy(item, n)); return !!m && say(m); },
     fee: (code, v) => hold(tag(ECON_OUT.fee(code, v))),
     tempo: (code, v) => hold(tag(ECON_OUT.tempo(code, v))),   // maze tempo Task 8
+    bait: (code, i) => { const m = tag(ECON_OUT.bait(code, i)); return !!m && say(m); },   // ghost-command Task 6
     close() {
       closed = true;
       held.clear();

@@ -20,7 +20,7 @@
 import { AttackBook } from "./command/attack-book.js";
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
-const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, changed(){} };
+const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, bait(){}, changed(){} };
 
 export class SignalRouter {
   #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ; #onLost;

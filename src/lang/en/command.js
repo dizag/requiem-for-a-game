@@ -5,6 +5,7 @@ export default {
   "cmd.button": "COMMAND",
   "cmd.passive": "passive",
   "cmd.aggressive": "aggressive",
+  "cmd.all": "ALL",
   "cmd.clear": "CLEAR",
   "cmd.close": "CLOSE",
   "cmd.jump": "ALERT (F)",
@@ -16,6 +17,9 @@ export default {
   "cmd.type.patrol": "PATROL",
   "cmd.type.hunt": "HUNT",
   "cmd.type.ambush": "AMBUSH",
+  // the bait row: nothing to put down / a pile already lies on the cell
+  "cmd.bait.none": "No item for bait",
+  "cmd.bait.busy": "Something lies there",
   "cmd.mod.stealth": "Stealth",
   "cmd.mod.rush": "Rush",
   // command panel: the key under the plan (the heroes' icons)

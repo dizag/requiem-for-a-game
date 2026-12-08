@@ -3,8 +3,7 @@
 // keys + touch, the relay Net), builds PageState, SessionOpener (with RoomExit
 // and DevVisitSession), the portal and world-map wirings, SignalRouter and
 // SessionHooks, wires them, then opens ?dev=visit, the ?room= link or the
-// lobby. Reconnect, BACK, the held
-// seat and the hidden-tab keepalive stay in the net adapter.
+// lobby. Reconnect, BACK, the held seat and the hidden-tab keepalive stay in the net adapter.
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
 import { DEFAULTS } from "../config/numbers.js";
@@ -42,6 +41,7 @@ import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
 import { TempoWiring } from "./tempo/wiring.js";
+import { BaitWiring } from "./command/bait-wiring.js";
 import { MissionWiring } from "./mission/wiring.js";
 import { Toast } from "./toast/toast.js";
 import WORLD from "../config/world.json" with { type: "json" };
@@ -83,9 +83,8 @@ ids.on("id", (id) => { shell.useId(id); if (state.lobby) state.lobby.retitle(); 
 shell.useId((await ids.ensure()).id);
 const ID_HOOKS = ids.relayHooks();
 
-// containers-login Task 11: the login provider. GET /auth-config is the
-// public Firebase web config; 404 (or anything else) = no login here: the
-// none adapter, and no login button. The SDK itself loads in the background.
+// containers-login Task 11: the login provider. GET /auth-config is the public Firebase
+// web config; 404 (or anything else) = no login here: the none adapter, no login button.
 async function pickAuth(){
   try {
     const r = await fetch("/auth-config", { cache: "no-store" });
@@ -127,9 +126,8 @@ const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, s
 render.mount($("cv"));
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel") });
 
-// the COMMAND panel's small plan: the renderer's colours (ghosts by ci, the
-// heroes by the maze's own rule, draw.js heroCol) and the commands.plan.*
-// sizes (% values, command-plan.js divides them)
+// the COMMAND panel's small plan: the renderer's colours (ghosts by ci, heroes by
+// the maze's own rule, draw.js heroCol) and the commands.plan.* sizes (% values)
 const PAL = loadAssets().get("palette");
 const nth = (list, i) => list[((i % list.length) + list.length) % list.length];
 // the attack book is built before the panel: the panel reads hasAlert() while it is built
@@ -141,30 +139,31 @@ const panel = createCommandPanel({
     ghost: (ci) => nth(PAL.ghost, ci || 0),
     hero: (i, v) => heroCol({ pal: PAL }, v, i),
     ours: PAL.ours, foreign: PAL.foreign, wall: loadAssets().get("wall").body,
-    ink: loadAssets().get("bg").fill,
+    ink: loadAssets().get("bg").fill, radar: PAL.radar, bait: PAL.bait,
     neutral: loadAssets().get("tower").neutral || loadAssets().get("hero").dead,
   },
   sz: { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
         ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
         routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
-        routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER },
+        routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER,
+        baitRadar: DEFAULTS.BAIT_RADAR },
   // remote command Task 5: COMMAND shows wherever I own a maze (command.target)
   anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),
   onClose: (byUser) => command.target.closed(byUser),
   // Task 6: the ALERT button on top of the panel
   onJump: () => command.target.jumpAlert(command.book), hasAlert,
+  pack: () => bait.pack(), onBait: (i) => bait.send(i),
 });
 // the panel's View and orders: my own loop or a maze picked on the world map
 const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
 const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globalThis), relay: RELAY,
   createRelayNet, core: Core, createLoop, worldMaker, registry: PLUGIN_REG, replay: replayBundle,
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });
-// the panel's top line: "Commanding: maze N" for the maze it shows
 const showCommanding = () => panel.title(commandingNo(command.target.viewing(), myMap));
 const tempoHud = createTempoHud($("hudTempoLine"), () => hereNormal(myMap));
-// the HUD the loop sees: the text HUD and the panel, one View per frame
+// the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
-  update(v, info){ hud.update(v, info); command.target.mainUpdate(v, info); tempoHud.update(v); },
+  update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); },
   dispose(){},
 };
 
@@ -207,6 +206,8 @@ const fee = new FeeWiring({ state, doc: document, net: econNet });
 // maze tempo Task 8: the owner's tempo slider, beside every fee field
 const tempo = new TempoWiring({ state, doc: document, net: econNet, nums: DEFAULTS,
   after: (ms, f) => { setTimeout(f, ms); } });
+// the panel's bait: my own pack, the relay's {t:"bait"} answer
+const bait = new BaitWiring({ net: econNet, code: () => command.target.viewing(), say: (k) => panel.say(k) });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
 fee.mount("map", slotIn($("worldMap"), "fee")); tempo.mount("map", slotIn($("worldMap"), "tempo"));
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee")); tempo.mount("hud", $("hudTempo"));
@@ -256,7 +257,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
   onLost: (c) => command.target.gone(c),
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
-          tempo: (m) => tempo.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
+          tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 // (the main maze draws its orders only while the panel shows it, not a side maze)
 const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => command.target.mainOpen() },
