@@ -97,6 +97,7 @@ export function createLoop(o){
     opened: !net,               // net: the welcome / bundle arrived
     acc: 0, pending: [], wantQ: [], cmdQ: [],
     tapT: -9e9, tapDir: 0,
+    netWant: null, netLeft: 0,   // net dir(): want after the sent codes, codes not yet applied
     lastView: null,
     camA: 0, deathAt: 0, exited: false, cqWinAt: 0, endFired: false, deadFired: false,
     running: false, rafId: 0, dogId: 0,

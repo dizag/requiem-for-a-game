@@ -1,6 +1,7 @@
 // src/app/loop-input.js — the loop's input side: the intents (turn, dir,
 // use, next, cmd, start) with the double tap, the solo code queue and runSolo
 // (pac-io.js), and the harness's tap / step / cmd / begin / deadMs.
+import { dirCodes } from "./dir-codes.js";
 import { TICK, USE, NEXT, DBL_MS, otherWin } from "./loop-rules.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
@@ -28,11 +29,14 @@ export function installInput(L) {
   function dir(d, s){
     if (!L.playing() || !(d >= 0 && d < 4)) return;
     if (!net){ S.wantQ.push([s >= 0 ? s | 0 : S.seat, d | 0]); return; }
-    // the net carries codes only: turn relative to the queued direction
+    // the net carries codes only: turn relative to the queued direction,
+    // counting the codes already sent that no tick has applied yet
     const h = S.world.heroes[S.seat];
     if (!h) return;
-    const rel = (d - h.want + 4) % 4;
-    if (rel) net.sendCode(rel === 1 ? 2 : rel === 3 ? 1 : 3);
+    if (S.netWant === h.want){ S.netWant = null; S.netLeft = 0; }
+    const codes = dirCodes({ h: h.h, want: S.netWant ?? h.want }, d | 0);
+    for (const c of codes) net.sendCode(c);
+    if (codes.length){ S.netWant = d | 0; S.netLeft += codes.length; }
   }
   // bombs Task 6 (Ruling 15): use outside play = start / next, like a
   // turn; in play the net sends code 4, solo it replaces the unconsumed
