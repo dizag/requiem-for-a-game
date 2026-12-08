@@ -22,7 +22,9 @@ export const MAP = loadMap();
 // The spawn shield (spawn.shield, owner 2026-11-29) is off by default here:
 // the tests pin rules that start with a hero caught on its first ticks; the
 // shield's own tests (spawn-shield.test.mjs) turn it on by numbers.
-const SPAWN_OFF = { SPAWN_SHIELD: 0 };
+// The owned maze's fill to ghosts.owned (owner 2026-12-08) is off here too:
+// the tests pin their own ghost counts; owned-ghosts.test.mjs turns it on.
+const SPAWN_OFF = { SPAWN_SHIELD: 0, GHOSTS_OWNED: 0 };
 // only a plain object (or none) gets the default; a bad `numbers` (an
 // array, a string) reaches the core as it is, so its refusal stays tested
 const SPAWN_INTO = {

@@ -86,6 +86,7 @@ export const TABLE = {
   GHOSTS_MAX_FIX: N("ghosts.max",                      "plain",         1,     16,     "count", "Most ghosts at once."),
   GHOST_PER_HEROES: N("ghosts.perHeroes",              "plain",         1,     16,     "heroes", "One more start ghost for every this many heroes (up to ghosts.max)."),
   GHOSTS_START_FIX: N("ghosts.start",                  "plain",         0,     16,     "count", "Ghosts at the start for one hero."),
+  GHOSTS_OWNED:   N("ghosts.owned",                    "plain",         0,     16,     "count", "Ghosts a maze has once it is yours (up to ghosts.max); missing ones come out of the nest."),
   // ---- eating rules (src/config/layers/interaction.json, machine/methods.js)
   SCORE_DOT:      N("score.dot",                       "plain",         0,     100000, "points", "Points for eating a dot."),
   SCORE_ENERG:    N("score.energizer",                 "plain",         0,     100000, "points", "Points for eating an energizer (or taking a tower)."),

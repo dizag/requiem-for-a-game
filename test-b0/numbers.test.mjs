@@ -62,6 +62,7 @@ const TODAY = {
   REL_FIX_1: 40, REL_FIX_2: 110, REL_FIX_3: 180, REL_FIX_N: 1,
   GHOSTS_MAX_FIX: 4, GHOST_PER_HEROES: 2,
   GHOSTS_START_FIX: 1,
+  GHOSTS_OWNED: 4,                     // owner 2026-12-08: an owned maze always has 4 ghosts (new number)
   // maps-are-data commit 1: the owner command limits (were literals 2..6
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,

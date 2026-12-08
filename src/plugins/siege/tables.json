@@ -13,7 +13,7 @@
     "siegeAway": { "hero": { "away": [["siegeSeat", "away"]] } },
     "siegeBack": { "hero": { "back": [["siegeSeat", "back"]] } }
   },
-  "timers": { "siegeClock": { "world": { "tick": [["siegeDotsBack"], ["siegeTowersBack"], ["siegeAwayOut"], ["siegeWin"], ["siegeEnd"]] } },
+  "timers": { "siegeClock": { "world": { "tick": [["ownedGhostsFill"], ["siegeDotsBack"], ["siegeTowersBack"], ["siegeAwayOut"], ["siegeWin"], ["siegeEnd"]] } },
               "siegeCalm":  { "world": { "hold": [["holdFright"]] } } },
   "interaction": {
     "enterCell": { "hero": {

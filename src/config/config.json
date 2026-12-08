@@ -13,6 +13,7 @@
                   "wanderRest": { "min": 50, "span": 70 } },
     "max":      4,
     "start":    1,
+    "owned":    4,
     "perHeroes": 2,
     "hunt":     { "speed": 85 },
     "rush":     { "range": 3, "speed": 130 },

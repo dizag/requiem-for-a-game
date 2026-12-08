@@ -64,9 +64,18 @@ const hooks = {
 // the machine's methods (contract fn(acc, env, ...args) -> acc, see
 // core/machine/methods.js); the numbers come from the rows by config path.
 // The timers row (state siegeClock: owned and the layer is there, so st(w)
-// is the layer) runs siegeDotsBack, siegeTowersBack, siegeAwayOut, siegeWin,
+// is the layer) runs ownedGhostsFill, siegeDotsBack, siegeTowersBack, siegeAwayOut, siegeWin,
 // siegeEnd in that order, each tick (was the hook onTick).
 const methods = {
+  // owner 2026-12-08: an owned maze always has ghosts.owned ghosts (up to
+  // w.maxGhosts); a missing one comes out of the nest, one per tick (the
+  // spawn layer's world.ghost, as at the start). Its count at conquest (a
+  // record's ghosts, a snap) is only where it starts from.
+  ownedGhostsFill(acc, { world: w }){
+    if (w.ghosts.length < Math.min(w.numbers.GHOSTS_OWNED, w.maxGhosts))
+      w.machine.value("spawn", "world", "ghost", w, w);
+    return acc;
+  },
   siegeDotsBack(acc, { world: w }){
     const q = st(w).dotBack;
     let n = 0;
