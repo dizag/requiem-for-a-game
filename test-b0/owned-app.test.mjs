@@ -15,6 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
+import { buildView } from "../src/core/view.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
 
 const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
@@ -201,6 +202,24 @@ test("net: my conquest win sends own by itself; the loop pumps until its tick", 
   assert.equal(said, 1);
   assert.equal(ended, 0, "no end menu on my win");
   loop.stop();
+});
+
+// the ghost-mods View entry (the plan reads it): there only while the panel
+// is open and only with a modifier
+test("view: plugins['ghost-mods'] lists the modifiers while the panel is open", () => {
+  const w = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
+  const own = w.ownerSeat;
+  assert.ok(buildView(w, 0).ghosts.length >= 2);
+  assert.equal(w.applyCmd(own, { k: "tpl", ghost: 0, kind: "ghost.hunt" }), true);
+  assert.equal(w.applyCmd(own, { k: "mod", ghost: 0, mod: "stealth" }), true);
+  assert.equal(w.applyCmd(own, { k: "tpl", ghost: 1, kind: "ghost.hunt" }), true);
+  assert.equal(w.applyCmd(own, { k: "mod", ghost: 1, mod: "rush" }), true);
+  const v = buildView(w, own, { panelOpen: true });
+  assert.deepEqual(v.plugins["ghost-mods"],
+                   { ghosts: [{ ghost: 0, ci: 0, mod: "stealth" }, { ghost: 1, ci: 1, mod: "rush" }] });
+  assert.equal(buildView(w, own, {}).plugins["ghost-mods"], undefined);
+  const bare = Core.createWorld({ seed: 3, mode: "conquest", owned: true, ghosts: 2 });
+  assert.equal(buildView(bare, bare.ownerSeat, { panelOpen: true }).plugins["ghost-mods"], undefined);
 });
 
 // final fix 1: a tab close / reload / navigation (pagehide) sends the owned

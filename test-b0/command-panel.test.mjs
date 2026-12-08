@@ -43,3 +43,24 @@ test("view.plugins.portals is absent with nobody in transit", () => {
   assert.equal(buildView(w, 0).plugins.portals, undefined);
 });
 
+
+// ---- kept: what the plan and the clamp still use ----
+import { orderInView, clampRange } from "../src/adapters/hud-dom/command-orders.js";
+
+test("range is clamped to CMD_RANGE_MIN..CMD_RANGE_MAX", () => {
+  assert.equal(clampRange(DEFAULTS.CMD_RANGE_MAX + 50), DEFAULTS.CMD_RANGE_MAX);
+  assert.equal(clampRange(DEFAULTS.CMD_RANGE_MIN - 50), DEFAULTS.CMD_RANGE_MIN);
+  assert.equal(clampRange(DEFAULTS.CMD_RANGE_DEF), DEFAULTS.CMD_RANGE_DEF);
+});
+test("orderInView reads the plugins' entries; null type without one", () => {
+  const view = { cols: 10, rows: 10, maze: new Array(100).fill(0), ghosts: [], plugins: {
+    "ghost-patrol": { ghosts: [{ ghost: 0, ci: 0, region: [1, 1, 4, 4] }] },
+    "ghost-route": { ghosts: [{ ghost: 3, ci: 3, route: [[1, 1], [3, 3]] }] },
+    "ghost-ambush": { ghosts: [{ ghost: 4, ci: 4, home: [5, 6] }] },
+    "ghost-mods": { ghosts: [{ ghost: 3, ci: 3, mod: "stealth" }] },
+  } };
+  assert.deepEqual(orderInView(view, 0), { type: "guard", region: [1, 1, 4, 4], route: [], home: null, mod: "none" });
+  assert.deepEqual(orderInView(view, 3), { type: "patrol", region: null, route: [[1, 1], [3, 3]], home: null, mod: "stealth" });
+  assert.deepEqual(orderInView(view, 4), { type: "ambush", region: null, route: [], home: [5, 6], mod: "none" });
+  assert.equal(orderInView(view, 7).type, null);
+});

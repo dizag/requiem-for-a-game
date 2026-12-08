@@ -162,11 +162,13 @@ function createCommandPanel(o){
 
   // the panel shuts: onClose(byUser), true for the player's own (the button,
   // CLOSE), false for a frame not mine (sync)
+  // every open starts a fresh group: all the living ghosts of this View
+  const openIt = () => { open = true; S = newState(view); picked = true; };
   const shut = (byUser) => { open = false; wantOpen = false; onClose(byUser === true); };
   btn.addEventListener("click", () => {
     if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "cmd", c: { k: "own" } }); return; }
     if (!owns(view, lastInfo)){ onWant(); return; }
-    if (open) shut(true); else open = true;
+    if (open) shut(true); else openIt();
     sync(); paint();
   });
 
@@ -210,7 +212,7 @@ function createCommandPanel(o){
 
   function sync(){
     const own = canOwn(view, lastInfo), mine = owns(view, lastInfo);
-    if (mine && (openOnOwn || wantOpen)){ open = true; openOnOwn = false; wantOpen = false; }
+    if (mine && (openOnOwn || wantOpen)){ if (!open) openIt(); openOnOwn = false; wantOpen = false; }
     // an open panel shut by a frame not mine: the same close as the player's
     // (onClose: a side maze's socket goes with it; fix round 1)
     if (!mine){ if (open) shut(false); if (!own) openOnOwn = false; }

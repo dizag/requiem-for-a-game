@@ -74,12 +74,19 @@ test("an empty group sends nothing; a dead ghost in the group gets no order", ()
   pressType(S, "patrol");
   assert.deepEqual(tapCell(S, V, [6, 6], PACK).map(i => i.c.ghost), [0], "ghost 3 is eaten: no order; ghost 0 only");
 });
-test("syncFromView drops the dead from the group", () => {
+test("syncFromView keeps an eaten ghost picked; drops only one gone from the View", () => {
   const S = newState(view({ dead: [] }));
   assert.deepEqual(sel(S), [0, 1, 2, 3]);
-  assert.equal(syncFromView(S, view()), true);
+  assert.equal(syncFromView(S, view()), false, "ghost 3 is eaten, still picked");
+  assert.deepEqual(sel(S), [0, 1, 2, 3]);
+  assert.equal(syncFromView(S, { ...view(), ghosts: view().ghosts.slice(0, 3) }), true);
   assert.deepEqual(sel(S), [0, 1, 2]);
-  assert.equal(syncFromView(S, view()), false);
+});
+test("a picked ghost eaten and then revived gets the next order with no extra click", () => {
+  const S = newState(view({ dead: [] }));
+  assert.deepEqual(tapCell(S, view({ dead: [2] }), [6, 6], PACK).map(i => i.c.ghost), [0, 1, 3]);
+  syncFromView(S, view({ dead: [2] }));
+  assert.deepEqual(tapCell(S, view({ dead: [] }), [6, 6], PACK).map(i => i.c.ghost), [0, 1, 2, 3]);
 });
 test("pressClear takes the bait back", () => {
   assert.deepEqual(pressClear(newState(view())), [{ k: "bait", clear: true }]);

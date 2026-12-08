@@ -107,11 +107,12 @@ function tapCell(S, view, cell, pack){
 /** CLEAR: take the bait back (the relay returns it to the pack) */
 function pressClear(){ return [{ k: "bait", clear: true }]; }
 
-/** the group loses the ghosts that died or left the View; true when it
- *  changed (nothing is re-read from the View: the panel owns the group) */
+/** the group loses the ghosts that no longer exist in the View; an eaten
+ *  ghost stays picked (it revives: reviveAfter) and gets no order while
+ *  eaten (livingSel). True when the group changed. */
 function syncFromView(S, view){
-  const alive = new Set(livingOf(view));
-  const gone = [...S.sel].filter(g => !alive.has(g));
+  const n = ((view && view.ghosts) || []).length;
+  const gone = [...S.sel].filter(g => !(g < n));
   for (const g of gone) S.sel.delete(g);
   return gone.length > 0;
 }

@@ -113,3 +113,16 @@ test("fix round 1: an open panel that a not-owned frame shuts says onClose too",
   p.reset();
   assert.equal(closed, 1, "reset is not the player's close");
 });
+test("every open starts a fresh group: all living ghosts again", () => {
+  const d = fakePanelDom();
+  const p = createCommandPanel({ root: d.root, col: COL, sz: {} });
+  p.update(ownedView(), CMD);
+  d.btn.fire("click");
+  d.panel.fire("click", { target: d.ghost });
+  assert.equal(d.panel.dataset.sel, "", "ghost taken out");
+  d.btn.fire("click");                       // close
+  assert.equal(p.isOpen(), false);
+  d.btn.fire("click");                       // reopen
+  assert.equal(p.isOpen(), true);
+  assert.equal(d.panel.dataset.sel, "0", "all living selected again");
+});
