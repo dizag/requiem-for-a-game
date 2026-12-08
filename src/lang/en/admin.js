@@ -2,7 +2,7 @@
 // Merged by src/lang/en.js in a fixed order (Object.keys order).
 export default {
   // admin page (admin.html, src/app/admin/)
-  "admin.title": "PAC ADMIN",
+  "admin.title": "Requiem for a Game · Admin",
   "admin.login.title": "ADMIN LOGIN",
   "admin.login.hint": "admin password",
   "admin.login.go": "LOG IN",
