@@ -328,7 +328,8 @@ const resizeWatch = (el, f) => {
   return () => ro.disconnect();
 };
 const viewToggle = createViewToggle(document, { t, onToggle: () => viewMode.toggle(),
-  hints: [["mapBtn", "hint.map"], ["cmdBtn", "hint.command"], ["eventLogBtn", "hint.log"]] });
+  hints: [["mapBtn", "hint.map"], ["cmdBtn", "hint.command"], ["eventLogBtn", "hint.log"], ["exit", "hint.exit"],
+          ["siegeAlert", "hint.jump", '[data-x="jump"]']] });   // the alert bar is in the page (createAlertBar)
 const mouse = window.matchMedia("(hover: hover) and (pointer: fine)");
 const viewMode = createViewMode({
   model: new ViewModel({ hasMouse: mouse.matches, store: storeOf("localStorage") }),

@@ -11,6 +11,8 @@ export default {
   "hint.map": "[M]",
   "hint.command": "[C]",
   "hint.log": "[L]",
+  "hint.exit": "[Esc]",
+  "hint.jump": "[F]",
   // core messages (w.msg)
   "conquest.won": "THE MAZE IS YOURS",
   "conquest.toast": "Maze conquered — it's yours!",

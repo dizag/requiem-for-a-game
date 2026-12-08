@@ -139,8 +139,13 @@ test("the toggle shows the other view's label, hides without a mouse; hints beco
   const doc = fakeDoc(els);
   let toggles = 0;
   const t = (k) => "<" + k + ">";
-  const v = createViewToggle(doc, { t, onToggle: () => toggles++, hints: [["mapBtn", "hint.map"], ["gone", "hint.log"]] });
+  const jump = fakeEl();
+  els.siegeAlert = { ...fakeEl(), querySelector: (sel) => (sel === '[data-x="jump"]' ? jump : null) };
+  const v = createViewToggle(doc, { t, onToggle: () => toggles++, hints: [["mapBtn", "hint.map"], ["gone", "hint.log"],
+    ["siegeAlert", "hint.jump", '[data-x="jump"]'], ["siegeAlert", "hint.exit", "[nothing]"]] });
   assert.equal(els.mapBtn.dataset.hotkey, "<hint.map>");
+  assert.equal(jump.dataset.hotkey, "<hint.jump>");
+  assert.equal(els.siegeAlert.dataset.hotkey, undefined);
   v.paint({ view: "mobile", canToggle: true });
   assert.equal(els.viewToggle.textContent, "<view.desktop>");
   assert.equal(els.viewToggle.hidden, false);

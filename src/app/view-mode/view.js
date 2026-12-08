@@ -2,14 +2,20 @@
 // DOM side. Every [data-view-toggle] button (index.html: #viewToggle in the game's
 // row, one in the lobby panel's template) shows the other view's name
 // (t("view.desktop") while mobile, t("view.mobile") while desktop) and hides
-// without a mouse; a click on one calls onToggle(). hints: [[id, key]] — that
-// button gets data-hotkey = t(key) once (the CSS shows it in desktop view only).
+// without a mouse; a click on one calls onToggle(). hints: [[id, key, sel?]] —
+// that button (or, with sel, the one under #id that matches sel: a bar cloned
+// from a template) gets data-hotkey = t(key) once (the CSS shows it in desktop
+// view only). The node must be in the page by then.
 const LABEL = { mobile: "view.desktop", desktop: "view.mobile" };
 const SEL = "[data-view-toggle]";
 
 export function createViewToggle(doc, { t, onToggle, hints = [] }){
-  for (const [id, key] of hints){
+  const find = (id, sel) => {
     const el = doc.getElementById(id);
+    return el && sel ? el.querySelector(sel) : el;
+  };
+  for (const [id, key, sel] of hints){
+    const el = find(id, sel);
     if (el) el.dataset.hotkey = t(key);
   }
   doc.addEventListener("click", (e) => {
