@@ -64,7 +64,10 @@ function fakeCtx(){
   return { calls, fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "", textBaseline: "",
            fillRect: rec("fillRect"), strokeRect: rec("strokeRect"), clearRect: rec("clearRect"),
            beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke"),
-           lineTo: rec("lineTo"), closePath: rec("closePath"), fillText: rec("fillText") };
+           lineTo: rec("lineTo"), closePath: rec("closePath"), fillText: rec("fillText"),
+           // an owner's emblem (emblems.js) draws a path of its own
+           save: rec("save"), restore: rec("restore"), translate: rec("translate"), moveTo: rec("moveTo"),
+           quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect") };
 }
 
 test("the painter writes the badge text on a 120 square and nothing on a 100 one", () => {
