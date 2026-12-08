@@ -79,7 +79,8 @@ test("old record upgrades", () => {
   assert.equal(back.layers.actors.he[0].hp, 5);
   // the relay's upgrade gives the same data the page restores
   const relay = upgradeSnap(oldSnap(), NewCore.pluginsFor(newIds, NewCore.REGISTRY));
-  assert.deepEqual(relay, up);
+  // (plus the layers the relay fills in: the bait radar, ghost-command Task 3)
+  assert.deepEqual(relay, { ...up, layers: { ...up.layers, radar: { restUntil: -1 } } });
   const w2 = worldOf(newIds);
   w2.restore(relay);
   assert.equal(w2.wireHash() >>> 0, w.wireHash() >>> 0);

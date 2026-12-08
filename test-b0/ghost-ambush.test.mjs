@@ -196,7 +196,7 @@ test("ghost-ambush is in STD_PLUGINS right after ghost-orders (after ghost-hunt)
   assert.equal(AMBUSH.gTpl({ kind: "ghost.ambush" }), "ambush");
   // state machine Task 9: no hooks; the per-tick work is the timers row
   // world.tick under the state ambushClock (owned)
-  assert.deepEqual(Object.keys(PLUGIN.hooks).sort(), []);
+  assert.deepEqual(Object.keys(PLUGIN.hooks).sort(), ["upgradeSnap"]);   // ghost-command Task 3: adds the radar layer to an old snap
   assert.deepEqual(PLUGIN.tables.timers, { ambushClock: { world: { tick: [["ambushTick"]] } } });
   // state machine Task 8: the home answer is a ghostTemplate row, not a hook
   assert.deepEqual(Object.keys(PLUGIN.tables.ghostTemplate).sort(), ["homeEdge", "homeFar"]);

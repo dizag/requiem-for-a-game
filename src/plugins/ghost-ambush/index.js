@@ -101,6 +101,11 @@ function viewData(w, extras){
   return { show: !!(extras && extras.panelOpen), ghosts };
 }
 
+// the page's restore (hook upgradeSnap): a conquest snap of before the radar
+// gets {restUntil:-1}; a snap without the orders layer (classic) is left alone
+const addRadar = (d) => (d && d.layers && d.layers.orders && !d.layers.radar
+  ? { ...d, layers: { ...d.layers, radar: { restUntil: -1 } } } : d);
+
 const template = {
   kind: KIND, check, make, valid,
   gTpl: () => "ambush",
@@ -111,7 +116,7 @@ export default {
   layers: [radarLayer],
   kinds: [],
   templates: [template],
-  hooks: {},
+  hooks: { upgradeSnap: addRadar },
   tables,
   methods: mergeUnique("method", METHODS, { ambushTick }),
   checks: CHECKS,

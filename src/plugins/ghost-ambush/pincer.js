@@ -81,10 +81,14 @@ function pincerSpots(w, hero){
 // pointSpots(w, x, y) -> {front: {cell: null, exits}, back: {cell: null, exits: []}}
 //   the bait's spots (ghost-command Task 3): no hero, so no jaws; exits = the
 //   walk's end (junction, dead end or bound) in every open direction from
-//   (x, y), deduped, without (x, y), nearest first (BFS steps, ties by key).
+//   (x, y) that ends in a junction or at the bound (a dead end is no exit), deduped, without (x, y), nearest first (BFS steps, ties by key).
+// by the open neighbours of a walk's end: a dead end is no exit; a corridor
+// (the bound stop of a junction-less loop) or a junction is
+const IS_EXIT = [false, false, true, true, true];
 function pointSpots(w, x, y){
   const dist = bfs(w, x, y, null, Infinity);
-  const ends = openDirs(w, x, y).map(d => endKey(walk(w, x, y, d)));
+  const ends = openDirs(w, x, y).map(d => walk(w, x, y, d))
+    .filter(e => IS_EXIT[e.open.length]).map(endKey);
   const exits = uniqueWithout(ends, [key(x, y)])
     .sort((a, b) => dist.get(a) - dist.get(b) || a - b);
   return { front: { cell: null, exits }, back: { cell: null, exits: [] } };

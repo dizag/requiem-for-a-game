@@ -36,6 +36,8 @@ const ADD = Object.freeze({
   spawn: () => ({ until: {}, was: {} }),
   // maze tempo (2026-12-06): an old maze wakes at the normal speed
   tempo: () => ({ pct: TEMPO_PCT, next: null }),
+  // bait radar (ghost-command Task 3): an old maze wakes with the radar rested never
+  radar: () => ({ restUntil: -1 }),
 });
 
 const layerIdsOf = (pluginSet) =>

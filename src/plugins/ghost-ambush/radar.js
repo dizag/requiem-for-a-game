@@ -52,8 +52,10 @@ const SPRING = Object.freeze([
   (w, b) => b !== null && hasOrders(w) && st(w) !== null,
   (w) => w.tick >= st(w).restUntil,
   (w) => events(w, "bait").length === 0,
+  (w) => events(w, "flee").length === 0,       // a running flee is never overwritten
   (w) => living(w).length > 0,
-  (w, b) => nearestIntruder(w, b.x, b.y, w.numbers.BAIT_RADAR),
+  // a hero on power does not spring it
+  (w, b) => { const n = nearestIntruder(w, b.x, b.y, w.numbers.BAIT_RADAR); return n && n.h.pow <= 0 ? n : null; },
 ]);
 
 function spring(w, b, n){

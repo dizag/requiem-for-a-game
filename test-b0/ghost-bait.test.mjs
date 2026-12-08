@@ -10,6 +10,8 @@ const Core = (await import("./fixtures/core.mjs")).onMap("weave");
 const { DEFAULTS, checkConfig } = await import("../src/config/numbers.js");
 const { events, members, orderOf } = await import("../src/plugins/ghost-orders/index.js");
 const { pointSpots, assignPincer } = await import("../src/plugins/ghost-ambush/pincer.js");
+const { ON_DETECT_KEYS } = await import("../src/plugins/ghost-patrol/index.js");
+const { newEvent, give } = await import("../src/plugins/ghost-orders/index.js");
 const { baitOf } = await import("../src/plugins/artifacts/bait.js");
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -215,7 +217,9 @@ test("power: the bait event turns into a flee, as today", () => {
 test("free and patrol ghosts get orders; the template is untouched and rules after the end", () => {
   const { w, intr } = setup(RADAR - 1);
   const [gx, gy] = cellOf(w.ghosts[1]);
-  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.patrol", area: [gx, gy, 2] }) || true, true);
+  const region = [Math.max(0, gx - 2), Math.max(0, gy - 2), Math.min(w.COLS - 1, gx + 2), Math.min(w.ROWS - 1, gy + 2)];
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.patrol", region, onDetect: ON_DETECT_KEYS[0], range: 4 }), true);
+  assert.equal(w.tpl[1].kind, "ghost.patrol");
   const tpl1 = JSON.stringify(w.tpl[1]), tpl0 = JSON.stringify(w.tpl[0]);
   step(w);
   assert.ok(orderOf(w, 0) && orderOf(w, 1));
@@ -224,6 +228,8 @@ test("free and patrol ghosts get orders; the template is untouched and rules aft
   intr.alive = false;
   step(w);
   assert.equal(orderOf(w, 0), null);
+  assert.equal(orderOf(w, 1), null);
+  assert.equal(w.tpl[1].kind, "ghost.patrol");
   assert.equal(JSON.stringify(w.tpl[1]), tpl1);
   assert.equal(JSON.stringify(w.tpl[0]), tpl0);
 });
@@ -274,4 +280,41 @@ test("the radar layer is serialized, restored, checked and in the wire hash", ()
     assert.throws(() => w3.restore(JSON.stringify(d)), /radar/, bad.toString());
     assert.equal(w3.serialize(), before);
   }
+});
+
+test("a dead end is no exit: a bait next to one gets one exit, not two", () => {
+  const { w } = setup(RADAR - 1);
+  const open = (x, y) => DIRS.filter(([dx, dy]) => w.cell(x + dx, y + dy));
+  let found = null;
+  for (let y = 0; y < w.ROWS && !found; y++)
+    for (let x = 0; x < w.COLS && !found; x++){
+      if (!reachable(w, x, y) || open(x, y).length !== 1) continue;
+      const [dx, dy] = open(x, y)[0], nx = x + dx, ny = y + dy;
+      if (open(nx, ny).length === 2) found = { dead: key(x, y), at: [nx, ny] };
+    }
+  assert.ok(found, "no dead end with a corridor neighbour");
+  const ex = pointSpots(w, ...found.at).front.exits;
+  assert.equal(ex.length, 1);
+  assert.ok(!ex.includes(found.dead));
+});
+
+test("a running flee: the radar stays silent and the flee orders stay", () => {
+  const { w, own, intr } = setup(RADAR - 1);
+  own.pow = 50000;
+  const fe = newEvent(w, { kind: "flee", by: -1, hero: own.id });
+  w.ghosts.forEach((g, i) => give(w, i, { ev: fe, act: "flee", cell: null, hero: own.id }));
+  step(w);
+  assert.equal(ev(w).length, 0);
+  assert.equal(events(w, "flee").length, 1);
+  assert.ok(slots(w).every(o => o && o.act === "flee"));
+  assert.equal(R(w).restUntil, -1);
+  assert.ok(intr.alive);
+});
+
+test("a hero on power does not spring the radar", () => {
+  const { w, intr } = setup(RADAR - 1);
+  intr.pow = 50000;
+  step(w);
+  assert.equal(ev(w).length, 0);
+  assert.equal(R(w).restUntil, -1);
 });
