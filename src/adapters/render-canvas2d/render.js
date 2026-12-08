@@ -15,6 +15,7 @@
 //      the maze, see.maze), other heroes, my hero (each with its emblem
 //      above, emblems.js), the north marker (follow-rotate only)
 //   4. overlays: queued turn, wall hint, near-ghost frame, banner (overlays.js)
+//   (3's emblems and P labels, 4 and 5 at the UI scale: ui-scale.js)
 //   5. the minimap, last of all (owner 2026-12-08: no text may cover it), on
 //      the top layer when mount was given one (a canvas over every HUD text),
 //      else on the surface itself
@@ -28,10 +29,11 @@
 /** @typedef {import("../../core/view.js").View} View */
 import { heroDown } from "./down.js";
 import { createFlights } from "./jump.js";
-import { drawBanner, drawMinimap as minimap } from "./overlays.js";
+import { drawBanner, drawMinimap as minimap, drawWaiting, drawHints } from "./overlays.js";
 import { guideCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
 import { heroEmblem } from "./emblems.js";
 import { MODES } from "./camera-modes.js";
+import { inUi, atUi } from "./ui-scale.js";
 import { CELL, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf, powerRing,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
@@ -66,7 +68,8 @@ function createCanvas2D(opts){
     topCtx.clearRect(0, 0, top.width, top.height);
   }
 
-  function banner(W, H, txt, sub, color){ drawBanner(ctx, T, W, H, txt, sub, color); }
+  // u: the UI scale of this frame (ui-scale.js); W, H the surface's px
+  function banner(u, W, H, txt, sub, color){ inUi(ctx, u, () => drawBanner(ctx, T, W / u, H / u, txt, sub, color)); }
 
   // the camera mode (camera-modes.js); cam: this frame's camera
   let mode = "follow-rotate", cam = null;
@@ -112,7 +115,9 @@ function createCanvas2D(opts){
   }
 
   // the minimap's players: their own colour, as in the maze
-  function drawMinimap(v, px, py){ minimap(topCtx || ctx, T, v, px, py, heroCol); }
+  function drawMinimap(u, v, px, py){ const mc = topCtx || ctx; inUi(mc, u, () => minimap(mc, T, v, px, py, heroCol)); }
+  // a hero's emblem and P label: screen-space UI, sized by u
+  const emblemAt = (u, seat, p) => inUi(ctx, u, () => heroEmblem(ctx, T.emblem, opts.seatEmblem, seat, atUi(p, u)));
 
   /** @param {View} v @param {number} alpha @param {{away?:boolean}} [ex] */
   function frame(v, alpha, ex){             // alpha: drawn as is (see the port)
@@ -121,19 +126,13 @@ function createCanvas2D(opts){
     clearTop();
     const W = el.width, H = el.height;
     const F = T.hud.font;
+    const u = MODES[mode].ui(opts.desktop);
     const net = v.net;
     const live = !!(net && !net.dead && !net.watch && !net.lobby);
     if (v.state === "ready" && live){       // the shared maze has not started
       ctx.fillStyle = T.bg.waiting;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = T.hud.text;
-      ctx.font = font(19, true, F);
-      ctx.textAlign = "center";
-      ctx.fillText("WAITING FOR THE MAZE TO START", W / 2, H / 2);
-      ctx.font = font(14, false, F);
-      ctx.fillStyle = T.hud.sub;
-      ctx.fillText("button / Space = start now", W / 2, H / 2 + 30);
-      ctx.textAlign = "left";
+      inUi(ctx, u, () => drawWaiting(ctx, T, W / u, H / u));
       return;
     }
     const hero = v.heroes[v.me];
@@ -203,10 +202,13 @@ function createCanvas2D(opts){
         ctx.closePath(); ctx.fill();
         ctx.restore();
         if (h.done) continue;
-        heroEmblem(ctx, T.emblem, opts.seatEmblem, i, p);
-        ctx.fillStyle = heroCol(v, i);
-        ctx.font = font(11, true, F);
-        ctx.fillText("P" + (i + 1), p[0] + 13, p[1] - 9);
+        emblemAt(u, i, p);
+        const q = atUi(p, u);
+        inUi(ctx, u, () => {
+          ctx.fillStyle = heroCol(v, i);
+          ctx.font = font(11, true, F);
+          ctx.fillText("P" + (i + 1), q[0] + 13, q[1] - 9);
+        });
       }
     }
     const mouth = 0.2 + 0.5 * Math.abs(Math.sin(v.simMs / 110));
@@ -236,43 +238,12 @@ function createCanvas2D(opts){
       ctx.closePath(); ctx.stroke();
     }
     ctx.restore();
-    if (hero.alive && !down) heroEmblem(ctx, T.emblem, opts.seatEmblem, v.me, mp);
+    if (hero.alive && !down) emblemAt(u, v.me, mp);
     if (cam.marker) drawMarker(W);
     const ar = dc && arrowAt(mp, toScreen(dc.x, dc.y), G.gap); if (ar) drawArrow(ctx, G, ar);
 
-    // 4. overlays
-    if (v.state === "play" && hero.want !== hero.h){
-      const dw = (hero.want - hero.h + 4) % 4;
-      ctx.fillStyle = T.hud.queued;
-      ctx.font = font(13, true, F);
-      ctx.textAlign = "right";
-      ctx.fillText(cam.queued(hero, dw, t), W - 12, H - 14);
-      ctx.textAlign = "left";
-    }
-    if (v.state === "play" && !hero.moving){
-      ctx.fillStyle = T.hud.wallWarn;
-      ctx.font = font(13, true, F);
-      ctx.textAlign = "center";
-      ctx.fillText(cam.wall(t), W / 2, H - 14);
-      ctx.textAlign = "left";
-    }
-
-    let near = 99;
-    for (const g of v.ghosts){
-      if (!g.see.maze) continue;
-      const dd = Math.abs(g.x - hero.x) + Math.abs(g.y - hero.y);
-      if (dd < near) near = dd;
-    }
-    if (near <= 5 && v.state === "play"){
-      const pulse = 0.35 + 0.5 * Math.abs(Math.sin(v.simMs / 180));
-      ctx.strokeStyle = "rgba(" + T.hud.dangerOuter + "," + (pulse * .45).toFixed(2) + ")";
-      ctx.lineWidth = 10;
-      ctx.strokeRect(5, 5, W - 10, H - 10);
-      ctx.strokeStyle = "rgba(" + T.hud.dangerInner + "," + pulse.toFixed(2) + ")";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(11, 11, W - 22, H - 22);
-      ctx.lineWidth = 1;
-    }
+    // 4. overlays, in UI units (W, H: the surface / u)
+    inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u));
 
     const msg = v.msg ? t(v.msg, v.msgArgs) : "";
     let txt = v.state === "ready"
@@ -293,11 +264,11 @@ function createCanvas2D(opts){
     }
     if (el.dataset) el.dataset.msg = txt || "";      // what the banner shows (gates)
     if (txt)
-      banner(W, H, txt, sub, v.state === "win" ? T.hud.win
+      banner(u, W, H, txt, sub, v.state === "win" ? T.hud.win
         : (down || v.state === "over" || v.state === "cool") ? T.hud.lose : T.hud.text);
 
     // 5. the minimap, over everything (not while the whole maze shows)
-    if (cam.minimap) drawMinimap(v, px, py);
+    if (cam.minimap) drawMinimap(u, v, px, py);
   }
 
   // The camera's mapping between a View's world (cells) and the surface's

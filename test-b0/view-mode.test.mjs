@@ -172,11 +172,11 @@ test("desktop: the backing store is the box x DPR; mobile: back to 460x640", () 
 test("cellMin / cellMax scale by the live DPR; edgeCells (squares) does not", () => {
   let dpr = 2;
   const d = scaledDesk({ cellMin: 12, cellMax: 32, edgeCells: 4 }, () => dpr);
-  assert.deepEqual([d.cellMin, d.cellMax, d.edgeCells], [24, 64, 4]);
+  assert.deepEqual([d.cellMin, d.cellMax, d.edgeCells, d.uiScale], [24, 64, 4, 2]);
   dpr = 1.5;
-  assert.deepEqual([d.cellMin, d.cellMax, d.edgeCells], [18, 48, 4]);
+  assert.deepEqual([d.cellMin, d.cellMax, d.edgeCells, d.uiScale], [18, 48, 4, 1.5]);
   dpr = undefined;
-  assert.deepEqual([d.cellMin, d.cellMax], [12, 32]);
+  assert.deepEqual([d.cellMin, d.cellMax, d.uiScale], [12, 32, 1]);
 });
 
 // ---- the event-log dock ----

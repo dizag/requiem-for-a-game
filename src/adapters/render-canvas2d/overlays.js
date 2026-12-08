@@ -7,7 +7,11 @@
 //     corner: the whole maze when small, else a strip around my hero (px,
 //     py: my hero in cells), the ghosts this viewer sees there, the other
 //     heroes (an arrow when off the strip) and me; heroCol(v, i) a hero's
-//     colour.
+//     colour;
+//   drawWaiting(ctx, T, W, H)  the WAITING text before the shared maze starts;
+//   drawHints(ctx, T, v, hero, cam, t, W, H)  the queued turn, the wall hint,
+//     the near-ghost frame.
+// render.js draws them in UI units (ui-scale.js): W, H are the surface / u.
 // T is the theme (draw.js themeOf). No DOM, no globals.
 import { font, drawTowerMark } from "./draw.js";
 
@@ -102,5 +106,55 @@ export function drawMinimap(ctx, T, v, px, py, heroCol){
     ctx.fillStyle = T.hero.mini;
     const OY = FULL ? Math.round(py) - ROFF : FWD;
     ctx.fillRect(MX + Math.round(px) * MM - 1, MY + OY * MM - 1, MM + 2, MM + 2);
+  }
+}
+
+// the shared maze has not started: the waiting text (the fill is the caller's)
+export function drawWaiting(ctx, T, W, H){
+  const F = T.hud.font;
+  ctx.fillStyle = T.hud.text;
+  ctx.font = font(19, true, F);
+  ctx.textAlign = "center";
+  ctx.fillText("WAITING FOR THE MAZE TO START", W / 2, H / 2);
+  ctx.font = font(14, false, F);
+  ctx.fillStyle = T.hud.sub;
+  ctx.fillText("button / Space = start now", W / 2, H / 2 + 30);
+  ctx.textAlign = "left";
+}
+
+// the play hints: the queued turn, the wall hint (cam: the frame's camera,
+// its texts), and the near-ghost frame round the surface
+export function drawHints(ctx, T, v, hero, cam, t, W, H){
+  const F = T.hud.font;
+  if (v.state === "play" && hero.want !== hero.h){
+    const dw = (hero.want - hero.h + 4) % 4;
+    ctx.fillStyle = T.hud.queued;
+    ctx.font = font(13, true, F);
+    ctx.textAlign = "right";
+    ctx.fillText(cam.queued(hero, dw, t), W - 12, H - 14);
+    ctx.textAlign = "left";
+  }
+  if (v.state === "play" && !hero.moving){
+    ctx.fillStyle = T.hud.wallWarn;
+    ctx.font = font(13, true, F);
+    ctx.textAlign = "center";
+    ctx.fillText(cam.wall(t), W / 2, H - 14);
+    ctx.textAlign = "left";
+  }
+  let near = 99;
+  for (const g of v.ghosts){
+    if (!g.see.maze) continue;
+    const dd = Math.abs(g.x - hero.x) + Math.abs(g.y - hero.y);
+    if (dd < near) near = dd;
+  }
+  if (near <= 5 && v.state === "play"){
+    const pulse = 0.35 + 0.5 * Math.abs(Math.sin(v.simMs / 180));
+    ctx.strokeStyle = "rgba(" + T.hud.dangerOuter + "," + (pulse * .45).toFixed(2) + ")";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.strokeStyle = "rgba(" + T.hud.dangerInner + "," + pulse.toFixed(2) + ")";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(11, 11, W - 22, H - 22);
+    ctx.lineWidth = 1;
   }
 }

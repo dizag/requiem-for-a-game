@@ -8,6 +8,8 @@
 //     this adapter imports only its own files); it follows the hero only
 //     when the maze does not fit
 // MODES[mode].usable(desk) -> the mode can run with these numbers
+// MODES[mode].ui(desk) -> the UI scale (ui-scale.js): 1, or the desktop's
+//   desk.uiScale (its surface is CSS px x devicePixelRatio)
 // MODES[mode].frame(v, at, W, H, last, desk) -> the camera of one frame (at:
 // the hero the view follows, {x, y}; last: see toScreen below):
 //   window {x0,x1,y0,y1}   the cells drawn
@@ -99,6 +101,7 @@ const prevFit = (last, v, W, H) => {
 const MODES = Object.freeze({
   "follow-rotate": {
     usable: () => true,
+    ui: () => 1,
     frame: (v, at, W, H) => followFrame(v, at, W, H),
     toScreen(v, wx, wy, last, W, H){
       const at = v && (last && last.at && last.at.me === v.me ? last.at : v.heroes[v.me]);
@@ -109,6 +112,7 @@ const MODES = Object.freeze({
   },
   "fixed-north": {
     usable: (desk) => !!desk,
+    ui: (desk) => (desk && desk.uiScale > 0 ? desk.uiScale : 1),
     frame: (v, at, W, H, last, desk) => northFrame(v, at, W, H, prevFit(last, v, W, H), desk),
     toScreen: (v, wx, wy, last) => (v && last && last.at && fitsMaze(last.fit, v) ? centreOf(last.fit)(wx, wy) : null),
   },
