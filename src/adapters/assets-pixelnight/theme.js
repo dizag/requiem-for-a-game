@@ -9,7 +9,7 @@
 const EMBLEM = Object.freeze({
   kinds: Object.freeze(["crown", "feather", "bow", "horns", "heart", "leaf", "moon", "antenna"]),
   fill: "#f4f7ff", rim: "rgba(2,6,18,.9)",
-  size: 12, lift: 24,   // over a pacman: its height and its centre's rise, px
+  size: 15, lift: 27,   // over a pacman: its height and its centre's rise, px
 });
 
 // the players' colours: an owned maze's 8 seats, and a player's own colour
