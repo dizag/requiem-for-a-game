@@ -6,6 +6,7 @@ import { winnerSeat } from "../core/machine/util.js";
 export const TICK = 50;
 export const USE = INTENT.indexOf("use");     // bombs Ruling 16: intent code 4 on the wire
 export const NEXT = INTENT.indexOf("next");   // artifacts Task 3: intent code 5
+export const NET_Q_MAX = 8;              // net-steer.js: queued intents at most (the solo queue's 8)
 export const DBL_MS = 350;               // pac-io.js: double tap window (sim ms)
 export const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
 export const SNAP_TICKS = 600;           // Task 9 (net §6.6): the steward's snapshot period

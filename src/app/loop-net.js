@@ -32,8 +32,8 @@ export function installNet(L) {
     for (const [s, k] of stage) w.applySys(s, { k });
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
-    // dir(): a turn code of mine landed; none left in flight = the hero's want is the truth
-    if (codes[S.seat] >= 1 && codes[S.seat] <= 3 && --S.netLeft <= 0){ S.netLeft = 0; S.netWant = null; }
+    // net-steer.js: my codes stamped up to here are in; the next queued one goes out
+    L.steerTick(tick);
     // net §6.5: every result of this tick, with the world's wireHash. O for
     // tick T leaves here, while T runs, before H for T and before the codes
     // for T + D + 1 — the relay counts a seat whose codes passed T + O_LAG

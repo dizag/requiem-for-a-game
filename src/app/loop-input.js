@@ -1,7 +1,7 @@
 // src/app/loop-input.js — the loop's input side: the intents (turn, dir,
 // use, next, cmd, start) with the double tap, the solo code queue and runSolo
 // (pac-io.js), and the harness's tap / step / cmd / begin / deadMs.
-import { dirCodes } from "./dir-codes.js";
+import { createNetSteer } from "./net-steer.js";
 import { TICK, USE, NEXT, DBL_MS, otherWin } from "./loop-rules.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
@@ -15,24 +15,16 @@ export function installInput(L) {
     }
     if (S.world.state !== "play" && !otherWin(S.world, S.seat) && hooks.onEnd) hooks.onEnd();
   }
-  // net: send a turn code (1..3) and track the want it will produce, so a
-  // touch turn and a dir() press stay consistent while codes are in flight
-  const NEXT_WANT = [null, (w) => (w + 3) % 4, (w) => (w + 1) % 4];
-  function sendTurn(code){
-    const h = S.world.heroes[S.seat];
-    net.sendCode(code);
-    if (!h) return;
-    const w = S.netWant ?? h.want;
-    S.netWant = code === 3 ? (h.h + 2) % 4 : NEXT_WANT[code](w);
-    S.netLeft++;
-  }
+  // net: every code goes through one queue, at most one per stamped tick
+  // (the lockstep keeps one code of mine per tick; net-steer.js)
+  const steer = net ? createNetSteer(S, net) : null;
   function turn(s){
     if (!L.playing()){ L.startOrNext(); return; }
     const gap = S.world.simMs - S.tapT;
     const dbl = gap >= 0 && gap < DBL_MS && S.tapDir === s;
     S.tapT = S.world.simMs; S.tapDir = s;
     const code = dbl ? 3 : (s < 0 ? 1 : 2);
-    if (net){ sendTurn(code); return; }
+    if (net){ steer.push({ code }); return; }
     if (dbl) S.pending = [3];
     else if (S.pending.length < 8) S.pending.push(code);
   }
@@ -40,13 +32,9 @@ export function installInput(L) {
   function dir(d, s){
     if (!L.playing() || !(d >= 0 && d < 4)) return;
     if (!net){ S.wantQ.push([s >= 0 ? s | 0 : S.seat, d | 0]); return; }
-    // the net carries codes only: turn relative to the queued direction,
-    // counting the codes already sent that no tick has applied yet
-    const h = S.world.heroes[S.seat];
-    if (!h) return;
-    if (!S.netLeft) S.netWant = null;
-    const codes = dirCodes({ h: h.h, want: S.netWant ?? h.want }, d | 0);
-    for (const c of codes) sendTurn(c);
+    // the net carries codes only: net-steer.js works them out when each is
+    // sent, against the hero's heading then and the codes already stamped
+    steer.push({ d: d | 0 });
   }
   // bombs Task 6 (Ruling 15): use outside play = start / next, like a
   // turn; in play the net sends code 4, solo it replaces the unconsumed
@@ -55,14 +43,14 @@ export function installInput(L) {
   function use(){
     if (!L.playing()){ L.startOrNext(); return; }
     S.tapT = -9e9; S.tapDir = 0;
-    if (net){ net.sendCode(USE); return; }
+    if (net){ steer.push({ code: USE }); return; }
     S.pending = [USE];
   }
   // artifacts Task 3: next (the next backpack slot) does nothing outside
   // play; in play the net sends code 5, solo it is queued like a turn
   function next(){
     if (!L.playing()) return;
-    if (net){ net.sendCode(NEXT); return; }
+    if (net){ steer.push({ code: NEXT }); return; }
     if (S.pending.length < 8) S.pending.push(NEXT);
   }
   const INTENTS = {
@@ -135,6 +123,9 @@ export function installInput(L) {
     const h = S.seat >= 0 ? S.world.heroes[S.seat] : null;
     return !!h && !h.alive && !!h.deadTo && SELF_KILL.has(h.deadTo.key);
   }
-  Object.assign(L, { startOrNext, turn, dir, use, next, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs, selfDeath });
+    // the net tick ran: free the next code; the reset on a new world
+  const steerTick = (t) => { if (steer) steer.tick(t); };
+  const steerReset = () => { if (steer) steer.reset(); };
+  Object.assign(L, { steerTick, steerReset, startOrNext, turn, dir, use, next, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs, selfDeath });
   for (const inp of inputs) inp.onIntent(L.onIntent);
 }
