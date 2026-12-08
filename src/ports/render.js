@@ -49,6 +49,9 @@
  * @property {function(number): (number|null)} [seatEmblem] a seat -> its
  *           player's emblem index (app/worldmap/tint.js emblemOf), null when
  *           unknown; drawn upright above the hero (owner 2026-12-08)
+ * @property {{cellMin:number, cellMax:number, edgeCells:number}} [desktop]
+ *           the desktop numbers (src/config/desktop.js DESKTOP); the
+ *           fixed-north camera needs them
  */
 
 /**
@@ -68,6 +71,11 @@
  * @property {function(View, number, number): (number[]|null)} [toScreen]
  *           (view, wx, wy) cells -> [x, y] surface pixels, as frame() drew
  *           that view (the owner's command panel, B0 T16)
+ * @property {function(string): void} [setCamera]  desktop Task 4: the
+ *           camera mode, "follow-rotate" (the default: the map turns around
+ *           my hero) or "fixed-north" (north up, the maze fitted to the
+ *           surface); an unknown mode keeps the current one
+ * @property {function(): string} [camera]  the current camera mode
  */
 
 /**

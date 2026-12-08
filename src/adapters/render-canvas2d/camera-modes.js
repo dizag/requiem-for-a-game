@@ -20,6 +20,7 @@
 //   actor(ctx, p, draw)    draws one actor at p, sized to the camera
 //   grow(ctx)              sizes a hero drawn at the origin
 //   minimap                draw the minimap
+//   marker                 draw the north marker (fixed-north: north is up)
 //   fit                    the fit (fixed-north) or null
 //   queued(hero, dw, t) / wall(t)   the overlay texts
 // MODES[mode].toScreen(v, wx, wy, last) -> the public mapping, from the
@@ -57,7 +58,7 @@ function followFrame(v, at, W, H){
     },
     actor: (ctx, p, draw) => draw(p[0], p[1]),
     grow(){},
-    minimap: true, fit: null,
+    minimap: true, marker: true, fit: null,
     queued: (hero, dw) => QUEUED[dw] || "QUEUED: BACK ⇄",
     wall: () => "WALL — TURN OR 2×TAP = BACK",
   };
@@ -79,17 +80,20 @@ function northFrame(v, at, W, H, prev, desk){
     heroAngle(h){ const d = DIRS[h.h]; return Math.atan2(d[1], d[0]); },
     actor(ctx, p, draw){ ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(k, k); draw(0, 0); ctx.restore(); },
     grow(ctx){ ctx.scale(k, k); },
-    minimap: !f.whole,
+    minimap: !f.whole, marker: false,
     fit: { ...f, cols: v.cols, rows: v.rows, W, H },
     queued: (hero, dw, t) => t("queue.compass", { dir: t(DIR_KEYS[hero.want]) }),
     wall: (t) => t("wall.compass"),
   };
 }
 
+// the fit was made for this maze's size (a new maze: no fit until drawn)
+const fitsMaze = (f, v) => !!f && f.cols === v.cols && f.rows === v.rows;
+
 // the last fit carries on (the dead zone) while the maze and the surface stay
 const prevFit = (last, v, W, H) => {
   const f = last && last.fit;
-  return f && f.cols === v.cols && f.rows === v.rows && f.W === W && f.H === H ? f : null;
+  return fitsMaze(f, v) && f.W === W && f.H === H ? f : null;
 };
 
 const MODES = Object.freeze({
@@ -106,7 +110,7 @@ const MODES = Object.freeze({
   "fixed-north": {
     usable: (desk) => !!desk,
     frame: (v, at, W, H, last, desk) => northFrame(v, at, W, H, prevFit(last, v, W, H), desk),
-    toScreen: (v, wx, wy, last) => (v && last && last.at && last.fit ? centreOf(last.fit)(wx, wy) : null),
+    toScreen: (v, wx, wy, last) => (v && last && last.at && fitsMaze(last.fit, v) ? centreOf(last.fit)(wx, wy) : null),
   },
 });
 

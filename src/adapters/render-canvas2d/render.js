@@ -13,7 +13,7 @@
 //      own entry and the plugin theme, then the siege towers (owned only)
 //   3. screen space: ghosts (only those the View says this viewer sees in
 //      the maze, see.maze), other heroes, my hero (each with its emblem
-//      above, emblems.js), the north marker
+//      above, emblems.js), the north marker (follow-rotate only)
 //   4. overlays: queued turn, wall hint, near-ghost frame, banner (overlays.js)
 //   5. the minimap, last of all (owner 2026-12-08: no text may cover it), on
 //      the top layer when mount was given one (a canvas over every HUD text),
@@ -101,6 +101,14 @@ function createCanvas2D(opts){
     const sg = v.siege;
     if (!sg) return;
     drawTowers(ctx, T, v, sg.towers, (x, y) => cam.near(x, y, 1), tintAt);
+  }
+
+  // the north marker: a small triangle at the top centre (follow-rotate)
+  function drawMarker(W){
+    ctx.fillStyle = T.hero.marker;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 16); ctx.lineTo(W / 2 - 8, 32); ctx.lineTo(W / 2 + 8, 32);
+    ctx.closePath(); ctx.fill();
   }
 
   // the minimap's players: their own colour, as in the maze
@@ -229,10 +237,7 @@ function createCanvas2D(opts){
     }
     ctx.restore();
     if (hero.alive && !down) heroEmblem(ctx, T.emblem, opts.seatEmblem, v.me, mp);
-    ctx.fillStyle = T.hero.marker;
-    ctx.beginPath();
-    ctx.moveTo(W / 2, 16); ctx.lineTo(W / 2 - 8, 32); ctx.lineTo(W / 2 + 8, 32);
-    ctx.closePath(); ctx.fill();
+    if (cam.marker) drawMarker(W);
     const ar = dc && arrowAt(mp, toScreen(dc.x, dc.y), G.gap); if (ar) drawArrow(ctx, G, ar);
 
     // 4. overlays
