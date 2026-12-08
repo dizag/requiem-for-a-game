@@ -402,3 +402,10 @@ test("owner dies with a foreign flag: the maze stays the owner's", () => {
   assert.deepEqual(w.out.filter(o => o.k === "owner"), []);
   assert.equal(s(w).reenter[OWNER], 1, "the owner may come back in");
 });
+
+test("a maze saved with the old 'maze taken' banner drops it on the next tick", () => {
+  const w = ownedWorld();
+  w.msg = "siege.mazeTaken"; w.msgArgs = null;
+  w.stepTick();
+  assert.equal(w.msg, "");
+});

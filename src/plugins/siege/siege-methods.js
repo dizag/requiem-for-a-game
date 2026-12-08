@@ -98,7 +98,9 @@ const methods = {
       }
     return acc;
   },
-  siegeWin(acc, { world: w }){ win(w, st(w)); return acc; },
+  // a maze saved before 2026-12-08 still carries the old "maze taken"
+  // banner (w.msg travels with the snapshot): drop it — the log says it
+  siegeWin(acc, { world: w }){ dropOldBanner(w); win(w, st(w)); return acc; },
   // the seats layer (states siegeIn/Out/Away/Back): the event `kind` of
   // the subject's seat, the siege's way (SEAT above)
   siegeSeat(acc, { world: w, subject }, kind){
@@ -144,5 +146,11 @@ const methods = {
     return acc;
   },
 };
+
+function dropOldBanner(w){
+  if (w.msg !== OLD_BANNER) return;
+  w.msg = ""; w.msgArgs = null;
+}
+const OLD_BANNER = "siege.mazeTaken";
 
 export { hooks, methods };
