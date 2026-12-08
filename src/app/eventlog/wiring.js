@@ -15,6 +15,6 @@ const PAGE_TIMERS = { after: (ms, f) => { const h = setTimeout(f, ms); return ()
 export function createEventLogWiring(host, { numbers, now = () => Date.now(), timers = PAGE_TIMERS }){
   const log = new EventLog({ view: createEventLogView(host, { fadeMs: numbers.EVENT_LOG_FADE_MS }), now, timers,
     showMs: numbers.EVENT_LOG_SHOW_MS, fadeMs: numbers.EVENT_LOG_FADE_MS, max: numbers.EVENT_LOG_MAX });
-  const watch = createEventWatch((k, a) => log.say(k, a));
+  const watch = createEventWatch((k, a) => log.say(k, a), { dotsStep: numbers.EVENT_LOG_DOTS_STEP });
   return { say: (k, a) => log.say(k, a), view: (v, info) => watch.view(v, info) };
 }

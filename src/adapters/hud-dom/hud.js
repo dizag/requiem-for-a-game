@@ -21,6 +21,7 @@
 import { t } from "../../lang/index.js";
 import { createPackHud } from "./pack.js";
 import { createCarryHud } from "./carry.js";
+import { createHudLog } from "./hud-log.js";
 
 /**
  * Who the bar is for: the commander or my seat = the owner seat -> owner;
@@ -111,32 +112,33 @@ function createAlertBar(doc, o){
                       win.removeEventListener("keydown", unlock, true); } };
 }
 
-/** @type {import("../../ports/hud.js").CreateHud} */
+/**
+ * The HUD (owner 2026-12-08): on top of the maze only my points; the other
+ * lines (whom I watch, the attempt, the siege, the net status) go to
+ * opts.log(key, args) — the event log — when they change (hud-log.js).
+ * @type {import("../../ports/hud.js").CreateHud}
+ */
 function createHud(root, opts = {}){
   const doc = root.ownerDocument;
   const box = doc.createElement("div");
   box.className = "hud";
-  const line1 = doc.createElement("div"), line2 = doc.createElement("div");
-  const line3 = doc.createElement("div"), line0 = doc.createElement("div");
-  line1.className = "hud-score"; line2.className = "hud-cq"; line3.className = "hud-net";
-  line0.className = "hud-siege"; line0.hidden = true;
-  box.append(line0, line1, line2, line3);
-  // owner 2026-12-08: opts.tail (the tempo line) goes under these lines, off the minimap's corner
-  if (opts.tail) box.append(opts.tail);
+  const line1 = doc.createElement("div");
+  line1.className = "hud-score";
+  box.append(line1);
   root.appendChild(box);
-  const last = ["", "", "", ""];
-  const put = (el, i, s) => { if (last[i] !== s){ last[i] = s; el.textContent = s; } };
+  let last = "";
+  const log = createHudLog(opts.log);
   const pack = createPackHud(doc, opts);
   const carry = createCarryHud(doc, opts.parcel);
 
   function update(v, info){
     const me = v.heroes[v.me] || v.heroes[0];
-    const pct = v.dots0 > 0 ? Math.round(100 * (1 - v.dots.length / v.dots0)) : 0;
-    // a watcher (no hero of its own) sees whom it follows and how to switch
-    const who = Number.isInteger(v.watching) ? t("hud.watching", { n: v.watching + 1 }) + " · " : "";
-    put(line1, 0, who + t("hud.score", { score: me ? me.score : 0, pct }));
+    const s = t("hud.points", { score: me ? me.score : 0 });
+    if (s !== last){ last = s; line1.textContent = s; }
     pack.update((v.plugins && v.plugins.artifacts) || null);
     carry.update(v);
+    // a watcher (no hero of its own) sees whom it follows and how to switch
+    log.put("watch", Number.isInteger(v.watching) ? t("hud.watching", { n: v.watching + 1 }) : "", true);
     let cq = "";
     if (v.conquest){
       const tws = v.plugins && v.plugins.towers && v.plugins.towers.towers;
@@ -146,12 +148,9 @@ function createHud(root, opts = {}){
         : t("attempt.n", { n: v.conquest.attempt }) + tw;
     }
     if (info && info.owned) cq = t("conquest.won") + (cq ? " · " + cq : "");
-    put(line2, 1, cq);
-    put(line3, 2, (info && info.net) || "");
-    line2.hidden = !cq;
-    const sb = siegeBar(v, info && info.siege, siegeRole(v, info));
-    put(line0, 3, sb);
-    line0.hidden = !sb;
+    log.put("cq", cq);
+    log.put("net", (info && info.net) || "");
+    log.put("siege", siegeBar(v, info && info.siege, siegeRole(v, info)));
   }
   function dispose(){ box.remove(); pack.dispose(); }
   return { update, dispose, onIntent: pack.onIntent };

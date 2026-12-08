@@ -38,7 +38,7 @@
                   "perSquare": 100, "deadline": 600 },
   "shop":       { "rescuePrice": 200, "rescueMax": 1 },
   "worldMap":   { "cell": 40, "pulseMs": 900, "framePx": 2 },
-  "eventLog":   { "show": 4.5, "fadeMs": 600, "max": 5 },
+  "eventLog":   { "show": 4.5, "fadeMs": 600, "max": 5, "dotsStep": 25 },
   "keys":       { "alertJump": "f" },
   "tempo":      { "base": { "pacman-28x31-portals": 160, "weave-50x70-portals": 160 },
                   "min": 80, "max": 150, "step": 5, "countdown": 5, "cooldown": 20 },

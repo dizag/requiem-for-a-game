@@ -8,6 +8,7 @@
 import { t } from "../../lang/index.js";
 import { TICK_MS } from "../../config/numbers.js";
 import { TEMPO_PCT } from "../../config/tempo.js";
+import { createHudLog } from "./hud-log.js";
 
 const MS = 1000;
 const secs = (ticks) => Math.ceil(ticks * TICK_MS / MS);
@@ -55,4 +56,20 @@ function createTempoHud(el, normalOf = () => null){
   };
 }
 
-export { tempoLine, createTempoHud };
+/**
+ * owner 2026-12-08: the tempo line goes to the event log, not over the maze
+ * (hud-log.js): a new line when it changes, not each second of a countdown.
+ * @param {function(string, Object)} say  the event log's line
+ * @param {function():(number|null)} [normalOf]
+ */
+function createTempoLog(say, normalOf = () => null){
+  const log = createHudLog(say);
+  return {
+    update(view){
+      const line = tempoLine(view && view.plugins && view.plugins.tempo, normalOf());
+      log.put("tempo", line === null ? "" : t(line.key, line.args));
+    },
+  };
+}
+
+export { tempoLine, createTempoHud, createTempoLog };

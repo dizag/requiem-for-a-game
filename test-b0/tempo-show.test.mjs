@@ -104,7 +104,8 @@ test("the four keys exist in en and bg; the page has the line and the stat", () 
   assert.equal(t("tempo.countdown", { pct: 120, n: 5 }), "Tempo 120% in 5 s");
   assert.equal(t("portal.stats.tempo", { pct: 120 }), "Tempo: ⚡120%");
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /id="hudTempoLine"[^>]*hidden/);
+  // owner 2026-12-08: the tempo line went into the event log (hud-log.js)
+  assert.doesNotMatch(html, /id="hudTempoLine"/);
   const tpl = html.slice(html.indexOf('id="tpl-portal"'), html.indexOf('id="tpl-portal-pay"'));
   assert.match(tpl, /data-stat="held"><\/div><div class="portal-tempo" data-stat="tempo">/);
 });

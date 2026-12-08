@@ -8,6 +8,13 @@
 import { t } from "../../lang/index.js";
 
 const TPL = "tpl-evlog-line";
+const two = (n) => String(n).padStart(2, "0");
+
+/** owner 2026-12-08 ("like Counter-Strike: time: text"): a line's clock time, HH:MM:SS local */
+export function clockOf(ms){
+  const d = new Date(ms);
+  return two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+}
 
 export function createEventLogView(host, { fadeMs = 0, text = t } = {}){
   const doc = host.ownerDocument;
@@ -15,11 +22,12 @@ export function createEventLogView(host, { fadeMs = 0, text = t } = {}){
   host.style.setProperty("--evlog-fade", fadeMs + "ms");
   host.hidden = true;
   return {
-    /** lines: [{id, key, args, fading}], oldest first */
+    /** lines: [{id, key, args, at, fading}], oldest first; each shows "HH:MM:SS text" */
     render(lines){
       const els = lines.map((l) => {
         const el = tpl.cloneNode(true);
-        el.textContent = text(l.key, l.args || undefined);
+        el.querySelector("[data-time]").textContent = clockOf(l.at);
+        el.querySelector("[data-text]").textContent = text(l.key, l.args || undefined);
         el.dataset.id = String(l.id);
         el.classList.toggle("fading", !!l.fading);
         return el;

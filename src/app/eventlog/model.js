@@ -30,10 +30,10 @@ export class EventLogModel {
     return line.id;
   }
 
-  /** the lines still shown at `now`, oldest first, each {id, key, args, fading} */
+  /** the lines still shown at `now`, oldest first, each {id, key, args, at, fading} */
   lines(now){
     this.#drop(now);
-    return this.#lines.map((l) => ({ id: l.id, key: l.key, args: l.args,
+    return this.#lines.map((l) => ({ id: l.id, key: l.key, args: l.args, at: l.at,
                                      fading: now - l.at >= this.#showMs - this.#fadeMs }));
   }
 

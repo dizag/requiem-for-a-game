@@ -13,7 +13,7 @@ import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { CELL as TERRAIN } from "../core/layers/terrain.js";
 import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
-import { createTempoHud } from "../adapters/hud-dom/tempo.js";
+import { createTempoLog } from "../adapters/hud-dom/tempo.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
 import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
@@ -45,6 +45,7 @@ import { BaitWiring } from "./command/bait-wiring.js";
 import { MissionWiring } from "./mission/wiring.js";
 import { Toast } from "./toast/toast.js";
 import { createEventLogWiring } from "./eventlog/wiring.js";
+import { createLogToggle } from "./eventlog/toggle.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
@@ -125,7 +126,7 @@ const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, s
                                ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                                goal: () => mission.goal()?.side ?? null });
 render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
-const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel"), tail: $("hudTempoLine") });
+const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel"), log: (k, a) => eventLog.say(k, a) });
 
 // the COMMAND panel's small plan: the renderer's colours (ghosts by ci, heroes by
 // the maze's own rule, draw.js heroCol) and the commands.plan.* sizes (% values)
@@ -162,8 +163,9 @@ const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globa
   createRelayNet, core: Core, createLoop, worldMaker, registry: PLUGIN_REG, replay: replayBundle,
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });
 const showCommanding = () => panel.title(commandingNo(command.target.viewing(), myMap));
-const tempoHud = createTempoHud($("hudTempoLine"), () => hereNormal(myMap));
+const tempoHud = createTempoLog((k, a) => eventLog.say(k, a), () => hereNormal(myMap));
 const eventLog = createEventLogWiring($("eventLog"), { numbers: DEFAULTS });   // signals, my death, flags, a delivery
+createLogToggle($("eventLogBtn"), $("eventLog"), { label: t("log.toggle") });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
   update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); },

@@ -12,7 +12,10 @@ const sameGame = (a, b) => !!a && a.cols === b.cols && a.rows === b.rows && a.me
   && a.tick <= b.tick && a.mode === b.mode;
 const watcher = (v) => Number.isInteger(v.watching) || !!(v.net && v.net.watch);
 
-// each rule: (before, now, info) -> [key, args] or null
+const pctOf = (v) => v.dots0 > 0 ? Math.round(100 * (1 - v.dots.length / v.dots0)) : 0;
+const stepOf = (v, step) => Math.floor(pctOf(v) / step);
+
+// each rule: (before, now, info, o) -> [key, args] or null
 const RULES = [
   function died(a, b, info){
     const was = a.heroes[a.me], is = b.heroes[b.me];
@@ -25,15 +28,22 @@ const RULES = [
     const key = { true: "log.flagTaken", false: "log.flagLost" }[k > k0];
     return k !== k0 && !watcher(b) ? [key, { k, n }] : null;
   },
+  // owner 2026-12-08: the dots eaten left the top of the maze; a line each o.dotsStep %
+  function dots(a, b, info, o){
+    if (!Array.isArray(a.dots) || !Array.isArray(b.dots) || !(b.dots0 > 0)) return null;
+    const s = stepOf(b, o.dotsStep);
+    return s > stepOf(a, o.dotsStep) && s > 0 ? ["log.dots", { pct: s * o.dotsStep }] : null;
+  },
 ];
 
-export function createEventWatch(say){
+export function createEventWatch(say, o = {}){
+  const opts = { dotsStep: o.dotsStep > 0 ? o.dotsStep : 25 };
   let last = null;
   return {
     view(v, info = {}){
       if (!v || !v.heroes) return;
       if (sameGame(last, v)) for (const rule of RULES){
-        const line = rule(last, v, info);
+        const line = rule(last, v, info, opts);
         if (line) say(line[0], line[1]);
       }
       last = v;

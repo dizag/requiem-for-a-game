@@ -26,6 +26,8 @@ export default {
   "by.ownBomb": "your own bomb",
   // HUD
   "hud.score": "SCORE {score} · DOTS {pct}%",
+  // owner 2026-12-08: the only line on top of the maze
+  "hud.points": "SCORE {score}",
   "hud.hp": "HP {hp}/{max}",
   "hud.carry": "PACKAGE · take it to the goal",
   "hud.pack": "PACK · E / tap = next",
@@ -49,4 +51,8 @@ export default {
   "log.flagTaken": "You took a flag ({k}/{n})",
   "log.flagLost": "You lost a flag ({k}/{n})",
   "log.delivered": "Delivery complete: +{reward} points",
+  // a HUD line moved into the log (src/adapters/hud-dom/hud-log.js): the text as it is
+  "log.text": "{s}",
+  "log.toggle": "Show or hide the log",
+  "log.dots": "Dots eaten: {pct}%",
 };

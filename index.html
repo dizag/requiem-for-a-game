@@ -25,11 +25,17 @@
   #menu.show ~ .wrap #miniCv{visibility:hidden}
   /* the event log: a see-through console, bottom-left over the maze (above
      its own bottom hints); each line fades by itself (--evlog-fade) */
-  .evlog{position:absolute;left:8px;bottom:36px;z-index:5;max-width:62%;display:flex;flex-direction:column;
-    gap:2px;padding:5px 8px;border-radius:6px;background:rgba(4,8,20,.55);border:1px solid rgba(77,242,255,.25);
+  .evlog{position:absolute;left:0;bottom:26px;z-index:5;max-width:62%;display:flex;flex-direction:column;
+    gap:2px;padding:5px 8px;border-radius:0 6px 6px 0;background:rgba(4,8,20,.55);border:1px solid rgba(77,242,255,.25);
     font-size:11px;letter-spacing:.4px;color:#dfe9ff;text-shadow:0 0 4px #000;pointer-events:none}
   .evlog-line{opacity:1;transition:opacity var(--evlog-fade,600ms) linear}
   .evlog-line.fading{opacity:0}
+  .evlog-time{opacity:.6}
+  /* owner 2026-12-08: the log's icon in the very corner; a click hides the log, another shows it */
+  .evlog.off{display:none!important}
+  .evlog-btn{position:absolute;left:0;bottom:0;z-index:6;width:28px;height:24px;padding:0;border-radius:0 6px 0 0;
+    background:rgba(4,8,20,.7);border:1px solid rgba(77,242,255,.35);color:#dfe9ff;font-size:13px;line-height:1;cursor:pointer}
+  .evlog-btn[aria-pressed="false"]{opacity:.55}
   /* HUD: an overlay on the canvas, top-right (the minimap is top-left) */
   .hud{position:absolute;top:8px;right:10px;text-align:right;font-size:12px;letter-spacing:.6px;
     pointer-events:none;text-shadow:0 0 6px #000,0 0 8px rgba(80,220,255,.35)}
@@ -294,10 +300,10 @@
 <div id="transitNotes" hidden></div>
 <template id="tpl-toast"><div class="toast" role="status"></div></template>
 <!-- owner 2026-12-08: one line of the event log (src/app/eventlog/view.js clones it into #eventLog) -->
-<template id="tpl-evlog-line"><div class="evlog-line"></div></template>
+<template id="tpl-evlog-line"><div class="evlog-line"><span class="evlog-time" data-time></span> <span data-text></span></div></template>
 <div id="toasts"></div>
 <div class="wrap">
-  <div id="stage"><div class="cv-box"><canvas id="cv" width="460" height="640"></canvas><canvas id="miniCv" width="460" height="640" aria-hidden="true"></canvas><div id="eventLog" class="evlog" role="log" aria-live="polite" hidden></div></div><div id="hudTempoLine" class="hud-tempo" hidden></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div><div id="carry" class="hud-hp hud-carry" hidden><span class="hud-label"></span><canvas width="16" height="16"></canvas></div></div><div id="portal" hidden></div></div>
+  <div id="stage"><div class="cv-box"><canvas id="cv" width="460" height="640"></canvas><canvas id="miniCv" width="460" height="640" aria-hidden="true"></canvas><div id="eventLog" class="evlog" role="log" aria-live="polite" hidden></div><button id="eventLogBtn" class="evlog-btn" type="button" aria-pressed="true">&#128172;</button></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div><div id="carry" class="hud-hp hud-carry" hidden><span class="hud-label"></span><canvas width="16" height="16"></canvas></div></div><div id="portal" hidden></div></div>
   <div id="worldMap" hidden></div>
   <div id="cmd"></div>
   <div class="btns">
