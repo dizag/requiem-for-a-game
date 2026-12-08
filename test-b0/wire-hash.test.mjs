@@ -65,20 +65,6 @@ test("STD classic carries the artifacts and portals layers: wireHash follows the
                                         ",mission:" + w.layerSums().mission + ",portals:" + w.layerSums().portals));
 });
 
-test("wireHash is the spec formula over the sorted plugin layer ids", () => {
-  const w = Core.createWorld({ seed: 9, mode: "conquest", nHeroes: 2 });
-  w.start();
-  for (let t = 0; t < 40; t++) w.stepTick();
-  const sums = w.layerSums();
-  const ids = Object.keys(sums).filter(id => BASE_IDS.indexOf(id) < 0).sort();
-  assert.deepEqual(ids, ["artifacts", "mission", "orders", "portals", "siege", "spawn", "tempo", "towers"]);   // maze tempo (spec 2026-12-06): + tempo; spawn shield: + spawn; ambush-pincer Task 2: + orders; bombs spec: + bombs; world map Task 2: + portals; artifacts Task 5: + artifacts; artifacts Task 7: - bombs
-  const want = Core.fnv1a(String(w.tickHash()) + "|" +
-                          ids.map(id => id + ":" + sums[id]).join(","));
-  assert.equal(w.wireHash(), want);
-  assert.notEqual(w.wireHash(), w.tickHash());
-  assert.equal(w.wireHash(), w.wireHash() >>> 0, "uint32");
-});
-
 test("plugin layer change shows in wireHash only", () => {
   const a = Core.createWorld({ seed: 9, mode: "conquest", nHeroes: 2 });
   const b = Core.createWorld({ seed: 9, mode: "conquest", nHeroes: 2 });

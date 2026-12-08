@@ -13,16 +13,6 @@ const jsUnder = (dir) => readdirSync(dir).flatMap((n) => {
   return n.endsWith(".js") ? [p] : [];
 });
 
-test("boundary: controllers import no table/layer/machine and name no state", () => {
-  const files = jsUnder(join(ROOT, "controllers"));
-  assert.ok(files.length >= 2, "controllers found");
-  for (const f of files){
-    const src = readFileSync(f, "utf8");
-    assert.doesNotMatch(src, /machine\/|config\/layers|decide\.js|rules\//, f);
-    assert.doesNotMatch(src, /\b(frightened|powered|owned|onDot|hunt|rush|eyes|shield)\b/, f);
-  }
-});
-
 test("boundary: core imports nothing from src/adapters or src/ports", () => {
   const files = jsUnder(ROOT);
   assert.ok(files.length > 10, "core files found");

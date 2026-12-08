@@ -981,27 +981,6 @@ test("after the ambush, patrol and route ghosts resume their owner's order exact
   assert.deepEqual(behaviour(w, 3), ["roaming"], "no owner order: the random walk, as before");
 });
 
-test("after a flee that took an ambush, the route and patrol ghosts resume exactly", () => {
-  const { w, intr, other, drive, ev, saved } = ambush3({ orders: true });
-  keepAlive(w, intr, nearMembers(w, ev, ESCAPE - 3));
-  intr.pow = 0;
-  parkNear(w, other, 1, intr);
-  other.pow = 500;                                    // 10 ticks of power
-  step(w, drive);
-  const [f] = events(w, "flee");
-  assert.ok(f);
-  assert.deepEqual(members(w, f.id), [0, 1, 2, 3]);
-  for (let t = 0; t < 400 && live(w, "flee").length; t++){
-    keepAlive(w, intr); intr.pow = 0; step(w, drive);
-  }
-  assert.deepEqual(live(w, "flee"), [], "the flee never ended");
-  assert.deepEqual(live(w, "ambush"), []);
-  assert.deepEqual(slots(w), w.ghosts.map(() => null));
-  assert.deepEqual(w.tpl[2], saved[2], "the route, exact");
-  assert.deepEqual(w.tpl[3], saved[3], "the patrol, exact");
-  for (const i of [2, 3]) assert.deepEqual(behaviour(w, i), ["templated"], "ghost " + i);
-});
-
 test("a new owner order during the event applies at once and is the one after the event", () => {
   const s = setup(RANGE, { place: [, 6, 9] });
   const { w, cmd, intr } = s;

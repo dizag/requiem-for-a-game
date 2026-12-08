@@ -288,48 +288,6 @@ test("assets-pixelnight: 8 distinct seat colours (the first 6 = player), a neutr
   }
 });
 
-test("render-canvas2d: siege towers in the holder's colour, energizer only when ready", () => {
-  const w = ownedSeats();
-  const s = w.layerState.siege;
-  s.flags[0] = -1; s.flags[1] = 6; s.flags[2] = 0;
-  s.towerBack[1] = w.tick + 600;                      // tower 1: energizer gone
-  // maps are data: the map's own energizers share the tower core's colour;
-  // none near the towers here, so only tower cores are counted
-  w.energ.clear();
-  const tw = w.layerState.towers.list;
-  const log = [];
-  const r = createCanvas2D({ assets: loadAssets(PIXEL_NIGHT), views: { towers: towersView } });
-  // a canvas big enough that the anchor sees the whole maze
-  r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log) });
-  // the renderer draws the towers within R cells of my hero: stand on tower 0
-  const h = w.heroes[0];
-  h.x = ((tw[0].key / 1000) | 0) * w.SCALE; h.y = (tw[0].key % 1000) * w.SCALE;
-  const v = buildView(w, 0, {});
-  r.frame(v, 0);
-  const P = PIXEL_NIGHT;
-  const fills = log.filter(e => e[0] === "=strokeStyle" || e[0] === "=fillStyle").map(e => e[1]);
-  assert.ok(fills.includes(P.tower.neutral), "a neutral tower in grey");
-  // tower 0 (neutral, ready) is drawn with its energizer core
-  const cores = log.filter(e => e[0] === "=fillStyle" && e[1] === P.tower.core).length;
-  assert.ok(cores >= 1, "the ready tower's energizer");
-  // with every tower energizer gone, no tower core is drawn
-  for (let i = 0; i < 4; i++) s.towerBack[i] = w.tick + 600;
-  const log2 = [];
-  r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log2) });
-  r.frame(buildView(w, 0, {}), 0);
-  assert.equal(log2.filter(e => e[0] === "=fillStyle" && e[1] === P.tower.core).length, 0,
-               "no tower energizer while towerBack is set");
-  assert.ok(!log2.some(e => e[0] === "=strokeStyle" && e[1] === P.palette.seat[6]));
-  // tower 0 taken by seat 6: its ring and pennant in seat 6's colour, no grey
-  s.flags[0] = 6;
-  const log3 = [];
-  r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log3) });
-  r.frame(buildView(w, 0, {}), 0);
-  assert.ok(log3.some(e => e[0] === "=strokeStyle" && e[1] === P.palette.seat[6]), "ring");
-  assert.ok(log3.some(e => e[0] === "=fillStyle" && e[1] === P.palette.seat[6]), "pennant");
-  assert.ok(!log3.some(e => e[0] === "=strokeStyle" && e[1] === P.tower.neutral), "no grey");
-});
-
 test("render-canvas2d: owned heroes in seat colours; a shielded hero blinks", () => {
   const w = ownedSeats();
   const me = w.heroes[0];

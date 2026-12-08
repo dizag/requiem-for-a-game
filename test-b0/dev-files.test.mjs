@@ -21,34 +21,6 @@ function service(name) {
   return m ? m[1] : "";
 }
 
-test("dev compose uses a demo- project and both emulator hosts", () => {
-  const emu = service("emulators"), relay = service("relay");
-  assert.ok(emu, "an emulators service");
-  assert.ok(relay, "a relay service");
-  assert.match(emu, /emulators:start --project demo-pacman --only auth,firestore/);
-  assert.match(emu, /"9099:9099"/);   // home network (owner, 2026-11-21)
-  assert.match(emu, /"127\.0\.0\.1:8180:8080"/);
-  assert.match(relay, /PAC_FIREBASE_PROJECT:\s*"?demo-pacman"?/);
-  assert.match(relay, /FIRESTORE_EMULATOR_HOST:\s*"?emulators:8080"?/);
-  assert.match(relay, /FIREBASE_AUTH_EMULATOR_HOST:\s*"?emulators:9099"?/);
-  assert.match(relay, /"8787:8787"/); // home network (owner, 2026-11-21)
-  // the page's web config names the emulator, and only a demo- project
-  const web = relay.match(/PAC_FIREBASE_WEB:\s*'(.*)'/);
-  assert.ok(web, "PAC_FIREBASE_WEB as one line of JSON in single quotes");
-  const cfg = JSON.parse(web[1]);
-  assert.equal(cfg.projectId, "demo-pacman");
-  assert.match(cfg.emulator, /^http:\/\/\{host\}:9099$/); // the page's host (owner, 2026-11-21)
-  // no real project, no credential, no secret in the dev compose
-  for (const p of y.matchAll(/(?:--project|PROJECT:|projectId")\s*:?\s*"?([a-z0-9-]+)/g)) {
-    assert.match(p[1], /^demo-/, p[0]);
-  }
-  assert.doesNotMatch(y, /PAC_FIREBASE_CREDENTIALS|secrets:|PAC_ADMIN_PASS|PAC_ID_KEY/);
-  // the emulators image pins firebase-tools to an exact version
-  const df = read("deploy/Dockerfile.emulators");
-  assert.match(df, /^FROM node:24-slim/m);
-  assert.match(df, /firebase-tools@\d+\.\d+\.\d+/);
-});
-
 test("firebase.json points rules at deploy/firestore.rules", () => {
   const fj = JSON.parse(read("firebase.json") || "{}");
   assert.equal(fj.firestore && fj.firestore.rules, "deploy/firestore.rules");

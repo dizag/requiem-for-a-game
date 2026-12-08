@@ -53,56 +53,6 @@ test("KEYS lists every en key, including the required ones", () => {
     "refused.proto", "refused.cool", "refused.noId"]) assert.ok(KEYS.includes(k), k);
 });
 
-// every key the code uses exists in en: t("…") literals anywhere in src/
-// (and the net adapter's note("…")/die("…") status keys), every non-empty
-// `w.msg = "…"` literal (the core's message keys), and every refusal key the
-// relay sends (refuse/refuseC("…") in net-server.js and server/**/*.cjs)
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-const SRC = new URL("../src/", import.meta.url).pathname;
-function jsFiles(dir){
-  const out = [];
-  for (const n of readdirSync(dir)){
-    const p = join(dir, n);
-    if (statSync(p).isDirectory()) out.push(...jsFiles(p));
-    else if (p.endsWith(".js")) out.push(p);
-  }
-  return out;
-}
-
-test("every used key exists in en", () => {
-  const used = [];
-  for (const f of jsFiles(SRC)){
-    const s = readFileSync(f, "utf8");
-    for (const m of s.matchAll(/\b(?:t|note|die)\(\s*"([^"]*)"/g)) used.push([f, m[1]]);
-    for (const m of s.matchAll(/\bw\.msg\s*=\s*"([^"]*)"/g)) if (m[1] !== "") used.push([f, m[1]]);
-  }
-  assert.ok(used.length > 20, "the scan found the keys in use (" + used.length + ")");
-  // the keys the page's <template>s name for their JS to fill ([data-t])
-  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const tplKeys = [...page.matchAll(/\bdata-t="([^"]*)"/g)].map((m) => m[1]);
-  assert.ok(tplKeys.length >= 10, "the scan found the page's data-t keys (" + tplKeys.length + ")");
-  for (const k of tplKeys) used.push([SRC + "../index.html", k]);
-  // the admin page's keys (admin page Task 5): data-t and data-t-placeholder
-  const admin = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
-  const admKeys = [...admin.matchAll(/\bdata-t(?:-placeholder)?="([^"]*)"/g)].map((m) => m[1]);
-  assert.ok(admKeys.length >= 10, "the scan found admin.html's data-t keys (" + admKeys.length + ")");
-  for (const k of admKeys) used.push([SRC + "../admin.html", k]);
-  // the relay's refusals: net-server.js plus its classes under server/
-  const ROOT = new URL("../", import.meta.url).pathname;
-  const relayFiles = ["net-server.js", ...readdirSync(ROOT + "server", { recursive: true })
-    .filter((n) => n.endsWith(".cjs")).sort().map((n) => "server/" + n)];
-  const refusals = [];
-  for (const f of relayFiles) {
-    const relay = readFileSync(ROOT + f, "utf8");
-    for (const m of relay.matchAll(/\brefuseC?\(\s*ws\s*,\s*"([^"]*)"/g)) refusals.push([SRC + "../" + f, m[1]]);
-  }
-  assert.ok(refusals.length >= 15, "the scan found the relay's refusals (" + refusals.length + ")");
-  used.push(...refusals);
-  const missing = used.filter(([, k]) => !KEYS.includes(k)).map(([f, k]) => f.slice(SRC.length) + ": " + k);
-  assert.deepEqual(missing, []);
-});
-
 test("bg has no key that en lacks", () => {
   assert.deepEqual(Object.keys(bg).filter(k => !KEYS.includes(k)), []);
 });

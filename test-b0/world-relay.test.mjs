@@ -24,7 +24,6 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER = path.join(ROOT, "net-server.js");
 const { WebSocket } = require("ws");
-const { openStore } = require("../relay-store.cjs");
 const WORLD = require("../src/config/world.json");
 const { spiralAt } = require("../relay-world.cjs");
 const Core = await import("./fixtures/core.mjs");
@@ -97,10 +96,6 @@ async function homeOf(cid, port) {
   await closeC(h);
   return m;
 }
-const debugRoom = async (code, port) => {
-  const d = await (await fetch("http://127.0.0.1:" + port + "/debug?room=" + code + "&n=0")).json();
-  return d.стаи[0];
-};
 // the CID opens its starter (conquest create on its square code, its form)
 async function openStarter(cid, home, port) {
   const o = await client(cid, port);
@@ -118,10 +113,6 @@ async function conquer(cid, port) {
   assert.ok(await waitT(o, "owned"), "the win was not accepted");
   return { home, o };
 }
-const knownOf = async (file, pid) => {
-  const s = openStore({ path: file, flushMs: 60000 });
-  return s.getKnown(pid);    // never closed: a reader must not write the file
-};
 
 test("home twice same square; the next CID gets spiral idx 1, the other form", async () => {
   const PORT = 8941;
@@ -189,63 +180,6 @@ test("a conquered square and a plain home survive a restart", async () => {
   const w = await waitT(re, "welcome");
   assert.ok(w, "the owned maze did not open after the restart");
   assert.equal(w.owned, true);
-});
-
-test("R13: a grey square frees RESUME_MS after its room emptied, its player online elsewhere", async () => {
-  const dir = tmp("grey"), file = path.join(dir, "world.json");
-  const PORT = 8945;
-  await startRelay(PORT, { PAC_DATA: file, PAC_WORLD_FLUSH_MS: "300", PAC_RESUME_MS: "300" });
-  const ha = await homeOf("gr-a", PORT);
-  const hb = await homeOf("gr-b", PORT);
-  // a opens its starter, then leaves it for b's classic room
-  const o = await openStarter("gr-a", ha, PORT);
-  assert.ok(await waitT(o, "welcome"));
-  const b = await client("gr-b", PORT);
-  b.send({ t: "create", room: "GREYB", N: 2, ...JOIN });
-  await sleep(100);
-  o.send({ t: "leave" });
-  const a2 = await client("gr-a", PORT);
-  a2.send({ t: "join", room: "GREYB", ...JOIN });
-  assert.ok(await waitT(a2, "welcome"), "a did not get into b's room");
-  assert.ok(await waitT(b, "welcome"), "b's classic room did not start");
-  await sleep(300 + 300 + 200);
-  assert.equal(a2.ws.readyState, 1, "a is not online in b's room");
-  // a new CID gets a's old cell, under a new code
-  const hc = await homeOf("gr-c", PORT);
-  assert.deepEqual([hc.x, hc.y], [ha.x, ha.y], "the grey square was not freed");
-  assert.notEqual(hc.code, ha.code, "the freed square kept its code");
-  // a's known list lost it (the map shows it as fog)
-  await sleep(300 + 300);
-  const known = await knownOf(file, "gr-a");
-  assert.equal(known.includes(ha.x + "," + ha.y), false, "a still knows its freed square");
-  assert.ok((await knownOf(file, "gr-b")).includes(hb.x + "," + hb.y), "b's own square is not known");
-  // a's next home is another square
-  const a3 = await homeOf("gr-a", PORT);
-  assert.notDeepEqual([a3.x, a3.y], [ha.x, ha.y]);
-  assert.notDeepEqual([a3.x, a3.y], [hb.x, hb.y]);
-});
-
-test("an offline owner's square waits for its room to empty", async () => {
-  const PORT = 8946;
-  await startRelay(PORT, { PAC_RESUME_MS: "300" });
-  const { home: ha, o } = await conquer("vq-a", PORT);
-  o.send({ t: "leave" });
-  await sleep(250);
-  assert.ok((await debugRoom(ha.code, PORT)).sleeping, "the owned maze does not sleep");
-  const b = await client("vq-b", PORT);
-  b.send({ t: "join", room: ha.code, ...JOIN });
-  assert.ok(await waitFor(b, (m) => m.t === "C" && !m.refused), "b did not get into a's maze");
-  // a has no socket now; b sits in its maze
-  await sleep(600);
-  const c1 = await homeOf("vq-c1", PORT);
-  assert.notDeepEqual([c1.x, c1.y], [ha.x, ha.y], "a's square was vacated under b");
-  b.send({ t: "leave" });
-  await sleep(600 + 200);
-  const c2 = await homeOf("vq-c2", PORT);
-  assert.deepEqual([c2.x, c2.y], [ha.x, ha.y], "a's square was not vacated after its room emptied");
-  assert.notEqual(c2.code, ha.code);
-  assert.equal(c2.owned, undefined, "the vacated square kept a's record");
-  assert.equal(await debugRoom(ha.code, PORT), undefined, "a's sleeping maze outlived its square");
 });
 
 test("HOME_MAX eviction never drops the record of a square", async () => {

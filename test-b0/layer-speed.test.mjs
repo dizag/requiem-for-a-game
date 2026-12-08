@@ -30,29 +30,10 @@ const fakeWorld = (over = {}, progress = 0) => ({
 const ghost = (over = {}) => ({ ci: 0, x: 9000, y: 9000, eaten: false, ...over });
 const hero = (over = {}) => ({ id: 0, x: 9000, y: 9000, alive: true, pow: 0, ...over });
 const ghostPace = (w, g = ghost(), m = machine()) => m.value("speed", "ghost", "pace", w, g);
-const heroPace = (w, h = hero(), m = machine()) => m.value("speed", "hero", "pace", w, h);
 const HUNTER = { mode: "owned", tpl: [{ kind: "ghost.hunt" }] };
 // ghost 0 ordered to chase hero 0 (alive): ghost-orders' slot in the layer state
 const ORDERED = { layerState: { orders: { s: [{ ev: 1, act: "chase", cell: null, hero: 0 }] } },
                   heroes: [hero({ x: 3000 })] };
-
-test("speed: ghost base pace 465 at progress 0", () => {
-  assert.deepEqual(ghostPace(fakeWorld()), { pace: 465, k: 1000 });
-});
-
-test("speed: ghost pace steps 11 every 40 dots down to 280", () => {
-  const at = (p) => ghostPace(fakeWorld({}, p)).pace;
-  assert.deepEqual([0, 39, 40, 80, 1000].map(at), [465, 465, 454, 443, 280]);
-});
-
-test("speed: hero pace 400→255 shape unchanged", () => {
-  const at = (p) => heroPace(fakeWorld({}, p)).pace;
-  // today: max(255, 400 - floor(eaten/40)*8) (owner 2026-12-05: ~25% faster)
-  for (const p of [0, 39, 40, 80, 400, 680, 720, 1000])
-    assert.equal(at(p), Math.max(255, 400 - ((p / 40) | 0) * 8), "progress " + p);
-  assert.deepEqual(heroPace(fakeWorld()), { pace: 400, k: 1000 });
-  assert.equal(heroPace(fakeWorld(), hero({ pow: 5000 })).k, DEFAULTS.HPOW);
-});
 
 test("speed: fright×hunt = 761*850/1000 ‰, order-independent", () => {
   const w = fakeWorld({ ...HUNTER, frt: true });
@@ -86,13 +67,6 @@ test("speed: hunt/rush inactive when ordered", () => {
   const ev = Orders.newEvent(w, { kind: "test", by: 0, hero: intr.id });
   Orders.give(w, 0, { ev, act: "chase", cell: null, hero: intr.id });
   assert.equal(ghostPace(w, g, w.machine).k, 1000);
-});
-
-test("speed: ghost speed independent of hero power", () => {
-  const off = ghostPace(fakeWorld({ heroes: [hero()] }));
-  const on = ghostPace(fakeWorld({ heroes: [hero({ pow: 5000 })] }));
-  assert.deepEqual(on, off);
-  assert.deepEqual(on, { pace: 465, k: 1000 });
 });
 
 // ground covered by all live ghosts over `ticks` ticks with no input

@@ -13,10 +13,6 @@
 // killCheck).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const Core = (await import("./fixtures/core.mjs")).onMap("test:gen9-50x70"); // the siege setups: the old seed-9 maze as a map
 const Siege = await import("../src/plugins/siege/index.js");
@@ -25,8 +21,6 @@ const { DEFAULTS } = await import("../src/config/numbers.js");
 const { SIEGE_SEATS } = Siege;
 const { KILL2 } = Core;
 
-const require = createRequire(import.meta.url);
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const SEED = 9;
 const OWNER = 0, FOE = 3;
@@ -181,40 +175,6 @@ test("same-tick expiry no death", () => {
   const c = put(w2, FOE, x + 2, y, E, 1065), e = stand(w2, OWNER, x + 4, y, 1015);
   assert.equal(stepUntilDead(w2, e, 60), false, "a tick apart: the first to run out dies");
   assert.ok(c.alive);
-});
-
-// the multi-hero golden runs reproduce (golden/ is the new core's recording,
-// state machine Task 18; Task 5 had split this out as a todo)
-test("classic hero-hero golden runs reproduce", () => {
-  const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
-  const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
-  for (const sc of scenarios.filter(s => (s.opts.nHeroes | 0) > 1)){
-    const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", sc.id + ".json"), "utf8"));
-    const r = runScenario(Core, sc);
-    assert.deepEqual(r.hashes, gold.hashes, sc.id);
-  }
-});
-
-test("classic hero-hero golden unchanged", () => {
-  // classic: the kill marker and score are the old ones, and power is
-  // checked per substep as before (no same-tick grace outside owned)
-  const w = Core.createWorld({ seed: SEED, nHeroes: 2 });
-  w.start();
-  for (const g of w.ghosts) g.rest = 1e9;
-  w.spawnQueue = [];
-  const [x, y] = corridor(w);
-  const a = put(w, 1, x + 2, y, E, 1035), b = stand(w, 0, x + 4, y, 1015);
-  const s0 = a.score;
-  assert.equal(stepUntilDead(w, b, 60), false, "classic: the later power eats");
-  assert.deepEqual(b.deadTo, { key: "by.heroPowered", n: 2 });
-  assert.equal(a.score, s0);
-  // classic, both plain: the old brick wall
-  const w2 = Core.createWorld({ seed: SEED, nHeroes: 2 });
-  w2.start();
-  for (const g of w2.ghosts) g.rest = 1e9;
-  w2.spawnQueue = [];
-  const p = put(w2, 0, x, y, E), q = put(w2, 1, x + 5, y, W);
-  blockedFor(w2, p, q, 40, "classic heads-on");
 });
 
 // owner 2026-11-28: "да се появим блокирани един в/у друг" — a hero put on

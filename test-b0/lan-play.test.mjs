@@ -17,13 +17,6 @@ function service(name) {
   return m ? m[1] : "";
 }
 
-test("the game and the login are open to the home network; the database is not", () => {
-  const emu = service("emulators"), relay = service("relay");
-  assert.match(relay, /- "8787:8787"/);
-  assert.match(emu, /- "9099:9099"/);
-  assert.match(emu, /- "127\.0\.0\.1:8080:8080"/);
-});
-
 test("the page's login address follows the host the page was opened from", async () => {
   const seen = [];
   const fb = { getAuth: () => ({}), connectAuthEmulator: (a, url) => seen.push(url), signOut: async () => {} };

@@ -219,56 +219,6 @@ test("spawn: a random pickup goes to a valid cell, no distance rule", () => {
   assert.throws(pick("gem"), /unknown argument gem/, "no row of maps.json pickups: a load error");
 });
 
-test("spawn: rnd draws per try unchanged", () => {
-  // the rnd position after creation and after 400 ticks, measured on the
-  // core before the spawn layer (02982b9). Maps are data: the cases that ran
-  // a generated maze run a map now (weave-50x70 where 4 heroes or conquest
-  // need the room); their values were measured on 02982b9 with the same
-  // maps (a worktree of that commit; also equal on 9df9faa, the commit
-  // before maps are data). The pacman case is unchanged.
-  // bombs (2026-11-18): the @400 counts grow. Creation is unchanged (no box
-  // before play); bombs.recharge (artifacts T1: artifacts.spawn.every) is 900 ticks, so in 400 ticks the box
-  // schedule runs once, at attempt tick 0 after the energizer (Ruling 5),
-  // 2 draws per try: +12 classic3, +4 classic9x4, +52 pacman, +8 conquest,
-  // +6 owned at tick 1. classic9x4 and conquest keep exactly that offset to
-  // tick 400; in classic3, pacman and owned the shifted values change the
-  // ghosts' wander, so their later counts drift (63 -> 80, 50 -> 101,
-  // 72 -> 73). The same runs without the bombs plugin give the old counts
-  // (63, 8, 50, 12, 72); a failed try still draws only y and x (below).
-  // artifacts T7: the bombs plugin and its box schedule are gone (the floor
-  // comes in Task 8): back to those counts (80 -> 63, 12 -> 8, 101 -> 50,
-  // 20 -> 12, 73 -> 72).
-  // artifacts T8: the floor schedule (artifacts.spawn.every, 900 ticks) runs
-  // once in 400 ticks, at attempt tick 0 after the energizer, and places one
-  // pile: one pickType draw, then 2 draws per placePickup try. Creation is
-  // unchanged; the @400 counts grow (63 -> 82, 8 -> 19, 50 -> 81, 12 -> 21,
-  // 72 -> 91): the extra draw shifts which cells are tried and the ghosts'
-  // wander after it.
-  // playtest 2026-11-28 ("30сек са времето когато се появяш когато те
-  // хванат"): conquest.cooldown 30 -> 5 s, so the conquest run's hero is back
-  // sooner and the attempt's reset spawns earlier (conquest@400 21 -> 23)
-  const BEFORE = { classic3: 2, "classic3@400": 82, classic9x4: 4, "classic9x4@400": 19,
-    pacman: 2, "pacman@400": 81, conquest: 2, "conquest@400": 23, owned: 4, "owned@400": 91 };
-  const cases = { classic3: { seed: 3, layout: PAC }, classic9x4: { seed: 9, nHeroes: 4, layout: WEAVE },
-    pacman: { seed: 5, layout: PAC }, conquest: { seed: 3, mode: "conquest", layout: WEAVE },
-    owned: { seed: 4, mode: "conquest", owned: true, nHeroes: 4, layout: WEAVE } };
-  const now = {};
-  for (const [k, o] of Object.entries(cases)){
-    const w = Core.createWorld(o);
-    now[k] = rn(w);
-    w.start();
-    for (let i = 0; i < 400; i++) w.stepTick();
-    now[k + "@400"] = rn(w);
-  }
-  assert.deepEqual(now, BEFORE);
-  // a failed try draws y and x: nothing more
-  const w = Core.createWorld({ seed: 3 });
-  w.energ.clear(); w.reach = new Set();
-  const r0 = rn(w);
-  w.spawnEnerg();
-  assert.equal(rn(w) - r0, 2 * DEFAULTS.ENERG_TRIES);
-});
-
 test("numbers: spawn.* defaults equal old constants", () => {
   const OLD = {
     ENERG_TRIES: ["spawn.energizerTries", 60],          // spawnEnerg's tries

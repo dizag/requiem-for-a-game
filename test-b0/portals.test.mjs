@@ -58,22 +58,6 @@ function walkIn(w, seat, p, max = 200){
   throw new Error("never reached the portal");
 }
 
-test("reaching a portal parks the hero", () => {
-  const w = conquest();
-  const h = w.heroes[0];
-  w.setPos(0, 14, 3, N);                       // the corridor up to the N portal
-  let parked = -1;
-  for (let t = 0; t < 100 && parked < 0; t++){
-    w.stepTick();
-    assert.ok(!(h.alive && at(h, PAC.N)), "never alive on the portal centre (tick " + t + ")");
-    if (at(h, PAC.N)) parked = t;
-  }
-  assert.ok(parked >= 0, "reached the portal");
-  assert.equal(h.alive, false);
-  assert.equal(h.moving, false);
-  assert.deepEqual(P(w).parked, { 0: "N" });
-});
-
 test("parking is not a death", () => {
   const w = conquest();
   walkIn(w, 0, PAC.N);

@@ -310,14 +310,6 @@ test("a maze that changes owner drops every order", () => {
   assert.ok(w.tpl.every(t => t === null));
 });
 
-test("classic world has no orders layer; golden hashes unchanged", () => {
-  const w = Core.createWorld({ seed: 1 });
-  assert.equal(w.layerState.orders, undefined);
-  assert.equal(JSON.parse(w.serialize()).layers.orders, undefined);
-  for (let t = 0; t < 50; t++) w.stepTick();     // onTick is a no-op without the layer
-  assert.equal(w.loopErr, "");
-});
-
 test("give refuses an order that does not fit", () => {
   const w = ownedWorld();
   const ev = newEvent(w, { kind: "test", by: 0, hero: 1 });

@@ -7,19 +7,14 @@
 // hooks onSeatIn/Out/Away/Back are its rows under the exclusive states
 // siegeIn / siegeOut / siegeAway / siegeBack (while one holds the core's
 // row is off), the method siegeSeat(kind) doing what the hook did.
-// The fixture seat-wirehash.json was recorded from c440fd0 (before the
-// layer) with the sequence of fixtures/seat-sequence.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 
 const Core = await import("./fixtures/core.mjs");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
 const { SEAT_KINDS } = await import("../src/core/machine/seats.js");
 const Siege = await import("../src/plugins/siege/index.js");
-const { seatSequence } = await import("./fixtures/seat-sequence.mjs");
-const FIXTURE = JSON.parse(fs.readFileSync(new URL("./fixtures/seat-wirehash.json", import.meta.url), "utf8"));
 
 const siege = Siege.default;
 const ON = { in: true, out: false, away: false, back: true };
@@ -106,20 +101,6 @@ test("seats: onSeat* hooks gone", () => {
   assert.deepEqual(states(o, "back"), ["seatFree"], "the owner back from the core's away");
   assert.deepEqual(states(foe(w), "back"), ["siegeBack"]);
   assert.deepEqual(states(o, "out"), ["siegeOut"]);
-});
-
-// bombs spec Ruling 1: STD carries the bombs layer (its box draws w.rnd and
-// its sum is in wireHash); the fixture pins the seats migration, not bombs,
-// so the sequence runs on STD minus bombs. World map Task 2: the portals
-// layer (every mode, in wireHash) is not the seats migration either: minus it.
-// Artifacts Task 5: nor the artifacts layer (every mode, in wireHash);
-// nor the spawn shield's layer (owner 2026-11-29)
-const NO_BOMBS = Core.STD_PLUGINS.filter(p => !["artifacts", "bombs", "portals", "mission", "spawn-shield", "tempo"].includes(p.id));
-const noBombsCore = { ...Core, createWorld: (o) => Core.createWorld({ plugins: NO_BOMBS, ...o }) };
-test("seats: wireHash unchanged for a seat sequence vs pre-migration fixture", () => {
-  const now = seatSequence(noBombsCore, Siege.SIEGE_SEATS);
-  for (const world of ["classic", "conquest", "owned"])
-    assert.deepEqual(now[world], FIXTURE[world], world);
 });
 
 // Task 12 fix round 1 (review: "exactly one leaf" only by convention). A

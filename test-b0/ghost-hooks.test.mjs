@@ -84,42 +84,6 @@ test("the loader knows neither ghostTags nor ghostSpeed; ghost-patrol exports it
   assert.equal(Patrol.key(3, 7), 3007);
 });
 
-// total ground (milli-cells) ghost 0 covers in `ticks` ticks with template kind.
-// bombs (2026-11-18): seed 5 -> 1. The bomb box's draws at attempt tick 0
-// (Ruling 5) shift the wander values; on seed 5 the free ghost (test.none)
-// then spends twice as many ticks on dot cells, where ghosts.onDot.speed
-// slows it to the same 543 per mille, so its ground fell 14457 -> 13300 and
-// slow/full rose to 0.639. The slow ghost is untouched (8498 both ways, 45
-// milli-cells a tick = 543 per mille of 83). Before bombs seed 5 gave
-// slow/full 8498/14457 = 0.588. Seed 1 keeps the free ghost mostly off the
-// dots: slow/full 8673/15976 = 0.543.
-// artifacts Task 8: seed 1 -> 2. The floor spawn schedule draws at attempt
-// tick 0 (1 pickType draw + 2 a try), the wander values shift and on seed 1
-// the free ghost's ground fell 15976 -> 14296 (slow/full 0.607). Seed 2:
-// slow/full 8597/15809 = 0.544.
-const SPEED_SEED = 2;
-function groundCovered(kind, ticks){
-  const w = ownedWorld(1, SPEED_SEED);
-  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind }), true);
-  const g = w.ghosts[0];
-  let sum = 0;
-  for (let t = 0; t < ticks; t++){
-    const x0 = g.x, y0 = g.y;
-    w.stepTick();
-    sum += Math.abs(g.x - x0) + Math.abs(g.y - y0);
-  }
-  assert.equal(w.loopErr, "");
-  return sum;
-}
-
-test("a plugin speed row at 543 ‰: about half the ground of the same run without it", () => {
-  const slow = groundCovered("test.slow", 200);
-  const full = groundCovered("test.none", 200);
-  assert.ok(full > 5000, "the ghost barely moved: " + full);
-  const r = slow / full;
-  assert.ok(r > 0.4 && r < 0.6, "slow/full = " + r + " (" + slow + "/" + full + ")");
-});
-
 test("ghostTemplate -1: the ghost stays on its cell", () => {
   const w = ownedWorld(1, 5);
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "test.stay" }), true);

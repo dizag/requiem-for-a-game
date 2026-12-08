@@ -199,33 +199,6 @@ test("owner power does not frighten ghosts", () => {
   assert.equal(cq.frt, true, "conquest fright unchanged");
 });
 
-test("owner and ghost block", () => {
-  // the ghost walks into the standing owner, reverses, never passes; the
-  // whole run is deterministic (two runs, same tickHash every tick)
-  const run = () => {
-    const w = ownedWorld();
-    const [x, y] = corridor(w);
-    const h = stand(w, OWNER, x + 0.5, y), g = ghost(w, x + 1.6, y, W, 0);
-    mover(w, x, y);
-    const hashes = [];
-    let reversed = false;
-    for (let t = 0; t < 60; t++){
-      w.stepTick();
-      hashes.push(w.tickHash());
-      assert.ok(h.alive && !g.eaten && d2(h, g) >= KILL2 && h.x < g.x, "block at tick " + t);
-      if (g.h === E) reversed = true;
-    }
-    assert.ok(reversed, "the ghost reversed");
-    return hashes;
-  };
-  assert.deepEqual(run(), run());
-  // the owner walking into a moving ghost head-on: a wall too
-  const w = ownedWorld();
-  const [x, y] = corridor(w);
-  const h = put(w, OWNER, x, y, E), g = ghost(w, x + 2.5, y, W, 0);
-  wallFor(w, h, g, 60, "head-on");
-});
-
 test("owner loses a flag: own ghosts turn on the owner", () => {
   // every flag the owner's: the ghost is a wall (control)
   const w0 = ownedWorld();

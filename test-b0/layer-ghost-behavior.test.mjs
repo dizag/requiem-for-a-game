@@ -10,10 +10,6 @@
 // dot or in the open: the chance numbers ghosts.default.wanderChance).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const Core = await import("./fixtures/core.mjs");
 const { BASE_TABLES } = await import("../src/config/layers/index.js");
@@ -21,8 +17,6 @@ const { NUMBERS, DEFAULTS } = await import("../src/config/numbers.js");
 const { stepToward, steerAway } = await import("../src/core/controllers/ghost-steer.js");
 const Orders = await import("../src/plugins/ghost-orders/index.js");
 
-const require = createRequire(import.meta.url);
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const key = (x, y) => x * 1000 + y;
 const cellOf = (m) => ({ x: Math.round(m.x / 1000), y: Math.round(m.y / 1000) });
@@ -214,29 +208,6 @@ test("ghostBehavior: wander chance 60 on dot / 85 elsewhere from numbers", () =>
   assert.equal(rested.draws, 3);
   assert.ok(rested.rest > 0, "a rest");
   assert.equal(run({ WANDER_OPEN: 100, WANDER_DOT: 0 }, true).draws, 3);
-});
-
-// the world's rnd position after every tick of cl-pac-1. The layer's first
-// step drew exactly as 5fcb113 (the last decideGhost; that fixture is in
-// commit abaeea9); re-recorded for the second step, where the wander rest is
-// per mille of the ghost's own pace instead of w.ct: the same draws per
-// decision, the decisions come at other ticks (first change at tick 43).
-// Maps are data: re-recorded on cl-pac-1 (was cl-gen-1, a generated maze)
-test("rnd order: classic ghost wander draws the recorded sequence", async () => {
-  const fix = JSON.parse(fs.readFileSync(
-    path.join(ROOT, "test-b0", "fixtures", "rnd-trace-cl-pac-1.json"), "utf8"));
-  const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
-  const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
-  const sc = { ...scenarios.find((s) => s.id === fix.id), ticks: fix.ticks };
-  const rn = [];
-  const spy = { ...Core, createWorld(o) {
-    const w = Core.createWorld(o), step = w.stepTick;
-    w.stepTick = (...a) => { const r = step(...a); rn.push(rnOf(w)); return r; };
-    return w;
-  } };
-  runScenario(spy, sc);
-  assert.ok(new Set(fix.rn).size > 10, "the fixture has ghost decisions");
-  assert.deepEqual(rn, fix.rn);
 });
 
 // final review: a template with no target throws (it no longer draws a

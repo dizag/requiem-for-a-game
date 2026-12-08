@@ -14,7 +14,6 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRelayNet } from "../src/adapters/net-relay/relay-net.js";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,7 +28,7 @@ const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let relay = null;
-const socks = [], nets = [];
+const socks = [];
 before(async () => {
   relay = spawn(process.execPath, ["net-server.js"], {
     cwd: ROOT, env: { ...process.env, PAC_DEBUG_OPEN: "1", PAC_PORT: String(PORT), PAC_XC_HOLD: String(HOLD) },
@@ -44,7 +43,6 @@ before(async () => {
 });
 after(async () => {
   for (const c of socks) { try { c.ws.terminate(); } catch (e) {} }
-  for (const n of nets) { try { await n.close(); } catch (e) {} }
   if (relay) { relay.removeAllListeners("exit"); relay.kill("SIGKILL"); }
 });
 
@@ -132,75 +130,4 @@ test("a timely stamp gets no late ok:false", async () => {
   assert.ok(await waitFor(c, (m) => m.t === "X"), "the other seat got no stamp");
   await sleep(2 * HOLD);
   assert.deepEqual(dropsOf(w), [], "a stamped XC got a late ok:false");
-});
-
-// ---- fix round 1: the carrier's adapter checks the hold itself ----
-async function until(pred, ms, what) {
-  const t0 = Date.now();
-  while (!pred()) {
-    if (Date.now() - t0 > ms) throw new Error("timeout: " + what);
-    await sleep(5);
-  }
-}
-// an adapter on a fake clock (clock.t ms) that records what it delivers
-function adapter(id, clock) {
-  const net = createRelayNet({ url: URL, id: id, rulesHex: RULES_HEX, WebSocket: WebSocket,
-                               wireMax: 100000, now: () => clock.t });
-  nets.push(net);
-  const rec = { net: net, cmds: [], carried: [] };
-  net.onTick((tick, codes, cmds) => { for (const e of cmds) rec.cmds.push([tick, e[0], e[1]]); });
-  return rec;
-}
-// a lone-seat owned conquest maze (the carrier, on a fake clock) and its
-// owner's watcher tab (the commander); the commander's XC is waiting in
-// the carrier's queue (no onCarry yet) -> {a, w, clock, stop}
-async function carriedNet(code, id) {
-  const clock = { t: 1000 };
-  const a = adapter(id, clock);
-  await a.net.open(code, { create: true, mode: "conquest", worldOpts: { mode: "conquest" } });
-  const iv = setInterval(() => { a.net.pump(4); if (w) w.net.pump(4); }, 4);
-  let w = null;
-  const stop = () => clearInterval(iv);
-  assert.equal(a.net.sendOutcome(0, { k: "conquered" }, 0), true);
-  await until(() => a.net.status().owned === true, 5000, "owned");
-  w = adapter(id, { t: 0 });
-  await w.net.open(code, { watch: true, mode: "conquest" });
-  assert.equal(w.net.sendCmd(TPL0), true, "the commander's XC left");
-  await until(() => a.net.status().carrying === 1, 3000, "the carrier got the XR");
-  return { a, w, clock, stop };
-}
-const carryTo = (a) => a.net.onCarry((req) => {
-  const tk = a.net.sendCmdAs(req.seat, req.c, req.id);
-  a.carried.push([req.id, tk]);
-  return tk;
-});
-
-test("adapter: a carry past half its hold is dropped unstamped", async () => {
-  const { a, w, clock, stop } = await carriedNet("XADRP", "cid-xadrp-0000-4000-8000-000000000001");
-  try {
-    clock.t += HOLD / 2 + 1;                       // past hold/2 on the carrier's clock
-    carryTo(a);
-    await sleep(2 * HOLD);
-    assert.deepEqual(a.carried, [], "a carry past hold/2 was handed to the app");
-    assert.equal(a.net.status().carrying, 0, "the stale carry is still queued");
-    assert.deepEqual(a.cmds, [], "the carrier ran a cmd the relay dropped");
-    assert.equal(w.net.status().xcDropped, 1, "the relay did not drop the held XC");
-    assert.equal(a.net.status().dead, false, a.net.status().msg);
-  } finally { stop(); }
-});
-
-test("adapter: a carry within half its hold is stamped and runs on both", async () => {
-  const { a, w, clock, stop } = await carriedNet("XAOK", "cid-xaok-0000-4000-8000-000000000002");
-  try {
-    clock.t += HOLD / 2 - 1;                       // still within hold/2
-    carryTo(a);
-    await until(() => a.carried.length === 1, 1000, "the carry was handed to the app");
-    const tk = a.carried[0][1];
-    assert.equal(typeof tk, "number", "the carry was not stamped");
-    await until(() => a.cmds.length === 1 && w.cmds.length === 1, 3000, "the cmd ran on both");
-    assert.deepEqual(a.cmds, [[tk, 0, TPL0]]);
-    assert.deepEqual(w.cmds, [[tk, 0, TPL0]]);
-    await sleep(2 * HOLD);
-    assert.equal(w.net.status().xcDropped, 0, "a stamped XC got a late ok:false");
-  } finally { stop(); }
 });

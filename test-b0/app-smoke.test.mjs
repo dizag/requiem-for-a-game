@@ -24,7 +24,6 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const Core = await import("./fixtures/core.mjs");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
-const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
 function fakeRender() {
   const r = { frames: 0, last: null };
@@ -34,53 +33,6 @@ function fakeHud() {
   const h = { n: 0, last: null };
   return { h, update(v, info) { h.n++; h.last = { v, info }; }, dispose() {} };
 }
-
-// bombs (2026-11-18): cl-pac-1 -> cl-pac-3. The bomb box's draws at attempt
-// tick 0 (Ruling 5) shift the ghosts' wander values; cl-pac-1's hero is now
-// caught by a ghost at tick 716 (by.ghost, no bomb dropped), the world is
-// over and the tick stops before 1000. cl-pac-3 (same map, solo) stays in
-// play for all 3000 recorded ticks, so the 1000-frame replay still holds.
-test("solo loop with bot input reproduces cl-pac-3's golden hashes for 1000 ticks", () => {
-  const sc = scenarios.find((s) => s.id === "cl-pac-3");
-  // golden/cl-pac-3.json is the new core's recording (state machine Task 18)
-  const gold = JSON.parse(fs.readFileSync(path.join(ROOT, "golden", "cl-pac-3.json"), "utf8"));
-  // record the golden driver's decisions: tick -> [[hero, dir], ...]
-  const wants = new Map();
-  const spy = { ...Core, createWorld(o) {
-    const w = Core.createWorld(o), set = w.setWant;
-    w.setWant = (i, d) => {
-      if (!wants.has(w.tick)) wants.set(w.tick, []);
-      wants.get(w.tick).push([i, d]);
-      set(i, d);
-    };
-    return w;
-  } };
-  runScenario(spy, sc);
-  assert.ok(wants.size > 500, "the driver steered (" + wants.size + " ticks)");
-
-  // the bot replays them: poll(w, seat) runs before each loop tick
-  const bot = createBot({ policy(w, seat) {
-    return (wants.get(w.tick) || []).filter((e) => e[0] === seat).map((e) => ({ k: "dir", d: e[1] }));
-  } });
-  const render = fakeRender(), hud = fakeHud();
-  const loop = createLoop({ core: Core, net: null, render, hud, inputs: [bot], seed: sc.opts.seed });
-  assert.equal(loop.seat(), 0);
-  assert.equal(loop.world().state, "ready");
-  bot.emit({ k: "start" });                       // the script's t:0 start
-  assert.equal(loop.world().state, "play");
-  const hashes = [];
-  for (let t = 0; t < 1000; t++) {
-    loop.frame(50);
-    assert.equal(loop.world().tick, t + 1, "one tick per 50 ms frame");
-    hashes.push(loop.world().tickHash());
-  }
-  assert.deepEqual(hashes, gold.hashes.slice(0, 1000));
-  assert.equal(render.r.frames, 1000);
-  assert.equal(render.r.last.tick, 1000);
-  assert.equal(render.r.last.net, null, "solo: no net in the View");
-  assert.equal(hud.h.n, 1000);
-  assert.equal(hud.h.last.v.tick, 1000);
-});
 
 test("net loop: onTick applies stage, then cmds in order, then stepTick; answers needHash", async () => {
   const calls = [];

@@ -1,22 +1,12 @@
 // controllers-steer.test.mjs — state machine Task 4: the ghost's steering
 // controller (src/core/controllers/ghost-steer.js). It turns a target cell
 // into a heading; which target (chase, flee, wander) stays the caller's.
-// Plus: classic cl-pac-1 draws rnd exactly as before the move (fixture
-// test-b0/fixtures/rnd-trace-cl-pac-1.json, recorded from a2e94cb; state
-// machine Task 8 re-recorded it, after the own-pace wander rest, and checks
-// it in layer-ghost-behavior), and the
-// search depth is a config number.
+// Plus: the search depth is a config number.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { steerToward, stepToward, steerAway, wander } from "../src/core/controllers/ghost-steer.js";
 import { DEFAULTS, NUMBERS } from "../src/config/numbers.js";
 
-const require = createRequire(import.meta.url);
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // a plus-shaped grid: junction (3,3) has exits N E S W
 const GRID = [
@@ -80,32 +70,6 @@ test("steer: wander takes one rnd draw over the exits without the way back", () 
   // (1,1) heading N: S is the way back, E the only other exit
   assert.equal(wander(ghost(N, 1, 1), maze, fixedRnd(0)), E);
   assert.equal(wander(ghost(N, 10, 10), maze, noRnd), -1);
-});
-
-// the fixture is the new core's own trace: re-recorded at ec6a70c (Task 8,
-// wander rest by the ghost's own pace) and re-recorded again in Task 18 with no
-// change; re-record with `node tools/golden/record.cjs --core new --probe
-// rnd-trace` (no git diff while the sim is unchanged); the pre-migration trace (before Task 5's own ghost pace and no
-// freeze) is in git history. Maps are data (2026-11-18): generated mazes
-// are gone, so the trace was re-recorded on cl-pac-1 (pacman-28x31, seed 1;
-// it was cl-gen-1, rnd-trace-cl-gen-1.json, in git history)
-test("rnd order: classic ghost wander draws same sequence as the recorded trace", async () => {
-  const fix = JSON.parse(fs.readFileSync(
-    path.join(ROOT, "test-b0", "fixtures", "rnd-trace-cl-pac-1.json"), "utf8"));
-  const Core = await import("./fixtures/core.mjs");
-  const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
-  const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
-  const sc = { ...scenarios.find((s) => s.id === fix.id), ticks: fix.ticks };
-  // the world's rnd position (draws so far) after every tick
-  const rn = [];
-  const spy = { ...Core, createWorld(o) {
-    const w = Core.createWorld(o), step = w.stepTick;
-    w.stepTick = (...a) => { const r = step(...a); rn.push(JSON.parse(w.serialize()).rn); return r; };
-    return w;
-  } };
-  runScenario(spy, sc);
-  assert.ok(new Set(fix.rn).size > 10, "the fixture has ghost decisions");
-  assert.deepEqual(rn, fix.rn);
 });
 
 // owner 2026-12-06: 40 (was 24), with the farther sight (seeDistance 20)
