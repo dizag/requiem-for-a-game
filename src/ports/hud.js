@@ -19,7 +19,7 @@
  *           listener
  * @property {function(function(import("./input.js").Intent): void): void} onIntent
  *           artifacts T11: the HUD is an Input too: set the one handler (a
- *           later call replaces it), {k:"next"} on a tap on the pack strip
+ *           later call replaces it), {k:"pick", i, from, n} on a tap on a pack slot, {k:"next"} on a tap elsewhere on the strip
  */
 
 /**

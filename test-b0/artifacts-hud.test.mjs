@@ -162,3 +162,24 @@ test("hud marks the selected timed slot on or off", () => {
   assert.equal(shield.querySelector(".pack-run").hidden, true, "not selected: no marker");
   assert.equal(shield.classList.contains("run"), false);
 });
+
+// owner 2026-12-08: a tap on a slot picks it directly
+test("a tap on a slot is {k:'pick'}; a second pick counts from the first one's slot", () => {
+  const { root, pack } = fakePage();
+  const hud = createHud(root, { sprites: DRAW, art: PIXEL_NIGHT.art });
+  const three = { ...ART, pack: [...ART.pack, { type: "bombs", icon: "bomb", count: 1, left: null, full: null, hp: null }], sel: 0 };
+  hud.update(viewOf(three), {});
+  const slots = pack.children.filter((c) => c.classList.contains("pack-slot"));
+  const tapOn = (el) => pack.on.pointerdown({ preventDefault(){}, target: { closest: () => el } });
+  const got = [];
+  hud.onIntent((it) => got.push(it));
+  tapOn(slots[2]);
+  assert.deepEqual(got.at(-1), { k: "pick", i: 2, from: 0, n: 3 });
+  tapOn(slots[1]);
+  assert.deepEqual(got.at(-1), { k: "pick", i: 1, from: 2, n: 3 }, "the first pick is still on its way");
+  hud.update(viewOf({ ...three, sel: 1 }), {});
+  tapOn(slots[0]);
+  assert.deepEqual(got.at(-1), { k: "pick", i: 0, from: 1, n: 3 }, "landed: from the shown selection");
+  tapOn(slots[0]);
+  assert.deepEqual(got.at(-1), { k: "pick", i: 0, from: 1, n: 3 }, "the same slot again: from the shown selection");
+});

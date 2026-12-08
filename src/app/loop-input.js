@@ -3,6 +3,7 @@
 // (pac-io.js), and the harness's tap / step / cmd / begin / deadMs.
 import { createNetSteer } from "./net-steer.js";
 import { TICK, USE, NEXT, DBL_MS, otherWin } from "./loop-rules.js";
+import { nextsTo } from "./pick-slot.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installInput(L) {
@@ -53,6 +54,10 @@ export function installInput(L) {
     if (net){ steer.push({ code: NEXT }); return; }
     if (S.pending.length < 8) S.pending.push(NEXT);
   }
+  // owner 2026-12-08: a backpack slot picked directly = that many next codes
+  function pick(it){
+    for (let k = nextsTo(it.from, it.i, it.n); k > 0; k--) L.next();
+  }
   const INTENTS = {
     turn: (it) => (L.watching() ? L.look(it.s < 0 ? -1 : 1) : L.turn(it.s < 0 ? -1 : 1)),
     dir: (it) => L.dir(it.d, it.seat),
@@ -60,6 +65,7 @@ export function installInput(L) {
     start: () => L.startOrNext(),
     use: () => L.use(),
     next: () => (L.watching() ? L.look(1) : L.next()),
+    pick: (it) => { if (!L.watching()) L.pick(it); },
   };
   function onIntent(it){
     // the result goes back to the input (the panel keeps an order until
@@ -126,6 +132,6 @@ export function installInput(L) {
     // the net tick ran: free the next code; the reset on a new world
   const steerTick = (t) => { if (steer) steer.tick(t); };
   const steerReset = () => { if (steer) steer.reset(); };
-  Object.assign(L, { steerTick, steerReset, startOrNext, turn, dir, use, next, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs, selfDeath });
+  Object.assign(L, { steerTick, steerReset, startOrNext, turn, dir, use, next, pick, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs, selfDeath });
   for (const inp of inputs) inp.onIntent(L.onIntent);
 }

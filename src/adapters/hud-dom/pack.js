@@ -12,8 +12,11 @@
 //            on; hidden on every other slot: follow-up 2026-11-22, a timed
 //            slot starts only by the use button)
 //   hearts   hpMax canvases, the first hp with class `on`
-// A tap / click on the strip is the intent {k:"next"} to the one handler
-// (onIntent: a later call replaces it, src/ports/input.js). It reads
+// A tap / click on a slot picks that slot directly (owner 2026-12-08): the
+// intent {k:"pick", i, from, n} (from = the selected slot, or the slot a
+// pick still on its way asked for; n = the slots); a tap elsewhere on the
+// strip is {k:"next"}. One handler (onIntent: a later call replaces it,
+// src/ports/input.js). It reads
 // only the View's artifacts entry (plugins/artifacts/view.js viewData); a
 // page without #pack / #hp (the admin page) gets a no-op. Words via t().
 //   opts.sprites  the skin's drawings {name: fn(ctx,x,y,size,theme)}, with
@@ -51,10 +54,23 @@ function createPackHud(doc, opts = {}){
   const row = doc.getElementById ? doc.getElementById("hp") : null;
   let cb = null;                       // the one handler (the current loop's)
   let slots = [], shape = "", hearts = [], heartsMax = -1;
+  let sel = 0, want = null;            // the shown selection; a pick on its way
 
+  // the slot index under a tap, -1 when the tap is not on a slot
+  const slotAt = (e) => {
+    const el = e && e.target && e.target.closest ? e.target.closest(".pack-slot") : null;
+    return el ? slots.indexOf(el) : -1;
+  };
+  // a second tap on the slot already asked for starts again from the shown
+  // selection (a lost code never leaves the picks off by one)
+  const pickFrom = (i) => (want === null || want === i ? sel : want);
   const onTap = (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (cb) cb({ k: "next" });
+    if (!cb) return;
+    const i = slotAt(e);
+    if (i < 0){ cb({ k: "next" }); return; }
+    cb({ k: "pick", i, from: pickFrom(i), n: slots.length });
+    want = i === sel ? null : i;
   };
   if (strip) strip.addEventListener("pointerdown", onTap);
 
@@ -93,7 +109,9 @@ function createPackHud(doc, opts = {}){
   }
   function packStrip(a){
     const key = a.pack.map((s) => s.type + ":" + s.icon).join(",");
-    if (key !== shape){ shape = key; build(a.pack); }
+    if (key !== shape){ shape = key; build(a.pack); want = null; }
+    sel = a.sel;
+    if (want === sel) want = null;
     setText(label(strip), t("hud.pack"));
     a.pack.forEach((s, i) => { if (slots[i]) fill(slots[i], s, i === a.sel); });
     strip.hidden = false;
