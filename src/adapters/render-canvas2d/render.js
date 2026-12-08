@@ -18,8 +18,12 @@
 //   5. the minimap, last of all (owner 2026-12-08: no text may cover it), on
 //      the top layer when mount was given one (a canvas over every HUD text),
 //      else on the surface itself
-// Camera: the map turns by view.camera.angle around my hero, who sits at the
-// anchor and always points up; the app smooths the angle (extras.camera).
+// Camera (camera-modes.js, setCamera/camera): "follow-rotate" (the default)
+// turns the map by view.camera.angle around my hero, who sits at the anchor
+// and always points up; the app smooths the angle (extras.camera).
+// "fixed-north" (desktop Task 4) draws the maze north-up, fitted to the
+// surface, following the hero only when it does not fit; heroes point their
+// heading and the minimap is left out while the whole maze shows.
 
 /** @typedef {import("../../core/view.js").View} View */
 import { heroDown } from "./down.js";
@@ -27,11 +31,11 @@ import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap } from "./overlays.js";
 import { guideCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
 import { heroEmblem } from "./emblems.js";
-import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf, powerRing,
+import { MODES } from "./camera-modes.js";
+import { CELL, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf, powerRing,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
 
-const R = 14;                        // cells drawn around my hero
 const SHIELD_ALPHA = [0.5, 0.2];     // a shielded hero: see-through, blinking
 
 /** @type {import("../../ports/render.js").CreateRenderer} */
@@ -64,23 +68,27 @@ function createCanvas2D(opts){
 
   function banner(W, H, txt, sub, color){ drawBanner(ctx, T, W, H, txt, sub, color); }
 
-  // walls as one rock mass, dots, energizers (world space, around my hero)
-  function drawBase(v, px, py){
-    const x0 = Math.floor(px - R), x1 = Math.ceil(px + R);
-    const y0 = Math.floor(py - R), y1 = Math.ceil(py + R);
+  // the camera mode (camera-modes.js); cam: this frame's camera
+  let mode = "follow-rotate", cam = null;
+  // an unknown mode, or fixed-north without opts.desktop, keeps the old one
+  function setCamera(m){ if (Object.hasOwn(MODES, m) && MODES[m].usable(opts.desktop)) mode = m; }
+  function camera(){ return mode; }
+
+  // walls as one rock mass, dots, energizers (world space, the camera's window)
+  function drawBase(v){
+    const { x0, x1, y0, y1 } = cam.window;
     drawWalls(ctx, T, v, x0, x1, y0, y1);
     drawDots(ctx, T, v, x0, x1, y0, y1);
-    drawEnergizers(ctx, T, v, (ex, ey) => !(Math.abs(ex - px) > R + 1 || Math.abs(ey - py) > R + 1));
+    drawEnergizers(ctx, T, v, (ex, ey) => cam.near(ex, ey, 1));
   }
 
   function drawPlugins(v){ drawPluginsOn(ctx, views, pluginTheme, v); }
   // artifacts T11: the floor piles (under the plugins), the shield halos and
-  // the jump arcs (over them), in world space, near my hero
+  // the jump arcs (over them), in world space, in the camera's window
   const arcs = createArcs(T), fly = createFlights(T);   // a hop grows (jump.js)
-  function drawArtifacts(v, px, py, under){
+  function drawArtifacts(v, under){
     const art = v.plugins && v.plugins.artifacts;
-    if (under) return drawPiles(ctx, T, art, opts.sprites,
-                                (x, y) => Math.abs(x - px) <= R && Math.abs(y - py) <= R);
+    if (under) return drawPiles(ctx, T, art, opts.sprites, (x, y) => cam.near(x, y, 0));
     const at = (i) => { const h = v.heroes[i]; return h && h.alive ? [h.x * CELL, h.y * CELL] : null; };
     drawHalos(ctx, T, art, at);
     arcs(ctx, art); fly.step(art);
@@ -88,12 +96,11 @@ function createCanvas2D(opts){
 
   const heroCol = (v, i) => colOf(T, v, i, tintAt);
 
-  // siege towers (Task 20, spec §7.3), world space, around my hero
-  function drawSiege(v, px, py){
+  // siege towers (Task 20, spec §7.3), world space, in the camera's window
+  function drawSiege(v){
     const sg = v.siege;
     if (!sg) return;
-    drawTowers(ctx, T, v, sg.towers,
-               (x, y) => !(Math.abs(x - px) > R + 1 || Math.abs(y - py) > R + 1), tintAt);
+    drawTowers(ctx, T, v, sg.towers, (x, y) => cam.near(x, y, 1), tintAt);
   }
 
   // the minimap's players: their own colour, as in the maze
@@ -101,11 +108,10 @@ function createCanvas2D(opts){
 
   /** @param {View} v @param {number} alpha @param {{away?:boolean}} [ex] */
   function frame(v, alpha, ex){             // alpha: drawn as is (see the port)
-    drawnAt = null;                         // review m1: no early return keeps an old view's spot
+    last.at = null;                         // review m1: no early return keeps an old view's spot
     if (!ctx || !v) return;
     clearTop();
     const W = el.width, H = el.height;
-    const AX = W / 2, AY = H - 140;         // the anchor: my hero on screen
     const F = T.hud.font;
     const net = v.net;
     const live = !!(net && !net.dead && !net.watch && !net.lobby);
@@ -124,9 +130,9 @@ function createCanvas2D(opts){
     }
     const hero = v.heroes[v.me];
     if (!hero) return;
-    drawnAt = { me: v.me, x: hero.x, y: hero.y };
-    const camA = v.camera.angle;
-    const c = Math.cos(camA), s = Math.sin(camA);
+    cam = MODES[mode].frame(v, hero, W, H, last, opts.desktop);
+    last.at = { me: v.me, x: hero.x, y: hero.y }; last.fit = cam.fit;
+    const c = cam.c, s = cam.s, toScreen = cam.toScreen;
 
     // 1. background
     ctx.fillStyle = T.bg.fill;
@@ -143,20 +149,16 @@ function createCanvas2D(opts){
     // 2. world space: base layers, then plugins
     const px = hero.x, py = hero.y;
     ctx.save();
-    ctx.translate(AX, AY);
-    ctx.rotate(camA);
-    ctx.translate(-px * CELL, -py * CELL);
-    drawBase(v, px, py);
-    drawArtifacts(v, px, py, true);
+    cam.place(ctx);
+    drawBase(v);
+    drawArtifacts(v, true);
     drawPlugins(v);
-    drawArtifacts(v, px, py, false);
-    drawSiege(v, px, py);
+    drawArtifacts(v, false);
+    drawSiege(v);
     const dc = door(v); if (dc) drawDoor(ctx, G, dc, v.simMs, CELL);
     ctx.restore();
 
     // 3. actors (screen space)
-    const toScreen = (wx, wy) => [AX + (wx - px) * CELL * c - (wy - py) * CELL * s,
-                                  AY + (wx - px) * CELL * s + (wy - py) * CELL * c];
     const off = p => p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30;
     const anyPow = frightFor(v, v.me);
     // a shielded hero (view.js heroes[i].shield: siege entry, safe time or
@@ -171,7 +173,7 @@ function createCanvas2D(opts){
       const p = toScreen(g.x, g.y);
       if (off(p)) continue;
       drawn.push(String(g.ci));
-      drawGhost(ctx, T, p[0], p[1], g, ghostCol(T, v, g, anyPow), c, s);
+      cam.actor(ctx, p, (x, y) => drawGhost(ctx, T, x, y, g, ghostCol(T, v, g, anyPow), c, s));
     }
     if (el.dataset) el.dataset.ghosts = drawn.join(",");
     if (v.nHeroes > 1){
@@ -180,12 +182,11 @@ function createCanvas2D(opts){
         if (i === v.me || !h.alive) continue;
         const f = fly.at(i), p = f ? toScreen(f.x, f.y) : toScreen(h.x, h.y);
         if (off(p)) continue;
-        const d = DIRS[h.h];
-        const ang = Math.atan2(d[0] * s + d[1] * c, d[0] * c - d[1] * s);
+        const ang = cam.heroAngle(h, false);
         const mo = 0.2 + 0.5 * Math.abs(Math.sin((v.simMs + i * 41) / 110));
         ctx.save();
         ctx.globalAlpha = blink(i);
-        ctx.translate(p[0], p[1]);
+        ctx.translate(p[0], p[1]); cam.grow(ctx);
         ctx.rotate(ang);
         powerRing(ctx, T, h.pow, 0, 0, 13); ctx.fillStyle = heroCol(v, i);
         ctx.beginPath();
@@ -201,10 +202,10 @@ function createCanvas2D(opts){
       }
     }
     const mouth = 0.2 + 0.5 * Math.abs(Math.sin(v.simMs / 110));
-    const mf = fly.at(v.me), mp = mf ? toScreen(mf.x, mf.y) : [AX, AY];
+    const mf = fly.at(v.me), mp = mf ? toScreen(mf.x, mf.y) : cam.me;
     ctx.save();
-    ctx.translate(mp[0], mp[1]); if (mf) ctx.scale(mf.k, mf.k);
-    ctx.rotate(-Math.PI / 2);
+    ctx.translate(mp[0], mp[1]); cam.grow(ctx); if (mf) ctx.scale(mf.k, mf.k);
+    ctx.rotate(cam.heroAngle(hero, true));
     const down = heroDown(hero, ex);        // parked at a portal: not down
     if (down){
       ctx.fillStyle = T.hero.dead;
@@ -230,7 +231,7 @@ function createCanvas2D(opts){
     if (hero.alive && !down) heroEmblem(ctx, T.emblem, opts.seatEmblem, v.me, mp);
     ctx.fillStyle = T.hero.marker;
     ctx.beginPath();
-    ctx.moveTo(AX, 16); ctx.lineTo(AX - 8, 32); ctx.lineTo(AX + 8, 32);
+    ctx.moveTo(W / 2, 16); ctx.lineTo(W / 2 - 8, 32); ctx.lineTo(W / 2 + 8, 32);
     ctx.closePath(); ctx.fill();
     const ar = dc && arrowAt(mp, toScreen(dc.x, dc.y), G.gap); if (ar) drawArrow(ctx, G, ar);
 
@@ -240,15 +241,14 @@ function createCanvas2D(opts){
       ctx.fillStyle = T.hud.queued;
       ctx.font = font(13, true, F);
       ctx.textAlign = "right";
-      ctx.fillText(dw === 1 ? "QUEUED: RIGHT ▸" : dw === 3 ? "QUEUED: LEFT ◂" : "QUEUED: BACK ⇄",
-                   W - 12, H - 14);
+      ctx.fillText(cam.queued(hero, dw, t), W - 12, H - 14);
       ctx.textAlign = "left";
     }
     if (v.state === "play" && !hero.moving){
       ctx.fillStyle = T.hud.wallWarn;
       ctx.font = font(13, true, F);
       ctx.textAlign = "center";
-      ctx.fillText("WALL — TURN OR 2×TAP = BACK", W / 2, H - 14);
+      ctx.fillText(cam.wall(t), W / 2, H - 14);
       ctx.textAlign = "left";
     }
 
@@ -291,25 +291,20 @@ function createCanvas2D(opts){
       banner(W, H, txt, sub, v.state === "win" ? T.hud.win
         : (down || v.state === "over" || v.state === "cool") ? T.hud.lose : T.hud.text);
 
-    // 5. the minimap, over everything
-    drawMinimap(v, px, py);
+    // 5. the minimap, over everything (not while the whole maze shows)
+    if (cam.minimap) drawMinimap(v, px, py);
   }
 
   // The camera's mapping between a View's world (cells) and the surface's
-  // pixels, the same as frame() draws with (the anchor, CELL, the angle):
-  // cells -> surface pixels, for app-hooks.js screenOf.
-  // drawnAt: the hero frame() last centred on (the smoothed, drawn spot).
-  let drawnAt = null;
-  function anchor(){ return el ? [el.width / 2, el.height - 140] : [0, 0]; }
+  // pixels, the same as frame() draws with: cells -> surface pixels, for
+  // app-hooks.js screenOf. last.at: the hero frame() last drew around (the
+  // smoothed, drawn spot); last.fit: that frame's fit (fixed-north).
+  const last = { at: null, fit: null };
   function toScreen(v, wx, wy){
-    const hero = v && (drawnAt && drawnAt.me === v.me ? drawnAt : v.heroes[v.me]);
-    if (!hero) return null;
-    const [AX, AY] = anchor(), c = Math.cos(v.camera.angle), s = Math.sin(v.camera.angle);
-    return [AX + (wx - hero.x) * CELL * c - (wy - hero.y) * CELL * s,
-            AY + (wx - hero.x) * CELL * s + (wy - hero.y) * CELL * c];
+    return MODES[mode].toScreen(v, wx, wy, last, el ? el.width : null, el ? el.height : null);
   }
 
-  return { mount, frame, dispose, toScreen };
+  return { mount, frame, dispose, toScreen, setCamera, camera };
 }
 
 export { createCanvas2D, frightFor };

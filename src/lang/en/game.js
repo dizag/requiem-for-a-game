@@ -24,6 +24,13 @@ export default {
   "by.ghost": "a ghost",
   "by.bomb": "P{n}'s bomb",
   "by.ownBomb": "your own bomb",
+  // overlays of the fixed-north camera (desktop): a compass direction
+  "queue.compass": "QUEUED: {dir}",
+  "wall.compass": "WALL — PRESS AN ARROW",
+  "dir.0": "NORTH",
+  "dir.1": "EAST",
+  "dir.2": "SOUTH",
+  "dir.3": "WEST",
   // HUD
   "hud.score": "SCORE {score} · DOTS {pct}%",
   // owner 2026-12-08: the only line on top of the maze

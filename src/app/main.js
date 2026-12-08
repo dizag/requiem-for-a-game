@@ -6,7 +6,7 @@
 // lobby. Reconnect, BACK, the held seat and the hidden-tab keepalive stay in the net adapter.
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
-import { DEFAULTS } from "../config/numbers.js";
+import { DEFAULTS, DESKTOP } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
@@ -123,7 +123,7 @@ for (const p of Core.STD_PLUGINS)
                                   (e) => { console.error("view " + p.id + ": " + e); });
 const seatTints = createSeatTints();   // the other players' map colours
 // the delivery guide (owner 2026-12-06): the door to leave by, while I carry a package
-const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, seatTint: seatTints.of, seatEmblem: seatTints.emblem,
+const render = createCanvas2D({ assets: loadAssets(), views, t, desktop: DESKTOP, sprites: DRAW, seatTint: seatTints.of, seatEmblem: seatTints.emblem,
                                ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                                goal: () => mission.goal()?.side ?? null });
 render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
