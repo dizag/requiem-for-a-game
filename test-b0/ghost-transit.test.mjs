@@ -95,3 +95,27 @@ test("a passer who eats a ghost is detected afterwards", () => {
   assert.equal(paidPasser(w, w.heroes[PASSER]), false);
   assert.equal(nearestIntruder(w, x - 1, y, 30).h.id, PASSER);
 });
+
+test("rush.near ignores a paid passer in range, and counts it once the truce ends", async () => {
+  const rush = (await import("../src/plugins/ghost-mods/rush.js")).default;
+  const w = owned();
+  enter(w, PASSER, "transit");
+  const [x, y] = quietCell(w);
+  stand(w, PASSER, [x, y]);
+  w.ghostSet(0, x - 1, y, 0, 0);
+  assert.equal(rush.near(w, w.ghosts[0]), false, "truce on");
+  assert.equal(w.applyCmd(OWNER, { k: "truceOff", seat: PASSER }), true);
+  assert.equal(rush.near(w, w.ghosts[0]), true, "truce off");
+});
+
+test("core aim intruderNear (ghost-aim nearestIntruder) skips a paid passer", async () => {
+  const { GHOST_AIM_CHECKS } = await import("../src/core/machine/ghost-aim.js");
+  const w = owned();
+  enter(w, PASSER, "transit");
+  const [x, y] = quietCell(w);
+  stand(w, PASSER, [x, y]);
+  w.ghostSet(0, x - 1, y, 0, 0);
+  assert.equal(GHOST_AIM_CHECKS.intruderNear(w, w.ghosts[0]), false, "truce on");
+  assert.equal(w.applyCmd(OWNER, { k: "truceOff", seat: PASSER }), true);
+  assert.equal(GHOST_AIM_CHECKS.intruderNear(w, w.ghosts[0]), true, "truce off");
+});
