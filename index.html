@@ -7,6 +7,7 @@
 <script type="importmap">{ "imports": {} }</script>
 <script src="src/app/warm.js"></script>
 <style>
+  html{color-scheme:dark}
   html,body{margin:0;color:#cfe0ff;
     background:#04060d radial-gradient(120% 80% at 50% -12%,#0b1533 0%,rgba(11,21,51,0) 60%);
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -110,7 +111,8 @@
   /* Siege Task 19: the alert bar (every screen, over the lobby) and the siege bar */
   .siege-alert{position:fixed;top:0;left:0;right:0;z-index:40;display:flex;flex-wrap:wrap;gap:8px;
     justify-content:center;align-items:center;padding:8px 10px;background:#c4001f;color:#fff;
-    font-size:13px;font-weight:700;letter-spacing:.6px;animation:siegeBlink 1s steps(1,end) infinite}
+    font-size:13px;font-weight:700;letter-spacing:.6px}
+  @media (prefers-reduced-motion:no-preference){.siege-alert{animation:siegeBlink 1s steps(1,end) infinite}}
   .siege-alert[hidden]{display:none}
   .siege-alert button{font:inherit;font-size:12px;padding:6px 10px;border:0;border-radius:6px;
     background:#fff;color:#7a0013;cursor:pointer}
@@ -201,6 +203,19 @@
   #menu .account-text{color:#ffd27a;line-height:1.4}
   #menu .account-note{color:#9fb0e8;line-height:1.4}
   #menu .account-stats{margin:0;padding-left:18px;color:#cfe0ff;line-height:1.5}
+  /* UI audit (accessibility guide): a visible keyboard focus on everything
+     pressable, 44px targets on touch screens, system colours in forced-colors */
+  :where(button,input,[tabindex]):focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+  #menu :where(button,input):focus-visible,.siege-alert button:focus-visible{outline-color:#fff}
+  @media (pointer:coarse){
+    button{min-height:44px}
+    .mission-fold{min-width:44px}
+  }
+  @media (forced-colors:active){
+    button{border:1px solid ButtonText}
+    .pack-slot.sel,#cmd button.on{outline:3px solid Highlight}
+    .siege-alert{border-bottom:2px solid CanvasText}
+  }
 </style>
 </head>
 <body>
@@ -221,7 +236,7 @@
      data-detect / data-mod / data-x = the press; .cmdp-plan = the live plan,
      canvas[data-icon] = the key's icons) -->
 <template id="cmdBtnTpl"><button id="cmdBtn" type="button" data-t="cmd.button"></button></template>
-<template id="alertBarTpl"><div id="siegeAlert" class="siege-alert" hidden><span data-alert-text></span><button type="button" data-x="map" data-t="siege.map"></button><button type="button" data-x="jump" data-t="siege.jump"></button><button type="button" data-x="watch" class="alt" data-t="siege.watch"></button></div></template>
+<template id="alertBarTpl"><div id="siegeAlert" class="siege-alert" role="alert" hidden><span data-alert-text></span><button type="button" data-x="map" data-t="siege.map"></button><button type="button" data-x="jump" data-t="siege.jump"></button><button type="button" data-x="watch" class="alt" data-t="siege.watch"></button></div></template>
 <template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-r"><button type="button" data-x="jump" data-t="cmd.jump"></button></div><div class="cmdp-r"><button type="button" data-ghost="0"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="1"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="2"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="3"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button></div><div class="cmdp-r"><button type="button" data-type="guard" data-t="cmd.type.guard"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="hunt" data-t="cmd.type.hunt"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-r"><button type="button" data-detect="aggressive" data-t="cmd.aggressive"></button><button type="button" data-detect="passive" data-t="cmd.passive"></button><button type="button" data-mod="stealth" data-t="cmd.mod.stealth"></button><button type="button" data-mod="rush" data-t="cmd.mod.rush"></button></div><div class="cmdp-h" data-t="cmd.hintPlan"></div><div class="cmdp-pbox"><canvas class="cmdp-plan" width="1" height="1"></canvas></div><div class="cmdp-key"><span><canvas data-icon="owner" width="14" height="14"></canvas><span data-t="cmd.key.owner"></span></span><span><canvas data-icon="transit" width="14" height="14"></canvas><span data-t="cmd.key.transit"></span></span><span><canvas data-icon="attack" width="14" height="14"></canvas><span data-t="cmd.key.attack"></span></span></div><div class="cmdp-r"><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button><button type="button" data-x="close" class="alt" data-t="cmd.close"></button></div></div></template>
 <!-- world-map Task 10: the portal (src/app/portal/view.js clones these;
      .portal-who = the line it fills, [data-x] = a button id, [data-t] = its key;
@@ -256,11 +271,11 @@
   <div id="worldMap" hidden></div>
   <div id="cmd"></div>
   <div class="btns">
-    <button id="bl">&#9680; TURN LEFT</button>
-    <button id="bu" class="use" aria-label="USE">&#9733;</button>
-    <button id="br">TURN RIGHT &#9681;</button>
+    <button id="bl" type="button">&#9680; TURN LEFT</button>
+    <button id="bu" type="button" class="use" aria-label="USE">&#9733;</button>
+    <button id="br" type="button">TURN RIGHT &#9681;</button>
   </div>
-  <div class="btns"><button id="exit" class="small">EXIT GAME (menu)</button><button id="heroBack" type="button" class="small" hidden></button><button id="mapBtn" type="button" class="small"></button></div>
+  <div class="btns"><button id="exit" type="button" class="small">EXIT GAME (menu)</button><button id="heroBack" type="button" class="small" hidden></button><button id="mapBtn" type="button" class="small"></button></div>
   <div id="hudShop" class="shop-slot"></div>
   <div id="hudFee" class="fee-slot"></div>
   <div id="hudTempo" class="tempo-slot"></div>

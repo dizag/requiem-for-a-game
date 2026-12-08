@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PAC ADMIN</title>
 <style>
+  html{color-scheme:dark}
   html,body{margin:0;color:#cfe0ff;
     background:#04060d radial-gradient(120% 80% at 50% -12%,#0b1533 0%,rgba(11,21,51,0) 60%);
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
@@ -66,6 +67,14 @@
   .watchbox{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
   #squareCard{flex:1 1 220px;min-width:200px}
   #squareCard h3:first-child{margin-top:0}
+  /* UI audit (accessibility guide): visible keyboard focus, 44px touch targets, forced-colors */
+  :where(button,input,[tabindex]):focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+  @media (pointer:coarse){button{min-height:44px}}
+  @media (forced-colors:active){
+    button{border:1px solid ButtonText}
+    .sw{forced-color-adjust:none}  /* the swatches are the colours the legend names */
+    .tag{border:1px solid CanvasText}
+  }
 </style>
 </head>
 <body>
@@ -91,7 +100,7 @@
 <template id="admSquareTpl"><div><h3 data-t="admin.card.square"></h3><div class="note" data-f="note"></div><table><tbody data-f="square"></tbody></table><h3 data-t="admin.card.maze"></h3><table><tbody data-f="maze"></tbody></table><h3 data-t="admin.card.live"></h3><table><tbody data-f="live"></tbody></table></div></template>
 <template id="admNoRoomsTpl"><tr><td colspan="7" class="note" data-t="admin.rooms.none"></td></tr></template>
 
-<div class="wrap">
+<main class="wrap">
   <h1 data-t="admin.title"></h1>
   <div id="login"></div>
   <div id="main" hidden>
@@ -135,7 +144,7 @@
       </div>
       <div class="cards" data-f="cards"></div></section>
   </div>
-</div>
+</main>
 <script type="module" src="src/app/admin/main.js"></script>
 </body>
 </html>
