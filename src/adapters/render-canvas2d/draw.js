@@ -23,6 +23,7 @@ function themeOf(A){
     bg: A.get("bg"), wall: A.get("wall"), dot: A.get("dot"), en: A.get("energizer"),
     hero: A.get("hero"), ghost: A.get("ghost"), tower: A.get("tower"),
     pal: A.get("palette"), hud: A.get("hud"), parcel: A.get("parcel"), art: A.get("art"),
+    emblem: A.get("emblem"),
   };
 }
 // what a plugin's draw2d gets as its theme (src/ports/render.js PluginTheme)

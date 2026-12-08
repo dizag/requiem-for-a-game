@@ -12,19 +12,18 @@
 //      plugin's draw2d in plugin order (Object.keys(view.plugins)) with its
 //      own entry and the plugin theme, then the siege towers (owned only)
 //   3. screen space: ghosts (only those the View says this viewer sees in
-//      the maze, see.maze),
-//      other heroes, my hero, the north marker
-//   4. overlays: queued turn, wall hint, minimap, near-ghost frame, banner
-//      (the minimap and the banner are drawn by overlays.js)
+//      the maze, see.maze), other heroes, my hero (each with its emblem
+//      above, emblems.js), the north marker
+//   4. overlays: queued turn, wall hint, minimap, near-ghost frame, banner (the last two: overlays.js)
 // Camera: the map turns by view.camera.angle around my hero, who sits at the
 // anchor and always points up; the app smooths the angle (extras.camera).
 
 /** @typedef {import("../../core/view.js").View} View */
-
 import { heroDown } from "./down.js";
 import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap } from "./overlays.js";
 import { guideCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
+import { heroEmblem } from "./emblems.js";
 import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
@@ -181,6 +180,7 @@ function createCanvas2D(opts){
         ctx.closePath(); ctx.fill();
         ctx.restore();
         if (h.done) continue;
+        heroEmblem(ctx, T.emblem, opts.seatEmblem, i, p);
         ctx.fillStyle = heroCol(v, i);
         ctx.font = font(11, true, F);
         ctx.fillText("P" + (i + 1), p[0] + 13, p[1] - 9);
@@ -213,6 +213,7 @@ function createCanvas2D(opts){
       ctx.closePath(); ctx.stroke();
     }
     ctx.restore();
+    if (hero.alive && !down) heroEmblem(ctx, T.emblem, opts.seatEmblem, v.me, mp);
     ctx.fillStyle = T.hero.marker;
     ctx.beginPath();
     ctx.moveTo(AX, 16); ctx.lineTo(AX - 8, 32); ctx.lineTo(AX + 8, 32);

@@ -114,7 +114,7 @@ test("no CID in the model: a cell keeps only the label", () => {
   const m = mapModel({ t: "map", here: { x: 0, y: 0 }, fog: [{ x: 1, y: 0, owner: cid }], squares: [
     { x: 0, y: 0, whose: "foreign", label: "bob", owner: cid, cid } ] });
   for (const c of m.cells)
-    assert.deepEqual(Object.keys(c).sort(), ["attacked", "code", "fill", "goal", "here", "label", "ownerIdx", "tempo", "viewing", "x", "y"]);
+    assert.deepEqual(Object.keys(c).sort(), ["attacked", "code", "emblem", "fill", "goal", "here", "label", "ownerIdx", "tempo", "viewing", "x", "y"]);
   assert.equal(m.cells[0].label, "bob");
   assert.equal(m.cells[1].label, "");
   assert.ok(!JSON.stringify(m).includes(cid));
@@ -127,7 +127,10 @@ function fakeCtx(){
   return { calls, fillStyle: "", strokeStyle: "", lineWidth: 1,
            fillRect: rec("fillRect"), strokeRect: rec("strokeRect"), clearRect: rec("clearRect"),
            beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke"),
-           lineTo: rec("lineTo"), closePath: rec("closePath") };
+           lineTo: rec("lineTo"), closePath: rec("closePath"),
+           // an owner's emblem (emblems.js) draws a path of its own
+           save: rec("save"), restore: rec("restore"), translate: rec("translate"), moveTo: rec("moveTo"),
+           quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect") };
 }
 
 test("painter draws each cell: a square per known cell, an outline per fog cell, a here mark", () => {
@@ -138,7 +141,11 @@ test("painter draws each cell: a square per known cell, an outline per fog cell,
   const n = (name) => ctx.calls.filter((c) => c[0] === name).length;
   assert.equal(n("fillRect"), 2, "one square per non-fog cell");
   assert.equal(n("strokeRect"), 3, "one outline per fog cell");
-  assert.equal(n("arc"), 1, "one mark for here");
+  // the here mark's arc; an owner's emblem draws inside save/restore
+  let depth = 0, here = 0;
+  for (const [name] of ctx.calls){ depth += name === "save" ? 1 : name === "restore" ? -1 : 0; here += name === "arc" && depth === 0; }
+  assert.equal(here, 1, "one mark for here");
+  assert.equal(n("save"), 1, "one emblem, on the foreign square (mine has no home)");
   // positions from the bounds' corner: (0,0) is one cell right, one down
   assert.ok(ctx.calls.some((c) => c[0] === "fillRect" && c[1] >= 20 && c[1] < 40 && c[2] >= 20 && c[2] < 40));
 });

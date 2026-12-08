@@ -119,7 +119,7 @@ for (const p of Core.STD_PLUGINS)
                                   (e) => { console.error("view " + p.id + ": " + e); });
 const seatTints = createSeatTints();   // the other players' map colours
 // the delivery guide (owner 2026-12-06): the door to leave by, while I carry a package
-const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, seatTint: seatTints.of,
+const render = createCanvas2D({ assets: loadAssets(), views, t, sprites: DRAW, seatTint: seatTints.of, seatEmblem: seatTints.emblem,
                                ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                                goal: () => mission.goal()?.side ?? null });
 render.mount($("cv"));

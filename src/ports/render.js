@@ -46,6 +46,9 @@
  * @property {function(): (number|null)} [ownerTint] the colour index of
  *           the owner of the maze I am in, null when free or unknown (its
  *           flags while the owner is away)
+ * @property {function(number): (number|null)} [seatEmblem] a seat -> its
+ *           player's emblem index (app/worldmap/tint.js emblemOf), null when
+ *           unknown; drawn upright above the hero (owner 2026-12-08)
  */
 
 /**

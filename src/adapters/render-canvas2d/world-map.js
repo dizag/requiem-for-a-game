@@ -6,11 +6,14 @@
 // cellPx is the config's WORLDMAP_CELL_PX. The map's top-left cell is its
 // model's bounds corner (x0, y0); y grows to the south, as on the grid.
 
+import { drawEmblem } from "./emblems.js";
+
 const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
 const HERE_R = 0.25;     // the here dot's radius, as a part of the square
 const BADGE_FONT = 0.26; // the tempo badge's font size, as a part of the square
 const BADGE_PAD = 0.04;  // its distance from the square's corner, as a part of the square
 const BADGE_FAMILY = "monospace";
+const EMBLEM_SIZE = 0.42; // an owner's sign in the square's bottom-right corner, as a part of the square
 
 // an owner's colour by its index (any integer, negatives too)
 const ownerColour = (owners, k) => owners[((k % owners.length) + owners.length) % owners.length];
@@ -52,6 +55,12 @@ function badge(ctx, P, c, r, text){
   ctx.fillText(text(c.tempo), r.x + r.s * BADGE_PAD, r.y + r.s * BADGE_PAD);
 }
 const BADGE = { true: badge, false: () => undefined };
+// owner 2026-12-08: an owned square carries its owner's emblem (palette.emblem)
+function emblem(ctx, P, c, r){
+  const z = r.s * EMBLEM_SIZE;
+  drawEmblem(ctx, P.emblem, c.emblem, r.x + r.s - z * 0.6, r.y + r.s - z * 0.6, z);
+}
+const EMBLEM = { true: emblem, false: () => undefined };
 
 // remote command Task 3: the frames, on the cell's whole box. Under attack:
 // a red frame pulsing in alpha; watched: palette.viewing, one frame inside it.
@@ -82,6 +91,7 @@ function paintWorldMap(ctx, model, o){
     GOAL[c.goal === true](ctx, P.goal, r);
     HERE[c.here === true](ctx, P.here, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
+    EMBLEM[Number.isInteger(c.emblem)](ctx, P, c, r);
     const box = { x: (c.x - b.x0) * px, y: (c.y - b.y0) * px, s: px }, fo = { alpha, f, c };
     ATTACK[c.attacked === true](ctx, P, c, box, fo);
     VIEWING[c.viewing === true](ctx, P, c, box, fo);

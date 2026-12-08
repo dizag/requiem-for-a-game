@@ -16,7 +16,10 @@ function fakeCtx(){
   return { calls, fillStyle: "", strokeStyle: "", lineWidth: 1,
            fillRect: rec("fillRect"), strokeRect: rec("strokeRect"), clearRect: rec("clearRect"),
            beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke"),
-           lineTo: rec("lineTo"), closePath: rec("closePath") };
+           lineTo: rec("lineTo"), closePath: rec("closePath"),
+           // an owner's emblem (emblems.js) draws a path of its own
+           save: rec("save"), restore: rec("restore"), translate: rec("translate"), moveTo: rec("moveTo"),
+           quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect") };
 }
 
 // ---- remote command Task 3: attacked and viewing frames, a click picks my maze

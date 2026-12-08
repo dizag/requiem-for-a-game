@@ -11,8 +11,18 @@
 //   seat's tint, null when unknown; owner() the tint of the owner of the
 //   square I am in (its home square), null when free or unknown — the
 //   colour of that maze's flags while its owner is away.
-const STEP_Y = 3;
+//
+// emblemOf({x, y}) -> an integer emblem index (owner 2026-12-08: a small
+//   sign over each pacman and on its squares, so two players of one colour
+//   still differ; the painter takes it modulo its emblem list): 6y - x.
+//   With 8 colours and 8 emblems, (colour, emblem) is one of 64 pairs and no
+//   two colour squares in any 8 x 8 block share a pair; neighbours,
+//   diagonals too, never share an emblem either. Set by the colour square,
+//   so it never changes, like the colour.
+// createSeatTints().emblem(seat) -> the seat's emblem index or null.
+const STEP_Y = 3, EMBLEM_Y = 6;
 const tintOf = (sq) => sq.x + STEP_Y * sq.y;
+const emblemOf = (sq) => EMBLEM_Y * sq.y - sq.x;
 const isSq = (s) => !!s && Number.isInteger(s.x) && Number.isInteger(s.y);
 
 const sameSq = (a, b) => a.x === b.x && a.y === b.y;
@@ -28,8 +38,9 @@ function createSeatTints(){
   return {
     onMap(msg){ seats = msg && Array.isArray(msg.seats) ? msg.seats : []; home = ownerHome(msg); },
     of(seat){ const s = seats[seat]; return isSq(s) ? tintOf(s) : null; },
+    emblem(seat){ const s = seats[seat]; return isSq(s) ? emblemOf(s) : null; },
     owner(){ return home ? tintOf(home) : null; },
   };
 }
 
-export { tintOf, createSeatTints };
+export { tintOf, emblemOf, createSeatTints };
