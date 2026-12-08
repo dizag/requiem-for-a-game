@@ -41,8 +41,9 @@
 // order rides beside it in ghost-orders' slot, and the template rules again
 // when the event lets the ghost go (see ./rules.js).
 // Events and orders live in ghost-orders' layer (used only through its API);
-// the commander's only state, restUntil, rides in its entry. No layer, no
-// legacyHash, no w.rnd() draw: a world with no AMBUSH ghost hashes as before.
+// the commander's only state, restUntil, rides in its entry. No w.rnd() draw.
+// The one layer is the bait radar's (below): it is in every world's wireHash,
+// so a world with no AMBUSH ghost no longer hashes as before ghost command.
 // The bait radar (./radar.js, layer radar {restUntil}; kind "bait" events,
 // ended in ./rules.js like the ambush): tickRadar runs after the events.
 // Touch: dim gTpl "ambush" (the general siege rows decide).

@@ -294,7 +294,8 @@ test("route / hunt / ambush rows: off on a GUARD and an untemplated ghost", () =
   const NEW = [["ghost-route", ["router"], []],
                ["ghost-hunt", ["hunter"], []],
                // state machine Task 9: its old onTick is a timers row (ambushClock)
-               ["ghost-ambush", ["homeEdge", "homeFar"], []]];
+               // ghost command Task 3: the radar layer's old-snap upgrade (addRadar)
+               ["ghost-ambush", ["homeEdge", "homeFar"], ["upgradeSnap"]]];
   let n = 0;
   for (const [id, states, hooks] of NEW){
     const p = byId(id);

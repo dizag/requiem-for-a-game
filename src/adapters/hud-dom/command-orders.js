@@ -95,11 +95,16 @@ const TAP = {
   },
 };
 
+// by kind: does a tap need a living picked ghost? AMBUSH does not: the bait
+// and its radar belong to the maze and take every living ghost (spec)
+const NEEDS_GHOST = { patrol: true, ambush: false };
+
 /** a tap on the plan's cell: the kind's TAP for the living picked ghosts;
- *  a wall cell moves to the nearest open one. [] with no ghost to order */
+ *  a wall cell moves to the nearest open one. [] for PATROL with no ghost
+ *  to order; AMBUSH still sends its bait (no tplClear) */
 function tapCell(S, view, cell, pack){
   const ghosts = livingSel(S, view);
-  if (!ghosts.length || !Object.hasOwn(TAP, S.type)) return [];
+  if (!Object.hasOwn(TAP, S.type) || (NEEDS_GHOST[S.type] && !ghosts.length)) return [];
   const c = nearestOpen(view, cellAt(view, cell));
   return c ? TAP[S.type](S, view, c, ghosts, pack) : [];
 }

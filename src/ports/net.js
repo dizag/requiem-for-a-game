@@ -168,8 +168,10 @@
  *           old sendConquered (named contract change)
  * @property {function(number, {k:string}, number): boolean} sendReport
  *           economy Task 5: an agreed report of my world at tick (w.reports:
- *           {k:"pkgPlaced"|"pkgTaken"|"pkgDropped"|"carried"|"atGoal"|"spent"|"capped"|"pack",
- *           seat?, ref?, …}) with my wireHash there, as {t:"K", tick, r, h};
+ *           {k:"pkgPlaced"|"pkgTaken"|"pkgDropped"|"carried"|"atGoal"|"spent"|"capped"|"pack"|
+ *           "baitTook"|"baitBack", seat?, ref?, …}) with my wireHash there, as {t:"K", tick, r, h};
+ *           ghost command: baitTook / baitBack carry ref, their index in the
+ *           tick's w.reports, so two of one tick keep apart at the relay;
  *           artifacts Task 9: {k:"pack", seat, pack, hp} is a hero's whole
  *           backpack (slots {type, count, left, hp}) and hp, sent on the
  *           tick it changed (absolute: the relay's agreed set is idempotent);

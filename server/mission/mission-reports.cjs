@@ -18,8 +18,10 @@
 
 const { REPORT_OPEN_MAX } = require("../../src/config/relay-numbers.cjs");
 
-// the kinds the core reports (src/ports/net.js sendReport; "pack": artifacts T9/T10)
-const KINDS = new Set(["pkgPlaced", "pkgTaken", "pkgDropped", "carried", "spent", "capped", "pack", "atGoal"]);
+// the kinds the core reports (src/ports/net.js sendReport; "pack": artifacts T9/T10;
+// "baitTook" / "baitBack": ghost command, the owner's bait, server/world/owner-bait.cjs)
+const KINDS = new Set(["pkgPlaced", "pkgTaken", "pkgDropped", "carried", "spent", "capped", "pack", "atGoal",
+                       "baitTook", "baitBack"]);
 
 // one report's identity: the tick and what it is about; any other field
 // is part of the value, so a difference there is a dissent

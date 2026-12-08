@@ -10,8 +10,8 @@
 //     `on` or missing: nothing); the last piece takes the slot's left/hp,
 //     else a fresh piece's.
 // Reports (like tellPack, into w.reports): {k:"baitBack", type, count, left,
-// hp} the item goes back to the owner; {k:"baitTook", seat, type, left, hp}
-// one piece left that seat's pack. A hero steps on the bait like on any pile
+// hp, ref} the item goes back to the owner; {k:"baitTook", seat, type, left,
+// hp, ref} one piece left that seat's pack (ref: below, `say`). A hero steps on the bait like on any pile
 // (floor.js takeArtifact); then baitOf is null.
 // Pure: no DOM, no Math.random, no time.
 "use strict";
@@ -26,7 +26,10 @@ const own = Object.prototype.hasOwnProperty;
 const isInt = Number.isInteger;
 
 const baitAt = (s) => s.floor.findIndex((f) => f.bait === 1);
-const say = (w, r) => (w.reports ?? []).push(r);
+// ref: the report's index in this tick's w.reports (reset each tick, filled
+// in the same order on every tablet), so two bait reports of one tick get
+// two relay keys (mission-reports.cjs reportKey: tick|k|seat|ref)
+const say = (w, r) => { const rs = w.reports ?? []; rs.push({ ...r, ref: String(rs.length) }); };
 const back = (w, f) => say(w, { k: "baitBack", type: f.type, count: f.count, left: f.left, hp: f.hp });
 
 // the bait pile as a cell, or null

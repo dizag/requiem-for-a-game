@@ -53,7 +53,7 @@ test("duplicate cmd key throws", () => {
 test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/portalWrap/tpl/tplClear/truceOff; sessionHash covers the keys", () => {
   const b = loadPlugins(Core.STD_PLUGINS);
   assert.ok(Object.isFrozen(b.cmds));
-  assert.deepEqual(Object.keys(b.cmds).sort(), ["carry", "exit", "give", "kit", "mod", "own", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "portalWrap", "tempo", "tpl", "tplClear", "truceOff"]);   // maze tempo (spec 2026-12-06): + tempo
+  assert.deepEqual(Object.keys(b.cmds).sort(), ["baitClear", "baitSet", "carry", "exit", "give", "kit", "mod", "own", "packTake", "pkgClear", "pkgDrop", "pkgPlace", "portalBack", "portalIn", "portalOut", "portalWrap", "tempo", "tpl", "tplClear", "truceOff"]);   // maze tempo (spec 2026-12-06): + tempo; ghost command: + baitClear/baitSet/packTake (artifacts)
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact)
   // (its commands portalBack / portalIn / portalOut; Task 3: truceOff);

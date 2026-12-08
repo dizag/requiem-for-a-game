@@ -65,14 +65,25 @@ test("AMBUSH with no item or on a busy cell: [] and baitBlock names why", () => 
   assert.equal(baitBlock(S, busy, [5, 7], PACK), "cmd.bait.busy");
   assert.equal(baitBlock(S, busy, [6, 7], PACK), null);
 });
-test("an empty group sends nothing; a dead ghost in the group gets no order", () => {
+test("an empty group: PATROL sends nothing; a dead ghost in the group gets no order", () => {
   const V = view(), S = newState(V);
   for (const g of [0, 1, 2]) pressGhost(S, g);
   assert.deepEqual(tapCell(S, V, [6, 6], PACK), []);
-  pressType(S, "ambush"); assert.deepEqual(tapCell(S, V, [6, 6], PACK), []);
+  pressType(S, "ambush");
+  assert.deepEqual(tapCell(S, V, [6, 6], PACK), [{ k: "bait", type: "jump", x: 6, y: 6 }], "AMBUSH: the bait still goes");
   pressGhost(S, 3); pressGhost(S, 0);             // eaten ghost 3 joins the group, ghost 0 too
   pressType(S, "patrol");
   assert.deepEqual(tapCell(S, V, [6, 6], PACK).map(i => i.c.ghost), [0], "ghost 3 is eaten: no order; ghost 0 only");
+});
+test("AMBUSH with no living picked ghost: the bait alone, no tplClear; the bait rules still hold", () => {
+  const S = newState(view({ dead: [0, 1, 2, 3] })); pressType(S, "ambush");
+  const all = view({ dead: [0, 1, 2, 3] });
+  assert.deepEqual(tapCell(S, all, [5, 7], PACK), [{ k: "bait", type: "jump", x: 5, y: 7 }]);
+  assert.deepEqual(tapCell(S, all, [5, 7], []), [], "no item: nothing");
+  assert.equal(baitBlock(S, all, [5, 7], []), "cmd.bait.none");
+  const busy = view({ floor: [{ x: 5, y: 7, sprite: "x" }], dead: [0, 1, 2, 3] });
+  assert.deepEqual(tapCell(S, busy, [5, 7], PACK), [], "busy cell: nothing");
+  assert.equal(baitBlock(S, busy, [5, 7], PACK), "cmd.bait.busy");
 });
 test("syncFromView keeps an eaten ghost picked; drops only one gone from the View", () => {
   const S = newState(view({ dead: [] }));

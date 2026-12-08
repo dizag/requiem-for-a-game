@@ -97,7 +97,7 @@ test("baitSet off the map is given back, not dropped", () => {
     const [x, y] = keyXY(a);
     assert.notEqual(w.applyCmd(0, { k: "baitSet", type: "shield", count: 1, left: 40, hp: 1, x, y, ...c }), false);
     assert.equal(baitOf(w), null);
-    assert.deepEqual(reps(w, "baitBack"), [{ k: "baitBack", type: "shield", count: 1, left: 40, hp: 1 }], JSON.stringify(c));
+    assert.deepEqual(reps(w, "baitBack"), [{ k: "baitBack", type: "shield", count: 1, left: 40, hp: 1, ref: "0" }], JSON.stringify(c));
   }
 });
 
@@ -109,7 +109,7 @@ test("a second baitSet returns the first", () => {
   bset(w, b, "shield", { left: 50, hp: 2 });
   assert.equal(baitOf(w).key, b);
   assert.equal(floorOf(w).length, 1);
-  assert.deepEqual(reps(w, "baitBack"), [{ k: "baitBack", type: "bombs", count: 1, left: null, hp: null }]);
+  assert.deepEqual(reps(w, "baitBack"), [{ k: "baitBack", type: "bombs", count: 1, left: null, hp: null, ref: "0" }]);
 });
 
 test("baitSet on an occupied cell returns the same item", () => {
@@ -119,7 +119,7 @@ test("baitSet on an occupied cell returns the same item", () => {
   bset(w, a, "shield", { left: 40, hp: 1 });
   assert.equal(baitOf(w), null);
   assert.equal(floorOf(w).length, 1);
-  assert.deepEqual(reps(w, "baitBack"), [{ k: "baitBack", type: "shield", count: 1, left: 40, hp: 1 }]);
+  assert.deepEqual(reps(w, "baitBack"), [{ k: "baitBack", type: "shield", count: 1, left: 40, hp: 1, ref: "0" }]);
   // a wall cell
   w.reports = [];
   let wall = null;
@@ -132,6 +132,8 @@ test("baitSet on an occupied cell returns the same item", () => {
   w.reports = [];
   bset(w, a, "shield", { left: 40, hp: 1 });
   assert.equal(reps(w, "baitBack").length, 2);
+  // two baitBack of one tick: two refs, so two relay keys (final review I1)
+  assert.deepEqual(reps(w, "baitBack").map(r => [r.type, r.ref]), [["bombs", "0"], ["shield", "1"]]);
   assert.equal(baitOf(w), null);
 });
 
@@ -145,7 +147,7 @@ test("baitClear removes the bait and reports", () => {
   w.applyCmd(0, { k: "baitClear" });
   assert.equal(baitOf(w), null);
   assert.deepEqual(floorOf(w), []);
-  assert.deepEqual(w.reports, [{ k: "baitBack", type: "shield", count: 1, left: 9, hp: 2 }]);
+  assert.deepEqual(w.reports, [{ k: "baitBack", type: "shield", count: 1, left: 9, hp: 2, ref: "0" }]);
 });
 
 test("a hero takes the bait like any pile", () => {
@@ -171,7 +173,7 @@ test("packTake takes one piece", () => {
   assert.equal(packOf(w, w.heroes[0])[0].count, 1);
   const f = CATALOG.types.bombs;
   assert.deepEqual(reps(w, "baitTook"),
-    [{ k: "baitTook", seat: 0, type: "bombs", left: f.durTicks ?? null, hp: null }]);
+    [{ k: "baitTook", seat: 0, type: "bombs", left: f.durTicks ?? null, hp: null, ref: "0" }]);
   w.reports = [];
   take(w, 0, "bombs");
   assert.deepEqual(packOf(w, w.heroes[0]), []);
@@ -182,7 +184,14 @@ test("packTake of the last piece carries the slot's left and hp", () => {
   const w = world();
   give(w, 1, [sl("shield", 1, { left: 33, hp: 2 })]);
   take(w, 1, "shield");
-  assert.deepEqual(reps(w, "baitTook"), [{ k: "baitTook", seat: 1, type: "shield", left: 33, hp: 2 }]);
+  assert.deepEqual(reps(w, "baitTook"), [{ k: "baitTook", seat: 1, type: "shield", left: 33, hp: 2, ref: "0" }]);
+});
+
+test("two packTake of one seat in one tick: two baitTook with two refs (final review I1)", () => {
+  const w = world();
+  give(w, 0, [sl("bombs", 3)]);
+  take(w, 0, "bombs"); take(w, 0, "bombs");
+  assert.deepEqual(reps(w, "baitTook").map(r => r.ref), ["0", "1"]);
 });
 
 test("packTake does nothing without the type or on an on slot", () => {
