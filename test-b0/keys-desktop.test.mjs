@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDesktopKeys } from "../src/adapters/input-keys/keys-desktop.js";
+import { resolveHotkeys, HOTKEY_TAKEN } from "../src/config/keys.js";
 
 function fakeWin(){
   const ls = {};
@@ -100,4 +101,19 @@ test("enabled() false and dispose() stop all output", () => {
   a.keys.dispose();
   a.w.fire("keydown", ev("ArrowUp")); a.w.fire("keydown", ev("Escape"));
   assert.equal(a.got.length, 1); assert.equal(a.calls.length, 0);
+});
+test("a hotkey on a fixed key or on another hotkey: all three stay m / c / l, with one warn", () => {
+  for (const keys of [{ map: "e" }, { command: "W" }, { log: "f" }, { map: "x", log: "x" }]){
+    const warns = [];
+    const { w, got, calls } = setup({ keys, warn: (m) => warns.push(m) });
+    for (const key of ["m", "c", "l"]) w.fire("keydown", ev(key));
+    assert.deepEqual(calls, ["onMap", "onCommand", "onLog"], JSON.stringify(keys));
+    assert.equal(warns.length, 1, JSON.stringify(keys));
+    if (keys.map === "e"){ w.fire("keydown", ev("e")); assert.deepEqual(got, [{ k: "next" }]); }
+  }
+});
+test("resolveHotkeys: distinct free keys are kept, lower case", () => {
+  assert.deepEqual(resolveHotkeys({ map: "G", command: "h", log: "j" }, HOTKEY_TAKEN, () => assert.fail("no warn")),
+    { map: "g", command: "h", log: "j" });
+  assert.deepEqual(resolveHotkeys({}, HOTKEY_TAKEN, () => assert.fail("no warn")), { map: "m", command: "c", log: "l" });
 });

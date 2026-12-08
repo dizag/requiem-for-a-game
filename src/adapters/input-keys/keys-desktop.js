@@ -6,7 +6,7 @@
 // (Escape too), Ctrl / Meta / Alt combos stay the browser's, and a held key
 // repeats only for Enter / R.
 
-import { KEYS as CONFIG_KEYS, DESKTOP_TAKEN, resolveAlertKey } from "../../config/keys.js";
+import { KEYS as CONFIG_KEYS, DESKTOP_FIXED, HOTKEY_TAKEN, resolveAlertKey, resolveHotkeys } from "../../config/keys.js";
 
 const dir = (d, repeat = false) => ({ it: { k: "dir", d }, repeat });
 const turn = (s) => ({ it: { k: "turn", s }, repeat: false });
@@ -32,14 +32,17 @@ const WATCH = Object.freeze({
 // keys the table swallows (preventDefault) even while watching, so ↑/↓ never scroll the page
 const STEER = Object.freeze(["arrowup", "arrowdown", "w", "s"]);
 
-// the configurable keys (src/config/keys.js, or opts.keys / opts.alertKey) -> the opts callback they call
+// the configurable keys (src/config/keys.js, or opts.keys / opts.alertKey) -> the opts callback they call;
+// a hotkey on a fixed key or on another hotkey: M / C / L (resolveHotkeys)
 const callsFor = (opts) => {
   const keys = { ...CONFIG_KEYS, ...((opts && opts.keys) || {}) };
-  const alert = resolveAlertKey((opts && opts.alertKey) || keys.alertJump, DESKTOP_TAKEN, opts && opts.warn);
+  const hot = resolveHotkeys(keys, HOTKEY_TAKEN, opts && opts.warn);
+  const taken = [...DESKTOP_FIXED, hot.map, hot.command, hot.log];
+  const alert = resolveAlertKey((opts && opts.alertKey) || keys.alertJump, taken, opts && opts.warn);
   return {
-    [String(keys.map).toLowerCase()]: "onMap",
-    [String(keys.command).toLowerCase()]: "onCommand",
-    [String(keys.log).toLowerCase()]: "onLog",
+    [hot.map]: "onMap",
+    [hot.command]: "onCommand",
+    [hot.log]: "onLog",
     [alert]: "onAlertJump",
     escape: "onEscape",
   };
