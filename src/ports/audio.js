@@ -16,6 +16,9 @@
  * @property {function(boolean): void} setEnabled  sound and music on / off
  *           (the music fades in / out)
  * @property {function(): boolean} enabled
+ * @property {function(string, number): void} setVolume  a sound group's gain
+ *           (src/config/audio.js SOUND_GROUPS; 0 silent .. 1 as mixed); kept
+ *           from before unlock, glides when set later
  * @property {function(): void} dispose
  */
 

@@ -47,3 +47,27 @@ export function resolveAlertKey(want, taken, warn = console.warn) {
   warn("keys.alertJump \"" + k + "\" is already a control key; using \"" + FALLBACK + "\"");
   return FALLBACK;
 }
+
+// The player's key settings (Settings panel, src/app/settings): every action
+// a keyboard handles, in the order the panel lists them and in which a key
+// bound twice is read (the first action wins). Each action has KEY_SLOTS keys
+// ("" = an empty slot). left / right turn on the mobile keyboard and steer
+// west / east on desktop; up / down / map / command / log / escape are desktop only.
+// slot1..slot9 pick that backpack slot directly (defaults 1..9).
+export const PACK_SLOT_KEYS = 9;
+export const SLOT_ACTIONS = Object.freeze(Array.from({ length: PACK_SLOT_KEYS }, (_, i) => "slot" + (i + 1)));
+export const KEY_ACTIONS = Object.freeze(["up", "down", "left", "right", "use", "next", ...SLOT_ACTIONS, "start",
+  "map", "command", "log", "alertJump", "escape"]);
+export const KEY_SLOTS = 2;
+const slots = (...k) => Object.freeze([...k, "", ""].slice(0, KEY_SLOTS));
+// the defaults: today's fixed keys and the config.json hotkeys
+export const DEFAULT_BINDINGS = Object.freeze({
+  up: slots("arrowup", "w"), down: slots("arrowdown", "s"),
+  left: slots("arrowleft", "a"), right: slots("arrowright", "d"),
+  use: slots(" "), next: slots("e"),
+  ...Object.fromEntries(SLOT_ACTIONS.map((a, i) => [a, slots(String(i + 1))])),
+  start: slots("enter", "r"),
+  map: slots(KEYS.map), command: slots(KEYS.command), log: slots(KEYS.log),
+  alertJump: slots(resolveAlertKey(KEYS.alertJump, DESKTOP_TAKEN)),
+  escape: slots("escape"),
+});

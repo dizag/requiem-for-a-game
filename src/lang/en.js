@@ -10,5 +10,6 @@ import world from "./en/world.js";
 import net from "./en/net.js";
 import admin from "./en/admin.js";
 import account from "./en/account.js";
+import settings from "./en/settings.js";
 
-export default { ...game, ...command, ...lobby, ...world, ...net, ...admin, ...account };
+export default { ...game, ...command, ...lobby, ...world, ...net, ...admin, ...account, ...settings };

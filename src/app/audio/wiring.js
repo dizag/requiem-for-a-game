@@ -9,7 +9,8 @@
 //   o.text(key): the page's t(); o.createAudio: the adapter (tests give a fake);
 //   o.now() -> ms: the clock of the riffs' cooldown (the page's by default).
 // Answers {view(v, info) per frame, event(name), tapLog(log), tapPanel(panel),
-// logLines(lines): the event log's shown lines on each redraw, on()}.
+// logLines(lines): the event log's shown lines on each redraw, on(),
+// setVolume(group, gain): a sound group's volume (the Settings panel)}.
 import { createSounds } from "./cue-map.js";
 import { createViewEvents } from "./view-events.js";
 import { createSoundToggle } from "./toggle.js";
@@ -48,5 +49,6 @@ export function createAudioWiring({ button, win, doc, store, numbers, text, crea
     tapLog: (log) => tapLog(log, sounds.event),
     tapPanel: (panel) => tapPanel(panel, sounds.event),
     on: toggle.on,
+    setVolume: (group, gain) => { if (audio.setVolume) audio.setVolume(group, gain); },
   };
 }

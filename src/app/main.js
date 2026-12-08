@@ -50,6 +50,12 @@ import { createEventLogWiring } from "./eventlog/wiring.js";
 import { createLogToggle } from "./eventlog/toggle.js";
 import { createAudioWiring } from "./audio/wiring.js";
 import { createAudio } from "../adapters/audio-webaudio/audio.js";
+import { createSettingsStore } from "./settings/store.js";
+import { bindVolumes } from "./settings/audio-volumes.js";
+import { createSettingsPanel } from "../adapters/hud-dom/settings-panel.js";
+import { keyLabel } from "../adapters/hud-dom/key-label.js";
+import { KEY_ACTIONS, KEY_SLOTS, DEFAULT_BINDINGS } from "../config/keys.js";
+import { SOUND_GROUPS, VOLUME_DEFAULTS, VOLUME_CURVE } from "../config/audio.js";
 import WORLD from "../config/world.json" with { type: "json" };
 import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
@@ -154,6 +160,14 @@ const hasAlert = () => attackBook.last() !== "";   // the book has a maze to jum
 // frame, the log's lines, the panel's orders) and never touches the world
 const sound = createAudioWiring({ button: $("soundBtn"), win: window, doc: document, store: storeOf("localStorage"),
   numbers: AUDIO, text: t, createAudio });
+// the player's settings (key bindings, volumes; kept in localStorage): the keys and the
+// sound read them through the settings port; the Settings button opens the panel
+const settings = createSettingsStore({ storage: storeOf("localStorage"),
+  defaults: { keys: DEFAULT_BINDINGS, volumes: VOLUME_DEFAULTS, slots: KEY_SLOTS } });
+bindVolumes(settings, sound.setVolume, VOLUME_CURVE);
+const settingsPanel = createSettingsPanel({ doc: document, button: $("settingsBtn"), t, store: settings,
+  actions: KEY_ACTIONS, groups: SOUND_GROUPS, label: keyLabel,
+  tpl: { panel: "settingsTpl", volume: "settingsVolTpl", key: "settingsKeyTpl" } });
 const panel = sound.tapPanel(createCommandPanel({
   root: $("cmd"),
   col: {
@@ -321,13 +335,13 @@ const exitConfirm = createExitConfirm({ doc: document, tpl: "exitConfirmTpl", t,
 const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission,
   command: panel, map: { isOpen: () => worldMap.controller.isOpen(), close: () => worldMap.controller.toggle() } }),
   () => exitConfirm.ask());
-// keys sleep under the lobby and the exit dialog (its own Esc / Enter / Space work there)
-const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen();
+// keys sleep under the lobby, the exit dialog and the Settings panel (its own Esc / Enter / Space work there)
+const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen() && !settingsPanel.isOpen();
 const onAlertJump = () => command.target.jumpAlert(command.book);
 const INPUT_SETS = {
-  mobile: () => [createKeys(window, { enabled: keysOn, onAlertJump }),
+  mobile: () => [createKeys(window, { enabled: keysOn, onAlertJump, bindings: settings.bindings }),
                  createTouch({ left: $("bl"), use: $("bu"), right: $("br"), surface: $("cv") })],
-  desktop: () => [createDesktopKeys(window, { enabled: keysOn, watching, onAlertJump,
+  desktop: () => [createDesktopKeys(window, { enabled: keysOn, watching, onAlertJump, bindings: settings.bindings,
                                               ...hotkeyCalls($, onEscape) })],
 };
 const resizeWatch = (el, f) => {

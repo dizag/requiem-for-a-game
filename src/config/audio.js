@@ -49,3 +49,14 @@ const why = checkAudio(CONFIG_FILE.audio);
 if (why !== null) throw new Error("config.json: " + why);
 
 export const AUDIO = Object.freeze({ ...CONFIG_FILE.audio });
+
+// The player's volumes (Settings panel, src/app/settings): one slider per
+// sound group, 0..100 %, on top of the mix above (master / cue / music / riff).
+//   master: everything; music: the blues bed; riffDanger / riffLog: the
+//   guitar sting on danger / on a new event-log line; sfx: the maze's cues
+//   (dots, energizer, ghosts, death, a maze taken or lost); ui: the command
+//   panel's order tick and a delivery's coins.
+// VOLUME_CURVE: gain = (pct / 100) ^ curve (2: the slider feels even to the ear).
+export const SOUND_GROUPS = Object.freeze(["master", "music", "riffDanger", "riffLog", "sfx", "ui"]);
+export const VOLUME_DEFAULTS = Object.freeze({ master: 100, music: 100, riffDanger: 100, riffLog: 100, sfx: 100, ui: 100 });
+export const VOLUME_CURVE = 2;

@@ -4,7 +4,8 @@
 // and comes back as the riff ends). One riff at a time: a riff asked for
 // while another still plays is dropped. The cooldown of a kind is the app's
 // (src/app/audio/riff-gate.js).
-//   createRiffs({ctx, dest, musicGain: the music bus's gain AudioParam,
+//   createRiffs({ctx, dest, destOf(kind)?: a kind's own output (its volume
+//   group; dest by default), musicGain: the music bus's gain AudioParam,
 //   seq: createRiffSeq(...), numbers: AUDIO}) -> {play(kind) -> boolean}
 import { createAmp, playRiffNote } from "./guitar.js";
 
@@ -13,7 +14,7 @@ const PCT = 100, DUCK_IN_TC = 0.03, DUCK_OUT_TC = 0.25, SOON = 0.02;
 // a kind -> its tempo's key in the AUDIO numbers
 const BPM_KEY = Object.freeze({ danger: "riffDangerBpm", log: "riffLogBpm" });
 
-export function createRiffs({ ctx, dest, musicGain, seq, numbers }){
+export function createRiffs({ ctx, dest, destOf = () => dest, musicGain, seq, numbers }){
   let busyUntil = -Infinity;
   const musicLevel = numbers.music / PCT;
 
@@ -30,7 +31,7 @@ export function createRiffs({ ctx, dest, musicGain, seq, numbers }){
       if (t0 < busyUntil) return false;
       const riff = seq.next(kind, numbers[BPM_KEY[kind]]);
       if (!riff) return false;
-      const amp = createAmp(ctx, dest, { drive: numbers.riffDrive, toneHz: numbers.riffToneHz });
+      const amp = createAmp(ctx, destOf(kind), { drive: numbers.riffDrive, toneHz: numbers.riffToneHz });
       // every riff ends on its longest, open note: when it stops, the amp goes
       const lastAt = riff.events.length - 1;
       let end = t0;
