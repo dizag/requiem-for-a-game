@@ -16,6 +16,7 @@ export const TABLE = {
   HERO_PACE:      N("hero.speed.base",                 "plain",         200,   2000,   "ms",    "Hero pace at the start: milliseconds per cell (smaller = faster)."),
   HERO_EVERY:     N("hero.speed.progress.every",       "plain",         1,     10000,  "dots",  "The hero gets faster once every this many dots eaten."),
   HERO_BY:        N("hero.speed.progress.by",          "plain",         0,     1000,   "ms",    "How many ms per cell the hero's pace drops at each step."),
+  LATE_TURN_MC:   N("hero.lateTurn",                   "cellPct",       0,     999,    "mc",    "How far past an open side entrance a hero may still turn into it (the online press lands a moment late); 0 = only at the centre."),
   HERO_MIN:       N("hero.speed.progress.min",         "plain",         200,   2000,   "ms",    "The hero's fastest pace (ms per cell)."),
   GHOST_PACE:     N("ghosts.speed.base",               "plain",         200,   2000,   "ms",    "Ghost pace at the start: milliseconds per cell (smaller = faster); its own, not the hero's."),
   GHOST_EVERY:    N("ghosts.speed.progress.every",     "plain",         1,     10000,  "dots",  "Ghosts get faster once every this many dots eaten."),

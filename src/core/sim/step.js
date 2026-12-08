@@ -7,6 +7,7 @@ import { moveHero, heroBudgetMil } from "../controllers/hero-move.js";
 import { moveGhost, ghostBudgetMil } from "../controllers/ghost-move.js";
 import { TIMER } from "../machine/timers.js";
 import { cellOf } from "../machine/util.js";
+import { lateTurn } from "../controllers/late-turn.js";
 
 // c: {w, MACH, HK}; f: {hitWall, HERO_MAZE, GHOST_MAZE, heroAtCenter,
 // aimGhost, killCheck, setPowAtTick} -> {tick}
@@ -29,6 +30,8 @@ function installStep(c, f){
     hitWall:   hitWall("ghost"),
   };
   const heroEmit = (ev, p) => HERO_ON[ev](p);
+  const enterHero = (x, y) => w.canEnter("hero", x, y);
+  const walkHero = (h, mc) => moveHero(h, mc, HERO_MAZE, heroEmit);
   const ghostEmit = (ev, p) => GHOST_ON[ev](p);
 
   /* ---------- substep: ЕДНАКВА стъпка за всеки ========================*/
@@ -133,6 +136,9 @@ function installStep(c, f){
       const code = frame ? ((frame[i] | 0) || 0) : 0;
       MACH.value("intent", "hero", INTENT[code] ?? INTENT[0], w, h);
     }
+    // the late turn (controllers/late-turn.js): a side want that came just
+    // after the hero passed a centre open that way turns there after all
+    for (const h of w.heroes) lateTurn(h, w.numbers.LATE_TURN_MC, enterHero, walkHero);
     setPowAtTick(w.heroes.map(h => h.pow > 0));   // hero x hero, owned (heroPowState)
     for (let s = 0; s < TICK_MS / SUB_MS && w.state === "play"; s++){
       substep();
