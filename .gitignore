@@ -19,3 +19,6 @@ deploy/.env
 deploy/secrets/
 # dev: this machine's guest-id key (deploy/dev-up.sh)
 deploy/dev.env
+
+# debug tools: player tickets (tools/dbg)
+.dbg/
