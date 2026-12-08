@@ -38,6 +38,7 @@ const TODAY = {
   VACATE_MS: 0,                        // owner 2026-12-05: a maze never disappears (new number)
   HUNT_GSPD: 850, AMBUSH_RANGE: 3, AMBUSH_ESCAPE: 12,   // AMBUSH_JOIN went (follow-up 3: all join)
   AMBUSH_REST: 200,
+  BAIT_RADAR: 10,                       // ghost-command Task 3: the bait radar, path cells
   GHOST_ROAM: 2,                       // ambush-pincer Task 2 (new number)
   RUSH_RANGE: 3, RUSH_GSPD: 1300,      // ghost modifiers Task 2 (new numbers)
   SEARCH_DEPTH: 40,                    // state machine Task 4 (was the literal 24 in sim.js); owner 2026-12-06: 40

@@ -50,6 +50,8 @@
 //                  core's ghostBehavior layer): homeEdge -> straight back
 //                  in, homeFar -> the home cell; near home no row (null:
 //                  the core's random walk).
+// A "bait" event (./radar.js, by -1) ends by the same rows as an ambush (evAmbush
+// holds for both) and rests the layer radar instead of a commander.
 // Every end of an event starts its commander's rest (if it is still an
 // AMBUSH ghost): restUntil = w.tick + AMBUSH_REST.
 // The methods change world state only through ghost-orders' API (newEvent /
@@ -57,23 +59,27 @@
 // The checks are pure; nothing here draws w.rnd(). No DOM, no time.
 import { newEvent, give, members, endEvent, events, orderOf } from "../ghost-orders/index.js";
 import { bfs, key, nearestIntruder } from "../ghost-patrol/index.js";
+import { restRadar } from "./radar.js";
 import { pincerSpots, assignPincer, PINCER_METHODS } from "./pincer.js";
 import { mergeUnique, cellOf } from "../../core/machine/util.js";
 import { DIRS } from "../../core/units.js";
 
 const KIND = "ghost.ambush";
-const EVENT_KINDS = Object.freeze(["ambush", "flee"]);
+const EVENT_KINDS = Object.freeze(["ambush", "flee", "bait"]);
 const xy = (m) => { const c = cellOf(m); return [c.x, c.y]; };
 const N = w => w.numbers;
 
 // the AMBUSH entry of ghost index i, or null
 const entryOf = (w, i) => { const p = w.tpl && w.tpl[i]; return p && p.kind === KIND ? p : null; };
 
-// the commander rests from now (only if it still is an AMBUSH ghost)
-function rest(w, by){
+// the commander rests from now (only if it still is an AMBUSH ghost); the
+// radar's events (by -1: no commander) rest the radar layer instead
+const restCommander = (w, by) => {
   const p = entryOf(w, by);
   if (p) p.restUntil = w.tick + N(w).AMBUSH_REST;
-}
+};
+const REST_OF = { true: restRadar, false: restCommander };
+const rest = (w, by) => REST_OF[by < 0](w, by);
 
 // every living (non-eaten) ghost, wherever it is, plus the commander;
 // unique, ascending. The owner's ruling: the ghost that spots the intruder
@@ -96,7 +102,7 @@ const has = (o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k)
 const EVENT_CHECKS = {
   // the subject is an event walk's (heroes and ghosts are not)
   evCtx: (w, c) => has(c, "e") && has(c, "m"),
-  evAmbush: (w, c) => c.e.kind === "ambush",
+  evAmbush: (w, c) => c.e.kind === "ambush" || c.e.kind === "bait",
   evFlee: (w, c) => c.e.kind === "flee",
   evHeroDead: (w, c) => !c.h || !c.h.alive,
   evNoMembers: (w, c) => c.m.length === 0,

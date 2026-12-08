@@ -51,6 +51,7 @@ export const TABLE = {
   AMBUSH_RANGE:   N("ghosts.ambush.triggerRange",      "cells",         1,     30,     "cells", "How close (path steps) an attacker must come to the AMBUSH ghost to set off the ambush."),
   AMBUSH_ESCAPE:  N("ghosts.ambush.escapeRange",       "cells",         1,     60,     "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it."),
   AMBUSH_REST:    N("ghosts.ambush.rest",              "secTicks",      0,     72000,  "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another."),
+  BAIT_RADAR:     N("ghosts.ambush.baitRadar",         "cells",         1,     30,     "cells", "A foreign hero this close (path steps) to the bait on the floor sets off the ghosts: every living ghost blocks an exit around the bait or chases."),
   // ---- spawn (state machine Task 10, the spawn layer src/config/layers/spawn.json;
   // were literals in sim.js spawnGhost, spawnEnerg, killCheck and the start)
   ENERG_TRIES:    N("spawn.energizerTries",            "plain",         1,     10000,  "tries", "How many random cells are tried for one random energizer before giving up until the next time."),

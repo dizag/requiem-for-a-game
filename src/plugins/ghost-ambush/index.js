@@ -43,12 +43,15 @@
 // Events and orders live in ghost-orders' layer (used only through its API);
 // the commander's only state, restUntil, rides in its entry. No layer, no
 // legacyHash, no w.rnd() draw: a world with no AMBUSH ghost hashes as before.
+// The bait radar (./radar.js, layer radar {restUntil}; kind "bait" events,
+// ended in ./rules.js like the ambush): tickRadar runs after the events.
 // Touch: dim gTpl "ambush" (the general siege rows decide).
 // View: viewData -> the home for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 import { mergeUnique } from "../../core/machine/util.js";
 import { reachableCell } from "../ghost-patrol/index.js";
 import { KIND, tickAmbush, CHECKS, METHODS } from "./rules.js";
+import { radarLayer, tickRadar } from "./radar.js";
 import tables from "./tables.json" with { type: "json" };
 
 const isInt = Number.isInteger;
@@ -78,6 +81,7 @@ function make(c){
 // the timers row (./tables.json, state ambushClock: owned)
 function ambushTick(acc, { world: w }){
   tickAmbush(w);
+  tickRadar(w);
   return acc;
 }
 
@@ -104,7 +108,7 @@ const template = {
 
 export default {
   id: "ghost-ambush", version: 1,
-  layers: [],
+  layers: [radarLayer],
   kinds: [],
   templates: [template],
   hooks: {},

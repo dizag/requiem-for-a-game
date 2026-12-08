@@ -16,7 +16,7 @@
     "perHeroes": 2,
     "hunt":     { "speed": 85 },
     "rush":     { "range": 3, "speed": 130 },
-    "ambush":   { "triggerRange": 3, "escapeRange": 12, "rest": 10 }
+    "ambush":   { "triggerRange": 3, "escapeRange": 12, "rest": 10, "baitRadar": 10 }
   },
   "energizers": { "recharge": 60, "max": 5, "power": 8, "shortPower": 4 },
   "spawn":      { "energizerTries": 60,

@@ -19,7 +19,8 @@
 //   subject), held by the nearest free joiner (BFS steps,
 //   unreachable = skipped, ties -> lowest index); slots nobody reaches are
 //   skipped, and so is a cell already listed (one ghost per distinct cell);
-//   leftover joiners chase.
+//   leftover joiners chase. commander < 0: no first chaser; a slot whose cell
+//   is null (pointSpots' front / back) is skipped.
 // The maze does not wrap: w.cell is false off the grid, so a neighbour is
 // just (x + dx, y + dy).
 import { bfs, key } from "../ghost-patrol/index.js";
@@ -77,6 +78,18 @@ function pincerSpots(w, hero){
   return { front: spot(f), back: spot(b) };
 }
 
+// pointSpots(w, x, y) -> {front: {cell: null, exits}, back: {cell: null, exits: []}}
+//   the bait's spots (ghost-command Task 3): no hero, so no jaws; exits = the
+//   walk's end (junction, dead end or bound) in every open direction from
+//   (x, y), deduped, without (x, y), nearest first (BFS steps, ties by key).
+function pointSpots(w, x, y){
+  const dist = bfs(w, x, y, null, Infinity);
+  const ends = openDirs(w, x, y).map(d => endKey(walk(w, x, y, d)));
+  const exits = uniqueWithout(ends, [key(x, y)])
+    .sort((a, b) => dist.get(a) - dist.get(b) || a - b);
+  return { front: { cell: null, exits }, back: { cell: null, exits: [] } };
+}
+
 // the slot methods of the layer pincer: each adds its cells, in order
 const slot = cells => (acc, { subject: s }) => [...(acc ?? []), ...cells(s)];
 const PINCER_METHODS = Object.freeze({
@@ -97,19 +110,21 @@ function nearest(w, k, free){
 }
 
 const chase = ghost => ({ ghost, act: "chase", cell: null });
+// by "there is a commander" (commander < 0: nobody chases first)
+const FIRST = { true: g => [chase(g)], false: () => [] };
 
 function assignPincer(w, spots, joiners, commander){
   const free = [...new Set(joiners)].filter(g => g !== commander).sort((a, b) => a - b);
   const holds = [];
   // one ghost per distinct cell: a repeated cell (shared exit, front == back) is skipped
   const cells = w.machine.value("pincer", "ambush", "slots", w, spots) ?? [];
-  for (const k of new Set(cells)){
+  for (const k of new Set(cells.filter(c => c !== null))){
     const g = nearest(w, k, free);
     if (g < 0) continue;
     free.splice(free.indexOf(g), 1);
     holds.push({ ghost: g, act: "hold", cell: k });
   }
-  return [chase(commander), ...holds, ...free.map(chase)];
+  return [...FIRST[commander >= 0](commander), ...holds, ...free.map(chase)];
 }
 
-export { pincerSpots, assignPincer, PINCER_METHODS };
+export { pincerSpots, pointSpots, assignPincer, PINCER_METHODS };
