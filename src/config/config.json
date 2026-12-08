@@ -47,6 +47,7 @@
                   "patrol": { "area": 3 },
                   "plan":  { "fadeAlpha": 60, "heroR": 45, "meR": 70, "ghostSize": 80,
                              "ringGap": 25, "iconSize": 100,
-                             "routeR": 6, "routeFont": 9, "routeCover": 40, "tower": 85 },
+                             "routeR": 6, "routeFont": 9, "routeCover": 40, "tower": 85,
+                             "pathAlpha": 55, "pathDash": 30 },
                   "panel": { "syncWait": 4 } }
 }

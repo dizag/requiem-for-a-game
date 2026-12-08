@@ -34,6 +34,7 @@ export default {
   "cmd.passive": "пасивен",
   "cmd.aggressive": "агресивен",
   "cmd.all": "ВСИЧКИ",
+  "cmd.none": "МАХНИ ВСИЧКИ",
   "cmd.clear": "ИЗЧИСТИ",
   "cmd.close": "ЗАТВОРИ",
   "cmd.jump": "ТРЕВОГА (F)",

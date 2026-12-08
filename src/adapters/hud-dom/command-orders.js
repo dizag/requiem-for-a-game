@@ -39,9 +39,20 @@ function pressGhost(S, g){
   return [];
 }
 
-/** ALL: every living ghost picked */
+/** every living ghost is in the group (and there is at least one) */
+function allPicked(S, view){
+  const L = livingOf(view);
+  return L.length > 0 && L.every(g => S.sel.has(g));
+}
+
+// ALL toggles (owner 2026-12-08): all picked -> DESELECT ALL empties the
+// group; otherwise ALL picks every living ghost
+const ALL_PRESS = {
+  true:  (S) => { S.sel = new Set(); },
+  false: (S, view) => { S.sel = new Set(livingOf(view)); },
+};
 function pressAll(S, view){
-  S.sel = new Set(livingOf(view));
+  ALL_PRESS[allPicked(S, view)](S, view);
   return [];
 }
 
@@ -122,5 +133,5 @@ function syncFromView(S, view){
   return gone.length > 0;
 }
 
-export { clampRange, newState, orderInView, pressGhost, pressAll, pressType, tapCell,
+export { clampRange, newState, orderInView, pressGhost, pressAll, allPicked, pressType, tapCell,
          pressClear, livingSel, syncFromView, pickBait, baitBlock };

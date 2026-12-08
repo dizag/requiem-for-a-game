@@ -6,6 +6,7 @@ export default {
   "cmd.passive": "passive",
   "cmd.aggressive": "aggressive",
   "cmd.all": "ALL",
+  "cmd.none": "DESELECT ALL",
   "cmd.clear": "CLEAR",
   "cmd.close": "CLOSE",
   "cmd.jump": "ALERT (F)",

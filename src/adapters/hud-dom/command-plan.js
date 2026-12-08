@@ -15,7 +15,7 @@
 // group's points, the ghosts, the live heroes
 // with their marks (ring ours / foreign + a tiny line icon, heroMark).
 import { drawRegion } from "../../plugins/ghost-patrol/view.js";
-import { drawRoute } from "../../plugins/ghost-route/view.js";
+import { routePath } from "./plan-path.js";
 import { drawHome } from "../../plugins/ghost-ambush/view.js";
 import { orderInView } from "./command-orders.js";
 import { ICON } from "./command-plan-icons.js";
@@ -97,18 +97,37 @@ function drawTowers(ctx, view, c, col, sz){
   ctx.restore();
 }
 
-// each kind of point -> the plugin's own drawing (cell centres at cell*c,
-// hence the half-cell shift below)
+/** a route as the ghost walks it (owner 2026-12-08): along the maze's
+ *  corridors (plan-path.js), not straight from point to point; dashed
+ *  (sz.pathDash % of a cell) and see-through (sz.pathAlpha %) in the
+ *  ghost's colour. Cell centres at cell*c, as the plugins' drawings. */
+function drawRoutePath(ctx, view, route, color, c, sz){
+  const P = routePath(view, route);
+  if (P.length < 2) return;
+  const dash = c * sz.pathDash / PCT;
+  ctx.save();
+  ctx.globalAlpha = sz.pathAlpha / PCT;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, c / 6);
+  ctx.setLineDash([dash, dash]);
+  ctx.beginPath();
+  ctx.moveTo(P[0][0] * c, P[0][1] * c);
+  for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0] * c, P[i][1] * c);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// each kind of point -> its drawing (cell centres at cell*c, hence the
+// half-cell shift below): the plugins' own region and home, the plan's route
 const POINT_DRAW = [
-  { key: "region", draw: drawRegion },
-  { key: "route",  draw: drawRoute },
-  { key: "home",   draw: drawHome },
+  { key: "region", draw: (ctx, view, v, color, c) => drawRegion(ctx, v, color, c) },
+  { key: "route",  draw: (ctx, view, v, color, c, sz) => drawRoutePath(ctx, view, v, color, c, sz) },
+  { key: "home",   draw: (ctx, view, v, color, c) => drawHome(ctx, v, color, c) },
 ];
 
 /** the route's numbers, readable on the plan: a disc of sz.routeR px (at
- *  least sz.routeCover % of a cell, so it covers drawRoute's own ring on big
- *  cells) in the ghost's colour per point, its number (sz.routeFont px) in
- *  col.ink on it; the maze keeps drawRoute's rings */
+ *  least sz.routeCover % of a cell) in the ghost's colour per point, its
+ *  number (sz.routeFont px) in col.ink on it */
 function drawRouteLabels(ctx, route, color, c, col, sz){
   if (!Array.isArray(route)) return;
   ctx.font = "700 " + sz.routeFont + "px monospace";
@@ -137,7 +156,7 @@ function drawPoints(ctx, view, S, c, col, sz){
     const P = orderInView(view, gi);
     ctx.save();
     ctx.translate(c / 2, c / 2);
-    for (const d of POINT_DRAW) d.draw(ctx, P[d.key], color, c);
+    for (const d of POINT_DRAW) d.draw(ctx, view, P[d.key], color, c, sz);
     drawRouteLabels(ctx, P.route, color, c, col, sz);
     ctx.restore();
   }

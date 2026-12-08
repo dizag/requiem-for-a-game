@@ -72,6 +72,19 @@ test("an open panel: the four ghosts are in the group, framed (lit)", () => {
   assert.equal(d.ambush.lit, false);
 });
 
+test("ALL reads DESELECT ALL while all are picked; a press empties the group and it reads ALL (owner 2026-12-08)", () => {
+  const { d, p } = open(PACK);
+  assert.equal(d.all.textContent, en["cmd.none"]);
+  d.panel.fire("click", { target: d.all });
+  p.update(view(), { cmd: true });
+  assert.deepEqual(d.ghosts.map(g => g.lit), [false, false, false, false]);
+  assert.equal(d.all.textContent, en["cmd.all"]);
+  d.panel.fire("click", { target: d.all });
+  p.update(view(), { cmd: true });
+  assert.deepEqual(d.ghosts.map(g => g.lit), [true, true, true, true]);
+  assert.equal(d.all.textContent, en["cmd.none"]);
+});
+
 test("a tap on the plan: four PATROL commands go out in the same frame", () => {
   const { d, p, sent } = open(PACK);
   tapPlan(d);

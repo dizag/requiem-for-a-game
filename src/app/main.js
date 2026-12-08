@@ -146,6 +146,7 @@ const panel = createCommandPanel({
         ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
         routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
         routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER,
+        pathAlpha: DEFAULTS.PLAN_PATH_ALPHA, pathDash: DEFAULTS.PLAN_PATH_DASH,
         baitRadar: DEFAULTS.BAIT_RADAR },
   // remote command Task 5: COMMAND shows wherever I own a maze (command.target)
   anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),

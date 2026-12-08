@@ -27,7 +27,7 @@
 // clones it and fills the texts ([data-t] = the text key, textContent only).
 // The plan is drawn by command-plan.js with col / sz handed in by main.js.
 import { t } from "../../lang/index.js";
-import { newState, pressGhost, pressAll, pressType, tapCell, pressClear,
+import { newState, pressGhost, pressAll, allPicked, pressType, tapCell, pressClear,
          syncFromView, baitBlock, pickBait } from "./command-orders.js";
 import { cellAt, nearestOpen } from "./command-panel-rules.js";
 import { createPackRow, pressBait } from "./command-pack.js";
@@ -78,9 +78,11 @@ function createCommandPanel(o){
   const TITLE = { true: (n) => t("cmd.commanding", { n }), false: () => "" };
   if (titleEl) titleEl.hidden = true;
   const ctx = plan.getContext("2d");
+  const ALL_KEY = { true: "cmd.none", false: "cmd.all" };
   const pack = createPackRow({ row: panel.querySelector(".cmdp-items"), msg: panel.querySelector(".cmdp-msg"), doc });
   const buttons = [...panel.querySelectorAll("button")];
   const ghostBtns = [...panel.querySelectorAll("button[data-ghost]")];
+  const allBtns = buttons.filter(b => b.dataset.x === "all");
   for (const b of ghostBtns)
     b.querySelector(".cmdp-gn").textContent = t("cmd.ghostN", { n: +b.dataset.ghost + 1 });
   const ghostDots = ghostBtns.map(b => b.querySelector(".cmdp-dot"));   // looked up once
@@ -139,6 +141,9 @@ function createCommandPanel(o){
       b.hidden = !g;
       ghostDots[k].style.background = col.ghost(g ? g.ci : i);
     });
+    // ALL reads DESELECT ALL while every living ghost is picked
+    const allKey = ALL_KEY[allPicked(S, view)];
+    for (const b of allBtns){ b.dataset.t = allKey; b.textContent = t(allKey); }
     const d = panel.dataset;
     d.sel = [...S.sel].join(",");
     d.type = S.type;

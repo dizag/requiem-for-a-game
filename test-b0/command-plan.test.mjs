@@ -39,7 +39,8 @@ function fakeCtx(){
 const SZ = { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
              ghostSize: DEFAULTS.PLAN_GHOST, ringGap: DEFAULTS.PLAN_RING_GAP, iconSize: DEFAULTS.PLAN_ICON,
              routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
-             routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER };
+             routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER,
+             pathAlpha: DEFAULTS.PLAN_PATH_ALPHA, pathDash: DEFAULTS.PLAN_PATH_DASH };
 const COL = { ghost: (ci) => "G" + ci, hero: (i, v) => (assert.ok(v && v.heroes), "H" + i), ink: "INK", ours: "OURS", foreign: "FOREIGN", wall: "WALL" };
 
 test("planLayout fits the box", () => {
@@ -83,7 +84,7 @@ test("drawPlan draws every live hero, shielded too, and every ghost", () => {
 test("drawPlan draws the picked group's orders from the View", () => {
   const a = fakeCtx();
   drawPlan(a.ctx, planView({ plugins: ROUTE_VIEW }), newState(2), planLayout(10, 10, 100, 100), COL, SZ);
-  assert.equal(a.rec.texts, 6, "three numbered route points: drawRoute's, then the plan's discs");
+  assert.equal(a.rec.texts, 3, "three numbered route points, the plan's discs only");
   assert.equal(a.rec.arcFills.filter(s => s === "G2").length, 3, "a filled disc per point in the ghost's colour");
   const b = fakeCtx();
   const plugins = { "ghost-patrol": { show: false, ghosts: [{ ghost: 2, ci: 2, region: [1, 1, 4, 4] }] } };
@@ -129,7 +130,8 @@ test("heroMark: owner / transit / attack, ours vs foreign", () => {
 });
 test("config: the small plan's sizes", () => {
   assert.deepEqual(SZ, { fadeAlpha: 60, heroR: 45, meR: 70, ghostSize: 80, ringGap: 25, iconSize: 100,
-                        routeR: 6, routeFont: 9, routeCover: 40, tower: 85 });
+                        routeR: 6, routeFont: 9, routeCover: 40, tower: 85,
+                        pathAlpha: 55, pathDash: 30 });
 });
 test("drawPlan: the picked ghost's fade comes from sz", () => {
   const { ctx, rec } = fakeCtx();
@@ -243,4 +245,28 @@ test("drawPlan: a tower is filled in its holder's colour, neutral in col.neutral
   const none = fakeCtx();
   drawPlan(none.ctx, { ...fakeView(), heroes: [], me: 0 }, null, L, col, SZ);
   assert.equal(none.rec.arcFills.length, 0);
+});
+
+test("the route goes along the maze, dashed and see-through (owner 2026-12-08)", () => {
+  const { ctx, rec } = fakeCtx();
+  const dashes = [], alphas = [];
+  ctx.setLineDash = (d) => dashes.push(d);
+  ctx.stroke = () => alphas.push([ctx.strokeStyle, ctx.globalAlpha]);
+  const L = planLayout(10, 10, 100, 100);
+  drawPlan(ctx, planView({ plugins: ROUTE_VIEW }), newState(2), L, COL, SZ);
+  // (1,1) -> (3,1) -> (3,3) -> back: 2 + 2 + 4 cell steps in an open maze
+  assert.ok(rec.lines >= 8, "a segment per cell step, not three straight hops: " + rec.lines);
+  const dash = L.cell * DEFAULTS.PLAN_PATH_DASH / 100;
+  assert.ok(dashes.some(d => d.length === 2 && d[0] === dash), "dashed");
+  assert.ok(alphas.some(([st, al]) => st === "G2" && al === DEFAULTS.PLAN_PATH_ALPHA / 100), "see-through");
+});
+
+test("two ghosts on one route: each is drawn in its own ghost's colour (owner 2026-12-08)", () => {
+  const { ctx } = fakeCtx();
+  const styles = [];
+  ctx.stroke = () => styles.push(ctx.strokeStyle);
+  const R = [[1, 1], [3, 1], [3, 3]];
+  const plugins = { "ghost-route": { ghosts: [{ ghost: 1, ci: 1, route: R }, { ghost: 2, ci: 2, route: R }] } };
+  drawPlan(ctx, planView({ plugins }), newState(1, 2), planLayout(10, 10, 100, 100), COL, SZ);
+  assert.ok(styles.includes("G1") && styles.includes("G2"), "both routes, each in its ghost's colour");
 });

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/config/numbers.js";
-import { newState, pressGhost, pressAll, pressType, tapCell, pressClear,
+import { newState, pressGhost, pressAll, allPicked, pressType, tapCell, pressClear,
          syncFromView } from "../src/adapters/hud-dom/command-orders.js";
 import { pickBait, baitBlock } from "../src/adapters/hud-dom/command-bait.js";
 import { queueOrders, flushOrders } from "../src/adapters/hud-dom/command-queue.js";
@@ -34,6 +34,17 @@ test("a ghost button takes it out; again brings it back; ALL picks every living 
   assert.deepEqual(pressType(S, "ambush"), []);
   assert.equal(S.type, "ambush");
   pressType(S, "hunt"); assert.equal(S.type, "ambush", "an old kind is not offered");
+});
+test("ALL toggles: with every living ghost picked it empties the group, then picks all again", () => {
+  const V = view(), S = newState(V);
+  assert.equal(allPicked(S, V), true, "open: all picked");
+  pressAll(S, V);
+  assert.deepEqual(sel(S), [], "DESELECT ALL: nobody");
+  assert.equal(allPicked(S, V), false);
+  pressAll(S, V);
+  assert.deepEqual(sel(S), [0, 1, 2]);
+  pressGhost(S, 1); assert.equal(allPicked(S, V), false, "one out: the button is ALL again");
+  assert.equal(allPicked(newState(view({ dead: [0, 1, 2, 3] })), view({ dead: [0, 1, 2, 3] })), false, "no living ghost: ALL");
 });
 test("PATROL, 3 picked: one tap gives 3 tpl, aggressive, an area of radius PATROL_AREA", () => {
   const V = view(), S = newState(V);
