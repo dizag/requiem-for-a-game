@@ -50,3 +50,9 @@ test("the canvas fills its box (no intrinsic-size feedback)", () => {
   assert.match(block, /body\[data-view="desktop"\] \.cv-box\{[^}]*height:100%/);
   assert.match(block, /body\[data-view="desktop"\] #cv\{[^}]*position:absolute[^}]*max-height:none/);
 });
+test("grid items stretch (no vertical centring) and the L button is one row", () => {
+  assert.match(block, /body\[data-view="desktop"\] \.wrap\{[^}]*align-items:stretch/);
+  assert.match(block, /body\[data-view="desktop"\] \.side\{[^}]*align-self:stretch/);
+  assert.match(block, /#eventLogBtn\{[^}]*display:inline-flex[^}]*flex-direction:row/);
+  assert.match(block, /#cmd,body\[data-view="desktop"\] #worldMap[^{]*\{width:100%/);
+});

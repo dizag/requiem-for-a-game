@@ -259,12 +259,16 @@
      Outside desktop .side is display:contents: the mobile flow is as before. */
   body:not([data-view="desktop"]) .side{display:contents}
   body[data-view="desktop"] .wrap{display:grid;grid-template-areas:"game side";grid-template-columns:1fr minmax(18rem,24rem);
-    height:100dvh;box-sizing:border-box;padding:0;gap:0 12px;overflow:hidden}
+    height:100dvh;box-sizing:border-box;padding:0;gap:0 12px;overflow:hidden;align-items:stretch}
   body[data-view="desktop"] #stage{grid-area:game;height:100%;max-width:none;min-width:0;min-height:0;box-sizing:border-box;padding:8px;
     display:grid;grid-template-rows:minmax(0,1fr) auto}
-  body[data-view="desktop"] .side{grid-area:side;display:flex;flex-direction:column;align-items:stretch;gap:8px;min-height:0;
+  body[data-view="desktop"] .side{grid-area:side;align-self:stretch;display:flex;flex-direction:column;align-items:stretch;gap:8px;min-height:0;
     box-sizing:border-box;padding:8px 8px 8px 0;overflow:auto;overscroll-behavior:contain;container-type:inline-size}
-  body[data-view="desktop"] .side > *{box-sizing:border-box;width:100%;max-width:none;flex:none}
+  body[data-view="desktop"] .side > *{box-sizing:border-box;width:100%;max-width:100%;min-width:0;flex:none}
+  /* the base rules by id (460px wide) would beat the line above */
+  body[data-view="desktop"] #cmd,body[data-view="desktop"] #worldMap,body[data-view="desktop"] #hudShop,
+  body[data-view="desktop"] #hudOwn{width:100%;max-width:100%}
+  body[data-view="desktop"] .side button{min-width:0;max-width:100%}
   body[data-view="desktop"] .cv-box{width:100%;height:100%;max-width:none;max-height:none;min-height:0;min-width:0}
   body[data-view="desktop"] #cv{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none}
   body[data-view="desktop"] .hud-art{width:auto;min-width:0}
@@ -274,8 +278,8 @@
   body[data-view="desktop"] [data-hotkey]::after{content:" " attr(data-hotkey);opacity:.7;font-weight:400}
   body[data-view="desktop"] #eventLog{position:static;inset:auto;height:auto;max-height:12rem;overflow:auto;overscroll-behavior:contain;
     border-radius:8px;pointer-events:auto}
-  body[data-view="desktop"] #eventLogBtn{width:auto;padding:0 8px;gap:4px;border-radius:0 6px 0 0;font-size:11px;line-height:1}
-  body[data-view="desktop"] #worldMap{max-width:100%}
+  body[data-view="desktop"] #eventLogBtn{width:auto;height:auto;min-height:24px;padding:2px 8px;gap:4px;border-radius:0 6px 0 0;font-size:11px;line-height:1;
+    display:inline-flex;flex-direction:row;align-items:center;white-space:nowrap}
   @container (max-width:21rem){
     body[data-view="desktop"] .side .btns{gap:4px}
     body[data-view="desktop"] #cmd button{padding-inline:6px}
