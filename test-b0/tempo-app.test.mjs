@@ -76,7 +76,7 @@ test("refresh asks the relay once per owned maze; save sends the value", () => {
   assert.deepEqual(log, [["h", undefined]]);
   const el = host.children[0];
   assert.equal(el.hidden, false);
-  assert.equal(el.label.textContent, "Maze tempo");
+  assert.equal(el.save.textContent, "Maze tempo");   // owner 2026-12-08: the name is the button
   assert.deepEqual([el.input.min, el.input.max, el.input.step, el.input.value, el.input.disabled],
                    ["80", "150", "5", "100", false]);
   assert.equal(el.val.textContent, "100%");
@@ -151,7 +151,7 @@ test("the lobby line and the signal router carry tempo", () => {
 });
 
 test("every tempo key exists in en and bg", () => {
-  const KEYS = ["tempo.label", "tempo.save", "tempo.saved", "tempo.wait", "refused.tempoOwner",
+  const KEYS = ["tempo.label", "tempo.saved", "tempo.wait", "refused.tempoOwner",
                 "refused.tempoWait", "refused.tempoValue"];
   for (const lang of ["en", "bg"]) {
     setLang(lang);
@@ -207,12 +207,11 @@ function node(attrs = {}){
 function fakeDom(){
   const make = () => {
     const el = node({ "data-tempo": "" });
-    el.label = node({ "data-t": "tempo.label" });
     el.input = node({ "data-tempo-input": "" });
     el.val = node({ "data-tempo-val": "" });
-    el.save = node({ "data-tempo-x": "save", "data-t": "tempo.save" });
+    el.save = node({ "data-tempo-x": "save", "data-t": "tempo.label" });
     el.note = node({ "data-tempo-note": "" });
-    el.append(el.label, el.input, el.val, el.save, el.note);
+    el.append(el.input, el.val, el.save, el.note);
     el.click = (target) => el.on.click({ target });
     return el;
   };

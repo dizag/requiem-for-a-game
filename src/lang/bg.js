@@ -134,12 +134,10 @@ export default {
   "shop.balance": "Имаш {points} точки.",
   "shop.buy": "Купи",
   "shop.close": "Затвори",
-  "fee.label": "Твоята такса за транзит",
-  "fee.save": "Запази",
+  "fee.label": "Такса за транзит",
   "fee.saved": "Таксата е {fee}.",
   // maze tempo Task 8: плъзгачът за темпо на собственика
   "tempo.label": "Темпо на лабиринта",
-  "tempo.save": "Задай",
   "tempo.saved": "Темпото става {pct}%.",
   "tempo.wait": "Следваща смяна след {n} s.",
   // maze tempo Task 9: отброяването в лабиринта, значката на картата и в портала

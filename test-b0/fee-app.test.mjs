@@ -34,7 +34,7 @@ test("save sends {t:fee,fee}", () => {
   w.mount("lobby", host);
   const el = host.children[0];
   assert.equal(el.hidden, false);
-  assert.equal(el.label.textContent, "Your transit fee");
+  assert.equal(el.save.textContent, "Transit fee");   // owner 2026-12-08: the name is the button
   el.input.value = "250";
   el.click(el.save);
   assert.deepEqual(log, [["MAZE-H", 250]]);
@@ -134,11 +134,10 @@ function node(attrs = {}){
 function fakeDom(){
   const make = () => {
     const el = node({ "data-fee": "" });
-    el.label = node({ "data-t": "fee.label" });
     el.input = node({ "data-fee-input": "" });
-    el.save = node({ "data-fee-x": "save", "data-t": "fee.save" });
+    el.save = node({ "data-fee-x": "save", "data-t": "fee.label" });
     el.note = node({ "data-fee-note": "" });
-    el.append(el.label, el.input, el.save, el.note);
+    el.append(el.input, el.save, el.note);
     el.click = (target) => el.on.click({ target });
     return el;
   };
