@@ -182,7 +182,13 @@
   /* economy Task 14: the shop window and the owner's fee field (a slot each
      in the lobby panel, the world map and under the maze) */
   .shop-slot,.fee-slot,.tempo-slot{display:flex;flex-direction:column;gap:6px;width:100%;max-width:96vw}
-  #hudShop,#hudFee,#hudTempo{width:460px}
+  #hudShop,#hudOwn{width:460px}
+  /* owner 2026-12-08: the fee and the tempo boxes side by side on one row;
+     a slot with nothing shown takes no room, so a lone box gets the row */
+  .own-row{display:flex;gap:6px;align-items:stretch;width:100%;max-width:96vw}
+  .own-row>*{flex:1 1 0;min-width:0}
+  .own-row>:not(:has(>:not([hidden]))){display:none}
+  .own-row .fee,.own-row .tempo{height:100%;box-sizing:border-box}
   .shop-btn,.shop button,.fee button,.tempo button{font:inherit;font-size:13px;font-weight:700;padding:9px 10px;
     color:#04121a;background:linear-gradient(180deg,#ffd27a,#d99a1e);border:0;border-radius:10px;cursor:pointer}
   .shop button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
@@ -242,7 +248,7 @@
 <body>
 <div id="menu"></div>
 <!-- the lobby's markup (src/app/lobby/view.js clones these) -->
-<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div><div class="bar"><button class="alt" data-x="close"></button></div></div></template>
+<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div><div class="bar"><button class="alt" data-x="close"></button></div></div></template>
 <template id="lobbyErrTpl"><div class="err"></div></template>
 <template id="lobbyPickTpl"><button class="row mine"><span class="label"></span><span class="info"></span></button></template>
 <!-- containers-login Task 11: the account panel (src/app/account/view.js
@@ -268,7 +274,7 @@
 <template id="tpl-portal-pay"><div class="portal"><div class="portal-who"></div><div class="portal-r"><button type="button" data-x="pay" data-t="portal.pay"></button><button type="button" data-x="cancel" class="alt" data-t="portal.cancel"></button></div></div></template>
 <template id="tpl-transit-note"><div class="transit-note"><span class="portal-who"></span><button type="button" data-x="unleash" data-t="transit.unleash"></button></div></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
-<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></template>
+<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></div></template>
 <!-- economy Task 14: the shop and the owner's fee field (src/app/shop/view.js
      and src/app/fee/view.js clone these into each slot: the shop in the lobby
      panel and the HUD, the fee also in the world map; [data-shop-x] / [data-fee-x] = a command, [data-t] = its key) -->
@@ -302,8 +308,7 @@
   </div>
   <div class="btns"><button id="exit" type="button" class="small">EXIT GAME (menu)</button><button id="heroBack" type="button" class="small" hidden></button><button id="mapBtn" type="button" class="small"></button></div>
   <div id="hudShop" class="shop-slot"></div>
-  <div id="hudFee" class="fee-slot"></div>
-  <div id="hudTempo" class="tempo-slot"></div>
+  <div id="hudOwn" class="own-row"><div id="hudFee" class="fee-slot"></div><div id="hudTempo" class="tempo-slot"></div></div>
 </div>
 <script type="module" src="src/app/main.js"></script>
 <script type="module" src="src/harness/pac.js"></script>
