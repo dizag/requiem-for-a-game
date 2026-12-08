@@ -3,14 +3,14 @@
 // row, one in the lobby panel's template) shows the other view's name
 // (t("view.desktop") while mobile, t("view.mobile") while desktop) and hides
 // without a mouse; a click on one calls onToggle(). hints: [[id, key]] — that
-// button gets data-key = t(key) once (the CSS shows it in desktop view only).
+// button gets data-hotkey = t(key) once (the CSS shows it in desktop view only).
 const LABEL = { mobile: "view.desktop", desktop: "view.mobile" };
 const SEL = "[data-view-toggle]";
 
 export function createViewToggle(doc, { t, onToggle, hints = [] }){
   for (const [id, key] of hints){
     const el = doc.getElementById(id);
-    if (el) el.dataset.key = t(key);
+    if (el) el.dataset.hotkey = t(key);
   }
   doc.addEventListener("click", (e) => {
     const b = e.target && e.target.closest ? e.target.closest(SEL) : null;

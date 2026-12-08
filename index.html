@@ -251,33 +251,34 @@
     .pack-slot.sel,#cmd button.on{outline:3px solid Highlight}
     .siege-alert{border-bottom:2px solid CanvasText}
   }
-  /* desktop view */
-  /* desktop view: maze left, side column right. The side column is .wrap's own
-     scroll (its other children stack in column "side"); #stage is sticky and
-     100dvh high, so the maze never scrolls with it. The maze box takes its size
-     from the grid (Task 7's ResizeObserver reads it); the canvas fills the box
-     absolutely, so the canvas size never feeds back into the layout. */
+  /* desktop view (the marker the test reads) */
+  /* desktop view: maze left, side column right. .wrap is the grid; .side is the
+     column (its own scroll, and the container the panels' @container reads).
+     The maze box takes its size from the grid (Task 7's ResizeObserver reads
+     it); the canvas fills the box absolutely, so its size never feeds back.
+     Outside desktop .side is display:contents: the mobile flow is as before. */
+  body:not([data-view="desktop"]) .side{display:contents}
   body[data-view="desktop"] .wrap{display:grid;grid-template-areas:"game side";grid-template-columns:1fr minmax(18rem,24rem);
-    grid-auto-rows:auto;align-items:start;justify-items:stretch;gap:0 12px;height:100dvh;box-sizing:border-box;padding:0;
-    overflow:auto;overscroll-behavior:contain;container-type:inline-size}
-  body[data-view="desktop"] .wrap > :not(#stage){grid-column:side;box-sizing:border-box;width:100%;max-width:none;margin:0 0 8px;padding-inline:8px}
-  body[data-view="desktop"] #stage{grid-area:game;grid-row:1 / span 40;position:sticky;top:0;align-self:start;height:100dvh;max-width:none;
-    min-width:0;box-sizing:border-box;padding:8px;display:grid;grid-template-rows:minmax(0,1fr) auto}
+    height:100dvh;box-sizing:border-box;padding:0;gap:0 12px;overflow:hidden}
+  body[data-view="desktop"] #stage{grid-area:game;height:100%;max-width:none;min-width:0;min-height:0;box-sizing:border-box;padding:8px;
+    display:grid;grid-template-rows:minmax(0,1fr) auto}
+  body[data-view="desktop"] .side{grid-area:side;display:flex;flex-direction:column;align-items:stretch;gap:8px;min-height:0;
+    box-sizing:border-box;padding:8px 8px 8px 0;overflow:auto;overscroll-behavior:contain;container-type:inline-size}
+  body[data-view="desktop"] .side > *{box-sizing:border-box;width:100%;max-width:none;flex:none}
   body[data-view="desktop"] .cv-box{width:100%;height:100%;max-width:none;max-height:none;min-height:0;min-width:0}
-  body[data-view="desktop"] #cv{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none}
+  body[data-view="desktop"] #cv{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none}
   body[data-view="desktop"] .hud-art{width:auto;min-width:0}
-  body[data-view="desktop"] #cmd{width:100%;max-width:none}
-  body[data-view="desktop"] .btns{width:100%;max-width:none;gap:8px;flex-wrap:wrap}
   body[data-view="desktop"] #bl,body[data-view="desktop"] #br,body[data-view="desktop"] #bu{display:none}
-  body[data-view="desktop"] button{min-block-size:24px}
-  body[data-view="desktop"] .btns button{padding:8px 0;font-size:14px}
-  body[data-view="desktop"] [data-key]::after{content:" " attr(data-key);opacity:.7;font-weight:400}
+  body[data-view="desktop"] .wrap button{min-block-size:24px}
+  body[data-view="desktop"] .side .btns button{padding:8px 0;font-size:14px}
+  body[data-view="desktop"] [data-hotkey]::after{content:" " attr(data-hotkey);opacity:.7;font-weight:400}
   body[data-view="desktop"] #eventLog{position:static;inset:auto;height:auto;max-height:12rem;overflow:auto;overscroll-behavior:contain;
     border-radius:8px;pointer-events:auto}
-  body[data-view="desktop"] #eventLogBtn{display:none}
+  body[data-view="desktop"] #eventLogBtn{width:auto;padding:0 8px;gap:4px;border-radius:0 6px 0 0;font-size:11px;line-height:1}
   body[data-view="desktop"] #worldMap{max-width:100%}
-  @container (max-width:34rem){
-    body[data-view="desktop"] .btns{gap:4px}
+  @container (max-width:21rem){
+    body[data-view="desktop"] .side .btns{gap:4px}
+    body[data-view="desktop"] #cmd button{padding-inline:6px}
   }
   /* desktop mode Task 6: the leave dialog (native modal: top layer, Esc, focus) */
   body[data-view="desktop"] dialog.exit-confirm:modal{overscroll-behavior:contain;font-size:14px;color:#cfe9ff;
@@ -346,6 +347,7 @@
 <div id="toasts"></div>
 <div class="wrap">
   <div id="stage"><div class="cv-box"><canvas id="cv" width="460" height="640"></canvas><canvas id="miniCv" width="460" height="640" aria-hidden="true"></canvas><div id="eventLog" class="evlog" role="log" aria-live="polite" hidden></div><button id="eventLogBtn" class="evlog-btn" type="button" aria-pressed="true"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h1M6 4h8M2 8h1M6 8h8M2 12h1M6 12h5"/></svg></button></div><div class="hud-art"><div id="hp" class="hud-hp" hidden><span class="hud-label"></span></div><div id="pack" class="hud-pack" hidden><span class="hud-label"></span></div><div id="carry" class="hud-hp hud-carry" hidden><span class="hud-label"></span><canvas width="16" height="16"></canvas></div></div><div id="portal" hidden></div></div>
+  <div class="side" id="side">
   <div id="worldMap" hidden></div>
   <div id="cmd"></div>
   <div class="btns">
@@ -357,6 +359,7 @@
   <div class="btns"><button id="heroBack" type="button" class="small" hidden></button><button id="mapBtn" type="button" class="small"></button><button id="viewToggle" type="button" class="small" data-view-toggle hidden></button></div>
   <div id="hudOwn" class="own-row"><div id="hudFee" class="fee-slot"></div><div id="hudTempo" class="tempo-slot"></div></div>
   <div class="btns"><button id="exit" type="button" class="small">EXIT GAME (menu)</button></div>
+  </div>
 </div>
 <script type="module" src="src/app/main.js"></script>
 <script type="module" src="src/harness/pac.js"></script>

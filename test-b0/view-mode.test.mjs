@@ -134,13 +134,13 @@ function fakeDoc(els){
   return { ...w, getElementById: (id) => els[id] || null,
     querySelectorAll: (sel) => (sel === "[data-view-toggle]" ? Object.values(els).filter((e) => "viewToggle" in e.attrs) : []) };
 }
-test("the toggle shows the other view's label, hides without a mouse; hints become data-key", () => {
+test("the toggle shows the other view's label, hides without a mouse; hints become data-hotkey", () => {
   const els = { viewToggle: fakeEl({ viewToggle: "" }), mapBtn: fakeEl() };
   const doc = fakeDoc(els);
   let toggles = 0;
   const t = (k) => "<" + k + ">";
   const v = createViewToggle(doc, { t, onToggle: () => toggles++, hints: [["mapBtn", "hint.map"], ["gone", "hint.log"]] });
-  assert.equal(els.mapBtn.dataset.key, "<hint.map>");
+  assert.equal(els.mapBtn.dataset.hotkey, "<hint.map>");
   v.paint({ view: "mobile", canToggle: true });
   assert.equal(els.viewToggle.textContent, "<view.desktop>");
   assert.equal(els.viewToggle.hidden, false);

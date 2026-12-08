@@ -6,8 +6,10 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
-const MARK = "/* desktop view */";
-const block = css.slice(css.indexOf(MARK) + MARK.length).replace(/\/\*[\s\S]*?\*\//g, "");
+const MARK = "/* desktop view";
+const from = css.indexOf(MARK);
+const block = css.slice(css.indexOf("*/", from) + 2).replace(/\/\*[\s\S]*?\*\//g, "");
+const ONE_BASE = 'body:not([data-view="desktop"]) .side';   // the one allowed non-desktop rule (display:contents)
 // top-level rule selectors (also inside @container)
 const selectors = [...block.matchAll(/(?:^|[}{])\s*([^{}@]+)\{/g)].map((m) => m[1].trim()).filter(Boolean);
 
@@ -24,8 +26,25 @@ test("every rule after the marker starts with body[data-view=\"desktop\"]", () =
   assert.ok(selectors.length > 5);
   for (const sel of selectors) {
     if (sel.startsWith("@")) continue;
-    for (const part of sel.split(",")) assert.ok(part.trim().startsWith('body[data-view="desktop"]'), part);
+    for (const part of sel.split(",")) assert.ok(part.trim().startsWith('body[data-view="desktop"]') || part.trim() === ONE_BASE, part);
   }
+  assert.equal(selectors.filter((x) => x === ONE_BASE).length, 1);
+  assert.match(block, /body:not\(\[data-view="desktop"\]\) \.side\{display:contents\}/);
+});
+test("the side column is a real scroller and container; no sticky / span hack", () => {
+  assert.match(block, /body\[data-view="desktop"\] \.side\{[^}]*display:flex[^}]*flex-direction:column[^}]*overflow:auto[^}]*overscroll-behavior:contain[^}]*container-type:inline-size/);
+  assert.match(block, /body\[data-view="desktop"\] \.wrap\{[^}]*overflow:hidden/);
+  assert.doesNotMatch(block, /sticky|span 40/);
+  assert.match(html, /<div class="side" id="side">/);
+});
+test("hints use data-hotkey (data-key is the portal's lookup key); L button stays visible", () => {
+  assert.match(block, /\[data-hotkey\]::after\{[^}]*attr\(data-hotkey\)/);
+  assert.doesNotMatch(block, /\[data-key\]/);
+  assert.doesNotMatch(block, /#eventLogBtn\{[^}]*display:none/);
+});
+test("canvas is border-box and the leaky global button rule is scoped to the game screen", () => {
+  assert.match(block, /#cv\{[^}]*box-sizing:border-box/);
+  assert.doesNotMatch(block, /desktop"\] button\{/);
 });
 test("the canvas fills its box (no intrinsic-size feedback)", () => {
   assert.match(block, /body\[data-view="desktop"\] \.cv-box\{[^}]*height:100%/);
