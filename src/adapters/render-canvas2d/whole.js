@@ -21,7 +21,7 @@
 
 /** @typedef {import("../../core/view.js").View} View */
 
-import { CELL, font, themeOf, pluginTheme, heroCol, drawWalls, drawDots, drawEnergizers,
+import { CELL, font, themeOf, pluginTheme, heroCol, powerRing, drawWalls, drawDots, drawEnergizers,
          drawPlugins, drawTowers, frightFor, ghostCol, drawGhost, drawPiles, drawHalos } from "./draw.js";
 
 const HERO_R = 13;            // a hero disc's radius (world-space units, as render.js)
@@ -103,7 +103,8 @@ function createWholeMap(opts){
   function drawHeroes(v){
     for (let i = 0; i < v.heroes.length; i++){
       const h = v.heroes[i];
-      ctx.fillStyle = !h.alive ? T.hero.dead : h.pow > 0 ? T.hero.power : heroCol(T, v, i);
+      powerRing(ctx, T, h.alive ? h.pow : 0, h.x * CELL, h.y * CELL, HERO_R);
+      ctx.fillStyle = !h.alive ? T.hero.dead : heroCol(T, v, i);
       ctx.beginPath(); ctx.arc(h.x * CELL, h.y * CELL, HERO_R, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = T.hero.rim; ctx.lineWidth = 1.5;
       ctx.stroke();

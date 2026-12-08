@@ -24,7 +24,7 @@ import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap } from "./overlays.js";
 import { guideCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
 import { heroEmblem } from "./emblems.js";
-import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf,
+import { CELL, DIRS, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf, powerRing,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
 
@@ -173,7 +173,7 @@ function createCanvas2D(opts){
         ctx.globalAlpha = blink(i);
         ctx.translate(p[0], p[1]);
         ctx.rotate(ang);
-        ctx.fillStyle = h.pow > 0 ? T.hero.power : heroCol(v, i);
+        powerRing(ctx, T, h.pow, 0, 0, 13); ctx.fillStyle = heroCol(v, i);
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.arc(0, 0, 13 * (f ? f.k : 1), mo, Math.PI * 2 - mo);
@@ -200,7 +200,7 @@ function createCanvas2D(opts){
     } else if (hero.alive){                 // (parked: off the board, not drawn)
       ctx.globalAlpha = blink(v.me);
       ctx.shadowColor = T.hero.glow; ctx.shadowBlur = 14;
-      ctx.fillStyle = hero.pow > 0 ? T.hero.power : heroCol(v, v.me);
+      powerRing(ctx, T, hero.pow, 0, 0, 15); ctx.fillStyle = heroCol(v, v.me);
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, 15, mouth, Math.PI * 2 - mouth);

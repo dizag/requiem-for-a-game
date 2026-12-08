@@ -63,6 +63,18 @@ function heroCol(T, v, i, tint){
   const PP = seatPal(T, v), h = v.heroes[i];
   return PP[(h && Number.isInteger(h.ci) ? h.ci : i) % PP.length];
 }
+// owner 2026-12-08: a player's colour never changes, power too (a flag is an
+// energizer); power is a ring in the power colour just outside the body.
+// Drawn before the body; no power, nothing
+const RING_GAP = 4, RING_W = 3;
+const RING = {
+  true: (ctx, T, x, y, r) => {
+    ctx.strokeStyle = T.hero.power; ctx.lineWidth = RING_W;
+    ctx.beginPath(); ctx.arc(x, y, r + RING_GAP, 0, Math.PI * 2); ctx.stroke();
+  },
+  false: () => {},
+};
+function powerRing(ctx, T, pow, x, y, r){ RING[pow > 0](ctx, T, x, y, r); }
 // the energizers' pulse at the View's sim time
 const pulseAt = (v) => 6.5 + 1.6 * Math.sin(v.simMs / 120);
 
@@ -270,6 +282,6 @@ function drawGhost(ctx, T, px, py, g, gcol, c, s){
   ctx.fill();
 }
 
-export { CELL, DIRS, font, themeOf, pluginTheme, frightFor, heroCol, drawWalls, drawDots,
+export { CELL, DIRS, font, themeOf, pluginTheme, frightFor, heroCol, powerRing, drawWalls, drawDots,
          drawEnergizers, drawPlugins, drawTowers, drawTowerMark, ghostCol, drawGhost, drawPiles, drawHalos,
          drawArc, createArcs };
