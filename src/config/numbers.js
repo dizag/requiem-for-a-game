@@ -163,6 +163,12 @@ export const NUMBERS = Object.freeze(Object.fromEntries(Object.entries(TABLE).ma
 // `artifacts` (admin page Task 5 shows it; read only).
 export { CONFIG, TICK_MS };
 
+// The desktop view's numbers (config.json "desktop"), by short name.
+export const DESKTOP = Object.freeze({
+  cellMin: NUMBERS.DESKTOP_CELL_MIN.def, cellMax: NUMBERS.DESKTOP_CELL_MAX.def,
+  edgeCells: NUMBERS.DESKTOP_EDGE_CELLS.def,
+});
+
 export const DEFAULTS = Object.freeze(
   Object.fromEntries(Object.entries(NUMBERS).map(([k, e]) => [k, e.def])));
 

@@ -56,3 +56,19 @@ test("configured key 'a' (taken): the jump is on f and a still steers", () => {
   w.fire("keydown", ev("a")); w.fire("keydown", ev("f"));
   assert.deepEqual(got, [{ k: "turn", s: -1 }]); assert.equal(n, 1);
 });
+
+import { DESKTOP_TAKEN } from "../src/config/keys.js";
+import { DESKTOP } from "../src/config/numbers.js";
+test("desktop hotkeys: defaults m / c / l", () => {
+  assert.equal(CFG.map, "m"); assert.equal(CFG.command, "c"); assert.equal(CFG.log, "l");
+});
+test("resolveAlertKey with DESKTOP_TAKEN: m falls back to f with a warn; f stays", () => {
+  const w = []; 
+  assert.equal(resolveAlertKey("m", DESKTOP_TAKEN, (m) => w.push(m)), "f");
+  assert.equal(w.length, 1);
+  assert.equal(resolveAlertKey("f", DESKTOP_TAKEN), "f");
+  assert.ok(Object.isFrozen(DESKTOP_TAKEN));
+});
+test("DESKTOP numbers from config", () => {
+  assert.deepEqual({ ...DESKTOP }, { cellMin: 12, cellMax: 32, edgeCells: 4 });
+});
