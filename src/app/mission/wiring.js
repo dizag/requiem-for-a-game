@@ -52,6 +52,10 @@ export class MissionWiring {
 
   get model(){ return this.#model; }
 
+  // desktop mode Task 7: the Esc chain's closer (a view without them: never open)
+  isOpen(){ return !!(this.#view.isOpen && this.#view.isOpen()); }
+  close(){ if (this.#view.close) this.#view.close(); }
+
   // the door to light (owner 2026-12-06): {side, dest} while I carry a
   // package and its square is not mine now, else null (render + world map)
   goal(){

@@ -27,4 +27,8 @@ export class ShopWiring {
   mount(host){ if (host) this.#view.mount(host); }
 
   onMsg(m){ this.commands.onMsg(m); }
+
+  // desktop mode Task 7: the Esc chain's closer
+  isOpen(){ return this.model.state.open; }
+  close(){ this.commands.close(); }
 }

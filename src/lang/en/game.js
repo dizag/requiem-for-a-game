@@ -5,6 +5,12 @@ export default {
   "exit.ask": "Leave the game?",
   "exit.yes": "LEAVE",
   "exit.no": "STAY",
+  // the view toggle and the hotkey hints on their buttons (desktop mode)
+  "view.desktop": "DESKTOP VIEW",
+  "view.mobile": "MOBILE VIEW",
+  "hint.map": "[M]",
+  "hint.command": "[C]",
+  "hint.log": "[L]",
   // core messages (w.msg)
   "conquest.won": "THE MAZE IS YOURS",
   "conquest.toast": "Maze conquered — it's yours!",

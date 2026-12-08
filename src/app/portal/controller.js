@@ -205,7 +205,11 @@ function createPortalController(o){
   // seat states Task 4: a line over my maze (a refused return sent me home)
   const notice = (key) => { if (phase === "idle") view.notice(noticeOf(key)); };
 
-  return { frame, pick, stayEnd, onTransit, unleash, died, away, notice };
+  // desktop mode Task 7: the Esc chain's closer — an open choice / pay panel, closed as its CANCEL
+  const isOpen = () => phase === "choice" || phase === "pay";
+  const close = () => pick("cancel");
+
+  return { frame, pick, stayEnd, onTransit, unleash, died, away, notice, isOpen, close };
 }
 
 export { createPortalController };

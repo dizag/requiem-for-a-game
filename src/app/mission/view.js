@@ -41,7 +41,12 @@ function createMissionView(doc, host, storage = null){
     }
   }
 
-  return { render };
+  // desktop mode Task 7: the Esc chain's closer — the window shown and
+  // expanded; Esc minimizes it (the delivery itself goes on)
+  const isOpen = () => !win.hidden && !fold.folded;
+  const close = () => { fold.set(true); paint(); };
+
+  return { render, isOpen, close };
 }
 
 export { createMissionView };

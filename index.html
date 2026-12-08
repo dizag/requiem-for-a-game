@@ -265,7 +265,7 @@
 <body>
 <div id="menu"></div>
 <!-- the lobby's markup (src/app/lobby/view.js clones these) -->
-<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div><div class="bar"><button class="alt" data-x="close"></button></div></div></template>
+<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div><div class="bar"><button class="alt" data-x="close"></button><button type="button" class="alt" data-view-toggle hidden></button></div></div></template>
 <template id="lobbyErrTpl"><div class="err"></div></template>
 <template id="lobbyPickTpl"><button class="row mine"><span class="label"></span><span class="info"></span></button></template>
 <!-- containers-login Task 11: the account panel (src/app/account/view.js
@@ -326,7 +326,7 @@
     <button id="br" type="button">TURN RIGHT &#9681;</button>
   </div>
   <div id="hudShop" class="shop-slot"></div>
-  <div class="btns"><button id="heroBack" type="button" class="small" hidden></button><button id="mapBtn" type="button" class="small"></button></div>
+  <div class="btns"><button id="heroBack" type="button" class="small" hidden></button><button id="mapBtn" type="button" class="small"></button><button id="viewToggle" type="button" class="small" data-view-toggle hidden></button></div>
   <div id="hudOwn" class="own-row"><div id="hudFee" class="fee-slot"></div><div id="hudTempo" class="tempo-slot"></div></div>
   <div class="btns"><button id="exit" type="button" class="small">EXIT GAME (menu)</button></div>
 </div>

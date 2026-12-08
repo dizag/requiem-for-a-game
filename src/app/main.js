@@ -15,6 +15,7 @@ import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
 import { createTempoLog } from "../adapters/hud-dom/tempo.js";
 import { createKeys } from "../adapters/input-keys/keys.js";
+import { createDesktopKeys } from "../adapters/input-keys/keys-desktop.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
 import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
 import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
@@ -58,6 +59,15 @@ import { HeroBack } from "./session/hero-back.js";
 import { DevVisitSession } from "./session/dev-visit-session.js";
 import { appHooks } from "./app-hooks.js";
 import { testPluginIds, rulesHexOf, worldMaker } from "./rules.js";
+import { ViewModel } from "./view-mode/model.js";
+import { createViewMode, byView } from "./view-mode/controller.js";
+import { createViewToggle } from "./view-mode/view.js";
+import { createSurface } from "./view-mode/surface.js";
+import { scaledDesk } from "./view-mode/desk-scale.js";
+import { createDock } from "./view-mode/dock.js";
+import { hotkeyCalls, escClosers } from "./view-mode/desktop-calls.js";
+import { escChain } from "./view-mode/esc-chain.js";
+import { createExitConfirm } from "./view-mode/exit-confirm.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
 // set before any adapter builds its labels.
@@ -123,7 +133,8 @@ for (const p of Core.STD_PLUGINS)
                                   (e) => { console.error("view " + p.id + ": " + e); });
 const seatTints = createSeatTints();   // the other players' map colours
 // the delivery guide (owner 2026-12-06): the door to leave by, while I carry a package
-const render = createCanvas2D({ assets: loadAssets(), views, t, desktop: DESKTOP, sprites: DRAW, seatTint: seatTints.of, seatEmblem: seatTints.emblem,
+// desktop mode Task 7: the desktop canvas is CSS px x DPR, so the fit's px numbers are too (desk-scale.js)
+const render = createCanvas2D({ assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, () => window.devicePixelRatio || 1), sprites: DRAW, seatTint: seatTints.of, seatEmblem: seatTints.emblem,
                                ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                                goal: () => mission.goal()?.side ?? null });
 render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
@@ -172,9 +183,6 @@ const huds = {
   update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); },
   dispose(){},
 };
-const keys = createKeys(window, { enabled: () => !(state.lobby && state.lobby.isOpen()),
-  onAlertJump: () => command.target.jumpAlert(command.book) });
-const touch = createTouch({ left: $("bl"), use: $("bu"), right: $("br"), surface: $("cv") });
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
 // the opener's and EXIT's calls the other parts make (bound late: built last)
@@ -197,10 +205,9 @@ const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
 // owner 2026-12-08: without my hero here (I watch as the commander) a pick
 // of another maze of mine moves the screen there; else only the panel
+const watching = () => { const st = state.cur && state.cur.net ? state.cur.net.status() : null; return !!(st && st.watch); };
 const mapPick = (code) => {
-  const st = state.cur && state.cur.net ? state.cur.net.status() : null;
-  const watching = !!(st && st.watch);
-  const pick = mapPickWatch({ watching, curCode: state.curCode, isMine: (c) => state.isMine(c) }, code);
+  const pick = mapPickWatch({ watching: watching(), curCode: state.curCode, isMine: (c) => state.isMine(c) }, code);
   if (pick) play(pick); else command.target.pick(code);
 };
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
@@ -257,6 +264,7 @@ const lobbyParts = { mount(host){
   account.mount(host);
   shop.mount(slotIn(host, "shop")); fee.mount("lobby", slotIn(host, "fee"));
   tempo.mount("lobby", slotIn(host, "tempo"));
+  viewMode.paint();   // the panel's view toggle (a fresh clone)
 } };
 const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
   account: lobbyParts,
@@ -278,7 +286,7 @@ const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => co
   won: () => toast.show("conquest.toast") });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
-  inputs: () => [keys, touch, command.target.mainInput, hud], createLoop, hooksFor: (net) => hooks.for(net) };
+  inputs: () => [...viewMode.inputs(), command.target.mainInput, hud], createLoop, hooksFor: (net) => hooks.for(net) };
 const opener = new SessionOpener({
   ...loopParts, state, shell, lobby, alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),
@@ -296,7 +304,40 @@ const devVisit = new DevVisitSession({ state, loops: new LoopMaker(loopParts), c
 document.addEventListener("visibilitychange", () => {
   if (state.cur && state.cur.net) state.cur.net.setHidden(document.hidden);
 });
-$("exit").addEventListener("click", () => { exitRoom(); });
+// desktop mode Task 7: the view switch. Mobile: today's keys + touch, the
+// turning camera, the 460x640 canvas; desktop (a mouse only): the compass keys
+// with the M / C / L / Esc hotkeys, north up, the canvas at its box x DPR and the
+// event log in the side column. "Leave the game?" (Esc with nothing open, EXIT in
+// desktop) leaves as EXIT does in mobile.
+const exitConfirm = createExitConfirm({ doc: document, tpl: "exitConfirmTpl", t, onYes: () => exitRoom() });
+const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission,
+  command: panel, map: { isOpen: () => worldMap.controller.isOpen(), close: () => worldMap.controller.toggle() } }),
+  () => exitConfirm.ask());
+// keys sleep under the lobby and the exit dialog (its own Esc / Enter / Space work there)
+const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen();
+const onAlertJump = () => command.target.jumpAlert(command.book);
+const INPUT_SETS = {
+  mobile: () => [createKeys(window, { enabled: keysOn, onAlertJump }),
+                 createTouch({ left: $("bl"), use: $("bu"), right: $("br"), surface: $("cv") })],
+  desktop: () => [createDesktopKeys(window, { enabled: keysOn, watching, onAlertJump,
+                                              ...hotkeyCalls($, onEscape) })],
+};
+const resizeWatch = (el, f) => {
+  const ro = new ResizeObserver((es) => f(es[es.length - 1].contentRect));
+  ro.observe(el);
+  return () => ro.disconnect();
+};
+const viewToggle = createViewToggle(document, { t, onToggle: () => viewMode.toggle(),
+  hints: [["mapBtn", "hint.map"], ["cmdBtn", "hint.command"], ["eventLogBtn", "hint.log"]] });
+const mouse = window.matchMedia("(hover: hover) and (pointer: fine)");
+const viewMode = createViewMode({
+  model: new ViewModel({ hasMouse: mouse.matches, store: storeOf("localStorage") }),
+  body: document.body, sets: INPUT_SETS, render, view: viewToggle, media: mouse,
+  parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
+                          dpr: () => window.devicePixelRatio || 1 }),
+          createDock($("eventLog"), { parent: $("cmd").parentElement, before: $("cmd").nextSibling })],
+});
+$("exit").addEventListener("click", byView(() => viewMode.view(), { mobile: () => exitRoom(), desktop: () => exitConfirm.ask() }));
 // a tab close / reload / navigation: my owned maze sends its last snapshot
 // on the still-open socket ("one send on close"; best effort)
 bindPageClose(window, () => state.cur, (c) => { state.lastSnap = c.loop.snaps().last; });

@@ -291,6 +291,8 @@ function createCommandPanel(o){
     refresh: paintJump,
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */
     isOpen: () => open,
+    /** desktop mode Task 7: the Esc chain's close, as the panel's CLOSE */
+    close(){ if (open){ shut(true); sync(); paint(); } },
     /** the panel opens by itself on the next View I own (a maze picked on the map) */
     openWhenOwned(){ wantOpen = true; sync(); paint(); },
     /** another maze from now: forget() and close; the last View goes too */
