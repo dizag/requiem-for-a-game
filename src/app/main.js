@@ -36,6 +36,7 @@ import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
 import { CommandWiring } from "./command/wiring.js";
 import { AttackBook } from "./command/attack-book.js";
+import { commandingNo } from "./command/commanding.js";
 import { createSeatTints } from "./worldmap/tint.js";
 import { ShopWiring } from "./shop/wiring.js";
 import { FeeWiring } from "./fee/wiring.js";
@@ -156,7 +157,9 @@ const panel = createCommandPanel({
 const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
 const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globalThis), relay: RELAY,
   createRelayNet, core: Core, createLoop, worldMaker, registry: PLUGIN_REG, replay: replayBundle,
-  onView: () => worldMap.redraw(), book: attackBook });
+  onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });
+// the panel's top line: "Commanding: maze N" for the maze it shows
+const showCommanding = () => panel.title(commandingNo(command.target.viewing(), myMap));
 const tempoHud = createTempoHud($("hudTempoLine"));
 // the HUD the loop sees: the text HUD and the panel, one View per frame
 const huds = {
@@ -268,7 +271,7 @@ const opener = new SessionOpener({
   say: (key) => portal.notice(key),
   relay: RELAY, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => { myMap = m || null; seatTints.onMap(m); command.book.fromMap(m); worldMap.onMap(m); fee.refresh(); },
+  onMap: (m) => { myMap = m || null; seatTints.onMap(m); command.book.fromMap(m); worldMap.onMap(m); fee.refresh(); showCommanding(); },
 });
 const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
                                 location, history });

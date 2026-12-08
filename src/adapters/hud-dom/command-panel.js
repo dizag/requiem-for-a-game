@@ -72,6 +72,10 @@ function createCommandPanel(o){
   const btn = clone("cmdBtnTpl"), panel = clone("cmdPanelTpl");
   fill(btn); fill(panel);
   const plan = panel.querySelector("canvas.cmdp-plan"), planBox = plan.parentNode;
+  // the "Commanding: maze N" line on top (title(n); no number hides it)
+  const titleEl = panel.querySelector(".cmdp-title");
+  const TITLE = { true: (n) => t("cmd.commanding", { n }), false: () => "" };
+  if (titleEl) titleEl.hidden = true;
   const ctx = plan.getContext("2d");
   const buttons = [...panel.querySelectorAll("button")];
   const ghostBtns = [...panel.querySelectorAll("button[data-ghost]")];
@@ -255,6 +259,13 @@ function createCommandPanel(o){
         if (open) syncFromView(S, view, pending.has(S.ghost), settle.get(S.ghost));
       }
       paint();
+    },
+    /** the maze's world-map number for the top line; null hides it */
+    title(n){
+      if (!titleEl) return;
+      const has = Number.isInteger(n);
+      titleEl.textContent = TITLE[has](n);
+      titleEl.hidden = !has;
     },
     /** the attack book changed: ALERT lights or dims */
     refresh: paintJump,
