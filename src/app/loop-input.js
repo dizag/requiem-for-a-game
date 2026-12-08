@@ -54,9 +54,12 @@ export function installInput(L) {
     if (net){ steer.push({ code: NEXT }); return; }
     if (S.pending.length < 8) S.pending.push(NEXT);
   }
-  // owner 2026-12-08: a backpack slot picked directly = that many next codes
+  // owner 2026-12-08: a backpack slot picked directly = that many next codes.
+  // A key's pick ({k:"pick", i} with no from / n) counts from the last View.
   function pick(it){
-    for (let k = nextsTo(it.from, it.i, it.n); k > 0; k--) L.next();
+    const a = S.lastView && S.lastView.plugins && S.lastView.plugins.artifacts;
+    const from = it.from ?? (a ? a.sel : 0), n = it.n ?? (a ? a.pack.length : 0);
+    for (let k = nextsTo(from, it.i, n); k > 0; k--) L.next();
   }
   const INTENTS = {
     turn: (it) => (L.watching() ? L.look(it.s < 0 ? -1 : 1) : L.turn(it.s < 0 ? -1 : 1)),
