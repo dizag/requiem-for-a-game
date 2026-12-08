@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createKeys } from "../src/adapters/input-keys/keys.js";
-import { KEYS as CFG, resolveAlertKey } from "../src/config/keys.js";
+import { KEYS as CFG, resolveAlertKey, DESKTOP_TAKEN } from "../src/config/keys.js";
+import { DESKTOP, DEFAULTS } from "../src/config/numbers.js";
+import { checkDesktop } from "../src/config/desktop.js";
 
 function fakeWin(){
   const ls = {};
@@ -56,14 +58,11 @@ test("configured key 'a' (taken): the jump is on f and a still steers", () => {
   w.fire("keydown", ev("a")); w.fire("keydown", ev("f"));
   assert.deepEqual(got, [{ k: "turn", s: -1 }]); assert.equal(n, 1);
 });
-
-import { DESKTOP_TAKEN } from "../src/config/keys.js";
-import { DESKTOP } from "../src/config/numbers.js";
 test("desktop hotkeys: defaults m / c / l", () => {
   assert.equal(CFG.map, "m"); assert.equal(CFG.command, "c"); assert.equal(CFG.log, "l");
 });
 test("resolveAlertKey with DESKTOP_TAKEN: m falls back to f with a warn; f stays", () => {
-  const w = []; 
+  const w = [];
   assert.equal(resolveAlertKey("m", DESKTOP_TAKEN, (m) => w.push(m)), "f");
   assert.equal(w.length, 1);
   assert.equal(resolveAlertKey("f", DESKTOP_TAKEN), "f");
@@ -71,4 +70,16 @@ test("resolveAlertKey with DESKTOP_TAKEN: m falls back to f with a warn; f stays
 });
 test("DESKTOP numbers from config", () => {
   assert.deepEqual({ ...DESKTOP }, { cellMin: 12, cellMax: 32, edgeCells: 4 });
+});
+test("desktop numbers stay out of DEFAULTS (the rules id hashes them)", () => {
+  assert.deepEqual(Object.keys(DEFAULTS).filter((k) => /DESKTOP/i.test(k)), []);
+});
+test("checkDesktop: cellMin <= cellMax, integers in range, no extras", () => {
+  const ok = { cellMin: 12, cellMax: 32, edgeCells: 4 };
+  assert.equal(checkDesktop(ok), null);
+  assert.match(checkDesktop({ ...ok, cellMin: 40 }), /cellMin must be at most/);
+  assert.match(checkDesktop({ ...ok, edgeCells: 1.5 }), /edgeCells/);
+  assert.match(checkDesktop({ ...ok, cellMax: 999 }), /cellMax/);
+  assert.match(checkDesktop({ ...ok, x: 1 }), /unknown desktop.x/);
+  assert.match(checkDesktop(null), /object/);
 });

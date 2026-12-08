@@ -142,9 +142,6 @@ export const TABLE = {
   EVENT_LOG_FADE_MS: N("eventLog.fadeMs",             "plain",         0,     5000,   "ms",    "The event log: the fade at the end of a line's time."),
   EVENT_LOG_DOTS_STEP: N("eventLog.dotsStep",       "plain",         1,     100,    "%",     "The event log: a line each time this many more percent of the dots are eaten (owner 2026-12-08: the dots left the top of the maze)."),
   EVENT_LOG_MAX:     N("eventLog.max",                "plain",         1,     20,     "lines", "The event log: most lines at once; a new one pushes the oldest out."),
-  DESKTOP_CELL_MIN:  N("desktop.cellMin",             "plain",         4,     200,    "px",    "The desktop view: smallest square size the camera may fit."),
-  DESKTOP_CELL_MAX:  N("desktop.cellMax",             "plain",         4,     200,    "px",    "The desktop view: largest square size the camera may fit."),
-  DESKTOP_EDGE_CELLS: N("desktop.edgeCells",          "plain",         0,     20,     "squares", "The desktop view: squares of margin kept around the hero before the camera scrolls."),
   // ---- maze tempo (spec 2026-12-06): every maze has a speed percent for
   // heroes and ghosts — the map's base times the owner's slider. A base row's
   // path ends with the map's name (src/config/tempo.js finds it by that).

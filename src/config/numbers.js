@@ -112,7 +112,7 @@ const CONFIG_CHECKS = [
   },
   (c, t) => {
     const known = new Set(Object.values(t).map((e) => e.at));
-    const bad = leafPaths(c).find((p) => !p.startsWith("base.") && !p.startsWith("keys.") && !known.has(p));
+    const bad = leafPaths(c).find((p) => !p.startsWith("base.") && !p.startsWith("keys.") && !p.startsWith("desktop.") && !known.has(p));
     return bad === undefined ? null : "unknown " + bad;
   },
   (c, t) => {
@@ -137,7 +137,7 @@ const CONFIG_CHECKS = [
 ];
 
 // null when `config` fits `table` (every path known and present, every value a
-// number >= 0 (the "keys." section is key names, not numbers: src/config/keys.js), base values > 0, every converted value in [min, max]),
+// number >= 0 (the "keys." section is key names: src/config/keys.js; the "desktop." section is view-only: src/config/desktop.js), base values > 0, every converted value in [min, max]),
 // otherwise a short reason naming the path.
 export function checkConfig(config, table) {
   for (const check of CONFIG_CHECKS) {
@@ -163,11 +163,8 @@ export const NUMBERS = Object.freeze(Object.fromEntries(Object.entries(TABLE).ma
 // `artifacts` (admin page Task 5 shows it; read only).
 export { CONFIG, TICK_MS };
 
-// The desktop view's numbers (config.json "desktop"), by short name.
-export const DESKTOP = Object.freeze({
-  cellMin: NUMBERS.DESKTOP_CELL_MIN.def, cellMax: NUMBERS.DESKTOP_CELL_MAX.def,
-  edgeCells: NUMBERS.DESKTOP_EDGE_CELLS.def,
-});
+// The desktop view numbers live outside TABLE/DEFAULTS (the rules id hashes DEFAULTS).
+export { DESKTOP } from "./desktop.js";
 
 export const DEFAULTS = Object.freeze(
   Object.fromEntries(Object.entries(NUMBERS).map(([k, e]) => [k, e.def])));
