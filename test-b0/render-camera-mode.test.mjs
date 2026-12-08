@@ -77,3 +77,69 @@ test("the compass texts exist in en", () => {
   assert.equal(en["wall.compass"], "WALL — PRESS AN ARROW");
   assert.deepEqual(["dir.0", "dir.1", "dir.2", "dir.3"].map((k) => en[k]), ["NORTH", "EAST", "SOUTH", "WEST"]);
 });
+
+// fix round 1 (review): fixed-north's ghosts, minimap and fit reset
+
+// a canvas that notes its context's fillRect calls (the minimap's background)
+function notingCanvas(W, H, log){
+  const ctx = new Proxy({}, {
+    get(o, k){ if (k in o) return o[k];
+      if (k === "fillRect") return (...a) => log.push(a);
+      if (k === "measureText") return () => ({ width: 10 });
+      return () => {}; },
+    set(o, k, v){ o[k] = v; return true; },
+  });
+  return { width: W, height: H, getContext: () => ctx };
+}
+
+test("fixed-north: a ghost with see.maze false is not drawn, one with see.maze true is", () => {
+  const { r, v } = setup(0);
+  r.setCamera("fixed-north");
+  const el = fakeCanvas(800, 600);
+  r.mount(el);
+  const g = v.ghosts[0];                  // seed 7 has one ghost: a second one, seen, beside it
+  const ghosts = [{ ...g, see: { ...g.see, maze: false } }, { ...g, ci: 9, see: { ...g.see, maze: true } }];
+  r.frame({ ...v, ghosts }, 0);
+  const drawn = el.dataset.ghosts.split(",");
+  assert.ok(!drawn.includes(String(ghosts[0].ci)), "the hidden ghost is not drawn");
+  assert.ok(drawn.includes(String(ghosts[1].ci)), "the seen ghost is drawn");
+});
+
+test("fixed-north: the minimap is skipped while the whole maze fits", () => {
+  const draw = (mode) => {
+    const { r, v } = setup(0), log = [];
+    r.setCamera(mode);
+    r.mount(fakeCanvas(800, 600), notingCanvas(800, 600, log));
+    r.frame(v, 0);
+    return log.length;
+  };
+  assert.ok(draw("follow-rotate") > 0, "follow-rotate draws the minimap on the top layer");
+  assert.equal(draw("fixed-north"), 0, "fixed-north, whole maze: no minimap");
+});
+
+// the 28×31 view widened to 40 columns (empty cells), my hero moved to x
+function widened(v, x){
+  const cols = 40, maze = new Array(cols * v.rows).fill(0);
+  for (let y = 0; y < v.rows; y++)
+    for (let c = 0; c < v.cols; c++) maze[y * cols + c] = v.maze[y * v.cols + c];
+  const heroes = v.heroes.map((h, i) => (i === v.me ? { ...h, x } : h));
+  return { ...v, cols, maze, heroes };
+}
+
+test("fixed-north: a new maze size gets a fresh fit, not the old one's dead zone", () => {
+  // 300×300 is too small for 28×31 (cell 12): the camera follows the hero
+  const { r, v } = setup(0);
+  r.setCamera("fixed-north");
+  r.mount(fakeCanvas(300, 300));
+  r.frame(v, 0);
+  const v2 = widened(v, 20);
+  assert.equal(r.toScreen(v2, 0, 0), null, "no stale fit for a maze not drawn yet");
+  r.frame(v2, 0);
+  const fresh = setup(0).r;
+  fresh.setCamera("fixed-north");
+  fresh.mount(fakeCanvas(300, 300));
+  fresh.frame(v2, 0);
+  assert.deepEqual(r.toScreen(v2, 0, 0), fresh.toScreen(v2, 0, 0));
+  // the old dead zone would have kept ox at -24 (hero x 20 still inside it)
+  assert.deepEqual(r.toScreen(v2, 0, 0), [-96 + 6, -72 + 6]);
+});
