@@ -20,7 +20,8 @@
 //   and hp kept. Fewer free cells than slots: the slots past them are lost.
 //   The pack is emptied, sel 0, a running dash ends (death ends what the
 //   hero had in effect).
-// clearFloor(w): no piles (a failed attempt, the maze owned); packs stay.
+// clearFloor(w): no piles but the maze's bait (a failed attempt, the maze
+//   owned: the bait stays, a new owner inherits it); packs stay.
 // Pure and integer-only: no DOM, no Math.random, no time.
 "use strict";
 
@@ -123,7 +124,7 @@ function spawnArtifact(w){
 
 function clearFloor(w){
   const s = artOf(w);
-  if (s) s.floor = [];
+  if (s) s.floor = s.floor.filter((f) => f.bait === 1);   // the maze's bait stays
 }
 
 export { spawnArtifact, takeArtifact, scatterPack, clearFloor, isFree, inMap };

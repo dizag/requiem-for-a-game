@@ -62,8 +62,10 @@ function applySet(w, seat, c){
   PLACE[roomFor(w, s, c.x, c.y)](w, s, f);
 }
 
+// left / hp: missing, null or a count (layer.js isSlot's rule)
+const isNullOr = (v) => v === undefined || v === null || (isInt(v) && v >= 0);
 const checkSet = (w, seat, c) => artOf(w) !== null && !!c && own.call(CATALOG.types, c.type) && c.count === 1
-  && isInt(c.x) && isInt(c.y) && inMap(w, c.x, c.y);
+  && isInt(c.x) && isInt(c.y) && inMap(w, c.x, c.y) && isNullOr(c.left) && isNullOr(c.hp);
 
 // by "the slot has a piece to give": one piece out, told
 const slotAt = (w, s, c) => (s.pack[c.seat] ?? []).findIndex((x) => x.type === c.type && x.on !== true);

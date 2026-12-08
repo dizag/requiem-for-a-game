@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 const Core = await import("./fixtures/core.mjs");
 const { artOf, packOf, artifactsLayer } = await import("../src/plugins/artifacts/layer.js");
 const { baitOf } = await import("../src/plugins/artifacts/bait.js");
+const artifacts = (await import("../src/plugins/artifacts/index.js")).default;
 const view = await import("../src/plugins/artifacts/view.js");
 const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
 const { keyOf, keyXY } = await import("../src/core/machine/util.js");
@@ -55,6 +56,27 @@ test("baitSet puts one bait pile", () => {
   assert.equal(floorOf(w).length, 1);
   assert.equal(floorOf(w)[0].bait, 1);
   assert.equal(w.kindAt(a), "artifact");
+});
+
+test("baitSet refuses a bad left or hp", () => {
+  const w = world();
+  const [a] = plainCells(w, 1);
+  for (const c of [{ left: "x" }, { hp: 1.5 }, { left: -1 }, { hp: "3" }])
+    assert.equal(bset(w, a, "shield", c), false, JSON.stringify(c));
+  assert.equal(bset(w, a, "shield", { left: 5, hp: 2 }), true);
+});
+
+test("a reset or a capture keeps the bait, clears other piles", () => {
+  for (const hook of ["onReset", "onOwned"]){
+    const w = world();
+    const [a, b] = plainCells(w, 2);
+    bset(w, a);
+    floorOf(w).push({ key: b, type: "bombs", count: 1, left: null, hp: null });
+    const bait = baitOf(w);
+    artifacts.hooks[hook](w);
+    assert.deepEqual(baitOf(w), bait, hook);
+    assert.equal(floorOf(w).length, 1, hook);
+  }
 });
 
 test("baitSet check refuses bad input", () => {
