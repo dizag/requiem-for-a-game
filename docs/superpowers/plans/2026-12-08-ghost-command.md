@@ -6,7 +6,7 @@
 
 **Architecture:**
 - ПАТРУЛ е сегашният шаблон `ghost.patrol` с област около точката и `onDetect:"aggressive"`.
-- ЗАСАДА е `ghost.ambush` с ново поле `bait:true`: духът стои у дома, а собственият му спусък мълчи. Спусъкът е радарът на примамката. Той е общ за лабиринта и живее в слоя на `ghost-ambush`.
+- ЗАСАДА маха шаблона на избраните духове (`tplClear`): те се движат свободно като обикновени духове (собственик 2026-12-08: „не чакат, а се движат“). Спусъкът е радарът на примамката. Той е общ за лабиринта и живее в слоя на `ghost-ambush`.
 - Примамката е купчинка в слоя `artifacts` със знак `bait:1`. Поставя я relay-only команда `baitSet`.
 - Предметът се взима там, където живее раницата:
   - собственикът седи в стая: `packTake` там, отговор с доклад `baitTook`;
@@ -116,8 +116,8 @@
 
 **Files:**
 - Modify: `src/plugins/ghost-ambush/pincer.js` (`pointSpots`, `assignPincer`)
-- Modify: `src/plugins/ghost-ambush/index.js` (`check`/`valid`/`make` приемат `bait`; нов слой `radar`; тикът)
-- Modify: `src/plugins/ghost-ambush/rules.js` (спусъкът на духа мълчи при `tpl.bait`; краят на събитие `"bait"`)
+- Modify: `src/plugins/ghost-ambush/index.js` (нов слой `radar`; тикът)
+- Modify: `src/plugins/ghost-ambush/rules.js` (краят на събитие `"bait"`)
 - Modify: `src/config/config.json`, `src/config/numbers-table.js` (`BAIT_RADAR`)
 - Test: `test-b0/ghost-bait.test.mjs` (нов, с `ownedWorld` като ghost-ambush.test.mjs)
 
@@ -126,7 +126,6 @@
 - Produces:
   - `pointSpots(w, x, y) -> {front:{cell:null, exits}, back:{cell:null, exits:[]}}`. `exits` са най-близките разклонения по всяка отворена посока от (x,y), подредени по разстояние.
   - `assignPincer` приема `commander < 0` (никой не гони пръв) и прескача слотове с `cell === null`.
-  - Шаблонът `{kind:"ghost.ambush", home:[x,y], restUntil:-1, bait:true}`.
   - Слоят `radar: {restUntil}`, начално -1, сериализиран и в checksum.
 
 - [ ] **Step 1: Тестове.**
@@ -139,7 +138,7 @@
     - бяга по-далеч от `AMBUSH_ESCAPE` от всички духове: същото;
     - засилва се: духовете бягат, както днес.
   - Преди `restUntil` радарът мълчи.
-  - Дух с `bait:true` не се задейства сам, когато герой мине на `AMBUSH_RANGE` от него. Стар `ghost.ambush` без `bait` още се задейства (старите записи).
+  - Дух без шаблон (свободен) също получава заповед от радара; след края на събитието пак е свободен. Стар `ghost.ambush` още работи както днес (старите записи).
   - Взета примамка: радарът мълчи.
   - Без жив дух: няма събитие и `restUntil` не се мени.
   - `BAIT_RADAR` е 10 в `DEFAULTS`, а `checkConfig` минава.
@@ -211,7 +210,7 @@
   - `pressGhost(S, g)` го маха от групата или го връща. `pressAll(S, view)` избира всички живи. `pressType(S, type)` сменя вида. Нито едно от трите не праща нищо.
   - `tapCell(S, view, cell, pack) -> intent[]`:
     - ПАТРУЛ: по едно `{k:"cmd", c:{k:"tpl", ghost, kind:"ghost.patrol", region, onDetect:"aggressive", range}}` на жив избран дух. `region` е `regionOf(view, c ± PATROL_AREA)`.
-    - ЗАСАДА: по едно `{k:"cmd", c:{k:"tpl", ghost, kind:"ghost.ambush", home:[клетката на духа], bait:true}}` и едно `{k:"bait", type, x, y}`.
+    - ЗАСАДА: по едно `{k:"cmd", c:{k:"tplClear", ghost}}` на жив избран дух (свободно движение) и едно `{k:"bait", type, x, y}`.
   - `pressClear(S) -> [{k:"bait", clear:true}]`.
   - `pickBait(pack, last) -> type | null`: `last`, ако го има в раницата с count > 0; иначе първият слот с count > 0; иначе null.
   - `baitBlock(S, view, cell, pack) -> null | "cmd.bait.none" | "cmd.bait.busy"`: няма предмет, или на клетката вече има купчинка (`view.plugins.artifacts.floor`).
@@ -221,7 +220,7 @@
   - Цъкане на дух го маха; второ го връща; ВСИЧКИ връща всички живи.
   - ПАТРУЛ с 3 избрани: едно цъкане дава 3 `tpl` с `onDetect:"aggressive"` и област с радиус 3.
   - Стена: най-близката отворена клетка, както днес.
-  - ЗАСАДА: `tpl` на всеки избран с неговата клетка за `home` и точно едно `{k:"bait"}`.
+  - ЗАСАДА: `tplClear` на всеки избран и точно едно `{k:"bait"}`.
   - ЗАСАДА без предмет или на заета клетка: `[]` и `baitBlock` дава ключа.
   - Празна група: `[]`.
   - Мъртъв дух в групата: не получава заповед.
