@@ -251,6 +251,34 @@
     .pack-slot.sel,#cmd button.on{outline:3px solid Highlight}
     .siege-alert{border-bottom:2px solid CanvasText}
   }
+  /* desktop view */
+  /* desktop view: maze left, side column right. The side column is .wrap's own
+     scroll (its other children stack in column "side"); #stage is sticky and
+     100dvh high, so the maze never scrolls with it. The maze box takes its size
+     from the grid (Task 7's ResizeObserver reads it); the canvas fills the box
+     absolutely, so the canvas size never feeds back into the layout. */
+  body[data-view="desktop"] .wrap{display:grid;grid-template-areas:"game side";grid-template-columns:1fr minmax(18rem,24rem);
+    grid-auto-rows:auto;align-items:start;justify-items:stretch;gap:0 12px;height:100dvh;box-sizing:border-box;padding:0;
+    overflow:auto;overscroll-behavior:contain;container-type:inline-size}
+  body[data-view="desktop"] .wrap > :not(#stage){grid-column:side;box-sizing:border-box;width:100%;max-width:none;margin:0 0 8px;padding-inline:8px}
+  body[data-view="desktop"] #stage{grid-area:game;grid-row:1 / span 40;position:sticky;top:0;align-self:start;height:100dvh;max-width:none;
+    min-width:0;box-sizing:border-box;padding:8px;display:grid;grid-template-rows:minmax(0,1fr) auto}
+  body[data-view="desktop"] .cv-box{width:100%;height:100%;max-width:none;max-height:none;min-height:0;min-width:0}
+  body[data-view="desktop"] #cv{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none}
+  body[data-view="desktop"] .hud-art{width:auto;min-width:0}
+  body[data-view="desktop"] #cmd{width:100%;max-width:none}
+  body[data-view="desktop"] .btns{width:100%;max-width:none;gap:8px;flex-wrap:wrap}
+  body[data-view="desktop"] #bl,body[data-view="desktop"] #br,body[data-view="desktop"] #bu{display:none}
+  body[data-view="desktop"] button{min-block-size:24px}
+  body[data-view="desktop"] .btns button{padding:8px 0;font-size:14px}
+  body[data-view="desktop"] [data-key]::after{content:" " attr(data-key);opacity:.7;font-weight:400}
+  body[data-view="desktop"] #eventLog{position:static;inset:auto;height:auto;max-height:12rem;overflow:auto;overscroll-behavior:contain;
+    border-radius:8px;pointer-events:auto}
+  body[data-view="desktop"] #eventLogBtn{display:none}
+  body[data-view="desktop"] #worldMap{max-width:100%}
+  @container (max-width:34rem){
+    body[data-view="desktop"] .btns{gap:4px}
+  }
   /* desktop mode Task 6: the leave dialog (native modal: top layer, Esc, focus) */
   body[data-view="desktop"] dialog.exit-confirm:modal{overscroll-behavior:contain;font-size:14px;color:#cfe9ff;
     background:rgba(7,11,30,.96);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:14px;width:min(360px,92vw)}
