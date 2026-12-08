@@ -2,8 +2,8 @@
 // ({key, type, count:1, left, hp, bait:1}), at most one. The relay's own
 // commands (relay-only, {check, apply}):
 //   baitSet{type, count:1, left, hp, x, y}  puts the bait on a free cell and
-//     takes the old one away. The cell's freedom is NOT in check: on a busy
-//     cell (a pile, a portal, a wall) the new item is given back as a report,
+//     takes the old one away. The cell is NOT in check (free or not, in the
+//     map or not): on a busy or outside cell (a pile, a portal, a wall) the new item is given back as a report,
 //     so the piece never vanishes.
 //   baitClear{}   takes the bait away (nothing: nothing happens, no report).
 //   packTake{seat, type}  one piece out of the seat's pack (a slot that is
@@ -65,7 +65,7 @@ function applySet(w, seat, c){
 // left / hp: missing, null or a count (layer.js isSlot's rule)
 const isNullOr = (v) => v === undefined || v === null || (isInt(v) && v >= 0);
 const checkSet = (w, seat, c) => artOf(w) !== null && !!c && own.call(CATALOG.types, c.type) && c.count === 1
-  && isInt(c.x) && isInt(c.y) && inMap(w, c.x, c.y) && isNullOr(c.left) && isNullOr(c.hp);
+  && isInt(c.x) && isInt(c.y) && isNullOr(c.left) && isNullOr(c.hp);
 
 // by "the slot has a piece to give": one piece out, told
 const slotAt = (w, s, c) => (s.pack[c.seat] ?? []).findIndex((x) => x.type === c.type && x.on !== true);

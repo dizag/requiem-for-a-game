@@ -83,10 +83,22 @@ test("baitSet check refuses bad input", () => {
   const w = world();
   const [a] = plainCells(w, 1);
   const [x, y] = keyXY(a);
-  for (const c of [{ type: "nope" }, { count: 2 }, { x: -1 }, { y: w.ROWS }, { x: 1.5 }])
+  for (const c of [{ type: "nope" }, { count: 2 }, { x: 1.5 }])
     assert.equal(w.applyCmd(0, { k: "baitSet", type: "bombs", count: 1, left: null, hp: null, x, y, ...c }),
       false, JSON.stringify(c));
   assert.equal(baitOf(w), null);
+});
+
+test("baitSet off the map is given back, not dropped", () => {
+  const w = world();
+  for (const c of [{ x: -1 }, { y: w.ROWS }, { x: w.COLS }]) {
+    w.reports = [];
+    const [a] = plainCells(w, 1);
+    const [x, y] = keyXY(a);
+    assert.notEqual(w.applyCmd(0, { k: "baitSet", type: "shield", count: 1, left: 40, hp: 1, x, y, ...c }), false);
+    assert.equal(baitOf(w), null);
+    assert.deepEqual(reps(w, "baitBack"), [{ k: "baitBack", type: "shield", count: 1, left: 40, hp: 1 }], JSON.stringify(c));
+  }
 });
 
 test("a second baitSet returns the first", () => {

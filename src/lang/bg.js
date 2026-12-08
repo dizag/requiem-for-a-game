@@ -91,6 +91,8 @@ export default {
   "refused.tempoValue": "Това темпо не е позволено.",
   "refused.baitOwner": "Само собственикът може да сложи стръв.",
   "refused.baitNoItem": "Нямаш такъв предмет.",
+  "refused.baitCell": "Стръвта не може да е извън лабиринта.",
+  "refused.baitPackFull": "Раницата ти няма място за стръвта, която ще се върне.",
   "refused.baitAsleep": "Лабиринтът спи; изчакай някой да играе в него.",
   // world-map Task 10: the portal's choice and pay panels, the owner's transit notice
   "portal.whose": "Лабиринтът на {name}",

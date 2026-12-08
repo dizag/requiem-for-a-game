@@ -14,13 +14,13 @@ const { OwnerBait } = require("../world/owner-bait.cjs");
 const { TempoSync } = require("../world/tempo-sync.cjs");
 
 function buildEconomySide({ economy, records, homes, feeOf, send, knowledge, clock, nums,
-                            registry, events }) {
+                            registry, events, roomMaps }) {
   const ownerFees = new OwnerFees({ records, homes, feeOf, send });
   const tempoSync = new TempoSync({ registry, homes, stamps: economy.roomStamps, nums });
   const ownerTempo = new OwnerTempo({ records, homes, knowledge, sync: tempoSync, clock, nums, send });
   // ghost-command Task 4: the owner's bait ({t:"bait"}, OwnerBait)
   const ownerBait = new OwnerBait({ records, homes, kits: economy.kits, stamps: economy.roomStamps,
-                                    registry, events, send });
+                                    registry, events, roomMaps, send });
   events.on("joined", (j) => tempoSync.onJoin(j.r));
   const timers = [economy.missionSpawn, economy.missionSweep];
   return {
