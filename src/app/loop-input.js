@@ -15,13 +15,24 @@ export function installInput(L) {
     }
     if (S.world.state !== "play" && !otherWin(S.world, S.seat) && hooks.onEnd) hooks.onEnd();
   }
+  // net: send a turn code (1..3) and track the want it will produce, so a
+  // touch turn and a dir() press stay consistent while codes are in flight
+  const NEXT_WANT = [null, (w) => (w + 3) % 4, (w) => (w + 1) % 4];
+  function sendTurn(code){
+    const h = S.world.heroes[S.seat];
+    net.sendCode(code);
+    if (!h) return;
+    const w = S.netWant ?? h.want;
+    S.netWant = code === 3 ? (h.h + 2) % 4 : NEXT_WANT[code](w);
+    S.netLeft++;
+  }
   function turn(s){
     if (!L.playing()){ L.startOrNext(); return; }
     const gap = S.world.simMs - S.tapT;
     const dbl = gap >= 0 && gap < DBL_MS && S.tapDir === s;
     S.tapT = S.world.simMs; S.tapDir = s;
     const code = dbl ? 3 : (s < 0 ? 1 : 2);
-    if (net){ net.sendCode(code); return; }
+    if (net){ sendTurn(code); return; }
     if (dbl) S.pending = [3];
     else if (S.pending.length < 8) S.pending.push(code);
   }
@@ -33,10 +44,9 @@ export function installInput(L) {
     // counting the codes already sent that no tick has applied yet
     const h = S.world.heroes[S.seat];
     if (!h) return;
-    if (S.netWant === h.want){ S.netWant = null; S.netLeft = 0; }
+    if (!S.netLeft) S.netWant = null;
     const codes = dirCodes({ h: h.h, want: S.netWant ?? h.want }, d | 0);
-    for (const c of codes) net.sendCode(c);
-    if (codes.length){ S.netWant = d | 0; S.netLeft += codes.length; }
+    for (const c of codes) sendTurn(c);
   }
   // bombs Task 6 (Ruling 15): use outside play = start / next, like a
   // turn; in play the net sends code 4, solo it replaces the unconsumed

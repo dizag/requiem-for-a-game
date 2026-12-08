@@ -56,7 +56,7 @@ export function installOpen(L) {
   }
   async function open(){
     net.onTick(L.onTick);
-    net.onResume((b) => { S.world = L.fromBundle(b); L.reportWon(); });
+    net.onResume((b) => { S.world = L.fromBundle(b); S.netWant = null; S.netLeft = 0; L.reportWon(); });
     // net §6.2: I am the carrier of the commander's command
     if (net.onCarry) net.onCarry((req) => {
       const t = net.sendCmdAs(req.seat, req.c, req.id);
@@ -67,7 +67,7 @@ export function installOpen(L) {
     const w = op.bundle ? L.fromBundle(op.bundle)
       : op.snap ? L.fromSnap(op) : makeWorld(op.seed, op.N, L.roomRules(op));
     if (!op.bundle && !op.snap) w.start();          // pac-net.js netInit
-    S.world = w; S.seat = op.seat; S.opened = true; S.acc = 0;
+    S.world = w; S.netWant = null; S.netLeft = 0; S.seat = op.seat; S.opened = true; S.acc = 0;
     L.reportWon();
     // a snap that did not fit: the clean maze replaces it on the relay at
     // the next tick (if I am the steward), so the next MY MAZE does not get
