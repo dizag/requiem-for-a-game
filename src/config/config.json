@@ -16,7 +16,8 @@
     "perHeroes": 2,
     "hunt":     { "speed": 85 },
     "rush":     { "range": 3, "speed": 130 },
-    "ambush":   { "triggerRange": 3, "escapeRange": 12, "rest": 10, "baitRadar": 10 }
+    "ambush":   { "triggerRange": 3, "escapeRange": 12, "rest": 10, "baitRadar": 10 },
+    "persona":  { "ahead": 6 }
   },
   "energizers": { "recharge": 60, "max": 5, "power": 8, "shortPower": 4 },
   "spawn":      { "energizerTries": 60,
@@ -46,7 +47,8 @@
   "commands":   { "route": { "minPoints": 2, "maxPoints": 6 },
                   "range": { "min": 1, "max": 8, "default": 3 },
                   "guard": { "half": 3 },
-                  "patrol": { "area": 3 },
+                  "patrol": { "area": 6 },
+                  "position": { "spread": 4 },
                   "plan":  { "fadeAlpha": 60, "heroR": 45, "meR": 70, "ghostSize": 80,
                              "ringGap": 25, "iconSize": 100,
                              "routeR": 6, "routeFont": 9, "routeCover": 40, "tower": 85,

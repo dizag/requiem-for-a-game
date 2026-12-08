@@ -40,13 +40,14 @@ import ghostRoute from "./ghost-route/index.js";
 import ghostHunt from "./ghost-hunt/index.js";
 import ghostOrders from "./ghost-orders/index.js";
 import ghostAmbush from "./ghost-ambush/index.js";
+import ghostPosition from "./ghost-position/index.js";
 import artifacts from "./artifacts/index.js";
 import portals from "./portals/index.js";
 import mission from "./mission/index.js";
 import spawnShield from "./spawn-shield/index.js";
 import tempo from "./tempo/index.js";
 
-const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, artifacts, portals, mission, spawnShield, tempo]);
+const STD_PLUGINS = Object.freeze([coreCmds, towers, siege, ghostMods, ghostPatrol, ghostRoute, ghostHunt, ghostOrders, ghostAmbush, ghostPosition, artifacts, portals, mission, spawnShield, tempo]);
 
 const REGISTRY = Object.freeze(Object.fromEntries(STD_PLUGINS.map(p => [p.id, p])));
 

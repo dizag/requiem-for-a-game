@@ -323,9 +323,8 @@ test("orders win over the members' own templates", () => {
   const s = setup(RANGE, { place: [, 7], ghosts: 3 });
   const { w, cmd, intr } = s;
   const [x1, y1] = cellOf(w.ghosts[1]);
-  const region = [Math.max(0, x1 - 2), Math.max(0, y1 - 2),
-                  Math.min(w.COLS - 1, x1 + 2), Math.min(w.ROWS - 1, y1 + 2)];
-  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.patrol", region,
+  const center = [x1, y1];   // owner 2026-12-08: round patrol (center = the ghost's cell)
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.patrol", center,
                                          onDetect: "passive", range: 8 }), true);
   assert.equal(w.applyCmd(w.ownerSeat, cmd), true);
   const want = expectedPincer(w, intr, 0);
@@ -640,7 +639,8 @@ test("hot-join mid-ambush", () => {
 });
 
 test("a world with no AMBUSH ghost hashes as before", () => {
-  const bare = Core.STD_PLUGINS.filter(p => p.id !== "ghost-orders" && p.id !== "ghost-ambush");
+  // ghost-position leans on ghost-orders and the ambush's pincer: out with them
+  const bare = Core.STD_PLUGINS.filter(p => !["ghost-orders", "ghost-ambush", "ghost-position"].includes(p.id));
   const a = ownedWorld(7, undefined, 4);
   const b = ownedWorld(7, undefined, 4, bare);
   const da = driver(4242), db = driver(4242);
@@ -921,10 +921,9 @@ test("a resting AMBUSH ghost that sees a powered hero signals the flee", () => {
 // route (default 1 and 2: ghost 3 keeps none). The event's order lives in ghost-orders' slot, beside the
 // template; the template is never overwritten.
 function withOrders(w, patrol = 1, rt = 2){
-  const box = (x, y) => [Math.max(0, x - 2), Math.max(0, y - 2),
-                         Math.min(w.COLS - 1, x + 2), Math.min(w.ROWS - 1, y + 2)];
+  const box = (x, y) => [x, y];   // owner 2026-12-08: round patrol (center = the ghost's cell)
   assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: patrol, kind: "ghost.patrol",
-                                         region: box(...cellOf(w.ghosts[patrol])),
+                                         center: box(...cellOf(w.ghosts[patrol])),
                                          onDetect: "passive", range: 2 }), true);
   const g2 = cellOf(w.ghosts[rt]);
   const route = [...bfs(w, g2)].filter(([k, v]) => v === 6 || v === 12)
@@ -1004,9 +1003,8 @@ test("a new owner order during the event applies at once and is the one after th
   assert.ok(e);
   // the owner's latest word: ghost 2 gets a patrol instead of its route
   const [x2, y2] = cellOf(w.ghosts[2]);
-  const region = [Math.max(0, x2 - 2), Math.max(0, y2 - 2),
-                  Math.min(w.COLS - 1, x2 + 2), Math.min(w.ROWS - 1, y2 + 2)];
-  const newer = { k: "tpl", ghost: 2, kind: "ghost.patrol", region, onDetect: "passive", range: 2 };
+  const center = [x2, y2];   // owner 2026-12-08: round patrol (center = the ghost's cell)
+  const newer = { k: "tpl", ghost: 2, kind: "ghost.patrol", center, onDetect: "passive", range: 2 };
   assert.equal(w.applyCmd(w.ownerSeat, newer), true);
   assert.equal(orderOf(w, 2), null, "it leaves the event at once");
   assert.deepEqual(members(w, e.id), [0, 1, 3]);
@@ -1016,7 +1014,7 @@ test("a new owner order during the event applies at once and is the one after th
   step(w, drive);
   assert.deepEqual(live(w, "ambush"), []);
   assert.equal(w.tpl[2].kind, "ghost.patrol", "the latest word, not the route");
-  assert.deepEqual(w.tpl[2].region, latest.region);
+  assert.deepEqual(w.tpl[2].center, latest.center);
   assert.deepEqual(behaviour(w, 2), ["templated"]);
 });
 

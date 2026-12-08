@@ -1,23 +1,28 @@
 // ghost-patrol/view.js — adapter side of the ghost patrol plugin (canvas 2D).
-// drawRegion strokes a patrol region's outline in the ghost's colour; the
-// command panel's plan calls it (command-plan.js). Pure: it reads only
-// its arguments, never the world or globals, and touches no DOM at import.
-//   region  [x0, y0, x1, y1] (cells, inclusive)
+// drawArea marks a patrol's area (owner 2026-12-08: the cells within
+// PATROL_AREA steps along the paths, not a square) in the ghost's colour: a
+// small see-through square on each cell. The command panel's plan calls it
+// (command-plan.js). Pure: it reads only its arguments, never the world or
+// globals, and touches no DOM at import.
+//   area    [[x, y], ...] the area's cells
 //   color   CSS colour of the ghost
-//   cellPx  pixels per cell; ctx is in world space with cell centers at
-//           cell * cellPx (as towers/view.js), so the outline runs along the
-//           outer cell edges, half a cell out from the corner centers.
+//   cellPx  pixels per cell; ctx is in world space with cell centres at
+//           cell * cellPx (as towers/view.js).
 
-function drawRegion(ctx, region, color, cellPx){
-  if (!region || region.length !== 4) return;
-  const [x0, y0, x1, y1] = region;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(1, cellPx / 8);
-  ctx.strokeRect((x0 - 0.5) * cellPx, (y0 - 0.5) * cellPx,
-                 (x1 - x0 + 1) * cellPx, (y1 - y0 + 1) * cellPx);
+const AREA_ALPHA = 0.35;   // drawing only: how see-through the marks are
+const AREA_SIZE = 0.5;     // drawing only: a mark's side, of a cell
+
+function drawArea(ctx, area, color, cellPx){
+  if (!Array.isArray(area) || !area.length) return;
+  const s = cellPx * AREA_SIZE;
+  ctx.save();
+  ctx.globalAlpha = AREA_ALPHA;
+  ctx.fillStyle = color;
+  for (const [x, y] of area) ctx.fillRect(x * cellPx - s / 2, y * cellPx - s / 2, s, s);
+  ctx.restore();
 }
 
 // No draw2d (owner 2026-12-08): the orders are drawn only in the command
 // panel's plan (command-plan.js), never on the maze the hero plays in.
 
-export { drawRegion };
+export { drawArea };

@@ -65,7 +65,8 @@ const TODAY = {
   // maps-are-data commit 1: the owner command limits (were literals 2..6
   // points / range 1..8 in ghost-route, ghost-patrol and the command panel)
   ROUTE_MIN: 2, ROUTE_MAX: 6, CMD_RANGE_MIN: 1, CMD_RANGE_MAX: 8,
-  CMD_RANGE_DEF: 3, GUARD_HALF: 3, PATROL_AREA: 3,
+  CMD_RANGE_DEF: 3, GUARD_HALF: 3, PATROL_AREA: 6,   // owner 2026-12-08: path steps, a circle (was a 3-cell square half)
+  POSITION_SPREAD: 4, PERSONA_AHEAD: 6,   // owner 2026-12-08: POSITION and the ghosts' personalities (new numbers)
   // command panel Task 3 fix: the small plan's drawing sizes (% values)
   PLAN_FADE: 60, PLAN_HERO_R: 45, PLAN_ME_R: 70, PLAN_GHOST: 80, PLAN_RING_GAP: 25, PLAN_ICON: 100,
   PLAN_ROUTE_R: 6, PLAN_ROUTE_FONT: 9,

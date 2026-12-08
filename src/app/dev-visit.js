@@ -79,15 +79,10 @@ function createVisitPolicy(opts){
     let tx = -1, ty = -1;
     if (best){
       const gx = Math.round(best.x / S), gy = Math.round(best.y / S);
-      const r = w.tpl[best.ci].region;
+      const r = w.tpl[best.ci].center;
       if (chase === bi || bd <= 6 || !Array.isArray(r)){ tx = gx; ty = gy; chase = bi; }
       else {
-        const mx = (r[0] + r[2]) / 2, my = (r[1] + r[3]) / 2;
-        let rd = Infinity;
-        for (let y = r[1]; y <= r[3]; y++) for (let x = r[0]; x <= r[2]; x++){
-          const dd = Math.abs(x - mx) + Math.abs(y - my);
-          if (w.cell(x, y) && dd < rd){ rd = dd; tx = x; ty = y; }
-        }
+        tx = r[0]; ty = r[1];
         if (tx === hx && ty === hy){ tx = gx; ty = gy; chase = bi; }
       }
     }

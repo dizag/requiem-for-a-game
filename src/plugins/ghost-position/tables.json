@@ -1,0 +1,10 @@
+{
+  "states": {
+    "positioner": ["owned", "tplPosition"],
+    "positionClock": ["ownedMode", "hasOrders"]
+  },
+  "timers": { "positionClock": { "world": { "tick": [["positionTick"]] } } },
+  "ghostTemplate": {
+    "positioner": { "ghost": { "aim": [["positionAim"]], "target": [["positionAim"]] } }
+  }
+}

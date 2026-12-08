@@ -150,10 +150,11 @@ test("no win at 3 towers", () => {
   }
 });
 
+// owner 2026-12-08: round patrol (center, not region)
 test("handover clears tpl and sets ownerSeat", () => {
   const w = ownedWorld();
   assert.equal(w.applyCmd(OWNER, { k: "tpl", ghost: 0, kind: "ghost.patrol",
-    region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "passive", range: 3 }), true);
+    center: [[...w.reach][0] % w.COLS, Math.floor([...w.reach][0] / w.COLS)], onDetect: "passive", range: 3 }), true);
   assert.notEqual(w.tpl[0], null);
   const nTpl = w.tpl.length;
   // a second attacker with a counter of its own

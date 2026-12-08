@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/config/numbers.js";
 
 test("config: panel range default, guard half and the patrol area", () => {
-  assert.equal(DEFAULTS.PATROL_AREA, 3);
+  assert.equal(DEFAULTS.PATROL_AREA, 6);   // owner 2026-12-08: round patrol
   assert.equal(DEFAULTS.CMD_RANGE_DEF, 3);
   assert.equal(DEFAULTS.GUARD_HALF, 3);
   assert.ok(DEFAULTS.CMD_RANGE_DEF >= DEFAULTS.CMD_RANGE_MIN && DEFAULTS.CMD_RANGE_DEF <= DEFAULTS.CMD_RANGE_MAX);
@@ -54,13 +54,16 @@ test("range is clamped to CMD_RANGE_MIN..CMD_RANGE_MAX", () => {
 });
 test("orderInView reads the plugins' entries; null type without one", () => {
   const view = { cols: 10, rows: 10, maze: new Array(100).fill(0), ghosts: [], plugins: {
-    "ghost-patrol": { ghosts: [{ ghost: 0, ci: 0, region: [1, 1, 4, 4] }] },
+    "ghost-patrol": { ghosts: [{ ghost: 0, ci: 0, center: [2, 2], area: [[2, 2], [2, 3]] }] },   // owner 2026-12-08: round patrol
+    "ghost-position": { ghosts: [{ ghost: 5, ci: 5, point: [7, 8] }] },
     "ghost-route": { ghosts: [{ ghost: 3, ci: 3, route: [[1, 1], [3, 3]] }] },
     "ghost-ambush": { ghosts: [{ ghost: 4, ci: 4, home: [5, 6] }] },
     "ghost-mods": { ghosts: [{ ghost: 3, ci: 3, mod: "stealth" }] },
   } };
-  assert.deepEqual(orderInView(view, 0), { type: "guard", region: [1, 1, 4, 4], route: [], home: null, mod: "none" });
-  assert.deepEqual(orderInView(view, 3), { type: "patrol", region: null, route: [[1, 1], [3, 3]], home: null, mod: "stealth" });
-  assert.deepEqual(orderInView(view, 4), { type: "ambush", region: null, route: [], home: [5, 6], mod: "none" });
+  assert.deepEqual(orderInView(view, 0), { type: "guard", point: null, area: [[2, 2], [2, 3]], route: [], home: null, mod: "none" });
+  assert.deepEqual(orderInView(view, 3), { type: "patrol", point: null, area: null, route: [[1, 1], [3, 3]], home: null, mod: "stealth" });
+  assert.deepEqual(orderInView(view, 4), { type: "ambush", point: null, area: null, route: [], home: [5, 6], mod: "none" });
+  // owner 2026-12-08: POSITION
+  assert.deepEqual(orderInView(view, 5), { type: "position", point: [7, 8], area: null, route: [], home: null, mod: "none" });
   assert.equal(orderInView(view, 7).type, null);
 });

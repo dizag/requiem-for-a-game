@@ -47,7 +47,7 @@ test("the plugin carries the catalog sum in its version; STD has it after ghost-
   assert.equal(artifacts.id, "artifacts");
   assert.equal(artifacts.version, versionFor(CATALOG));
   const ids = STD_PLUGINS.map(p => p.id);
-  assert.equal(ids.indexOf("artifacts"), ids.indexOf("ghost-ambush") + 1);
+  assert.equal(ids.indexOf("artifacts"), ids.indexOf("ghost-position") + 1);   // owner 2026-12-08: POSITION sits between ghost-ambush and artifacts
 });
 
 test("layer round-trips", () => {

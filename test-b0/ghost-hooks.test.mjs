@@ -256,16 +256,16 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 // pickType draw + 2 a placement try), so every later wander value shifts:
 // 329481684 -> 2518273390. loopErr empty.
 // owner 2026-12-05 (ghost pace 604 -> 465): 2518273390 -> 92001167.
-const PATROL_HASH_600 = 92001167;
+// owner 2026-12-08: round patrol (centre templates, area target, personalities): 92001167 -> 935213050.
+const PATROL_HASH_600 = 935213050;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);
   const drive = driver(9090);
   for (let i = 0; i < w.ghosts.length; i++){
     const [gx, gy] = cellOf(w.ghosts[i]);
-    const region = [Math.max(0, gx - 3), Math.max(0, gy - 3),
-                    Math.min(w.COLS - 1, gx + 3), Math.min(w.ROWS - 1, gy + 3)];
-    assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: i, kind: "ghost.patrol", region,
+    const center = [gx, gy];   // owner 2026-12-08: round patrol (center = the ghost's cell)
+    assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: i, kind: "ghost.patrol", center,
                                            onDetect: i % 2 ? "passive" : "aggressive",
                                            range: 4 }), true);
   }
@@ -284,9 +284,8 @@ test("a world with only ghost.patrol templates hashes as before", () => {
 test("route / hunt / ambush rows: off on a GUARD and an untemplated ghost", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);
   const [gx, gy] = cellOf(w.ghosts[0]);
-  const region = [Math.max(0, gx - 3), Math.max(0, gy - 3),
-                  Math.min(w.COLS - 1, gx + 3), Math.min(w.ROWS - 1, gy + 3)];
-  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
+  const center = [gx, gy];   // owner 2026-12-08: round patrol (center = the ghost's cell)
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 0, kind: "ghost.patrol", center,
                                          onDetect: "aggressive", range: 4 }), true);
   assert.equal(w.tpl[0].kind, "ghost.patrol");
   assert.equal(w.tpl[1] || null, null, "ghost 1 has no template");

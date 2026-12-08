@@ -7,7 +7,15 @@
 //             neighbour (DIRS order) back inside (adjacent: the core takes it
 //             even as a reverse, so a ghost never drifts off down a corridor)
 //   holdFar   hold, farther                                  -> the point
-//   chaseOn   chase, the hero alive                          -> its cell
+//   chase*    chase, the hero alive: by the ghost's character
+//             (./persona.js, ci mod 4; owner 2026-12-08: a group must not
+//             walk in one file, and no ghost ever stops):
+//     chaseRush     the rusher   -> the hero's cell
+//     chaseFlank    the flanker  -> the corridor's end ahead of the hero
+//     chaseCut      the cutter   -> the corridor's end behind the hero
+//     chaseWilful   the wilful   -> a side corridor's end (else behind)
+//             each at most PERSONA_AHEAD steps from the hero; a ghost that
+//             close to the hero goes straight for it
 //   fleeOn    flee, the hero alive  -> w.fleeCell(g, hero) (null = none)
 // No state (no order, or a dead hero): no answer (null); ending the event is
 // the sender's job. Each check and method gets (world, ghost); the order is
@@ -19,6 +27,7 @@ import { bfs, key } from "../ghost-patrol/index.js";
 import { DIRS } from "../../core/units.js";
 import { ROAM } from "../../core/machine/ghost-aim.js";
 import { cellOf, keyXY } from "../../core/machine/util.js";
+import { PERSONA_CHECKS, leadCell } from "./persona.js";
 
 const xy = m => { const c = cellOf(m); return [c.x, c.y]; };
 const roam = w => w.numbers.GHOST_ROAM;
@@ -43,6 +52,7 @@ export const CHECKS = Object.freeze({
   // the ghost is exactly one step outside that ring
   atRingEdge: (w, g) => fromPoint(w, slot(w, g), roam(w) + 1).get(key(...xy(g))) === roam(w) + 1,
   heroGone: (w, g) => { const h = heroOf(w, g); return !h || !h.alive; },
+  ...PERSONA_CHECKS,
 });
 
 const of = fn => (acc, { world, subject }) => fn(world, subject);
@@ -56,5 +66,8 @@ export const METHODS = Object.freeze({
   }),
   orderGoToPoint: of((w, g) => slot(w, g).cell),
   orderHeroCell: of((w, g) => key(...xy(heroOf(w, g)))),
+  orderFlankCell: of((w, g) => leadCell(w, g, heroOf(w, g), "flank")),
+  orderCutCell: of((w, g) => leadCell(w, g, heroOf(w, g), "cut")),
+  orderWilfulCell: of((w, g) => leadCell(w, g, heroOf(w, g), "wilful")),
   orderFleeCell: of((w, g) => w.fleeCell(g, heroOf(w, g))),
 });

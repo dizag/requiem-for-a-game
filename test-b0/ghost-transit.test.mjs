@@ -75,8 +75,8 @@ test("an aggressive patrol never chases the paid passer for 50 ticks", () => {
   const [x, y] = quietCell(w);
   stand(w, PASSER, [x, y]);
   w.ghosts[0].rest = 0; w.ghostSet(0, x - 1, y, 0, 0);
-  const region = [x - 3, Math.max(0, y - 2), x + 3, y + 2];
-  assert.equal(w.applyCmd(OWNER, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
+  const center = [x - 1, y];   // owner 2026-12-08: round patrol (the ghost's cell)
+  assert.equal(w.applyCmd(OWNER, { k: "tpl", ghost: 0, kind: "ghost.patrol", center,
                                    onDetect: "aggressive", range: 8 }), true);
   const seen = [], real = ON_DETECT.aggressive;
   ON_DETECT.aggressive = (ww, g, h) => { seen.push(h.id); return real(ww, g, h); };

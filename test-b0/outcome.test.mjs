@@ -686,8 +686,7 @@ test("XC carried lands on same tick everywhere", async () => {
     const w0 = W.loop.world();
     const [gx, gy] = [Math.round(w0.ghosts[0].x / 1000), Math.round(w0.ghosts[0].y / 1000)];
     const tpl = { k: "tpl", ghost: 0, kind: "ghost.patrol",
-                  region: [Math.max(0, gx - 3), Math.max(0, gy - 3),
-                           Math.min(w0.COLS - 1, gx + 3), Math.min(w0.ROWS - 1, gy + 3)],
+                  center: [gx, gy],   // owner 2026-12-08: round patrol
                   onDetect: "aggressive", range: 4 };
     assert.equal(W.loop.cmd(tpl), true, "the watcher's cmd did not go out as XC");
     await until(() => live.every((r) => r.loop.world().tpl[0]), 6000, "the tpl everywhere");
@@ -753,8 +752,7 @@ test("I1: a delayed stamp after a re-hand and a stale carry after a reconnect", 
     const w0 = W.loop.world();
     const [gx, gy] = [Math.round(w0.ghosts[0].x / 1000), Math.round(w0.ghosts[0].y / 1000)];
     const tpl = { k: "tpl", ghost: 0, kind: "ghost.patrol",
-                  region: [Math.max(0, gx - 3), Math.max(0, gy - 3),
-                           Math.min(w0.COLS - 1, gx + 3), Math.min(w0.ROWS - 1, gy + 3)],
+                  center: [gx, gy],   // owner 2026-12-08: round patrol
                   onDetect: "aggressive", range: 4 };
     assert.equal(W.loop.cmd(tpl), true);
     await until(() => B.net.status().carrying === 1, 3000, "B holds the XR");

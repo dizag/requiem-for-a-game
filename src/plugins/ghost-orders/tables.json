@@ -4,6 +4,10 @@
     "holdEdge": ["orderable", "actHold", "!nearPoint", "atRingEdge"],
     "holdFar":  ["orderable", "actHold", "!nearPoint", "!atRingEdge"],
     "chaseOn":  ["orderable", "actChase", "!heroGone"],
+    "chaseRush":   ["chaseOn", "persRush"],
+    "chaseFlank":  ["chaseOn", "persFlank"],
+    "chaseCut":    ["chaseOn", "persCut"],
+    "chaseWilful": ["chaseOn", "persWilful"],
     "fleeOn":   ["orderable", "actFlee", "!heroGone"],
     "ordersClock": ["ownedMode", "hasOrders"]
   },
@@ -12,7 +16,10 @@
     "holdNear": { "ghost": { "order": [["orderRoam"]] } },
     "holdEdge": { "ghost": { "order": [["orderStepBack"]] } },
     "holdFar":  { "ghost": { "order": [["orderGoToPoint"]] } },
-    "chaseOn":  { "ghost": { "order": [["orderHeroCell"]] } },
+    "chaseRush":   { "ghost": { "order": [["orderHeroCell"]] } },
+    "chaseFlank":  { "ghost": { "order": [["orderFlankCell"]] } },
+    "chaseCut":    { "ghost": { "order": [["orderCutCell"]] } },
+    "chaseWilful": { "ghost": { "order": [["orderWilfulCell"]] } },
     "fleeOn":   { "ghost": { "order": [["orderFleeCell"]] } }
   }
 }

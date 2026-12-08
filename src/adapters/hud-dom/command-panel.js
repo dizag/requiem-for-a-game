@@ -120,8 +120,8 @@ function createCommandPanel(o){
   const point = (p) => p.join(",");
 
   // owner 2026-12-08: an empty pack turns AMBUSH off for real (disabled, not
-  // only dimmed); if the last item went down as bait, the panel is back on PATROL
-  const backOffAmbush = () => { if (S.type === "ambush" && OFF.type("ambush")) S.type = "patrol"; };
+  // only dimmed); if the last item went down as bait, the panel is back on POSITION
+  const backOffAmbush = () => { if (S.type === "ambush" && OFF.type("ambush")) S.type = "position"; };
 
   function paintButtons(){
     backOffAmbush();

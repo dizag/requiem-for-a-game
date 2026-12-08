@@ -18,6 +18,8 @@ const { createCanvas2D } = await import("../src/adapters/render-canvas2d/render.
 const { loadAssets, PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js");
 const towersView = await import("../src/plugins/towers/view.js");
 const patrolView = await import("../src/plugins/ghost-patrol/view.js");
+const { areaCells } = await import("../src/plugins/ghost-patrol/index.js");
+const { keyXY } = await import("../src/core/machine/util.js");
 const { scenarios } = require(path.join(ROOT, "tools/golden/scenarios.cjs"));
 const { runScenario } = require(path.join(ROOT, "tools/golden/run.cjs"));
 
@@ -127,18 +129,18 @@ test("view: cq-weave-9 at tick 300 has the 4 towers in plugins.towers", () => {
   // artifacts T7: the bombs view moved to the artifacts plugin
   // maze tempo (spec 2026-12-06): the tempo plugin, last, has a View entry
   // in every conquest world
-  assert.deepEqual(Object.keys(v.plugins), ["towers", "ghost-patrol", "artifacts", "tempo"], "plugin order");
+  assert.deepEqual(Object.keys(v.plugins), ["towers", "ghost-patrol", "ghost-position", "artifacts", "tempo"], "plugin order");   // owner 2026-12-08: POSITION
   assert.deepEqual(v.plugins.tempo, { pct: 100, next: null });
 });
 
 test("view: ghost-patrol entry carries the templated ghosts; show follows extras.panelOpen", () => {
   const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true });
-  const region = [0, 0, w.COLS - 1, w.ROWS - 1];
-  assert.equal(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
+  const c0 = [...w.reach][0], center = [c0 % w.COLS, Math.floor(c0 / w.COLS)];   // owner 2026-12-08: round patrol
+  assert.equal(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", center,
                                onDetect: "passive", range: 3 }), true);
   const shut = buildView(w, 0, {}).plugins["ghost-patrol"];
   assert.equal(shut.show, false);
-  assert.deepEqual(shut.ghosts, [{ ghost: 0, ci: w.ghosts[0].ci, region }]);
+  assert.deepEqual(shut.ghosts, [{ ghost: 0, ci: w.ghosts[0].ci, center, area: areaCells(w, center).map(k => keyXY(k)) }]);
   const open = buildView(w, 0, { panelOpen: true }).plugins["ghost-patrol"];
   assert.equal(open.show, true);
 });
@@ -190,7 +192,7 @@ test("render-canvas2d: frame draws base layers, then plugins in plugin order, th
 
 test("render-canvas2d: real plugin views — towers drawn, patrol outline never on the maze (owner 2026-12-08)", () => {
   const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true });
-  w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region: [0, 0, w.COLS - 1, w.ROWS - 1],
+  w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", center: [[...w.reach][0] % w.COLS, Math.floor([...w.reach][0] / w.COLS)],   // owner 2026-12-08: round patrol
                   onDetect: "passive", range: 3 });
   const draws = panelOpen => {
     const log = [];

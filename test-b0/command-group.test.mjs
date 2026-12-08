@@ -21,7 +21,7 @@ const sel = (S) => [...S.sel].sort();
 test("open: every living ghost is picked, PATROL, no bait chosen", () => {
   const S = newState(view());
   assert.deepEqual(sel(S), [0, 1, 2]);
-  assert.equal(S.type, "patrol"); assert.equal(S.baitType, null);
+  assert.equal(S.type, "position"); assert.equal(S.baitType, null);   // owner 2026-12-08: POSITION is the default
 });
 test("a ghost button takes it out; again brings it back; ALL picks every living one", () => {
   const V = view(), S = newState(V);
@@ -46,17 +46,27 @@ test("ALL toggles: with every living ghost picked it empties the group, then pic
   pressGhost(S, 1); assert.equal(allPicked(S, V), false, "one out: the button is ALL again");
   assert.equal(allPicked(newState(view({ dead: [0, 1, 2, 3] })), view({ dead: [0, 1, 2, 3] })), false, "no living ghost: ALL");
 });
-test("PATROL, 3 picked: one tap gives 3 tpl, aggressive, an area of radius PATROL_AREA", () => {
+// owner 2026-12-08: POSITION: one tpl per picked ghost on the tapped point, slot = its place in the group
+test("POSITION, 3 picked: one tap gives 3 ghost.position tpl, each its slot", () => {
   const V = view(), S = newState(V);
   const out = tapCell(S, V, [6, 6], PACK);
   assert.equal(out.length, 3);
-  const A = DEFAULTS.PATROL_AREA;
-  out.forEach((i, k) => assert.deepEqual(i, { k: "cmd", c: { k: "tpl", ghost: k, kind: "ghost.patrol",
-    region: [6 - A, 6 - A, 6 + A, 6 + A], onDetect: "aggressive", range: DEFAULTS.CMD_RANGE_DEF } }));
+  out.forEach((i, k) => assert.deepEqual(i, { k: "cmd", c: { k: "tpl", ghost: k, kind: "ghost.position",
+    point: [6, 6], range: DEFAULTS.CMD_RANGE_DEF, slot: k } }));
 });
-test("a wall tap goes to the nearest open cell; the area stays inside the maze", () => {
+// owner 2026-12-08: round patrol: the tpl carries the tapped centre, the area is the world's
+test("PATROL, 3 picked: one tap gives 3 tpl, aggressive, centred on the tapped cell", () => {
+  const V = view(), S = newState(V); pressType(S, "patrol");
+  const out = tapCell(S, V, [6, 6], PACK);
+  assert.equal(out.length, 3);
+  out.forEach((i, k) => assert.deepEqual(i, { k: "cmd", c: { k: "tpl", ghost: k, kind: "ghost.patrol",
+    center: [6, 6], onDetect: "aggressive", range: DEFAULTS.CMD_RANGE_DEF } }));
+});
+test("a wall tap goes to the nearest open cell (both POSITION and PATROL)", () => {
   const V = view(), S = newState(V);
-  assert.deepEqual(tapCell(S, V, [0, 0], PACK)[0].c.region, [0, 0, DEFAULTS.PATROL_AREA, 1 + DEFAULTS.PATROL_AREA]);   // the open cell (0,1)
+  assert.deepEqual(tapCell(S, V, [0, 0], PACK)[0].c.point, [0, 1]);   // the open cell (0,1)
+  pressType(S, "patrol");
+  assert.deepEqual(tapCell(S, V, [0, 0], PACK)[0].c.center, [0, 1]);
 });
 test("AMBUSH: tplClear for each picked ghost and exactly one bait", () => {
   const V = view(), S = newState(V); pressType(S, "ambush"); pressGhost(S, 2);
@@ -80,6 +90,7 @@ test("an empty group: PATROL sends nothing; a dead ghost in the group gets no or
   const V = view(), S = newState(V);
   for (const g of [0, 1, 2]) pressGhost(S, g);
   assert.deepEqual(tapCell(S, V, [6, 6], PACK), []);
+  pressType(S, "patrol"); assert.deepEqual(tapCell(S, V, [6, 6], PACK), []);
   pressType(S, "ambush");
   assert.deepEqual(tapCell(S, V, [6, 6], PACK), [{ k: "bait", type: "jump", x: 6, y: 6 }], "AMBUSH: the bait still goes");
   pressGhost(S, 3); pressGhost(S, 0);             // eaten ghost 3 joins the group, ghost 0 too

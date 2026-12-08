@@ -40,10 +40,10 @@ test("plugin shape is spec §11", () => {
   assert.ok(towers.view, "view entry (adapter side)");
 });
 
-test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, artifacts, portals, mission, spawn-shield, tempo]; index exports sessionHash", () => {
+test("STD_PLUGINS = [core-cmds, towers, siege, ghost-mods, ghost-patrol, ghost-route, ghost-hunt, ghost-orders, ghost-ambush, ghost-position, artifacts, portals, mission, spawn-shield, tempo]; index exports sessionHash", () => {
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact)
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // maze tempo (spec 2026-12-06): + tempo, last
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // maze tempo (spec 2026-12-06): + tempo, last
   assert.equal(typeof Core.sessionHash, "function");
 });
 

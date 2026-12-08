@@ -18,6 +18,7 @@ test("panel helpers: regionOf, cellAt, the kinds table", () => {
   assert.deepEqual(cellAt(v, [3.4, 4.6]), [3, 5]);
   assert.deepEqual(cellAt(v, [-5, v.rows + 9]), [0, v.rows - 1]);
   assert.equal(KINDS.patrol, "ghost.patrol");
+  assert.equal(KINDS.position, "ghost.position");   // owner 2026-12-08: POSITION
   assert.equal(Object.hasOwn(KINDS, "hunt"), false);
 });
 
@@ -38,11 +39,16 @@ test("the core takes the panel's PATROL tpl and tplClear on an owned world", () 
       if (w.cell(x, y) && w.reach.has(y * w.COLS + x)) open = [x, y];
   const S = newState(v);
   assert.ok(S.sel.size >= 1);
-  const out = tapCell(S, v, open, null);
-  assert.equal(out.length, S.sel.size);
-  for (const i of out){
-    assert.equal(w.applyCmd(0, i.c), true, JSON.stringify(i.c));
-    assert.equal(w.tpl[i.c.ghost].kind, "ghost.patrol");
+  // owner 2026-12-08: POSITION is the default type; PATROL is picked by hand
+  assert.equal(S.type, "position");
+  for (const [type, kind] of [["position", "ghost.position"], ["patrol", "ghost.patrol"]]){
+    S.type = type;
+    const out = tapCell(S, v, open, null);
+    assert.equal(out.length, S.sel.size);
+    for (const i of out){
+      assert.equal(w.applyCmd(0, i.c), true, JSON.stringify(i.c));
+      assert.equal(w.tpl[i.c.ghost].kind, kind);
+    }
+    assert.equal(w.applyCmd(0, { k: "tplClear", ghost: out[0].c.ghost }), true);
   }
-  assert.equal(w.applyCmd(0, { k: "tplClear", ghost: out[0].c.ghost }), true);
 });

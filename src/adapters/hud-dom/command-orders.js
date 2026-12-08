@@ -1,18 +1,21 @@
 // src/adapters/hud-dom/command-orders.js — what each press of the COMMAND
 // (ghost control) panel does, no DOM (spec 2026-12-08-ghost-command-design):
-// a group of ghosts, two kinds, one tap. State S = {sel:Set<ghost>, type:
-// "patrol"|"ambush", baitType}. The presses (pressGhost, pressAll, pressType)
+// a group of ghosts, three kinds, one tap. State S = {sel:Set<ghost>, type:
+// "position"|"patrol"|"ambush", baitType}. The presses (pressGhost, pressAll, pressType)
 // send nothing; a tap on the plan sends the order of the kind to every
 // living ghost in the group, at once (there is no APPLY).
-//   PATROL: a ghost.patrol template on the area around the tapped cell.
+//   POSITION (the default, owner 2026-12-08): a ghost.position template on
+//           the tapped cell, each ghost its slot (its place in the group).
+//   PATROL: a ghost.patrol template centred on the tapped cell (the area is
+//           the world's: PATROL_AREA steps along the paths).
 //   AMBUSH: tplClear (the ghosts roam freely) + the bait intent; the world's
 //           bait radar (ghost-ambush) springs it, so no template is sent.
 import { DEFAULTS } from "../../config/numbers.js";
-import { CMD_RANGE_MIN, CMD_RANGE_MAX, KINDS, modInView, cellAt, nearestOpen,
-         regionOf } from "./command-panel-rules.js";
+import { CMD_RANGE_MIN, CMD_RANGE_MAX, KINDS, modInView, cellAt, nearestOpen }
+  from "./command-panel-rules.js";
 import { pickBait, pileAt, baitBlock } from "./command-bait.js";
 
-const { CMD_RANGE_DEF, PATROL_AREA } = DEFAULTS;
+const { CMD_RANGE_DEF } = DEFAULTS;
 const cmd = (c) => ({ k: "cmd", c });
 
 /** a detect range kept inside CMD_RANGE_MIN..CMD_RANGE_MAX (the plugins
@@ -25,9 +28,9 @@ function clampRange(r){
 const livingOf = (view) =>
   ((view && view.ghosts) || []).flatMap((g, i) => (g && !g.eaten ? [i] : []));
 
-/** a fresh panel state: every living ghost picked, PATROL, no bait chosen */
+/** a fresh panel state: every living ghost picked, POSITION, no bait chosen */
 function newState(view){
-  return { sel: new Set(livingOf(view)), type: "patrol", baitType: null };
+  return { sel: new Set(livingOf(view)), type: "position", baitType: null };
 }
 
 /** the picked ghosts that live now, in order */
@@ -57,7 +60,7 @@ function pressAll(S, view){
 }
 
 // the kinds a press may pick
-const TYPES = { patrol: true, ambush: true };
+const TYPES = { position: true, patrol: true, ambush: true };
 
 /** the kind of the next tap */
 function pressType(S, type){
@@ -68,15 +71,16 @@ function pressType(S, type){
 // the plugins whose View entry holds an order -> the panel's type and how
 // the entry's points fill the order (first one with the ghost wins)
 const ORDER_VIEWS = [
-  { plugin: "ghost-patrol", type: "guard",  fill: (o, e) => { o.region = e.region.slice(); } },
+  { plugin: "ghost-position", type: "position", fill: (o, e) => { o.point = [e.point[0], e.point[1]]; } },
+  { plugin: "ghost-patrol", type: "guard",  fill: (o, e) => { o.area = e.area.map(p => [p[0], p[1]]); } },
   { plugin: "ghost-route",  type: "patrol", fill: (o, e) => { o.route = e.route.map(p => [p[0], p[1]]); } },
   { plugin: "ghost-ambush", type: "ambush", fill: (o, e) => { o.home = [e.home[0], e.home[1]]; } },
 ];
 
-/** ghost g's order as the View shows it -> {type, region, route, home, mod};
- *  type null when no order plugin has the ghost */
+/** ghost g's order as the View shows it -> {type, point, area, route, home,
+ *  mod}; type null when no order plugin has the ghost */
 function orderInView(view, g){
-  const o = { type: null, region: null, route: [], home: null, mod: modInView(view, g) };
+  const o = { type: null, point: null, area: null, route: [], home: null, mod: modInView(view, g) };
   const plugins = (view && view.plugins) || {};
   for (const v of ORDER_VIEWS){
     const d = plugins[v.plugin];
@@ -91,12 +95,12 @@ function orderInView(view, g){
 // a tap on an open cell of the plan, per kind: the intents it sends
 // (S.sel's living ghosts only)
 const TAP = {
-  patrol: (S, view, c, ghosts) => {
-    const region = regionOf(view, [c[0] - PATROL_AREA, c[1] - PATROL_AREA],
-                                  [c[0] + PATROL_AREA, c[1] + PATROL_AREA]);
-    return ghosts.map(ghost => cmd({ k: "tpl", ghost, kind: KINDS.patrol, region,
-                                     onDetect: "aggressive", range: clampRange(CMD_RANGE_DEF) }));
-  },
+  position: (S, view, c, ghosts) =>
+    ghosts.map((ghost, slot) => cmd({ k: "tpl", ghost, kind: KINDS.position, point: [c[0], c[1]],
+                                      range: clampRange(CMD_RANGE_DEF), slot })),
+  patrol: (S, view, c, ghosts) =>
+    ghosts.map(ghost => cmd({ k: "tpl", ghost, kind: KINDS.patrol, center: [c[0], c[1]],
+                              onDetect: "aggressive", range: clampRange(CMD_RANGE_DEF) })),
   ambush: (S, view, c, ghosts, pack) => {
     const type = pickBait(pack, S.baitType);
     if (type === null || pileAt(view, c)) return [];
@@ -108,10 +112,10 @@ const TAP = {
 
 // by kind: does a tap need a living picked ghost? AMBUSH does not: the bait
 // and its radar belong to the maze and take every living ghost (spec)
-const NEEDS_GHOST = { patrol: true, ambush: false };
+const NEEDS_GHOST = { position: true, patrol: true, ambush: false };
 
 /** a tap on the plan's cell: the kind's TAP for the living picked ghosts;
- *  a wall cell moves to the nearest open one. [] for PATROL with no ghost
+ *  a wall cell moves to the nearest open one. [] for POSITION / PATROL with no ghost
  *  to order; AMBUSH still sends its bait (no tplClear) */
 function tapCell(S, view, cell, pack){
   const ghosts = livingSel(S, view);

@@ -19,7 +19,11 @@
    bombs layer's `paid` fill is gone with that layer.
    Maze tempo (2026-12-06): a snap of before the tempo plugin gets the
    tempo layer at the neutral 100 % with nothing pending; the relay then
-   stamps the square's own tempo on the first join (tempo-sync.cjs). */
+   stamps the square's own tempo on the first join (tempo-sync.cjs).
+   Round patrol (owner 2026-12-08): a patrol template of before it holds a
+   square `region`, which today's ghost.patrol refuses (it takes a
+   `center`). Such an entry becomes null: that ghost wakes free (its normal
+   roaming) instead of the whole maze being refused. */
 "use strict";
 
 const { upgradeSnap: upgradeArtifacts } = require("../../src/plugins/artifacts/upgrade.js");
@@ -43,6 +47,14 @@ const ADD = Object.freeze({
 const layerIdsOf = (pluginSet) =>
   new Set((pluginSet || []).flatMap((p) => (p && p.layers) || []).map((l) => l.id));
 
+// an old square patrol entry (owner 2026-12-08: the patrol is round now)
+const isSquarePatrol = (t) => isObj(t) && t.kind === "ghost.patrol" && "region" in t;
+// the ownership layer with every square patrol entry set free (null)
+function freeSquarePatrols(own) {
+  if (!isObj(own) || !Array.isArray(own.tpl) || !own.tpl.some(isSquarePatrol)) return own;
+  return { ...own, tpl: own.tpl.map((t) => (isSquarePatrol(t) ? null : t)) };
+}
+
 function upgradeSnap(old, pluginSet) {
   if (!isObj(old) || !isObj(old.layers)) return old;
   const data = upgradeArtifacts(old, ART);
@@ -50,6 +62,7 @@ function upgradeSnap(old, pluginSet) {
   const layers = { ...data.layers };
   for (const [id, add] of Object.entries(ADD))
     if (ids.has(id) && !(id in layers)) layers[id] = add();
+  if ("ownership" in layers) layers.ownership = freeSquarePatrols(layers.ownership);
   return { ...data, layers };
 }
 

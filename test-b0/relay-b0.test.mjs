@@ -99,8 +99,7 @@ const cellOf = (m) => [Math.round(m.x / 1000), Math.round(m.y / 1000)];
 function patrolCmd(w) {
   const [gx, gy] = cellOf(w.ghosts[0]);
   return { k: "tpl", ghost: 0, kind: "ghost.patrol",
-           region: [Math.max(0, gx - 3), Math.max(0, gy - 3),
-                    Math.min(w.COLS - 1, gx + 3), Math.min(w.ROWS - 1, gy + 3)],
+           center: [gx, gy],   // owner 2026-12-08: round patrol
            onDetect: "aggressive", range: 4 };
 }
 // the owner's own maze after a while, as Task 16's page will snap it

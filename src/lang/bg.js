@@ -42,6 +42,7 @@ export default {
   "cmd.ghostN": "ДУХ {n}",
   "cmd.hintPlan": "цъкни на плана",
   "cmd.type.guard": "ПАЗАЧ",
+  "cmd.type.position": "ПОЗИЦИЯ",
   "cmd.type.patrol": "ПАТРУЛ",
   "cmd.type.hunt": "ЛОВЕЦ",
   "cmd.type.ambush": "ЗАСАДА",

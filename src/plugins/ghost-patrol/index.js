@@ -1,51 +1,39 @@
-// ghost-patrol — the player's first ghost template (spec §11, B0 Task 10).
+// ghost-patrol — the player's first ghost template (spec §11, B0 Task 10;
+// owner 2026-12-08: a circle along the paths, not a square).
 // In an owned maze the owner gives a ghost the template kind "ghost.patrol":
-//   {region:[x0,y0,x1,y1], onDetect:"passive"|"aggressive", range:1..8}
+//   {center:[x,y], onDetect:"passive"|"aggressive", range:1..8}
+// The area = the reachable cells at most PATROL_AREA steps along the paths
+// from the centre (as the ambush's radar), in BFS order.
 // The plugin's own {k:"tpl"} command (cmds below) checks mode, owner and
 // ghost index, then this template's check() (the field order and the exact
 // `why` strings below) and stores make(c) in w.tpl[ghost] (the ownership
 // layer, serialized). {k:"tplClear", ghost} sets it back to null.
-// Each decision of such a ghost (state machine Task 8: the layer
-// ghostTemplate, state "patroller" = owned + a patrol entry; its `target`
-// method patrolTarget, its pure `aim` patrolAim — the same answer with the
-// first candidate instead of the draw and nothing kept; any candidate is a
-// reachable cell, so the core can steer to the drawn one iff to the first):
-//   Detect  BFS path distance (open cells, w.cell) from the ghost's cell to
-//           each alive foreign hero (hero.id !== w.ownerSeat) <= range; the
-//           nearest wins, ties -> lowest hero id.
-//   On detect  aggressive -> that hero's cell (the core steers by BFS);
-//              passive -> w.fleeCell(g, hero): the core's own scatterMode
-//              "flee" pick (the neighbour farthest from the hero), not a copy.
-//   Patrol  a target cell `tgt` kept in the template entry. Picked with one
-//           w.rnd() draw from the candidate cells, in row-major order, when it
-//           is null, reached or no longer a candidate. Ghost inside the
-//           region: candidates are the region cells it reaches without
-//           leaving the region, and the answer is the next step on a
-//           region-only BFS path — so a patrolling ghost never leaves its
-//           region. Ghost outside (e.g. after a chase): candidates are the
-//           region's reachable cells (open and in w.reach); the answer is
-//           `tgt` and the core steers there.
-//   A region whose in-region component is the ghost's cell alone gives null
-//   (the core's owned random walk).
-// Touch: dim gTpl ("patrol-passive" | "patrol-aggressive", from gTpl()). No
-// row of its own since siege Task 15 (spec §7.1: who kills at a touch is the
-// general siege rows' call, ghostKillsForeign / foreignPoweredEatsGhost /
-// ownBlocksGhost, for passive and aggressive alike); the former
-// patrolKillsForeign is gone, as it would tie with ghostKillsForeign and
-// kill a powered attacker. gTpl stays for later, more specific rows.
-// No legacyHash: cqSnap (and so every golden hash) is untouched. No world
-// layer: the only state, tgt, rides in the template entry.
+// Each decision of such a ghost (the layer ghostTemplate, state "patroller"
+// = owned + a patrol entry; its `target` method patrolTarget, its pure `aim`
+// patrolAim — the same answer with the first candidate instead of the draw
+// and nothing kept):
+//   Detect  BFS path distance from the ghost's cell to each alive foreign
+//           hero <= range; the nearest wins, ties -> lowest hero id.
+//   On detect  aggressive -> that hero's cell; passive -> w.fleeCell(g, hero).
+//   Patrol  a target cell `tgt` kept in the template entry, a cell of the
+//           area; picked anew (one w.rnd() draw) when null, reached or no
+//           longer in the area. The ghost walks the normal shortest path to
+//           it and is never held inside the area, so it never turns back
+//           at an edge: the new pick prefers the area cells whose shortest
+//           path does not start with a half turn (the cell behind the
+//           ghost); only when there is none, any area cell.
+// Touch: dim gTpl ("patrol-passive" | "patrol-aggressive", from gTpl()).
+// No world layer: the only state, tgt, rides in the template entry.
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
 
 import tables from "./tables.json" with { type: "json" };
-import { DIRS } from "../../core/units.js";
+import { DIRS, HALF_TURN } from "../../core/units.js";
 import { cellOf, cellKey, keyOf, keyXY, ghostIgnores } from "../../core/machine/util.js";
 
 const KIND = "ghost.patrol";
 const key = keyOf;
 const isInt = Number.isInteger;
 
-const inRegion = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
 const reachableCell = (w, x, y) => w.cell(x, y) && w.reach.has(y * w.COLS + x);
 
 // what a GUARD / PATROL ghost answers when it detects hero h, by onDetect
@@ -55,48 +43,52 @@ const ON_DETECT = {
 };
 const ON_DETECT_KEYS = Object.keys(ON_DETECT);
 
-// the region's reachable cells, row-major
-function regionCells(w, r){
-  const out = [];
-  for (let y = r[1]; y <= r[3]; y++)
-    for (let x = r[0]; x <= r[2]; x++) if (reachableCell(w, x, y)) out.push(key(x, y));
-  return out;
+// the area around centre c: its reachable cells within PATROL_AREA path
+// steps, in BFS order (the centre first)
+function areaCells(w, c){
+  if (!reachableCell(w, c[0], c[1])) return [];
+  return [...bfs(w, c[0], c[1], null, w.numbers.PATROL_AREA).keys()]
+    .filter(k => reachableCell(w, ...keyXY(k)));
 }
 
-// BFS from (sx, sy) over open cells, optionally only inside region r, up to
-// maxDepth steps (Infinity = all); Map key -> steps
-function bfs(w, sx, sy, r, maxDepth){
+// BFS from (sx, sy) over open cells, up to maxDepth steps (Infinity = all),
+// never entering the cell key `block` (null = none); Map key -> steps
+function bfs(w, sx, sy, block, maxDepth){
   const dist = new Map([[key(sx, sy), 0]]);
+  if (block !== null && block !== undefined) dist.set(block, -1);
   let fr = [[sx, sy]];
   for (let d = 0; d < maxDepth && fr.length; d++){
     const next = [];
     for (const [x, y] of fr)
       for (const [dx, dy] of DIRS){
         const nx = x + dx, ny = y + dy, k = key(nx, ny);
-        if (dist.has(k) || !w.cell(nx, ny) || (r && !inRegion(r, nx, ny))) continue;
+        if (dist.has(k) || !w.cell(nx, ny)) continue;
         dist.set(k, d + 1); next.push([nx, ny]);
       }
     fr = next;
   }
+  if (block !== null && block !== undefined) dist.delete(block);
   return dist;
 }
 
 // validation steps 5..8 (1..4 are the core's); first failure = the why.
 // Shared by the command (check) and the restore (valid).
+const CHECKS = [
+  [(w, c) => Array.isArray(c.center) && c.center.length === 2 && c.center.every(isInt) &&
+             c.center[0] >= 0 && c.center[0] < w.COLS && c.center[1] >= 0 && c.center[1] < w.ROWS,
+   "bad center"],
+  [(w, c) => areaCells(w, c.center).length > 0, "empty area"],
+  [(w, c) => ON_DETECT_KEYS.indexOf(c.onDetect) >= 0, "bad onDetect"],
+  [(w, c) => isInt(c.range) && c.range >= w.numbers.CMD_RANGE_MIN && c.range <= w.numbers.CMD_RANGE_MAX,
+   "bad range"],
+];
 function check(w, c){
-  const r = c.region;
-  if (!Array.isArray(r) || r.length !== 4 || !r.every(isInt) ||
-      r[0] < 0 || r[1] < 0 || r[0] > r[2] || r[1] > r[3] || r[2] >= w.COLS || r[3] >= w.ROWS)
-    return "bad region";
-  if (!regionCells(w, r).length) return "empty region";
-  if (ON_DETECT_KEYS.indexOf(c.onDetect) < 0) return "bad onDetect";
-  if (!isInt(c.range) || c.range < w.numbers.CMD_RANGE_MIN || c.range > w.numbers.CMD_RANGE_MAX)
-    return "bad range";
-  return null;
+  const bad = CHECKS.find(([ok]) => !ok(w, c));
+  return bad ? bad[1] : null;
 }
 
 // stored params from a snapshot: the same field checks as the command —
-// "empty region" included: the terrain is the same maze (its sum is checked),
+// "empty area" included: the terrain is the same maze (its sum is checked),
 // so a template accepted at command time always has a reachable cell — plus
 // tgt null or a non-negative integer cell key (a stale tgt is re-picked)
 function valid(w, p){
@@ -108,7 +100,7 @@ function valid(w, p){
 }
 
 function make(c){
-  return { kind: KIND, region: c.region.slice(), onDetect: c.onDetect, range: c.range,
+  return { kind: KIND, center: c.center.slice(), onDetect: c.onDetect, range: c.range,
            tgt: null };
 }
 
@@ -144,15 +136,20 @@ function pick(w, cands, here, how){
   return list.length ? PICK[how](w, list) : null;
 }
 
-// the next step (a neighbour key) on a region-only BFS path to tgt
-function stepTo(w, r, gx, gy, tgt){
-  const back = bfs(w, ...keyXY(tgt), r, Infinity);
-  let step = null, bd = Infinity;
-  for (const [dx, dy] of DIRS){
-    const d = back.get(key(gx + dx, gy + dy));
-    if (d !== undefined && d < bd){ bd = d; step = key(gx + dx, gy + dy); }
-  }
-  return step;
+// the cell behind ghost g (its half turn), null when that is a wall
+function behind(w, g, gx, gy){
+  const d = DIRS[(g.h + HALF_TURN) % DIRS.length];
+  return d && w.cell(gx + d[0], gy + d[1]) ? key(gx + d[0], gy + d[1]) : null;
+}
+
+// the area cells the ghost reaches by a shortest path that does not start
+// behind it (strictly shorter than any way through the cell behind)
+function aheadOf(w, g, gx, gy, cands){
+  const back = behind(w, g, gx, gy);
+  if (back === null) return cands;
+  const fwd = bfs(w, gx, gy, back, Infinity);
+  const viaBack = bfs(w, ...keyXY(back), key(gx, gy), Infinity);
+  return cands.filter(k => fwd.has(k) && !(viaBack.get(k) + 1 <= fwd.get(k)));
 }
 
 // the ghost's answer {tgt: the patrol target to keep, k: the cell it heads
@@ -162,17 +159,12 @@ function answer(w, g, how){
   const { x: gx, y: gy } = cellOf(g), here = key(gx, gy);
   const h = detect(w, gx, gy, p.range);
   if (h) return { tgt: p.tgt, k: ON_DETECT[p.onDetect](w, g, h) };
-  const r = p.region;
-  if (!inRegion(r, gx, gy)){
-    const cands = regionCells(w, r);
-    const tgt = p.tgt === null || cands.indexOf(p.tgt) < 0 ? pick(w, cands, here, how) : p.tgt;
-    return { tgt, k: tgt };
-  }
-  // inside: only cells reachable without leaving the region
-  const comp = bfs(w, gx, gy, r, Infinity);
-  const tgt = p.tgt === null || p.tgt === here || !comp.has(p.tgt)
-    ? pick(w, regionCells(w, r).filter(k => comp.has(k)), here, how) : p.tgt;
-  return { tgt, k: tgt === null ? null : stepTo(w, r, gx, gy, tgt) };
+  const area = areaCells(w, p.center);
+  if (p.tgt !== null && p.tgt !== here && area.indexOf(p.tgt) >= 0) return { tgt: p.tgt, k: p.tgt };
+  const own = area.filter(k => k !== here);
+  const ahead = aheadOf(w, g, gx, gy, own);
+  const tgt = pick(w, ahead.length ? ahead : own, here, how);
+  return { tgt, k: tgt };
 }
 
 const mine = (w, g) => { const p = w.tpl[g.ci]; return !!p && p.kind === KIND; };
@@ -189,8 +181,8 @@ const methods = {
 const checks = { tplPatrol: mine };
 
 // B0 T13: the plugin's entry in the View (src/core/view.js): the ghosts with
-// a patrol template, their region and colour index (the theme maps ci to a
-// colour). show = the owner's command panel is open (extras.panelOpen):
+// a patrol template, their centre, area cells ([x, y], BFS order) and colour
+// index (the theme maps ci to a colour). show = the owner's command panel is open (extras.panelOpen):
 // view.js draws the outlines only then.
 function viewData(w, extras){
   const ghosts = [];
@@ -198,7 +190,8 @@ function viewData(w, extras){
   for (let i = 0; i < tpl.length; i++){
     const p = tpl[i];
     if (!p || p.kind !== KIND) continue;
-    ghosts.push({ ghost: i, ci: i, region: p.region.slice() });   // tpl key = g.ci
+    ghosts.push({ ghost: i, ci: i, center: p.center.slice(),   // tpl key = g.ci
+                  area: areaCells(w, p.center).map(k => keyXY(k)) });
   }
   return { show: !!(extras && extras.panelOpen), ghosts };
 }
@@ -249,4 +242,4 @@ export default {
   viewData,
 };
 
-export { bfs, detect, key, nearestIntruder, reachableCell, ON_DETECT, ON_DETECT_KEYS };
+export { areaCells, bfs, detect, key, nearestIntruder, reachableCell, ON_DETECT, ON_DETECT_KEYS };

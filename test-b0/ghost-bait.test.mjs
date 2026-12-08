@@ -217,8 +217,8 @@ test("power: the bait event turns into a flee, as today", () => {
 test("free and patrol ghosts get orders; the template is untouched and rules after the end", () => {
   const { w, intr } = setup(RADAR - 1);
   const [gx, gy] = cellOf(w.ghosts[1]);
-  const region = [Math.max(0, gx - 2), Math.max(0, gy - 2), Math.min(w.COLS - 1, gx + 2), Math.min(w.ROWS - 1, gy + 2)];
-  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.patrol", region, onDetect: ON_DETECT_KEYS[0], range: 4 }), true);
+  const center = [gx, gy];   // owner 2026-12-08: round patrol
+  assert.equal(w.applyCmd(w.ownerSeat, { k: "tpl", ghost: 1, kind: "ghost.patrol", center, onDetect: ON_DETECT_KEYS[0], range: 4 }), true);
   assert.equal(w.tpl[1].kind, "ghost.patrol");
   const tpl1 = JSON.stringify(w.tpl[1]), tpl0 = JSON.stringify(w.tpl[0]);
   step(w);

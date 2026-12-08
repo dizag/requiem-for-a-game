@@ -3,10 +3,10 @@
 // nearestOpen). command-orders.js (what each press does) builds on these.
 import { DEFAULTS } from "../../config/numbers.js";
 
-// the panel's two kinds -> the template kind each sends (AMBUSH sends none:
+// the panel's three kinds -> the template kind each sends (AMBUSH sends none:
 // tplClear frees the ghost, the world's bait radar does the rest). The old
 // kinds (route, hunt, mods) stay in the world rules, not in the panel.
-const KINDS = { patrol: "ghost.patrol", ambush: null };
+const KINDS = { position: "ghost.position", patrol: "ghost.patrol", ambush: null };
 // the panel's modifiers (data-mod) -> the {k:"mod"} command's mod, null = none
 const MODS = { none: null, stealth: "stealth", rush: "rush" };
 const MODS_VIEW = "ghost-mods";   // the plugin whose View entry holds the ghosts' modifiers

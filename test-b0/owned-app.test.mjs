@@ -73,7 +73,8 @@ function ownedSnap(seed){
   const w = wonWorld(seed);
   assert.equal(w.applyCmd(0, { k: "own" }), true);
   assert.equal(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
-    region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "passive", range: 3 }), true);
+    center: [[...w.reach][0] % w.COLS, Math.floor([...w.reach][0] / w.COLS)],   // owner 2026-12-08: round patrol
+    onDetect: "passive", range: 3 }), true);
   for (let i = 0; i < 40; i++) w.stepTick([0]);
   return { w, snap: { tick: w.tick, hash: w.wireHash() >>> 0, data: JSON.parse(w.serialize()) } };
 }

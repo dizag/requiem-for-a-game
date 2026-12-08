@@ -53,6 +53,7 @@ export const TABLE = {
   AMBUSH_ESCAPE:  N("ghosts.ambush.escapeRange",       "cells",         1,     60,     "cells", "The ambush ends when the attacker is farther than this (path steps) from every ghost in it."),
   AMBUSH_REST:    N("ghosts.ambush.rest",              "secTicks",      0,     72000,  "ticks", "How long an AMBUSH ghost waits after an ambush before it can set off another."),
   BAIT_RADAR:     N("ghosts.ambush.baitRadar",         "cells",         1,     30,     "cells", "A foreign hero this close (path steps) to the bait on the floor sets off the ghosts: every living ghost blocks an exit around the bait or chases."),
+  PERSONA_AHEAD:  N("ghosts.persona.ahead",            "cells",         1,     30,     "cells", "A chasing ghost's character: the flanker, the cutter and the willful one aim at most this many path steps along a corridor from the hero, and go straight for the hero once this close to it."),
   // ---- spawn (state machine Task 10, the spawn layer src/config/layers/spawn.json;
   // were literals in sim.js spawnGhost, spawnEnerg, killCheck and the start)
   ENERG_TRIES:    N("spawn.energizerTries",            "plain",         1,     10000,  "tries", "How many random cells are tried for one random energizer before giving up until the next time."),
@@ -160,7 +161,8 @@ export const TABLE = {
   CMD_RANGE_MAX:  N("commands.range.max",              "plain",         1,     100,    "cells", "The largest detect range an owner may give a GUARD or PATROL ghost (path steps)."),
   CMD_RANGE_DEF:  N("commands.range.default",          "plain",         1,     100,    "cells", "The detect range every GUARD / PATROL order from the panel uses (path steps)."),
   GUARD_HALF:     N("commands.guard.half",             "plain",         1,     20,     "cells", "A GUARD area is this many cells on each side of the cell the owner taps."),
-  PATROL_AREA:    N("commands.patrol.area",            "plain",         1,     10,     "cells", "The panel's PATROL order guards an area this many cells on each side of the cell the owner taps."),
+  PATROL_AREA:    N("commands.patrol.area",            "plain",         1,     20,     "cells", "The panel's PATROL order: the ghosts walk among the cells within this many path steps of the cell the owner taps."),
+  POSITION_SPREAD: N("commands.position.spread",       "plain",         1,     20,     "cells", "The panel's POSITION order: each picked ghost heads for its own cell around the tapped one, at most this many path steps along a corridor from it."),
   PLAN_FADE:      N("commands.plan.fadeAlpha",         "plain",         0,     100,    "%",     "The command panel's small plan: how opaque the ghosts not picked are."),
   PLAN_HERO_R:    N("commands.plan.heroR",             "plain",         10,    100,    "%",     "The small plan: a hero dot's radius, in % of a cell."),
   PLAN_ME_R:      N("commands.plan.meR",               "plain",         10,    150,    "%",     "The small plan: my own hero dot's radius, in % of a cell."),

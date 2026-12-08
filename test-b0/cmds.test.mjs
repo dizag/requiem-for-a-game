@@ -25,10 +25,8 @@ function ownedWorld(seed){
 }
 function patrol(w, ghost, r, onDetect){
   const [gx, gy] = cellOf(w.ghosts[ghost]);
-  return { k: "tpl", ghost, kind: "ghost.patrol",
-           region: [Math.max(0, gx - r), Math.max(0, gy - r),
-                    Math.min(w.COLS - 1, gx + r), Math.min(w.ROWS - 1, gy + r)],
-           onDetect, range: 4 };
+  // owner 2026-12-08: round patrol: a centre (the ghost's cell); r is unused now
+  return { k: "tpl", ghost, kind: "ghost.patrol", center: [gx, gy], onDetect, range: 4 };
 }
 function codesOf(seed, n){
   let s = seed >>> 0; const out = [];
@@ -58,7 +56,7 @@ test("bundle.cmds: frozen, STD owns exit/mod/own/portalBack/portalIn/portalOut/p
   // artifacts T7: bombs is gone (an artifact)
   // (its commands portalBack / portalIn / portalOut; Task 3: truceOff);
   // artifacts Task 5: artifacts right after ghost-ambush (no commands)
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // maze tempo (spec 2026-12-06): + tempo, last
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // owner 2026-12-08: + ghost-position after the ambush; maze tempo (spec 2026-12-06): + tempo, last
   // spawn-shield (owner 2026-11-29): appended last, no commands
   const a = loadPlugins([plug("p", { x: nop })]), c = loadPlugins([plug("p", { z: nop })]);
   // state machine Task 16: no rule table any more (no a.table); the ids
@@ -94,7 +92,7 @@ test("tpl from owner applies", () => {
   const c = patrol(w, 0, 3, "aggressive");
   assert.equal(w.applyCmd(0, c), true);
   assert.equal(w.tpl[0].kind, "ghost.patrol");
-  assert.deepEqual(w.tpl[0].region, c.region);
+  assert.deepEqual(w.tpl[0].center, c.center);   // owner 2026-12-08: round patrol
   assert.equal(w.applyCmd(0, { k: "tplClear", ghost: 0 }), true);
   assert.equal(w.tpl[0], null);
 });

@@ -1,7 +1,8 @@
 // patrol.test.mjs — B0 Task 10: the ghost patrol template (plugin
 // src/plugins/ghost-patrol). In an owned maze the owner (seat w.ownerSeat)
-// sends {k:"tpl", ghost, kind:"ghost.patrol", region, onDetect, range}: the
-// ghost keeps to its region, and a foreign hero within `range` BFS steps is
+// sends {k:"tpl", ghost, kind:"ghost.patrol", center, onDetect, range}
+// (owner 2026-12-08: a circle of PATROL_AREA path steps, not a square): the
+// ghost picks its targets in that area, and a foreign hero within `range` BFS steps is
 // chased (aggressive) or fled (passive). Since siege Task 15 (spec §7.1) a
 // touch is the general siege rows' call for both (a plain attacker dies); the
 // passive test below checks the fleeing, and its hero is never touched.
@@ -14,6 +15,7 @@ const { loadPlugins } = await import("../src/core/plugins.js");
 const { createMachine } = await import("../src/core/machine/machine.js");
 const { DEFAULTS } = await import("../src/config/numbers.js");
 const patrolView = await import("../src/plugins/ghost-patrol/view.js");
+const { areaCells } = await import("../src/plugins/ghost-patrol/index.js");
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const key = (x, y) => x * 1000 + y;
@@ -66,7 +68,7 @@ const rnOf = w => JSON.parse(w.serialize()).rn;
 // owned, not owner, bad ghost, bad kind) are only `false` now; a field
 // reason is still the template's check() answer, asserted here.
 const PATROL = loadPlugins(Core.STD_PLUGINS).templates.find(t => t.kind === "ghost.patrol");
-const FIELD_WHYS = new Set(["bad region", "empty region", "bad onDetect", "bad range"]);
+const FIELD_WHYS = new Set(["bad center", "empty area", "bad onDetect", "bad range"]);   // owner 2026-12-08: round patrol
 function rejects(w, seat, c, why){
   const before = w.serialize(), h0 = w.tickHash();
   assert.equal(w.applyCmd(seat, c), false, JSON.stringify(c));
@@ -75,19 +77,13 @@ function rejects(w, seat, c, why){
   assert.equal(w.tickHash(), h0);
 }
 
-// a region around (cx, cy), clipped to the maze
-function boxAround(w, cx, cy, r){
-  return [Math.max(0, cx - r), Math.max(0, cy - r),
-          Math.min(w.COLS - 1, cx + r), Math.min(w.ROWS - 1, cy + r)];
-}
-
 // siege Task 15 (spec §7.1, named contract change): the plugin has no touch
 // row now; the general siege rows decide for passive and aggressive alike
 test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTemplate row", () => {
   // bombs spec: bombs is appended last; world map Task 2: portals after it;
   // artifacts T7: bombs is gone (an artifact);
   // artifacts Task 5: artifacts right after ghost-ambush
-  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // maze tempo (spec 2026-12-06): + tempo, last
+  assert.deepEqual(Core.STD_PLUGINS.map(p => p.id), ["core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "artifacts", "portals", "mission", "spawn-shield", "tempo"]);   // owner 2026-12-08: POSITION after the ambush; maze tempo (spec 2026-12-06): + tempo, last
   const b = loadPlugins(Core.STD_PLUGINS);
   // state machine Task 16: the bundle has no dims; the template's gTpl()
   // gives the interaction key tpl
@@ -101,7 +97,7 @@ test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTem
   const tplRows = Core.STD_PLUGINS.filter(p => p.tables && p.tables.ghostTemplate).map(p => p.id);
   // state machine Task 16: ghost-mods adds a ghostTemplate row too (the
   // ghostTags hook as ghost.tags rows)
-  assert.deepEqual(tplRows, ["ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-ambush"]);
+  assert.deepEqual(tplRows, ["ghost-mods", "ghost-patrol", "ghost-route", "ghost-hunt", "ghost-ambush", "ghost-position"]);   // owner 2026-12-08: POSITION
   assert.equal(b.hooks.legacyHash.length, 1, "ghost-patrol has no legacyHash (cqSnap stays)");
   // state machine Task 6: the touch is the interaction layer's; the template
   // is its key tpl (from the gTpl hook)
@@ -120,7 +116,7 @@ test("plugin is in STD_PLUGINS and gives the touch key tpl (gTpl) and a ghostTem
 test("patrol rejects bad params", () => {
   const w = ownedWorld(2);
   const [gx, gy] = cellOf(w.ghosts[0]);
-  const ok = { k: "tpl", ghost: 0, kind: "ghost.patrol", region: boxAround(w, gx, gy, 3),
+  const ok = { k: "tpl", ghost: 0, kind: "ghost.patrol", center: [gx, gy],
                onDetect: "aggressive", range: 4 };
   // 1. not owned (classic, unwon conquest)
   const cl = Core.createWorld({ seed: 1 });
@@ -131,7 +127,7 @@ test("patrol rejects bad params", () => {
   // 2. not owner (checked before every field)
   rejects(w, 1, ok, "not owner");
   rejects(w, "0", ok, "not owner");
-  rejects(w, 1, { k: "tpl", ghost: -5, kind: "x", region: 1, onDetect: 2, range: 99 }, "not owner");
+  rejects(w, 1, { k: "tpl", ghost: -5, kind: "x", center: 1, onDetect: 2, range: 99 }, "not owner");
   rejects(w, 1, { k: "tplClear", ghost: 0 }, "not owner");
   // 3. bad ghost
   for (const ghost of [-1, w.ghosts.length, 0.5, "0", null, undefined]){
@@ -140,17 +136,16 @@ test("patrol rejects bad params", () => {
   }
   // 4. bad kind
   for (const kind of ["ghost.nope", undefined, 7]) rejects(w, 0, { ...ok, kind }, "bad kind");
-  // 5. bad region
+  // 5. bad center
   const C = w.COLS, R = w.ROWS;
-  for (const region of [undefined, "1,2,3,4", [0, 0, 1], [0, 0, 1, 1, 1], [0, 0, C, 1],
-                        [0, 0, 1, R], [-1, 0, 1, 1], [0, -1, 1, 1], [3, 0, 2, 1], [0, 3, 1, 2],
-                        [0.5, 0, 1, 1], [0, 0, "1", 1]])
-    rejects(w, 0, { ...ok, region }, "bad region");
-  // 6. empty region: a single wall cell
+  for (const center of [undefined, "1,2", [0], [0, 0, 1], [C, 1], [1, R], [-1, 0], [0, -1],
+                        [0.5, 1], [1, "1"], 5, null])
+    rejects(w, 0, { ...ok, center }, "bad center");
+  // 6. empty area: a wall cell
   let wall = null;
   for (let y = 0; y < R && !wall; y++)
     for (let x = 0; x < C && !wall; x++) if (!w.cell(x, y)) wall = [x, y];
-  rejects(w, 0, { ...ok, region: [wall[0], wall[1], wall[0], wall[1]] }, "empty region");
+  rejects(w, 0, { ...ok, center: [wall[0], wall[1]] }, "empty area");
   // 7. bad onDetect
   for (const onDetect of ["angry", undefined, "", 1]) rejects(w, 0, { ...ok, onDetect }, "bad onDetect");
   // 8. bad range
@@ -158,8 +153,8 @@ test("patrol rejects bad params", () => {
 
   // the order: the first failing check is the why
   rejects(w, 0, { ...ok, ghost: -1, kind: "x" }, "bad ghost");
-  rejects(w, 0, { ...ok, kind: "x", region: [0] }, "bad kind");
-  rejects(w, 0, { ...ok, region: [0], range: 0 }, "bad region");
+  rejects(w, 0, { ...ok, kind: "x", center: [0] }, "bad kind");
+  rejects(w, 0, { ...ok, center: [0], range: 0 }, "bad center");
   rejects(w, 0, { ...ok, onDetect: "x", range: 0 }, "bad onDetect");
 
   // accepted: stored on the ghost, no w.rnd() draw at command time
@@ -167,8 +162,9 @@ test("patrol rejects bad params", () => {
   assert.deepEqual(w.applyCmd(0, ok), true);
   assert.equal(rnOf(w), rn0);
   assert.equal(w.tpl[0].kind, "ghost.patrol");
-  assert.deepEqual(w.tpl[0].region, ok.region);
-  assert.notEqual(w.tpl[0].region, ok.region, "region is copied, not aliased");
+  assert.deepEqual(w.tpl[0].center, ok.center);
+  assert.notEqual(w.tpl[0].center, ok.center, "center is copied, not aliased");
+  assert.equal(w.tpl[0].tgt, null, "no target picked yet");
   assert.equal(w.tpl[0].onDetect, "aggressive");
   assert.equal(w.tpl[0].range, 4);
   // a second tpl replaces the first
@@ -188,27 +184,31 @@ test("patrol rejects bad params", () => {
   assert.equal(rnOf(w), rn0);
 });
 
-test("ghost stays inside the region for 2000 ticks with no foreign hero", () => {
+// owner 2026-12-08: round patrol: the ghost is not held in the area, but its
+// target (tgt) is always a cell of the area (areaCells), and it keeps moving
+test("the patrol ghost's target is always a cell of its area for 2000 ticks with no foreign hero", () => {
   const w = ownedWorld(1);
   const g = w.ghosts[0];
   const [gx, gy] = cellOf(g);
-  const region = boxAround(w, gx, gy, 3);
   assert.ok(reachable(w, gx, gy));
-  assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
+  assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", center: [gx, gy],
                                    onDetect: "aggressive", range: 8 }), true);
-  const inside = ([x, y]) => x >= region[0] && x <= region[2] && y >= region[1] && y <= region[3];
+  const area = new Set(areaCells(w, [gx, gy]));
+  assert.ok(area.size > 1, "an area of more than the centre");
   const drive = driver(777);
-  const seen = new Set();
+  const seen = new Set(), tgts = new Set();
   for (let t = 0; t < 2000; t++){
     drive(w, 0);
     w.stepTick();
-    const c = cellOf(g);
-    assert.ok(inside(c), "ghost left the region at tick " + t + ": " + c);
-    seen.add(key(...c));
+    const tgt = w.tpl[0].tgt;
+    assert.ok(tgt === null || area.has(tgt), "target outside the area at tick " + t + ": " + tgt);
+    if (tgt !== null) tgts.add(tgt);
+    seen.add(key(...cellOf(g)));
   }
   assert.equal(w.loopErr, "");
   assert.equal(w.state, "play");
   assert.ok(seen.size >= 4, "the ghost barely moved: " + seen.size + " cells");
+  assert.ok(tgts.size >= 2, "the ghost never picked a second target: " + tgts.size);
 });
 
 // owned, 2 heroes: ghost 0 at an open cell with a dead-end-free spot; hero 1
@@ -230,8 +230,7 @@ function chaseSetup(onDetect, d){
     w.energ.clear();                           // no fright, no PvP from power
     w.setPos(1, spot[0], spot[1], spot[2]);
     w.ghostSet(0, gx, gy, w.ghosts[0].h, 0);
-    const region = boxAround(w, gx, gy, 4);
-    assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region,
+    assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", center: [gx, gy],
                                      onDetect, range: 6 }), true);
     return { w, spot };
   }
@@ -286,8 +285,9 @@ test("owned: when every hero is dead the world stays in play (no cool branch)", 
   const w = ownedWorld(2);
   const fire = w.fire;
   // force a ghost kill on every touch, so both die
+  const [cx, cy] = cellOf(w.ghosts[0]);
   w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
-                  region: [0, 0, w.COLS - 1, w.ROWS - 1], onDetect: "aggressive", range: 8 });
+                  center: [cx, cy], onDetect: "aggressive", range: 8 });   // owner 2026-12-08: round patrol
   w.fire = (event, a, b, ctx) => (event === "collide" && b === "ghost"
     ? fire(event, a, b, { ...ctx, rel: "foreign", tpl: "patrol-aggressive" })
     : fire(event, a, b, ctx));
@@ -318,7 +318,7 @@ test("no ghost spawns in owned; tpl stays aligned", () => {
   // a ghost is still commandable
   const [x, y] = cellOf(w.ghosts[0]);
   assert.deepEqual(w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
-                                   region: boxAround(w, x, y, 2), onDetect: "passive",
+                                   center: [x, y], onDetect: "passive",
                                    range: 1 }), true);
 });
 
@@ -327,11 +327,11 @@ test("two worlds given the same cmds at the same ticks keep equal hashes", () =>
   const a = mk(), b = mk(), c = mk();
   const [gx, gy] = cellOf(a.ghosts[0]);
   const cmds = new Map([
-    [5, [0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region: boxAround(a, gx, gy, 5),
+    [5, [0, { k: "tpl", ghost: 0, kind: "ghost.patrol", center: [gx, gy],
               onDetect: "aggressive", range: 8 }]],
-    [9, [1, { k: "tpl", ghost: 1, kind: "ghost.patrol", region: [0, 0, 3, 3],
+    [9, [1, { k: "tpl", ghost: 1, kind: "ghost.patrol", center: [gx, gy],
               onDetect: "passive", range: 3 }]],                 // refused: not owner
-    [300, [0, { k: "tpl", ghost: 1, kind: "ghost.patrol", region: boxAround(a, gx, gy, 9),
+    [300, [0, { k: "tpl", ghost: 1, kind: "ghost.patrol", center: [gx, gy],
                 onDetect: "passive", range: 5 }]],
     [900, [0, { k: "tplClear", ghost: 0 }]],
   ]);
@@ -352,16 +352,21 @@ test("two worlds given the same cmds at the same ticks keep equal hashes", () =>
   assert.ok(differs, "the templates changed nothing");
 });
 
-test("view: drawRegion strokes the region outline in the given colour", () => {
+test("view: drawArea marks each cell of the area in the given colour", () => {
   const calls = [];
   const ctx = new Proxy({}, {
     get: (o, k) => (k in o ? o[k] : (...a) => calls.push([k, ...a])),
     set: (o, k, v) => { o[k] = v; calls.push(["set", k, v]); return true; },
   });
-  patrolView.drawRegion(ctx, [2, 3, 4, 6], "#f0a", 10);
-  assert.ok(calls.some(c => c[0] === "set" && c[1] === "strokeStyle" && c[2] === "#f0a"));
-  const rect = calls.find(c => c[0] === "strokeRect");
-  assert.deepEqual(rect.slice(1), [15, 25, 30, 40]);
+  patrolView.drawArea(ctx, [[2, 3], [4, 6]], "#f0a", 10);   // owner 2026-12-08: round patrol
+  assert.ok(calls.some(c => c[0] === "set" && c[1] === "fillStyle" && c[2] === "#f0a"));
+  const rects = calls.filter(c => c[0] === "fillRect");
+  assert.equal(rects.length, 2, "a mark per cell");
+  assert.deepEqual(rects[0].slice(1), [17.5, 27.5, 5, 5]);
+  assert.deepEqual(rects[1].slice(1), [37.5, 57.5, 5, 5]);
+  calls.length = 0;
+  patrolView.drawArea(ctx, [], "#f0a", 10);
+  assert.equal(calls.length, 0, "an empty area draws nothing");
 });
 
 // fix round 1: a snapshot's stored templates are vetted (template.valid via
@@ -370,17 +375,21 @@ test("restore refuses bad stored templates and leaves the world unchanged", () =
   const src = ownedWorld(2);
   const [gx, gy] = cellOf(src.ghosts[0]);
   assert.equal(src.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol",
-                              region: boxAround(src, gx, gy, 3), onDetect: "passive",
+                              center: [gx, gy], onDetect: "passive",
                               range: 5 }), true);
   for (let t = 0; t < 30; t++) src.stepTick();       // a tgt gets picked
   const good = JSON.parse(src.serialize());
   const own = d => d.layers.ownership;
+  let wallCell = null;
+  for (let y = 0; y < src.ROWS && !wallCell; y++)
+    for (let x = 0; x < src.COLS && !wallCell; x++) if (!src.cell(x, y)) wallCell = [x, y];
 
   const bad = [
     ["unknown kind", d => { own(d).tpl[0].kind = "ghost.nope"; }, /шаблон на дух 0: bad kind/],
-    ["missing region", d => { delete own(d).tpl[0].region; }, /bad region/],
-    ["non-array region", d => { own(d).tpl[0].region = "1,2,3,4"; }, /bad region/],
-    ["region out of the maze", d => { own(d).tpl[0].region = [0, 0, 999, 1]; }, /bad region/],
+    ["missing center", d => { delete own(d).tpl[0].center; }, /bad center/],
+    ["non-array center", d => { own(d).tpl[0].center = "1,2"; }, /bad center/],
+    ["center out of the maze", d => { own(d).tpl[0].center = [999, 1]; }, /bad center/],
+    ["center in a wall", d => { own(d).tpl[0].center = wallCell; }, /empty area/],
     ["bad onDetect", d => { own(d).tpl[0].onDetect = "angry"; }, /bad onDetect/],
     ["bad range", d => { own(d).tpl[0].range = 99; }, /bad range/],
     ["bad tgt (string)", d => { own(d).tpl[0].tgt = "5005"; }, /bad tgt/],

@@ -37,7 +37,11 @@
    list. A record of the standard set of before it (PRE_TEMPO_IDS) takes
    today's standard ids and hex, as the older standard sets do: its portal
    lets attackers in (no refused.rules) and the maze has a tempo. Its snap
-   gets the tempo layer where it is read (snap-upgrade.cjs). */
+   gets the tempo layer where it is read (snap-upgrade.cjs).
+   POSITION (owner 2026-12-08): the plugin "ghost-position" came right after
+   "ghost-ambush". A record of the standard set of before it
+   (PRE_POSITION_IDS) takes today's standard ids and hex the same way; its
+   snap's old square patrols are set free where it is read. */
 "use strict";
 
 const { DEFAULTS } = require("../../src/config/numbers.js");
@@ -56,7 +60,13 @@ const PRE_TEMPO_IDS = Object.freeze([
   "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals",
   "mission", "spawn-shield",
 ]);
-const OLD_STD = Object.freeze([PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS]);
+// the standard list right before ghost-position (owner 2026-12-08)
+const PRE_POSITION_IDS = Object.freeze([
+  "core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route",
+  "ghost-hunt", "ghost-orders", "ghost-ambush", "artifacts", "portals",
+  "mission", "spawn-shield", "tempo",
+]);
+const OLD_STD = Object.freeze([PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS, PRE_POSITION_IDS]);
 
 const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) &&
   a.length === b.length && a.every((id, i) => id === b[i]);
@@ -103,4 +113,5 @@ const KIT = {
 };
 const upgradeKit = (kit) => KIT[isOldKit(kit)](kit);
 
-module.exports = { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS };
+module.exports = { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS,
+                   PRE_POSITION_IDS };

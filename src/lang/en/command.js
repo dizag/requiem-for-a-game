@@ -15,6 +15,7 @@ export default {
   "cmd.hintPlan": "tap the plan",
   // command panel: the ghost types (GUARD = the area patrol)
   "cmd.type.guard": "GUARD",
+  "cmd.type.position": "POSITION",
   "cmd.type.patrol": "PATROL",
   "cmd.type.hunt": "HUNT",
   "cmd.type.ambush": "AMBUSH",

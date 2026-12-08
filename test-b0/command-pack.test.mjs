@@ -27,7 +27,7 @@ const btn = (data) => el({ dataset: data, querySelector: (s) => ({ ".cmdp-dot": 
 
 function fakeDom(){
   const ghosts = [0, 1, 2, 3].map(i => btn({ ghost: String(i) }));
-  const all = btn({ x: "all" }), patrol = btn({ type: "patrol" }), ambush = btn({ type: "ambush" });
+  const all = btn({ x: "all" }), position = btn({ type: "position" }), patrol = btn({ type: "patrol" }), ambush = btn({ type: "ambush" });
   const clear = btn({ x: "clear" }), close = btn({ x: "close" }), jump = btn({ x: "jump" });
   const row = el({ replaceChildren(...k){ row.kids = k; }, querySelectorAll: () => row.kids });
   row.kids = [];
@@ -35,7 +35,7 @@ function fakeDom(){
   const planBox = el({ clientWidth: 100, clientHeight: 100 });
   const plan = el({ getContext: () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }),
                     parentNode: planBox, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) });
-  const buttons = [jump, ...ghosts, all, patrol, ambush, clear, close];
+  const buttons = [jump, ...ghosts, all, position, patrol, ambush, clear, close];
   const SEL = { "button": buttons, "button[data-ghost]": ghosts, "canvas[data-icon]": [] };
   const panel = el({ querySelectorAll: (s) => SEL[s] || [], contains: () => true,
     querySelector: (s) => ({ "canvas.cmdp-plan": plan, ".cmdp-items": row, ".cmdp-msg": msg })[s] || null });
@@ -46,7 +46,7 @@ function fakeDom(){
       : { content: { firstElementChild: { cloneNode: () => TPL[id] } } }),
     defaultView: { devicePixelRatio: 1, getComputedStyle: () => ({ color: "" }) } };
   return { root: { ownerDocument: doc, append(){} }, btn: TPL.cmdBtnTpl, panel, plan, row, msg,
-           ghosts, all, patrol, ambush, clear, close };
+           ghosts, all, position, patrol, ambush, clear, close };
 }
 const COL = { ghost: () => "#fff", hero: () => "#fff", ours: "#0f0", foreign: "#f00", wall: "#00f", ink: "#000" };
 const view = (floor = []) => ({ mode: "owned", me: 0, conquest: { ownerSeat: 0 }, cols: 10, rows: 10,
@@ -68,7 +68,8 @@ const tapPlan = (d, x = 55, y = 55) => d.plan.fire("pointerup", { clientX: x, cl
 test("an open panel: the four ghosts are in the group, framed (lit)", () => {
   const { d } = open(PACK);
   assert.deepEqual(d.ghosts.map(g => g.lit), [true, true, true, true]);
-  assert.equal(d.patrol.lit, true);
+  assert.equal(d.position.lit, true);   // owner 2026-12-08: POSITION is the default
+  assert.equal(d.patrol.lit, false);
   assert.equal(d.ambush.lit, false);
 });
 
@@ -108,10 +109,10 @@ test("an empty pack: AMBUSH is off for real: a press does nothing, PATROL stays 
   assert.equal(d.patrol.disabled, false);
   d.panel.fire("click", { target: d.ambush });
   assert.equal(d.ambush.lit, false);
-  assert.equal(d.patrol.lit, true);
+  assert.equal(d.position.lit, true);   // owner 2026-12-08: POSITION stays
 });
 
-test("the last item goes down as bait: AMBUSH goes off and the panel is back on PATROL", () => {
+test("the last item goes down as bait: AMBUSH goes off and the panel is back on POSITION", () => {
   let pack = [{ type: "bomb", count: 1 }];
   const d = fakeDom();
   const p = createCommandPanel({ root: d.root, col: COL, sz: {}, pack: () => pack, onBait: () => true });
@@ -123,7 +124,7 @@ test("the last item goes down as bait: AMBUSH goes off and the panel is back on 
   p.update(view(), { cmd: true });
   assert.equal(d.ambush.disabled, true);
   assert.equal(d.ambush.lit, false);
-  assert.equal(d.patrol.lit, true);
+  assert.equal(d.position.lit, true);   // owner 2026-12-08: POSITION (was PATROL)
 });
 
 test("with items: the row lists them, the first is lit, a press lights another and its type goes out", () => {
@@ -189,7 +190,7 @@ const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const TPL = HTML.match(/<template id="cmdPanelTpl">([\s\S]*?)<\/template>/)[1];
 
 test("the template: ALL and the two kinds are there, the old buttons are gone", () => {
-  for (const k of ['data-x="all"', 'data-type="patrol"', 'data-type="ambush"', 'class="cmdp-pack"', 'class="cmdp-msg"', 'data-x="clear"'])
+  for (const k of ['data-x="all"', 'data-type="position"', 'data-type="patrol"', 'data-type="ambush"', 'class="cmdp-pack"', 'class="cmdp-msg"', 'data-x="clear"'])
     assert.ok(TPL.includes(k), k);
   for (const k of ["data-detect", "data-mod", 'data-type="guard"', 'data-type="hunt"'])
     assert.equal(TPL.includes(k), false, k);
@@ -297,7 +298,7 @@ test("the relay messages: {t:bait, code, type, x, y} and {t:bait, code, clear}",
 });
 
 // ---- the texts ----
-const KEYS = ["cmd.all", "cmd.type.patrol", "cmd.type.ambush", "cmd.clear", "cmd.bait.none", "cmd.bait.busy",
+const KEYS = ["cmd.all", "cmd.type.position", "cmd.type.patrol", "cmd.type.ambush", "cmd.clear", "cmd.bait.none", "cmd.bait.busy",
               "refused.baitOwner", "refused.baitNoItem", "refused.baitAsleep", "refused.baitCell", "refused.baitPackFull"];
 test("the texts: every key in English and Bulgarian, the brief's wording", () => {
   for (const k of KEYS){ assert.ok(en[k], "en " + k); assert.ok(bg[k], "bg " + k); }

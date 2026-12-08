@@ -87,12 +87,14 @@ test("drawPlan draws the picked group's orders from the View", () => {
   assert.equal(a.rec.texts, 3, "three numbered route points, the plan's discs only");
   assert.equal(a.rec.arcFills.filter(s => s === "G2").length, 3, "a filled disc per point in the ghost's colour");
   const b = fakeCtx();
-  const plugins = { "ghost-patrol": { show: false, ghosts: [{ ghost: 2, ci: 2, region: [1, 1, 4, 4] }] } };
+  const plugins = { "ghost-patrol": { show: false, ghosts: [{ ghost: 2, ci: 2, center: [2, 2], area: [[1, 1], [2, 1], [2, 2], [3, 2]] }] } };   // owner 2026-12-08: round patrol
   drawPlan(b.ctx, planView({ plugins }), newState(2), planLayout(10, 10, 100, 100), COL, SZ);
-  assert.equal(b.rec.strokeRects.filter(r => r.style === "G2").length, 1, "the region from the View");
+  // owner 2026-12-08: round patrol: the area is a mark per cell (fillRect, see-through), no outline
+  assert.equal(b.rec.fillRects.filter(r => r.style === "G2" && r.alpha === 0.35).length, 4, "the area's cells from the View");
   const c = fakeCtx();
   drawPlan(c.ctx, planView({ plugins }), newState(0, 1), planLayout(10, 10, 100, 100), COL, SZ);
   assert.equal(c.rec.strokeRects.filter(r => r.style === "G2").length, 1, "a ghost out of the group: its rim only, no order");
+  assert.equal(c.rec.fillRects.filter(r => r.style === "G2" && r.alpha === 0.35).length, 0, "no area marks");
 });
 test("drawPlan: the whole group is lit, the rest faded", () => {
   const { ctx, rec } = fakeCtx();

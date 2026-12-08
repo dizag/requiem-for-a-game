@@ -14,7 +14,8 @@
 // Draw order: walls, the siege towers, the bait's radar ring, the picked
 // group's points, the ghosts, the live heroes
 // with their marks (ring ours / foreign + a tiny line icon, heroMark).
-import { drawRegion } from "../../plugins/ghost-patrol/view.js";
+import { drawArea } from "../../plugins/ghost-patrol/view.js";
+import { drawPoint } from "../../plugins/ghost-position/view.js";
 import { routePath } from "./plan-path.js";
 import { drawHome } from "../../plugins/ghost-ambush/view.js";
 import { orderInView } from "./command-orders.js";
@@ -118,9 +119,10 @@ function drawRoutePath(ctx, view, route, color, c, sz){
 }
 
 // each kind of point -> its drawing (cell centres at cell*c, hence the
-// half-cell shift below): the plugins' own region and home, the plan's route
+// half-cell shift below): the plugins' own area, point and home, the plan's route
 const POINT_DRAW = [
-  { key: "region", draw: (ctx, view, v, color, c) => drawRegion(ctx, v, color, c) },
+  { key: "area",   draw: (ctx, view, v, color, c) => drawArea(ctx, v, color, c) },
+  { key: "point",  draw: (ctx, view, v, color, c) => drawPoint(ctx, v, color, c) },
   { key: "route",  draw: (ctx, view, v, color, c, sz) => drawRoutePath(ctx, view, v, color, c, sz) },
   { key: "home",   draw: (ctx, view, v, color, c) => drawHome(ctx, v, color, c) },
 ];
