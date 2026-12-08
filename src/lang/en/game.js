@@ -35,8 +35,8 @@ export default {
   "hud.packOff": "OFF",
   // owner 2026-11-23: a watcher picks the player it follows
   "hud.watching": "WATCHING P{n} · ← → / E = other player",
-  // owner 2026-12-06: the watcher's way back to the maze my pacman was in
-  "hud.heroBack": "BACK TO MY PACMAN",
+  // owner 2026-12-06: the watcher's way back to the maze my hero was in
+  "hud.heroBack": "BACK TO MY HERO",
   "hud.towers": "TOWERS {k}/{n}",
   "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
   "hud.solo": "SOLO · offline",

@@ -1,7 +1,7 @@
 {
   "name": "pacman-conquest",
   "version": "1.0.0",
-  "description": "Страницата на играта: `index.html` (JS модули + canvas). Пуска се през сървъра: `sh deploy/dev-up.sh`, после http://127.0.0.1:8787 (виж docs/server.md).",
+  "description": "Requiem for a Game — a maze-conquest browser game",
   "main": "net-server.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

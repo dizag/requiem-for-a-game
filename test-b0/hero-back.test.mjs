@@ -1,6 +1,6 @@
 // test-b0/hero-back.test.mjs — owner 2026-12-06: after WATCH (the alert
 // bar's, EXIT's) there was no way back to the maze my pacman was in; the
-// BACK TO MY PACMAN button plays the last pick my hero came in by
+// BACK TO MY HERO button plays the last pick my hero came in by
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HeroBack } from "../src/app/session/hero-back.js";
@@ -12,14 +12,14 @@ function fakeButton(){
 }
 function make(){
   const button = fakeButton(), played = [];
-  const hb = new HeroBack({ button, label: "BACK TO MY PACMAN", play: (p) => { played.push(p); hb.note(p); } });
+  const hb = new HeroBack({ button, label: "BACK TO MY HERO", play: (p) => { played.push(p); hb.note(p); } });
   return { hb, button, played };
 }
 
 test("the button starts hidden with its label", () => {
   const { button } = make();
   assert.equal(button.hidden, true);
-  assert.equal(button.textContent, "BACK TO MY PACMAN");
+  assert.equal(button.textContent, "BACK TO MY HERO");
 });
 
 test("WATCH after a portal entry shows the button; a click plays the same entry and hides it", () => {

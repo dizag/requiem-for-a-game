@@ -1,123 +1,69 @@
-# Лабиринт-скролер «Пакман с две бутона»
+# Requiem for a Game
 
-Страницата на играта: `index.html` (JS модули + canvas).
-Пуска се през сървъра, не с двоен клик: `sh deploy/dev-up.sh`, после
-`http://127.0.0.1:8787` (`/` е `index.html`; виж `docs/server.md`, „Dev“).
+A multiplayer maze-conquest game that runs in the browser.
 
-## Идеята
-Пакман НЕ се движи по екрана — той седи долу в центъра.
-Движи се ЛАБИРИНТЪТ:
-- напред: лабиринтът плъзга НАДОЛУ непрекъснато (плъзгането е функция
-  на времето между tick-овете — без подскачане);
-- завой: целият лабиринт се ЗАВЪРТА с 90° около Пакмана (плавно довъртане).
+You steer your hero with just two buttons: turn left and turn right. The hero
+stays in place on the screen and the maze scrolls and turns around it. Each
+maze is a square on a shared world map. Clear the flags of a free maze
+without being caught by a ghost and the square becomes yours. Other players
+can then attack it.
 
-Лабиринтът е бинарна матрица `maze[x + y*COLS]` (1 = стена, 0 = път).
-ЦЯЛОТО движение е организирано само в матрицата. Нищо не лети.
+> Work in progress. The rules, the numbers and the look are still changing.
 
-## Модел на движението (като в оригинала)
-- Движението е на ИНТЕРВАЛИ = една клетка. Посоката на един интервал се
-  выбира при tick (границата на клетките) и е ФИКСИРАНА за цялата плъзка.
-- Бутоните НЕ мърдат нищо веднага. Те само ЗАПИСВАТ желана посока
-  (`player.want`) върху последно записаната. Два последователни натиска =
-  180° назад.
-- На следващата граница: записаната посока възможна ли е → изпълнява се
-  там; не е → продължава по правата; нито едното → СПИРА (не умира).
-- Записът стои в опашката, докато не стане възможен (като джойстика,
-  която я държиш), или докато не го препишеш с нов натиск.
-- Натискане по средата на клетка НИКОГА не връща и не чупи плъзгането.
-- Стена = само спиране. От стени не се умира (както в оригинала).
-- Само дух те хване = край.
+## What is in the game now
 
-## Духове
-Същата матрица, същите правила. Стъпват само по отворени клетки —
-никакви диагонали и „летене“. Далеч: 80 % шанс за стъпка (60 % върху
-точка). На разстояние ≤ 14: пълна скорост по BFS. Спреш ти — спрат и
-те (спират с часовника). Раждат се зад гърба, извън погледа: 2 от старт
-+ по 1 на 80/150/200 полета (макс 5).
-Хващането е НЕПРЕКЪСНАВАТО: проверяват се двете траектории вътре в
-интервала (под 0.66 клетки = край). Затова челното разминаване и
-обратният завой към преследвач убиват — няма минаване един през друг.
+- **Two-button control.** Turn left or right; two quick presses in one
+  direction turn you around. Keyboard (arrows or A / D) or touch buttons.
+- **Conquest.** Take all the flags of a free maze in one go. A ghost's touch
+  ends the attempt, and after a short wait you try again.
+- **Owned mazes.** A won maze is yours: you set its tempo and watch who
+  enters it. Others can besiege it.
+- **World map.** Every maze is a square in one world grid, linked to its
+  neighbours by portals. Each player has a colour and a small sign (crown,
+  feather, moon…) shown over their hero and on their squares.
+- **Admin page** (`/admin.html`). The whole world map without fog; a click
+  on a square opens that maze live, with its data beside it.
 
-## Управление
-- Бутон ◐ / ← A — запис: завой наляво. Бутон ◑ / → D — запис: надясно.
-- Два последователни натиска на един бутон = 180° назад.
-- Стоиш пред стена: два бутонa = обратен, един бутон = нов завой —
-  изпълнява се, щом стане възможно.
-- Интервал / R / клик = старт или рестарт.
-- Скорост: 780 ms/поле → 420 ms/поле с напредъка. Цел: 220 полета.
-- Долен ъгъл: мини-карта = самата матрица (виждаш духове зад гърба си).
-- Има записана посока = жълт индикатор „ЗАПИС: …“ долу вдясно ОТ МИГА
-  на натискането — веднага се вижда, че играта е приела бутона.
+The full vision is in [game_design_document.md](game_design_document.md).
 
-## Завладяване
-Това е твоят собствен лабиринт. Играеш сам в него и целта е да го
-завладееш. Успееш ли, лабиринтът става твой.
+## Running it locally
 
-Как да го пуснеш:
-1. В папката на играта пусни `PAC_PORT=8776 node net-server.js`.
-2. Отвори http://localhost:8776.
-3. В менюто натисни **MY MAZE**.
+You need Docker. From the project folder:
 
-За проба можеш да отвориш http://localhost:8776/?cool=40. Тогава
-изчакването след неуспешен опит е 2 секунди вместо 30.
+```bash
+sh deploy/dev-up.sh
+```
 
-Правилата:
-- В четирите ъгъла има по една кула. Победа = вземаш и четирите кули и
-  изяждаш всички точки.
-- Хване ли те дух, опитът пропада. Чакаш 30 секунди и започваш отначало
-  в същия лабиринт, с всички точки и кули на място.
+Then open <http://127.0.0.1:8787>. The script also prints an address for
+other devices on your home network.
 
-Презаредиш ли страницата, получаваш нов лабиринт. Засега нищо не се
-пази на диска. Това ще стане, когато има вход с име и парола.
+The dev setup uses the Firebase emulators, so sign-up works offline and no
+real Firebase project or secret is needed. Details, and the production
+setup, are in [docs/server.md](docs/server.md).
 
-## Техническо
-- Движението е дисплей-независимо (часовникът е по време): requestAnimation
-  Frame е основният часовник; watchdog на setInterval помпа на ~25 fps,
-  когато rAF мълчи >600 ms (скрит/замразен прозорец). try/catch пази
-  веригата от renderer грешки.
-- Тестово гърло `window.__PAC`: init/tick/turn/blocked/nextDir/stepWorld/
-  setPos/snap/ghostsRaw (последните три само за тестове). Пробата
-  `probe-lag-ghosts.js` е в `_quarantine-2026-11-08/` (мъртва: гръмна още
-  при зареждането на ядрото); живият контрол на лага е в .py гейтите
-  в `test-b0/`.
+## Tests
 
-## Тестове
-Живите тестове са в `test-b0/` (`node --test test-b0/<файл>.test.mjs`, по
-един файл; браузърните `.py` през `_v9-work/pw.py`). Старите тестове и
-проби в корена (test-arena.js, test-bot3.js, test-net.js, test-rooms.js и
-др.) са изтрити на 2026-11-29: игра и сървър не ги ползваха. Бележката за
-готовите карти най-долу е история.
+Unit tests live in `test-b0/`. Run one file at a time with Node 24:
 
-## Браузърни гейтове (test-b0)
+```bash
+node --test test-b0/emblems.test.mjs
+```
 
-Старите гейтове от 3–6 ное 2026 (test-rejoin-url.py, test-rejoin-slow.py,
-test-3p-chain.py, test-hotjoin-e2e.py, test-rejoin-page.js и др.) са
-изтрити заедно със старата страница. Живите браузърни гейтове са в
-`test-b0/` и вървят срещу `index.html`:
+## Project layout
 
-    PAC_PAGE=index.html ~/projects/.venvs/playwright/bin/python -I _v9-work/pw.py test-b0/<гейт>.py
+| Folder / file | What it holds |
+|---|---|
+| `index.html`, `admin.html` | The game page and the admin page |
+| `src/core/` | The game rules and simulation |
+| `src/app/` | The page logic: game loop, lobby, world map, admin |
+| `src/ports/`, `src/adapters/` | Swappable parts: drawing, input, network, login, look |
+| `src/config/` | All the game numbers |
+| `src/lang/en/` | All the texts the player sees |
+| `mazes/` | The maze maps |
+| `net-server.js`, `relay-*.cjs`, `server/` | The relay server that links the players |
+| `deploy/` | Docker, nginx and the start scripts |
+| `docs/wiki/` | Detailed docs (in Bulgarian) |
 
-- `test-b0-owned.py` — притежаван лабиринт, панелът КОМАНДА.
-- `test-ghost-types.py` — видовете духове.
-- `test-siege.py` — обсадата (стъпките са в `siege_*.py`).
-- `test-world.py`, `test-admin.py`, `test-probe-plugin.py`.
-
-## Preset maps track (6 Nov 2026, weave-50x70 shipped)
-
-- `mazes/weave-50x70.txt` = first 50×70 PRESET (ring orbits + lattice
-  corridors + center ghost house with 4 castings + 4 corner energizers,
-  checkerboard dots, 835 total). `?maze=weave` alias in MAZE_FILES;
-  `?maze=weave-50x70` also resolves. Link equality rule unchanged.
-- `gen-weave.js` = generator + the deterministic VALIDATOR (uniform rows,
-  all dots BFS-reachable from P, every G has an open neighbor, P-G
-  manhattan >= 10). Validator gates generation: a bad layout never ships.
-  Dot-key layout is x*1000+y — decoding it flipped (x<->y) fakes 152
-  "unreachable dots"; the map was fine, the checker was wrong.
-- Winnability INFO (not gates): bot3 v6 on weave 2W/2D/0TO at 25k ticks,
-  avgPct 99.8 (full drain; deaths are endgame attrition, no starvation);
-  control pacman-28x31 2W/2D, avgPct 74. `probe-preset.js` runs any file
-  (env MAP/SEEDS/MAXT).
-- VC smoke on live relay :8766: paired `--vc=2 --map=mazes/weave-50x70.txt`
-  — maze hash identical, 346 H-comparisons, 0 divergences. VC `--vc=1`
-  needs a real browser for the second seat; pair-vs-page cross stays with
-  the playwright e2e files.
+The code follows a ports-and-adapters design: the rules know nothing about
+drawing, input or the network, so each of those can be replaced (for
+example a 3D renderer later).

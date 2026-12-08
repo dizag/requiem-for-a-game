@@ -2,7 +2,7 @@
 // EXIT's) leaves the room my pacman is in, and the watcher's only way out
 // was EXIT to the lobby, whose ENTER is always my home maze. This keeps the
 // last pick my hero came in by (my maze, a portal's square, a code) and,
-// while I watch, shows BACK TO MY PACMAN: a click plays that pick again (a
+// while I watch, shows BACK TO MY HERO: a click plays that pick again (a
 // portal's square comes in through the same portal).
 // deps: button (the page's #heroBack), label (its text), play(pick) (main's
 // play, which calls note() for every pick).

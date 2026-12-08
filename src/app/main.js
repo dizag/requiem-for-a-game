@@ -173,7 +173,7 @@ const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 // the opener's and EXIT's calls the other parts make (bound late: built last)
 // T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
 const play = (pick) => { signals.releaseEcon(); heroBack.note(pick); return opener.play(pick); };
-// owner 2026-12-06: while I watch, BACK TO MY PACMAN plays the pick my hero came in by
+// owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by
 const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });
 const exitRoom = () => roomExit.exitRoom();
 // the alert bar (every screen, over the lobby too): MAP opens the world map
