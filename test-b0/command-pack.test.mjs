@@ -38,7 +38,7 @@ function fakeDom(){
   const buttons = [jump, ...ghosts, all, patrol, ambush, clear, close];
   const SEL = { "button": buttons, "button[data-ghost]": ghosts, "canvas[data-icon]": [] };
   const panel = el({ querySelectorAll: (s) => SEL[s] || [], contains: () => true,
-    querySelector: (s) => ({ "canvas.cmdp-plan": plan, ".cmdp-pack": row, ".cmdp-msg": msg })[s] || null });
+    querySelector: (s) => ({ "canvas.cmdp-plan": plan, ".cmdp-items": row, ".cmdp-msg": msg })[s] || null });
   const item = () => el({ querySelector: (s) => ({ ".cmdp-in": el(), ".cmdp-ic": el() })[s] || null });
   const itemTpl = { content: { firstElementChild: { cloneNode: () => item() } } };
   const TPL = { cmdBtnTpl: el(), cmdPanelTpl: panel };
@@ -159,10 +159,58 @@ test("the template: ALL and the two kinds are there, the old buttons are gone", 
   assert.match(HTML, /<template id="cmdPackItemTpl">[^]*data-bait=/);
 });
 
-test("the template is not taller than before: today's 9 rows, the new message line starts hidden", () => {
+test("the template: the message lives inside the pack row, so no row is added; CLEAR is outside the scroll", () => {
   const rows = [...TPL.matchAll(/<div class="cmdp-(?:title|r|h|pbox|key|msg)"([^>]*)>/g)];
-  assert.equal(rows.length, 10);
-  assert.equal(rows.filter(m => !/\bhidden\b/.test(m[1])).length, 8, "the title and the message line start hidden");
+  assert.equal(rows.length, 9, "today's rows: the message line is not one of them");
+  assert.equal(rows.filter(m => !/\bhidden\b/.test(m[1])).length, 8, "only the title starts hidden");
+  assert.match(TPL, /<span class="cmdp-pack"><span class="cmdp-items"><\/span><span class="cmdp-msg" hidden><\/span><\/span>/);
+  assert.match(TPL, /<\/span><button type="button" data-x="clear"/, "CLEAR follows the pack span, outside .cmdp-items");
+  assert.match(HTML, /\.cmdp-pack\{[^}]*min-width:0/);
+  assert.match(HTML, /\.cmdp-items\{[^}]*overflow-x:auto[^}]*flex-wrap:nowrap/);
+});
+
+// the rows shown in the pack row's place: items or message, never both, never a new row
+const shown = (d) => [d.row, d.msg].filter(e => !e.hidden).length;
+test("the pack row shows one thing in every state: empty pack, items, a refusal", () => {
+  const empty = open([]);
+  assert.equal(shown(empty.d), 1, "empty pack: the message only");
+  assert.equal(empty.d.row.hidden, true);
+  assert.equal(empty.d.msg.textContent, en["cmd.bait.none"]);
+  const full = open(PACK);
+  assert.equal(shown(full.d), 1, "with items: the items only");
+  assert.equal(full.d.row.hidden, false);
+  full.p.say("refused.baitOwner");
+  assert.equal(shown(full.d), 1, "a refusal: the message only");
+  assert.equal(full.d.row.hidden, true);
+  assert.equal(full.d.msg.textContent, en["refused.baitOwner"]);
+  full.p.say(null);
+  assert.equal(shown(full.d), 1, "gone again: the items are back");
+  assert.equal(full.d.row.hidden, false);
+});
+
+test("the item labels are short (cmd.bait.s.*), the full name is the title", () => {
+  const { d } = open([{ type: "speed", count: 2 }]);
+  assert.equal(d.row.kids.length, 1);
+  assert.equal(d.row.kids[0].title, en["art.speed"]);
+  for (const k of ["bombs", "shield", "speed", "dash", "jump", "life"]){
+    assert.ok(en["cmd.bait.s." + k] && bg["cmd.bait.s." + k], k);
+    assert.ok(en["cmd.bait.s." + k].length <= 6, k);
+  }
+});
+
+test("the bait last placed is the default again after closing and reopening", () => {
+  const { d, p, bait } = open(PACK);
+  d.row.kids[1].dataset.bait = "bomb";
+  d.panel.fire("click", { target: d.row.kids[1] });
+  d.panel.fire("click", { target: d.ambush });
+  tapPlan(d);
+  p.update(view(), { cmd: true });
+  assert.equal(bait.at(-1).type, "bomb");
+  d.panel.fire("click", { target: d.close });
+  p.update(view(), { cmd: true });
+  d.btn.fire("click");
+  p.update(view(), { cmd: true });
+  assert.deepEqual(d.row.kids.map(b => b.lit), [false, true], "bomb is lit, not the first item");
 });
 
 // ---- the page's wiring ----
@@ -189,6 +237,18 @@ test("BaitWiring: the pack is my main view's, null without one", () => {
   w.view({ plugins: {} });
   assert.equal(w.pack(), null);
   assert.equal(w.send({ k: "bait", clear: true }), false, "no net yet: try again");
+});
+test("BaitWiring: leaving the room drops its pack; outside one the shop's kit is the pack", () => {
+  let room = true, kit = null;
+  const w = new BaitWiring({ net: () => null, code: () => "X", say(){}, inRoom: () => room, kit: () => kit });
+  w.view({ plugins: { artifacts: { pack: PACK } } });
+  assert.equal(w.pack(), PACK);
+  room = false;
+  assert.equal(w.pack(), null, "no stale pack from the room I left, no kit yet");
+  kit = [{ type: "bombs", count: 1 }];
+  assert.equal(w.pack(), kit, "the lobby / world map: the shop's kit");
+  room = true;
+  assert.equal(w.pack(), PACK, "back in a room: its View again");
 });
 test("the relay messages: {t:bait, code, type, x, y} and {t:bait, code, clear}", () => {
   assert.ok(ECON_T.has("bait"));

@@ -20,6 +20,8 @@ export default {
   // the bait row: nothing to put down / a pile already lies on the cell
   "cmd.bait.none": "No item for bait",
   "cmd.bait.busy": "Something lies there",
+  "cmd.bait.s.bombs": "Bomb", "cmd.bait.s.shield": "Shield", "cmd.bait.s.speed": "Boots",
+  "cmd.bait.s.dash": "Dash", "cmd.bait.s.jump": "Jump", "cmd.bait.s.life": "Life",
   "cmd.mod.stealth": "Stealth",
   "cmd.mod.rush": "Rush",
   // command panel: the key under the plan (the heroes' icons)

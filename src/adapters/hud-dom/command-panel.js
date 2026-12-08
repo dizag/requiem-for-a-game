@@ -78,7 +78,7 @@ function createCommandPanel(o){
   const TITLE = { true: (n) => t("cmd.commanding", { n }), false: () => "" };
   if (titleEl) titleEl.hidden = true;
   const ctx = plan.getContext("2d");
-  const pack = createPackRow({ row: panel.querySelector(".cmdp-pack"), msg: panel.querySelector(".cmdp-msg"), doc });
+  const pack = createPackRow({ row: panel.querySelector(".cmdp-items"), msg: panel.querySelector(".cmdp-msg"), doc });
   const buttons = [...panel.querySelectorAll("button")];
   const ghostBtns = [...panel.querySelectorAll("button[data-ghost]")];
   for (const b of ghostBtns)
@@ -178,7 +178,9 @@ function createCommandPanel(o){
   // the panel shuts: onClose(byUser), true for the player's own (the button,
   // CLOSE), false for a frame not mine (sync)
   // every open starts a fresh group: all the living ghosts of this View
-  const openIt = () => { open = true; S = newState(view); picked = true; pack.say(null); };
+  // the bait type last placed lives here, so it outlives every open (newState)
+  let lastBait = null;
+  const openIt = () => { open = true; S = newState(view); S.baitType = lastBait; picked = true; pack.say(null); };
   const shut = (byUser) => { open = false; wantOpen = false; onClose(byUser === true); };
   btn.addEventListener("click", () => {
     if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "cmd", c: { k: "own" } }); return; }
@@ -220,7 +222,10 @@ function createCommandPanel(o){
     if (!cell) return;
     const at = nearestOpen(view, cellAt(view, cell)) || cell;
     pack.say(S.type === "ambush" ? baitBlock(S, view, at, packOf()) : null);
-    queueOrders(pending, tapCell(S, view, cell, packOf()));
+    const out = tapCell(S, view, cell, packOf());
+    const placed = out.find(i => i.k === "bait" && i.type);
+    if (placed) lastBait = placed.type;
+    queueOrders(pending, out);
     paint();
   }
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); };

@@ -206,8 +206,8 @@ const fee = new FeeWiring({ state, doc: document, net: econNet });
 // maze tempo Task 8: the owner's tempo slider, beside every fee field
 const tempo = new TempoWiring({ state, doc: document, net: econNet, nums: DEFAULTS,
   after: (ms, f) => { setTimeout(f, ms); } });
-// the panel's bait: my own pack, the relay's {t:"bait"} answer
-const bait = new BaitWiring({ net: econNet, code: () => command.target.viewing(), say: (k) => panel.say(k) });
+const bait = new BaitWiring({ net: econNet, code: () => command.target.viewing(), say: (k) => panel.say(k),
+  inRoom: () => !!state.cur, kit: () => shop.model.state.kit.pack });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
 fee.mount("map", slotIn($("worldMap"), "fee")); tempo.mount("map", slotIn($("worldMap"), "tempo"));
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee")); tempo.mount("hud", $("hudTempo"));

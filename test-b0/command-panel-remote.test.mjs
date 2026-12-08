@@ -26,7 +26,7 @@ function fakePanelDom(){
   ghost.closest = () => ghost;
   const plan = fakeEl({ getContext: () => ({}), parentNode: fakeEl({ clientWidth: 0, clientHeight: 0 }) });
   const QA = { "button": [ghost], "button[data-ghost]": [ghost] };
-  const panel = fakeEl({ querySelectorAll: (s) => QA[s] || [], querySelector: (s) => (s === ".cmdp-pack" || s === ".cmdp-msg" ? null : plan), contains: () => true });
+  const panel = fakeEl({ querySelectorAll: (s) => QA[s] || [], querySelector: (s) => (s === ".cmdp-items" || s === ".cmdp-msg" ? null : plan), contains: () => true });
   const btn = fakeEl();
   btn.dataset.t = "cmd.button";
   const TPL = { cmdBtnTpl: btn, cmdPanelTpl: panel };

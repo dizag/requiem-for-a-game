@@ -45,6 +45,8 @@ export default {
   "cmd.type.ambush": "ЗАСАДА",
   "cmd.bait.none": "Няма предмет за примамка",
   "cmd.bait.busy": "Там вече има предмет",
+  "cmd.bait.s.bombs": "Бомба", "cmd.bait.s.shield": "Щит", "cmd.bait.s.speed": "Ботуши",
+  "cmd.bait.s.dash": "Устрем", "cmd.bait.s.jump": "Скок", "cmd.bait.s.life": "Живот",
   "cmd.mod.stealth": "НЕВИДИМ",
   "cmd.mod.rush": "БЪРЗ",
   "cmd.key.owner": "стопанин",

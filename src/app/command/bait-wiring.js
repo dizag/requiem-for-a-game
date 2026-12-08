@@ -7,21 +7,24 @@
 // comes from is MY OWN, read from my main loop's View (view(v)), not from the
 // side commander's view of the commanded maze.
 //   o.net() -> a net with bait(code, intent); o.code() -> the commanded maze
-//   (""= none); o.say(key|null) -> the panel's line.
+//   (""= none); o.say(key|null) -> the panel's line. o.inRoom() -> a room is
+//   open (its View's pack is mine); outside one the pack is o.kit(), the kit the
+//   shop last received (the relay takes the bait from the KitBook there).
 const packOf = (v) => (v && v.plugins && v.plugins.artifacts && v.plugins.artifacts.pack) || null;
 
 export class BaitWiring {
-  #net; #code; #say; #pack = null;
+  #net; #code; #say; #inRoom; #kit; #pack = null;
 
-  constructor({ net, code, say }){
-    this.#net = net; this.#code = code; this.#say = say;
+  constructor({ net, code, say, inRoom = () => true, kit = () => null }){
+    this.#net = net; this.#code = code; this.#say = say; this.#inRoom = inRoom; this.#kit = kit;
   }
 
   /** my main loop's View, once per frame */
   view(v){ this.#pack = packOf(v); }
 
-  /** my backpack: [{type, count, ...}] or null */
-  pack(){ return this.#pack; }
+  /** my backpack: [{type, count, ...}] or null. In a room the View's (never
+   *  the last room's once I left); outside one the shop's kit. */
+  pack(){ return this.#inRoom() ? this.#pack : this.#kit(); }
 
   /** an intent from the panel -> true when it left (or has nowhere to go: no
    *  maze commanded); false = try again next frame */
