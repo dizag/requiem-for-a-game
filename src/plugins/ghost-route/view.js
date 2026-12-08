@@ -1,6 +1,6 @@
 // ghost-route/view.js — adapter side of PATROL (ghost types Task 5, canvas
-// 2D), after ghost-patrol/view.js. While the owner's panel is open (show)
-// each route ghost's route is drawn in the ghost's colour: lines from point
+// 2D), after ghost-patrol/view.js. The command panel's plan
+// (command-plan.js) draws each route ghost's route is drawn in the ghost's colour: lines from point
 // to point, closed back to the first (the ghost walks the route round), and
 // each point a small disc with its number 1..n in route order. Pure: it
 // reads only its arguments, never the world or globals, and touches no DOM
@@ -31,12 +31,7 @@ function drawRoute(ctx, route, color, cellPx){
   ctx.textBaseline = "alphabetic";
 }
 
-// The render port's plugin draw: view = this plugin's View entry
-// {show, ghosts:[{ghost, ci, route}]}; theme {cell, ghost:[colours]}.
-function draw2d(ctx, view, theme){
-  if (!view || !view.show) return;
-  const pal = theme.ghost;
-  for (const g of view.ghosts) drawRoute(ctx, g.route, pal[g.ci % pal.length], theme.cell);
-}
+// No draw2d (owner 2026-12-08): drawn only in the command panel's plan
+// (command-plan.js), never on the maze the hero plays in.
 
-export { drawRoute, draw2d };
+export { drawRoute };

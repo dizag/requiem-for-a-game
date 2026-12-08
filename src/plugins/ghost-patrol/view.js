@@ -1,6 +1,6 @@
 // ghost-patrol/view.js — adapter side of the ghost patrol plugin (canvas 2D).
 // drawRegion strokes a patrol region's outline in the ghost's colour; the
-// owner's panel calls it while open (draw2d below, B0 T13). Pure: it reads only
+// command panel's plan calls it (command-plan.js). Pure: it reads only
 // its arguments, never the world or globals, and touches no DOM at import.
 //   region  [x0, y0, x1, y1] (cells, inclusive)
 //   color   CSS colour of the ghost
@@ -17,13 +17,7 @@ function drawRegion(ctx, region, color, cellPx){
                  (x1 - x0 + 1) * cellPx, (y1 - y0 + 1) * cellPx);
 }
 
-// The render port's plugin draw (B0 T13): view = this plugin's View entry
-// {show, ghosts:[{ghost, ci, region}]}; theme {cell, ghost:[colours]}.
-// Outlines only while the owner's panel is open (show).
-function draw2d(ctx, view, theme){
-  if (!view || !view.show) return;
-  const pal = theme.ghost;
-  for (const g of view.ghosts) drawRegion(ctx, g.region, pal[g.ci % pal.length], theme.cell);
-}
+// No draw2d (owner 2026-12-08): the orders are drawn only in the command
+// panel's plan (command-plan.js), never on the maze the hero plays in.
 
-export { drawRegion, draw2d };
+export { drawRegion };

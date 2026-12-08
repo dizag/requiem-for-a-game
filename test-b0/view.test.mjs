@@ -188,7 +188,7 @@ test("render-canvas2d: frame draws base layers, then plugins in plugin order, th
   assert.equal(log.length, n, "a disposed renderer draws nothing");
 });
 
-test("render-canvas2d: real plugin views — towers drawn, patrol outline only while the panel is open", () => {
+test("render-canvas2d: real plugin views — towers drawn, patrol outline never on the maze (owner 2026-12-08)", () => {
   const w = Core.createWorld({ seed: 9, mode: "conquest", owned: true });
   w.applyCmd(0, { k: "tpl", ghost: 0, kind: "ghost.patrol", region: [0, 0, w.COLS - 1, w.ROWS - 1],
                   onDetect: "passive", range: 3 });
@@ -203,11 +203,7 @@ test("render-canvas2d: real plugin views — towers drawn, patrol outline only w
   const shut = draws(false), open = draws(true);
   const outline = e => e[0] === "strokeRect" && e[1] === -17 && e[2] === -17;
   assert.ok(!shut.some(outline), "no outline while shut");
-  const ghostCol = PIXEL_NIGHT.palette.ghost[w.ghosts[0].ci % 6];
-  const i = open.findIndex(e => e[0] === "=strokeStyle" && e[1] === ghostCol);
-  assert.ok(i >= 0, "outline in the ghost's colour");
-  assert.ok(open.slice(i).some(outline),
-            "outline along the region's outer cell edges");
+  assert.ok(!open.some(outline), "no outline with the panel open either: the plan shows it");
 });
 
 test("assets-pixelnight: every named asset and the palette; unknown names throw", () => {

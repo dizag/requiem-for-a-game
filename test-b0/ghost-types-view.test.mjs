@@ -67,14 +67,10 @@ test("viewData: route and ambush entries carry their ghosts; show follows the pa
   assert.equal(ambushPlugin.view.endsWith("/ghost-ambush/view.js"), true);
 });
 
-test("route view: numbered points joined by lines in the ghost's colour, only while show", () => {
-  const theme = { cell: 10, ghost: ["#a00", "#0b0"] };
-  const entry = show => ({ show, ghosts: [{ ghost: 1, ci: 1, route: [[1, 1], [4, 1], [4, 3]] }] });
-  const shut = [];
-  routeView.draw2d(stubCtx(shut), entry(false), theme);
-  assert.equal(shut.length, 0, "nothing while the panel is shut");
+test("route view: numbered points joined by lines in the ghost's colour; never on the maze", () => {
+  assert.equal(routeView.draw2d, undefined, "owner 2026-12-08: no route lines on the maze");
   const log = [];
-  routeView.draw2d(stubCtx(log), entry(true), theme);
+  routeView.drawRoute(stubCtx(log), [[1, 1], [4, 1], [4, 3]], "#0b0", 10);
   assert.ok(log.some(e => e[0] === "=strokeStyle" && e[1] === "#0b0"), "the ghost's colour");
   const lines = log.filter(e => e[0] === "lineTo");
   assert.ok(lines.some(e => e[1] === 40 && e[2] === 10) && lines.some(e => e[1] === 40 && e[2] === 30),
@@ -84,14 +80,10 @@ test("route view: numbered points joined by lines in the ghost's colour, only wh
   assert.deepEqual(nums[1].slice(1), [40, 10]);
 });
 
-test("ambush view: a mark on the home cell in the ghost's colour, only while show", () => {
-  const theme = { cell: 10, ghost: ["#a00", "#0b0", "#00c"] };
-  const entry = show => ({ show, ghosts: [{ ghost: 2, ci: 2, home: [5, 7] }] });
-  const shut = [];
-  ambushView.draw2d(stubCtx(shut), entry(false), theme);
-  assert.equal(shut.length, 0);
+test("ambush view: a mark on the home cell in the ghost's colour; never on the maze", () => {
+  assert.equal(ambushView.draw2d, undefined, "owner 2026-12-08: no ambush marks on the maze");
   const log = [];
-  ambushView.draw2d(stubCtx(log), entry(true), theme);
+  ambushView.drawHome(stubCtx(log), [5, 7], "#00c", 10);
   assert.ok(log.some(e => e[0] === "=strokeStyle" && e[1] === "#00c"));
   const pts = log.filter(e => e[0] === "moveTo" || e[0] === "lineTo" || e[0] === "arc");
   assert.ok(pts.length >= 3, "a mark is drawn");
