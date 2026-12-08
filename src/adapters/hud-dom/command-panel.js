@@ -117,11 +117,20 @@ function createCommandPanel(o){
   const litKey = (b) => Object.keys(LIT).find(k => k in b.dataset);
   const point = (p) => p.join(",");
 
+  // owner 2026-12-08: an empty pack turns AMBUSH off for real (disabled, not
+  // only dimmed); if the last item went down as bait, the panel is back on PATROL
+  const backOffAmbush = () => { if (S.type === "ambush" && OFF.type("ambush")) S.type = "patrol"; };
+
   function paintButtons(){
+    backOffAmbush();
     for (const b of buttons){
       const k = litKey(b);
       if (k) b.classList.toggle("on", LIT[k](b.dataset[k]));
-      if (k in OFF) b.toggleAttribute("data-off", OFF[k](b.dataset[k]));
+      if (k in OFF){
+        const off = OFF[k](b.dataset[k]);
+        b.toggleAttribute("data-off", off);
+        b.disabled = off;
+      }
     }
     pack.paint(packOf(), S);
     const gs = (view && view.ghosts) || [];
@@ -199,7 +208,7 @@ function createCommandPanel(o){
   // a button's data attribute -> its press; each returns the intents it sends
   const CLICK = {
     ghost: (v) => pressGhost(S, +v),
-    type: (v) => pressType(S, v),
+    type: (v) => (OFF.type(v) ? [] : pressType(S, v)),
     bait: (v) => { pack.say(null); return pressBait(S, v); },
     x: (v) => (Object.hasOwn(ACT, v) ? ACT[v]() : []),
   };

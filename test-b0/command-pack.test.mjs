@@ -89,6 +89,30 @@ test("an empty pack: AMBUSH is dimmed and the line says there is no item", () =>
   assert.equal(d.msg.textContent, en["cmd.bait.none"]);
 });
 
+test("an empty pack: AMBUSH is off for real: a press does nothing, PATROL stays (owner 2026-12-08)", () => {
+  const { d } = open([]);
+  assert.equal(d.ambush.disabled, true);
+  assert.equal(d.patrol.disabled, false);
+  d.panel.fire("click", { target: d.ambush });
+  assert.equal(d.ambush.lit, false);
+  assert.equal(d.patrol.lit, true);
+});
+
+test("the last item goes down as bait: AMBUSH goes off and the panel is back on PATROL", () => {
+  let pack = [{ type: "bomb", count: 1 }];
+  const d = fakeDom();
+  const p = createCommandPanel({ root: d.root, col: COL, sz: {}, pack: () => pack, onBait: () => true });
+  p.update(view(), { cmd: true }); d.btn.fire("click");
+  d.panel.fire("click", { target: d.ambush });
+  assert.equal(d.ambush.lit, true);
+  tapPlan(d);
+  pack = [];
+  p.update(view(), { cmd: true });
+  assert.equal(d.ambush.disabled, true);
+  assert.equal(d.ambush.lit, false);
+  assert.equal(d.patrol.lit, true);
+});
+
 test("with items: the row lists them, the first is lit, a press lights another and its type goes out", () => {
   const { d, p, sent, bait } = open(PACK);
   assert.equal(d.ambush.off, false);
