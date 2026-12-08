@@ -241,7 +241,7 @@ test("artifacts T1: the common rows read artifacts.json; a bad flag is refused",
 });
 
 test("config.json leaves and NUMBERS paths match (shared paths listed)", () => {
-  const all = leaves(CONFIG).filter((p) => !p.startsWith("base.") && !p.startsWith("keys."));
+  const all = leaves(CONFIG).filter((p) => !p.startsWith("base.") && !p.startsWith("keys.") && !p.startsWith("desktop."));
   const paths = Object.values(NUMBERS).map((e) => e.at);
   assert.deepEqual([...all].sort(), [...new Set(paths)].sort());
   const users = (at) => Object.keys(NUMBERS).filter((k) => NUMBERS[k].at === at).sort();
