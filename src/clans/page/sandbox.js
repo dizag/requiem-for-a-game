@@ -8,6 +8,7 @@ import { createClanDesk } from "../host/clan-desk.js";
 import { localClanStore } from "../store/local-store.js";
 import { createFakeWallet } from "../sandbox/fake-wallet.js";
 import { createFakeStats } from "../sandbox/fake-stats.js";
+import { createFakeKits } from "../sandbox/fake-kits.js";
 import { createFakeHub, createFakeLink } from "../link/fake-link.js";
 import { newPlayer, receive, screen } from "./model.js";
 import { createCommands } from "./commands.js";
@@ -17,6 +18,7 @@ export function startSandbox(doc, storage){
   const SB = CFG.sandbox;
   const wallet = createFakeWallet(storage, SB.walletKey, SB.startPoints);
   const stats = createFakeStats(storage, SB.statsKey);
+  const kits = createFakeKits(storage, SB.kitsKey, SB.startKit);
   const hub = createFakeHub();
   const desk = createClanDesk({
     store: localClanStore(storage, SB.storeKey),
@@ -26,6 +28,7 @@ export function startSandbox(doc, storage){
     send: hub.send,
     wallet,
     stats,
+    kits,
   });
 
   let current = SB.players[0].id;
@@ -66,6 +69,7 @@ export function startSandbox(doc, storage){
     reset: () => {
       wallet.reset();
       stats.reset();
+      kits.reset();
       storage.removeItem(SB.storeKey);
       doc.defaultView.location.reload();
     },

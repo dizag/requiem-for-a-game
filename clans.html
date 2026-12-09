@@ -88,6 +88,8 @@
 <template id="clAskTpl"><li class="row"><span class="grow" data-f="line"></span><button type="button" data-x="askOk" data-need="clanAskOk" data-t="clans.ok"></button><button type="button" class="alt" data-x="askNo" data-need="clanAskNo" data-t="clans.no"></button></li></template>
 <template id="clListTpl"><li><div class="row"><span class="swatch" data-f="frame"></span><b class="tag" data-f="tag"></b><span class="grow" data-f="name"></span><span class="note" data-f="size"></span><button type="button" data-x="apply" data-f="apply" data-need="clanApply"><span data-t="clans.apply"></span><span class="visually-hidden" data-f="for"></span></button><span class="applied" data-f="applied" data-t="clans.applied"></span></div><p class="note" data-f="notice"></p><p class="note terms" data-f="terms"></p><p class="note short" data-f="short"></p></li></template>
 <template id="clApplyTpl"><li class="asker"><div class="row"><span class="dot" data-f="dot"></span><span class="grow" data-f="nick"></span><button type="button" class="ghost" data-x="vouch" data-f="vouch"><span data-t="clans.vouch"></span><span class="visually-hidden" data-f="for"></span></button><button type="button" data-x="applyOk" data-need="clanApplyOk"><span data-t="clans.ok"></span><span class="visually-hidden" data-f="for"></span></button><button type="button" class="alt" data-x="applyNo" data-need="clanApplyNo"><span data-t="clans.no"></span><span class="visually-hidden" data-f="for"></span></button></div><p class="note"><span data-f="delivered"></span> · <span data-f="vouches"></span></p><p class="note" data-f="histHead"></p><ul class="hist" role="list" data-f="hist"></ul></li></template>
+<template id="clStoreTpl"><li class="row"><span class="grow" data-f="line"></span><button type="button" data-x="storeTake" data-t="clans.storeTake"></button><button type="button" class="ghost" data-x="storeAsk" data-t="clans.storeAsk"></button></li></template>
+<template id="clItemAskTpl"><li class="row"><span class="grow" data-f="line"></span><button type="button" data-x="itemOk" data-need="clanStoreOk" data-t="clans.ok"></button><button type="button" class="alt" data-x="itemNo" data-need="clanStoreNo" data-t="clans.no"></button></li></template>
 <template id="clHistTpl"><li class="note"></li></template>
 <template id="clLineTpl"><li><span class="at" data-f="at"></span> <b data-f="nick"></b> <span data-f="text"></span></li></template>
 <template id="clFeedTpl"><li></li></template>
@@ -149,6 +151,18 @@
           <button type="button" data-x="deposit" data-need="clanDeposit" data-t="clans.deposit"></button>
           <button type="button" data-x="withdraw" data-need="clanWithdraw" data-t="clans.withdraw"></button>
           <button type="button" data-x="ask" data-need="clanAsk" data-t="clans.ask"></button>
+        </div>
+        <h3 class="vault" id="storeHead"></h3>
+        <div class="row" data-need="clanStorePut">
+          <select class="grow" data-in="putWhat" data-t-label="clans.putWhat"></select>
+          <button type="button" data-x="storePut" id="storePut" data-t="clans.storePut"></button>
+        </div>
+        <p class="note" id="kitEmpty" data-t="clans.kitEmpty"></p>
+        <p class="note" id="storeEmpty" data-t="clans.storeEmpty"></p>
+        <ul id="store" role="list"></ul>
+        <div id="itemAsksBox">
+          <h3 data-t="clans.itemAsks"></h3>
+          <ul id="itemAsks" role="list"></ul>
         </div>
         <div id="appliesBox">
           <h3 data-t="clans.applies"></h3>

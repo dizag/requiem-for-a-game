@@ -9,12 +9,12 @@ const { ClanKeeper } = require("../clans/clan-keeper.cjs");
 const { ClanSide } = require("../clans/clan-side.cjs");
 const CFG = require("../../src/config/clans.json");
 
-function buildClanSide({ events, wallets, clock, db, dataPath, fs, clients, log = console.log }) {
+function buildClanSide({ events, wallets, clock, db, dataPath, fs, clients, kits = null, log = console.log }) {
   const record = pickClanRecord({ db, dataPath, fs });
   const keeper = new ClanKeeper({ record, clock, saveMs: CFG.clan.saveMs,
                                   onErr: (e) => log("[кланове] записът: " + e.message) });
   const side = new ClanSide({ events, wallets, keeper, cfg: CFG, clock, clients,
-                              newId: () => "c" + crypto.randomUUID().slice(0, 8), log });
+                              newId: () => "c" + crypto.randomUUID().slice(0, 8), log, kits });
   return {
     side,
     start: () => side.start().then(() => log("[кланове] запис: " + record.kind)),

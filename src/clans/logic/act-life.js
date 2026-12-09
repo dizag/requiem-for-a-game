@@ -20,7 +20,7 @@ function create(s, by, m, { now, cfg, newId }, out){
   s.clans[id] = {
     id, name: m.name.trim(), tag: m.tag.trim().toUpperCase(), frame, createdAt: now,
     members: [{ id: by, role: "leader", joinedAt: now }],
-    invites: [], applies: [], asks: [], vault: { points: 0, ledger: [] }, notice: "", terms: noTerms(),
+    invites: [], applies: [], asks: [], vault: { points: 0, ledger: [] }, store: [], itemAsks: [], notice: "", terms: noTerms(),
   };
   s.players[by].clan = id;
   out.news.push({ clan: id, key: "clan.founded", args: { tag: s.clans[id].tag } });

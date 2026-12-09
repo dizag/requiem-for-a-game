@@ -213,7 +213,7 @@ function startServer(port) {
       store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, homes, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX,
       knowledge, maps: roomMaps, records, portal }), records, homes, feeOf: (v) => feeOf({ fee: v }), knowledge, clock, registry, events, roomMaps });   // + OwnerFees, tempo
   const { missionReports: reports, kits, missionBook } = eco;   // login T8: a guest's holdings + kit move
-  const clanSide = require("./server/compose/clan-side.cjs").buildClanSide({ events, wallets, clock, db: fb && fb.db, dataPath: DATA_PATH, fs, clients: () => wss.clients });   // clans part 1
+  const clanSide = require("./server/compose/clan-side.cjs").buildClanSide({ events, wallets, clock, db: fb && fb.db, dataPath: DATA_PATH, fs, clients: () => wss.clients, kits });   // clans part 1 (+ kits: the store)
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
                                            clients: () => wss.clients, kits, hues });

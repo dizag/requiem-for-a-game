@@ -5,18 +5,21 @@
 // chat  [{clan, line}]            a new chat line
 // touch [id]                      players whose own view changed
 // wallet [{who, delta, why}]      wallet moves for the host to make
+// kit   [{who, give|take}]        backpack moves for the host (act-store.js)
 // ctx = { now, cfg (src/config/clans.json), newId(), balance(id),
 //         delivered(id) (packages the player delivered in the game),
-//         deliveredTo(id, owners) (those delivered to these owners' mazes) }.
+//         deliveredTo(id, owners) (those delivered to these owners' mazes),
+//         pieceOf(id, type), fits(id, type), busy(id) (the backpack, act-store.js) }.
 import { LIFE } from "./act-life.js";
 import { MEMBERS } from "./act-members.js";
 import { APPLY } from "./act-apply.js";
 import { VAULT } from "./act-vault.js";
 import { CHAT } from "./act-chat.js";
+import { STORE } from "./act-store.js";
 import { roleOf, prune } from "./state.js";
 import { may } from "./rights.js";
 
-const ACTIONS = { ...LIFE, ...MEMBERS, ...APPLY, ...VAULT, ...CHAT };
+const ACTIONS = { ...LIFE, ...MEMBERS, ...APPLY, ...VAULT, ...CHAT, ...STORE };
 
 // why a sender who may not send `t` is refused: no clan when they need one,
 // already in one when they must not be, else no right
@@ -34,7 +37,7 @@ export function applyClan(state, by, msg, ctx){
   const s = prune(structuredClone(state), ctx.now);
   const role = roleOf(s, by);
   if (!may(role, t)) return { ok: false, key: whyNot(role, t), args: {} };
-  const out = { news: [], chat: [], touch: [], wallet: [] };
+  const out = { news: [], chat: [], touch: [], wallet: [], kit: [] };
   const bad = act(s, by, msg, ctx, out);
   return bad ? { ok: false, key: bad.key, args: bad.args || {} } : { ok: true, state: s, ...out };
 }

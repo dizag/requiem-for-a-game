@@ -6,7 +6,9 @@
 //   - the wallet: the relay's real wallets (points, add);
 //   - the fee cut: "transitPaid" -> the desk's clanFee from "relay";
 //   - the deliveries: "delivered" -> +1 for that player, and +1 toward the
-//     destination's owner (the clan trial) (ClanKeeper).
+//     destination's owner (the clan trial) (ClanKeeper);
+//   - the backpacks: KitBook through ClanKits (the clan's store; no kits:
+//     no backpack holds anything).
 // A socket hears the clans only after its own clanHello (ws.clanOn); the
 // game's sockets of the same player hear nothing. table: one handler per
 // message type, for the relay's message table (clanFee is not in it).
@@ -14,6 +16,7 @@
 const { createClanDesk } = require("../../src/clans/host/clan-desk.js");
 const { RIGHTS } = require("../../src/clans/logic/rights.js");
 const { clanOf } = require("../../src/clans/logic/state.js");
+const { ClanKits } = require("./clan-kits.cjs");
 
 const NO = (key) => ({ t: "clanNo", key, args: {} });
 // the types a player may send: every row a role other than "relay" may send
@@ -21,7 +24,8 @@ const PLAYER_TYPES = Object.keys(RIGHTS).filter((t) => RIGHTS[t].some((r) => r !
 const nickOf = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 class ClanSide {
-  constructor({ events, wallets, keeper, cfg, clock, clients, newId, log }) {
+  constructor({ events, wallets, keeper, cfg, clock, clients, newId, log, kits = null }) {
+    this.kits = kits;           // KitBook, or null (the store then sees empty backpacks)
     this.events = events;
     this.wallets = wallets;     // relay-wallet.cjs createWallets (points, add)
     this.keeper = keeper;       // ClanKeeper
@@ -52,6 +56,7 @@ class ClanSide {
       },
       stats: { delivered: (p) => this.keeper.delivered(p),
                deliveredTo: (p, owners) => this.keeper.deliveredTo(p, owners) },
+      ...(this.kits ? { kits: new ClanKits({ kits: this.kits, ids }) } : {}),
     });
     this.events.on("transitPaid", (e) => this.onFee(e));
     this.events.on("delivered", (e) => this.onDelivered(e));

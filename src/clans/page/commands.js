@@ -22,6 +22,11 @@ const MSG = {
   vouch:       (read, id) => ({ t: "clanVouch", who: id }),
   askOk:       (read, id) => ({ t: "clanAskOk", ask: id }),
   askNo:       (read, id) => ({ t: "clanAskNo", ask: id }),
+  storePut:    (read) => ({ t: "clanStorePut", type: read("putWhat") }),
+  storeTake:   (read, id) => ({ t: "clanStoreTake", item: id }),
+  storeAsk:    (read, id) => ({ t: "clanStoreAsk", item: id }),
+  itemOk:      (read, id) => ({ t: "clanStoreOk", ask: id }),
+  itemNo:      (read, id) => ({ t: "clanStoreNo", ask: id }),
   save:        (read) => ({
     t: "clanEdit", name: read("editName"), tag: read("editTag"), notice: read("editNotice"), frame: read("editFrame"),
     fee: Number(read("editFee")), deliveries: Number(read("editDeliveries")), trial: Number(read("editTrial")), vouch: read("editVouch"),

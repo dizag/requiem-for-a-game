@@ -66,6 +66,18 @@ function rowCan(myRole, me, row){
   };
 }
 
+// the store's rows: who put each piece in, and whether I take it directly
+// or may still ask for it (open asks under asksMax)
+function storeOf(p, id, cfg, myRole, c){
+  const asks = c.itemAsks || [];
+  const mine = asks.filter((a) => a.by === id).length;
+  const canAsk = may(myRole, "clanStoreAsk") && mine < cfg.clan.asksMax;
+  return (c.store || []).map((it) => ({
+    id: it.item, type: it.type, by: nickOf(p, cfg, it.by),
+    can: { storeTake: may(myRole, "clanStoreTake"), storeAsk: canAsk },
+  }));
+}
+
 function clanScreen(p, id, cfg, myRole, roster){
   const c = p.me.clan;
   const members = c.members.map((m) => ({
@@ -78,6 +90,8 @@ function clanScreen(p, id, cfg, myRole, roster){
     vault: c.vault.points, members,
     asks: c.asks.map((a) => ({ id: a.ask, who: nickOf(p, cfg, a.by), n: a.n })),
     applies: (c.applies || []).map((a) => asker(p, cfg, id, c, a)),
+    store: storeOf(p, id, cfg, myRole, c), storeMax: cfg.clan.storeMax,
+    itemAsks: (c.itemAsks || []).map((a) => ({ id: a.ask, who: nickOf(p, cfg, a.by), type: a.type })),
     terms: { fee: 0, vouch: false, deliveries: 0, trial: 0, ...c.terms },
     pending: c.invites.map((i) => nickOf(p, cfg, i.id)),
     others: roster.filter((x) => !inClan.has(x.id)).map((x) => ({ value: x.id, label: x.nick })),
@@ -103,6 +117,7 @@ export function screen(p, id, cfg, wallet, roster = cfg.sandbox.players){
     clan: c ? clanScreen(p, id, cfg, myRole, roster) : null,
     list: p.list.map((x) => listItem(x, p.delivered, wallet, !!c)),
     delivered: p.delivered,
+    kit: (p.me && p.me.kit) || [],
     history: (p.me ? p.me.history || [] : []).map(histLine),
     lines: p.lines.map((l) => ({ at: l.at, nick: nickOf(p, cfg, l.id), color: sandboxOf(cfg, l.id).color, text: l.text })),
     feed: p.feed.map(feedLine(p, cfg)),

@@ -154,7 +154,7 @@ function sock(cid){
 }
 const lastOf = (ws, t) => ws.sent.filter((m) => m.t === t).at(-1);
 
-async function setup({ record = memoryClanRecord(), points = {} } = {}){
+async function setup({ record = memoryClanRecord(), points = {}, kits = null } = {}){
   const events = new RelayEvents();
   const wallets = createWallets({ addPoints: async () => {} }, () => () => {});
   wallets.load(points);
@@ -163,7 +163,7 @@ async function setup({ record = memoryClanRecord(), points = {} } = {}){
   const socks = [];
   let n = 0;
   const side = new ClanSide({ events, wallets, keeper, cfg: CFG, clock, clients: () => socks,
-                              newId: () => "c" + (++n), log: () => {} });
+                              newId: () => "c" + (++n), log: () => {}, kits });
   await side.start();
   const join = (cid) => { const ws = sock(cid); socks.push(ws); return ws; };
   const say = async (ws, m) => { side.table[m.t](ws, m); await side.settled(); };
@@ -471,4 +471,31 @@ test("ClanMates: empty and odd input is never a mate", () => {
   assert.equal(mates.mates("a", "c"), false);
   assert.equal(mates.mates("", ""), false);
   assert.equal(mates.mates(null, "a"), false);
+});
+
+test("ClanSide: the store moves a piece between the real backpack and the clan", async () => {
+  const packs = new Map([["cid-ana", { pack: [{ type: "dash", count: 1, left: 9, hp: null, on: false }], hp: 3, rescue: 0 }]]);
+  const seated = new Set();
+  const kits = {
+    kitOf: (pid) => packs.get(pid) || null,
+    save: (pid, kit) => packs.set(pid, kit),
+    takeOne: (pid, type) => { const k = packs.get(pid); k.pack = k.pack.filter((s) => s.type !== type); return { type }; },
+    seatOf: (pid) => (seated.has(pid) ? { r: {}, seat: 0 } : null),
+  };
+  const s = await setup({ kits });
+  const ana = s.join("cid-ana");
+  await s.say(ana, { t: "clanHello", nick: "ANA" });
+  assert.deepEqual(lastOf(ana, "clanMe").kit, [{ type: "dash", count: 1 }]);
+  await s.say(ana, { t: "clanCreate", name: "Requiem", tag: "RQM" });
+  seated.add("cid-ana");
+  await s.say(ana, { t: "clanStorePut", type: "dash" });
+  assert.equal(lastOf(ana, "clanNo").key, "clan.storeBusy", "not from inside a maze");
+  seated.delete("cid-ana");
+  await s.say(ana, { t: "clanStorePut", type: "dash" });
+  assert.deepEqual(packs.get("cid-ana").pack, []);
+  const item = lastOf(ana, "clanMe").clan.store[0];
+  assert.equal(item.type, "dash");
+  assert.ok(!JSON.stringify(ana.sent).includes("cid-"), "no CID goes to the page");
+  await s.say(ana, { t: "clanStoreTake", item: item.item });
+  assert.deepEqual(packs.get("cid-ana").pack.map((x) => [x.type, x.count, x.left]), [["dash", 1, 9]]);
 });

@@ -21,6 +21,7 @@ function nicksFor(s, clan, invites){
 }
 
 const NONE = () => 0;
+const EMPTY = () => [];
 const idsOf = (c) => c.members.map((m) => m.id);
 
 // for each player asking to join this clan: their packages (all, and the
@@ -29,16 +30,19 @@ const askersOf = (s, clan, delivered, toward) => Object.fromEntries((clan ? clan
   .map((a) => [a.id, { delivered: delivered(a.id), trial: toward(a.id, idsOf(clan)), history: historyOf(s, a.id) }]));
 
 // `delivered(id)` = packages that player delivered in the game;
-// `toward(id, owners)` = those delivered to mazes of these owners
-export function clanMe(s, id, now, delivered = NONE, toward = NONE){
+// `toward(id, owners)` = those delivered to mazes of these owners;
+// `held(id)` = the player's own backpack [{type, count}] (what they may put
+// into the clan's store)
+export function clanMe(s, id, now, delivered = NONE, toward = NONE, held = EMPTY){
   const c = clanOf(s, id);
   const clan = c ? { ...c, invites: c.invites.filter((i) => i.until > now), asks: c.asks.filter((a) => a.until > now),
-    applies: (c.applies || []).filter((a) => a.until > now) } : null;
+    applies: (c.applies || []).filter((a) => a.until > now),
+    store: c.store || [], itemAsks: (c.itemAsks || []).filter((a) => a.until > now) } : null;
   const invites = openInvites(s, id, now);
   const vouchers = clan ? clan.applies.flatMap((a) => a.vouches || []) : [];
   const nicks = nicksFor(s, clan, invites);
   for (const v of vouchers) if (s.players[v]) nicks[v] = s.players[v].nick;
-  return { t: "clanMe", clan, invites, nicks, history: historyOf(s, id), askers: askersOf(s, clan, delivered, toward) };
+  return { t: "clanMe", clan, invites, nicks, history: historyOf(s, id), askers: askersOf(s, clan, delivered, toward), kit: held(id) };
 }
 
 export function clanLog(s, id){

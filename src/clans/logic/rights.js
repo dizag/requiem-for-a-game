@@ -23,6 +23,11 @@ export const RIGHTS = {
   clanAsk:      ["member"],
   clanAskOk:    ["leader", "officer"],
   clanAskNo:    ["leader", "officer"],
+  clanStorePut:  ["leader", "officer", "member"],
+  clanStoreTake: ["leader", "officer"],
+  clanStoreAsk:  ["member"],
+  clanStoreOk:   ["leader", "officer"],
+  clanStoreNo:   ["leader", "officer"],
   clanSay:      ["leader", "officer", "member"],
   clanFee:      ["relay"],
 };

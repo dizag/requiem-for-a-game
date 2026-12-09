@@ -29,6 +29,7 @@
     "entryFeeMax": 5000,
     "deliveriesMax": 50,
     "trialMax": 20,
+    "storeMax": 30,
     "vouchesNeed": 1,
     "historyKeep": 10,
     "nickMax": 20,
@@ -115,6 +116,12 @@
         }
       }
     ],
-    "statsKey": "requiem.clans.sandbox.stats"
+    "statsKey": "requiem.clans.sandbox.stats",
+    "kitsKey": "requiem.clans.sandbox.kits",
+    "startKit": [
+      { "type": "bombs", "count": 3 },
+      { "type": "shield", "count": 1 },
+      { "type": "speed", "count": 1 }
+    ]
   }
 }

@@ -8,6 +8,10 @@
 import { t } from "../../lang/index.js";
 
 const FEED_CLASS = { event: "event", no: "no" };
+const art = (type) => t("art." + type);
+// a news arg the page turns into text before the line is shown
+const ARG_TEXT = { type: art };
+const argTexts = (args) => Object.fromEntries(Object.entries(args).map(([k, v]) => [k, ARG_TEXT[k] ? ARG_TEXT[k](v) : v]));
 
 function texts(root){
   const all = (sel) => [...(root.matches && root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
@@ -147,6 +151,34 @@ export function createView(doc, run){
     return el;
   }
 
+  function stored(it){
+    const el = clone("clStoreTpl");
+    el.setAttribute("data-id", it.id);
+    setF(el, "line", t("clans.storeLine", { what: art(it.type), who: it.by }));
+    for (const b of el.querySelectorAll("[data-x]")) if (!it.can[b.getAttribute("data-x")]) b.remove();
+    return el;
+  }
+
+  function itemAsk(a){
+    const el = clone("clItemAskTpl");
+    el.setAttribute("data-id", a.id);
+    setF(el, "line", t("clans.itemAskLine", { who: a.who, what: art(a.type) }));
+    return el;
+  }
+
+  // the clan's store and what of my backpack I may put in it
+  function store(c, kit){
+    $("storeHead").textContent = t("clans.store", { n: c.store.length, max: c.storeMax });
+    const pick = input("putWhat");
+    const was = pick.value;
+    options(pick, kit.map((k) => ({ value: k.type, label: t("clans.kitLine", { what: art(k.type), n: k.count }), on: k.type === was })));
+    $("storePut").disabled = !kit.length;
+    $("kitEmpty").hidden = kit.length > 0;
+    $("storeEmpty").hidden = c.store.length > 0;
+    $("store").replaceChildren(...c.store.map(stored));
+    $("itemAsks").replaceChildren(...c.itemAsks.map(itemAsk));
+  }
+
   function line(l){
     const el = clone("clLineTpl");
     setF(el, "at", clock(l.at));
@@ -159,7 +191,7 @@ export function createView(doc, run){
   function feedItem(f){
     const el = clone("clFeedTpl");
     el.classList.add(FEED_CLASS[f.kind]);
-    el.textContent = t(f.key, f.args);
+    el.textContent = t(f.key, argTexts(f.args));
     return el;
   }
 
@@ -208,8 +240,10 @@ export function createView(doc, run){
     $("list").replaceChildren(...s.list.map(listed));
     $("noList").hidden = s.list.length > 0;
     if (s.clan) clan(s.clan, who);
+    if (s.clan) store(s.clan, s.kit);
     for (const el of doc.querySelectorAll("[data-need]")) el.hidden = !s.allowed.has(el.getAttribute("data-need"));
     $("asksBox").hidden = !s.clan || !s.clan.asks.length;
+    $("itemAsksBox").hidden = !s.clan || !s.clan.itemAsks.length || !s.allowed.has("clanStoreOk");
     // the join asks: for whoever approves, and for every member when the
     // clan wants a recommendation
     $("appliesBox").hidden = !s.clan || !s.clan.applies.length || !(s.allowed.has("clanApplyOk") || s.clan.terms.vouch);

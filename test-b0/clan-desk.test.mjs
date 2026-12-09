@@ -23,7 +23,7 @@ function setup(){
 test("hello: the player gets clanMe with no clan and no invites, and an empty log", async () => {
   const { desk, last } = setup();
   await desk.hello("ana", "ANA");
-  assert.deepEqual(last("ana", "clanMe"), { t: "clanMe", clan: null, invites: [], nicks: {}, history: [], askers: {} });
+  assert.deepEqual(last("ana", "clanMe"), { t: "clanMe", clan: null, invites: [], nicks: {}, history: [], askers: {}, kit: [] });
   assert.deepEqual(last("ana", "clanLog"), { t: "clanLog", lines: [] });
 });
 
@@ -75,4 +75,32 @@ test("the state survives a new desk on the same store", async () => {
     wallet: { balance: () => 500, move: () => {} }, send: (to, msg) => sent.push(msg) });
   await b.hello("ana", "ANA");
   assert.equal(sent.find((m) => m.t === "clanMe").clan.tag, "RQM");
+});
+
+test("store: the desk makes the backpack moves and shows the backpack", async () => {
+  const sent = [], packs = { ana: ["shield"], bob: [] };
+  const kits = {
+    pieceOf: (id, type) => (packs[id].includes(type) ? { type, left: 3, hp: null } : null),
+    fits: () => true, busy: () => false,
+    held: (id) => packs[id].map((type) => ({ type, count: 1 })),
+    give: (id, type) => { packs[id].splice(packs[id].indexOf(type), 1); },
+    take: (id, piece) => { packs[id].push(piece.type); },
+  };
+  let n = 0;
+  const desk = createClanDesk({
+    store: memoryClanStore(), cfg: CFG, now: () => 1000, newId: () => "c-" + (++n),
+    wallet: { balance: () => 0, move: () => {} }, send: (to, msg) => sent.push({ to, msg }), kits,
+  });
+  const last = (to, t) => sent.filter((s) => s.to === to && s.msg.t === t).at(-1)?.msg;
+  await desk.hello("ana", "ANA");
+  assert.deepEqual(last("ana", "clanMe").kit, [{ type: "shield", count: 1 }]);
+  await desk.handle("ana", { t: "clanCreate", name: "Requiem", tag: "RQM" });
+  await desk.handle("ana", { t: "clanStorePut", type: "shield" });
+  assert.deepEqual(packs.ana, []);
+  const me = last("ana", "clanMe");
+  assert.deepEqual(me.kit, []);
+  assert.equal(me.clan.store[0].type, "shield");
+  await desk.handle("ana", { t: "clanStoreTake", item: me.clan.store[0].item });
+  assert.deepEqual(packs.ana, ["shield"]);
+  assert.deepEqual(last("ana", "clanMe").clan.store, []);
 });
