@@ -24,7 +24,7 @@ import { mazeNo } from "./number.js";
 import { TEMPO_PCT } from "../../config/tempo.js";
 
 // a square's whose -> its fill (an unknown whose reads empty)
-const FILL = { mine: "mine", foreign: "foreign", empty: "empty" };
+const FILL = { mine: "mine", foreign: "foreign", empty: "empty", market: "market" };
 const fillOf = (whose) => (Object.hasOwn(FILL, String(whose)) ? FILL[whose] : "empty");
 // a square's tempo for the badge: its percent off its normal speed (the
 // square's "normal", the map's base; TEMPO_PCT without one), or null

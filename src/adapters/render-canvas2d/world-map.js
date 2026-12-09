@@ -23,6 +23,7 @@ const PAINT = {
   mine:    (ctx, P, c, r) => square(ctx, c.ownerIdx === null ? P.mine : ownerColour(P.owners, c.ownerIdx), r),
   foreign: (ctx, P, c, r) => square(ctx, ownerColour(P.owners, c.ownerIdx), r),
   empty:   (ctx, P, c, r) => square(ctx, P.empty, r),
+  market:  (ctx, P, c, r) => square(ctx, P.market, r), // Market T3
   fog:     (ctx, P, c, r) => outline(ctx, P.fog, r),
 };
 function square(ctx, colour, r){ ctx.fillStyle = colour; ctx.fillRect(r.x, r.y, r.s, r.s); }

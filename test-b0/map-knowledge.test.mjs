@@ -143,7 +143,8 @@ test("pushMap sends one map message to each live socket of the CID", () => {
   k.pushMap("cid-A");
   assert.deepEqual(sockets.map((s) => s.sent.length), [1, 0, 0, 1]);
   assert.equal(sockets[0].sent[0].t, "map");
-  assert.equal(sockets[0].sent[0].squares.length, 1);
+  // Market T3: the home square plus the market square
+  assert.equal(sockets[0].sent[0].squares.length, 1 + homes.grid.markets().length);
   homes.placeHome("cid-B");
   k.addKnown("cid-B", 0, 0);
   const sq = homes.homeSq("cid-A");
@@ -261,4 +262,21 @@ test("owner 2026-12-08: my lobby line's map also says where I play (here), not n
   k.pushMap("cid-A");
   assert.equal(inRoom.sent[1].here, null);
   assert.equal(lobby.sent[1].here, null);
+});
+
+// Market T3: the market square is on every map (guest and brand-new player too)
+test("market T3: whoseOf is market first, for a guest too; a new player's map has it", () => {
+  const { homes, knowledge: k } = make();
+  homes.load([]);
+  homes.placeHome("cid-A");
+  const mk = homes.grid.markets()[0];
+  const sq = homes.grid.at(mk.x, mk.y);
+  assert.equal(k.whoseOf(sq, null), "market");
+  assert.equal(k.whoseOf(sq, "cid-A"), "market");
+  assert.deepEqual(k.mineExtra(sq, "market"), {});
+  const m = k.mapOf("cid-NEW", sock("cid-NEW"));
+  const s = m.squares.find((q) => q.x === mk.x && q.y === mk.y);
+  assert.ok(s, "the market square is on a brand-new player's map");
+  assert.equal(s.whose, "market");
+  assert.ok(k.mapOf(null, sock(null)).squares.some((q) => q.whose === "market"), "a guest sees it");
 });

@@ -231,3 +231,8 @@ test("the world-map box fits a small screen and scrolls (CSS)", async () => {
   assert.match(rule[1], /max-width:100%/);
   assert.match(rule[1], /overflow:auto/);
 });
+
+test("model: Market T3 - a market square fills as market", () => {
+  const m = mapModel({ t: "map", here: null, squares: [{ x: 0, y: 0, whose: "market", label: "" }], fog: [] });
+  assert.equal(m.cells[0].fill, "market");
+});

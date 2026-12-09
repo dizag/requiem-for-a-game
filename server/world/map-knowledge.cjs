@@ -103,6 +103,7 @@ class MapKnowledge {
      ("empty": grey, even if placed as another's starter). The label is
      the record's owner label, never a CID. */
   whoseOf(sq, cid) {
+    if (sq.kind === "market") return "market"; // Market T3: never owned, first check
     const rec = this.records.recAt(sq);
     if (rec) return rec.cid === cid ? "mine" : "foreign";
     return (cid && sq.owner === cid) ? "mine" : "empty";
@@ -153,12 +154,13 @@ class MapKnowledge {
   mineExtra(sq, whose) {
     const rec = this.records.recAt(sq);
     const table = { mine: () => rec ? { code: rec.code, attackers: this.attackersOf(rec.code) } : {},
-                    foreign: () => ({}), empty: () => ({}) };
+                    foreign: () => ({}), empty: () => ({}), market: () => ({}) };
     return table[whose]();
   }
-  // the "x,y" of every square a maze record sits on (an owned maze)
+  // the "x,y" of every square a maze record sits on (an owned maze) and of
+  // every market square (Market T3: on everyone's map)
   ownedCells() {
-    return this.homes.grid.all().filter((sq) => this.records.recAt(sq)).map((sq) => cellOf(sq.x, sq.y));
+    return this.homes.grid.all().filter((sq) => sq.kind === "market" || this.records.recAt(sq)).map((sq) => cellOf(sq.x, sq.y));
   }
   /* a player's COLOUR square {x, y} or null: its HueBook square, set once
      and never moved; a player with none yet (before the HueBook) claims its

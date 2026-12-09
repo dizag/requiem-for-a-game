@@ -66,7 +66,7 @@ const PIXEL_NIGHT = {
   // squares (render-canvas2d/emblems.js draws them by name; the index is
   // worldmap/tint.js emblemOf): a light body, a dark rim, on any colour
   emblem: EMBLEM,
-  worldmap: { mine: "#ffd94a", empty: "#3a4658", fog: "rgba(150,214,246,.45)",
+  worldmap: { mine: "#ffd94a", empty: "#3a4658", market: "#b8742e" /* Market T3: bronze, unlike any player neon */, fog: "rgba(150,214,246,.45)",
               here: "#ffffff", owners: PLAYERS, goal: "#ffb02e",
               // remote command: the red pulsing frame of a maze under attack and
               // the clear white frame of the one the command panel watches
