@@ -107,6 +107,7 @@ const TODAY = {
   MISSION_DIST_MAX: 4, MISSION_PER_SQUARE: 100, MISSION_DEADLINE_MS: 600000,
   SHOP_RESCUE_PRICE: 200, SHOP_RESCUE_MAX: 1,
   MARKET_FEE_PCT: 10, MARKET_FEE_STEP_PCT: 1, MARKET_FEE_MIN_PCT: 3,   // Market T1
+  MARKET_COURIER_MAX: 3,   // Market part 2 T3
   // artifacts T1: the bomb's price is types.bombs.price
 };
 

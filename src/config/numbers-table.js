@@ -139,6 +139,7 @@ export const TABLE = {
   MARKET_FEE_PCT: N("market.feePct",                   "plain",         0,     100,    "%",      "Fee on a swap, in percent of the price of the item taken."),
   MARKET_FEE_STEP_PCT: N("market.feeStepPct",          "plain",         0,     100,    "%",      "How much the fee drops for each maze the player holds."),
   MARKET_FEE_MIN_PCT: N("market.feeMinPct",            "plain",         0,     100,    "%",      "The lowest fee, however many mazes the player holds."),
+  MARKET_COURIER_MAX: N("market.courierMax",         "plain",         0,     50,     "missions", "Most courier missions one player has open at once."),
   // ---- artifacts T1 (artifacts spec 2026-11-22 §6.1; src/config/artifacts.json)
   ART_SPAWN_EVERY: N("artifacts.spawn.every",          "secTicks",      20,    72000,  "ticks", "How often a new artifact appears in the maze (if there is room)."),
   ART_ON_MAP:     N("artifacts.spawn.onMap",           "plain",         0,     50,     "count", "Most artifacts on the floor of a maze at once; 0 = none appear."),

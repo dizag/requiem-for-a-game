@@ -131,4 +131,4 @@ class MarketDesk {
   }
 }
 
-module.exports = { MarketDesk };
+module.exports = { MarketDesk, PRICED };
