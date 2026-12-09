@@ -143,7 +143,7 @@ function rig(o = {}){
   const waits = new Map();
   const wait = { start(k, d){ waits.set(k, d); }, end(k){ waits.delete(k); }, endIf(f){ for (const [k, d] of [...waits]) if (f(d, k)) waits.delete(k); },
                  has: (k) => waits.has(k), list: () => [...waits].map(([key, data]) => ({ key, data })) };
-  const net = { swap(g, tk, c){ log.push(["swap", g, tk, c]); return true; }, market(){ log.push(["market"]); return true; } };
+  const net = { swap(g, tk, c){ log.push(["swap", g, tk, c]); return true; } };
   const app = {
     async join(to, via){ log.push(["join", to.code, via]); return o.join || { refused: "" }; },
     async market(to, via){ log.push(["market", to.code, via]); return { refused: "" }; },
@@ -321,8 +321,11 @@ function match(el, sel){
   if (!m) throw new Error("fake DOM: selector " + sel);
   return el.hasAttribute(m[1]) && (m[2] === undefined || el.getAttribute(m[1]) === m[2]);
 }
-const VOID = new Set(["input", "br", "img"]);
+const VOID = new Set(["input", "br", "img", "hr", "source", "wbr", "col"]);
 function parse(html, doc){
+  return parseAll(html, doc)[0];
+}
+function parseAll(html, doc){
   const root = new El("root", {}, doc);
   let cur = root;
   for (const tok of html.match(/<\/?[a-z0-9]+[^>]*>|[^<]+/g) || []){
@@ -334,9 +337,9 @@ function parse(html, doc){
     for (const a of open[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g)) attrs[a[1]] = a[2] === undefined ? "" : a[2];
     const el = new El(open[1], attrs, doc);
     cur.append(el);
-    if (!VOID.has(open[1])) cur = el;
+    if (!VOID.has(open[1]) && !open[2].endsWith("/")) cur = el;
   }
-  return root.children[0];
+  return root.children;
 }
 const PAGE = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const tplOf = (id) => {
@@ -344,13 +347,19 @@ const tplOf = (id) => {
   assert.ok(m, id + " is in index.html");
   return m[1];
 };
+// the real <body> of index.html (no comments, no scripts): its top layers
+const BODY = /<body>([\s\S]*?)<\/body>/.exec(PAGE)[1]
+  .replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "");
 function fakeDoc(){
   const doc = { activeElement: null };
-  const host = new El("div", { id: "market", hidden: "" }, doc);
+  doc.body = new El("body", {}, doc);
+  doc.body.append(...parseAll(BODY, doc));
+  const host = doc.body.children.find((e) => e.id === "market");
   doc.getElementById = (id) => (id === "market" ? host
     : { content: { firstElementChild: parse(tplOf(id), doc) } });
   return { doc, host };
 }
+const layers = (doc) => doc.body.children.filter((e) => e.tagName !== "TEMPLATE");
 const part = (el, name) => el.querySelector("[" + name + "]");
 
 test("view: index.html has the market host and its templates", () => {
@@ -441,6 +450,44 @@ test("view: focus stays on the same control across a repaint", () => {
   v.render({ ...m.panel(), busy: ["jump"] });
   assert.equal(doc.activeElement.getAttribute("data-take"), "jump");
   assert.ok(host.contains(doc.activeElement), "the new button, not the old one");
+});
+
+test("view: the rest of the page is inert while the market is up, and let go after", () => {
+  const { doc, host } = fakeDoc();
+  const v = createMarketView(doc, { give(){}, swap(){}, exit(){}, home(){} });
+  const others = layers(doc).filter((e) => e !== host);
+  for (const id of ["menu", "missionWin", "transitNotes", "toasts"]) assert.ok(others.some((e) => e.id === id), id + " is a top layer");
+  // a layer appended by the app (the alert bar), and one already inert by its own code
+  const bar = new El("div", { class: "siege-alert" }, doc), own = new El("div", { inert: "" }, doc);
+  doc.body.append(bar, own);
+  v.render({ ...new MarketModel().panel(), busy: [] });
+  assert.ok(layers(doc).every((e) => e === own || !e.hasAttribute("inert")), "closed: nothing inert");
+  v.render({ ...opened().panel(), busy: [] });
+  assert.equal(host.hasAttribute("inert"), false, "the market itself stays live");
+  assert.ok([...others, bar].every((e) => e.hasAttribute("inert")), "every other layer is inert");
+  v.render({ ...opened().panel(), busy: [] });   // a repaint while open
+  v.render({ ...new MarketModel().panel(), busy: [] });
+  assert.ok([...others, bar].every((e) => !e.hasAttribute("inert")), "closed again: let go");
+  assert.equal(own.hasAttribute("inert"), true, "a layer inert by its own code stays so");
+});
+
+test("wiring: leave() (any play() elsewhere) closes the page and lets the rest go", () => {
+  const { doc, host } = fakeDoc();
+  const w = new MarketWiring({ doc, net: () => null, app: {}, world: WORLD, say(){} });
+  w.open(STATE);
+  assert.equal(host.hidden, false);
+  w.leave();
+  assert.equal(w.isOpen(), false);
+  assert.equal(host.hidden, true);
+  assert.ok(layers(doc).every((e) => !e.hasAttribute("inert")));
+  w.onMsg(STATE);
+  assert.equal(w.isOpen(), false, "a late state does not reopen it");
+});
+
+test("main.js: play() closes the market page first (the alert bar, the map, an exit)", () => {
+  const src = readFileSync(new URL("../src/app/main.js", import.meta.url), "utf8");
+  assert.match(src, /const play = \(pick\) => \{ market\.leave\(\);/);
+  assert.ok(src.indexOf("const market = new MarketWiring") < src.indexOf("const onEscape"), "built before any key or click can play");
 });
 
 test("market sources: no HTML in JS", () => {

@@ -8,7 +8,8 @@
 //   o.wait: a WaitBook (a sent swap spins); o.createView: market/view.js
 //   unless a test hands a fake.
 // isOpen(): the page is up (the game's keys are off then). No close(): Esc
-// does not close the market, its exits and home are the ways out.
+// does not close the market, its exits and home are the ways out; leave():
+// play() went into a maze some other way (the alert bar, the map).
 import { MarketModel } from "./model.js";
 import { MarketCommands } from "./commands.js";
 import { createMarketView } from "./view.js";
@@ -32,4 +33,7 @@ export class MarketWiring {
   onMsg(m){ this.commands.onMsg(m); }
 
   isOpen(){ return this.model.state.open; }
+
+  // fix round 1: main.js's play() calls it, so any way into a maze closes the page
+  leave(){ this.commands.leave(); }
 }

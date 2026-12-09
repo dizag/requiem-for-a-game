@@ -221,7 +221,8 @@ const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 // owner 2026-12-09: a picked maze spins over the game until it shows
 const stageWait = new StageWait({ el: $("stageWait"), book: newWaitBook() });
 $("stageWait").textContent = t("wait.maze");
-const play = (pick) => { signals.releaseEcon(); heroBack.note(pick); stageWait.start();
+// Market T8 fix round 1: any way into a maze (the alert bar, the map, an exit) closes the market page
+const play = (pick) => { market.leave(); signals.releaseEcon(); heroBack.note(pick); stageWait.start();
   return opener.play(pick).catch((e) => { stageWait.done(); throw e; }); };
 // owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by
 const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });

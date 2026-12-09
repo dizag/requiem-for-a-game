@@ -9,7 +9,8 @@
 //     market's via (portal/model.js viaOf: from, the opposite side, how,
 //     the fee of a transit); a refusal opens my maze and says why (Review
 //     Focus 3: never stuck at the market);
-//   home(): the page closes, my maze opens.
+//   home(): the page closes, my maze opens;
+//   leave(): the page closes (any play() goes into a maze, main.js).
 // o.net() -> the lobby line; o.app: {join, market, home} (portal/wiring.js);
 // o.world: world.json (opposite); o.say(key, args): the refusal's notice;
 // o.wait: a WaitBook (a sent swap spins); o.render(): repaint.
@@ -54,9 +55,10 @@ export class MarketCommands {
   give(type){ this.#model.selectGive(type); this.#render(); }
 
   swap(take){
-    if (this.#wait.has(SWAP) || !this.#model.quoteOf(take).can) return false;
+    const q = this.#model.quoteOf(take);
+    if (this.#wait.has(SWAP) || !q.can) return false;
     const n = this.#net();
-    const sent = !!n && n.swap(this.#model.give, take, this.#model.quoteOf(take).cost) === true;
+    const sent = !!n && n.swap(this.#model.give, take, q.cost) === true;
     if (sent){ this.#wait.start(SWAP, take, this.#render); this.#render(); }
     return sent;
   }
@@ -72,6 +74,10 @@ export class MarketCommands {
     const res = (await goOf(how)(this.#app, to, via)) || {};
     await AFTER[!!res.refused]({ app: this.#app, say: this.#say }, res);
   }
+
+  /** fix round 1: play() went elsewhere (the alert bar, the map, ...):
+   *  the page closes, a late state does not bring it back */
+  leave(){ this.#leave(); }
 
   async home(){
     this.#leave();

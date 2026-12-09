@@ -11,7 +11,8 @@
 // A disabled button names its reason (aria-describedby -> the row's
 // [data-market-why]); a repaint keeps focus on the same control
 // ([data-market-key]); the page takes focus on its heading when it opens.
-// Esc does not close it: the exits and home are the only ways out.
+// Esc does not close it: the exits and home are the only ways out. While it
+// is up every other top-level layer of <body> is inert (fix round 1).
 //   on: {give(type), swap(take), exit(side, how), home()}
 import { t } from "../../lang/index.js";
 import { setBusy } from "../wait/busy.js";
@@ -48,13 +49,13 @@ function createMarketView(doc, on){
     if (r && r.getAttribute && r.getAttribute("data-market-x") === "give") on.give(r.getAttribute("value"));
   });
 
-  // a control that is off says why: its reason line, linked
-  function reason(btn, why, id, line){
-    line.id = id;
-    line.textContent = btn.disabled ? why : "";
-    if (btn.disabled) btn.setAttribute("aria-describedby", id);
-    else btn.removeAttribute("aria-describedby");
-  }
+  // a control that is off says why: its row's reason line (empty in the
+  // template, the row is new each paint), linked by aria-describedby
+  const LINK = {
+    true:  (btn, why, line) => { line.textContent = why; btn.setAttribute("aria-describedby", line.id); },
+    false: (btn) => btn.removeAttribute("aria-describedby"),
+  };
+  const reason = (btn, why, line) => LINK[!!btn.disabled](btn, why, line);
 
   function give(r){
     const el = fillT(clone("tpl-market-give"));
@@ -77,7 +78,9 @@ function createMarketView(doc, on){
     part(b, "data-market-for").textContent = " " + text(w.name);
     b.disabled = !w.can;
     setBusy(b, busy.includes(w.take));
-    reason(b, w.why ? t(w.why) : "", "market-why-" + w.take, part(el, "data-market-why"));
+    const why = part(el, "data-market-why");
+    why.id = "market-why-" + w.take;
+    reason(b, w.why ? t(w.why) : "", why);
     return el;
   }
 
@@ -89,7 +92,7 @@ function createMarketView(doc, on){
     part(b, "data-market-go-t").textContent = t(g.key);
     part(b, "data-market-for").textContent = " " + text(ex.sideName);
     b.disabled = !g.can;
-    if (!g.can){ b.setAttribute("aria-describedby", why.id); why.textContent = text(g.why); }
+    reason(b, text(g.why), why);
     return b;
   }
 
@@ -99,7 +102,6 @@ function createMarketView(doc, on){
     part(el, "data-market-label").textContent = text(ex.label);
     const why = part(el, "data-market-why");
     why.id = "market-why-" + ex.side;
-    why.textContent = "";
     part(el, "data-market-go").replaceChildren(...ex.buttons.map((g) => goButton(ex, g, why)));
     return el;
   }
@@ -116,11 +118,23 @@ function createMarketView(doc, on){
     if (to && to.focus) to.focus();
   }
 
+  // fix round 1: while the page is up the rest of the page is inert (no
+  // Tab into the HUD, no clicks on the alert bar or the mission window
+  // above it); only the layers this view made inert are let go again
+  let inerted = [];
+  const others = () => [...doc.body.children].filter((el) => el !== host && el.tagName !== "TEMPLATE"
+    && el.tagName !== "SCRIPT" && !el.hasAttribute("inert"));
+  const INERT = {
+    true:  () => { if (!inerted.length){ inerted = others(); for (const el of inerted) el.setAttribute("inert", ""); } },
+    false: () => { for (const el of inerted) el.removeAttribute("inert"); inerted = []; },
+  };
+
   function render(p){
     const key = focusKey();
     const opening = p.open && !shown;
     shown = p.open;
     host.hidden = !p.open;
+    INERT[!!p.open]();
     if (!p.open) return;
     part(win, "data-market-points").textContent = text(p.points);
     part(win, "data-market-fee").textContent = text(p.fee);

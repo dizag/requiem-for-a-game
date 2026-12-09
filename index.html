@@ -296,6 +296,8 @@
   #menu .account-stats{margin:0;padding-left:18px;color:#cfe0ff;line-height:1.5}
   /* UI audit (accessibility guide): a visible keyboard focus on everything
      pressable, 44px targets on touch screens, system colours in forced-colors */
+  /* shared: .vh = read aloud by a screen reader, not shown */
+  .vh{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   :where(button,input,[tabindex]):focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
   #menu :where(button,input):focus-visible,.siege-alert button:focus-visible{outline-color:#fff}
   @media (pointer:coarse){
@@ -322,11 +324,10 @@
     background:rgba(0,0,0,.45);color:#fff;font:600 15px/1 system-ui,sans-serif;pointer-events:none}
   .stage-wait[hidden]{display:none}
   /* Market T8: the market page — a full-screen layer in the shop's look.
-     Grid / flex with gap, logical properties; .vh = read aloud, not shown */
+     Grid / flex with gap, logical properties */
   #market{position:fixed;inset:0;z-index:35;display:grid;place-items:center;overflow:auto;
     padding:12px;box-sizing:border-box;background:rgba(2,4,14,.78)}
   #market[hidden]{display:none}
-  .vh{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .market{display:grid;gap:10px;inline-size:min(440px,100%);box-sizing:border-box;font-size:13px;text-align:start;
     color:#e8ecff;background:rgba(7,11,30,.96);border:1px solid rgba(255,210,122,.5);border-radius:12px;padding:12px 14px}
   .market h2,.market h3{margin:0;letter-spacing:1px;color:#ffd27a}
