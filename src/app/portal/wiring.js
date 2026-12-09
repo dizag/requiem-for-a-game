@@ -7,6 +7,9 @@
 //   o.leave() -> Promise (the session's leave); o.play(pick) -> Promise;
 //   o.createView / o.createController: the view and controller factories
 //   (portal/view.js, portal/controller.js unless a test hands fakes).
+//   Market T7: o.askMarket({code, from, side}) -> Promise of the relay's
+//   {t:"market"} reply (marketIn on the lobby line); o.onMarket(msg) opens
+//   the market page (Task 8; a no-op until then).
 import { createPortalController } from "./controller.js";
 import { createPortalView } from "./view.js";
 
@@ -24,7 +27,7 @@ function portalReadout(state, net){
 export class PortalWiring {
   #state;
 
-  constructor({ state, roots, world, lobby, leave, play,
+  constructor({ state, roots, world, lobby, leave, play, askMarket = async () => null, onMarket = () => {},
                 createView = createPortalView, createController = createPortalController }){
     this.#state = state;
     let portal = null;
@@ -44,6 +47,13 @@ export class PortalWiring {
           await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
           const st = state.cur && state.cur.net ? state.cur.net.status() : null;
           return st && st.dead ? { refused: st.refused, args: st.refusedArgs } : { refused: "" };
+        },
+        // Market T7: the lobby closes, marketIn goes out, the state opens the page
+        async market(to, via){
+          lobby.close();
+          const m = (await askMarket({ code: to.code, from: via.from, side: via.side })) || { refused: "refused.marketIn" };
+          const OPEN = { true: () => ({ refused: m.refused }), false: () => { onMarket(m); return { refused: "" }; } };
+          return OPEN[!!m.refused]();
         },
         home: () => { lobby.close(); return play({ kind: "maze" }); },
         ownerNet: () => (state.cur && state.cur.net) || state.presence,

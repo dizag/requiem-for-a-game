@@ -30,3 +30,27 @@ test("readout gives code, home, seat, parked and score of the current session", 
   state.presence = { p: 1 };
   assert.equal(built.app.ownerNet(), state.presence);
 });
+
+// Market T7: app.market closes the lobby, sends marketIn, opens the page or returns the refusal
+test("app.market: marketIn out, the state reply opens the page, a refusal comes back", async () => {
+  const state = new PageState();
+  let built = null; const log = [];
+  const reply = { t: "market", code: "MKT", exits: {}, kit: {}, points: 5, prices: {}, counts: {}, feePct: 10 };
+  let answer = reply;
+  new PortalWiring({
+    state, roots: {}, world: {}, leave: () => null, play: () => null,
+    lobby: { close: () => log.push("lobby.close") },
+    askMarket: (m) => { log.push(["ask", m]); return Promise.resolve(answer); },
+    onMarket: (m) => log.push(["open", m]),
+    createView: () => ({}),
+    createController: (o) => { built = o; return {}; },
+  });
+  const r = await built.app.market({ code: "MKT" }, { from: "A", side: "W", how: "market" });
+  assert.deepEqual(r, { refused: "" });
+  assert.deepEqual(log, ["lobby.close", ["ask", { code: "MKT", from: "A", side: "W" }], ["open", reply]]);
+  log.length = 0;
+  answer = { t: "market", refused: "refused.marketIn" };
+  assert.deepEqual(await built.app.market({ code: "MKT" }, { from: "A", side: "W", how: "market" }),
+                   { refused: "refused.marketIn" });
+  assert.ok(!log.some((e) => e[0] === "open"));
+});

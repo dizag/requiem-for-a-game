@@ -235,8 +235,17 @@ const alertBar = createAlertBar(document, {
   onBeep: () => sound.event("siegeAlert"),   // through the sound port: Mute and the sliders hold it
 });
 command.book.onChange(() => { alertBar.refresh(); panel.refresh(); });
+// Market T7: marketIn goes out on the lobby line; the relay's {t:"market"}
+// answer resolves the waiting ask (marketWait). onMarket opens the market page (Task 8)
+let marketWait = null;
+const askMarket = (m) => new Promise((resolve) => {
+  marketWait = resolve;
+  lobbyLine().marketIn(m.code, m.from, m.side);
+});
+const onMarketReply = (m) => { const r = marketWait; marketWait = null; if (r) r(m); };
 const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
-  world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play }).controller;
+  world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play,
+  askMarket, onMarket: () => {} }).controller;
 // owner 2026-12-08: without my hero here (I watch as the commander) a pick
 // of another maze of mine moves the screen there; else only the panel
 const watching = () => { const st = state.cur && state.cur.net ? state.cur.net.status() : null; return !!(st && st.watch); };
@@ -311,7 +320,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
   onLost: (c) => command.target.gone(c), log: eventLog,
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
-          tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
+          tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => onMarketReply(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
 // (the main maze draws its orders only while the panel shows it, not a side maze)
 const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => command.target.mainOpen() },

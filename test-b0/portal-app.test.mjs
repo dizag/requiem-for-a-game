@@ -44,10 +44,11 @@ function fakes(answer){
     unnote(code, seat){ log.push("unnote:" + code + ":" + seat); },
   };
   const app = {
-    cmds: [], joins: [], homes: 0, joinAnswer: {},
+    cmds: [], joins: [], homes: 0, joinAnswer: {}, markets: [], marketAnswer: {},
     cmd(c){ this.cmds.push(c); log.push("cmd:" + c.k); return 7; },
     close(){ log.push("close"); return Promise.resolve(); },
     join(to, via){ this.joins.push({ to, via }); log.push("join:" + to.code); return Promise.resolve(this.joinAnswer); },
+    market(to, via){ this.markets.push({ to, via }); log.push("market:" + to.code); return Promise.resolve(this.marketAnswer); },
     home(){ this.homes++; log.push("home"); return Promise.resolve(); },
     ownerNet(){ return net; },
   };
@@ -326,4 +327,39 @@ test("away: parked or on the way out", async () => {
   assert.equal(f.ctl.away(), true, "out of the board until the next room");
   await flush();
   assert.equal(f.ctl.away(), false);
+});
+
+// Market T7: whose:"market" -> portalOut, then app.market (never app.join)
+test("a market neighbour: no panel, portalOut, then app.market with via how market", async () => {
+  const f = fakes({ ...FOREIGN, whose: "market", fee: undefined, you: undefined });
+  f.ctl.frame(frameOf(f.net, { parked: { 0: "E" } }));
+  await flush();
+  assert.deepEqual(f.view.shown, [], "no panel");
+  assert.deepEqual(f.app.cmds, [{ k: "portalOut" }]);
+  f.ctl.frame(frameOf(f.net));
+  await flush(); await flush();
+  assert.equal(f.app.markets.length, 1);
+  assert.equal(f.app.markets[0].to.code, FOREIGN.code);
+  assert.deepEqual(f.app.markets[0].via, { from: HERE, side: "W", how: "market" });
+  assert.deepEqual(f.app.joins, [], "join is not called");
+  assert.equal(f.app.homes, 0);
+});
+
+test("a refused market entry sends the player home with the refusal", async () => {
+  const f = fakes({ ...FOREIGN, whose: "market" });
+  f.app.marketAnswer = { refused: "refused.marketIn" };
+  f.ctl.frame(frameOf(f.net, { parked: { 0: "E" } }));
+  await flush();
+  f.ctl.frame(frameOf(f.net));
+  await flush(); await flush();
+  assert.equal(f.app.homes, 1);
+  assert.deepEqual(f.view.shown.at(-1), ["notice", { label: { key: "refused.marketIn" }, buttons: ["cancel"] }]);
+});
+
+test("a market square before my first maze (owned === false) is closed: wrap", async () => {
+  const f = fakes({ ...FOREIGN, whose: "market" });
+  f.ctl.frame(frameOf(f.net, { parked: { 0: "E" }, owned: false }));
+  await flush();
+  assert.deepEqual(f.app.cmds, [{ k: "portalWrap" }]);
+  assert.deepEqual(f.app.markets, []);
 });

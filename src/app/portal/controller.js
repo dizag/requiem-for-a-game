@@ -9,7 +9,8 @@
 //   o.view: choice(m) / pay(m) / notice(m) / hide() / note(m) / unnote(code, seat)
 //   o.app:  cmd(c) -> truthy when it went out; close() -> Promise (the
 //           session's leave); join(to, via) -> Promise of {refused?: key, args?};
-//           home() -> Promise (open my home square); ownerNet() -> a net
+//           market(to, via) -> Promise of {refused?: key} (Market T7: a market
+//           square is opened, not joined); home() -> Promise (open my home square); ownerNet() -> a net
 //           with ownerCmd (the room's or the lobby's socket)
 //   o.world: src/config/world.json
 //
@@ -91,13 +92,15 @@ function createPortalController(o){
     stayEnd();
     try {
       await app.close();
-      const res = (await app.join(m.to, viaOf(world, m.from, m.side, m.to, m.how))) || {};
+      const res = (await GO[Object.hasOwn(GO, m.how) ? m.how : "default"](m.to, viaOf(world, m.from, m.side, m.to, m.how))) || {};
       await REFUSED[Object.hasOwn(REFUSED, res.refused || "") ? res.refused || "" : "other"](res.refused, res.args);
     } finally {
       if (phase === "moving") phase = "idle";
       move = null; answer = null;
     }
   }
+  // Market T7: the way on by how: a market is opened, any other square joined
+  const GO = { market: (to, via) => app.market(to, via), default: (to, via) => app.join(to, via) };
   // a refusal of the transfer's join (R12; owner 2026-12-06: any refusal,
   // not only fee / funds): my home square opens with the reason. The seat
   // is already out of the old room, so the room list was a dead end; a
@@ -111,6 +114,7 @@ function createPortalController(o){
     closed:  () => wrap(),
     mine:    (side, to) => transfer(side, to, "own"),
     empty:   (side, to) => transfer(side, to, "enter"),
+    market:  (side, to) => transfer(side, to, "market"),
     foreign: (side, to) => { phase = "choice"; view.choice(choiceOf(to)); },
   };
   const whoseOf = (to) => to === null || to === undefined ? "closed"

@@ -33,7 +33,7 @@ export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
    fee} — or null for a bad argument. Maze tempo Task 8: the owner's tempo
    slider, {t:"tempo", code} (a read) and {t:"tempo", code, v} (a set);
    the relay's {t:"tempo"} answer goes the same way. */
-export const ECON_T = new Set(["shop", "fee", "mission", "tempo", "bait"]);
+export const ECON_T = new Set(["shop", "fee", "mission", "tempo", "bait", "market"]);
 const isCode = (code) => typeof code === "string" && !!code;
 // maze tempo Task 8: by "a value came along" — the owner's set, or a read
 const TEMPO_OUT = {
@@ -60,5 +60,9 @@ export const ECON_OUT = {
   // owner 2026-12-08: the fee is a slider too, so like the tempo {t:"fee", code} is a read
   fee: (code, v) => (isCode(code) ? FEE_OUT[v === undefined](code, v) : null),
   tempo: (code, v) => (isCode(code) ? TEMPO_OUT[v === undefined](code, v) : null),
+  // Market T7: marketIn steps onto market `code` from `from` through `side`; market asks the state; swap is one swap
+  marketIn: (code, from, side) => (isCode(code) && isCode(from) && isCode(side) ? { t: "marketIn", code: code, from: from, side: side } : null),
+  market: () => ({ t: "market" }),
+  swap: (give, take, cost) => (isCode(give) && isCode(take) && Number.isSafeInteger(cost) && cost >= 0 ? { t: "swap", give: give, take: take, cost: cost } : null),
   bait: (code, i) => (isCode(code) && i ? BAIT_OUT[i.clear === true](code, i) : null),
 };
