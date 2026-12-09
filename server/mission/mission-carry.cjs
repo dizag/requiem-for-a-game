@@ -120,6 +120,7 @@ class MissionCarry {
       hand: () => {},       // the seat is out: its next joiner gets carry 0 (not known clear)
       drop: () => {},       // its pkgDropped finds no mission: cleared then
       lost: () => {},       // in no room
+      market: () => {},     // posted at a market: no room holds it
     };
     events.on("report", (rep) => this.onReport(rep));
     for (const [name, fn] of Object.entries(this.EVENT)) events.on(name, fn);
@@ -146,11 +147,14 @@ class MissionCarry {
     if (!m) { this.takePhantom(r, e); return; }
     const held = this.book.set(m.id, { where: "carried", code: r.code, cell: null, cid, seat: e.seat,
                                        handUntil: null });
-    const dest = this.squareOf(m.dest);
-    const label = this.knowledge.labelOf(dest);
+    this.tell(cid, m);
+    this.AIM[this.isDest(r, held, cid)](r, held, e.seat);
+  }
+  // the carrier's window: where to, what for, how long is left
+  tell(cid, m) {
+    const label = this.knowledge.labelOf(this.squareOf(m.dest));
     this.send(cid, { t: "mission", id: m.id, dest: { x: m.dest.x, y: m.dest.y, label },
                      reward: m.reward, left: Math.max(0, m.until - this.clock.now()) });
-    this.AIM[this.isDest(r, held, cid)](r, held, e.seat);
   }
   // one mission per player, the first stays: the second lies on its cell
   // again (its pkgPlaced settles the cell; no stamp: lost, placed on the

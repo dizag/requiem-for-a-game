@@ -36,6 +36,7 @@ class MissionBook {
     this.onStoreErr = onStoreErr;   // e -> a failed write's log line
     this.book = new Map();          // id -> m
     this.loaded = false;
+    this.enders = [];               // fn(ended) per onEnd, in the order added
   }
 
   // the stored missions ({id: m}, store.loadMissions), once, at the start
@@ -72,7 +73,17 @@ class MissionBook {
     if (!m) return null;
     this.book.delete(id);
     this.store.commit([{ k: "dropMission", id }]).catch(this.onStoreErr);
-    return { ...copy(m), why };
+    const ended = { ...copy(m), why };
+    this.tellEnd(ended);
+    return ended;
+  }
+  // fn(ended) hears every successful end() once, after the delete (a refund
+  // listens here); a listener that throws is logged and the rest still hear
+  onEnd(fn) { this.enders.push(fn); }
+  tellEnd(ended) {
+    for (const fn of this.enders) {
+      try { fn(copy(ended)); } catch (e) { this.onStoreErr(e); }
+    }
   }
 
   // the package lying on (x, y) in room `code`, or null

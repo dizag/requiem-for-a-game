@@ -13,7 +13,8 @@
 // (pre-flight F21: never "-", the ghost house, nor "o"); it is only a hint,
 // the sim's nearestFree settles it (the agreed pkgPlaced, MissionBook.placed).
 // A room-wide pkgPlace{x,y} is stamped (RoomStamps, seat null); no stamp, no
-// mission. At MISSION_MAX_OPEN open missions, or with no room that has both
+// mission. At MISSION_MAX_OPEN open game missions (a posted one, with a
+// `poster`, does not count), or with no room that has both
 // a destination and a cell, a tick does nothing.
 /* Every random pick goes through the constructor's rand() (tests seed it).
    The timer is started by the composition root (Task 12), not here. */
@@ -65,7 +66,7 @@ class MissionSpawn {
 
   // one spawn -> the new mission, or null (nothing placed)
   tick() {
-    if (!this.book.loaded || this.book.open().length >= this.nums.MISSION_MAX_OPEN) return null;
+    if (!this.book.loaded || this.book.open().filter((m) => !m.poster).length >= this.nums.MISSION_MAX_OPEN) return null;
     const rooms = this.candidates();
     if (!rooms.length) return null;
     const { r, dests, cells } = pickOf(this.rand, rooms);

@@ -98,6 +98,18 @@ test("maxOpen reached: no mission", () => {
   assert.equal(stamped(r).length, 2);
 });
 
+test("posted missions do not count toward maxOpen", () => {
+  const w = make({ known: { A: ring(5) }, nums: { MISSION_MAX_OPEN: 2 } });
+  room(w, ["A"]);
+  for (let i = 0; i < 2; i++)
+    w.book.add({ id: "p" + i, from: { x: 0, y: 0 }, dest: { x: 2, y: 0 }, dist: 2, reward: 5, until: NOW + 9999,
+                 where: "floor", code: "MS1", cell: null, hint: { x: 1, y: 1 }, cid: null, seat: null,
+                 handUntil: null, poster: "acc:p" });
+  assert.ok(w.spawn.tick());
+  assert.ok(w.spawn.tick());
+  assert.equal(w.spawn.tick(), null);     // game missions alone reach the cap
+});
+
 test("dest is 2..4 squares away, known to a seated player, never the origin", () => {
   // A knows the west half, B (seated) the east half, both but row y = -1;
   // C (not seated) knows all
