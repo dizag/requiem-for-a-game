@@ -13,6 +13,7 @@
 - [Обсада и знамена](design-siege.md)
 - [Карта на света](design-world-map.md)
 - [Икономика и мисии](design-economy.md)
+- [Кланове и чат](design-clans.md)
 - [Формат на лабиринт](design-maze-format.md)
 - [Числа за настройка](design-numbers.md)
 - [Админ страница](design-admin.md)
