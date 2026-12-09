@@ -123,12 +123,12 @@ test("home twice same square; the next CID gets spiral idx 1, the other form", a
   assert.ok(h1 && h2, "no home");
   const pick = (h) => ({ x: h.x, y: h.y, code: h.code, seed: h.seed, map: h.map });
   assert.deepEqual(pick(h1), pick(h2), "two sockets of one CID got two squares");
-  assert.deepEqual([h1.x, h1.y], spiralAt(1), "idx 0 is the market (Market T2)");
+  assert.deepEqual([h1.x, h1.y], [0, 0]);
   assert.equal(h1.map, WORLD.forms[0].map);
   assert.ok(/^MAZE-[0-9A-F]{8}$/.test(h1.code));
   assert.equal(Number.isInteger(h1.seed), true);
   const hb = await homeOf("w-b", PORT);
-  assert.deepEqual([hb.x, hb.y], spiralAt(2), "b is not at spiral idx 2");
+  assert.deepEqual([hb.x, hb.y], spiralAt(1), "b is not at spiral idx 1");
   assert.equal(hb.map, WORLD.newForms[1 % WORLD.newForms.length], "b's square: the next new form");
   assert.notEqual(hb.code, h1.code);
   // asked again later: still the same square

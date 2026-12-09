@@ -296,9 +296,9 @@ test("place skips the market; give and vacate never make it anyone's", () => {
   assert.equal(g.give(0, 0, "z"), null);
   assert.equal(g.at(0, 0).owner, null);
   assert.equal(g.at(0, 0).kind, "market");
-  g.vacateAt(0, 0);
-  assert.equal(g.at(0, 0).kind, "market", "free keeps the kind");
-  assert.equal(g.at(0, 0).owner, null);
+  const before = g.at(0, 0);
+  assert.equal(g.vacateAt(0, 0), null, "vacateAt on the market is a no-op");
+  assert.deepEqual(g.at(0, 0), before, "code and gen unchanged");
   assert.deepEqual(g.vacate("a"), []);
 });
 
@@ -308,4 +308,24 @@ test("the market survives a reload", () => {
   const r = createGrid({ world: WORLD, squares: g.all(), rnd: seeded(7) });
   assert.equal(r.markets()[0].kind, "market");
   assert.equal(r.ensureMarket({ x: 0, y: 0 }).code, m.code);
+});
+
+test("an empty grid: the spiral grows to the spot; the squares before it stay free and saved", () => {
+  const g = grid();
+  const m = g.ensureMarket({ x: 2, y: 0 });
+  assert.deepEqual([m.x, m.y], [2, 0]);
+  assert.equal(m.kind, "market");
+  const all = g.all();
+  assert.deepEqual(all.map((s) => s.idx), all.map((_, i) => i), "no gaps");
+  assert.ok(all.filter((s) => s !== m && s.idx !== m.idx).every((s) => s.owner === null && s.kind === undefined));
+  assert.equal(g.changed().length, all.length, "all saved");
+  assert.deepEqual([g.place("p").x, g.place("p").y], [0, 0], "first player at (0,0)");
+});
+
+test("a spot far outside the spiral cannot hang: the last created square is the market", () => {
+  const g = grid();
+  const m = g.ensureMarket({ x: 99999, y: 99999 });
+  assert.equal(m.kind, "market");
+  assert.equal(g.markets().length, 1);
+  assert.ok(g.all().length <= 1000);
 });
