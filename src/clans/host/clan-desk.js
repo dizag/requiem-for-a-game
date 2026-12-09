@@ -31,7 +31,7 @@ function deliver(s, by, r, now, send, before, cfg){
     send(id, clanMe(s, id, now));
     const was = before.players[id] && before.players[id].clan;
     if (s.players[id] && s.players[id].clan !== was) send(id, clanLog(s, id));
-    if (s.players[id] && !s.players[id].clan) send(id, clanList(s, id, cfg));
+    if (s.players[id]) send(id, clanList(s, id, cfg));
   }
 }
 
@@ -48,7 +48,7 @@ export function createClanDesk({ store, cfg, now, newId, send, wallet }){
     await store.save(state);
     send(id, clanMe(state, id, now()));
     send(id, clanLog(state, id));
-    if (!state.players[id].clan) send(id, clanList(state, id, cfg));
+    send(id, clanList(state, id, cfg));
   });
 
   // reads: answered to the asker only, the state does not change

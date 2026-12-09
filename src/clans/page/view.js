@@ -95,7 +95,7 @@ export function createView(doc, run){
     setF(el, "size", c.max ? t("clans.size", { n: c.members, max: c.max }) : String(c.members));
     setF(el, "notice", c.notice);
     setF(el, "for", " [" + c.tag + "]");
-    field(el, "apply").hidden = c.applied;
+    if (c.applied) field(el, "apply").remove(); // [data-need] would show it again
     field(el, "applied").hidden = !c.applied;
     return el;
   }

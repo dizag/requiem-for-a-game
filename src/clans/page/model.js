@@ -71,7 +71,7 @@ export function screen(p, id, cfg, wallet){
     allowed: new Set(Object.keys(RIGHTS).filter((t) => may(myRole, t))),
     invites: p.me ? p.me.invites.map((i) => ({ id: i.clan, tag: i.tag, name: i.name, frame: i.frame })) : [],
     clan: c ? clanScreen(p, id, cfg, myRole) : null,
-    list: c ? [] : p.list,
+    list: p.list,
     lines: p.lines.map((l) => ({ at: l.at, nick: nickOf(p, cfg, l.id), color: sandboxOf(cfg, l.id).color, text: l.text })),
     feed: p.feed.map(feedLine(p, cfg)),
   };
