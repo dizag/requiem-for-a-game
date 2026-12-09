@@ -58,6 +58,29 @@
     ],
     "feedKeep": 30,
     "storeKey": "requiem.clans.sandbox",
-    "walletKey": "requiem.clans.sandbox.wallet"
+    "walletKey": "requiem.clans.sandbox.wallet",
+    "seedClans": [
+      {
+        "id": "g-sandbox-kai",
+        "nick": "KAI",
+        "name": "Night Owls",
+        "tag": "OWL",
+        "notice": "Quiet routes, fair fees."
+      },
+      {
+        "id": "g-sandbox-lia",
+        "nick": "LIA",
+        "name": "Neon Drift",
+        "tag": "NEON",
+        "notice": "We take the long tunnels."
+      },
+      {
+        "id": "g-sandbox-max",
+        "nick": "MAX",
+        "name": "Iron Pellets",
+        "tag": "IRON",
+        "notice": ""
+      }
+    ]
   }
 }

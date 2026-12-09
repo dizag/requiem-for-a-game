@@ -66,5 +66,16 @@ const cmd = createCommands({
 });
 view = createView(document, cmd.run);
 view.fakeFeeHint(SB.feeTest);
+// a fresh sandbox starts with a few clans of made-up players (not playable),
+// founded through the desk like any other, so the clan list is not empty
+function seed(){
+  if (storage.getItem(SB.storeKey)) return;
+  for (const c of SB.seedClans){
+    desk.hello(c.id, c.nick);
+    desk.handle(c.id, { t: "clanCreate", name: c.name, tag: c.tag });
+    if (c.notice) desk.handle(c.id, { t: "clanEdit", notice: c.notice });
+  }
+}
+seed();
 for (const p of SB.players) links[p.id].hello(p.nick);
 draw();
