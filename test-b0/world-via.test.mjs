@@ -187,7 +187,8 @@ test("beyond answers the neighbour", async () => {
   assert.equal(e.to.you, 0, "a's balance");
   const n = await beyond(a, "N");
   assert.ok(n, "no beyond answer for N");
-  assert.equal(n.to, null, "(0,-1) is empty");
+  // Market T4: the grid grew to the market spot, so (0,-1) exists, empty
+  assert.equal(n.to && n.to.whose, "empty", "(0,-1) is empty");
   const bad = await beyond(a, "Q");
   assert.equal(bad && bad.to, null, "a bad side has nothing beyond");
   assert.ok(!a.raw.some((s) => s.includes("bz-b")), "b's CID reached a");
@@ -528,12 +529,13 @@ test("map shows only known", async () => {
   assert.ok(m, "no map answer");
   assert.deepEqual(m.here, { x: hb.x, y: hb.y });
   const sq = (x, y) => m.squares.find((q) => q.x === x && q.y === y);
-  assert.equal(m.squares.length, 2, "a knows more than its own and b's: " + JSON.stringify(m.squares));
+  assert.equal(m.squares.length, 3, "a knows more than its own, b's and the market: " + JSON.stringify(m.squares));
   assert.equal(sq(ha.x, ha.y).whose, "mine");
   assert.equal(sq(hb.x, hb.y).whose, "foreign");
   assert.ok(sq(hb.x, hb.y).label.length > 0);
   const near = (h) => [ha, hb].some((k) => Math.abs(k.x - h.x) + Math.abs(k.y - h.y) === 1);
-  const want = others.filter(near).map((h) => h.x + "," + h.y).sort();
+  // Market T4: the grid also holds (1,-1), grown on the way to the market spot
+  const want = [...others.filter(near).map((h) => h.x + "," + h.y), "1,-1"].sort();
   assert.ok(want.length > 0, "no square next to a or b");
   assert.deepEqual(m.fog.map((f) => f.x + "," + f.y).sort(), want, "the fog is not the unknown neighbours");
   for (const f of m.fog) assert.deepEqual(Object.keys(f).sort(), ["x", "y"], "the fog tells more than a place");

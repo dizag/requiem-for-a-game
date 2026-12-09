@@ -1,6 +1,7 @@
 // portal-entry.cjs — PortalEntry: the checks of a way into a maze — a
 // join's via (world-map Task 7/8), the private room (foreign), and what is
-// past a portal ({t:"beyond"}).
+// past a portal ({t:"beyond"}). Market T4: a market answers "market" and no
+// join enters it; joins may leave from it (it is only a `from`).
 "use strict";
 
 const { TEMPO_PCT } = require("../../src/config/tempo.js");
@@ -10,7 +11,7 @@ const VIA_HOWS = new Set(["own", "enter", "transit", "attack"]);
 // which squares each mode may enter (by whose, and the record)
 const VIA_FITS = {
   own: (whose) => whose === "mine",
-  enter: (whose, rec) => !rec,
+  enter: (whose, rec) => whose !== "market" && !rec,
   transit: (whose) => whose === "foreign",
   attack: (whose) => whose === "foreign",
 };
@@ -62,6 +63,20 @@ class PortalEntry {
            (!ws.cid || ws.cid !== r.creator);
   }
 
+  // the `to` of a beyond answer for neighbour square nb as cid sees it
+  // (Market T4: no fee for a market; Market T6 uses it too)
+  toOf(nb, cid) {
+    const whose = this.knowledge.whoseOf(nb, cid);
+    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: this.knowledge.labelOf(nb),
+                 tempo: this.tempoOf(nb) };
+    if (whose === "foreign") {
+      to.fee = this.feeOf(nb);
+      to.you = this.wallets.points(cid);   // world-map Task 9: the live balance
+      Object.assign(to, this.statsOf(this.records.recAt(nb).cid));
+    }
+    return to;
+  }
+
   /* {t:"beyond", side}: what is past the portal on `side` of the square
      this seated socket plays in — {t:"beyond", side, to: null} or to
      {code, map, x, y, whose, label, tempo} (tempo: that maze's speed
@@ -75,14 +90,7 @@ class PortalEntry {
     const here = (r && ws.idx >= 0 && r.sq && grid) ? grid.at(r.sq.x, r.sq.y) : null;
     const nb = (here && here.gen === r.sq.gen) ? grid.neighbour(here.x, here.y, side) : null;
     if (!nb) { ws.send(JSON.stringify({ t: "beyond", side: side, to: null })); return; }
-    const whose = this.knowledge.whoseOf(nb, ws.cid);
-    const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: this.knowledge.labelOf(nb),
-                 tempo: this.tempoOf(nb) };
-    if (whose === "foreign") {
-      to.fee = this.feeOf(nb);
-      to.you = this.wallets.points(ws.cid);   // world-map Task 9: the live balance
-      Object.assign(to, this.statsOf(this.records.recAt(nb).cid));
-    }
+    const to = this.toOf(nb, ws.cid);
     if (ws.readyState === 1) ws.send(JSON.stringify({ t: "beyond", side: side, to: to }));
   }
 }

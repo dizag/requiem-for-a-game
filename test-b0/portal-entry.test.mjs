@@ -146,3 +146,54 @@ test("beyond gives the tempo of the neighbour: mine, foreign and empty", () => {
   const mine = look("cid-B", b, side);           // B owns A's square too now
   assert.deepEqual([mine.whose, mine.tempo], ["mine", 85]);
 });
+
+// Market T4: beyond answers "market"; no join enters a market; joins leave from it
+const marketAt = (t) => {
+  t.homes.placeHome("cid-A");
+  const mk = t.homes.grid.at(...(([m]) => [m.x, m.y])(t.homes.grid.markets()));
+  const sides = Object.keys(WORLD.sides).filter((s) => t.homes.grid.neighbour(mk.x, mk.y, s));
+  return { mk, sides };
+};
+
+test("market T4: beyond to a market neighbour is whose market, no fee", () => {
+  const t = make();
+  const { mk, sides } = marketAt(t);
+  const s = sides[0];
+  const nb = t.homes.grid.neighbour(mk.x, mk.y, s);
+  const ws = sock("cid-A", { idx: 0 });
+  ws.room = { sq: { x: nb.x, y: nb.y, gen: nb.gen } };
+  t.portal.onBeyond(ws, { side: WORLD.opposite[s] });
+  const to = ws.sent[0].to;
+  assert.equal(to.whose, "market");
+  assert.equal(to.code, mk.code);
+  assert.equal("fee" in to, false);
+  assert.equal("you" in to, false);
+  assert.deepEqual(t.portal.toOf(mk, "cid-A"), to);
+});
+
+test("market T4: no mode enters a market (VIA_FITS), join of its code is refused", () => {
+  const t = make();
+  const { mk, sides } = marketAt(t);
+  for (const how of VIA_HOWS) {
+    assert.equal(VIA_FITS[how]("market", null), false, how);
+    assert.equal(t.portal.viaCheck({ how }, mk, "cid-A").ok, false, how);
+  }
+  const nb = t.homes.grid.neighbour(mk.x, mk.y, sides[0]);
+  for (const how of VIA_HOWS)
+    assert.equal(t.portal.viaCheck({ how, from: nb.code, side: WORLD.opposite[sides[0]] }, mk, "cid-A").ok, false, how);
+});
+
+test("market T4: joins leave from the market to its neighbours", () => {
+  const t = make();
+  const { mk, sides } = marketAt(t);
+  const s = sides[0];
+  const nb = t.homes.grid.neighbour(mk.x, mk.y, s);
+  const form = WORLD.forms.find((f) => f.map === nb.form);
+  const portal = (how) => ({ ok: true, portal: { k: "portalIn", x: form.portals[WORLD.opposite[s]][0],
+                                                 y: form.portals[WORLD.opposite[s]][1], how } });
+  const via = (how) => ({ how, from: mk.code, side: WORLD.opposite[s] });
+  assert.deepEqual(t.portal.viaCheck(via("enter"), nb, "cid-A"), portal("enter"));
+  t.records.putRec({ code: nb.code, cid: "cid-B", label: "Bo", x: nb.x, y: nb.y, rules: "r", plugins: [] });
+  assert.deepEqual(t.portal.viaCheck(via("attack"), nb, "cid-A"), portal("attack"));
+  assert.deepEqual(t.portal.viaCheck(via("transit"), nb, "cid-A"), portal("transit"));
+});
