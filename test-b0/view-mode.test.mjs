@@ -4,6 +4,7 @@
 // button), the Esc closers' order, Esc's preventDefault, EXIT by view.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createMapPin } from "../src/app/view-mode/map-pin.js";
 import { ViewModel } from "../src/app/view-mode/model.js";
 import { isDesktopBrowser } from "../src/app/view-mode/browser-kind.js";
 import { createViewMode, byView } from "../src/app/view-mode/controller.js";
@@ -157,6 +158,32 @@ test("the toggle shows the other view's label, hides in a phone's browser; hints
   doc.fire("click", { target: els.viewToggle });
   doc.fire("click", { target: els.mapBtn });
   assert.equal(toggles, 1);
+});
+
+test("the icon switch (data-view-icon) keeps its picture: the label goes to the tooltip", () => {
+  const icon = { ...fakeEl({ viewToggle: "" }), dataset: { viewIcon: "" }, textContent: "<svg>", set: {},
+                 setAttribute(k, v){ this.set[k] = v; } };
+  const v = createViewToggle(fakeDoc({ viewBtn: icon }), { t: (k) => "<" + k + ">", onToggle: () => {} });
+  v.paint({ view: "mobile", canToggle: true });
+  assert.equal(icon.textContent, "<svg>");
+  assert.equal(icon.title, "<view.desktop>");
+  assert.equal(icon.set["aria-label"], "<view.desktop>");
+  v.paint({ view: "desktop", canToggle: true });
+  assert.equal(icon.title, "<view.mobile>");
+});
+
+test("desktop view: the world map stays open and its MAP button hides; mobile brings the button back", () => {
+  let opens = 0;
+  const button = { hidden: false };
+  const pin = createMapPin({ map: { open: () => opens++ }, button });
+  assert.equal(pin.pinned(), false);
+  pin.desktop();
+  assert.equal(button.hidden, true);
+  assert.equal(opens, 1);
+  assert.equal(pin.pinned(), true);
+  pin.mobile();
+  assert.equal(button.hidden, false);
+  assert.equal(pin.pinned(), false);
 });
 
 // ---- the canvas surface ----
