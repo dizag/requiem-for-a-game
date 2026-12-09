@@ -167,9 +167,11 @@ class MapKnowledge {
     return table[whose]();
   }
   /* clans part 2: an owned square's owner's clan frame colour, as `frame`;
-     no clan (or no owner): no field */
+     the owner is the maze record's, else the home square's (a home with no
+     record yet is still "mine"); no clan (or no owner): no field */
   clanExtra(sq) {
-    const rec = this.records.recAt(sq), frame = rec ? this.frameOf(rec.cid) : null;
+    const rec = this.records.recAt(sq), owner = rec ? rec.cid : sq.owner;
+    const frame = owner ? this.frameOf(owner) : null;
     return frame ? { frame } : {};
   }
   // the "x,y" of every square a maze record sits on (an owned maze) and of

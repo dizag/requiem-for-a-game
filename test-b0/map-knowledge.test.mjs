@@ -320,3 +320,12 @@ test("clan frame: without frameOf no square has a frame", () => {
   records.putRec({ code: b.code, cid: "cid-B", label: "Bob", x: b.x, y: b.y, rules: "r", plugins: [] });
   assert.ok(k.mapOf("cid-A", null).squares.every((s) => !Object.hasOwn(s, "frame")));
 });
+
+test("clan frame: a home square with no maze record yet still carries its owner's frame", () => {
+  const { homes, knowledge: k } = make([], [], { frameOf: (cid) => (cid === "cid-A" ? "#5ff2d8" : null) });
+  homes.load([]);
+  const a = homes.placeHome("cid-A");
+  const sq = k.mapOf("cid-A", null).squares.find((s) => s.x === a.x && s.y === a.y);
+  assert.equal(sq.whose, "mine");
+  assert.equal(sq.frame, "#5ff2d8");
+});
