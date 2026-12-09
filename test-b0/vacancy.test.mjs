@@ -128,7 +128,8 @@ test("freeSquare drops the room and tells the knowers", () => {
   assert.deepEqual(knowledge.knowersOf(sq.x, sq.y), []);
   assert.equal(b.sent.length, 1);
   assert.equal(b.sent[0].t, "map");
-  assert.deepEqual(b.sent[0].squares, []);
+  // Market T9: the market stays on everyone's map; the freed square is gone from it
+  assert.deepEqual(b.sent[0].squares.map((s) => [s.x, s.y, s.whose]), [[WORLD.market.x, WORLD.market.y, "market"]]);
 });
 
 test("after a restart every owner counts as offline from start", () => {

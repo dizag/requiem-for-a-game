@@ -77,7 +77,8 @@ test("a guest that still owns a square keeps its doc", async () => {
   const w = make();
   w.homes.placeHome("g-two");
   const sq = w.homes.homeSq("g-two");
-  w.homes.grid.give(sq.x + 1, sq.y, "g-two");          // no such square: nothing given
+  // Market T9: the grown squares (Ruling 4) make the cell next door real; a far cell is not
+  assert.equal(w.homes.grid.give(sq.x + 99, sq.y, "g-two"), null);   // no such square: nothing given
   const other = w.homes.placeHome("g-other");
   w.homes.grid.give(other.x, other.y, "g-two");        // g-two owns two squares now
   assert.equal(w.homes.grid.ownedBy("g-two").length, 2);

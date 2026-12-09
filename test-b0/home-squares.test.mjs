@@ -34,10 +34,28 @@ test("placeHome gives the same square twice for one CID", () => {
   assert.equal(h.homeSq(""), null);
 });
 
+// Market T9: load writes the grown squares and the market (Rulings 4, 5) —
+// all free, the market last at world.json "market"; a reload of the saved
+// squares writes nothing
+test("load writes the grown squares and the market once", () => {
+  const calls = [];
+  const h = make(calls);
+  h.load([]);
+  const sqs = calls.map(([op, sq]) => (assert.equal(op, "putSquare"), sq));
+  const market = sqs[sqs.length - 1];
+  assert.equal(market.kind, "market");
+  assert.deepEqual([market.x, market.y, market.owner], [WORLD.market.x, WORLD.market.y, null]);
+  assert.deepEqual(sqs.filter((sq) => sq.owner !== null || sq.kind === "market"), [market]);
+  const again = [];
+  make(again).load(sqs);
+  assert.deepEqual(again, []);
+});
+
 test("placeHome writes through the store", () => {
   const calls = [], known = [];
   const h = make(calls, known);
   h.load([]);
+  calls.length = 0;                 // Market T9: load's own writes are checked above
   const sq = h.placeHome("cid-A");
   assert.deepEqual(calls, [["putSquare", sq]]);
   assert.deepEqual(known, [["cid-A", sq.x, sq.y]]);
@@ -53,6 +71,9 @@ test("a refused square write is reported with its cell", async () => {
     onStoreErr: (what) => () => errs.push(what), addKnown: () => {},
   });
   h.load([]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(errs.at(-1), "квадрат " + WORLD.market.x + "," + WORLD.market.y);   // Market T9: load's last write is the market
+  errs.length = 0;
   h.placeHome("cid-A");
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(errs, ["квадрат 0,0"]);
