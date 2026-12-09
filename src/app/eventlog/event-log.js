@@ -11,6 +11,7 @@ const NONE = () => {};
 
 export class EventLog {
   #model; #view; #now; #timers; #stop = NONE;
+  #open = false;   // owner 2026-12-09: opened by hand, the lines stay (no timer)
 
   constructor({ view, now, timers, showMs, fadeMs, max }){
     this.#model = new EventLogModel({ showMs, fadeMs, max });
@@ -22,16 +23,18 @@ export class EventLog {
     this.#render();
   }
 
-  /** the log was turned on: its last lines show again */
-  recall(){
-    this.#model.recall(this.#now());
+  /** open: the last lines stay on screen; closed: the screen empties and new lines fade by themselves */
+  setOpen(open){
+    this.#open = !!open;
+    if (!this.#open) this.#model.clear();
     this.#render();
   }
 
   #render(){
+    this.#stop(); this.#stop = NONE;
+    if (this.#open){ this.#view.render(this.#model.recent()); return; }
     const now = this.#now();
     this.#view.render(this.#model.lines(now));
-    this.#stop(); this.#stop = NONE;
     const ms = this.#model.nextChange(now);
     if (ms !== null) this.#stop = this.#timers.after(ms, () => { this.#stop = NONE; this.#render(); }) || NONE;
   }

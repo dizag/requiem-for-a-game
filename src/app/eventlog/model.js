@@ -10,9 +10,8 @@
 // The same key with the same args while it still shows starts its time
 // anew instead of a second line (one event can reach the page twice: the
 // relay tells every socket of mine).
-// recall(now) (owner 2026-12-09: the log's button showed nothing once the
-// lines had faded): the last max lines show again from `now`; a line keeps
-// its clock time `at`, its stay counts from `since`.
+// Owner 2026-12-09: an open log shows recent() (the last max lines, no
+// timer); closing it clear()s the timed lines, the new ones fade again.
 const sameArgs = (a, b) => JSON.stringify(a || {}) === JSON.stringify(b || {});
 
 export class EventLogModel {
@@ -27,7 +26,7 @@ export class EventLogModel {
     this.#drop(now);
     const old = this.#lines.find((l) => l.key === key && sameArgs(l.args, args));
     if (old){ this.#lines.splice(this.#lines.indexOf(old), 1); }
-    const line = Object.freeze({ id: old ? old.id : ++this.#seq, key, args: args || null, at: now, since: now });
+    const line = Object.freeze({ id: old ? old.id : ++this.#seq, key, args: args || null, at: now });
     this.#lines.push(line);
     if (this.#lines.length > this.#max) this.#lines.splice(0, this.#lines.length - this.#max);
     this.#recent = this.#recent.filter((l) => !(l.key === key && sameArgs(l.args, args)));
@@ -36,16 +35,19 @@ export class EventLogModel {
     return line.id;
   }
 
-  /** the last max lines said show again from `now` (their clock time stays) */
-  recall(now){
-    this.#lines = this.#recent.map((l) => Object.freeze({ ...l, since: now }));
+  /** the last max lines said, oldest first, none fading (the open log) */
+  recent(){
+    return this.#recent.map((l) => ({ id: l.id, key: l.key, args: l.args, at: l.at, fading: false }));
   }
+
+  /** the timed lines go at once (the log was closed); recent() stays */
+  clear(){ this.#lines = []; }
 
   /** the lines still shown at `now`, oldest first, each {id, key, args, at, fading} */
   lines(now){
     this.#drop(now);
     return this.#lines.map((l) => ({ id: l.id, key: l.key, args: l.args, at: l.at,
-                                     fading: now - l.since >= this.#showMs - this.#fadeMs }));
+                                     fading: now - l.at >= this.#showMs - this.#fadeMs }));
   }
 
   /** ms from `now` until the next change (a line fades or goes), or null when empty */
@@ -53,12 +55,12 @@ export class EventLogModel {
     this.#drop(now);
     let next = null;
     for (const l of this.#lines){
-      const fade = l.since + this.#showMs - this.#fadeMs, end = l.since + this.#showMs;
+      const fade = l.at + this.#showMs - this.#fadeMs, end = l.at + this.#showMs;
       const at = fade > now ? fade : end;
       if (next === null || at < next) next = at;
     }
     return next === null ? null : next - now;
   }
 
-  #drop(now){ this.#lines = this.#lines.filter((l) => now - l.since < this.#showMs); }
+  #drop(now){ this.#lines = this.#lines.filter((l) => now - l.at < this.#showMs); }
 }

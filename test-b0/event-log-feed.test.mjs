@@ -77,6 +77,26 @@ test("log: redraws when a line fades and when it goes, then stops", () => {
   assert.equal(pending, null);
 });
 
+test("log open: the last lines stay, no timer; closed again: the screen empties, new lines fade", () => {
+  let t = 0; const draws = []; let pending = null;
+  const timers = { after(ms, f){ pending = { at: t + ms, f }; return () => { pending = null; }; } };
+  const log = new EventLog({ view: { render: (l) => draws.push(l.map((x) => x.key)) },
+    now: () => t, timers, showMs: 4500, fadeMs: 600, max: 5 });
+  log.say("log.a");
+  t = 10000;
+  log.setOpen(true);
+  assert.deepEqual(draws.at(-1), ["log.a"], "the faded line is back");
+  assert.equal(pending, null, "no timer while open");
+  log.say("log.b");
+  assert.deepEqual(draws.at(-1), ["log.a", "log.b"]);
+  assert.equal(pending, null);
+  log.setOpen(false);
+  assert.deepEqual(draws.at(-1), []);
+  log.say("log.c");
+  assert.deepEqual(draws.at(-1), ["log.c"]);
+  assert.equal(pending.at, 10000 + 3900);
+});
+
 function router(){
   const said = [];
   const state = new PageState();

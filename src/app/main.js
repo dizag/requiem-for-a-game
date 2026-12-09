@@ -206,7 +206,7 @@ const showCommanding = () => panel.title(commandingNo(command.target.viewing(), 
 const tempoHud = createTempoLog((k, a) => eventLog.say(k, a), () => hereNormal(myMap));
 const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEFAULTS,
   onLines: sound.logLines }));   // signals, my death, flags, a delivery; a new line plays the log riff
-createLogToggle($("eventLogBtn"), $("eventLog"), { label: t("log.toggle"), onShow: () => eventLog.recall() });   // the corner icon: show / hide the log
+createLogToggle($("eventLogBtn"), { label: t("log.toggle"), onChange: (on) => eventLog.setOpen(on) });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
   update(v, info){ stageWait.done(); hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
