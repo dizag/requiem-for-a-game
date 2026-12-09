@@ -43,6 +43,7 @@
 
 import { SCALE, CELL_KEY, DIRS } from "../units.js";
 import { cellOf, openNeighbors as openAround } from "./util.js";
+import { dropCell } from "./nest.js";
 import MAPS from "../../config/maps.json" with { type: "json" };
 
 // a random cell is drawn inside the arena's outer ring (BORDER cells thick)
@@ -97,7 +98,7 @@ const onCell = (o, x, y) => { const c = cellOf(o); return c.x === x && c.y === y
 // with no towers plugin, it is an energizer, and once eaten still no random
 // pickup lands there. Pure: no draw.
 const PICKUP_CELL = Object.freeze([
-  (w, x, y) => w.reach.has(y * w.COLS + x),
+  (w, x, y) => dropCell(w, x, y),      // reachable, not the ghost house (nest.js)
   (w, x, y) => openNeighbors(w, x, y).length > 0,
   (w, x, y, key) => !w.towerCells.includes(key) && w.kindAt(key) === undefined,
   // a plugin's set (the artifacts plugin's artFloor) exists only while its layer

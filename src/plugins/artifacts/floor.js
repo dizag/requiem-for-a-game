@@ -27,6 +27,7 @@
 
 import { DIRS } from "../../core/units.js";
 import { cellOf, keyOf } from "../../core/machine/util.js";
+import { dropCell } from "../../core/machine/nest.js";
 import { CATALOG, pickType } from "./catalog.js";
 import { addTo, fresh } from "./pack.js";
 import { artOf, packOf } from "./layer.js";
@@ -41,9 +42,11 @@ const layerKind = (w, x, y, layer) => (w.at(x, y).find(([l]) => l === layer) ?? 
 // order). Floor terrain (no wall, no portal terrain), no portal of the
 // portals plugin, nothing in the item layer (no pile, no mission package,
 // no energizer, no kind a plugin claims: a second claim would throw) and
-// not a tower cell. Dots are allowed.
+// not a tower cell. Dots are allowed. The hero reaches it and it is not the
+// ghost house (nest.js, owner 2026-12-09).
 const FREE = Object.freeze([
   (w, x, y) => layerKind(w, x, y, "terrain") === FLOOR,
+  (w, x, y) => dropCell(w, x, y),
   (w, x, y) => !(w.isPortal ?? noPortal)(x, y),
   (w, x, y) => layerKind(w, x, y, "item") === undefined,
   (w, x, y, k) => !w.towerCells.includes(k),

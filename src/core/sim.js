@@ -37,6 +37,7 @@ import { passageGrid } from "./cells.js";
 import { SCALE, TICK_MS, SUB_MS, DIRS } from "./units.js";
 import { createMachine } from "./machine/machine.js";
 import { openNeighbors as openAround } from "./machine/util.js";
+import { nestOf } from "./machine/nest.js";
 import { parseLayout } from "./sim/layout.js";
 import { readOptions } from "./sim/options.js";
 import { createRng } from "./sim/rng.js";
@@ -203,6 +204,7 @@ function createWorld(opts){
 
   /* ---------- старт -----------------------------------------------------*/
   w.reach = reachFrom(PSX, PSY);
+  w.nest = nestOf(L, w.cell);                 // the ghost house: no drop lands there (machine/nest.js)
   // conquest: добавките (кулите) стъпват тук — onCreate вади клетките си
   // от стартовите точки ПРЕДИ dots0 (иначе 100% е недостижимо); кулата е
   // енерджър в w.energ (вземането = редът takeTower от heroAtCenter).

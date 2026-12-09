@@ -13,6 +13,7 @@
 //   takeAt(w, x, y) -> boolean: the package on (x, y) is gone (it was there).
 import { DIRS } from "../../core/units.js";
 import { keyOf } from "../../core/machine/util.js";
+import { dropCell } from "../../core/machine/nest.js";
 
 const inMap = (w, x, y) => x >= 0 && x < w.COLS && y >= 0 && y < w.ROWS;
 const FLOOR = "floor";
@@ -22,7 +23,7 @@ const layerKind = (w, x, y, layer) => (w.at(x, y).find(([l]) => l === layer) ?? 
 // a free cell: every check holds (all of them, no order)
 const FREE = Object.freeze([
   (w, x, y) => layerKind(w, x, y, "terrain") === FLOOR,
-  (w, x, y) => w.reach.has(y * w.COLS + x),
+  (w, x, y) => dropCell(w, x, y),
   (w, x, y) => layerKind(w, x, y, "item") === undefined,
   (w, x, y) => !w.towerCells.includes(keyOf(x, y)),
 ]);
