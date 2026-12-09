@@ -5,7 +5,7 @@
 import time
 from siege_lib import *
 from siege_walk import *
-from panel_steps import RANGE_DEF, guard_ghost
+from panel_steps import RANGE_DEF, patrol_ghost, is_patrol
 
 
 def s1(g):
@@ -33,8 +33,11 @@ def s1(g):
     homes, wels = frames_of(A.__rx, "home"), frames_of(A.__rx, "welcome")
     hm = homes[-1] if homes else None
     wl = wels[-1] if wels else None
-    check(bool(hm) and hm.get("owned") is True and "snap" not in hm,
-          "S1e home says owned, with no snap", hm)
+    # the win claims the maze by itself (loop-win's {k:"own"}): home carries
+    # the owned snap the claim wrote
+    mo = hm and (((hm.get("snap") or {}).get("data") or {}).get("layers") or {}).get("ownership", {}).get("mo")
+    check(bool(hm) and hm.get("owned") is True and mo == "owned",
+          "S1e home says owned, with the claim's owned snap", hm and {k: v for k, v in hm.items() if k != "snap"})
     check(bool(wl) and wl.get("N") == SIEGE_SEATS and wl.get("owned") is True,
           "S1f the relay's welcome for MY MAZE without a snap: N:8, owned:true", wl)
     check(bool(s) and s["heroes"] == SIEGE_SEATS and s["owner"] == 0 and s["flags"] == [0, 0, 0, 0],
@@ -51,13 +54,13 @@ def s2(g):
     A, B, C, st = g.A, g.B, g.C, g.st
     code = g.code
     # ---------------- S2: WATCH the sleeping maze ----------------
+    A.evaluate(LOGREC)
     A.evaluate(PLAY, ["watch", code])
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["net"] and x["net"]["watch"]
                       and x["net"]["msg"] == ASLEEP else None)(st(A)), 10)
     check(bool(s), "S2a WATCH the sleeping owned maze: an owned world, the asleep line", st(A))
-    HUDNET = "() => { const e = document.querySelector('.hud-net'); return e && e.offsetParent ? e.textContent : ''; }"
-    ba = wait(lambda: (lambda b: b if ASLEEP in b else None)(A.evaluate(HUDNET)), 4)
-    check(bool(ba), "S2a' the asleep line is shown on screen (the HUD's net line)", A.evaluate(HUDNET))
+    ba = wait(lambda: ASLEEP in A.evaluate(LOGTXT), 4)
+    check(bool(ba), "S2a' the asleep line is shown on screen (a line of the event log)", A.evaluate(LOGTXT))
     check(bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
           "S2b the commander's panel is open by itself (no COMMAND button)")
     t0 = st(A)["tick"] if s else -1
@@ -82,6 +85,7 @@ def s3(g):
     A.mouse.click(5, 300)                                         # a gesture: the beep may play
     beeps0 = len(A.evaluate("() => window.__BEEPS"))
     B.evaluate(BLINK)
+    B.evaluate(LOGREC)
     B.evaluate(PLAY, ["join", code])                              # S3a/b: no ATTACK row now
     s = wait(lambda: (lambda x: x if x and x["mode"] == "owned" and x["opened"] and x["seat"] > 0
                       and x["alive"][x["seat"]] else None)(st(B)), 10)
@@ -101,8 +105,9 @@ def s3(g):
     check(bool(al) and A.evaluate(SG)["alert"] == code, "S3d A (lobby) gets the alert bar for its maze",
           A.evaluate(SG))
     txt = A.inner_text("#siegeAlert")
-    check("YOUR MAZE IS UNDER ATTACK" in txt and "DEFEND" in txt and "WATCH" in txt,
-          "S3e the bar reads UNDER ATTACK with DEFEND and WATCH", txt)
+    check("YOUR MAZE IS UNDER ATTACK" in txt and "ATTACKERS 1" in txt and "MAP" in txt
+          and "WATCH" in txt and "DEFEND" not in txt,
+          "S3e the bar reads UNDER ATTACK · ATTACKERS 1 with MAP and WATCH (no DEFEND)", txt)
     anim = A.evaluate("() => getComputedStyle(document.getElementById('siegeAlert')).animationName")
     bgs = set()
     for _ in range(14):
@@ -112,8 +117,10 @@ def s3(g):
           (anim, bgs))
     bp = wait(lambda: A.evaluate("() => window.__BEEPS").__len__() > beeps0 and A.evaluate("() => window.__BEEPS"), 3)
     check(bool(bp) and [880, "triangle"] in bp, "S3g the beep (880 Hz, the sound port's alert cue)", bp)
-    check(bool(wait(lambda: B.is_visible(".hud-siege") and "DOTS" in B.inner_text(".hud-siege"), 4)),
-          "S3i B's siege bar shows (DOTS · TOWERS)", B.evaluate("() => document.querySelector('.hud-siege') && document.querySelector('.hud-siege').outerHTML"))
+    # siege.needPct 0 (owner 2026-12-06): an attacker's line is the flags
+    # alone, "TOWERS k/n" (no DOTS part)
+    check(bool(wait(lambda: "TOWERS 0/4" in B.evaluate(LOGTXT).split("\n"), 4)),
+          "S3i B's siege line shows (TOWERS 0/4, a line of the event log)", B.evaluate(LOGTXT))
     time.sleep(3.5)
     bl = B.evaluate("() => window.__BL")
     shd = [x for x in bl if x["sh"] and not x["pow"]]
@@ -149,20 +156,18 @@ def s4(g):
     if not s: return False
     check(bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
           "S4b the commander's panel is open by itself")
-    check(bool(wait(lambda: A.is_visible(".hud-siege"), 4)), "S4c A's siege bar shows",
-          A.evaluate("() => document.querySelector('.hud-siege').outerHTML"))
+    check(bool(wait(lambda: "ATTACKERS 1 · FLAGS YOU YOU YOU YOU" in A.evaluate(LOGTXT).split("\n"), 4)),
+          "S4c A's siege line shows (ATTACKERS 1 · FLAGS YOU x4, a line of the event log)", A.evaluate(LOGTXT))
     bm = A.evaluate(BANNER)
     check("DIED" not in bm, "S4c' no death banner over the commander's live maze", bm)
     for P in (A, B): P.evaluate(HREC)
-    reg, want, gi = guard_ghost(A, "passive")
-    check(gi >= 0 and reg == want, "S4d' the commander's panel: a ghost, GUARD, a tap (the +-3 area)",
-          (gi, reg, want))
+    gi, want = patrol_ghost(A)
+    check(gi >= 0, "S4d' the commander's panel: a ghost alone, PATROL, a tap", (gi, want))
     # gi = -1 (no live ghost): no tpls[-1] lookup, S4d fails on its own
     tA = gi >= 0 and wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(A)), 6)
     tB = gi >= 0 and wait(lambda: (lambda x: x["tpls"][gi] if x["tpls"][gi] else None)(st(B)), 6)
-    check(bool(tA) and tA == tB and tA["kind"] == "ghost.patrol" and tA["onDetect"] == "passive"
-          and tA["range"] == RANGE_DEF and ",".join(map(str, tA["region"])) == reg,
-          "S4d the commander's tpl lands on A and B alike", (tA, tB, reg))
+    check(is_patrol(tA, want) and tA == tB,
+          "S4d the commander's tpl lands on A and B alike", (tA, tB, want))
     time.sleep(3.0)
     hA, hB = A.evaluate(HGET), B.evaluate(HGET)
     n, bad = cmp_hashes(hA, hB)

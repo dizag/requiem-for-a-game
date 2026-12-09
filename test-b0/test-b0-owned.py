@@ -10,9 +10,10 @@
 #      {t:"O", r:{k:"conquered"}} (wire log; Task 8, net §6.5 — it replaced
 #      {t:"conquered"}) and the relay answered owned.
 #   O2 the win sends {k:"own"} by itself -> mode "owned"; the panel is open.
-#   O3 the panel: the first live ghost's button, GUARD, passive, one tap on
-#      the plan at the ghost's cell -> at once it carries the patrol template
-#      (the +-3 square around the tap, the default range from config.json).
+#   O3 the panel: the first live ghost alone in the group, PATROL, one tap
+#      on the plan at the nearest open cell to it -> it carries the patrol
+#      template (centred on the tap, aggressive, the default range from
+#      config.json).
 #   O4 700 ticks later the page has sent a periodic ownedSnap.
 #   O5 MY MAZE is closed (EXIT) and opened again: the restored world's dots
 #      count, the ghosts' templates and its wireHash (net §6.3) before rebase equal the
@@ -23,15 +24,15 @@
 #      answer before restore -> a clean owned maze (no templates, full dots) and the
 #      message key "owned.snapMismatch" (shown via t()).
 #   V1 ?dev=visit: no relay socket, a conquest world with 2 heroes; a win,
-#      owned by itself; hero 1 is foreign and the bot walks it; an
-#      aggressive GUARD (the panel, the first live ghost) kills hero 1 within
+#      owned by itself; hero 1 is foreign and the bot walks it; a PATROL
+#      (aggressive: the panel, the first live ghost) kills hero 1 within
 #      600 ticks of the bot walking into its range.
 # Run (cwd = the repo):
 #   <venv>/python3 -I _v9-work/pw.py test-b0/test-b0-owned.py
 import json, os, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from panel_steps import RANGE_DEF, guard_ghost
+from panel_steps import RANGE_DEF, patrol_ghost, is_patrol, panel_open
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = os.environ.get("PAC_OWNED_PORT", "8834")
@@ -66,10 +67,8 @@ ST = """() => { const w = window.world; if (!w) return null;
            conquered: !!w.conquered, dots: w.dots.size, heroes: w.heroes.length,
            dfull: w.cq && w.cq.start ? w.cq.start.dots.length : -1,
            alive: w.heroes.map(h => h.alive), owner: w.ownerSeat,
-           tpl0: w.tpl && w.tpl[0] ? { kind: w.tpl[0].kind, region: w.tpl[0].region,
-                  onDetect: w.tpl[0].onDetect, range: w.tpl[0].range } : null,
            tpls: (w.tpl || []).map(t => t ? 1 : 0),
-           tplx: (w.tpl || []).map(t => t ? { kind: t.kind, region: t.region,
+           tplx: (w.tpl || []).map(t => t ? { kind: t.kind, center: t.center,
                   onDetect: t.onDetect, range: t.range } : null),
            net: n ? { owned: n.owned, dead: n.dead, seat: n.seat } : null }; }"""
 
@@ -135,14 +134,13 @@ def run_owned(b):
     check(not A.evaluate("() => window.__PAC_APP.lobby.isOpen()"),
           "O1e the owned maze stays (no menu over it)")
     if not s: return
-    reg, want, gi = guard_ghost(A, "passive")
-    check(gi >= 0 and reg == want, "O3a a ghost's button, GUARD, a tap: the +-3 area", (gi, reg, want))
+    gi, want = patrol_ghost(A)
+    check(gi >= 0, "O3a the panel: a ghost alone, PATROL, a tap on the plan", (gi, want))
     s = wait(lambda: (lambda x: x if gi >= 0 and x["tplx"][gi] else None)(A.evaluate(ST)), 5)
     t = s and s["tplx"][gi]
-    check(bool(t) and t["kind"] == "ghost.patrol" and t["onDetect"] == "passive"
-          and t["range"] == RANGE_DEF and ",".join(map(str, t["region"])) == reg,
-          "O3b the tap sets the ghost's patrol (passive, range %d, the tapped area)" % RANGE_DEF,
-          (gi, t, reg))
+    check(is_patrol(t, want),
+          "O3b the tap sets the ghost's patrol (aggressive, range %d, centred on the tap)" % RANGE_DEF,
+          (gi, t, want))
     if not s: return
     t0 = A.evaluate("() => window.world.tick")
     snaps0 = A.evaluate("() => window.__PAC_APP.loop().snaps()")
@@ -230,12 +228,18 @@ def run_visit(b):
     check(bool(s) and s["alive"] == [True, True] and s["owner"] == 0,
           "V1c the dev win -> owned by itself, both heroes alive, hero 1 foreign", s)
     if not s: return
-    reg, want, gi = guard_ghost(P, "aggressive")
+    # the panel is always open on a maze I own (CommandTarget opens it on
+    # state.isMine(curCode)); the dev visit has no maze code
+    if not check(panel_open(P), "V1b the command panel is open on the owned dev-visit maze",
+                 P.evaluate("() => { const p = document.getElementById('cmdPanel');"
+                            " return p ? { hidden: p.hidden, data: { ...p.dataset } } : null; }")):
+        return
+    gi, want = patrol_ghost(P)
     s = wait(lambda: (lambda x: x if gi >= 0 and x["tplx"][gi] else None)(P.evaluate(ST)), 5)
     t = s and s["tplx"][gi]
-    check(bool(t) and t["onDetect"] == "aggressive" and t["range"] == RANGE_DEF and reg == want,
-          "V1d an aggressive patrol on the picked ghost (range %d, the tapped area)" % RANGE_DEF,
-          (gi, t, reg, want))
+    check(is_patrol(t, want),
+          "V1d an aggressive patrol on the picked ghost (range %d, centred on the tap)" % RANGE_DEF,
+          (gi, t, want))
     if not s: return
     # the brief: killed within 600 ticks once the bot walks into range. A
     # frame watcher in the page notes the first tick hero 1 is within

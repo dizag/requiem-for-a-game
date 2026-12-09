@@ -1,32 +1,26 @@
-# test-b0/test-ghost-types.py — ghost types Task 5 (shortened in 5b): the
-# owner's panel picks the ghost types, and each pick crosses the relay: on a
-# real relay with two tabs (owner A, attacker B), each in its own browser
-# context, every command the panel sends lands as the same template on A's
-# and on B's world. Modelled on test-b0-owned.py and test-siege.py.
-# (AMBUSH's behaviour is proven without a browser by ghost-ambush.test.mjs;
-# nothing here needs a ghost to chase, catch or reach a hero.)
-#   G1  A takes its maze (MY MAZE, the injected conquest win, owned by itself):
-#       owned, the panel opens: the four types, aggressive / passive,
-#       Stealth / Rush, nothing lit (no ghost picked yet).
-#   G3  B joins A's maze by its code (the lobby is ENTER only since
-#       2026-11-28: the test harness's play hook, the same pick as DEFEND on
-#       another code) and stands with a live hero in the owned maze; it is in
-#       before the panel commands, so each one reaches B live over the relay.
-#   G2  the real panel (no APPLY: each press / tap sends at once): ghost 1's
-#       button, AMBUSH (onDetect not lit), one tap on the plan at a free
-#       cell near ghost 1 (the home) -> ghost 1 carries {kind:"ghost.ambush",
-#       home} on A's world and the same entry on B's.
-#   G4  ghost 0's button, HUNT (sent on press) -> ghost 0 carries ghost.hunt
-#       on A and on B (no modifier: no mod). G4c (ghost modifiers Task 4):
-#       Stealth -> ghost 0 carries mod "stealth" on A and B; B's View hides
-#       it on the minimap (see.minimap false) but not in the maze, A's View
-#       shows it on both. G4d/G4e: picking ghost 1 (no modifier) lights no
-#       modifier, picking ghost 0 again lights its Stealth.
-#   G5  PATROL, Stealth pressed again (off: the tpl drops the mod): taps on
-#       7 free cells keep ROUTE_MAX (6) route points, CLEAR empties them and
-#       clears ghost 0's order, aggressive + 3 taps -> ghost 0 carries
-#       ghost.route with those 3 points on A and B (taps unpaced: the
-#       panel queues); G5f: ghost 1's AMBUSH is still there.
+# test-b0/test-ghost-types.py — the owner's command panel crosses the relay
+# (rewritten for the panel of 2026-12-08/09: a group of ghosts, three kinds
+# POSITION / PATROL / AMBUSH, one tap). On a real relay with two tabs (owner
+# A, attacker B), each in its own browser context, every order the panel
+# sends lands as the same template on A's and on B's world.
+# (What a POSITION / PATROL ghost then does, and AMBUSH's bait and radar,
+# are proven without a browser by the unit tests: ghost-position-*.test.mjs,
+# ghost-patrol*.test.mjs, ghost-ambush*.test.mjs, command-orders.test.mjs.)
+#   G1  A takes its maze (MY MAZE, the injected conquest win, owned by
+#       itself): the panel is open by itself with the three kinds (POSITION
+#       lit, the default) and every living ghost in the group.
+#   G3  B joins A's maze by its code (the test harness's play hook) and
+#       stands with a live hero in the owned maze, so each order reaches B
+#       live over the relay.
+#   G2  POSITION on ghost 1 alone: one tap on a free cell away from the
+#       ghosts -> ghost 1 carries {kind:"ghost.position", point, range,
+#       slot 0} on A and on B. (A POSITION entry goes once the ghost is
+#       there, so a page watcher keeps the first entry each world showed.)
+#   G4  PATROL on ghost 0 alone: one tap -> ghost 0 carries
+#       {kind:"ghost.patrol", center, onDetect:"aggressive", range} on A and B.
+#   G5  ALL picks every living ghost again; one POSITION tap -> each of them
+#       carries ghost.position on that point, slots 0.. in the group's order,
+#       on A and on B.
 #   G6  no page errors.
 # Own relay on a free port (PAC_GT_PORT pins it), killed by its PID.
 # Run (cwd = the repo):
@@ -34,7 +28,7 @@
 import json, os, socket, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from panel_steps import ROUTE_MAX, panel, pick, tap_cell, open_cells
+from panel_steps import RANGE_DEF, panel, panel_open, solo, tap_cell, open_cells
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.environ.get("PAC_PAGE", "index.html")
@@ -125,25 +119,31 @@ def main():
         except Exception: pass
     if fails:
         print("\nRED: " + "; ".join(fails)); sys.exit(1)
-    print("\nGREEN: the type picker; AMBUSH (home), HUNT, HUNT + Stealth (hidden on the attacker's "
-          "minimap) and PATROL (route, CLEAR) through the panel, each landing as the same "
-          "template on the owner's and the attacker's world over the relay")
+    print("\nGREEN: the panel's kinds and group; POSITION (one ghost, then ALL) and PATROL "
+          "through the panel, each landing as the same template on the owner's and the "
+          "attacker's world over the relay")
 
-def pick_ghost(P, i, tag):
-    """ghost i's button in the panel; True once the panel has it"""
-    ok = pick(P, i)
-    check(ok, "%s ghost %d's button picks it in the panel" % (tag, i), panel(P))
+def solo_ghost(P, i, tag):
+    """ghost i alone in the panel's group; True once the panel has it"""
+    ok = solo(P, i)
+    check(ok, "%s ghost %d alone in the group" % (tag, i), panel(P))
     return ok
 
-# ghost g's template on P's world once it is `kind` (None after 5 s; B must
-# still play the maze: a B that left fails the check)
-def tpl_on(P, g, kind):
-    def f():
-        x = P.evaluate(ST)
-        if not x or x["mode"] != "owned": return None
-        t = x["tpls"][g]
-        return t if t and t["kind"] == kind else None
-    return wait(f, 5)
+# a page watcher: the first template of each kind each ghost showed on this
+# tab's world (a POSITION entry goes once its ghost arrives, between polls)
+TREC = """() => { if (window.__TREC) return true; window.__T = {};
+  window.__TREC = setInterval(() => { const a = window.__PAC_APP, w = a && a.world();
+    if (!w || !w.tpl) return;
+    w.tpl.forEach((t, g) => { if (!t) return; const k = g + '|' + t.kind + '|' + JSON.stringify(t.point || t.center);
+      if (!(k in window.__T)) window.__T[k] = JSON.parse(JSON.stringify(t)); }); }, 5);
+  return true; }"""
+# ghost g's first `kind` entry at `at` (its point / center) seen on P's world
+def seen(P, g, kind, at):
+    k = "%d|%s|%s" % (g, kind, json.dumps(at, separators=(",", ":")))
+    return wait(lambda: P.evaluate("(k) => (window.__T || {})[k] || null", k), 5)
+
+def living(P):
+    return P.evaluate("() => window.__PAC_APP.world().ghosts.flatMap((g, i) => g.eaten ? [] : [i])")
 
 def run(b):
     cA, A = tab(b, "alpha"); cB, B = tab(b, "bravo")
@@ -165,13 +165,14 @@ def run(b):
     check(bool(s) and bool(wait(lambda: A.is_visible("#cmdPanel"), 3)),
           "G1c the win -> owned by itself, the panel is open", st(A))
     if not s: return
+    check(panel_open(A), "G1c' the panel is filled from the owned View", panel(A))
     pn = panel(A)
-    check(pn["types"] == [["guard", "GUARD", ""], ["patrol", "PATROL", ""],
-                          ["hunt", "HUNT", ""], ["ambush", "AMBUSH", ""]] and pn["type"] == "",
-          "G1d four type buttons, none picked", pn)
-    check(pn["detects"] == [["aggressive", "aggressive", ""], ["passive", "passive", ""]]
-          and pn["mods"] == [["stealth", "Stealth", ""], ["rush", "Rush", ""]] and pn["mod"] == "none",
-          "G1e aggressive / passive and Stealth / Rush, none lit", pn)
+    check([t[:3] for t in pn["types"]] == [["position", "POSITION", "on"], ["patrol", "PATROL", ""],
+                                           ["ambush", "AMBUSH", ""]] and pn["type"] == "position"
+          and pn["hint"] == "tap the plan",
+          "G1d three kinds, POSITION lit (the default), the plan's hint", pn)
+    lv = [str(i) for i in living(A)]
+    check(bool(lv) and pn["sel"] == ",".join(lv), "G1e every living ghost is in the group", (pn, lv))
     code = A.evaluate(SG)["home"]
 
     # ---------------- G3: B joins and stands in the owned maze ----------------
@@ -192,99 +193,61 @@ def run(b):
         note("%s B in the maze before the send: %s (%d new joins, %.0f s)"
              % (tag, "yes" if b_in() else "NO", n, time.time() - t0))
 
-    # ---------------- G2: AMBUSH on ghost 1 ----------------
-    if not pick_ghost(A, 1, "G2a"): return
-    A.click("#cmdPanel button[data-type='ambush']")
-    pn = panel(A)
-    check(pn["type"] == "ambush" and pn["hint"] == "tap the plan"
-          and [d[2] for d in pn["detects"]] == ["", ""],
-          "G2b AMBUSH: the plan's hint, aggressive / passive not lit", pn)
-    g = A.evaluate("() => { const w = window.__PAC_APP.world(), g = w.ghosts[1];"
-                   " return [Math.round(g.x / w.SCALE), Math.round(g.y / w.SCALE)]; }")
-    cells = open_cells(A, g[0], g[1], 1, 2.2, 5)
-    check(bool(cells), "G2c a free cell near ghost 1", cells)
-    if not cells: return
-    home = cells[0]
-    b_ready("G2d")
-    tap_cell(A, home[0], home[1])
-    hd = wait(lambda: (lambda h: h if h == "%d,%d" % tuple(home) else None)(panel(A)["home"]), 3)
-    check(hd == "%d,%d" % tuple(home), "G2d a tap on the cell sets the home", (panel(A)["home"], home))
-    tA = tpl_on(A, 1, "ghost.ambush")
-    tB = tpl_on(B, 1, "ghost.ambush")
-    check(bool(tA) and tA["home"] == home and bool(tB) and tB["home"] == home,
-          "G2e the tap: ghost 1 carries the ambush with that home on A and on B", (tA, tB, home))
-    if not tA: return
+    for P in (A, B): P.evaluate(TREC)
+    gpos = lambda i: A.evaluate("(i) => { const w = window.__PAC_APP.world(), g = w.ghosts[i];"
+                                " return [Math.round(g.x / w.SCALE), Math.round(g.y / w.SCALE)]; }", i)
 
-    # ---------------- G4: HUNT on ghost 0 ----------------
-    if pick_ghost(A, 0, "G4a"):
-        b_ready("G4b")
-        A.click("#cmdPanel button[data-type='hunt']")
-        tA = tpl_on(A, 0, "ghost.hunt")
-        tB = tpl_on(B, 0, "ghost.hunt")
-        check(tA == {"kind": "ghost.hunt"} and tB == tA,
-              "G4b HUNT (sent on press) lands on ghost 0 on A and on B", (tA, tB, st(B)))
-        # ---------------- G4c: HUNT + Stealth on ghost 0 ----------------
-        b_ready("G4c")
-        A.click("#cmdPanel button[data-mod='stealth']")
-        pn = panel(A)
-        check(pn["mod"] == "stealth" and [m[2] for m in pn["mods"]] == ["on", ""],
-              "G4c Stealth is lit", pn)
-        stealthy = lambda P: (lambda t: t if t and t.get("mod") == "stealth" else None)(tpl_on(P, 0, "ghost.hunt"))
-        tA = wait(lambda: stealthy(A), 5)
-        tB = wait(lambda: stealthy(B), 5)
-        check(tA == {"kind": "ghost.hunt", "mod": "stealth"} and tB == tA,
-              "G4c HUNT + Stealth: ghost 0 carries mod stealth on A and on B", (tA, tB, st(B)))
-        sB = wait(lambda: (lambda x: x if x and x["minimap"] is False else None)(B.evaluate(SEE, 0)), 5)
-        sA = A.evaluate(SEE, 0)
-        check(sB == {"maze": True, "minimap": False} and sA == {"maze": True, "minimap": True},
-              "G4c B's View hides the stealth ghost on the minimap only; A's shows it", (sA, sB))
-        # ---------------- G4d: a re-pick starts from the ghost's modifier ----------------
-        if pick_ghost(A, 1, "G4d"):
-            pn = panel(A)
-            check(pn["mod"] == "none" and [m[2] for m in pn["mods"]] == ["", ""],
-                  "G4d ghost 1 (no modifier) is picked with no modifier lit", pn)
-        if pick_ghost(A, 0, "G4e"):
-            pn = panel(A)
-            check(pn["mod"] == "stealth" and [m[2] for m in pn["mods"]] == ["on", ""],
-                  "G4e ghost 0 again is picked with its Stealth lit", pn)
+    # ---------------- G2: POSITION on ghost 1 ----------------
+    if solo_ghost(A, 1, "G2a"):
+        g = gpos(1)
+        cells = open_cells(A, g[0], g[1], 1, 6, RANGE_DEF + 2)
+        check(bool(cells), "G2b a free cell away from the ghosts and the heroes", cells)
+        if cells:
+            pt = list(cells[0])
+            b_ready("G2c")
+            tap_cell(A, pt[0], pt[1])
+            want = {"kind": "ghost.position", "point": pt, "range": RANGE_DEF, "slot": 0}
+            tA, tB = seen(A, 1, "ghost.position", pt), seen(B, 1, "ghost.position", pt)
+            check(tA == want and tB == want,
+                  "G2c the tap: ghost 1 carries POSITION on that cell on A and on B", (tA, tB, want))
 
-    # ---------------- G5: PATROL through the panel ----------------
-    # G5f: ghost 1's order (G2's AMBUSH) stays while ghost 0 gets orders
-    keep = lambda t: t and {"kind": t.get("kind"), "home": t.get("home")}; t1 = keep(st(A)["tpls"][1])
-    A.click("#cmdPanel button[data-type='patrol']")
-    if panel(A)["mod"] == "stealth": A.click("#cmdPanel button[data-mod='stealth']")
+    # ---------------- G4: PATROL on ghost 0 ----------------
+    if solo_ghost(A, 0, "G4a"):
+        A.click("#cmdPanel button[data-type='patrol']")
+        check(panel(A)["type"] == "patrol", "G4b PATROL is the kind", panel(A))
+        g = gpos(0)
+        cells = open_cells(A, g[0], g[1], 1)
+        if cells:
+            c = list(cells[0])
+            b_ready("G4c")
+            tap_cell(A, c[0], c[1])
+            want = {"kind": "ghost.patrol", "center": c, "onDetect": "aggressive", "range": RANGE_DEF}
+            pick4 = lambda t: t and {k: t.get(k) for k in want}
+            tA, tB = pick4(seen(A, 0, "ghost.patrol", c)), pick4(seen(B, 0, "ghost.patrol", c))
+            check(tA == want and tB == want,
+                  "G4c the tap: ghost 0 carries PATROL around that cell on A and on B", (tA, tB, want))
+
+    # ---------------- G5: ALL, one POSITION tap ----------------
+    A.click("#cmdPanel button[data-type='position']")
+    A.click("#cmdPanel button[data-x='all']")
+    lv = living(A)
     pn = panel(A)
-    check(pn["type"] == "patrol" and pn["mod"] == "none" and pn["route"] == ""
-          and A.inner_text("#cmdPanel button[data-x='clear']") == "CLEAR",
-          "G5a PATROL: an empty route, no modifier, CLEAR", pn)
+    check(pn["type"] == "position" and pn["sel"] == ",".join(map(str, lv)),
+          "G5a ALL picks every living ghost (POSITION)", (pn, lv))
     h = A.evaluate("() => { const w = window.__PAC_APP.world(), h = w.heroes[0];"
                    " return [Math.round(h.x / w.SCALE), Math.round(h.y / w.SCALE)]; }")
-    n = ROUTE_MAX + 1
-    cells = open_cells(A, h[0], h[1], n)
-    check(len(cells) == n, "G5b %d free cells" % n, cells)
-    if len(cells) == n and pn["ghost"] == "0":
-        for c in cells: tap_cell(A, c[0], c[1])        # no pacing: the panel queues (I1)
-        r = panel(A)["route"]
-        wr = wait(lambda: ";".join("%d,%d" % tuple(p) for p in (st(A)["tpls"][0] or {}).get("route", [])) == r, 5)
-        check(r == ";".join("%d,%d" % tuple(c) for c in cells[:ROUTE_MAX]) and bool(wr),
-              "G5c %d quick taps keep %d route points, the world's route = the panel's" % (n, ROUTE_MAX), (r, st(A)["tpls"][0]))
-        A.click("#cmdPanel button[data-x='clear']")
-        gone = wait(lambda: st(A)["tpls"][0] is None, 5)
-        check(panel(A)["route"] == "" and bool(gone), "G5d CLEAR empties the route and clears ghost 0's order",
-              (panel(A), st(A)["tpls"][0]))
-        cells = open_cells(A, h[0], h[1], 3)
-        A.click("#cmdPanel button[data-detect='aggressive']")
-        b_ready("G5e")
-        for c in cells: tap_cell(A, c[0], c[1])        # no pacing: the panel queues (I1)
-        want = [list(c) for c in cells]
-        rt = lambda P: (lambda t: t if t and len(t["route"]) == 3 else None)(tpl_on(P, 0, "ghost.route"))
-        tA = wait(lambda: rt(A), 5)
-        tB = wait(lambda: rt(B), 5)
-        check(bool(tA) and tA["route"] == want and tA["onDetect"] == "aggressive" and "mod" not in tA
-              and bool(tB) and tB["route"] == want and tB["onDetect"] == "aggressive" and "mod" not in tB,
-              "G5e PATROL: aggressive + 3 taps -> ghost 0 walks that route on A and B", (tA, tB, want))
-        t1now = keep(st(A)["tpls"][1]); check(bool(t1) and t1now == t1, "G5f ghost 1's order is untouched by ghost 0's presses", (t1, t1now))
-    else: check(False, "G5 needs %d free cells and ghost 0 picked (G4a)" % n, (len(cells), pn["ghost"]))
+    cells = open_cells(A, h[0], h[1], 1, 6, RANGE_DEF + 2)
+    if cells and lv:
+        pt = list(cells[0])
+        b_ready("G5b")
+        tap_cell(A, pt[0], pt[1])
+        want = [{"kind": "ghost.position", "point": pt, "range": RANGE_DEF, "slot": k} for k in range(len(lv))]
+        tA = [seen(A, i, "ghost.position", pt) for i in lv]
+        tB = [seen(B, i, "ghost.position", pt) for i in lv]
+        check(tA == want and tB == want,
+              "G5b one tap: every living ghost carries POSITION on that cell, slots 0..%d, on A and B"
+              % (len(lv) - 1), (tA, tB, want))
+    else: check(False, "G5b needs a free cell and a living ghost", (cells, lv))
 
     check(not A.__errs and not B.__errs, "G6 no page errors", (A.__errs, B.__errs))
     cA.close(); cB.close()

@@ -6,19 +6,20 @@
 # through the lockstep command path, so B can win without eating 75% of the
 # dots by hand.
 #   S1  A takes its maze (MY MAZE, the injected conquest win), the relay
-#       turns it into the 8-seat owned room (siegeNow); A leaves before
-#       COMMAND, so the record has no owned snap. MY MAZE again: the relay's
-#       welcome carries N:8 and owned:true (no snap in home): the clean
-#       owned maze. A leaves: the close snap is owned, the room sleeps.
+#       turns it into the 8-seat owned room (siegeNow); the win claims the
+#       maze by itself ({k:"own"}), so the record has an owned snap. MY MAZE
+#       again: home is owned with that snap, the welcome carries N:8 and
+#       owned:true: the clean owned maze. A leaves: the close snap is owned, the room sleeps.
 #   S2  A WATCHes its sleeping maze (the play hook): the maze is drawn,
-#       COMMAND opens the panel, the asleep line shows (net and the HUD's
-#       net line on screen), no death banner, the clock stands, nothing hangs.
+#       the panel is open by itself, the asleep line shows (net, and a
+#       line of the event log on screen), no death banner, the clock stands, nothing hangs.
 #   S3  B ATTACKs by code (the play hook): A, in the lobby, gets the
-#       alert bar (shown, blinking, the 880 Hz beep). B's own hero blinks while its entry shield is on (pixels
-#       against the renderer's rule) and B's siege bar shows.
+#       alert bar (UNDER ATTACK · ATTACKERS 1, MAP and WATCH; blinking, the
+#       880 Hz beep). B's own hero blinks while its entry shield is on (pixels
+#       against the renderer's rule) and B's siege line shows (event log).
 #   S4  A clicks WATCH on the alert bar: the commander. A sends tpl through
-#       the real panel (the first live ghost's button, GUARD, passive, one
-#       tap on the plan at the ghost's cell); A and B apply it and their
+#       the real panel (the first live ghost alone, PATROL, one tap on
+#       the plan next to the ghost); A and B apply it and their
 #       wireHash is equal at every common tick.
 #   S5  C ATTACKs; A (back in the lobby) gets the alert again and clicks
 #       DEFEND: A's hero enters. C walks to a tower and takes its flag: the
@@ -42,13 +43,13 @@ import os, subprocess, sys, time
 from types import SimpleNamespace
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from siege_lib import HERE, PORT, WIN_MOD, COOL_MS, SHOTS, ST, fails, check, tab, take_first_square
+from siege_lib import HERE, PORT, WIN_MOD, COOL_MS, SHOTS, ST, fails, check, tab, seed_weave
 from siege_s1_s4 import s1, s2, s3, s4
 from siege_s5_s7 import s5, s6, s7
 
 def main():
     env = dict(os.environ, PAC_DEBUG_OPEN="1", PAC_PORT=str(PORT), PAC_TEST_PLUGINS=WIN_MOD,
-               PAC_ATTACK_COOL=str(COOL_MS))
+               PAC_ATTACK_COOL=str(COOL_MS), PAC_DATA=seed_weave())
     relay = subprocess.Popen(["node", "net-server.js"], cwd=HERE, env=env,
                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
@@ -65,11 +66,10 @@ def main():
     print("\nshots: " + SHOTS)
     if fails:
         print("\nRED: " + "; ".join(fails)); sys.exit(1)
-    print("\nGREEN: owner A, attackers B and C on one relay: alert, DEFEND/WATCH, "
+    print("\nGREEN: owner A, attackers B and C on one relay: alert, WATCH, "
           "the commander's tpl, death and cool, the win hands the maze over")
 
 def run(b):
-    take_first_square(b)
     cA, A = tab(b, "alpha", "A")
     cB, B = tab(b, "bravo", "B")
     cC, C = tab(b, "charlie", "C")

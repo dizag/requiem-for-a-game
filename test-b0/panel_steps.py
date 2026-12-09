@@ -1,9 +1,12 @@
-# test-b0/panel_steps.py — the COMMAND panel's steps, shared by the browser
-# gates (test-b0-owned.py, test-ghost-types.py, test-siege.py with siege_s1_s4.py). The panel
-# (spec 2026-11-29-command-panel-design): ghost buttons, the four types,
-# onDetect + the modifiers, a live plan of the whole maze (canvas.cmdp-plan,
-# dataset.cell = one cell in CSS px). There is no APPLY: each press and each
-# tap on the plan sends at once.
+# test-b0/panel_steps.py — the command panel's steps, shared by the browser
+# gates (test-b0-owned.py, test-ghost-types.py, test-siege.py with
+# siege_s1_s4.py). The panel (owner 2026-12-08/09, always open on a maze I
+# own): the ghost buttons (a group, every living ghost picked on open), ALL,
+# three kinds POSITION (the default) / PATROL / AMBUSH, the bait row, CLEAR,
+# a live plan of the whole maze (canvas.cmdp-plan, dataset.cell = one cell
+# in CSS px). There is no APPLY: a tap on the plan sends the kind's order to
+# every living ghost of the group (src/adapters/hud-dom/command-orders.js).
+# The panel's dataset: sel (the group, "0,2"), type (the kind).
 # The gates import it after `sys.path.insert(0, <test-b0>)` (pw.py runs a
 # gate with -I, so the gate's own folder is not on the path by itself).
 import json, os, time
@@ -12,15 +15,13 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with open(os.path.join(HERE, "src", "config", "config.json")) as f:
     _CMD = json.load(f)["commands"]
 RANGE_DEF = _CMD["range"]["default"]      # the detect range every panel order uses
-GUARD_HALF = _CMD["guard"]["half"]        # a GUARD area: the tapped cell +- this
-ROUTE_MAX = _CMD["route"]["maxPoints"]    # a PATROL route keeps at most this many points
 
-# the panel's dataset and what its buttons show (text, lit)
+# the panel's dataset and what its kind buttons show ([type, text, lit, disabled])
 PANEL = """() => { const p = document.getElementById('cmdPanel'); if (!p) return null;
-  const row = (sel, k) => [...p.querySelectorAll(sel)].map(b => [b.dataset[k], b.textContent,
-                                                                  b.classList.contains('on') ? 'on' : '']);
-  return Object.assign({}, p.dataset, { types: row('button[data-type]', 'type'),
-    detects: row('button[data-detect]', 'detect'), mods: row('button[data-mod]', 'mod'),
+  return Object.assign({}, p.dataset, {
+    types: [...p.querySelectorAll('button[data-type]')].map(b => [b.dataset.type, b.textContent,
+             b.classList.contains('on') ? 'on' : '', b.disabled ? 'off' : '']),
+    ghosts: [...p.querySelectorAll('button[data-ghost]')].filter(b => !b.hidden).map(b => b.dataset.ghost),
     hint: p.querySelector('.cmdp-h').textContent }); }"""
 
 # the plan's box after it is scrolled into view: [left, top, cell, the
@@ -54,10 +55,21 @@ def panel(page):
     return page.evaluate(PANEL)
 
 
-def pick(page, g):
-    """click ghost g's button in the panel; True once the panel has it"""
-    page.click("#cmdPanel button[data-ghost='%d']" % g)
-    return bool(wait(lambda: panel(page)["ghost"] == str(g), 3))
+def panel_open(page, secs=3):
+    """the panel is shown and filled from an owned View (its sel is set)"""
+    return bool(wait(lambda: page.is_visible("#cmdPanel") and "sel" in panel(page), secs))
+
+
+def solo(page, g):
+    """the group = ghost g alone (its button and the others' toggle);
+    True once the panel's sel says so"""
+    want = str(g)
+    if not wait(lambda: "sel" in panel(page) and want in panel(page)["ghosts"], 3): return False
+    for i in panel(page)["ghosts"]:
+        inside = i in panel(page)["sel"].split(",")
+        if inside != (i == want):
+            page.click("#cmdPanel button[data-ghost='%s']" % i)
+    return bool(wait(lambda: panel(page)["sel"] == want, 3))
 
 
 def tap_cell(page, x, y):
@@ -70,26 +82,26 @@ def tap_cell(page, x, y):
     return True
 
 
-def guard_area(page, x, y):
-    """the GUARD area a tap on (x, y) gives: +-GUARD_HALF kept inside the maze"""
-    cols, rows = page.evaluate("() => { const w = window.__PAC_APP.world(); return [w.COLS, w.ROWS]; }")
-    return [max(0, x - GUARD_HALF), max(0, y - GUARD_HALF),
-            min(cols - 1, x + GUARD_HALF), min(rows - 1, y + GUARD_HALF)]
-
-
-def guard_ghost(page, onDetect):
-    """the real panel: the first live ghost's button, GUARD, onDetect, one tap
-    on the ghost's cell (the area's centre). Returns (the region the panel
-    reports, the region expected, the ghost index); (None, None, -1) when
-    the panel has no live ghost."""
+def patrol_ghost(page):
+    """the real panel: the first live ghost alone, PATROL, one tap on the
+    plan at the nearest reachable cell to the ghost (the centre). Returns
+    (the ghost index, the centre [x, y]); (-1, None) when there is no live
+    ghost or the panel will not pick it. The order is PATROL aggressive,
+    range RANGE_DEF (command-orders.js TAP.patrol)."""
     g = page.evaluate(GHOST)
-    if not g or not pick(page, g[0]): return None, None, -1
-    page.click("#cmdPanel button[data-type='guard']")
-    page.click("#cmdPanel button[data-detect='%s']" % onDetect)
-    tap_cell(page, g[1], g[2])
-    want = ",".join(map(str, guard_area(page, g[1], g[2])))
-    reg = wait(lambda: panel(page)["region"], 3)
-    return reg, want, g[0]
+    if not g or not solo(page, g[0]): return -1, None
+    page.click("#cmdPanel button[data-type='patrol']")
+    if not wait(lambda: panel(page)["type"] == "patrol", 3): return -1, None
+    c = open_cells(page, g[1], g[2], 1)
+    if not c: return -1, None
+    tap_cell(page, c[0][0], c[0][1])
+    return g[0], list(c[0])
+
+
+def is_patrol(t, center):
+    """t is the panel's PATROL order around center: aggressive, RANGE_DEF"""
+    return bool(t) and t.get("kind") == "ghost.patrol" and t.get("center") == center \
+        and t.get("onDetect") == "aggressive" and t.get("range") == RANGE_DEF
 
 
 def open_cells(page, fx, fy, n, ghost_far=0, hero_far=0):

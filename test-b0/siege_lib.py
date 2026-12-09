@@ -80,7 +80,7 @@ ST = """() => { const a = window.__PAC_APP, w = a && a.world(), n = a && a.net()
            flags: s ? s.flags.slice() : null, eaten: s ? s.eaten.slice() : null,
            need: s ? s.need : null, towerBack: s ? s.towerBack.slice() : null,
            shield: s ? s.shield.slice() : null,
-           tpls: (w.tpl || []).map(t => t ? { kind: t.kind, region: t.region,
+           tpls: (w.tpl || []).map(t => t ? { kind: t.kind, center: t.center,
                   onDetect: t.onDetect, range: t.range } : null),
            opened: !!(a.loop() && a.loop().opened()),
            net: n ? { owned: n.owned, dead: n.dead, seat: n.seat, watch: n.watch, msg: n.msg,
@@ -123,6 +123,15 @@ HREC = """() => { if (window.__HREC) return true;
   }, 5);
   return true; }"""
 HGET = "() => Object.fromEntries(window.__H || [])"
+# The HUD's net and siege lines go to the event log (#eventLog, 1dea9da); a
+# line fades after a few seconds, so LOGREC keeps every line's text it saw
+# in window.__LOG and LOGTXT gives them joined (one per line).
+LOGREC = """() => { if (window.__LOGREC) return true; window.__LOGREC = true; window.__LOG = [];
+  const host = document.getElementById('eventLog');
+  const take = () => host.querySelectorAll('[data-text]').forEach((e) => {
+    if (!window.__LOG.includes(e.textContent)) window.__LOG.push(e.textContent); });
+  take(); new MutationObserver(take).observe(host, { childList: true, subtree: true }); return true; }"""
+LOGTXT = "() => (window.__LOG || []).join('\\n')"
 
 def cmp_hashes(a, b):
     common = sorted(set(a) & set(b), key=int)
@@ -160,17 +169,20 @@ def shot(page, name):
     page.screenshot(path=path)
     return path
 
-# Setup, world-map Task 12: MY MAZE is the player's square, whose form the
-# world gives by order (src/config/world.json: square 0 pacman-28x31-portals,
-# square 1 weave-50x70-portals). A filler CID takes square 0 before A, so
-# A's maze is weave, the map this gate was written on (see BASE)
-FILLER = """(url) => new Promise((res) => { const ws = new WebSocket(url);
-  ws.onopen = () => ws.send(JSON.stringify({ id: "siege-filler", t: "home" }));
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === "home"){ ws.close(); res(m); } };
-  setTimeout(() => res(null), 5000); })"""
-def take_first_square(b):
-    ctx = b.new_context(); p = ctx.new_page()
-    m = p.evaluate(FILLER, "ws://127.0.0.1:%d/room" % PORT)
-    ctx.close()
-    if not m or [m.get("x"), m.get("y")] != [0, 0]:
-        raise RuntimeError("setup: the filler did not take square (0,0): %s" % (m,))
+# Setup, world-map Task 12: MY MAZE is the player's square. New squares take
+# the classic form only since 2026-12-05 (src/config/world.json newForms);
+# older squares keep theirs. The gate's relay gets its own data file
+# (PAC_DATA, in SHOTS) whose square (0,0) is already there, free, in the
+# weave form: A, the first player placed, takes it, so A's maze is weave,
+# the map this gate was written on (see BASE).
+SEED = """const { squareCode } = require('./relay-world.cjs');
+process.stdout.write(JSON.stringify({ v: 1, records: {}, known: {}, wallets: {}, squares: { '0,0': {
+  x: 0, y: 0, code: squareCode(0, 0, 0), form: 'weave-50x70-portals', owner: null,
+  seed: 1234567, gen: 0, idx: 0, placed: null } } }));"""
+def seed_weave():
+    """the relay's data file with square (0,0) free in the weave form; its path"""
+    import subprocess
+    out = subprocess.run(["node", "-e", SEED], cwd=HERE, capture_output=True, text=True, check=True).stdout
+    path = os.path.join(SHOTS, "relay-data.json")
+    with open(path, "w") as f: f.write(out)
+    return path
