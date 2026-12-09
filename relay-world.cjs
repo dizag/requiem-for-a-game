@@ -164,31 +164,40 @@ function createGrid({ world, squares = [], rnd }) {
      nearest free square (|dx|+|dy|, tie -> lowest idx), else a fresh one. */
   const markets = () => [...byCell.values()].filter((s) => s.kind === "market").sort((a, b) => a.idx - b.idx);
 
-  /* no free square: grow the spiral (every new square saved, owner null) until
-     the spot's cell exists; the spot's square, else the last one made. A spot
-     that is taken, or never reached within MARKET_GROW squares, falls back to
-     the last one made (one square at least). */
-  const MARKET_GROW = 1000;
+  /* grow the spiral (every new square saved, owner null) until the spot's cell
+     exists; the spot's square if it is free, else the last one made. At most
+     world.json marketGrowCap squares (a spot never reached, or a taken one,
+     falls back to the last one made; one square at least). */
   function grow(spot) {
-    let sq = null;
-    for (let n = 0; n < MARKET_GROW && (!sq || !find(spot.x, spot.y)); n++) {
+    let sq = null, at = find(spot.x, spot.y);
+    for (let n = 0; n < world.marketGrowCap && (!sq || !at); n++) {
       sq = fresh();
       touch(sq);
+      at = find(spot.x, spot.y);
     }
-    return find(spot.x, spot.y) && find(spot.x, spot.y).owner === null ? find(spot.x, spot.y) : sq;
+    return at && at.owner === null ? at : sq;
   }
 
-  function ensureMarket(spot) {
-    if (!spot) return null;
-    const have = markets()[0];
-    if (have) return out(have);
+  /* the first market stays; else (a) the spot's square if free, (b) a spot
+     with no square yet: the spiral grows to it (free squares elsewhere do not
+     count), (c) a taken spot: the nearest free square (|dx|+|dy|, tie ->
+     lowest idx), else grow */
+  function nearestFree(spot) {
     let best = null, bestD = Infinity;
     for (const s of byCell.values()) {
       if (s.owner !== null) continue;
       const d = Math.abs(s.x - spot.x) + Math.abs(s.y - spot.y);
       if (d < bestD || (d === bestD && s.idx < best.idx)) { best = s; bestD = d; }
     }
-    const sq = best || grow(spot);
+    return best;
+  }
+
+  function ensureMarket(spot) {
+    if (!spot) return null;
+    const have = markets()[0];
+    if (have) return out(have);
+    const at = find(spot.x, spot.y);
+    const sq = (at ? nearestFree(spot) : null) || grow(spot);
     sq.kind = "market";
     touch(sq);
     return out(sq);
@@ -198,7 +207,8 @@ function createGrid({ world, squares = [], rnd }) {
 
   function vacateAt(x, y) {
     const sq = find(x, y);
-    return sq && sq.kind === "market" ? null : sq ? free(sq) : null;
+    if (!sq || sq.kind === "market") return null;
+    return free(sq);
   }
 
   function neighbour(x, y, side) {

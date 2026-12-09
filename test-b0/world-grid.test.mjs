@@ -329,3 +329,13 @@ test("a spot far outside the spiral cannot hang: the last created square is the 
   assert.equal(g.markets().length, 1);
   assert.ok(g.all().length <= 1000);
 });
+
+test("a free idx-0 square does not become the market while the spot has no square", () => {
+  const g = grid();
+  g.place("a"); g.vacateAt(0, 0);
+  const m = g.ensureMarket({ x: 2, y: 0 });
+  assert.deepEqual([m.x, m.y], [2, 0]);
+  assert.equal(g.at(0, 0).kind, undefined);
+  assert.equal(g.at(0, 0).owner, null, "idx 0 stays free");
+  assert.equal(g.markets().length, 1);
+});

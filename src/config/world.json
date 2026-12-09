@@ -4,6 +4,8 @@
   "opposite": { "N": "S", "E": "W", "S": "N", "W": "E" },
   "market//": "Market T2: the spot of the market square. At load the grid marks the square there as the market (kind market, no owner, never placed or conquered); if it is taken, the nearest free square, else a fresh one. Once chosen it stays.",
   "market": { "x": 2, "y": 0 },
+  "marketGrowCap//": "Market T2: at most this many squares the grid adds while growing the spiral to the market spot (a bad spot cannot hang the relay).",
+  "marketGrowCap": 1000,
   "pick": "byOrder",
   "newForms//": "The forms a NEW square may take (owner 2026-12-05: classic only). forms stays the full list: older squares keep their form and its portals.",
   "newForms": ["pacman-28x31-portals"],
