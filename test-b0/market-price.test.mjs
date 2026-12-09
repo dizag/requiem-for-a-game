@@ -25,3 +25,49 @@ test("catalog accepts shop only as a boolean", () => {
   j.types.shield.shop = true;
   assert.equal(loadCatalog(j).types.shield.shop, true);
 });
+
+// ---- Market T5: swap price and kit math ----
+import { unitPrice, feePctOf, quote, swapKit } from "../src/plugins/market/price.js";
+const NUMS = { MARKET_FEE_PCT: 10, MARKET_FEE_STEP_PCT: 1, MARKET_FEE_MIN_PCT: 3 };
+const slot = (type, count, left = null, hp = null) => ({ type, count, left, hp, on: false });
+const kitOf = (...pack) => ({ pack, hp: 3, rescue: 0 });
+const total = (k) => k.pack.reduce((a, s) => a + s.count, 0);
+
+test("unitPrice and feePctOf", () => {
+  assert.equal(unitPrice("shield"), 80);
+  assert.ok(Math.abs(unitPrice("bombs") - 50 / 3) < 1e-9);
+  assert.equal(unitPrice("nope"), null);
+  assert.equal(feePctOf(0, NUMS), 10);
+  assert.equal(feePctOf(4, NUMS), 6);
+  assert.equal(feePctOf(20, NUMS), 3);
+});
+
+test("quote: worked examples", () => {
+  const q = (k, g, t, h = 0) => quote(k, g, t, h, NUMS);
+  assert.deepEqual(q(kitOf(slot("bombs", 3)), "bombs", "shield"), { cost: 38, gives: 3, takes: 1 });
+  assert.deepEqual(q(kitOf(slot("shield", 1, 30 * 20, 5)), "shield", "bombs"), { cost: 5, gives: 1, takes: 3 });
+  assert.equal(q(kitOf(slot("bombs", 1)), "bombs", "dash").cost, 28);
+  const sh = CATALOG.types.shield.durTicks;
+  assert.equal(q(kitOf(slot("shield", 1, sh, 2)), "shield", "speed").cost, 34);
+  assert.equal(q(kitOf(slot("bombs", 3)), "bombs", "shield", 20).cost, 33);
+});
+
+test("quote: refusals in order", () => {
+  const q = (k, g, t) => quote(k, g, t, 0, NUMS).refused;
+  const k = kitOf(slot("shield", 1, CATALOG.types.shield.durTicks, 5));
+  assert.equal(q(k, "shield", "shield"), "refused.marketSame");
+  assert.equal(q(k, "speed", "dash"), "refused.marketGive");
+  assert.equal(q(k, "bomb", "dash"), "refused.marketItem");
+  assert.equal(q(k, "shield", "__proto__"), "refused.marketItem");
+  assert.equal(q(kitOf(slot("shield", 1, 1, 5), slot("bombs", 9)), "shield", "bombs"), "refused.marketMax");
+});
+
+test("swapKit: 4 bombs -> shield, and a repeat is refused", () => {
+  const k = kitOf(slot("bombs", 4));
+  const n = swapKit(k, "bombs", "shield");
+  assert.deepEqual(n.pack.map((s) => [s.type, s.count]), [["bombs", 1], ["shield", 1]]);
+  assert.equal(k.pack[0].count, 4);
+  assert.equal(total(n), total(k) - 3 + 1);
+  const k2 = swapKit(kitOf(slot("bombs", 3)), "bombs", "shield");
+  assert.equal(quote(k2, "bombs", "shield", 0, NUMS).refused, "refused.marketGive");
+});
