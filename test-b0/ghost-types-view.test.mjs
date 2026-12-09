@@ -154,7 +154,7 @@ test("render: the near-ghost frame ignores a ghost not seen in the maze", () => 
 
 test("texts: the four types and the panel's texts exist in en and bg", () => {
   const keys = ["cmd.type.guard", "cmd.type.patrol", "cmd.type.hunt", "cmd.type.ambush",
-                "cmd.close", "cmd.ghostN", "cmd.hintPlan",
+                "cmd.ghostN", "cmd.hintPlan",
                 "cmd.key.owner", "cmd.key.transit", "cmd.key.attack"];
   for (const k of keys){
     assert.equal(typeof en[k], "string", "en " + k);
@@ -164,7 +164,6 @@ test("texts: the four types and the panel's texts exist in en and bg", () => {
   assert.equal(en["cmd.type.patrol"], "PATROL");
   assert.equal(en["cmd.type.hunt"], "HUNT");
   assert.equal(en["cmd.type.ambush"], "AMBUSH");
-  assert.equal(en["cmd.close"], "CLOSE");
   assert.equal(en["cmd.ghostN"], "GHOST {n}");
   assert.equal(en["cmd.hintPlan"], "tap the plan");
   assert.equal(bg["cmd.ghostN"], "ДУХ {n}");

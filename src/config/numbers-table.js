@@ -143,6 +143,9 @@ export const TABLE = {
   BOMB_SHIELD_DAMAGE: N("artifacts.bomb.damage",       "plain",         0,     100,    "hp",    "Life points a bomb's blast takes from a shield."),
   BOMB_KILLS:     N("artifacts.bomb.killsHero",        "flag",          0,     1,      "0/1",   "1: a bomb's blast kills a hero without a shield at once; 0: it takes life points like a shot."),
   // world-map Task 11: the page's world map, screen pixels per square
+  // owner 2026-12-09: a click shows it was taken (a spinner) until the answer
+  WAIT_MAX:       N("wait.maxMs",                      "plain",         1000,  60000,  "ms",    "A spinner (a placed bait, a purchase, a maze loading) stops by itself after this long if no answer came."),
+  WAIT_SPIN:      N("wait.spinMs",                     "plain",         200,   5000,   "ms",    "How long a spinner takes for one turn."),
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
   WORLDMAP_PULSE_MS: N("worldMap.pulseMs",             "plain",         200,   5000,   "ms",    "The world map: one pulse of the red frame on a maze under attack."),
   WORLDMAP_FRAME_PX: N("worldMap.framePx",             "plain",         1,     8,      "px",    "The world map: thickness of the attack and viewing frames."),
@@ -182,5 +185,7 @@ export const TABLE = {
   PLAN_TOWER:     N("commands.plan.tower",             "plain",         30,    150,    "%",     "The small plan: a siege tower's radius, in % of a cell (a hero dot is 45)."),
   PLAN_PATH_ALPHA: N("commands.plan.pathAlpha",       "plain",         10,    100,    "%",     "The small plan: how opaque a ghost's route is, drawn along the maze's corridors."),
   PLAN_PATH_DASH: N("commands.plan.pathDash",          "plain",         10,    100,    "%",     "The small plan: the dash of a ghost's route line, in % of a cell."),
+  PLAN_WAIT_RING: N("commands.plan.waitRing",          "plain",         30,    200,    "%",     "The small plan: the spinning ring on a tapped cell while the order or the bait waits to show, its radius in % of a cell."),
+  PLAN_WAIT_MIN:  N("commands.plan.waitMin",           "plain",         2,     30,     "px",    "The small plan: the spinning ring's least radius, in screen (CSS) px."),
   PANEL_SYNC:     N("commands.panel.syncWait",         "secTicks",      20,    600,    "ticks", "The command panel: how long after a sent order the panel waits before it takes the ghost's order back from the game. Kept above the relay's XC_TTL (2 s) plus a round trip."),
 };

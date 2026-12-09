@@ -2,13 +2,11 @@
 // Merged by src/lang/en.js in a fixed order (Object.keys order).
 export default {
   // command panel
-  "cmd.button": "COMMAND",
   "cmd.passive": "passive",
   "cmd.aggressive": "aggressive",
   "cmd.all": "ALL",
   "cmd.none": "DESELECT ALL",
   "cmd.clear": "CLEAR",
-  "cmd.close": "CLOSE",
   "cmd.jump": "ALERT (F)",
   "cmd.commanding": "Commanding: maze {n}",
   "cmd.ghostN": "GHOST {n}",

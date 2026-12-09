@@ -225,21 +225,21 @@ test("the log moves into the side column in desktop and back home in mobile", ()
 });
 
 // ---- the hotkeys' calls ----
-test("C clicks COMMAND only while its button is shown (the command right)", () => {
+test("L clicks the log button while it is shown; M and C do nothing (map and COMMAND always open)", () => {
   const clicks = [];
   const el = (id, hidden) => ({ hidden, click: () => clicks.push(id) });
-  const els = { mapBtn: el("map", false), cmdBtn: el("cmd", true), eventLogBtn: el("log", false) };
+  const els = { mapBtn: el("map", false), cmdBtn: el("cmd", false), eventLogBtn: el("log", true) };
   const calls = hotkeyCalls((id) => els[id] || null, () => clicks.push("esc"));
-  calls.onCommand();
+  calls.onLog();
   assert.deepEqual(clicks, []);
-  els.cmdBtn.hidden = false;
+  els.eventLogBtn.hidden = false;
   calls.onCommand(); calls.onMap(); calls.onLog(); calls.onEscape();
-  assert.deepEqual(clicks, ["cmd", "log", "esc"]);   // no MAP button: M does nothing
+  assert.deepEqual(clicks, ["log", "esc"]);
   const none = hotkeyCalls(() => null, () => {});
   none.onCommand(); none.onMap(); none.onLog();   // no button: nothing, no throw
 });
-test("Esc closes in order: exit dialog, shop, portal, mission, COMMAND, then asks (the world map stays open)", () => {
-  const order = ["exit", "shop", "portal", "mission", "command"];
+test("Esc closes in order: exit dialog, shop, portal, mission, then asks (the world map and COMMAND stay open)", () => {
+  const order = ["exit", "shop", "portal", "mission"];
   const parts = {}, closed = [];
   for (const k of order) parts[k] = { open: true, isOpen(){ return this.open; }, close(){ this.open = false; closed.push(k); } };
   let asks = 0;

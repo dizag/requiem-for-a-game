@@ -49,6 +49,7 @@
                   "riffDangerBpm": 104, "riffLogBpm": 176, "riffDangerGapMs": 12000, "riffLogGapMs": 8000,
                   "dangerCells": 3, "dangerClearCells": 5 },
   "keys":       { "alertJump": "f", "map": "m", "command": "c", "log": "l" },
+  "wait":       { "maxMs": 8000, "spinMs": 900 },
   "desktop":    { "cellMin": 12, "cellMax": 32, "edgeCells": 4 },
   "tempo":      { "base": { "pacman-28x31-portals": 160, "weave-50x70-portals": 160 },
                   "min": 80, "max": 150, "step": 5, "countdown": 5, "cooldown": 20 },
@@ -60,6 +61,6 @@
                   "plan":  { "fadeAlpha": 60, "heroR": 45, "meR": 70, "ghostSize": 80,
                              "ringGap": 25, "iconSize": 100,
                              "routeR": 6, "routeFont": 9, "routeCover": 40, "tower": 85,
-                             "pathAlpha": 55, "pathDash": 30 },
+                             "pathAlpha": 55, "pathDash": 30, "waitRing": 90, "waitMin": 6 },
                   "panel": { "syncWait": 4 } }
 }

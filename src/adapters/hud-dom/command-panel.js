@@ -6,15 +6,14 @@
 // only the frozen View (src/core/view.js) and the HudInfo the loop gives the
 // HUD; never the world.
 //
-//  * The win screen of a conquest maze I won (my seat is the owner and I may
-//    send commands): a COMMAND button that sends {k:"own"}. Once the maze is
-//    owned the same button opens / closes the panel; the panel opens by
-//    itself right after the own the button asked for.
+//  * Owner 2026-12-09: no COMMAND button and no CLOSE — the panel is always
+//    open on a maze I own (CommandTarget opens it; loop-win.js claims a won
+//    maze by itself). A frame not mine hides it.
 //  * Siege Task 19: the same in commander mode (HudInfo.commander: a
 //    watcher of a maze this tab owns; the loop sends its commands as XC).
 //  * The panel (owned only), top to bottom: the ghosts (each in its colour;
 //    the group, all picked on open), the two kinds (PATROL / AMBUSH), the
-//    small live plan of the whole maze with its key, CLEAR / CLOSE. There is
+//    small live plan of the whole maze with its key, CLEAR. There is
 //    no APPLY: a tap on the plan queues what command-orders.js says for
 //    every living ghost of the group; the latest order per ghost goes out
 //    on the next frames (command-queue.js) and waits until the loop accepts
@@ -23,7 +22,7 @@
 //    pack. A {k:"bait"} intent does not go to the loop: o.onBait(intent) sends
 //    it to the relay (src/app/command/bait-wiring.js); o.pack() is my own
 //    backpack (my main loop's View, not the commanded maze's).
-// The markup is in index.html (<template> cmdBtnTpl, cmdPanelTpl); this
+// The markup is in index.html (<template> cmdPanelTpl); this
 // clones it and fills the texts ([data-t] = the text key, textContent only).
 // The plan is drawn by command-plan.js with col / sz handed in by main.js.
 import { t } from "../../lang/index.js";
@@ -34,44 +33,50 @@ import { createPackRow, pressBait } from "./command-pack.js";
 import { planLayout, planCell, drawPlan } from "./command-plan.js";
 import { ICON } from "./command-plan-icons.js";
 import { queueOrders, flushOrders } from "./command-queue.js";
+import { createPlanWait, drawRings } from "./command-wait.js";
 
 /**
  * @param {Object} o
- * @param {HTMLElement} o.root  where the COMMAND button and the panel go
+ * @param {HTMLElement} o.root  where the panel goes
  * @param {{ghost:function(number):string, hero:function(number):string,
  *          ours:string, foreign:string, wall:string}} o.col  the plan's colours
  * @param {{fadeAlpha:number, heroR:number, meR:number, ghostSize:number,
  *          ringGap:number, iconSize:number}} o.sz  the plan's sizes (% values)
- * remote-command Task 5, all optional: o.anyMine() -> I own a maze (the
- * button shows on any view then); o.onWant() a click on a view I may not
- * command (CommandTarget.want); o.onClose(byUser) the panel shut (byUser: the
- * player's own close, else a frame not mine).
+ * remote-command Task 5, optional: o.onClose(byUser) the panel shut (byUser:
+ * reset() is not one; false: a frame not mine).
  * Task 6: the ALERT button on top: o.onJump() a click, o.hasAlert() lights
  * it (data-off when false); refresh() repaints that when the book changes.
  * ghost-command Task 6: o.pack() -> my backpack [{type, count}] or null;
  * o.onBait(intent) -> sent (false: not yet, it waits); say(key) shows a line.
+ * Owner 2026-12-09: o.waitBook (a WaitBook) — a tap shows a spinning ring on
+ * its cell until the world shows it (command-wait.js); sz.waitSpin / waitRing
+ * / waitMin, col.wait. Without it nothing spins.
  */
+// no WaitBook handed in: nothing waits
+const NO_BOOK = { start(){}, end(){}, endIf(){}, has: () => false, list: () => [] };
+
 function createCommandPanel(o){
   const root = o.root, col = o.col, sz = o.sz, doc = root.ownerDocument;
   const NOOP = () => {};
-  const anyMine = o.anyMine || (() => false), onWant = o.onWant || NOOP, onClose = o.onClose || NOOP;
+  const onClose = o.onClose || NOOP;
   const onJump = o.onJump || NOOP, hasAlert = o.hasAlert || (() => false);
   const packOf = o.pack || (() => null), onBait = o.onBait || NOOP;
-  let cb = null, view = null, open = false, openOnOwn = false, lastInfo = null;
+  let cb = null, view = null, open = false, lastInfo = null;
   let wantOpen = false;        // openWhenOwned(): open on the next owned frame
   let S = newState(null), L = null, picked = false;   // picked: S was filled from a View
+  const waits = createPlanWait(o.waitBook || NO_BOOK);
   // the orders still to go, latest per ghost (command-queue.js): sent
   // frame by frame in update(), each kept until its send is accepted
   const pending = new Map();
 
-  // the markup is index.html's cmdBtnTpl / cmdPanelTpl; [data-t] = text key
+  // the markup is index.html's cmdPanelTpl; [data-t] = text key
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
   const fill = (el) => {
     const all = [el, ...el.querySelectorAll("[data-t]")].filter(e => e.dataset.t);
     for (const e of all) e.textContent = t(e.dataset.t);
   };
-  const btn = clone("cmdBtnTpl"), panel = clone("cmdPanelTpl");
-  fill(btn); fill(panel);
+  const panel = clone("cmdPanelTpl");
+  fill(panel);
   const plan = panel.querySelector("canvas.cmdp-plan"), planBox = plan.parentNode;
   // the "Commanding: maze N" line on top (title(n); no number hides it)
   const titleEl = panel.querySelector(".cmdp-title");
@@ -87,10 +92,11 @@ function createCommandPanel(o){
     b.querySelector(".cmdp-gn").textContent = t("cmd.ghostN", { n: +b.dataset.ghost + 1 });
   const ghostDots = ghostBtns.map(b => b.querySelector(".cmdp-dot"));   // looked up once
   const jumpBtns = buttons.filter(b => b.dataset.x === "jump");
+  const clearBtns = buttons.filter(b => b.dataset.x === "clear");
   const paintJump = () => { for (const b of jumpBtns) b.toggleAttribute("data-off", !hasAlert()); };
   paintJump();
-  btn.hidden = true; panel.hidden = true;
-  root.append(btn, panel);
+  panel.hidden = true;
+  root.append(panel);
   // the key under the plan: the plan's own icons, in the key's CSS colour
   // (read once the panel is in the page)
   const dpr = () => doc.defaultView.devicePixelRatio || 1;
@@ -145,6 +151,7 @@ function createCommandPanel(o){
     const allKey = ALL_KEY[allPicked(S, view)];
     for (const b of allBtns){ b.dataset.t = allKey; b.textContent = t(allKey); }
     const d = panel.dataset;
+    for (const b of clearBtns) b.ariaBusy = waits.clearing() ? "true" : "false";
     d.sel = [...S.sel].join(",");
     d.type = S.type;
   }
@@ -169,6 +176,8 @@ function createCommandPanel(o){
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, L.w, L.h);
     drawPlan(ctx, view, S, L, col, sz, seenFrom(view, lastInfo));
+    drawRings(ctx, L, waits.rings(), col.wait || col.ours,
+              { spinMs: sz.waitSpin || 900, ringPct: sz.waitRing || 90, minPx: sz.waitMin || 6 });
   }
 
   function paint(){
@@ -181,34 +190,24 @@ function createCommandPanel(o){
   // owner too — a watcher has no seat of its own (v.me is only a fallback)
   const isOwner = (v, info) => !!(v && v.conquest && info && info.cmd &&
                                   (info.commander || v.me === v.conquest.ownerSeat));
-  const canOwn = (v, info) => isOwner(v, info) && v.mode === "conquest" &&
-                              v.state === "win" && v.conquest.conquered;
   const owns = (v, info) => isOwner(v, info) && v.mode === "owned";
   // the seat the plan's hero marks are seen from: the commander (a watcher,
   // no seat) sees them from the owner seat (M7)
   const SEEN = { true: (v) => v.conquest.ownerSeat, false: (v) => v.me };
   const seenFrom = (v, info) => SEEN[!!(info && info.commander && v.conquest)](v);
 
-  // the panel shuts: onClose(byUser), true for the player's own (the button,
-  // CLOSE), false for a frame not mine (sync)
+  // the panel shuts: onClose(false), a frame not mine (sync)
   // every open starts a fresh group: all the living ghosts of this View
   // the bait type last placed lives here, so it outlives every open (newState)
   let lastBait = null;
   const openIt = () => { open = true; S = newState(view); S.baitType = lastBait; picked = true; pack.say(null); };
-  const shut = (byUser) => { open = false; wantOpen = false; onClose(byUser === true); };
-  btn.addEventListener("click", () => {
-    if (canOwn(view, lastInfo)){ openOnOwn = true; emit({ k: "cmd", c: { k: "own" } }); return; }
-    if (!owns(view, lastInfo)){ onWant(); return; }
-    if (open) shut(true); else openIt();
-    sync(); paint();
-  });
+  const shut = () => { open = false; wantOpen = false; onClose(false); };
 
   // the panel's [data-x] buttons
   const ACT = {
     clear: () => pressClear(),
     all: () => pressAll(S, view),
     jump(){ onJump(); return []; },
-    close(){ shut(true); sync(); return []; },
   };
   // a button's data attribute -> its press; each returns the intents it sends
   const CLICK = {
@@ -222,7 +221,9 @@ function createCommandPanel(o){
     if (!b || !panel.contains(b)) return;
     const key = Object.keys(CLICK).find(k => k in b.dataset);
     if (!key) return;
-    queueOrders(pending, CLICK[key](b.dataset[key]));
+    const out = CLICK[key](b.dataset[key]);
+    waits.sent(out, view, null);
+    queueOrders(pending, out);
     paint();
   }
   // a tap on the plan: plan px -> cell -> tapCell; never reaches the maze
@@ -239,6 +240,7 @@ function createCommandPanel(o){
     const out = tapCell(S, view, cell, packOf());
     const placed = out.find(i => i.k === "bait" && i.type);
     if (placed) lastBait = placed.type;
+    waits.sent(out, view, at);
     queueOrders(pending, out);
     paint();
   }
@@ -248,20 +250,18 @@ function createCommandPanel(o){
   plan.addEventListener("pointerup", onPlanUp);
 
   function sync(){
-    const own = canOwn(view, lastInfo), mine = owns(view, lastInfo);
-    if (mine && (openOnOwn || wantOpen)){ if (!open) openIt(); openOnOwn = false; wantOpen = false; }
+    const mine = owns(view, lastInfo);
+    if (mine && wantOpen){ if (!open) openIt(); wantOpen = false; }
     // an open panel shut by a frame not mine: the same close as the player's
     // (onClose: a side maze's socket goes with it; fix round 1)
-    if (!mine){ if (open) shut(false); if (!own) openOnOwn = false; }
-    btn.hidden = !(own || mine || anyMine());
-    btn.className = open ? "on" : "";
+    if (!mine && open) shut();
     panel.hidden = !open;
   }
 
   // off my owned maze the group and the waiting orders go (another maze's
   // ghost 0 is not this one's); a fresh group is every living ghost
   function forget(){
-    pending.clear();
+    pending.clear(); waits.forget();
     S = newState(null); picked = false;
   }
 
@@ -274,6 +274,7 @@ function createCommandPanel(o){
       else {
         if (!picked){ S = newState(view); picked = true; }
         flushOrders(pending, emit);
+        waits.seen(view);
         if (open) syncFromView(S, view);
       }
       paint();
@@ -286,19 +287,17 @@ function createCommandPanel(o){
       titleEl.hidden = !has;
     },
     /** a line under the plan: a lang key (the relay's refusal); null clears it */
-    say(key){ pack.say(key); },
+    say(key){ pack.say(key); if (key) waits.refused(); },
     /** the attack book changed: ALERT lights or dims */
     refresh: paintJump,
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */
     isOpen: () => open,
-    /** desktop mode Task 7: the Esc chain's close, as the panel's CLOSE */
-    close(){ if (open){ shut(true); sync(); paint(); } },
     /** the panel opens by itself on the next View I own (a maze picked on the map) */
     openWhenOwned(){ wantOpen = true; sync(); paint(); },
     /** another maze from now: forget() and close; the last View goes too */
     reset(){
       forget();
-      open = false; openOnOwn = false; wantOpen = false; view = null; lastInfo = null;
+      open = false; wantOpen = false; view = null; lastInfo = null;
       sync();
     },
     dispose(){
@@ -306,7 +305,7 @@ function createCommandPanel(o){
       panel.removeEventListener("click", onClick);
       plan.removeEventListener("pointerdown", stop);
       plan.removeEventListener("pointerup", onPlanUp);
-      btn.remove(); panel.remove();
+      panel.remove();
     },
   };
 }

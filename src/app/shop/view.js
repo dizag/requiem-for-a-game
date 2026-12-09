@@ -8,6 +8,7 @@
 // window opens beside the button pressed; a greyed BUY does nothing.
 //   on: {open(), close(), buy(item)}
 import { t } from "../../lang/index.js";
+import { setBusy } from "../wait/busy.js";
 
 function createShopView(doc, on){
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
@@ -38,20 +39,21 @@ function createShopView(doc, on){
     host.append(btn);
   }
 
-  function ware(w){
+  function ware(w, busy){
     const el = fillT(clone("tpl-shop-ware"));
     part(el, "data-shop-name").textContent = t(w.name.key);
     part(el, "data-shop-price").textContent = t(w.price.key, w.price.args);
     const b = part(el, "data-shop-x");
     b.setAttribute("data-item", w.item);
     b.disabled = !w.can;
+    setBusy(b, busy.includes(w.item));
     return el;
   }
 
   function render(p){
     win.hidden = !p.open;
     part(win, "data-shop-bal").textContent = t(p.balance.key, p.balance.args);
-    part(win, "data-shop-wares").replaceChildren(...p.wares.map(ware));
+    part(win, "data-shop-wares").replaceChildren(...p.wares.map(w => ware(w, p.busy || [])));
     const err = part(win, "data-shop-err");
     err.hidden = !p.refused;
     err.textContent = p.refused ? t(p.refused) : "";

@@ -35,7 +35,7 @@ function dom(){
   const title = fakeEl();
   const plan = fakeEl({ getContext: () => ({}), parentNode: fakeEl() });
   const panel = fakeEl({ querySelector: (s) => (s === ".cmdp-title" ? title : plan) });
-  const TPL = { cmdBtnTpl: fakeEl(), cmdPanelTpl: panel };
+  const TPL = { cmdPanelTpl: panel };
   const doc = { getElementById: (id) => ({ content: { firstElementChild: { cloneNode: () => TPL[id] } } }),
                 defaultView: { devicePixelRatio: 1, getComputedStyle: () => ({ color: "" }) } };
   return { root: { ownerDocument: doc, append(){} }, title };

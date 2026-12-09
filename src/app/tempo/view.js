@@ -6,6 +6,7 @@
 // keys ([data-t] = a key filled with t()).
 //   on: {save(place, v)}
 import { t } from "../../lang/index.js";
+import { setBusy } from "../wait/busy.js";
 
 const PCT = "%";
 
@@ -38,6 +39,7 @@ function createTempoView(doc, on){
     input.value = String(p.v);
     input.disabled = p.locked;
     el.querySelector("[data-tempo-x]").disabled = p.locked;
+    setBusy(el.querySelector("[data-tempo-x]"), p.busy);
     el.querySelector("[data-tempo-val]").textContent = p.v + PCT;
     el.querySelector("[data-tempo-note]").textContent = p.note ? t(p.note.key, p.note.args) : "";
   }

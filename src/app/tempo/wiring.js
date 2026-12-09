@@ -11,17 +11,20 @@
 //   o.state: PageState; o.doc: the document; o.net() -> a net with tempo()
 //   o.nums: the numbers (TEMPO_MIN / MAX / STEP); o.after(ms, f): a timer
 //   (none: the slider unlocks at the next answer)
+//   o.wait: a WaitBook (owner 2026-12-09: a sent SET spins until the answer);
 //   o.createView: tempo/view.js unless a test hands a fake.
 import { TempoModel } from "./model.js";
 import { createTempoView } from "./view.js";
+import { NO_WAITS } from "../wait/wait-book.js";
 
 const SEC_MS = 1000;
 const NO_TIMER = () => {};
 
 export class TempoWiring {
-  #state; #net; #nums; #after; #model; #view;
+  #state; #net; #nums; #after; #model; #view; #wait;
 
-  constructor({ state, doc, net, nums, after = NO_TIMER, createView = createTempoView }){
+  constructor({ state, doc, net, nums, after = NO_TIMER, wait = NO_WAITS, createView = createTempoView }){
+    this.#wait = wait;
     this.#state = state;
     this.#net = net;
     this.#nums = nums;
@@ -40,7 +43,7 @@ export class TempoWiring {
     this.#model.keep(this.#state.mine);
     for (const place of this.#view.places()){
       const p = this.#model.panel(place, this.#state, this.#nums);
-      this.#view.render(place, p);
+      this.#view.render(place, { ...p, busy: !!p.code && this.#wait.has(p.code) });
       if (p.show) this.#read(p.code);
     }
   }
@@ -55,10 +58,13 @@ export class TempoWiring {
     const code = this.#model.codeFor(place, this.#state);
     if (!code) return false;
     const n = this.#net();
-    return !!n && n.tempo(code, v) === true;
+    const sent = !!n && n.tempo(code, v) === true;
+    if (sent){ this.#wait.start(code, null, () => this.refresh()); this.refresh(); }
+    return sent;
   }
 
   onMsg(m){
+    if (m && typeof m.code === "string") this.#wait.end(m.code);
     this.#model.apply(m);
     this.refresh();
     const wait = m && typeof m.code === "string" ? this.#model.waitOf(m.code) : 0;

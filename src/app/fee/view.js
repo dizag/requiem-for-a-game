@@ -6,6 +6,7 @@
 // from the model's lang keys ([data-t] = a key filled with t()).
 //   on: {save(place, text)}
 import { t } from "../../lang/index.js";
+import { setBusy } from "../wait/busy.js";
 
 function createFeeView(doc, on){
   const clone = () => doc.getElementById("tpl-fee").content.firstElementChild.cloneNode(true);
@@ -35,6 +36,7 @@ function createFeeView(doc, on){
     input.min = String(p.min); input.max = String(p.max); input.step = String(p.step);
     input.value = String(p.v);
     el.querySelector("[data-fee-val]").textContent = String(p.v);
+    setBusy(el.querySelector("[data-fee-x]"), p.busy);
     el.querySelector("[data-fee-note]").textContent = p.note ? t(p.note.key, p.note.args) : "";
   }
 

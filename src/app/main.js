@@ -78,6 +78,8 @@ import { createDock } from "./view-mode/dock.js";
 import { hotkeyCalls, escClosers } from "./view-mode/desktop-calls.js";
 import { escChain } from "./view-mode/esc-chain.js";
 import { createExitConfirm } from "./view-mode/exit-confirm.js";
+import { WaitBook } from "./wait/wait-book.js";
+import { StageWait } from "./wait/stage-wait.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
 // set before any adapter builds its labels.
@@ -170,13 +172,16 @@ bindVolumes(settings, sound.setVolume, VOLUME_CURVE);
 const settingsPanel = createSettingsPanel({ doc: document, button: $("settingsBtn"), t, store: settings,
   actions: KEY_ACTIONS, groups: SOUND_GROUPS, label: keyLabel,
   tpl: { panel: "settingsTpl", volume: "settingsVolTpl", key: "settingsKeyTpl" } });
+// owner 2026-12-09: what the page waits on spins until the answer (wait.maxMs at most)
+const newWaitBook = () => new WaitBook({ now: () => performance.now(), maxMs: DEFAULTS.WAIT_MAX,
+  after: (ms, f) => { setTimeout(f, ms); } });
 const panel = sound.tapPanel(createCommandPanel({
   root: $("cmd"),
   col: {
     ghost: (ci) => nth(PAL.ghost, ci || 0),
     hero: (i, v) => heroCol({ pal: PAL }, v, i),
     ours: PAL.ours, foreign: PAL.foreign, wall: loadAssets().get("wall").body,
-    ink: loadAssets().get("bg").fill, radar: PAL.radar, bait: PAL.bait,
+    ink: loadAssets().get("bg").fill, radar: PAL.radar, bait: PAL.bait, wait: PAL.ours,
     neutral: loadAssets().get("tower").neutral || loadAssets().get("hero").dead,
   },
   sz: { fadeAlpha: DEFAULTS.PLAN_FADE, heroR: DEFAULTS.PLAN_HERO_R, meR: DEFAULTS.PLAN_ME_R,
@@ -184,9 +189,10 @@ const panel = sound.tapPanel(createCommandPanel({
         routeR: DEFAULTS.PLAN_ROUTE_R, routeFont: DEFAULTS.PLAN_ROUTE_FONT,
         routeCover: DEFAULTS.PLAN_ROUTE_COVER, tower: DEFAULTS.PLAN_TOWER,
         pathAlpha: DEFAULTS.PLAN_PATH_ALPHA, pathDash: DEFAULTS.PLAN_PATH_DASH,
-        baitRadar: DEFAULTS.BAIT_RADAR },
-  // remote command Task 5: COMMAND shows wherever I own a maze (command.target)
-  anyMine: () => state.mine.size > 0, onWant: () => command.target.want(),
+        baitRadar: DEFAULTS.BAIT_RADAR, waitSpin: DEFAULTS.WAIT_SPIN,
+        waitRing: DEFAULTS.PLAN_WAIT_RING, waitMin: DEFAULTS.PLAN_WAIT_MIN },
+  waitBook: newWaitBook(),   // owner 2026-12-09: a tap spins on its cell until it shows
+  // the panel is always open on a maze I own (command.target opens it)
   onClose: (byUser) => command.target.closed(byUser),
   // Task 6: the ALERT button on top of the panel
   onJump: () => command.target.jumpAlert(command.book), hasAlert,
@@ -204,14 +210,18 @@ const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEF
 createLogToggle($("eventLogBtn"), $("eventLog"), { label: t("log.toggle") });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
-  update(v, info){ hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
+  update(v, info){ stageWait.done(); hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
   dispose(){},
 };
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
 // the opener's and EXIT's calls the other parts make (bound late: built last)
 // T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
-const play = (pick) => { signals.releaseEcon(); heroBack.note(pick); return opener.play(pick); };
+// owner 2026-12-09: a picked maze spins over the game until it shows
+const stageWait = new StageWait({ el: $("stageWait"), book: newWaitBook() });
+$("stageWait").textContent = t("wait.maze");
+const play = (pick) => { signals.releaseEcon(); heroBack.note(pick); stageWait.start();
+  return opener.play(pick).catch((e) => { stageWait.done(); throw e; }); };
 // owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by
 const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });
 const exitRoom = () => roomExit.exitRoom();
@@ -245,11 +255,11 @@ const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap") },
 // right above the HUD's, the row would show twice); a fee field in all three
 const lobbyLine = () => { signals.ensurePresence(true); return state.presence; };
 const econNet = () => (state.cur && state.cur.net) || lobbyLine();
-const shop = new ShopWiring({ doc: document, net: econNet });
-const fee = new FeeWiring({ state, doc: document, net: econNet, nums: DEFAULTS });
+const shop = new ShopWiring({ doc: document, net: econNet, wait: newWaitBook() });
+const fee = new FeeWiring({ state, doc: document, net: econNet, nums: DEFAULTS, wait: newWaitBook() });
 // maze tempo Task 8: the owner's tempo slider, beside every fee field
 const tempo = new TempoWiring({ state, doc: document, net: econNet, nums: DEFAULTS,
-  after: (ms, f) => { setTimeout(f, ms); } });
+  after: (ms, f) => { setTimeout(f, ms); }, wait: newWaitBook() });
 const bait = new BaitWiring({ net: econNet, code: () => command.target.viewing(), say: (k) => panel.say(k),
   inRoom: () => !!state.cur, kit: () => shop.model.state.kit.pack });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
@@ -313,7 +323,7 @@ const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => co
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
   inputs: () => [...viewMode.inputs(), command.target.mainInput, hud], createLoop, hooksFor: (net) => hooks.for(net) };
 const opener = new SessionOpener({
-  ...loopParts, state, shell, lobby, alertBar, fetch: fetch.bind(globalThis),
+  ...loopParts, state, shell, lobby: stageWait.guard(lobby), alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),
   say: (key) => portal.notice(key),
   relay: RELAY, createRelayNet,
@@ -335,8 +345,7 @@ document.addEventListener("visibilitychange", () => {
 // event log in the side column. "Leave the game?" (Esc with nothing open, EXIT in
 // desktop) leaves as EXIT does in mobile.
 const exitConfirm = createExitConfirm({ doc: document, tpl: "exitConfirmTpl", t, onYes: () => exitRoom() });
-const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission,
-  command: panel }),
+const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission }),
   () => exitConfirm.ask());
 // keys sleep under the lobby, the exit dialog and the Settings panel (its own Esc / Enter / Space work there)
 const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen() && !settingsPanel.isOpen();
@@ -353,7 +362,7 @@ const resizeWatch = (el, f) => {
   return () => ro.disconnect();
 };
 const viewToggle = createViewToggle(document, { t, onToggle: () => viewMode.toggle(),
-  hints: [["cmdBtn", "hint.command"], ["eventLogBtn", "hint.log"], ["exit", "hint.exit"],
+  hints: [["eventLogBtn", "hint.log"], ["exit", "hint.exit"],
           ["siegeAlert", "hint.jump", '[data-x="jump"]']] });   // the alert bar is in the page (createAlertBar)
 const viewMode = createViewMode({
   model: new ViewModel({ desktopBrowser: isDesktopBrowser(navigator), store: storeOf("localStorage") }),

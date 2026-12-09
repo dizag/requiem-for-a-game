@@ -9,7 +9,6 @@ export default {
   "view.desktop": "DESKTOP VIEW",
   "view.mobile": "MOBILE VIEW",
   "hint.map": "[M]",
-  "hint.command": "[C]",
   "hint.log": "[L]",
   "hint.exit": "[Esc]",
   "hint.jump": "[F]",
@@ -58,6 +57,7 @@ export default {
   "hud.watching": "WATCHING P{n} · ← → / E = other player",
   // owner 2026-12-06: the watcher's way back to the maze my hero was in
   "hud.heroBack": "BACK TO MY HERO",
+  "wait.maze": "Loading…",   // owner 2026-12-09: a picked maze, until it shows
   "hud.towers": "TOWERS {k}/{n}",
   "hud.attemptFailed": "ATTEMPT {n} FAILED · retry in {s} s",
   "hud.solo": "SOLO · offline",

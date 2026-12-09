@@ -19,8 +19,7 @@ function dom(){
   const jump = fakeEl(); jump.dataset.x = "jump"; jump.closest = () => jump;
   const plan = fakeEl({ getContext: () => ({}), parentNode: fakeEl({ clientWidth: 0, clientHeight: 0 }) });
   const panel = fakeEl({ querySelectorAll: (s) => (s === "button" ? [jump] : []), querySelector: () => plan, contains: () => true });
-  const btn = fakeEl(); btn.dataset.t = "cmd.button";
-  const TPL = { cmdBtnTpl: btn, cmdPanelTpl: panel };
+  const TPL = { cmdPanelTpl: panel };
   const doc = { getElementById: (id) => ({ content: { firstElementChild: { cloneNode: () => TPL[id] } } }),
                 defaultView: { devicePixelRatio: 1, getComputedStyle: () => ({ color: "" }) } };
   return { root: { ownerDocument: doc, append(){} }, panel, jump };

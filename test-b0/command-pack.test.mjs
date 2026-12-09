@@ -28,25 +28,25 @@ const btn = (data) => el({ dataset: data, querySelector: (s) => ({ ".cmdp-dot": 
 function fakeDom(){
   const ghosts = [0, 1, 2, 3].map(i => btn({ ghost: String(i) }));
   const all = btn({ x: "all" }), position = btn({ type: "position" }), patrol = btn({ type: "patrol" }), ambush = btn({ type: "ambush" });
-  const clear = btn({ x: "clear" }), close = btn({ x: "close" }), jump = btn({ x: "jump" });
+  const clear = btn({ x: "clear" }), jump = btn({ x: "jump" });
   const row = el({ replaceChildren(...k){ row.kids = k; }, querySelectorAll: () => row.kids });
   row.kids = [];
   const msg = el({ hidden: true });
   const planBox = el({ clientWidth: 100, clientHeight: 100 });
   const plan = el({ getContext: () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }),
                     parentNode: planBox, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) });
-  const buttons = [jump, ...ghosts, all, position, patrol, ambush, clear, close];
+  const buttons = [jump, ...ghosts, all, position, patrol, ambush, clear];
   const SEL = { "button": buttons, "button[data-ghost]": ghosts, "canvas[data-icon]": [] };
   const panel = el({ querySelectorAll: (s) => SEL[s] || [], contains: () => true,
     querySelector: (s) => ({ "canvas.cmdp-plan": plan, ".cmdp-items": row, ".cmdp-msg": msg })[s] || null });
   const item = () => el({ querySelector: (s) => ({ ".cmdp-in": el(), ".cmdp-ic": el() })[s] || null });
   const itemTpl = { content: { firstElementChild: { cloneNode: () => item() } } };
-  const TPL = { cmdBtnTpl: el(), cmdPanelTpl: panel };
+  const TPL = { cmdPanelTpl: panel };
   const doc = { getElementById: (id) => (id === "cmdPackItemTpl" ? itemTpl
       : { content: { firstElementChild: { cloneNode: () => TPL[id] } } }),
     defaultView: { devicePixelRatio: 1, getComputedStyle: () => ({ color: "" }) } };
-  return { root: { ownerDocument: doc, append(){} }, btn: TPL.cmdBtnTpl, panel, plan, row, msg,
-           ghosts, all, position, patrol, ambush, clear, close };
+  return { root: { ownerDocument: doc, append(){} }, panel, plan, row, msg,
+           ghosts, all, position, patrol, ambush, clear };
 }
 const COL = { ghost: () => "#fff", hero: () => "#fff", ours: "#0f0", foreign: "#f00", wall: "#00f", ink: "#000" };
 const view = (floor = []) => ({ mode: "owned", me: 0, conquest: { ownerSeat: 0 }, cols: 10, rows: 10,
@@ -59,8 +59,8 @@ function open(pack){
   const p = createCommandPanel({ root: d.root, col: COL, sz: {}, pack: () => pack,
     onBait: (i) => { bait.push(i); return true; } });
   p.onIntent((i) => { sent.push(i); });
+  p.openWhenOwned();
   p.update(view(), { cmd: true });
-  d.btn.fire("click");
   return { d, p, sent, bait };
 }
 const tapPlan = (d, x = 55, y = 55) => d.plan.fire("pointerup", { clientX: x, clientY: y });
@@ -116,7 +116,7 @@ test("the last item goes down as bait: AMBUSH goes off and the panel is back on 
   let pack = [{ type: "bomb", count: 1 }];
   const d = fakeDom();
   const p = createCommandPanel({ root: d.root, col: COL, sz: {}, pack: () => pack, onBait: () => true });
-  p.update(view(), { cmd: true }); d.btn.fire("click");
+  p.openWhenOwned(); p.update(view(), { cmd: true });
   d.panel.fire("click", { target: d.ambush });
   assert.equal(d.ambush.lit, true);
   tapPlan(d);
@@ -148,7 +148,7 @@ test("a pile already on the cell: the line says so and nothing goes out", () => 
   const d = fakeDom(), bait = [];
   const p = createCommandPanel({ root: d.root, col: COL, sz: {}, pack: () => PACK, onBait: (i) => { bait.push(i); return true; } });
   const v = view([{ x: 5, y: 5, sprite: "box" }]);
-  p.update(v, { cmd: true }); d.btn.fire("click");
+  p.openWhenOwned(); p.update(v, { cmd: true });
   d.panel.fire("click", { target: d.ambush });
   tapPlan(d);
   p.update(v, { cmd: true });
@@ -176,7 +176,7 @@ test("CLEAR is a bait intent for the relay, not the loop", () => {
 test("a bait send the relay line refuses waits for the next frame", () => {
   const d = fakeDom(); let ok = false, n = 0;
   const p = createCommandPanel({ root: d.root, col: COL, sz: {}, pack: () => PACK, onBait: () => { n++; return ok; } });
-  p.update(view(), { cmd: true }); d.btn.fire("click");
+  p.openWhenOwned(); p.update(view(), { cmd: true });
   d.panel.fire("click", { target: d.clear });
   p.update(view(), { cmd: true });
   ok = true;
@@ -199,8 +199,8 @@ test("the template: ALL and the two kinds are there, the old buttons are gone", 
 
 test("the template: the message lives inside the pack row, so no row is added; CLEAR is outside the scroll", () => {
   const rows = [...TPL.matchAll(/<div class="cmdp-(?:title|r|h|pbox|key|msg)"([^>]*)>/g)];
-  assert.equal(rows.length, 9, "today's rows: the message line is not one of them");
-  assert.equal(rows.filter(m => !/\bhidden\b/.test(m[1])).length, 8, "only the title starts hidden");
+  assert.equal(rows.length, 8, "today's rows (no CLOSE row): the message line is not one of them");
+  assert.equal(rows.filter(m => !/\bhidden\b/.test(m[1])).length, 7, "only the title starts hidden");
   assert.match(TPL, /<span class="cmdp-pack"><span class="cmdp-items"><\/span><span class="cmdp-msg" hidden><\/span><\/span>/);
   assert.match(TPL, /<\/span><button type="button" data-x="clear"/, "CLEAR follows the pack span, outside .cmdp-items");
   assert.match(HTML, /\.cmdp-pack\{[^}]*min-width:0/);
@@ -236,7 +236,7 @@ test("the item labels are short (cmd.bait.s.*), the full name is the title", () 
   }
 });
 
-test("the bait last placed is the default again after closing and reopening", () => {
+test("the bait last placed is the default again after the panel shuts and opens again", () => {
   const { d, p, bait } = open(PACK);
   d.row.kids[1].dataset.bait = "bomb";
   d.panel.fire("click", { target: d.row.kids[1] });
@@ -244,9 +244,9 @@ test("the bait last placed is the default again after closing and reopening", ()
   tapPlan(d);
   p.update(view(), { cmd: true });
   assert.equal(bait.at(-1).type, "bomb");
-  d.panel.fire("click", { target: d.close });
-  p.update(view(), { cmd: true });
-  d.btn.fire("click");
+  p.update({ ...view(), mode: "conquest" }, { cmd: true });   // a frame not mine shuts it
+  assert.equal(p.isOpen(), false);
+  p.openWhenOwned();
   p.update(view(), { cmd: true });
   assert.deepEqual(d.row.kids.map(b => b.lit), [false, true], "bomb is lit, not the first item");
 });
