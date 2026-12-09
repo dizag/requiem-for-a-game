@@ -24,9 +24,12 @@
 //     reward, n, type, types, sendable per type, can, why}); setCourier(part)
 //     ({dest: "x,y", type, n, reward}; a reward never set follows the min);
 //     courierOf() -> {can, dest, type, n, reward};
-//   tell(key): a line that is not a refusal (a courier's end), cleared with it;
+//   tell(key): a line that is not a refusal (a courier's end); final review
+//     fix 3: it survives the relay's states (a push, a refusal), only my own
+//     next action (tell("")) or close() clears it;
 //   courierNote(m): {t:"courier", why}'s key (delivered or back).
-// A disabled button names its reason in the relay's own order.
+// A disabled button names its reason in the relay's own order (final fix 4:
+// a row with toMe, to my own maze, is refused.missionOwnDest).
 import { quote } from "../../plugins/market/price.js";
 import { sendable } from "../../plugins/market/cargo.js";
 
@@ -100,8 +103,10 @@ const ACTION = { "sale,true": "unsell", "sale,false": "buy", "courier,true": "ta
 const BUTTON = { buy: "market.buy", take: "market.takeFree", unsell: "market.unsell" };
 // by the action: [reason, holds(row, state)] in the relay's order (mission-sale.cjs / courier.cjs)
 const ROW_NO = {
-  buy:    [["refused.missionHands", (r, s) => s.carrying !== null], ["refused.missionFunds", (r, s) => s.points < num(r.price)]],
-  take:   [["refused.missionOwn", (r) => r.mine === true], ["refused.missionHands", (r, s) => s.carrying !== null]],
+  buy:    [["refused.missionOwnDest", (r) => r.toMe === true], ["refused.missionHands", (r, s) => s.carrying !== null],
+           ["refused.missionFunds", (r, s) => s.points < num(r.price)]],
+  take:   [["refused.missionOwn", (r) => r.mine === true], ["refused.missionOwnDest", (r) => r.toMe === true],
+           ["refused.missionHands", (r, s) => s.carrying !== null]],
   unsell: [],
 };
 const MIN_MS = 60000;
@@ -154,7 +159,8 @@ export class MarketModel {
   onState(m){
     if (!m || m.t !== "market") return this.#s;
     const hand = this.#s.carrying;
-    this.#s = { ...STATE[kindOf(m)](this.#s, m), refused: typeof m.refused === "string" ? m.refused : "", notice: "" };
+    this.#s = { ...STATE[kindOf(m)](this.#s, m), refused: typeof m.refused === "string" ? m.refused : "",
+                notice: this.#s.notice || "" };
     this.#keepGive();
     if (!hand || !this.#s.carrying || hand.id !== this.#s.carrying.id) this.#sellPrice = null;   // a new package
     return this.#s;

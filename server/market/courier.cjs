@@ -9,11 +9,14 @@
 // The refusals in their order (first that holds): POST_NO / TAKE_NO.
 // The answer to a refusal is the market state + refused (desk.refusedState);
 // to a success every player at the market gets the state (desk.pushAt).
+// Final review fixes: the actor's answer carries ack (desk.doneAt); a seated
+// taker is away; a courier to the taker's own maze is refused.missionOwnDest.
 "use strict";
 
 const { isGuestId } = require("../identity/guest-id.cjs");
 const { PRICED } = require("./market-desk.cjs");
 const { sendable, takeFull } = require("./kit-gift.cjs");
+const { ownsDest } = require("./own-dest.cjs");
 
 const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const isSq = (d) => !!d && Number.isInteger(d.x) && Number.isInteger(d.y);
@@ -45,9 +48,10 @@ class Courier {
       ["refused.missionFunds", (c) => this.wallets.points(c.pid) < c.reward],
     ];
     this.TAKE_NO = [
-      ["refused.marketAway", (c) => !c.code],
+      ["refused.marketAway", (c) => !c.code || this.desk.seated(c.pid)],
       ["refused.missionGone", (c) => !c.m || c.m.where !== "market" || c.m.code !== c.code],
       ["refused.missionOwn", (c) => c.m.poster === c.pid],
+      ["refused.missionOwnDest", (c) => ownsDest(this, c.pid, c.m.dest)],
       ["refused.missionHands", (c) => !!this.book.carriedBy(c.pid)],
     ];
   }
@@ -71,18 +75,18 @@ class Courier {
     const c = { pid, code, dest, type, n, reward };
     const no = this.POST_NO.find(([, holds]) => holds(c));
     if (no) { this.desk.refusedState(ws, pid, no[0]); return; }
-    this.post(c);
+    this.post(ws, c);
   }
 
   // the post, in one turn: no await
-  post({ pid, code, dest, type, n, reward }) {
+  post(ws, { pid, code, dest, type, n, reward }) {
     const mk = this.marketSq({ code }), now = this.clock(), id = this.newId(now);
     this.wallets.add(pid, 0 - reward, "courierPost", id);
     takeFull(this.kits, pid, type, n);
     this.book.add({ id, from: { x: mk.x, y: mk.y }, dest: { x: dest.x, y: dest.y }, dist: manhattan(mk, dest), reward,
                     until: now + this.nums.MISSION_DEADLINE_MS, where: "market", code, cell: null, hint: null,
                     cid: null, seat: null, handUntil: null, poster: pid, cargo: { type, count: n } });
-    this.desk.pushAt(code);
+    this.desk.doneAt(ws, pid, "postCourier", code);
   }
 
   // {t:"takeCourier", id}
@@ -96,7 +100,7 @@ class Courier {
     if (no) { this.desk.refusedState(ws, pid, no[0]); return; }
     const m = this.book.set(id, { where: "hand", cid: pid, handUntil: null });
     this.carry.tell(pid, m);
-    this.desk.pushAt(code);
+    this.desk.doneAt(ws, pid, "takeCourier", code);
   }
 }
 

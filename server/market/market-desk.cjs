@@ -18,6 +18,11 @@
 //     await: a second identical swap sees the first's kit. The answer is
 //     always the state (+ refused).
 //   "joined"  any join ends the player's stay.
+// Final review fix 2: the actor's own answer carries ack: its message's t
+//   (swap here; sellMission ... through doneAt), so the page ends its one wait
+//   only on its own answer; a push to the others has no ack.
+// Final review fix 6: onMoved(fn) hears a stay that moves market to market
+//   (fn(cid, oldCode)); MissionSale drops the listing left at the old one.
 /* State: {t:"market", code, exits:{N,E,S,W: to|null}, kit, points,
    prices:{type: price}, counts:{type: count}, feePct}; exits[side] is
    PortalEntry.toOf of that neighbour. Every number is config's (the
@@ -56,8 +61,11 @@ class MarketDesk {
       [() => "refused.marketPrice", (c) => c.m.cost !== c.q.cost],
       [() => "refused.marketFunds", (c) => this.wallets.points(c.pid) < c.q.cost],
     ];
+    this.movers = [];               // fn(cid, oldCode) per onMoved
     events.on("joined", ({ cid }) => { if (cid) this.stays.drop(cid); });
   }
+
+  onMoved(fn) { this.movers.push(fn); }
 
   kitOf(pid) { return this.kits.kitOf(pid) || copyKit(ZERO_KIT); }
   held(pid) { return Number(this.heldOf(pid)) || 0; }
@@ -81,9 +89,18 @@ class MarketDesk {
   }
 
   // a refused request's reply: the state + refused (or {code:null} away)
-  refusedState(ws, pid, refused) {
+  refusedState(ws, pid, refused) { this.answer(ws, pid, { refused }); }
+
+  // a done request: the actor's ws gets its state + ack, every other cid at `code` the state
+  doneAt(ws, pid, ack, code) {
+    this.answer(ws, pid, { ack });
+    for (const cid of this.stays.cidsAt(code)) if (cid !== pid) this.tell(cid, this.stateOf(cid, code));
+  }
+
+  // the actor's reply: its state (or {code:null} away) + extra
+  answer(ws, pid, extra) {
     const code = this.stays.codeOf(pid);
-    this.send(ws, code ? { ...this.stateOf(pid, code), refused } : { t: "market", code: null, refused });
+    this.send(ws, code ? { ...this.stateOf(pid, code), ...extra } : { t: "market", code: null, ...extra });
   }
 
   // {t:"marketIn", code, from, side}
@@ -94,7 +111,9 @@ class MarketDesk {
     const sq = grid ? grid.byCode(String(m && m.code)) : null;
     const nb = sq && sq.kind === "market" ? grid.neighbour(sq.x, sq.y, String(m.side)) : null;
     if (!nb || nb.code !== m.from) { this.send(ws, { t: "market", refused: "refused.marketIn" }); return; }
+    const was = this.stays.codeOf(pid);
     this.stays.set(pid, sq.code);
+    if (was && was !== sq.code) this.movers.forEach((fn) => fn(pid, was));
     if (!this.seated(pid)) this.carry.holdAtMarket(pid);
     this.send(ws, this.stateOf(pid, sq.code));
   }
@@ -122,7 +141,7 @@ class MarketDesk {
       return;
     }
     this.kits.save(pid, swapKit(kit, c.m.give, c.m.take));
-    this.send(ws, this.stateOf(pid, code));
+    this.answer(ws, pid, { ack: "swap" });
   }
 
   // the wallet pays the quote -> null, or the refusal when it cannot

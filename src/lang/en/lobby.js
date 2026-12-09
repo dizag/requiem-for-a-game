@@ -58,6 +58,7 @@ export default {
   "refused.missionOwn": "That one is yours.",
   "refused.missionHands": "Your hands are full: finish your delivery first.",
   "refused.missionFunds": "Not enough points for that.",
+  "refused.missionOwnDest": "That package is addressed to your own maze.",
   "refused.marketGuest": "Sign in to use this.",
   "refused.courierMax": "You have too many open courier jobs.",
   "refused.courierDest": "Pick a maze you know that has an owner.",

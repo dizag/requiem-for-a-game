@@ -294,3 +294,41 @@ test("restart: a fresh MissionBook loaded from the same store still lists and le
   assert.equal(b2.get(id).where, "hand");
   assert.equal(b2.get(id).cid, "T");
 });
+
+// ---- final review fixes ----
+test("final fix 2: post and take answer the actor with ack; the others get no ack", () => {
+  const w = make({ points: { P: 5000 }, kits: { P: { shield: 3 } } });
+  const B = w.maze("B", "P");
+  const poster = w.person("P"), t = w.person("T");
+  w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward: 5000 });
+  assert.equal(lastOf(poster, "market").ack, "postCourier");
+  assert.equal(lastOf(t, "market").ack, undefined);
+  const id = w.book.find((o) => o.poster === "P")[0].id;
+  w.courier.onTake(t, { id });
+  assert.equal(lastOf(t, "market").ack, "takeCourier");
+  assert.equal(lastOf(poster, "market").ack, undefined);
+});
+
+test("final fix 4: a courier to the taker's own maze: refused.missionOwnDest", () => {
+  const w = make({ points: { P: 5000 }, kits: { P: { shield: 3 } } });
+  const B = w.maze("B", "P");
+  const poster = w.person("P"), owner = w.person("B");
+  w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward: 5000 });
+  const id = w.book.find((o) => o.poster === "P")[0].id;
+  w.courier.onTake(owner, { id });
+  assert.equal(lastOf(owner, "market").refused, "refused.missionOwnDest");
+  assert.equal(w.book.get(id).where, "market");
+});
+
+test("final fix 5: a seated taker is refused.marketAway", () => {
+  const w = make({ points: { P: 5000 }, kits: { P: { shield: 3 } } });
+  const B = w.maze("B", "P");
+  const poster = w.person("P"), t = w.person("T");
+  w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward: 5000 });
+  const id = w.book.find((o) => o.poster === "P")[0].id;
+  const realSeat = w.kits.seatOf.bind(w.kits);
+  w.kits.seatOf = (pid) => (pid === "T" ? { r: { code: "R1" }, seat: 0 } : realSeat(pid));
+  w.courier.onTake(t, { id });
+  assert.equal(lastOf(t, "market").refused, "refused.marketAway");
+  assert.equal(w.book.get(id).where, "market");
+});

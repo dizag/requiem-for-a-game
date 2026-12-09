@@ -246,3 +246,71 @@ test("the market's refusal keys are in en and bg", () => {
     assert.ok(Object.hasOwn(BG, k), "bg " + k);
   }
 });
+
+// ---- final review fixes ----
+test("final fix 2: a swap's answer carries ack swap; marketIn and the reload answer do not", () => {
+  const w = make({ points: { A: 100 } });
+  w.kits.save("A", bombs(3));
+  const ws = sock("A");
+  w.enter(ws);
+  assert.equal(last(ws).ack, undefined);
+  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 38 });
+  assert.equal(last(ws).ack, "swap");
+  w.desk.onMarket(ws);
+  assert.equal(last(ws).ack, undefined);
+});
+
+// final fix 3: a full economy; tellCid collects what each cid is told
+function econ() {
+  const w = make();
+  const events = new RelayEvents();
+  const told = [];
+  events.on("tellCid", (cid, msg) => told.push([cid, msg]));
+  const store = openStore();
+  const out = buildEconomy({ registry: new Map(), queries: {}, outcomes: {}, events,
+                             timeline: {}, clock: w.clock, oPoll: 50, oAhead: 40, cmdMax: 1024,
+                             sendX: () => {}, store, wallets: w.wallets, homes: w.homes,
+                             knowledge: w.knowledge, maps: {}, portal: w.portal });
+  out.missionBook.load({});
+  const courierAt = (code, poster) => out.missionBook.add({ id: "c1", from: { x: w.mk.x, y: w.mk.y }, dest: { x: 0, y: 0 }, dist: 2,
+    reward: 77, until: 5000, where: "market", code, cell: null, hint: null, cid: null, seat: null, handUntil: null,
+    poster, cargo: { type: "bombs", count: 1 } });
+  const marketsTo = (cid) => told.filter(([c, m]) => c === cid && m.t === "market").map(([, m]) => m);
+  return { w, out, told, courierAt, marketsTo };
+}
+
+test("final fix 3: a courier ending at the market pushes the players there", () => {
+  const e = econ();
+  e.out.marketStays.set("X", e.w.mk.code);
+  e.courierAt(e.w.mk.code, "P");
+  e.told.length = 0;
+  e.out.missionBook.end("c1", "expired");
+  const got = e.marketsTo("X");
+  assert.equal(got.length, 1);
+  assert.equal(got[0].code, e.w.mk.code);
+  assert.deepEqual(got[0].missions, []);
+});
+
+test("final fix 3: the poster at a market gets one fresh state after the refund", () => {
+  const e = econ();
+  e.out.marketStays.set("P", e.w.mk.code);
+  e.courierAt(e.w.mk.code, "P");
+  e.told.length = 0;
+  e.out.missionBook.end("c1", "expired");
+  const got = e.marketsTo("P");
+  assert.equal(got.length, 1, "deduped: the market and the poster's market are one");
+  assert.equal(got[0].points, 77, "the refund is in the state");
+  assert.deepEqual(got[0].kit.pack.map((s) => [s.type, s.count]), [["bombs", 1]]);
+});
+
+test("final fix 3: a courier that ends in a hand pushes only the poster's market", () => {
+  const e = econ();
+  e.out.marketStays.set("P", e.w.mk.code);
+  e.out.marketStays.set("X", "ELSEWHERE");
+  e.courierAt(e.w.mk.code, "P");
+  e.out.missionBook.set("c1", { where: "hand", cid: "T", code: "ROOM" });
+  e.told.length = 0;
+  e.out.missionBook.end("c1", "expired");
+  assert.equal(e.marketsTo("P").length, 1);
+  assert.equal(e.marketsTo("X").length, 0);
+});

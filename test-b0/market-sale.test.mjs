@@ -69,7 +69,7 @@ function make({ points = {}, held = {} } = {}) {
   const desk = new MarketDesk({ homes, portal, kits, wallets, carry, stays, events, nums: SHOP_NUMS,
                                 heldOf: (cid) => held[cid] || 0, tell });
   const listings = new MarketListings();
-  const sale = new MissionSale({ book, carry, listings, stays, wallets, desk, 
+  const sale = new MissionSale({ book, carry, listings, stays, wallets, desk, knowledge, homes,
                                  nums: SHOP_NUMS, events });
   const grid = homes.grid;
   const mk = grid.markets()[0];
@@ -83,7 +83,14 @@ function make({ points = {}, held = {} } = {}) {
   const mission = (id, cid, until = 600000) =>
     book.add({ id, from: { x: 0, y: 0 }, dest: { x: 3, y: 0 }, dist: 3, reward: 300, until,
                where: "hand", code: "Q", cell: null, hint: null, cid, seat: 0, handUntil: null });
-  return { spent, events, wallets, book, stays, desk, listings, sale, mk, person, mission, windows };
+  // a maze of owner `cid` -> its square {x, y}
+  const maze = (cid) => {
+    const sq = homes.placeHome(cid);
+    records.putRec({ code: sq.code, cid, label: cid, x: sq.x, y: sq.y, rules: "r", plugins: [] });
+    return { x: sq.x, y: sq.y };
+  };
+  return { spent, events, wallets, book, stays, desk, listings, sale, mk, person, mission, windows, kits, homes, maze,
+           grid, open, socks };
 }
 
 test("cidsAt lists who stands at a market", () => {
@@ -214,4 +221,87 @@ test("a listing pushes the state to everyone at the market, not to another marke
   w.sale.onSell(seller, { price: 10 });
   assert.equal(buyer.sent.length, nb + 1);
   assert.equal(away.sent.length, na);
+});
+
+// ---- final review fixes ----
+const { MISSION_HAND_MS: HAND } = RelayNumbers;
+
+test("final fix 1: a package bought at the market has no hand clock (onSell and the sale clear handUntil)", () => {
+  const w = make({ points: { S: 0, B: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B");
+  w.book.set("M", { handUntil: 1000 + HAND });           // the room socket's seatOut, after marketIn
+  w.sale.onSell(seller, { price: 10 });
+  assert.equal(w.book.get("M").handUntil, null, "listing holds it at the market");
+  w.book.set("M", { handUntil: 1000 + HAND });           // a late seatOut while listed
+  w.sale.onBuy(buyer, { id: "M", price: 10 });
+  assert.equal(w.book.get("M").cid, "B");
+  assert.equal(w.book.get("M").handUntil, null, "the buyer's record keeps no hand clock");
+});
+
+test("final fix 2: the actor's own reply carries ack, the others' push does not", () => {
+  const w = make({ points: { S: 0, B: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B");
+  w.sale.onSell(seller, { price: 10 });
+  assert.equal(lastOf(seller, "market").ack, "sellMission");
+  assert.equal(lastOf(buyer, "market").ack, undefined);
+  w.sale.onUnsell(seller);
+  assert.equal(lastOf(seller, "market").ack, "unsellMission");
+  assert.equal(lastOf(buyer, "market").ack, undefined);
+  w.sale.onUnsell(seller);                                 // nothing listed: still answered
+  assert.equal(lastOf(seller, "market").ack, "unsellMission");
+  w.sale.onSell(seller, { price: 10 });
+  w.sale.onBuy(buyer, { id: "M", price: 10 });
+  assert.equal(lastOf(buyer, "market").ack, "buyMission");
+  assert.equal(lastOf(seller, "market").ack, undefined);
+  w.sale.onBuy(buyer, { id: "M", price: 10 });              // a refusal: no ack, the refusal
+  assert.equal(lastOf(buyer, "market").ack, undefined);
+  assert.equal(lastOf(buyer, "market").refused, "refused.missionGone");
+});
+
+test("final fix 4: a package addressed to the buyer's own maze: refused.missionOwnDest", () => {
+  const w = make({ points: { S: 0, B: 500 } });
+  w.mission("M", "S");
+  const B = w.maze("B");
+  w.book.set("M", { dest: B });
+  const seller = w.person("S"), buyer = w.person("B");
+  w.sale.onSell(seller, { price: 10 });
+  w.sale.onBuy(buyer, { id: "M", price: 10 });
+  assert.equal(lastOf(buyer, "market").refused, "refused.missionOwnDest");
+  assert.equal(w.book.get("M").cid, "S");
+  assert.equal(w.wallets.points("B"), 500);
+});
+
+test("final fix 5: a seated buyer is refused.marketAway, nothing moves", () => {
+  const w = make({ points: { S: 0, B: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B");
+  w.sale.onSell(seller, { price: 10 });
+  w.kits.seatOf = (pid) => (pid === "B" ? { r: { code: "R1" }, seat: 0 } : null);
+  w.sale.onBuy(buyer, { id: "M", price: 10 });
+  assert.equal(lastOf(buyer, "market").refused, "refused.marketAway");
+  assert.equal(w.book.get("M").cid, "S");
+  assert.equal(w.wallets.points("B"), 500);
+});
+
+test("final fix 6: a market-to-market move drops the listing at the old market and pushes there", () => {
+  const w = make({ points: { S: 0, B: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B");
+  w.sale.onSell(seller, { price: 10 });
+  assert.equal(w.listings.at(w.mk.code).length, 1);
+  // a second market: a placed square the desk's grid reads as a market
+  const sq2 = w.homes.placeHome("Z");
+  const real = w.desk.homes.grid;
+  const grid = { ...real, byCode: (c) => (c === sq2.code ? { ...real.byCode(c), kind: "market" } : real.byCode(c)) };
+  w.desk.homes = { world: w.desk.homes.world, grid };
+  const side = Object.keys(WORLD.sides).find((s) => real.neighbour(sq2.x, sq2.y, s));
+  const nb = buyer.sent.length;
+  w.desk.onMarketIn(seller, { t: "marketIn", code: sq2.code, from: real.neighbour(sq2.x, sq2.y, side).code, side });
+  assert.equal(w.stays.codeOf("S"), sq2.code);
+  assert.equal(w.listings.get("M"), null);
+  assert.ok(buyer.sent.length > nb, "the old market is pushed");
+  assert.deepEqual(lastOf(buyer, "market").missions ?? [], []);
+  assert.equal(w.listings.at(w.mk.code).length, 0);
 });

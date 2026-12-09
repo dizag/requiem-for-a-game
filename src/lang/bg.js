@@ -107,6 +107,7 @@ export default {
   "refused.missionOwn": "Този е твой.",
   "refused.missionHands": "Ръцете ти са заети: първо свърши доставката.",
   "refused.missionFunds": "Нямаш достатъчно точки за това.",
+  "refused.missionOwnDest": "Пратката е за твой лабиринт.",
   "refused.marketGuest": "Влез в профила си, за да ползваш това.",
   "refused.courierMax": "Имаш твърде много отворени поръчки за куриер.",
   "refused.courierDest": "Избери лабиринт, който познаваш и има собственик.",

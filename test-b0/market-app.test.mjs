@@ -165,7 +165,7 @@ test("commands: a second swap while one waits sends nothing", () => {
   assert.equal(r.c.swap("jump"), false, "any swap waits for the answer");
   assert.deepEqual(r.log, [["swap", "bombs", "dash", cost]]);
   assert.deepEqual(r.c.busy(), ["dash"]);
-  r.c.onMsg({ ...STATE, points: 100 - cost });
+  r.c.onMsg({ ...STATE, points: 100 - cost, ack: "swap" });
   assert.deepEqual(r.c.busy(), [], "the answer ends the wait");
   assert.equal(r.c.swap("jump"), true, "then a new swap goes");
   assert.equal(r.log.length, 2);
@@ -734,7 +734,7 @@ test("T6 commands: buy / take send once per answer; an action that is off sends 
   assert.equal(r.c.mission("c1"), false, "one waits");
   assert.deepEqual(r.c.missionBusy(), ["s1"]);
   assert.deepEqual(r.c.busy(), [], "a mission is not a ware's swap");
-  r.c.onMsg(MSTATE);
+  r.c.onMsg({ ...MSTATE, ack: "buyMission" });
   assert.equal(r.c.mission("c1"), true);
   assert.deepEqual(r.sent, [["buy", "s1", 101], ["take", "c1"]]);
   const poor = mrig({ ...MSTATE, points: 5, missions: [{ ...COURIER, mine: true }] });
@@ -749,7 +749,7 @@ test("T6 commands: sell at the box's price; post the courier form", () => {
   const r = mrig({ ...MSTATE, carrying: { id: "m9", dest: DEST, reward: 50, left: 1000, listed: false } });
   r.c.sellPrice(101);
   assert.equal(r.c.sell(), true);
-  r.c.onMsg(MSTATE);
+  r.c.onMsg({ ...MSTATE, ack: "sellMission" });
   r.c.courierSet({ dest: "9,9", n: 2 });
   assert.equal(r.c.courier(), true);
   assert.deepEqual(r.sent, [["sell", 101], ["post", { x: 9, y: 9 }, "bombs", 2, 70]]);
@@ -766,7 +766,7 @@ test("T6 commands: a courier's end is a line on the page, else the notice", () =
   assert.equal(r.model.panel().notice, "courier.delivered");
   assert.deepEqual(r.said, []);
   r.c.onMsg(MSTATE);
-  assert.equal(r.model.panel().notice, "", "the next state clears it");
+  assert.equal(r.model.panel().notice, "courier.delivered", "a pushed state keeps it (final fix 3)");
   r.c.leave();
   r.c.onCourier({ t: "courier", id: "c1", why: "expired" });
   assert.deepEqual(r.said, ["courier.back"]);
@@ -857,4 +857,70 @@ test("T6 net: ECON_OUT builds the five mission messages, null for a bad argument
   assert.deepEqual(O.postCourier({ x: 9, y: 9, label: "Cy" }, "bombs", 2, 70),
                    { t: "postCourier", dest: { x: 9, y: 9 }, type: "bombs", n: 2, reward: 70 });
   assert.equal(O.postCourier({ x: 9, y: 9 }, "bombs", 0, 70), null);
+});
+
+// ---- final review fixes ----
+test("final fix 2: a push without ack keeps the mission wait; the actor's ack or a refusal ends it", () => {
+  const r = mrig();
+  assert.equal(r.c.mission("s1"), true);
+  r.c.onMsg(MSTATE);                                       // another player's push
+  assert.deepEqual(r.c.missionBusy(), ["s1"], "a push is not my answer");
+  assert.equal(r.c.mission("s1"), false, "a double click still sends once");
+  r.c.onMsg({ ...MSTATE, ack: "swap" });                    // a swap's answer is not a mission's
+  assert.deepEqual(r.c.missionBusy(), ["s1"]);
+  r.c.onMsg({ ...MSTATE, ack: "buyMission" });
+  assert.deepEqual(r.c.missionBusy(), []);
+  assert.equal(r.c.mission("c1"), true);
+  r.c.onMsg({ ...MSTATE, refused: "refused.missionGone" });
+  assert.deepEqual(r.c.missionBusy(), [], "a refusal ends it");
+  assert.equal(r.sent.length, 2);
+});
+
+test("final fix 2: a push without ack keeps the swap wait; ack swap ends it", () => {
+  const r = rig();
+  r.c.open(STATE);
+  assert.equal(r.c.swap("dash"), true);
+  r.c.onMsg(STATE);
+  assert.deepEqual(r.c.busy(), ["dash"]);
+  assert.equal(r.c.swap("dash"), false);
+  r.c.onMsg({ ...STATE, ack: "sellMission" });
+  assert.deepEqual(r.c.busy(), ["dash"]);
+  r.c.onMsg({ ...STATE, ack: "swap" });
+  assert.deepEqual(r.c.busy(), []);
+  assert.equal(r.log.filter(([k]) => k === "swap").length, 1);
+});
+
+test("final fix 3: the model keeps the notice across onState; my own action or close() clears it", () => {
+  const md = opened(MSTATE);
+  md.tell("courier.back");
+  md.onState(MSTATE);
+  md.onState({ ...MSTATE, refused: "refused.missionGone" });
+  assert.equal(md.panel().notice, "courier.back");
+  md.close();
+  assert.equal(md.panel().notice, "");
+  const r = mrig();
+  r.c.onCourier({ t: "courier", id: "c1", why: "expired" });
+  r.c.onMsg(MSTATE);
+  assert.equal(r.model.panel().notice, "courier.back");
+  r.c.mission("s1");
+  assert.equal(r.model.panel().notice, "", "my next action clears it");
+});
+
+test("final fix 4: a row to my own maze: Buy / Take off with refused.missionOwnDest", () => {
+  const md = opened({ ...MSTATE, missions: [{ ...SALE, toMe: true }, { ...COURIER, toMe: true }] });
+  assert.equal(rowOf(md.panel(), "s1").can, false);
+  assert.equal(rowOf(md.panel(), "s1").why, "refused.missionOwnDest");
+  assert.equal(rowOf(md.panel(), "c1").why, "refused.missionOwnDest");
+  assert.equal(md.missionAct("s1"), null);
+  const mine = opened({ ...MSTATE, missions: [{ ...COURIER, mine: true, toMe: true }] });
+  assert.equal(rowOf(mine.panel(), "c1").why, "refused.missionOwn", "the relay's order: own before own dest");
+});
+
+test("final fix 4: refused.missionOwnDest is in en and bg", async () => {
+  const { KEYS, t, setLang } = await import("../src/lang/index.js");
+  const bg = (await import("../src/lang/bg.js")).default;
+  assert.ok(KEYS.includes("refused.missionOwnDest"));
+  setLang("en");
+  assert.equal(t("refused.missionOwnDest"), "That package is addressed to your own maze.");
+  assert.equal(bg["refused.missionOwnDest"], "Пратката е за твой лабиринт.");
 });

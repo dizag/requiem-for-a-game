@@ -15,6 +15,10 @@
 // o.net() -> the lobby line; o.app: {join, market, home} (portal/wiring.js);
 // o.world: world.json (opposite); o.say(key, args): the refusal's notice;
 // o.wait: a WaitBook (a sent swap spins); o.render(): repaint.
+// Final review fix 2: a wait ends only on my own answer — a state whose ack
+// names my message (ACK) — or on a refusal; another player's push (no ack)
+// keeps it, so a double click still sends once. Fix 3: my own sent action
+// clears the courier's line (the model keeps it across states).
 // After exit / home a late state (a swap's answer) does not reopen the
 // page; the next open(m) (the portal again) does.
 import { NO_WAITS } from "../wait/wait-book.js";
@@ -23,6 +27,16 @@ import { courierNote } from "./model.js";
 
 const SWAP = "swap";
 const MISSION = "mission";
+// the relay's ack (the message's t) -> the wait it ends
+const ACK = { swap: SWAP, sellMission: MISSION, unsellMission: MISSION, buyMission: MISSION,
+              takeCourier: MISSION, postCourier: MISSION };
+// by what the state says: [holds(m), end(wait, m)], the first that holds; else nothing ends
+const ENDS = [
+  [(m) => typeof m.refused === "string" && m.refused !== "", (w) => w.endIf(() => true)],
+  [(m) => Object.hasOwn(ACK, m.ack), (w, m) => w.end(ACK[m.ack])],
+  [() => true, () => undefined],
+];
+const endWaits = (wait, m) => ENDS.find(([holds]) => holds(m))[1](wait, m);
 // T6: what a mission row's action sends
 const SEND = {
   buy:    (n, a) => n.buyMission(a.id, a.price),
@@ -66,7 +80,7 @@ export class MarketCommands {
   }
 
   onMsg(m){
-    this.#wait.endIf(() => true);
+    endWaits(this.#wait, m && typeof m === "object" ? m : {});
     APPLY[this.#left && !!m && typeof m.code === "string"](this.#model, m);
     this.#render();
   }
@@ -76,6 +90,7 @@ export class MarketCommands {
   swap(take){
     const q = this.#model.quoteOf(take);
     if (this.#wait.has(SWAP) || !q.can) return false;
+    this.#model.tell("");
     const n = this.#net();
     const sent = !!n && n.swap(this.#model.give, take, q.cost) === true;
     SENT[sent]({ wait: this.#wait, model: this.#model, render: this.#render }, SWAP, take);
@@ -118,6 +133,7 @@ export class MarketCommands {
   // one mission message at a time; it waits for the relay's {t:"market"}
   #sendOne(what, put){
     if (this.#wait.has(MISSION)) return false;
+    this.#model.tell("");
     const n = this.#net();
     const sent = !!n && put(n) === true;
     SENT[sent]({ wait: this.#wait, model: this.#model, render: this.#render }, MISSION, what);

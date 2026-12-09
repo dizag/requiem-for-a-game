@@ -32,6 +32,7 @@ const { MissionSale } = require("../market/mission-sale.cjs");
 const { Courier } = require("../market/courier.cjs");
 const { CourierSettle } = require("../market/courier-settle.cjs");
 const { MarketView } = require("../market/market-view.cjs");
+const { pushOnEnd } = require("../market/end-push.cjs");
 const { worthOf } = require("../../src/plugins/market/price.js");
 const { MISSION_SWEEP_MS, MISSION_HAND_MS } = require("../../src/config/relay-numbers.cjs");
 // numbers.js DEFAULTS only (artifacts T10): a ware's price and cap come from
@@ -67,10 +68,12 @@ function buildEconomy({ registry, queries, outcomes, events, timeline, clock, se
                                       events, nums, heldOf: (cid) => (portal ? portal.statsOf(cid).held : 0),
                                       view: marketView, tell });
   const missionSale = new MissionSale({ book: missionBook, carry: missionCarry, listings: marketListings, stays: marketStays,
-                                        wallets, desk: marketDesk, nums, events });
+                                        wallets, desk: marketDesk, knowledge, homes, nums, events });
   const courier = new Courier({ book: missionBook, kits, wallets, knowledge, homes, stays: marketStays, desk: marketDesk,
                                 carry: missionCarry, nums, clock: () => clock.now() });
   const courierSettle = new CourierSettle({ book: missionBook, kits, wallets, knowledge, homes, tell, worthOf });
+  // final review fix 3: after the others (the refund is in), an end re-pushes its markets
+  pushOnEnd({ book: missionBook, desk: marketDesk, stays: marketStays });
   return { missionReports, roomStamps, kits, shop, missionBook, missionSpawn, missionCarry, missionSweep,
            marketStays, marketDesk, marketListings, missionSale, courier, courierSettle, marketView };
 }

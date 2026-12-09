@@ -39,11 +39,17 @@ test("viewOf lists this market's sale and courier entries with mine flags", () =
   const { view } = make();
   const v = view.viewOf("S", "M");
   assert.deepEqual(v.missions, [
-    { id: "s1", kind: "sale", dest: { x: 3, y: 0, label: "LA" }, reward: 30, left: 4000, price: 40, cargo: null, mine: true },
+    { id: "s1", kind: "sale", dest: { x: 3, y: 0, label: "LA" }, reward: 30, left: 4000, price: 40, cargo: null, mine: true, toMe: false },
     { id: "c1", kind: "courier", dest: { x: 1, y: 1, label: "LB" }, reward: 20, left: 8000, price: 0,
-      cargo: { type: "bombs", count: 2 }, mine: false }]);
+      cargo: { type: "bombs", count: 2 }, mine: false, toMe: false }]);
   assert.equal(view.viewOf("P", "M").missions[1].mine, true);
   assert.deepEqual(view.viewOf("P", "M").courier, { max: 3, open: 2 });
+});
+
+test("final fix 4: toMe marks a row whose destination is the viewer's own maze", () => {
+  const { view } = make();
+  assert.deepEqual(view.viewOf("o", "M").missions.map((r) => r.toMe), [true, true]);
+  assert.deepEqual(view.viewOf("S", "M").missions.map((r) => r.toMe), [false, false]);
 });
 
 test("carrying: the package in hand, listed flag; null without one", () => {
