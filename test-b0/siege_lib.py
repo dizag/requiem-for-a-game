@@ -59,7 +59,9 @@ INIT = ("Object.defineProperty(document,'hidden',{get:()=>false,configurable:tru
         "(() => { const AC = window.AudioContext; if (!AC) return;"
         "  const mk = AC.prototype.createOscillator;"
         "  AC.prototype.createOscillator = function(){ const o = mk.call(this), st = o.start.bind(o);"
-        "    o.start = (...a) => { window.__BEEPS.push([o.frequency.value, o.type]); return st(...a); };"
+        "    const sv = o.frequency.setValueAtTime.bind(o.frequency); let hz = null;"
+        "    o.frequency.setValueAtTime = (v, t) => { if (hz === null) hz = v; return sv(v, t); };"
+        "    o.start = (...a) => { window.__BEEPS.push([hz === null ? o.frequency.value : hz, o.type]); return st(...a); };"
         "    return o; }; })();"
         # the relay's refusals as the page reads them (a socket the relay
         # closes right after may lose the frame in the driver's own log)

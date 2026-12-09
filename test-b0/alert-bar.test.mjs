@@ -64,3 +64,14 @@ test("ALERT has data-off while hasAlert() is false; refresh() follows it", () =>
   has = false; b.show("MAZE-AAAA", 0);
   assert.equal(d.by.jump.hasAttribute("data-off"), true);
 });
+
+test("a new alert beeps once through onBeep (the sound port), the same one again does not", () => {
+  const d = fakeDoc(), got = [];
+  const b = createAlertBar(d.doc, { onMap(){}, onWatch(){}, onJump(){}, hasAlert: () => true, onBeep: () => got.push(1) });
+  b.show("MAZE-AAAA", 1);
+  b.show("MAZE-AAAA", 2);
+  assert.equal(got.length, 1);
+  b.show("MAZE-BBBB", 1);
+  assert.equal(got.length, 2);
+  createAlertBar(fakeDoc().doc, { onMap(){}, onWatch(){}, onJump(){}, hasAlert: () => true }).show("MAZE-AAAA", 1);   // no onBeep: silent
+});

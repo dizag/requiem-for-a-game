@@ -59,14 +59,13 @@ function siegeBar(v, s, role){
  * too, cloned from <template id="alertBarTpl">. show(code, n) / hide();
  * MAP calls o.onMap(code) (the bar stays), ALERT o.onJump(), WATCH
  * o.onWatch(code) (the bar goes). ALERT has data-off while o.hasAlert() is
- * false; refresh() repaints that (the attack book changed). The beep needs
- * a user gesture first (browser rules): the first pointerdown / keydown
- * unlocks it; before that show() is silent.
+ * false; refresh() repaints that (the attack book changed). A new alert
+ * calls o.onBeep() (owner 2026-12-09: the beep is a cue of the sound port, so
+ * Mute and the volume sliders hold it like every other sound).
  * @param {Document} doc
- * @param {{onMap:function(string), onWatch:function(string), onJump:function(), hasAlert:function():boolean}} o
+ * @param {{onMap:function(string), onWatch:function(string), onJump:function(), hasAlert:function():boolean, onBeep?:function()}} o
  */
 function createAlertBar(doc, o){
-  const win = doc.defaultView;
   const bar = doc.getElementById("alertBarTpl").content.firstElementChild.cloneNode(true);
   const txt = bar.querySelector("[data-alert-text]");
   for (const e of bar.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
@@ -75,23 +74,8 @@ function createAlertBar(doc, o){
   doc.body.appendChild(bar);
   const refresh = () => jumpBtn.toggleAttribute("data-off", !o.hasAlert());
   refresh();
-  let code = "", gesture = false, ac = null;
-  const unlock = () => { gesture = true; };
-  win.addEventListener("pointerdown", unlock, true);
-  win.addEventListener("keydown", unlock, true);
-  function beep(){
-    if (!gesture) return;
-    try {
-      const AC = win.AudioContext || win.webkitAudioContext;
-      if (!AC) return;
-      ac = ac || new AC();
-      const os = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime;
-      os.frequency.value = 880; os.type = "square";
-      g.gain.setValueAtTime(0.08, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.25);
-      os.connect(g); g.connect(ac.destination);
-      os.start(t0); os.stop(t0 + 0.26);
-    } catch (e){}
-  }
+  let code = "";
+  const beep = () => { if (o.onBeep) o.onBeep(); };
   const CLICK = {
     map(){ if (code) o.onMap(code); },
     jump(){ o.onJump(); },
@@ -108,8 +92,7 @@ function createAlertBar(doc, o){
   }
   function hide(){ code = ""; bar.hidden = true; }
   return { show, hide, refresh, code: () => code, isShown: () => !bar.hidden,
-           dispose(){ bar.remove(); win.removeEventListener("pointerdown", unlock, true);
-                      win.removeEventListener("keydown", unlock, true); } };
+           dispose(){ bar.remove(); } };
 }
 
 /**

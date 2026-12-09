@@ -20,6 +20,7 @@ export function createSounds(audio){
     cleared: cue("conquered"),
     order: cue("order"),
     delivered: cue("delivered"),
+    siegeAlert: cue("alert"),
   };
   return {
     event(name){ if (Object.hasOwn(TABLE, name)) TABLE[name](); },

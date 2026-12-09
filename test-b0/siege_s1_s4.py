@@ -113,7 +113,7 @@ def s3(g):
     check(anim == "siegeBlink" and len(bgs) >= 2, "S3f the bar blinks (siegeBlink, %d backgrounds)" % len(bgs),
           (anim, bgs))
     bp = wait(lambda: A.evaluate("() => window.__BEEPS").__len__() > beeps0 and A.evaluate("() => window.__BEEPS"), 3)
-    check(bool(bp) and bp[-1] == [880, "square"], "S3g the beep (880 Hz square)", bp)
+    check(bool(bp) and [880, "triangle"] in bp, "S3g the beep (880 Hz, the sound port's alert cue)", bp)
     check(bool(wait(lambda: B.is_visible(".hud-siege") and "DOTS" in B.inner_text(".hud-siege"), 4)),
           "S3i B's siege bar shows (DOTS · TOWERS)", B.evaluate("() => document.querySelector('.hud-siege') && document.querySelector('.hud-siege').outerHTML"))
     time.sleep(3.5)

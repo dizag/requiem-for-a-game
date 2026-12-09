@@ -223,6 +223,7 @@ const alertBar = createAlertBar(document, {
   onJump(){ lobby.close(); command.target.jumpAlert(command.book); },
   onWatch(code){ lobby.close(); play({ kind: "watch", code, mode: "conquest" }); },
   hasAlert,
+  onBeep: () => sound.event("siegeAlert"),   // through the sound port: Mute and the sliders hold it
 });
 command.book.onChange(() => { alertBar.refresh(); panel.refresh(); });
 const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },

@@ -29,6 +29,8 @@ export const CUES = Object.freeze({
   lost: C(T(0, 0.26, 349, "triangle", 0.5), T(0.22, 0.26, 294, "triangle", 0.5), T(0.44, 0.6, 220, "triangle", 0.55)),
   // an order given in the command panel: a small soft tick
   order: C(T(0, 0.05, 740, "sine", 0.4), T(0.045, 0.07, 1109, "sine", 0.3)),
+  // a maze of mine under siege (the alert bar): two quick bright warning pulses
+  alert: C(T(0, 0.12, 880, "triangle", 0.6), T(0.15, 0.12, 880, "triangle", 0.6)),
   // a delivery done: two coins
   delivered: C(T(0, 0.09, 880, "sine", 0.45), T(0.08, 0.2, 1175, "sine", 0.45)),
 });
