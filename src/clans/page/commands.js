@@ -1,6 +1,6 @@
 // commands.js — the sandbox page's controller: a click on [data-x] becomes
 // one message to the clans desk. MSG builds it from the page's fields
-// (read(name)) and the row clicked (its id); the page-only actions (switch
+// (read(name); a checkbox reads true / false) and the row clicked (its id); the page-only actions (switch
 // player, fake fee, start over) come from main.js.
 const amount = (read) => Number(read("amount"));
 
@@ -19,9 +19,13 @@ const MSG = {
   apply:       (read, id) => ({ t: "clanApply", clan: id }),
   applyOk:     (read, id) => ({ t: "clanApplyOk", who: id }),
   applyNo:     (read, id) => ({ t: "clanApplyNo", who: id }),
+  vouch:       (read, id) => ({ t: "clanVouch", who: id }),
   askOk:       (read, id) => ({ t: "clanAskOk", ask: id }),
   askNo:       (read, id) => ({ t: "clanAskNo", ask: id }),
-  save:        (read) => ({ t: "clanEdit", name: read("editName"), tag: read("editTag"), notice: read("editNotice"), frame: read("editFrame") }),
+  save:        (read) => ({
+    t: "clanEdit", name: read("editName"), tag: read("editTag"), notice: read("editNotice"), frame: read("editFrame"),
+    fee: Number(read("editFee")), deliveries: Number(read("editDeliveries")), vouch: read("editVouch"),
+  }),
   leave:       () => ({ t: "clanLeave" }),
   disband:     () => ({ t: "clanDisband" }),
   say:         (read) => ({ t: "clanSay", text: read("say") }),

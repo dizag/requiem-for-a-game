@@ -1,4 +1,4 @@
-// main.js — the clans sandbox page (clans.html): four made-up players, one
+// main.js — the clans sandbox page (clans.html): made-up players, one
 // clans desk, all in this browser (design-clans.md, „Пясъчник“). It wires
 // the desk to the browser store, the fake wallet and the fake link, keeps a
 // model per player and shows the chosen one.
@@ -6,6 +6,7 @@ import CFG from "../../config/clans.json" with { type: "json" };
 import { createClanDesk } from "../host/clan-desk.js";
 import { localClanStore } from "../store/local-store.js";
 import { createFakeWallet } from "../sandbox/fake-wallet.js";
+import { createFakeStats } from "../sandbox/fake-stats.js";
 import { createFakeHub, createFakeLink } from "../link/fake-link.js";
 import { newPlayer, receive, screen } from "./model.js";
 import { createCommands } from "./commands.js";
@@ -14,6 +15,7 @@ import { createView } from "./view.js";
 const SB = CFG.sandbox;
 const storage = window.localStorage;
 const wallet = createFakeWallet(storage, SB.walletKey, SB.startPoints);
+const stats = createFakeStats(storage, SB.statsKey);
 const hub = createFakeHub();
 const desk = createClanDesk({
   store: localClanStore(storage, SB.storeKey),
@@ -22,6 +24,7 @@ const desk = createClanDesk({
   newId: () => "c-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
   send: hub.send,
   wallet,
+  stats,
 });
 
 let current = SB.players[0].id;
@@ -51,8 +54,15 @@ const page = {
     desk.handle("relay", { t: "clanFee", who: current, n: SB.feeTest });
     draw();
   },
+  // the game's part: the player delivered a package; a fresh read shows the
+  // new count in the clan list
+  fakeDelivery: () => {
+    stats.add(current);
+    links[current].send({ t: "clanFind" });
+  },
   reset: () => {
     wallet.reset();
+    stats.reset();
     storage.removeItem(SB.storeKey);
     window.location.reload();
   },
@@ -74,7 +84,7 @@ function seed(){
   for (const c of SB.seedClans){
     desk.hello(c.leader, SB.players.find((p) => p.id === c.leader).nick);
     desk.handle(c.leader, { t: "clanCreate", name: c.name, tag: c.tag });
-    if (c.notice) desk.handle(c.leader, { t: "clanEdit", notice: c.notice });
+    desk.handle(c.leader, { t: "clanEdit", notice: c.notice, ...c.terms });
   }
 }
 seed();

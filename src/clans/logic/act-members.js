@@ -4,6 +4,7 @@
 import { clanOf, memberOf } from "./state.js";
 import { mayKick } from "./rights.js";
 import { join } from "./join.js";
+import { remember } from "./history.js";
 
 const no = (key, args = {}) => ({ key, args });
 
@@ -40,10 +41,12 @@ function decline(s, by, m, ctx, out){
 // the oldest officer, else the oldest member (members are kept in join order)
 const heir = (c) => c.members.find((x) => x.role === "officer") || c.members[0];
 
-// take `id` out of their clan; the leader's place passes on; the last one
-// out disbands it
-function drop(s, c, id, now, out){
+// take `id` out of their clan (written in their history as `how`); the
+// leader's place passes on; the last one out disbands it
+function drop(s, c, id, how, ctx, out){
+  const now = ctx.now;
   const was = memberOf(c, id);
+  remember(s, id, c, how, ctx);
   c.members = c.members.filter((x) => x.id !== id);
   c.asks = c.asks.filter((a) => a.by !== id);
   s.players[id].clan = null;
@@ -61,21 +64,21 @@ function drop(s, c, id, now, out){
   }
 }
 
-function leave(s, by, m, { now }, out){
+function leave(s, by, m, ctx, out){
   const c = clanOf(s, by);
   out.news.push({ clan: c.id, key: "clan.left", args: { who: by } });
-  drop(s, c, by, now, out);
+  drop(s, c, by, "left", ctx, out);
   return null;
 }
 
-function kick(s, by, m, { now }, out){
+function kick(s, by, m, ctx, out){
   const c = clanOf(s, by);
   const who = memberOf(c, m.who);
   if (!who) return no("clan.notMember");
   if (!mayKick(memberOf(c, by).role, who.role)) return no("clan.noRight");
   out.news.push({ clan: c.id, key: "clan.kicked", args: { who: who.id } });
   out.news.push({ clan: null, key: "clan.youKicked", args: { tag: c.tag }, to: [who.id] });
-  drop(s, c, who.id, now, out);
+  drop(s, c, who.id, "kicked", ctx, out);
   return null;
 }
 

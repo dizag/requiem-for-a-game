@@ -2,11 +2,13 @@
 // as JSON: { clans: {id: Clan}, players: {id: {nick, clan, leftAt, lastSay}},
 // chat: {clanId: [ChatLine]} } (docs/wiki/design-clans.md, „Данни“).
 
+import { noTerms } from "./terms.js";
+
 export const emptyClans = () => ({ clans: {}, players: {}, chat: {} });
 
 // a player is seen: known from now on, with their current nick
 export function hello(s, id, nick){
-  const old = s.players[id] || { clan: null, leftAt: null, lastSay: null };
+  const old = s.players[id] || { clan: null, leftAt: null, lastSay: null, history: [] };
   return { ...s, players: { ...s.players, [id]: { ...old, nick } } };
 }
 
@@ -25,9 +27,10 @@ export function roleOf(s, by){
 }
 
 // drop invites, asks and join asks whose time ran out (a clan saved before
-// join asks existed gets an empty list)
+// join asks or terms existed gets the empty ones)
 export function prune(s, now){
   for (const c of Object.values(s.clans)){
+    c.terms = c.terms || noTerms();
     c.invites = c.invites.filter((i) => i.until > now);
     c.asks = c.asks.filter((a) => a.until > now);
     c.applies = (c.applies || []).filter((a) => a.until > now);

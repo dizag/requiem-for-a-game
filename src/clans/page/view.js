@@ -3,6 +3,8 @@
 // field); [data-need="clanX"] shows only when the player's rank may send
 // clanX; a row's [data-x] buttons are kept only when the model's `can` says
 // so. A click on [data-x] calls run(x, id of the nearest [data-id]).
+// A list button the player may not use yet is disabled, with the reason
+// shown next to it.
 import { t } from "../../lang/index.js";
 
 const FEED_CLASS = { event: "event", no: "no" };
@@ -18,6 +20,18 @@ const field = (el, f) => el.querySelector('[data-f="' + f + '"]');
 const setF = (el, f, text) => { field(el, f).textContent = text; };
 const paint = (el, c) => el.style.setProperty("--c", c);
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const stamp = (at) => new Date(at).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+
+// a clan's join terms as one line of text
+const TERM_TEXT = [
+  (tm) => (tm.fee ? t("clans.termFeeShort", { n: tm.fee }) : null),
+  (tm) => (tm.vouch ? t("clans.termVouchShort") : null),
+  (tm) => (tm.deliveries ? t("clans.termDeliveriesShort", { n: tm.deliveries }) : null),
+];
+function termsText(tm){
+  const parts = TERM_TEXT.map((f) => f(tm)).filter(Boolean);
+  return parts.length ? t("clans.termsLine", { list: parts.join(", ") }) : t("clans.termsFree");
+}
 
 export function createView(doc, run){
   const $ = (id) => doc.getElementById(id);
@@ -94,9 +108,18 @@ export function createView(doc, run){
     setF(el, "name", c.name);
     setF(el, "size", c.max ? t("clans.size", { n: c.members, max: c.max }) : String(c.members));
     setF(el, "notice", c.notice);
+    setF(el, "terms", termsText(c.terms));
     setF(el, "for", " [" + c.tag + "]");
+    setF(el, "short", c.short && !c.applied ? t(c.short.key, { n: c.short.n }) : "");
+    field(el, "apply").disabled = !!c.short;
     if (c.applied) field(el, "apply").remove(); // [data-need] would show it again
     field(el, "applied").hidden = !c.applied;
+    return el;
+  }
+
+  function hist(h){
+    const el = clone("clHistTpl");
+    el.textContent = t("clans.histLine", { tag: h.tag, name: h.name, from: stamp(h.from), to: stamp(h.to), how: t("clans.how." + h.how) });
     return el;
   }
 
@@ -106,6 +129,11 @@ export function createView(doc, run){
     paint(field(el, "dot"), a.color);
     setF(el, "nick", a.who);
     for (const f of el.querySelectorAll('[data-f="for"]')) f.textContent = " " + a.who;
+    setF(el, "delivered", t("clans.askerDelivered", { n: a.delivered }));
+    setF(el, "vouches", !a.vouch ? "" : a.vouchedBy.length ? t("clans.vouchedBy", { list: a.vouchedBy.join(", ") }) : t("clans.noVouchYet"));
+    if (!a.canVouch) field(el, "vouch").remove();
+    setF(el, "histHead", t(a.history.length ? "clans.askerHistory" : "clans.askerNoHistory"));
+    field(el, "hist").replaceChildren(...a.history.map(hist));
     return el;
   }
 
@@ -134,9 +162,12 @@ export function createView(doc, run){
 
   // the details form follows the clan, but is not refilled while unchanged
   function fillEdit(who, c){
-    const now = JSON.stringify([who, c.name, c.tag, c.notice, c.frame]);
+    const now = JSON.stringify([who, c.name, c.tag, c.notice, c.frame, c.terms]);
     if (now === filled) return;
     filled = now;
+    input("editFee").value = c.terms.fee;
+    input("editDeliveries").value = c.terms.deliveries;
+    input("editVouch").checked = c.terms.vouch;
     input("editName").value = c.name;
     input("editTag").value = c.tag;
     input("editNotice").value = c.notice;
@@ -162,6 +193,9 @@ export function createView(doc, run){
   function render(s, who, list){
     players(list, who);
     $("purse").textContent = t("clans.wallet", { n: s.wallet });
+    $("delivered").textContent = t("clans.deliveredMine", { n: s.delivered });
+    $("history").replaceChildren(...s.history.map(hist));
+    $("noHistory").hidden = s.history.length > 0;
     $("noClan").hidden = !!s.clan;
     $("clanBox").hidden = !s.clan;
     $("chatBox").hidden = !s.clan;
@@ -172,7 +206,9 @@ export function createView(doc, run){
     if (s.clan) clan(s.clan, who);
     for (const el of doc.querySelectorAll("[data-need]")) el.hidden = !s.allowed.has(el.getAttribute("data-need"));
     $("asksBox").hidden = !s.clan || !s.clan.asks.length;
-    $("appliesBox").hidden = !s.clan || !s.clan.applies.length || !s.allowed.has("clanApplyOk");
+    // the join asks: for whoever approves, and for every member when the
+    // clan wants a recommendation
+    $("appliesBox").hidden = !s.clan || !s.clan.applies.length || !(s.allowed.has("clanApplyOk") || s.clan.terms.vouch);
     const log = $("lines");
     const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
     log.replaceChildren(...s.lines.map(line));
@@ -182,7 +218,7 @@ export function createView(doc, run){
 
   return {
     render,
-    read: (name) => input(name).value,
+    read: (name) => (input(name).type === "checkbox" ? input(name).checked : input(name).value),
     clear: (name) => { input(name).value = ""; },
     fakeFeeHint: (n) => { $("feeHint").textContent = t("clans.fakeFeeHint", { n }); },
   };

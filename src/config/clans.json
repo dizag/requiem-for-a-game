@@ -24,7 +24,11 @@
       "#ff8a5e",
       "#5ea8ff",
       "#f2f2f2"
-    ]
+    ],
+    "entryFeeMax": 5000,
+    "deliveriesMax": 50,
+    "vouchesNeed": 1,
+    "historyKeep": 10
   },
   "chat": {
     "lineMax": 200,
@@ -79,20 +83,30 @@
         "name": "Night Owls",
         "tag": "OWL",
         "notice": "Quiet routes, fair fees.",
-        "leader": "g-sandbox-kai"
+        "leader": "g-sandbox-kai",
+        "terms": {
+          "fee": 200
+        }
       },
       {
         "name": "Neon Drift",
         "tag": "NEON",
         "notice": "We take the long tunnels.",
-        "leader": "g-sandbox-lia"
+        "leader": "g-sandbox-lia",
+        "terms": {
+          "vouch": true
+        }
       },
       {
         "name": "Iron Pellets",
         "tag": "IRON",
         "notice": "",
-        "leader": "g-sandbox-max"
+        "leader": "g-sandbox-max",
+        "terms": {
+          "deliveries": 3
+        }
       }
-    ]
+    ],
+    "statsKey": "requiem.clans.sandbox.stats"
   }
 }

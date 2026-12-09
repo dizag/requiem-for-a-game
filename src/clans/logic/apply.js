@@ -5,7 +5,8 @@
 // chat  [{clan, line}]            a new chat line
 // touch [id]                      players whose own view changed
 // wallet [{who, delta, why}]      wallet moves for the host to make
-// ctx = { now, cfg (src/config/clans.json), newId(), balance(id) }.
+// ctx = { now, cfg (src/config/clans.json), newId(), balance(id),
+//         delivered(id) (packages the player delivered in the game) }.
 import { LIFE } from "./act-life.js";
 import { MEMBERS } from "./act-members.js";
 import { APPLY } from "./act-apply.js";

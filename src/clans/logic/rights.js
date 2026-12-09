@@ -9,6 +9,7 @@ export const RIGHTS = {
   clanApply:    ["none"],
   clanApplyOk:  ["leader", "officer"],
   clanApplyNo:  ["leader", "officer"],
+  clanVouch:    ["leader", "officer", "member"],
   clanDecline:  ["none", "leader", "officer", "member"],
   clanInvite:   ["leader", "officer"],
   clanKick:     ["leader", "officer"],

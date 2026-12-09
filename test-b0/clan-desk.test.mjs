@@ -23,7 +23,7 @@ function setup(){
 test("hello: the player gets clanMe with no clan and no invites, and an empty log", async () => {
   const { desk, last } = setup();
   await desk.hello("ana", "ANA");
-  assert.deepEqual(last("ana", "clanMe"), { t: "clanMe", clan: null, invites: [], nicks: {} });
+  assert.deepEqual(last("ana", "clanMe"), { t: "clanMe", clan: null, invites: [], nicks: {}, history: [], askers: {} });
   assert.deepEqual(last("ana", "clanLog"), { t: "clanLog", lines: [] });
 });
 

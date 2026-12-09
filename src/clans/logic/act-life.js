@@ -5,6 +5,8 @@
 import { clanOf, memberOf } from "./state.js";
 import { badName, badTag, tagTaken, badFrame, freeFrame } from "./checks.js";
 import { ROLES } from "./rights.js";
+import { noTerms, TERM_CHECKS } from "./terms.js";
+import { remember } from "./history.js";
 
 const no = (key, args = {}) => ({ key, args });
 
@@ -18,7 +20,7 @@ function create(s, by, m, { now, cfg, newId }, out){
   s.clans[id] = {
     id, name: m.name.trim(), tag: m.tag.trim().toUpperCase(), frame, createdAt: now,
     members: [{ id: by, role: "leader", joinedAt: now }],
-    invites: [], applies: [], asks: [], vault: { points: 0, ledger: [] }, notice: "",
+    invites: [], applies: [], asks: [], vault: { points: 0, ledger: [] }, notice: "", terms: noTerms(),
   };
   s.players[by].clan = id;
   out.news.push({ clan: id, key: "clan.founded", args: { tag: s.clans[id].tag } });
@@ -31,8 +33,11 @@ const EDITS = {
   tag:    (s, v, cfg, id) => badTag(v, cfg) || (tagTaken(s, v, id) ? "clan.tagTaken" : null),
   notice: (s, v, cfg) => (typeof v === "string" && v.length <= cfg.clan.noticeMax ? null : "clan.badNotice"),
   frame:  (s, v, cfg, id) => badFrame(s, v, cfg, id),
+  ...Object.fromEntries(Object.entries(TERM_CHECKS).map(([k, f]) => [k, (s, v, cfg) => f(v, cfg)])),
 };
 const TIDY = { name: (v) => v.trim(), tag: (v) => v.trim().toUpperCase(), notice: (v) => v.trim(), frame: (v) => v };
+// the join terms live in c.terms, the rest on the clan itself
+const put = (c, k, v) => { if (k in TERM_CHECKS) c.terms[k] = v; else c[k] = TIDY[k](v); };
 
 function edit(s, by, m, { cfg }, out){
   const c = clanOf(s, by);
@@ -41,7 +46,7 @@ function edit(s, by, m, { cfg }, out){
     const bad = EDITS[k](s, m[k], cfg, c.id);
     if (bad) return no(bad);
   }
-  for (const k of keys) c[k] = TIDY[k](m[k]);
+  for (const k of keys) put(c, k, m[k]);
   out.news.push({ clan: c.id, key: "clan.edited", args: {} });
   return null;
 }
@@ -49,6 +54,7 @@ function edit(s, by, m, { cfg }, out){
 function disband(s, by, m, ctx, out){
   const c = clanOf(s, by);
   for (const mem of c.members){
+    remember(s, mem.id, c, "disbanded", ctx);
     s.players[mem.id].clan = null;
     s.players[mem.id].leftAt = ctx.now;
     out.touch.push(mem.id);
