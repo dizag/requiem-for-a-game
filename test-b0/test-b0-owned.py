@@ -6,10 +6,10 @@
 # served by that relay from this repo (PAC_PAGE, default index.html).
 #   O1 MY MAZE (a real click on the lobby row) -> the page plays conquest;
 #      a win injected through the world (dots cleared, towers taken) -> the
-#      win screen shows COMMAND; the page sent the win as the result
+#      maze is claimed by itself (no COMMAND button); the page sent the win as the result
 #      {t:"O", r:{k:"conquered"}} (wire log; Task 8, net §6.5 — it replaced
 #      {t:"conquered"}) and the relay answered owned.
-#   O2 a click on COMMAND sends {k:"own"} -> mode "owned"; the panel opens.
+#   O2 the win sends {k:"own"} by itself -> mode "owned"; the panel is open.
 #   O3 the panel: the first live ghost's button, GUARD, passive, one tap on
 #      the plan at the ghost's cell -> at once it carries the patrol template
 #      (the +-3 square around the tap, the default range from config.json).
@@ -23,7 +23,7 @@
 #      answer before restore -> a clean owned maze (no templates, full dots) and the
 #      message key "owned.snapMismatch" (shown via t()).
 #   V1 ?dev=visit: no relay socket, a conquest world with 2 heroes; a win,
-#      COMMAND -> owned; hero 1 is foreign and the bot walks it; an
+#      owned by itself; hero 1 is foreign and the bot walks it; an
 #      aggressive GUARD (the panel, the first live ghost) kills hero 1 within
 #      600 ticks of the bot walking into its range.
 # Run (cwd = the repo):
@@ -103,7 +103,7 @@ def main():
         except Exception: pass
     if fails:
         print("\nRED: " + "; ".join(fails)); sys.exit(1)
-    print("\nGREEN: COMMAND, the panel, the owned maze remembered by the relay, "
+    print("\nGREEN: the win claims the maze, the panel, the owned maze remembered by the relay, "
           "the snap mismatch and the dev visit")
 
 def run_owned(b):
@@ -121,24 +121,19 @@ def run_owned(b):
     time.sleep(0.5)
     A.evaluate(WIN)
     A.evaluate(NUDGE)
-    s = wait(lambda: (lambda x: x if x["state"] == "win" and x["conquered"] else None)(A.evaluate(ST)), 5)
+    s = wait(lambda: (lambda x: x if x["conquered"] else None)(A.evaluate(ST)), 5)
     check(bool(s), "O1b the injected win is a conquest win", A.evaluate(ST))
-    btn = wait(lambda: A.is_visible("#cmdBtn") and A.inner_text("#cmdBtn") == "COMMAND", 5)
-    check(bool(btn), "O1c the win screen shows COMMAND",
-          A.evaluate("() => document.getElementById('cmdBtn') && document.getElementById('cmdBtn').outerHTML"))
     sent = wait(lambda: A.evaluate("() => window.__PAC_APP.net().owned && "
                                    "window.__PAC_APP.net().wire.some((e) => e.d === 'tx' && "
                                    "e.t === 'O' && e.k === 'conquered')"), 5)
     check(bool(sent), "O1d the page sent O conquered and the relay answered owned",
           A.evaluate("() => window.__PAC_APP.net()"))
-    time.sleep(3.0)    # past the 2.5 s win -> menu: the win screen stays
-    check(not A.evaluate("() => window.__PAC_APP.lobby.isOpen()") and A.is_visible("#cmdBtn"),
-          "O1e the win screen with COMMAND stays (no menu over it)")
-    if not btn: return
-    A.click("#cmdBtn")
-    s = wait(lambda: (lambda x: x if x["mode"] == "owned" and x["state"] == "play" else None)(A.evaluate(ST)), 5)
-    check(bool(s), "O2a COMMAND sends own -> the maze is owned", A.evaluate(ST))
-    check(bool(wait(lambda: A.is_visible("#cmdPanel"), 3)), "O2b the command panel opens")
+    s = wait(lambda: (lambda x: x if x["mode"] == "owned" and x["state"] == "play" else None)(A.evaluate(ST)), 8)
+    check(bool(s), "O2a the win sends own by itself -> the maze is owned", A.evaluate(ST))
+    check(bool(wait(lambda: A.is_visible("#cmdPanel"), 3)), "O2b the command panel is open")
+    time.sleep(3.0)    # play goes on: no menu over the owned maze
+    check(not A.evaluate("() => window.__PAC_APP.lobby.isOpen()"),
+          "O1e the owned maze stays (no menu over it)")
     if not s: return
     reg, want, gi = guard_ghost(A, "passive")
     check(gi >= 0 and reg == want, "O3a a ghost's button, GUARD, a tap: the +-3 area", (gi, reg, want))
@@ -231,13 +226,9 @@ def run_visit(b):
     P.evaluate(WIN)
     P.evaluate("() => { window.world.layerState.portals.finisher = 0; return true; }")
     P.evaluate(NUDGE)
-    btn = wait(lambda: P.is_visible("#cmdBtn"), 5)
-    check(bool(btn), "V1b the dev win shows COMMAND", P.evaluate(ST))
-    if not btn: return
-    P.click("#cmdBtn")
-    s = wait(lambda: (lambda x: x if x["mode"] == "owned" else None)(P.evaluate(ST)), 5)
+    s = wait(lambda: (lambda x: x if x["mode"] == "owned" else None)(P.evaluate(ST)), 8)
     check(bool(s) and s["alive"] == [True, True] and s["owner"] == 0,
-          "V1c COMMAND -> owned, both heroes alive, hero 1 foreign", s)
+          "V1c the dev win -> owned by itself, both heroes alive, hero 1 foreign", s)
     if not s: return
     reg, want, gi = guard_ghost(P, "aggressive")
     s = wait(lambda: (lambda x: x if gi >= 0 and x["tplx"][gi] else None)(P.evaluate(ST)), 5)

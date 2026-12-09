@@ -24,8 +24,8 @@ def s1(g):
           "S1b the conquest win: owned, the room becomes the 8-seat owned room (siegeNow)", st(A))
     code = A.evaluate(SG)["home"]
     check(bool(code) and code in A.evaluate(SG)["mine"], "S1c A owns its home code", A.evaluate(SG))
-    A.evaluate("() => window.__PAC_APP.exit()")      # before COMMAND: the record has no owned snap
-    check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S1d EXIT before COMMAND: the lobby")
+    A.evaluate("() => window.__PAC_APP.exit()")      # right after the win: the record has no owned snap
+    check(bool(wait(lambda: A.evaluate(LOBBY), 5)), "S1d EXIT right after the win: the lobby")
     time.sleep(0.6)
     A.__rx.clear()
     A.click("button[data-x='maze']")
@@ -58,10 +58,8 @@ def s2(g):
     HUDNET = "() => { const e = document.querySelector('.hud-net'); return e && e.offsetParent ? e.textContent : ''; }"
     ba = wait(lambda: (lambda b: b if ASLEEP in b else None)(A.evaluate(HUDNET)), 4)
     check(bool(ba), "S2a' the asleep line is shown on screen (the HUD's net line)", A.evaluate(HUDNET))
-    vb = wait(lambda: A.is_visible("#cmdBtn"), 4)
-    if vb: A.click("#cmdBtn")                                      # the commander's COMMAND button
-    check(bool(vb) and bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
-          "S2b COMMAND shows for the commander; a click opens the panel")
+    check(bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
+          "S2b the commander's panel is open by itself (no COMMAND button)")
     t0 = st(A)["tick"] if s else -1
     time.sleep(1.5)
     s2 = st(A)
@@ -149,10 +147,8 @@ def s4(g):
                       and x["opened"] and x["alive"][bseat] else None)(st(A)), 10)
     check(bool(s), "S4a WATCH on the alert bar: A watches the live maze", st(A))
     if not s: return False
-    vb = wait(lambda: A.is_visible("#cmdBtn"), 4)
-    if vb and not A.is_visible("#cmdPanel"): A.click("#cmdBtn")
-    check(bool(vb) and bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
-          "S4b COMMAND opens the commander's panel")
+    check(bool(wait(lambda: A.is_visible("#cmdPanel"), 4)),
+          "S4b the commander's panel is open by itself")
     check(bool(wait(lambda: A.is_visible(".hud-siege"), 4)), "S4c A's siege bar shows",
           A.evaluate("() => document.querySelector('.hud-siege').outerHTML"))
     bm = A.evaluate(BANNER)

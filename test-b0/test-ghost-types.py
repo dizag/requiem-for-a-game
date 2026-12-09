@@ -5,7 +5,7 @@
 # and on B's world. Modelled on test-b0-owned.py and test-siege.py.
 # (AMBUSH's behaviour is proven without a browser by ghost-ambush.test.mjs;
 # nothing here needs a ghost to chase, catch or reach a hero.)
-#   G1  A takes its maze (MY MAZE, the injected conquest win, COMMAND):
+#   G1  A takes its maze (MY MAZE, the injected conquest win, owned by itself):
 #       owned, the panel opens: the four types, aggressive / passive,
 #       Stealth / Rush, nothing lit (no ghost picked yet).
 #   G3  B joins A's maze by its code (the lobby is ENTER only since
@@ -149,7 +149,7 @@ def run(b):
     cA, A = tab(b, "alpha"); cB, B = tab(b, "bravo")
     st = lambda p: p.evaluate(ST)
 
-    # ---------------- G1: A takes its maze, COMMAND ----------------
+    # ---------------- G1: A takes its maze ----------------
     A.click("button[data-x='maze']")
     s = wait(lambda: (lambda x: x if x and x["state"] == "play" and x["mode"] == "conquest"
                       and x["net"] and x["opened"] else None)(st(A)), 10)
@@ -158,19 +158,12 @@ def run(b):
     time.sleep(0.5)
     A.evaluate(WIN)
     A.evaluate(NUDGE)
-    btn = wait(lambda: A.is_visible("#cmdBtn") and A.inner_text("#cmdBtn") == "COMMAND", 8)
-    check(bool(btn), "G1b the win screen shows COMMAND", st(A))
-    if not btn: return
-    wait(lambda: A.evaluate("() => window.__PAC_APP.net().owned"), 5)
+    check(bool(wait(lambda: A.evaluate("() => window.__PAC_APP.net().owned"), 8)),
+          "G1b the win: the relay answered owned", st(A))
     owned_now = lambda: (lambda x: x if x["mode"] == "owned" and x["state"] == "play" else None)(st(A))
-    A.click("#cmdBtn")
-    s = wait(owned_now, 6)
-    if not s:       # the first click came before the relay's own answer: once more
-        note("COMMAND once more: " + str(st(A))[:200])
-        A.click("#cmdBtn")
-        s = wait(owned_now, 6)
+    s = wait(owned_now, 8)     # the win claims the maze by itself (no COMMAND button)
     check(bool(s) and bool(wait(lambda: A.is_visible("#cmdPanel"), 3)),
-          "G1c COMMAND -> owned, the panel opens", st(A))
+          "G1c the win -> owned by itself, the panel is open", st(A))
     if not s: return
     pn = panel(A)
     check(pn["types"] == [["guard", "GUARD", ""], ["patrol", "PATROL", ""],
