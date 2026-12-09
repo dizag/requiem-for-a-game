@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requiem for a Game · Clans</title>
+<style>
+  html{color-scheme:dark}
+  html,body{margin:0;color:#cfe0ff;
+    background:#04060d radial-gradient(120% 80% at 50% -12%,#0b1533 0%,rgba(11,21,51,0) 60%);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+  [hidden]{display:none!important}
+  .wrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 10px 28px}
+  h1{margin:0;font-size:17px;letter-spacing:1px;color:#4df2ff}
+  h2{margin:0 0 8px;font-size:14px;letter-spacing:1px;color:#4df2ff}
+  h3{margin:10px 0 4px;font-size:12px;letter-spacing:1px;color:#ffd27a}
+  .panel{width:min(96vw,980px);box-sizing:border-box;background:rgba(7,11,30,.94);
+    border:1px solid rgba(77,242,255,.5);border-radius:14px;padding:12px}
+  .lead,.note{color:#9fb0e8;font-size:11px;line-height:1.4;margin:0}
+  input,select{font:inherit;font-size:16px;background:#030614;color:#dfe6ff;min-width:0;
+    border:1px solid rgba(77,242,255,.35);border-radius:10px;padding:9px 10px}
+  button{font:inherit;font-size:13px;font-weight:700;padding:9px 12px;color:#04121a;
+    background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
+  button.alt{background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
+  button.ghost{background:none;color:#cfe0ff;border:1px solid rgba(77,242,255,.35)}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .grow{flex:1 1 140px}
+  .cols{width:min(96vw,980px);display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+  .cols .panel{width:auto}
+  @media (max-width:760px){.cols{grid-template-columns:1fr}}
+  #who button[aria-pressed="true"]{outline:2px solid #ffd27a}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);vertical-align:middle}
+  /* the clan's frame goes AROUND the player's own colour, never over it (owner 2026-12-09) */
+  .ring{display:inline-flex;padding:2px;border:2px solid var(--c);border-radius:50%;vertical-align:middle}
+  .swatch{display:inline-block;width:12px;height:12px;border:2px solid var(--c);border-radius:4px;vertical-align:middle}
+  #clanBox{border-color:var(--c)}
+  #clanBox .head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  #clanBox .tag{color:var(--c);font-weight:700;font-size:15px}
+  #clanBox .name{font-size:15px;color:#fff}
+  .vault{color:#ffd27a;font-weight:700}
+  table{border-collapse:collapse;width:100%}
+  td{padding:5px 6px;border-bottom:1px solid rgba(77,242,255,.12);vertical-align:middle}
+  td:first-child{white-space:nowrap}
+  td.acts{text-align:right}
+  td.acts button{padding:5px 8px;font-size:11px;margin:2px}
+  ul{list-style:none;margin:0;padding:0}
+  li{padding:4px 0}
+  #lines{height:260px;overflow-y:auto;border:1px solid rgba(77,242,255,.15);border-radius:10px;padding:6px;margin-bottom:8px}
+  #lines .at{color:#7f8bb0;font-size:11px}
+  #lines b{color:var(--c)}
+  #feed li.event{color:#cfe0ff}
+  #feed li.no{color:#ff8a8a}
+  #feed{max-height:220px;overflow-y:auto}
+  :where(button,input,select,[tabindex]):focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+  @media (pointer:coarse){button,input,select{min-height:44px}}
+  @media (forced-colors:active){
+    button{border:1px solid ButtonText}
+    .dot,.ring,.swatch{forced-color-adjust:none}
+  }
+</style>
+</head>
+<body>
+<!-- the sandbox page's markup (src/clans/page/view.js clones these; [data-t]
+     = the text key, [data-f] = a field it fills, [data-in] = a field the
+     commands read, [data-x] = a command, [data-need] = a message the rank
+     must be allowed to send) -->
+<template id="clPlayerTpl"><button type="button" class="ghost" data-x="playAs"><span class="dot" data-f="dot"></span> <span data-f="nick"></span></button></template>
+<template id="clInviteTpl"><li class="row"><span class="swatch" data-f="frame"></span><b data-f="tag"></b><span class="grow" data-f="name"></span><button type="button" data-x="accept" data-t="clans.accept"></button><button type="button" class="alt" data-x="decline" data-t="clans.decline"></button></li></template>
+<template id="clMemberTpl"><tr><td><span class="ring" data-f="ring"><span class="dot" data-f="dot"></span></span> <span data-f="nick"></span></td><td class="note" data-f="role"></td><td class="acts"><button type="button" class="ghost" data-x="makeOfficer" data-t="clans.makeOfficer"></button><button type="button" class="ghost" data-x="makeMember" data-t="clans.makeMember"></button><button type="button" class="ghost" data-x="handLead" data-t="clans.handLead"></button><button type="button" class="alt" data-x="kick" data-t="clans.kick"></button></td></tr></template>
+<template id="clAskTpl"><li class="row"><span class="grow" data-f="line"></span><button type="button" data-x="askOk" data-need="clanAskOk" data-t="clans.ok"></button><button type="button" class="alt" data-x="askNo" data-need="clanAskNo" data-t="clans.no"></button></li></template>
+<template id="clLineTpl"><li><span class="at" data-f="at"></span> <b data-f="nick"></b> <span data-f="text"></span></li></template>
+<template id="clFeedTpl"><li></li></template>
+<template id="clOptionTpl"><option></option></template>
+
+<div class="wrap">
+  <section class="panel">
+    <h1 data-t="clans.title"></h1>
+    <p class="lead" data-t="clans.lead"></p>
+    <h3 data-t="clans.playAs"></h3>
+    <div class="row" id="who"></div>
+    <div class="row" style="margin-top:10px">
+      <span class="vault grow" id="purse"></span>
+      <button type="button" data-x="fakeFee" data-t="clans.fakeFee"></button>
+      <button type="button" class="ghost" data-x="reset" data-t="clans.reset"></button>
+    </div>
+    <p class="note" id="feeHint"></p>
+  </section>
+
+  <div class="cols">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <section class="panel" id="noClan">
+        <h2 data-t="clans.none"></h2>
+        <h3 data-t="clans.create"></h3>
+        <div class="row">
+          <input class="grow" data-in="name" data-t-placeholder="clans.name" maxlength="24">
+          <input style="width:6em" data-in="tag" data-t-placeholder="clans.tag" maxlength="4">
+          <button type="button" data-x="create" data-t="clans.found"></button>
+        </div>
+        <h3 data-t="clans.invites"></h3>
+        <p class="note" id="noInvites" data-t="clans.noInvites"></p>
+        <ul id="invites"></ul>
+      </section>
+
+      <section class="panel" id="clanBox">
+        <div class="head"><span class="tag" data-f="tag"></span><span class="name" data-f="name"></span></div>
+        <p class="note" data-f="notice"></p>
+        <h3 data-t="clans.members"></h3>
+        <table><tbody id="members"></tbody></table>
+        <p class="note" id="pending"></p>
+        <div class="row" data-need="clanInvite" style="margin-top:8px">
+          <select class="grow" data-in="inviteWho" aria-label="Player"></select>
+          <button type="button" data-x="invite" data-t="clans.invite"></button>
+        </div>
+
+        <h3 class="vault" data-f="vault"></h3>
+        <div class="row">
+          <input style="width:7em" type="number" min="1" step="1" inputmode="numeric" data-in="amount" data-t-placeholder="clans.amount">
+          <button type="button" data-x="deposit" data-need="clanDeposit" data-t="clans.deposit"></button>
+          <button type="button" data-x="withdraw" data-need="clanWithdraw" data-t="clans.withdraw"></button>
+          <button type="button" data-x="ask" data-need="clanAsk" data-t="clans.ask"></button>
+        </div>
+        <div id="asksBox">
+          <h3 data-t="clans.asks"></h3>
+          <ul id="asks"></ul>
+        </div>
+
+        <div data-need="clanEdit">
+          <h3 data-t="clans.edit"></h3>
+          <div class="row">
+            <input class="grow" data-in="editName" data-t-placeholder="clans.name" maxlength="24">
+            <input style="width:6em" data-in="editTag" data-t-placeholder="clans.tag" maxlength="4">
+            <select data-in="editFrame" aria-label="Frame colour"></select>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <input class="grow" data-in="editNotice" data-t-placeholder="clans.notice" maxlength="200">
+            <button type="button" data-x="save" data-t="clans.save"></button>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="ghost" data-x="leave" data-need="clanLeave" data-t="clans.leave"></button>
+          <button type="button" class="alt" data-x="disband" data-need="clanDisband" data-t="clans.disband"></button>
+        </div>
+      </section>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <section class="panel" id="chatBox">
+        <h2 data-t="clans.chat"></h2>
+        <ul id="lines" aria-live="polite"></ul>
+        <div class="row">
+          <input class="grow" data-in="say" maxlength="200" data-t-placeholder="clans.chatHint">
+          <button type="button" data-x="say" data-t="clans.say"></button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2 data-t="clans.feed"></h2>
+        <ul id="feed" aria-live="polite"></ul>
+      </section>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/clans/page/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+{
+  "clan": {
+    "maxMembers": 8,
+    "nameMin": 3,
+    "nameMax": 24,
+    "tagMin": 2,
+    "tagMax": 4,
+    "noticeMax": 200,
+    "inviteTtlMs": 86400000,
+    "invitesMax": 10,
+    "rejoinCoolMs": 3600000,
+    "ledgerKeep": 100,
+    "feeCutPct": 10,
+    "askTtlMs": 86400000,
+    "asksMax": 1,
+    "frames": [
+      "#ff5ec8",
+      "#5ff2d8",
+      "#ffd27a",
+      "#8a7dff",
+      "#7dff8a",
+      "#ff8a5e",
+      "#5ea8ff",
+      "#f2f2f2"
+    ]
+  },
+  "chat": {
+    "lineMax": 200,
+    "keep": 100,
+    "minGapMs": 1000
+  },
+  "sandbox": {
+    "startPoints": 1000,
+    "feeTest": 100,
+    "players": [
+      {
+        "id": "g-sandbox-ana",
+        "nick": "ANA",
+        "color": "#ffd84d"
+      },
+      {
+        "id": "g-sandbox-bob",
+        "nick": "BOB",
+        "color": "#4dd2ff"
+      },
+      {
+        "id": "g-sandbox-cez",
+        "nick": "CEZ",
+        "color": "#ff7a4d"
+      },
+      {
+        "id": "g-sandbox-dim",
+        "nick": "DIM",
+        "color": "#b07dff"
+      }
+    ],
+    "feedKeep": 30,
+    "storeKey": "requiem.clans.sandbox",
+    "walletKey": "requiem.clans.sandbox.wallet"
+  }
+}

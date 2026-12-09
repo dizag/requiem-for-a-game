@@ -11,5 +11,6 @@ import net from "./en/net.js";
 import admin from "./en/admin.js";
 import account from "./en/account.js";
 import settings from "./en/settings.js";
+import clans from "./en/clans.js";
 
-export default { ...game, ...command, ...lobby, ...world, ...net, ...admin, ...account, ...settings };
+export default { ...game, ...command, ...lobby, ...world, ...net, ...admin, ...account, ...settings, ...clans };
