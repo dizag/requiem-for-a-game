@@ -24,14 +24,18 @@
     max-width:none;max-height:none;background:none;border-color:transparent;box-shadow:none;pointer-events:none}
   #menu.show ~ .wrap #miniCv{visibility:hidden}
   /* the event log: a see-through band across the whole bottom of the maze,
-     tall enough to reach just under my hero (render.js anchors the hero
-     140px over the canvas bottom of 640: 19%); each line fades by itself
-     (--evlog-fade); owner 2026-12-08 */
-  .evlog{position:absolute;left:0;right:0;bottom:0;z-index:5;height:19%;box-sizing:border-box;overflow:hidden;
-    display:flex;flex-direction:column;justify-content:flex-end;
+     at most tall enough to reach just under my hero (render.js anchors the
+     hero 140px over the canvas bottom of 640: 19%); each line fades by
+     itself (--evlog-fade); owner 2026-12-08. Owner 2026-12-09: as tall as
+     its lines, never taller than that; more lines scroll (view.js keeps the
+     newest in sight; the wheel / a finger scroll it while it is open) */
+  .evlog{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:19%;min-height:24px;box-sizing:border-box;
+    overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(77,242,255,.45) transparent;
+    display:flex;flex-direction:column;
     gap:2px;padding:5px 8px 5px 34px;border-radius:0 0 6px 6px;background:rgba(4,8,20,.55);border:1px solid rgba(77,242,255,.25);
     font-size:11px;letter-spacing:.4px;color:#dfe9ff;text-shadow:0 0 4px #000;pointer-events:none}
-  .evlog-line{opacity:1;transition:opacity var(--evlog-fade,600ms) linear}
+  .cv-box:has(.evlog-btn[aria-pressed="true"]) .evlog{pointer-events:auto}
+  .evlog-line{flex:none;opacity:1;transition:opacity var(--evlog-fade,600ms) linear}
   .evlog-line.fading{opacity:0}
   .evlog-time{opacity:.6}
   /* owner 2026-12-09: the log's icon in the very corner; it starts closed (new lines show a few

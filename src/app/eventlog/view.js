@@ -2,6 +2,8 @@
 // console in the bottom-left corner of the maze (owner 2026-12-08, "like
 // Counter-Strike"). The markup is index.html's <template id="tpl-evlog-line">;
 // the look and the fade are CSS (.evlog, .evlog-line.fading, --evlog-fade).
+// Owner 2026-12-09: the console is as tall as its lines, at most as tall as
+// before (CSS max-height); past that it scrolls, each draw at the newest.
 // Text is written with textContent only, from lang keys (t).
 //   host: the console's element (#eventLog); o.fadeMs: the fade's length;
 //   o.text(key, args): the lang lookup (t unless a test gives its own).
@@ -34,6 +36,7 @@ export function createEventLogView(host, { fadeMs = 0, text = t } = {}){
       });
       host.replaceChildren(...els);
       host.hidden = lines.length === 0;
+      host.scrollTop = host.scrollHeight;   // past the CSS cap it scrolls: show the newest line
     },
   };
 }
