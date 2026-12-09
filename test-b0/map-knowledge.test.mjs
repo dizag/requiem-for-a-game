@@ -280,3 +280,23 @@ test("market T3: whoseOf is market first, for a guest too; a new player's map ha
   assert.equal(s.whose, "market");
   assert.ok(k.mapOf(null, sock(null)).squares.some((q) => q.whose === "market"), "a guest sees it");
 });
+
+// the market's existing neighbours are fog on everyone's map (so it is not an island)
+test("market fog: a player who knows nothing near the market sees its existing neighbours as fog", () => {
+  const { homes, knowledge: k } = make();
+  homes.load([]);
+  const mk = homes.grid.markets()[0];
+  const nbs = Object.keys(WORLD.sides).map((s) => homes.grid.neighbour(mk.x, mk.y, s)).filter(Boolean);
+  const want = nbs.map((n) => cellOf(n.x, n.y)).sort();
+  assert.ok(want.length > 0 && want.length <= Object.keys(WORLD.sides).length);
+  const m = k.mapOf("cid-NEW", sock("cid-NEW"));
+  assert.deepEqual(m.fog.map((f) => cellOf(f.x, f.y)).sort(), want, "only existing cells, each once");
+  assert.ok(m.fog.every((f) => Object.keys(f).sort().join() === "x,y"));
+  // a neighbour the player knows is a square, not a second (fog) copy
+  k.addKnown("cid-NEW", nbs[0].x, nbs[0].y);
+  const m2 = k.mapOf("cid-NEW", sock("cid-NEW"));
+  assert.ok(m2.squares.some((q) => q.x === nbs[0].x && q.y === nbs[0].y));
+  assert.ok(!m2.fog.some((f) => f.x === nbs[0].x && f.y === nbs[0].y));
+  const keys = m2.fog.map((f) => cellOf(f.x, f.y));
+  assert.equal(new Set(keys).size, keys.length, "no duplicate fog");
+});

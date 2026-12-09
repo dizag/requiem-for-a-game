@@ -115,7 +115,8 @@ class MapKnowledge {
      the CID's known squares as it sees them {x, y, whose, label, home,
      tempo} (home: the owner's home square, ownerHome; tempo: the maze's
      speed percent, a gray one's is its map's base); fog: the
-     existing squares next to them that it does not know, only {x, y};
+     existing squares next to them (and next to the market squares) that it
+     does not know, only {x, y};
      seats: my room's seats' colour squares (seatsOf).
      Never a CID (labels are owner labels). Pushed to every socket of the
      CID when it enters a square (it becomes known) and when a known square
@@ -137,17 +138,23 @@ class MapKnowledge {
       squares.push({ x: x, y: y, whose: whose, label: this.labelOf(sq),
                      home: this.ownerHome(sq), tempo: this.tempoOf(sq), normal: this.normalOf(sq), ...this.mineExtra(sq, whose) });
     }
-    for (const c of cells) {
-      const [x, y] = c.split(",").map(Number);
-      if (!grid.at(x, y)) continue;
-      for (const side of Object.keys(this.world.sides)) {
-        const nb = grid.neighbour(x, y, side);
-        if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;
-        seen.add(cellOf(nb.x, nb.y));
-        fog.push({ x: nb.x, y: nb.y });
-      }
-    }
+    const markets = this.homes.grid.markets().map((m) => cellOf(m.x, m.y));
+    // fog around the CID's own known squares, and around the market (owner
+    // 2026-12-09: it is entered only by a portal from a neighbour, so those show)
+    for (const c of [...cells, ...markets]) this.fogAround(c, seen, fog);
     return { t: "map", here: here, squares: squares, fog: fog, seats: this.seatsOf(r) };
+  }
+  // push the existing grid neighbours of cell "x,y" not yet in `seen` into `fog`
+  fogAround(c, seen, fog) {
+    const grid = this.homes.grid;
+    const [x, y] = c.split(",").map(Number);
+    if (!grid.at(x, y)) return;
+    for (const side of Object.keys(this.world.sides)) {
+      const nb = grid.neighbour(x, y, side);
+      if (!nb || seen.has(cellOf(nb.x, nb.y))) continue;
+      seen.add(cellOf(nb.x, nb.y));
+      fog.push({ x: nb.x, y: nb.y });
+    }
   }
   /* remote command Task 1: only MY squares carry the maze `code` and the
      `attackers` now in it (a sleeping or unopened maze: 0); others: nothing */

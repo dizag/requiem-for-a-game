@@ -534,8 +534,9 @@ test("map shows only known", async () => {
   assert.equal(sq(hb.x, hb.y).whose, "foreign");
   assert.ok(sq(hb.x, hb.y).label.length > 0);
   const near = (h) => [ha, hb].some((k) => Math.abs(k.x - h.x) + Math.abs(k.y - h.y) === 1);
-  // Market T4: the grid also holds (1,-1), grown on the way to the market spot
-  const want = [...others.filter(near).map((h) => h.x + "," + h.y), "1,-1"].sort();
+  // Market T4: the grid also holds (1,-1), grown on the way to the market spot;
+  // the market's (2,0) existing neighbours are fog too: (1,-1), (2,-1)
+  const want = [...others.filter(near).map((h) => h.x + "," + h.y), "1,-1", "2,-1"].sort();
   assert.ok(want.length > 0, "no square next to a or b");
   assert.deepEqual(m.fog.map((f) => f.x + "," + f.y).sort(), want, "the fog is not the unknown neighbours");
   for (const f of m.fog) assert.deepEqual(Object.keys(f).sort(), ["x", "y"], "the fog tells more than a place");
