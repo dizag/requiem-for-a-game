@@ -169,8 +169,9 @@ function createGrid({ world, squares = [], rnd }) {
      world.json marketGrowCap squares (a spot never reached, or a taken one,
      falls back to the last one made; one square at least). */
   function grow(spot) {
+    const cap = Math.max(1, Number.isFinite(world.marketGrowCap) ? world.marketGrowCap : 1);   // a bad config still makes one square
     let sq = null, at = find(spot.x, spot.y);
-    for (let n = 0; n < world.marketGrowCap && (!sq || !at); n++) {
+    for (let n = 0; n < cap && (!sq || !at); n++) {
       sq = fresh();
       touch(sq);
       at = find(spot.x, spot.y);

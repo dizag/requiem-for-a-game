@@ -339,3 +339,11 @@ test("a free idx-0 square does not become the market while the spot has no squar
   assert.equal(g.at(0, 0).owner, null, "idx 0 stays free");
   assert.equal(g.markets().length, 1);
 });
+
+test("a world without marketGrowCap still gets a market", () => {
+  const { marketGrowCap, ...bare } = WORLD;
+  const g = createGrid({ world: bare, squares: [], rnd: seeded(42) });
+  const m = g.ensureMarket({ x: 2, y: 0 });
+  assert.equal(m.kind, "market");
+  assert.equal(g.markets().length, 1);
+});
