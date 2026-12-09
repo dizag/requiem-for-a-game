@@ -520,11 +520,8 @@ def run(b):
     check(not A.evaluate(RX, "refused"), "W6i the own entry is not refused", A.evaluate(RX, "refused"))
 
     # ---------------- W7: the world map ----------------
-    A.evaluate("() => { window.__RX.length = 0; }")
-    # (owner 2026-12-06: the map is open from the start; MAP closes it, and
-    # opening it again asks the relay for a fresh one)
-    if not A.evaluate("() => document.getElementById('worldMap').hidden"): A.click("#mapBtn")
-    A.click("#mapBtn")
+    # (owner 2026-12-09: the map is always open and there is no MAP button;
+    # the relay's maps since the join are kept in __RX)
     mp = wait(lambda: [m for m in A.evaluate(RX, "map") if m["here"]], 5)
     m = mp[-1] if mp else None
     sq = {(q["x"], q["y"]): q for q in (m or {}).get("squares", [])}
@@ -560,7 +557,6 @@ def run(b):
     check(near(pix(0, 0), pal["mine"]), "W7d (0,0) painted in the mine colour %s" % pal["mine"], pix(0, 0))
     # B's home is (1,0): its colour is the tint x + 3y = 1 (app/worldmap/tint.js)
     check(near(pix(1, 0), pal["owners"][1]), "W7e (1,0) painted in B's home colour %s" % pal["owners"][1], pix(1, 0))
-    A.click("#mapBtn")
 
     # ---------------- W8: the relay restarts on the same data ----------------
     home0 = A.evaluate(PROBE, [{"t": "home"}, "home"])

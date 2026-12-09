@@ -74,7 +74,6 @@ import { createViewToggle } from "./view-mode/view.js";
 import { createSurface } from "./view-mode/surface.js";
 import { scaledDesk } from "./view-mode/desk-scale.js";
 import { createDock } from "./view-mode/dock.js";
-import { createMapPin } from "./view-mode/map-pin.js";
 import { hotkeyCalls, escClosers } from "./view-mode/desktop-calls.js";
 import { escChain } from "./view-mode/esc-chain.js";
 import { createExitConfirm } from "./view-mode/exit-confirm.js";
@@ -233,7 +232,7 @@ const mapPick = (code) => {
   const pick = mapPickWatch({ watching: watching(), curCode: state.curCode, isMine: (c) => state.isMine(c) }, code);
   if (pick) play(pick); else command.target.pick(code);
 };
-const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap"), toggle: $("mapBtn") },
+const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap") },
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
   goal: () => mission.goal()?.dest ?? null,
   marks: () => command.marks(), onPick: mapPick, book: command.book, startOpen: true });
@@ -332,10 +331,9 @@ document.addEventListener("visibilitychange", () => {
 // with the M / C / L / Esc hotkeys, north up, the canvas at its box x DPR and the
 // event log in the side column. "Leave the game?" (Esc with nothing open, EXIT in
 // desktop) leaves as EXIT does in mobile.
-const mapPin = createMapPin({ map: worldMap.controller, button: $("mapBtn") });
 const exitConfirm = createExitConfirm({ doc: document, tpl: "exitConfirmTpl", t, onYes: () => exitRoom() });
 const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission,
-  command: panel, map: { isOpen: () => worldMap.controller.isOpen() && !mapPin.pinned(), close: () => worldMap.controller.toggle() } }),
+  command: panel }),
   () => exitConfirm.ask());
 // keys sleep under the lobby, the exit dialog and the Settings panel (its own Esc / Enter / Space work there)
 const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen() && !settingsPanel.isOpen();
@@ -352,14 +350,14 @@ const resizeWatch = (el, f) => {
   return () => ro.disconnect();
 };
 const viewToggle = createViewToggle(document, { t, onToggle: () => viewMode.toggle(),
-  hints: [["mapBtn", "hint.map"], ["cmdBtn", "hint.command"], ["eventLogBtn", "hint.log"], ["exit", "hint.exit"],
+  hints: [["cmdBtn", "hint.command"], ["eventLogBtn", "hint.log"], ["exit", "hint.exit"],
           ["siegeAlert", "hint.jump", '[data-x="jump"]']] });   // the alert bar is in the page (createAlertBar)
 const viewMode = createViewMode({
   model: new ViewModel({ desktopBrowser: isDesktopBrowser(navigator), store: storeOf("localStorage") }),
   body: document.body, sets: INPUT_SETS, render, view: viewToggle,
   parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
                           dpr: () => window.devicePixelRatio || 1 }),
-          createDock($("eventLog"), { parent: $("cmd").parentElement, before: $("cmd").nextSibling }), mapPin],
+          createDock($("eventLog"), { parent: $("cmd").parentElement, before: $("cmd").nextSibling })],
 });
 $("exit").addEventListener("click", byView(() => viewMode.view(), { mobile: () => exitRoom(), desktop: () => exitConfirm.ask() }));
 // a tab close / reload / navigation: my owned maze sends its last snapshot

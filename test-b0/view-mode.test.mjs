@@ -4,7 +4,6 @@
 // button), the Esc closers' order, Esc's preventDefault, EXIT by view.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMapPin } from "../src/app/view-mode/map-pin.js";
 import { ViewModel } from "../src/app/view-mode/model.js";
 import { isDesktopBrowser } from "../src/app/view-mode/browser-kind.js";
 import { createViewMode, byView } from "../src/app/view-mode/controller.js";
@@ -172,20 +171,6 @@ test("the icon switch (data-view-icon) keeps its picture: the label goes to the 
   assert.equal(icon.title, "<view.mobile>");
 });
 
-test("desktop view: the world map stays open and its MAP button hides; mobile brings the button back", () => {
-  let opens = 0;
-  const button = { hidden: false };
-  const pin = createMapPin({ map: { open: () => opens++ }, button });
-  assert.equal(pin.pinned(), false);
-  pin.desktop();
-  assert.equal(button.hidden, true);
-  assert.equal(opens, 1);
-  assert.equal(pin.pinned(), true);
-  pin.mobile();
-  assert.equal(button.hidden, false);
-  assert.equal(pin.pinned(), false);
-});
-
 // ---- the canvas surface ----
 test("desktop: the backing store is the box x DPR; mobile: back to 460x640", () => {
   const canvas = { width: 460, height: 640 };
@@ -249,12 +234,12 @@ test("C clicks COMMAND only while its button is shown (the command right)", () =
   assert.deepEqual(clicks, []);
   els.cmdBtn.hidden = false;
   calls.onCommand(); calls.onMap(); calls.onLog(); calls.onEscape();
-  assert.deepEqual(clicks, ["cmd", "map", "log", "esc"]);
+  assert.deepEqual(clicks, ["cmd", "log", "esc"]);   // no MAP button: M does nothing
   const none = hotkeyCalls(() => null, () => {});
   none.onCommand(); none.onMap(); none.onLog();   // no button: nothing, no throw
 });
-test("Esc closes in order: exit dialog, shop, portal, mission, COMMAND, world map, then asks", () => {
-  const order = ["exit", "shop", "portal", "mission", "command", "map"];
+test("Esc closes in order: exit dialog, shop, portal, mission, COMMAND, then asks (the world map stays open)", () => {
+  const order = ["exit", "shop", "portal", "mission", "command"];
   const parts = {}, closed = [];
   for (const k of order) parts[k] = { open: true, isOpen(){ return this.open; }, close(){ this.open = false; closed.push(k); } };
   let asks = 0;
