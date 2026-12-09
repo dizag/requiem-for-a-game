@@ -24,11 +24,13 @@ export function roleOf(s, by){
   return m ? m.role : "none";
 }
 
-// drop invites and asks whose time ran out
+// drop invites, asks and join asks whose time ran out (a clan saved before
+// join asks existed gets an empty list)
 export function prune(s, now){
   for (const c of Object.values(s.clans)){
     c.invites = c.invites.filter((i) => i.until > now);
     c.asks = c.asks.filter((a) => a.until > now);
+    c.applies = (c.applies || []).filter((a) => a.until > now);
   }
   return s;
 }

@@ -18,7 +18,7 @@ function create(s, by, m, { now, cfg, newId }, out){
   s.clans[id] = {
     id, name: m.name.trim(), tag: m.tag.trim().toUpperCase(), frame, createdAt: now,
     members: [{ id: by, role: "leader", joinedAt: now }],
-    invites: [], asks: [], vault: { points: 0, ledger: [] }, notice: "",
+    invites: [], applies: [], asks: [], vault: { points: 0, ledger: [] }, notice: "",
   };
   s.players[by].clan = id;
   out.news.push({ clan: id, key: "clan.founded", args: { tag: s.clans[id].tag } });
@@ -54,6 +54,7 @@ function disband(s, by, m, ctx, out){
     out.touch.push(mem.id);
   }
   for (const i of c.invites) out.touch.push(i.id);
+  for (const a of c.applies) out.touch.push(a.id);
   out.news.push({ clan: null, key: "clan.disbanded", args: { tag: c.tag }, to: c.members.map((x) => x.id) });
   delete s.clans[c.id];
   delete s.chat[c.id];

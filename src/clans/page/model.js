@@ -3,7 +3,7 @@
 // shows. Pure: receive() folds one server message in, screen() reads it.
 import { may, mayKick, RIGHTS } from "../logic/rights.js";
 
-export const newPlayer = () => ({ me: null, lines: [], feed: [], nicks: {} });
+export const newPlayer = () => ({ me: null, lines: [], feed: [], nicks: {}, list: [] });
 
 const note = (kind) => (p, m, cfg) => {
   p.feed = [{ kind, key: m.key, args: m.args || {} }, ...p.feed].slice(0, cfg.sandbox.feedKeep);
@@ -13,6 +13,7 @@ const note = (kind) => (p, m, cfg) => {
 const ON = {
   clanMe:    (p, m) => { p.me = m; Object.assign(p.nicks, m.nicks); },
   clanLog:   (p, m) => { p.lines = m.lines; },
+  clanList:  (p, m) => { p.list = m.clans; },
   clanChat:  (p, m, cfg) => { p.lines = [...p.lines, m.line].slice(-cfg.chat.keep); },
   clanEvent: note("event"),
   clanNo:    note("no"),
@@ -49,6 +50,7 @@ function clanScreen(p, id, cfg, myRole){
     id: c.id, name: c.name, tag: c.tag, frame: c.frame, notice: c.notice,
     vault: c.vault.points, members,
     asks: c.asks.map((a) => ({ id: a.ask, who: nickOf(p, cfg, a.by), n: a.n })),
+    applies: (c.applies || []).map((a) => ({ id: a.id, who: nickOf(p, cfg, a.id), color: sandboxOf(cfg, a.id).color })),
     pending: c.invites.map((i) => nickOf(p, cfg, i.id)),
     others: cfg.sandbox.players.filter((x) => !inClan.has(x.id)).map((x) => ({ value: x.id, label: x.nick })),
     frames: cfg.clan.frames.map((f) => ({ value: f, label: f, on: f === c.frame })),
@@ -69,6 +71,7 @@ export function screen(p, id, cfg, wallet){
     allowed: new Set(Object.keys(RIGHTS).filter((t) => may(myRole, t))),
     invites: p.me ? p.me.invites.map((i) => ({ id: i.clan, tag: i.tag, name: i.name, frame: i.frame })) : [],
     clan: c ? clanScreen(p, id, cfg, myRole) : null,
+    list: c ? [] : p.list,
     lines: p.lines.map((l) => ({ at: l.at, nick: nickOf(p, cfg, l.id), color: sandboxOf(cfg, l.id).color, text: l.text })),
     feed: p.feed.map(feedLine(p, cfg)),
   };

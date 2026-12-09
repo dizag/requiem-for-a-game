@@ -41,7 +41,9 @@ for (const p of SB.players){
 
 // page-only actions (no message of their own to the desk)
 const page = {
-  playAs: (id) => { current = id; draw(); },
+  // switching player also asks for a fresh clan list (others may have
+  // founded clans meanwhile); the page shows it only to a player with no clan
+  playAs: (id) => { current = id; draw(); links[id].send({ t: "clanFind" }); },
   // the relay's part, played by hand: the player earns a transit fee, then
   // the relay tells the desk, which takes the clan's cut
   fakeFee: () => {

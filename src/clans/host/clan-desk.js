@@ -7,7 +7,7 @@
 // Messages are handled one at a time, in the order they came.
 import { applyClan } from "../logic/apply.js";
 import { emptyClans, hello as seen } from "../logic/state.js";
-import { clanMe, clanLog, membersOf } from "./clan-view.js";
+import { clanMe, clanLog, clanList, membersOf } from "./clan-view.js";
 
 // who must hear about one result: the sender, the touched players, the
 // members of every clan it names, and any news' own `to`
@@ -21,7 +21,7 @@ function audience(s, by, r){
   return ids;
 }
 
-function deliver(s, by, r, now, send, before){
+function deliver(s, by, r, now, send, before, cfg){
   const who = audience(s, by, r);
   for (const n of r.news){
     for (const id of n.to || membersOf(s, n.clan)) send(id, { t: "clanEvent", key: n.key, args: n.args });
@@ -31,6 +31,7 @@ function deliver(s, by, r, now, send, before){
     send(id, clanMe(s, id, now));
     const was = before.players[id] && before.players[id].clan;
     if (s.players[id] && s.players[id].clan !== was) send(id, clanLog(s, id));
+    if (s.players[id] && !s.players[id].clan) send(id, clanList(s, id, cfg));
   }
 }
 
@@ -47,9 +48,14 @@ export function createClanDesk({ store, cfg, now, newId, send, wallet }){
     await store.save(state);
     send(id, clanMe(state, id, now()));
     send(id, clanLog(state, id));
+    if (!state.players[id].clan) send(id, clanList(state, id, cfg));
   });
 
+  // reads: answered to the asker only, the state does not change
+  const READS = { clanFind: (id) => clanList(state, id, cfg) };
+
   const handle = (by, msg) => queue(async () => {
+    if (READS[msg.t]) return send(by, READS[msg.t](by));
     const r = applyClan(state, by, msg, { now: now(), cfg, newId, balance: wallet.balance });
     if (!r.ok){
       if (by !== "relay") send(by, { t: "clanNo", key: r.key, args: r.args });
@@ -59,7 +65,7 @@ export function createClanDesk({ store, cfg, now, newId, send, wallet }){
     state = r.state;
     for (const w of r.wallet) wallet.move(w.who, w.delta, w.why);
     await store.save(state);
-    deliver(state, by, r, now(), send, before);
+    deliver(state, by, r, now(), send, before, cfg);
   });
 
   return { hello, handle };

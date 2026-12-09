@@ -8,6 +8,8 @@
     "noticeMax": 200,
     "inviteTtlMs": 86400000,
     "invitesMax": 10,
+    "applyTtlMs": 86400000,
+    "appliesMax": 20,
     "rejoinCoolMs": 3600000,
     "ledgerKeep": 100,
     "feeCutPct": 10,

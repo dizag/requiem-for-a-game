@@ -11,6 +11,7 @@ function texts(root){
   const all = (sel) => [...(root.matches && root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
   for (const el of all("[data-t]")) el.textContent = t(el.getAttribute("data-t"));
   for (const el of all("[data-t-placeholder]")) el.placeholder = t(el.getAttribute("data-t-placeholder"));
+  for (const el of all("[data-t-label]")) el.setAttribute("aria-label", t(el.getAttribute("data-t-label")));
 }
 
 const field = (el, f) => el.querySelector('[data-f="' + f + '"]');
@@ -83,6 +84,31 @@ export function createView(doc, run){
     return el;
   }
 
+  // one clan in the list; the hidden [data-f="for"] names the clan inside
+  // the button, so a screen reader hears "Ask to join [TAG]", not 4× the same
+  function listed(c){
+    const el = clone("clListTpl");
+    el.setAttribute("data-id", c.id);
+    paint(field(el, "frame"), c.frame);
+    setF(el, "tag", "[" + c.tag + "]");
+    setF(el, "name", c.name);
+    setF(el, "size", c.max ? t("clans.size", { n: c.members, max: c.max }) : String(c.members));
+    setF(el, "notice", c.notice);
+    setF(el, "for", " [" + c.tag + "]");
+    field(el, "apply").hidden = c.applied;
+    field(el, "applied").hidden = !c.applied;
+    return el;
+  }
+
+  function applicant(a){
+    const el = clone("clApplyTpl");
+    el.setAttribute("data-id", a.id);
+    paint(field(el, "dot"), a.color);
+    setF(el, "nick", a.who);
+    for (const f of el.querySelectorAll('[data-f="for"]')) f.textContent = " " + a.who;
+    return el;
+  }
+
   function ask(a){
     const el = clone("clAskTpl");
     el.setAttribute("data-id", a.id);
@@ -125,6 +151,7 @@ export function createView(doc, run){
     setF($("clanBox"), "vault", t("clans.vault", { n: c.vault }));
     $("members").replaceChildren(...c.members.map((m) => member(m, c.frame)));
     $("asks").replaceChildren(...c.asks.map(ask));
+    $("applies").replaceChildren(...c.applies.map(applicant));
     $("pending").textContent = c.pending.length ? t("clans.pending", { list: c.pending.join(", ") }) : "";
     const pick = input("inviteWho");
     const was = pick.value;
@@ -140,9 +167,12 @@ export function createView(doc, run){
     $("chatBox").hidden = !s.clan;
     $("invites").replaceChildren(...s.invites.map(invite));
     $("noInvites").hidden = s.invites.length > 0;
+    $("list").replaceChildren(...s.list.map(listed));
+    $("noList").hidden = s.list.length > 0;
     if (s.clan) clan(s.clan, who);
     for (const el of doc.querySelectorAll("[data-need]")) el.hidden = !s.allowed.has(el.getAttribute("data-need"));
     $("asksBox").hidden = !s.clan || !s.clan.asks.length;
+    $("appliesBox").hidden = !s.clan || !s.clan.applies.length || !s.allowed.has("clanApplyOk");
     const log = $("lines");
     const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
     log.replaceChildren(...s.lines.map(line));

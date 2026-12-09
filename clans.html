@@ -44,6 +44,13 @@
   td.acts{text-align:right}
   td.acts button{padding:5px 8px;font-size:11px;margin:2px}
   ul{list-style:none;margin:0;padding:0}
+  /* text for screen readers only (Modern Web Guidance, accessibility) */
+  .visually-hidden:where(:not(:focus-within,:active)){position:absolute!important;clip-path:inset(50%)!important;
+    overflow:hidden!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;
+    border:0!important;white-space:nowrap!important}
+  #list li{border-bottom:1px solid rgba(77,242,255,.12);padding:6px 0}
+  #list .tag{color:var(--c);font-weight:700}
+  #list .applied{color:#ffd27a;font-weight:700}
   li{padding:4px 0}
   #lines{height:260px;overflow-y:auto;border:1px solid rgba(77,242,255,.15);border-radius:10px;padding:6px;margin-bottom:8px}
   #lines .at{color:#7f8bb0;font-size:11px}
@@ -68,11 +75,13 @@
 <template id="clInviteTpl"><li class="row"><span class="swatch" data-f="frame"></span><b data-f="tag"></b><span class="grow" data-f="name"></span><button type="button" data-x="accept" data-t="clans.accept"></button><button type="button" class="alt" data-x="decline" data-t="clans.decline"></button></li></template>
 <template id="clMemberTpl"><tr><td><span class="ring" data-f="ring"><span class="dot" data-f="dot"></span></span> <span data-f="nick"></span></td><td class="note" data-f="role"></td><td class="acts"><button type="button" class="ghost" data-x="makeOfficer" data-t="clans.makeOfficer"></button><button type="button" class="ghost" data-x="makeMember" data-t="clans.makeMember"></button><button type="button" class="ghost" data-x="handLead" data-t="clans.handLead"></button><button type="button" class="alt" data-x="kick" data-t="clans.kick"></button></td></tr></template>
 <template id="clAskTpl"><li class="row"><span class="grow" data-f="line"></span><button type="button" data-x="askOk" data-need="clanAskOk" data-t="clans.ok"></button><button type="button" class="alt" data-x="askNo" data-need="clanAskNo" data-t="clans.no"></button></li></template>
+<template id="clListTpl"><li><div class="row"><span class="swatch" data-f="frame"></span><b class="tag" data-f="tag"></b><span class="grow" data-f="name"></span><span class="note" data-f="size"></span><button type="button" data-x="apply" data-f="apply"><span data-t="clans.apply"></span><span class="visually-hidden" data-f="for"></span></button><span class="applied" data-f="applied" data-t="clans.applied"></span></div><p class="note" data-f="notice"></p></li></template>
+<template id="clApplyTpl"><li class="row"><span class="dot" data-f="dot"></span><span class="grow" data-f="nick"></span><button type="button" data-x="applyOk"><span data-t="clans.ok"></span><span class="visually-hidden" data-f="for"></span></button><button type="button" class="alt" data-x="applyNo"><span data-t="clans.no"></span><span class="visually-hidden" data-f="for"></span></button></li></template>
 <template id="clLineTpl"><li><span class="at" data-f="at"></span> <b data-f="nick"></b> <span data-f="text"></span></li></template>
 <template id="clFeedTpl"><li></li></template>
 <template id="clOptionTpl"><option></option></template>
 
-<div class="wrap">
+<main class="wrap">
   <section class="panel">
     <h1 data-t="clans.title"></h1>
     <p class="lead" data-t="clans.lead"></p>
@@ -92,13 +101,16 @@
         <h2 data-t="clans.none"></h2>
         <h3 data-t="clans.create"></h3>
         <div class="row">
-          <input class="grow" data-in="name" data-t-placeholder="clans.name" maxlength="24">
-          <input style="width:6em" data-in="tag" data-t-placeholder="clans.tag" maxlength="4">
+          <input class="grow" data-in="name" data-t-placeholder="clans.name" data-t-label="clans.name" maxlength="24">
+          <input style="width:6em" data-in="tag" data-t-placeholder="clans.tag" data-t-label="clans.tag" maxlength="4">
           <button type="button" data-x="create" data-t="clans.found"></button>
         </div>
+        <h3 data-t="clans.list"></h3>
+        <p class="note" id="noList" data-t="clans.noList"></p>
+        <ul id="list" role="list"></ul>
         <h3 data-t="clans.invites"></h3>
         <p class="note" id="noInvites" data-t="clans.noInvites"></p>
-        <ul id="invites"></ul>
+        <ul id="invites" role="list"></ul>
       </section>
 
       <section class="panel" id="clanBox">
@@ -108,31 +120,35 @@
         <table><tbody id="members"></tbody></table>
         <p class="note" id="pending"></p>
         <div class="row" data-need="clanInvite" style="margin-top:8px">
-          <select class="grow" data-in="inviteWho" aria-label="Player"></select>
+          <select class="grow" data-in="inviteWho" data-t-label="clans.inviteWho"></select>
           <button type="button" data-x="invite" data-t="clans.invite"></button>
         </div>
 
         <h3 class="vault" data-f="vault"></h3>
         <div class="row">
-          <input style="width:7em" type="number" min="1" step="1" inputmode="numeric" data-in="amount" data-t-placeholder="clans.amount">
+          <input style="width:7em" type="number" min="1" step="1" inputmode="numeric" data-in="amount" data-t-placeholder="clans.amount" data-t-label="clans.amount">
           <button type="button" data-x="deposit" data-need="clanDeposit" data-t="clans.deposit"></button>
           <button type="button" data-x="withdraw" data-need="clanWithdraw" data-t="clans.withdraw"></button>
           <button type="button" data-x="ask" data-need="clanAsk" data-t="clans.ask"></button>
         </div>
+        <div id="appliesBox">
+          <h3 data-t="clans.applies"></h3>
+          <ul id="applies" role="list"></ul>
+        </div>
         <div id="asksBox">
           <h3 data-t="clans.asks"></h3>
-          <ul id="asks"></ul>
+          <ul id="asks" role="list"></ul>
         </div>
 
         <div data-need="clanEdit">
           <h3 data-t="clans.edit"></h3>
           <div class="row">
-            <input class="grow" data-in="editName" data-t-placeholder="clans.name" maxlength="24">
-            <input style="width:6em" data-in="editTag" data-t-placeholder="clans.tag" maxlength="4">
-            <select data-in="editFrame" aria-label="Frame colour"></select>
+            <input class="grow" data-in="editName" data-t-placeholder="clans.name" data-t-label="clans.name" maxlength="24">
+            <input style="width:6em" data-in="editTag" data-t-placeholder="clans.tag" data-t-label="clans.tag" maxlength="4">
+            <select data-in="editFrame" data-t-label="clans.frame"></select>
           </div>
           <div class="row" style="margin-top:8px">
-            <input class="grow" data-in="editNotice" data-t-placeholder="clans.notice" maxlength="200">
+            <input class="grow" data-in="editNotice" data-t-placeholder="clans.notice" data-t-label="clans.notice" maxlength="200">
             <button type="button" data-x="save" data-t="clans.save"></button>
           </div>
         </div>
@@ -147,19 +163,19 @@
     <div style="display:flex;flex-direction:column;gap:12px">
       <section class="panel" id="chatBox">
         <h2 data-t="clans.chat"></h2>
-        <ul id="lines" aria-live="polite"></ul>
+        <ul id="lines" role="list" aria-live="polite"></ul>
         <div class="row">
-          <input class="grow" data-in="say" maxlength="200" data-t-placeholder="clans.chatHint">
+          <input class="grow" data-in="say" maxlength="200" data-t-placeholder="clans.chatHint" data-t-label="clans.chat">
           <button type="button" data-x="say" data-t="clans.say"></button>
         </div>
       </section>
       <section class="panel">
         <h2 data-t="clans.feed"></h2>
-        <ul id="feed" aria-live="polite"></ul>
+        <ul id="feed" role="list" aria-live="polite"></ul>
       </section>
     </div>
   </div>
-</div>
+</main>
 <script type="module" src="src/clans/page/main.js"></script>
 </body>
 </html>

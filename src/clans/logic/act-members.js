@@ -3,6 +3,7 @@
 // null or a refusal {key, args}.
 import { clanOf, memberOf } from "./state.js";
 import { mayKick } from "./rights.js";
+import { join } from "./join.js";
 
 const no = (key, args = {}) => ({ key, args });
 
@@ -20,17 +21,11 @@ function invite(s, by, m, { now, cfg }, out){
   return null;
 }
 
-function accept(s, by, m, { now, cfg }, out){
+function accept(s, by, m, ctx, out){
   const c = s.clans[m.clan];
   if (!c || !c.invites.some((i) => i.id === by)) return no("clan.noInvite");
-  if (c.members.length >= cfg.clan.maxMembers) return no("clan.full");
-  const left = s.players[by].leftAt;
-  if (left !== null && now - left < cfg.clan.rejoinCoolMs) return no("clan.cool");
-  for (const other of Object.values(s.clans)) other.invites = other.invites.filter((i) => i.id !== by);
-  c.members.push({ id: by, role: "member", joinedAt: now });
-  s.players[by].clan = c.id;
-  out.news.push({ clan: c.id, key: "clan.joined", args: { who: by } });
-  return null;
+  const bad = join(s, c, by, ctx, out);
+  return bad ? no(bad) : null;
 }
 
 function decline(s, by, m, ctx, out){

@@ -8,12 +8,13 @@
 // ctx = { now, cfg (src/config/clans.json), newId(), balance(id) }.
 import { LIFE } from "./act-life.js";
 import { MEMBERS } from "./act-members.js";
+import { APPLY } from "./act-apply.js";
 import { VAULT } from "./act-vault.js";
 import { CHAT } from "./act-chat.js";
 import { roleOf, prune } from "./state.js";
 import { may } from "./rights.js";
 
-const ACTIONS = { ...LIFE, ...MEMBERS, ...VAULT, ...CHAT };
+const ACTIONS = { ...LIFE, ...MEMBERS, ...APPLY, ...VAULT, ...CHAT };
 
 // why a sender who may not send `t` is refused: no clan when they need one,
 // already in one when they must not be, else no right
