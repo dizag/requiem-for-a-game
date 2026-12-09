@@ -114,7 +114,7 @@ test("no CID in the model: a cell keeps only the label", () => {
   const m = mapModel({ t: "map", here: { x: 0, y: 0 }, fog: [{ x: 1, y: 0, owner: cid }], squares: [
     { x: 0, y: 0, whose: "foreign", label: "bob", owner: cid, cid } ] });
   for (const c of m.cells)
-    assert.deepEqual(Object.keys(c).sort(), ["attacked", "code", "emblem", "fill", "goal", "here", "label", "no", "ownerIdx", "tempo", "viewing", "x", "y"]);
+    assert.deepEqual(Object.keys(c).sort(), ["attacked", "clan", "code", "emblem", "fill", "goal", "here", "label", "no", "ownerIdx", "tempo", "viewing", "x", "y"]);
   assert.equal(m.cells[0].label, "bob");
   assert.equal(m.cells[1].label, "");
   assert.ok(!JSON.stringify(m).includes(cid));

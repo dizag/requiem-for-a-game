@@ -17,6 +17,7 @@
 //     (maze tempo Task 9: the badge), null otherwise and in the fog.
 //     code = my maze's code ("" without one); attacked = my maze whose code is
 //     in marks.attacked; viewing = code is marks.viewing (remote command Task 3).
+//     clan = the owner's clan frame colour "#rrggbb" (clans part 2), else null.
 //     no = the maze's number (number.js mazeNo; owner 2026-12-08), null on fog.
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
 import { tintOf, emblemOf, ownerSq } from "./tint.js";
@@ -30,6 +31,8 @@ const fillOf = (whose) => (Object.hasOwn(FILL, String(whose)) ? FILL[whose] : "e
 // square's "normal", the map's base; TEMPO_PCT without one), or null
 const normalOf = (s) => (Number.isInteger(s.normal) ? s.normal : TEMPO_PCT);
 const tempoOf = (s) => (Number.isInteger(s.tempo) && s.tempo !== normalOf(s) ? s.tempo : null);
+// clans part 2: only a plain "#rrggbb" ever reaches the painter
+const clanOf = (s) => (typeof s.frame === "string" && /^#[0-9a-f]{6}$/i.test(s.frame) ? s.frame : null);
 const isSq = (c) => !!c && Number.isInteger(c.x) && Number.isInteger(c.y);
 const list = (a) => (Array.isArray(a) ? a.filter((c) => c && Number.isInteger(c.x) && Number.isInteger(c.y)) : []);
 
@@ -58,11 +61,11 @@ function mapModel(msg, goal = null, marks = NO_MARKS){
     const fill = fillOf(s.whose), label = String(s.label || "");
     const code = typeof s.code === "string" ? s.code : "";
     cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), emblem: embOf(fill, s), here: isHere(s), goal: isGoal(s), label,
-                 tempo: tempoOf(s), no: mazeNo(s), code, attacked: fill === "mine" && code !== "" && attackedSet.has(code),
+                 tempo: tempoOf(s), no: mazeNo(s), code, clan: clanOf(s), attacked: fill === "mine" && code !== "" && attackedSet.has(code),
                  viewing: code !== "" && code === viewingCode });
   }
   for (const f of list(m.fog))
-    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, emblem: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null, no: null,
+    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, emblem: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null, no: null, clan: null,
                  code: "", attacked: false, viewing: false });
 
   const bounds = cells.length === 0 ? { x0: 0, y0: 0, x1: -1, y1: -1 } : {

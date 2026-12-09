@@ -12,6 +12,7 @@
 "use strict";
 const { createClanDesk } = require("../../src/clans/host/clan-desk.js");
 const { RIGHTS } = require("../../src/clans/logic/rights.js");
+const { clanOf } = require("../../src/clans/logic/state.js");
 
 const NO = (key) => ({ t: "clanNo", key, args: {} });
 // the types a player may send: every row a role other than "relay" may send
@@ -30,6 +31,7 @@ class ClanSide {
     this.log = log;
     this.desk = null;
     this.last = Promise.resolve();
+    this.frames = new Map();    // cid -> its clan's frame colour (clans part 2: the map)
     this.table = { clanHello: (ws, m) => this.onHello(ws, m) };
     for (const t of ["clanFind", ...PLAYER_TYPES]) this.table[t] = (ws, m) => this.onAction(ws, m);
   }
@@ -37,9 +39,10 @@ class ClanSide {
   async start() {
     await this.keeper.load();
     if (this.keeper.broken) { this.log("[кланове] записът не се чете — клановете са затворени"); return; }
-    const ids = this.keeper.ids;
+    const ids = this.keeper.ids, port = this.keeper.statePort();
+    this.noteFrames(await port.load());
     this.desk = createClanDesk({
-      store: this.keeper.statePort(), cfg: this.cfg, now: () => this.clock.now(), newId: this.newId,
+      store: { load: port.load, save: async (s) => { await port.save(s); this.noteFrames(s); } }, cfg: this.cfg, now: () => this.clock.now(), newId: this.newId,
       send: (to, msg) => this.sendTo(ids.cidOf(to), msg),
       wallet: {
         balance: (p) => this.wallets.points(ids.cidOf(p) || ""),
@@ -50,6 +53,20 @@ class ClanSide {
     this.events.on("transitPaid", (e) => this.onFee(e));
     this.events.on("delivered", (e) => this.onDelivered(e));
   }
+
+  /* clans part 2: every clan member's frame colour (cid -> frame); a change
+     is told as "clanFrames" (the world map frames the member's squares) */
+  noteFrames(s) {
+    const next = new Map();
+    for (const p of Object.keys((s && s.players) || {})) {
+      const clan = clanOf(s, p), cid = this.keeper.ids.cidOf(p);
+      if (clan && cid && clan.frame) next.set(cid, clan.frame);
+    }
+    const same = next.size === this.frames.size && [...next].every(([k, v]) => this.frames.get(k) === v);
+    this.frames = next;
+    if (!same) this.events.emit("clanFrames", next);
+  }
+  frameOf(cid) { return this.frames.get(cid) || null; }
 
   settled() { return this.last; }
   run(job) { this.last = job(); return this.last; }

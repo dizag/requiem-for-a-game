@@ -56,9 +56,14 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
     const r = registry.get(code);
     return (!r || r.sleeping) ? 0 : conquests.attackersIn(r) + conquests.attackersAway(r);
   };
+  // clans part 2: the clans' frame colours (cid -> "#rrggbb"), as ClanSide
+  // last sent them; a change repaints every map
+  let clanFrames = new Map();
+  events.on("clanFrames", (m) => { clanFrames = m; knowledge.pushAll(); });
   const knowledge = new MapKnowledge({ homes, records, store, world: cfg.world, onStoreErr: storeErr,
                                        tagOf: cidTag, tempoOf: tempoOfSq, normalOf: (sq) => tempoBase(sq.form), hues,
                                        attackersOf: (code) => attackersInRoom(code),
+                                       frameOf: (cid) => clanFrames.get(cid) || null,
                                        socketsOf: (cid) => [...clients()].filter((c) => c.cid === cid) });
   // a placed home square becomes known (HomeSquares emits, MapKnowledge
   // listens: no cycle); subscribed before load and listen, so before any placeHome

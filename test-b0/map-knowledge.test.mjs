@@ -300,3 +300,23 @@ test("market fog: a player who knows nothing near the market sees its existing n
   const keys = m2.fog.map((f) => cellOf(f.x, f.y));
   assert.equal(new Set(keys).size, keys.length, "no duplicate fog");
 });
+
+test("clan frame: an owned square carries its owner's clan frame colour (frameOf); none without a clan", () => {
+  const frames = { "cid-B": "#ff5ec8" };
+  const { homes, records, knowledge: k } = make([], [], { frameOf: (cid) => frames[cid] || null });
+  homes.load([]);
+  const a = homes.placeHome("cid-A"), b = homes.placeHome("cid-B");
+  records.putRec({ code: a.code, cid: "cid-A", label: "Ana", x: a.x, y: a.y, rules: "r", plugins: [] });
+  records.putRec({ code: b.code, cid: "cid-B", label: "Bob", x: b.x, y: b.y, rules: "r", plugins: [] });
+  const by = Object.fromEntries(k.mapOf("cid-A", null).squares.map((s) => [cellOf(s.x, s.y), s]));
+  assert.equal(by[cellOf(b.x, b.y)].frame, "#ff5ec8");
+  assert.equal(Object.hasOwn(by[cellOf(a.x, a.y)], "frame"), false, "no clan: no frame field");
+});
+
+test("clan frame: without frameOf no square has a frame", () => {
+  const { homes, records, knowledge: k } = make();
+  homes.load([]);
+  const b = homes.placeHome("cid-B");
+  records.putRec({ code: b.code, cid: "cid-B", label: "Bob", x: b.x, y: b.y, rules: "r", plugins: [] });
+  assert.ok(k.mapOf("cid-A", null).squares.every((s) => !Object.hasOwn(s, "frame")));
+});

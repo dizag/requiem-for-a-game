@@ -371,3 +371,39 @@ test("ClanSide: every clanList carries the player's own wallet points (the page 
   await say(ana, { t: "clanFind" });
   assert.equal(lastOf(ana, "clanList").points, 300);
 });
+
+test("clan frames: start, found, join and disband each send clanFrames (cid -> frame), only on a change", async () => {
+  const heard = [];
+  const s = await setup();
+  s.events.on("clanFrames", (m) => heard.push(Object.fromEntries(m)));
+  const ana = s.join("cid-ana");
+  await s.say(ana, { t: "clanHello", nick: "ANA" });
+  assert.equal(heard.length, 0, "a hello changes no frame");
+  await s.say(ana, { t: "clanCreate", name: "Night Owls", tag: "OWL" });
+  const frame = lastOf(ana, "clanMe").clan.frame;
+  assert.deepEqual(heard.at(-1), { "cid-ana": frame });
+  assert.equal(s.side.frameOf("cid-ana"), frame);
+  assert.equal(s.side.frameOf("cid-nobody"), null);
+  await s.say(ana, { t: "clanSay", text: "hi" });
+  assert.equal(heard.length, 1, "chat changes no frame");
+  await s.say(ana, { t: "clanDisband" });
+  assert.deepEqual(heard.at(-1), {});
+  assert.equal(s.side.frameOf("cid-ana"), null);
+});
+
+test("clan frames: a restart sends the saved frames once at start", async () => {
+  const record = memoryClanRecord();
+  const a = await setup({ record });
+  const ana = a.join("cid-ana");
+  await a.say(ana, { t: "clanHello", nick: "ANA" });
+  await a.say(ana, { t: "clanCreate", name: "Night Owls", tag: "OWL" });
+  await a.keeper.stop();
+  const events = new RelayEvents(), heard = [];
+  events.on("clanFrames", (m) => heard.push(Object.fromEntries(m)));
+  const keeper = new ClanKeeper({ record, clock: fakeClock(), saveMs: 500, onErr: () => {} });
+  const side = new ClanSide({ events, wallets: a.wallets, keeper, cfg: CFG, clock: fakeClock(), clients: () => [],
+                              newId: () => "x", log: () => {} });
+  await side.start();
+  assert.equal(heard.length, 1);
+  assert.ok(heard[0]["cid-ana"]);
+});

@@ -107,6 +107,9 @@ function frame(ctx, colour, alpha, cell, f, inward){
   ctx.strokeRect(cell.x + o, cell.y + o, s, s);
   ctx.globalAlpha = 1;
 }
+// clans part 2 (owner 2026-12-09): a clan member's square is framed in the
+// clan's colour, in the gap around the square (its own colour never changes)
+const CLAN = { true: (ctx, c, box, w) => frame(ctx, c.clan, 1, box, w, 0), false: () => undefined };
 const ATTACK = { true: (ctx, P, c, box, o) => frame(ctx, P.attack, o.alpha, box, o.f, 0), false: () => undefined };
 const VIEWING = { true: (ctx, P, c, box, o) => frame(ctx, P.viewing, 1, box, o.f, o.c.attacked ? 1 : 0), false: () => undefined };
 
@@ -132,6 +135,7 @@ function paintWorldMap(ctx, model, o){
     EMBLEM[Number.isInteger(c.emblem)](ctx, P, c, r);
     NUMBER[Number.isInteger(c.no)](ctx, P, c, r);
     const box = { x: (c.x - b.x0) * px, y: (c.y - b.y0) * px, s: px }, fo = { alpha, f, c };
+    CLAN[typeof c.clan === "string" && inset > 0](ctx, c, box, inset);
     ATTACK[c.attacked === true](ctx, P, c, box, fo);
     VIEWING[c.viewing === true](ctx, P, c, box, fo);
   }

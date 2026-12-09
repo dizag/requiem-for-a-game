@@ -10,7 +10,8 @@ const { TEMPO_PCT } = require("../../src/config/tempo.js");
 
 class MapKnowledge {
   constructor({ homes, records, store, world, onStoreErr, tagOf, socketsOf,
-                tempoOf = () => TEMPO_PCT, normalOf = () => TEMPO_PCT, hues = null, attackersOf = () => 0 }) {
+                tempoOf = () => TEMPO_PCT, normalOf = () => TEMPO_PCT, hues = null, attackersOf = () => 0,
+                frameOf = () => null }) {
     this.homes = homes;             // HomeSquares (homes.grid set by its load)
     this.records = records;         // MazeRecords
     this.store = store;
@@ -22,6 +23,7 @@ class MapKnowledge {
     this.normalOf = normalOf;       // sq -> its maze's normal tempo (the map's base; owner 2026-12-06)
     this.attackersOf = attackersOf; // code -> attackers in that maze's live room (0 if none)
     this.hues = hues;               // HueBook (a player's colour square) or null
+    this.frameOf = frameOf;         // cid -> its clan's frame colour or null (clans part 2)
     this.known = new Map();         // cid -> ["x,y", ...]
     this.rank = new Map();          // cid -> when it first got a list
     this.knowers = new Map();       // "x,y" -> Set of cids
@@ -136,7 +138,7 @@ class MapKnowledge {
       if (!sq) continue;
       const whose = this.whoseOf(sq, cid);
       squares.push({ x: x, y: y, whose: whose, label: this.labelOf(sq),
-                     home: this.ownerHome(sq), tempo: this.tempoOf(sq), normal: this.normalOf(sq), ...this.mineExtra(sq, whose) });
+                     home: this.ownerHome(sq), tempo: this.tempoOf(sq), normal: this.normalOf(sq), ...this.mineExtra(sq, whose), ...this.clanExtra(sq) });
     }
     const markets = this.homes.grid.markets().map((m) => cellOf(m.x, m.y));
     // fog around the CID's own known squares, and around the market (owner
@@ -163,6 +165,12 @@ class MapKnowledge {
     const table = { mine: () => rec ? { code: rec.code, attackers: this.attackersOf(rec.code) } : {},
                     foreign: () => ({}), empty: () => ({}), market: () => ({}) };
     return table[whose]();
+  }
+  /* clans part 2: an owned square's owner's clan frame colour, as `frame`;
+     no clan (or no owner): no field */
+  clanExtra(sq) {
+    const rec = this.records.recAt(sq), frame = rec ? this.frameOf(rec.cid) : null;
+    return frame ? { frame } : {};
   }
   // the "x,y" of every square a maze record sits on (an owned maze) and of
   // every market square (Market T3: on everyone's map)
