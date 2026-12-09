@@ -54,3 +54,19 @@ test("app.market: marketIn out, the state reply opens the page, a refusal comes 
                    { refused: "refused.marketIn" });
   assert.ok(!log.some((e) => e[0] === "open"));
 });
+
+// Market T7 fix 1: a reply that never comes counts as a refusal after the wait
+test("app.market: no reply -> refused after marketMs", async () => {
+  let built = null, fire = null, waited = 0;
+  new PortalWiring({
+    state: new PageState(), roots: {}, world: {}, leave: () => null, play: () => null,
+    lobby: { close(){} }, askMarket: () => new Promise(() => {}), marketMs: 1234,
+    after: (ms, f) => { waited = ms; fire = f; },
+    createView: () => ({}), createController: (o) => { built = o; return {}; },
+  });
+  const p = built.app.market({ code: "MKT" }, { from: "A", side: "W", how: "market" });
+  await Promise.resolve();
+  assert.equal(waited, 1234);
+  fire();
+  assert.deepEqual(await p, { refused: "refused.marketIn" });
+});

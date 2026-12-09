@@ -50,7 +50,7 @@
                   "riffDangerBpm": 104, "riffLogBpm": 176, "riffDangerGapMs": 12000, "riffLogGapMs": 8000,
                   "dangerCells": 3, "dangerClearCells": 5 },
   "keys":       { "alertJump": "f", "map": "m", "command": "c", "log": "l" },
-  "wait":       { "maxMs": 8000, "spinMs": 900 },
+  "wait":       { "maxMs": 8000, "spinMs": 900, "marketMs": 8000 },
   "desktop":    { "cellMin": 12, "cellMax": 32, "edgeCells": 4 },
   "tempo":      { "base": { "pacman-28x31-portals": 160, "weave-50x70-portals": 160 },
                   "min": 80, "max": 150, "step": 5, "countdown": 5, "cooldown": 20 },

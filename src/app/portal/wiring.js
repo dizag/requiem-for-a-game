@@ -9,7 +9,8 @@
 //   (portal/view.js, portal/controller.js unless a test hands fakes).
 //   Market T7: o.askMarket({code, from, side}) -> Promise of the relay's
 //   {t:"market"} reply (marketIn on the lobby line); o.onMarket(msg) opens
-//   the market page (Task 8; a no-op until then).
+//   the market page (Task 8; a no-op until then). o.marketMs / o.after(ms, f):
+//   the wait for the reply, then it counts as refused (config wait.marketMs).
 import { createPortalController } from "./controller.js";
 import { createPortalView } from "./view.js";
 
@@ -28,6 +29,7 @@ export class PortalWiring {
   #state;
 
   constructor({ state, roots, world, lobby, leave, play, askMarket = async () => null, onMarket = () => {},
+                marketMs = 8000, after = (ms, f) => { setTimeout(f, ms); },
                 createView = createPortalView, createController = createPortalController }){
     this.#state = state;
     let portal = null;
@@ -51,7 +53,10 @@ export class PortalWiring {
         // Market T7: the lobby closes, marketIn goes out, the state opens the page
         async market(to, via){
           lobby.close();
-          const m = (await askMarket({ code: to.code, from: via.from, side: via.side })) || { refused: "refused.marketIn" };
+          const NO = { refused: "refused.marketIn" };
+          // a lost reply must not wedge the portal: the timeout counts as a refusal
+          const m = (await Promise.race([askMarket({ code: to.code, from: via.from, side: via.side }),
+                                         new Promise((r) => after(marketMs, () => r(NO)))])) || NO;
           const OPEN = { true: () => ({ refused: m.refused }), false: () => { onMarket(m); return { refused: "" }; } };
           return OPEN[!!m.refused]();
         },

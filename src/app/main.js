@@ -239,13 +239,14 @@ command.book.onChange(() => { alertBar.refresh(); panel.refresh(); });
 // answer resolves the waiting ask (marketWait). onMarket opens the market page (Task 8)
 let marketWait = null;
 const askMarket = (m) => new Promise((resolve) => {
+  if (marketWait) marketWait({ refused: "refused.marketIn" });   // a second ask settles the first
   marketWait = resolve;
   lobbyLine().marketIn(m.code, m.from, m.side);
 });
 const onMarketReply = (m) => { const r = marketWait; marketWait = null; if (r) r(m); };
 const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play,
-  askMarket, onMarket: () => {} }).controller;
+  askMarket, onMarket: () => {}, marketMs: DEFAULTS.MARKET_WAIT_MS }).controller;
 // owner 2026-12-08: without my hero here (I watch as the commander) a pick
 // of another maze of mine moves the screen there; else only the panel
 const watching = () => { const st = state.cur && state.cur.net ? state.cur.net.status() : null; return !!(st && st.watch); };
