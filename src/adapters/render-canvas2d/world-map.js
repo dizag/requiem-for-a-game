@@ -7,6 +7,7 @@
 // model's bounds corner (x0, y0); y grows to the south, as on the grid.
 
 import { drawEmblem } from "./emblems.js";
+import { drawMarketSign } from "./market-sign.js";
 
 const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
 const HERE_R = 0.32;     // the here dot's radius, as a part of the square (owner 2026-12-09: bigger)
@@ -76,6 +77,8 @@ function emblem(ctx, P, c, r){
   drawEmblem(ctx, P.emblem, c.emblem, r.x + r.s - z * 0.6, r.y + r.s - z * 0.6, z);
 }
 const EMBLEM = { true: emblem, false: () => undefined };
+// owner 2026-12-09: the market square carries a market stall sign (market-sign.js)
+const SIGN = { true: (ctx, P, r) => drawMarketSign(ctx, P.marketSign, r), false: () => undefined };
 // owner 2026-12-08: a known square shows its maze number (worldmap/number.js)
 // small in its top-right corner, a light figure with a dark rim
 function number(ctx, P, c, r){
@@ -125,6 +128,7 @@ function paintWorldMap(ctx, model, o){
     OWN[c.fill === "mine"](ctx, P, r, f);
     GOAL[c.goal === true](ctx, P.goal, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
+    SIGN[c.fill === "market"](ctx, P, r);
     EMBLEM[Number.isInteger(c.emblem)](ctx, P, c, r);
     NUMBER[Number.isInteger(c.no)](ctx, P, c, r);
     const box = { x: (c.x - b.x0) * px, y: (c.y - b.y0) * px, s: px }, fo = { alpha, f, c };

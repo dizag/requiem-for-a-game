@@ -236,3 +236,16 @@ test("model: Market T3 - a market square fills as market", () => {
   const m = mapModel({ t: "map", here: null, squares: [{ x: 0, y: 0, whose: "market", label: "" }], fog: [] });
   assert.equal(m.cells[0].fill, "market");
 });
+
+test("painter: owner 2026-12-09 - a market cell draws the stall sign (arcs), a normal cell does not", () => {
+  const palette = loadAssets().get("worldmap");
+  const one = (fill) => {
+    const ctx = fakeCtx();
+    paintWorldMap(ctx, { cells: [{ x: 0, y: 0, fill, ownerIdx: null, here: false }], bounds: { x0: 0, y0: 0, x1: 0, y1: 0 } }, { cellPx: 40, palette });
+    return ctx.calls;
+  };
+  const arcs = (calls) => calls.filter((c) => c[0] === "arc").length;
+  assert.equal(arcs(one("market")), 4);
+  assert.equal(arcs(one("empty")), 0);
+  assert.equal(arcs(one("mine")), 0);
+});
