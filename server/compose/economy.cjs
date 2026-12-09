@@ -27,6 +27,12 @@ const { MissionCarry } = require("../mission/mission-carry.cjs");
 const { MissionSweep } = require("../mission/mission-sweep.cjs");
 const { MarketStays } = require("../market/market-stays.cjs");
 const { MarketDesk } = require("../market/market-desk.cjs");
+const { MarketListings } = require("../market/market-listings.cjs");
+const { MissionSale } = require("../market/mission-sale.cjs");
+const { Courier } = require("../market/courier.cjs");
+const { CourierSettle } = require("../market/courier-settle.cjs");
+const { MarketView } = require("../market/market-view.cjs");
+const { worthOf } = require("../../src/plugins/market/price.js");
 const { MISSION_SWEEP_MS, MISSION_HAND_MS } = require("../../src/config/relay-numbers.cjs");
 // numbers.js DEFAULTS only (artifacts T10): a ware's price and cap come from
 // the artifacts catalog (shop-items.cjs), not from these numbers
@@ -53,10 +59,20 @@ function buildEconomy({ registry, queries, outcomes, events, timeline, clock, se
   const missionSweep = new MissionSweep({ book: missionBook, carry: missionCarry, clock,
                                           every: MISSION_SWEEP_MS });
   const marketStays = new MarketStays();
+  // Market part 2 T5: each built once (CourierSettle and MissionSale subscribe to book.onEnd)
+  const tell = (cid, msg) => events.emit("tellCid", cid, msg);
+  const marketListings = new MarketListings();
+  const marketView = new MarketView({ book: missionBook, listings: marketListings, knowledge, homes, clock: () => clock.now(), nums });
   const marketDesk = new MarketDesk({ homes, portal, kits, wallets, carry: missionCarry, stays: marketStays,
-                                      events, nums, heldOf: (cid) => (portal ? portal.statsOf(cid).held : 0) });
+                                      events, nums, heldOf: (cid) => (portal ? portal.statsOf(cid).held : 0),
+                                      view: marketView, tell });
+  const missionSale = new MissionSale({ book: missionBook, carry: missionCarry, listings: marketListings, stays: marketStays,
+                                        wallets, desk: marketDesk, nums, events });
+  const courier = new Courier({ book: missionBook, kits, wallets, knowledge, homes, stays: marketStays, desk: marketDesk,
+                                carry: missionCarry, nums, clock: () => clock.now() });
+  const courierSettle = new CourierSettle({ book: missionBook, kits, wallets, knowledge, homes, tell, worthOf });
   return { missionReports, roomStamps, kits, shop, missionBook, missionSpawn, missionCarry, missionSweep,
-           marketStays, marketDesk };
+           marketStays, marketDesk, marketListings, missionSale, courier, courierSettle, marketView };
 }
 
 module.exports = { buildEconomy };

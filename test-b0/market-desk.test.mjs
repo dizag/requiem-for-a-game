@@ -79,7 +79,7 @@ function make({ points = {} } = {}) {
   const nbOf = (s) => grid.neighbour(mk.x, mk.y, s);
   // came from the neighbour on side s
   const enter = (ws, s = open[0]) => desk.onMarketIn(ws, { t: "marketIn", code: mk.code, from: nbOf(s).code, side: s });
-  return { clock, store, events, wallets, kits, book, carry, sweep, stays, desk, portal, mk, open, nbOf, enter,
+  return { homes, knowledge, clock, store, events, wallets, kits, book, carry, sweep, stays, desk, portal, mk, open, nbOf, enter,
            at: (t) => { now = t; } };
 }
 
@@ -228,10 +228,15 @@ test("buildEconomy builds MarketStays and MarketDesk", () => {
   const w = make();
   const out = buildEconomy({ registry: new Map(), queries: {}, outcomes: {}, events: new RelayEvents(),
                              timeline: {}, clock: w.clock, oPoll: 50, oAhead: 40, cmdMax: 1024,
-                             sendX: () => {}, store: openStore(), wallets: w.wallets, homes: {},
-                             knowledge: {}, maps: {}, portal: w.portal });
+                             sendX: () => {}, store: openStore(), wallets: w.wallets, homes: w.homes,
+                             knowledge: w.knowledge, maps: {}, portal: w.portal });
   assert.ok(out.marketStays instanceof MarketStays);
   assert.ok(out.marketDesk instanceof MarketDesk);
+  for (const k of ["marketListings", "missionSale", "courier", "courierSettle", "marketView"]) assert.ok(out[k], k);
+  const st = out.marketDesk.stateOf("A", w.mk.code);
+  assert.deepEqual(st.missions, []);
+  assert.equal(st.carrying, null);
+  assert.equal(st.courier.open, 0);
 });
 
 test("the market's refusal keys are in en and bg", () => {

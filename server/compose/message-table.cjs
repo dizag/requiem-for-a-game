@@ -8,7 +8,7 @@
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
-                        missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk, clanSide = { table: {} } }) {
+                        missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk, missionSale, courier, clanSide = { table: {} } }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -28,6 +28,12 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       marketIn: (ws, m) => marketDesk.onMarketIn(ws, m),
       market: (ws) => marketDesk.onMarket(ws),
       swap: (ws, m) => marketDesk.onSwap(ws, m),
+      // Market part 2 T5: mission sale and courier missions (MissionSale, Courier)
+      sellMission: (ws, m) => missionSale.onSell(ws, m),
+      unsellMission: (ws) => missionSale.onUnsell(ws),
+      buyMission: (ws, m) => missionSale.onBuy(ws, m),
+      postCourier: (ws, m) => courier.onPost(ws, m),
+      takeCourier: (ws, m) => courier.onTake(ws, m),
       // clans part 1: clanHello, clanFind and every player clan action (ClanSide)
       ...clanSide.table,
       // economy Task 12: an owner's transit fee {t:"fee", code, fee} (OwnerFees)
