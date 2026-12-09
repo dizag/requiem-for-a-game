@@ -19,14 +19,13 @@ const gone = (id) => ({ t: "mission", id, gone: true });
 const inHand = (m, cid) => !!m && m.where === "hand" && m.cid === cid;
 
 class MissionSale {
-  constructor({ book, carry, listings, stays, wallets, desk, heldOf, nums, events }) {
+  constructor({ book, carry, listings, stays, wallets, desk, nums, events }) {
     this.book = book;               // MissionBook (carriedBy, get, set, onEnd)
     this.carry = carry;             // MissionCarry (tell: the mission window)
     this.listings = listings;       // MarketListings
     this.stays = stays;             // MarketStays
     this.wallets = wallets;         // relay-wallet.cjs (points, add)
-    this.desk = desk;               // MarketDesk (seated, refusedState, pushAt, tell)
-    this.heldOf = heldOf;           // cid -> the mazes it holds (the fee)
+    this.desk = desk;               // MarketDesk (seated, held: the fee's mazes, refusedState, pushAt, tell)
     this.nums = nums;               // MARKET_FEE_*
     // by their order: [key, holds(c)] — the first that holds answers
     this.SELL_NO = [
@@ -47,7 +46,8 @@ class MissionSale {
   }
 
   // {t:"sellMission", price}
-  onSell(ws, { price } = {}) {
+  onSell(ws, msg) {
+    const { price } = msg || {};
     const pid = ws.cid;
     if (!pid) return;
     const code = this.stays.codeOf(pid), m = this.book.carriedBy(pid);
@@ -65,7 +65,8 @@ class MissionSale {
   }
 
   // {t:"buyMission", id, price}
-  onBuy(ws, { id, price } = {}) {
+  onBuy(ws, msg) {
+    const { id, price } = msg || {};
     const pid = ws.cid;
     if (!pid) return;
     const l = this.listings.get(id), code = this.stays.codeOf(pid);
@@ -77,7 +78,7 @@ class MissionSale {
 
   // the sale, in one turn: no await
   move({ pid, l, code }) {
-    const fee = Math.ceil((l.price * feePctOf(Number(this.heldOf(l.seller)) || 0, this.nums)) / 100);
+    const fee = Math.ceil((l.price * feePctOf(this.desk.held(l.seller), this.nums)) / 100);
     this.wallets.add(pid, 0 - l.price, "missionBuy", l.id);
     this.wallets.add(l.seller, l.price - fee, "missionSale", l.id);
     const m = this.book.set(l.id, { cid: pid });
