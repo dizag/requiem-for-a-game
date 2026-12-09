@@ -25,6 +25,9 @@ class HomeSquares {
 
   load(squares) {
     this.grid = createGrid({ world: this.world, squares, rnd: this.rnd });
+    // Market T2: the market square from world.json, saved when it is new
+    this.grid.ensureMarket(this.world.market);
+    this.saveGrid();
     return this.grid;
   }
   cellOf(x, y) { return cellOf(x, y); }

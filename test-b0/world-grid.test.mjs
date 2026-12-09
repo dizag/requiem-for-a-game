@@ -248,3 +248,64 @@ test("vacateAt frees one square (R13)", () => {
   assert.equal(v.placed, null);
   assert.equal(g.homeOf("a"), null);
 });
+
+// Market T2: a market square kind in the grid
+const nine = () => { const g = grid(); for (let i = 0; i < 9; i++) g.place("p" + i); g.changed(); return g; };
+const free9 = (g) => { for (let i = 0; i < 9; i++) g.vacate("p" + i); g.changed(); return g; };
+
+test("ensureMarket on a free spot marks it", () => {
+  const g = free9(nine());
+  const m = g.ensureMarket({ x: 1, y: 0 });
+  assert.equal(m.kind, "market");
+  assert.equal(m.owner, null);
+  assert.equal(g.at(1, 0).kind, "market");
+  assert.deepEqual(g.changed(), [m], "touched, so it is saved");
+  assert.equal(g.ensureMarket(undefined), null, "no spot, nothing");
+});
+
+test("ensureMarket keeps the first market", () => {
+  const g = free9(nine());
+  const a = g.ensureMarket({ x: 1, y: 0 });
+  g.changed();
+  const b = g.ensureMarket({ x: -1, y: 0 });
+  assert.equal(b.code, a.code);
+  assert.equal(g.markets().length, 1);
+  assert.deepEqual(g.changed(), [], "nothing new to save");
+});
+
+test("taken spot -> nearest free, ties to the lowest idx; none free -> fresh", () => {
+  const g = nine();
+  g.vacateAt(1, 1);   // idx 2, |dx|+|dy| = 1 from (1,0)
+  g.vacateAt(0, 0);   // idx 0, distance 1 too -> the tie goes to idx 0
+  g.vacateAt(-1, 1);  // farther
+  assert.equal(g.ensureMarket({ x: 1, y: 0 }).idx, 0);
+  const h = nine();
+  const m = h.ensureMarket({ x: 1, y: 0 });
+  assert.equal(m.idx, 9, "no free square: the next spiral one");
+  assert.equal(m.kind, "market");
+  assert.equal(h.at(1, 0).owner, "p1");
+  assert.equal(h.markets().length, 1);
+});
+
+test("place skips the market; give and vacate never make it anyone's", () => {
+  const g = grid();
+  g.place("a"); g.vacateAt(0, 0);
+  const m = g.ensureMarket({ x: 0, y: 0 });
+  assert.equal(g.place("p").idx, 1, "a new square, not the market");
+  for (let i = 0; i < 20; i++) assert.notEqual(g.place("q" + i).code, m.code);
+  assert.equal(g.give(0, 0, "z"), null);
+  assert.equal(g.at(0, 0).owner, null);
+  assert.equal(g.at(0, 0).kind, "market");
+  g.vacateAt(0, 0);
+  assert.equal(g.at(0, 0).kind, "market", "free keeps the kind");
+  assert.equal(g.at(0, 0).owner, null);
+  assert.deepEqual(g.vacate("a"), []);
+});
+
+test("the market survives a reload", () => {
+  const g = free9(nine());
+  const m = g.ensureMarket({ x: 1, y: 0 });
+  const r = createGrid({ world: WORLD, squares: g.all(), rnd: seeded(7) });
+  assert.equal(r.markets()[0].kind, "market");
+  assert.equal(r.ensureMarket({ x: 0, y: 0 }).code, m.code);
+});

@@ -2,6 +2,8 @@
   "//": "The world map (world-map spec, 2026-11-19). sides: a side -> its step [dx, dy] on the square grid (y grows to the south). opposite: a side -> the side a pacman enters by when he leaves by it. pick: how a new square takes its form; byOrder = forms[idx % forms.length] (idx: the square's spiral index). forms: the map forms a square may have (mazes/<map>.txt), each with its portal cells per side [x, y]: the real @ cells of that file (test-b0/portal-maps.test.mjs checks it). These are the only data the portals plugin, the relay and the page share about portals.",
   "sides": { "N": [0, -1], "E": [1, 0], "S": [0, 1], "W": [-1, 0] },
   "opposite": { "N": "S", "E": "W", "S": "N", "W": "E" },
+  "market//": "Market T2: the spot of the market square. At load the grid marks the square there as the market (kind market, no owner, never placed or conquered); if it is taken, the nearest free square, else a fresh one. Once chosen it stays.",
+  "market": { "x": 2, "y": 0 },
   "pick": "byOrder",
   "newForms//": "The forms a NEW square may take (owner 2026-12-05: classic only). forms stays the full list: older squares keep their form and its portals.",
   "newForms": ["pacman-28x31-portals"],

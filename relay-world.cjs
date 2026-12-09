@@ -11,6 +11,7 @@
 // The grid never creates a `fee` or a `tempo` slot: the store adds the fee
 // (null = default); the tempo (maze tempo 2026-12-06: the owner's slider, in
 // %) is there only once an owner set it (none or null = no slider = 100).
+// A market square (Market T2) also has kind: "market", owner null; place never takes it.
 // Fields a restored square carries beyond these (such as `fee`, `tempo`) are kept.
 //
 // A new player takes the vacated square with the lowest idx, else the next
@@ -87,7 +88,7 @@ function createGrid({ world, squares = [], rnd }) {
 
   function lowestFree() {
     let best = null;
-    for (const s of byCell.values()) if (s.owner === null && (!best || s.idx < best.idx)) best = s;
+    for (const s of byCell.values()) if (s.owner === null && s.kind !== "market" && (!best || s.idx < best.idx)) best = s;
     return best;
   }
 
@@ -111,7 +112,7 @@ function createGrid({ world, squares = [], rnd }) {
 
   function give(x, y, pid) {
     const sq = find(x, y);
-    if (!sq) return null;
+    if (!sq || sq.kind === "market") return null;   // Market T2: the market is never anyone's
     // owner's answer (2026-11-21): a conquered square starts at the default fee
     if (sq.owner !== pid && sq.fee != null) sq.fee = null;
     sq.owner = pid;
@@ -158,6 +159,27 @@ function createGrid({ world, squares = [], rnd }) {
     return out(sq);
   }
 
+  /* Market T2: the market is an ordinary square with kind "market" and no
+     owner. The first one stays; else the spot's square if free, else the
+     nearest free square (|dx|+|dy|, tie -> lowest idx), else a fresh one. */
+  const markets = () => [...byCell.values()].filter((s) => s.kind === "market").sort((a, b) => a.idx - b.idx);
+
+  function ensureMarket(spot) {
+    if (!spot) return null;
+    const have = markets()[0];
+    if (have) return out(have);
+    let best = null, bestD = Infinity;
+    for (const s of byCell.values()) {
+      if (s.owner !== null) continue;
+      const d = Math.abs(s.x - spot.x) + Math.abs(s.y - spot.y);
+      if (d < bestD || (d === bestD && s.idx < best.idx)) { best = s; bestD = d; }
+    }
+    const sq = best || fresh();
+    sq.kind = "market";
+    touch(sq);
+    return out(sq);
+  }
+
   const vacate = (pid) => owned(pid).map(free);
 
   function vacateAt(x, y) {
@@ -200,6 +222,8 @@ function createGrid({ world, squares = [], rnd }) {
     moveOwner,
     setFee,
     setTempo,
+    ensureMarket,
+    markets: () => markets().map(copy),
     changed,
     all: () => [...byCell.values()].sort((a, b) => a.idx - b.idx).map(copy),
   };
