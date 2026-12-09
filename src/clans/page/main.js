@@ -66,14 +66,15 @@ const cmd = createCommands({
 });
 view = createView(document, cmd.run);
 view.fakeFeeHint(SB.feeTest);
-// a fresh sandbox starts with a few clans of made-up players (not playable),
-// founded through the desk like any other, so the clan list is not empty
+// a fresh sandbox starts with a few clans, each founded by one of the
+// sandbox players through the desk like any other, so the clan list is not
+// empty; switch to that leader to approve a join ask
 function seed(){
   if (storage.getItem(SB.storeKey)) return;
   for (const c of SB.seedClans){
-    desk.hello(c.id, c.nick);
-    desk.handle(c.id, { t: "clanCreate", name: c.name, tag: c.tag });
-    if (c.notice) desk.handle(c.id, { t: "clanEdit", notice: c.notice });
+    desk.hello(c.leader, SB.players.find((p) => p.id === c.leader).nick);
+    desk.handle(c.leader, { t: "clanCreate", name: c.name, tag: c.tag });
+    if (c.notice) desk.handle(c.leader, { t: "clanEdit", notice: c.notice });
   }
 }
 seed();

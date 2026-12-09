@@ -56,7 +56,7 @@ export default {
   "clan.youRefused": "Clan [{tag}] refused your join ask.",
   // the page
   "clans.title": "Clans · sandbox",
-  "clans.lead": "A test page: four made-up players share one clans desk in this browser. Nothing here touches the game.",
+  "clans.lead": "A test page: made-up players share one clans desk in this browser. KAI, LIA and MAX lead the sample clans — switch to them to approve a join ask. Nothing here touches the game.",
   "clans.playAs": "Play as",
   "clans.wallet": "Wallet: {n} points",
   "clans.fakeFee": "Fake transit fee",

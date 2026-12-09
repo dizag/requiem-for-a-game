@@ -54,6 +54,21 @@
         "id": "g-sandbox-dim",
         "nick": "DIM",
         "color": "#b07dff"
+      },
+      {
+        "id": "g-sandbox-kai",
+        "nick": "KAI",
+        "color": "#7dffb0"
+      },
+      {
+        "id": "g-sandbox-lia",
+        "nick": "LIA",
+        "color": "#ff9ad5"
+      },
+      {
+        "id": "g-sandbox-max",
+        "nick": "MAX",
+        "color": "#c8c8c8"
       }
     ],
     "feedKeep": 30,
@@ -61,25 +76,22 @@
     "walletKey": "requiem.clans.sandbox.wallet",
     "seedClans": [
       {
-        "id": "g-sandbox-kai",
-        "nick": "KAI",
         "name": "Night Owls",
         "tag": "OWL",
-        "notice": "Quiet routes, fair fees."
+        "notice": "Quiet routes, fair fees.",
+        "leader": "g-sandbox-kai"
       },
       {
-        "id": "g-sandbox-lia",
-        "nick": "LIA",
         "name": "Neon Drift",
         "tag": "NEON",
-        "notice": "We take the long tunnels."
+        "notice": "We take the long tunnels.",
+        "leader": "g-sandbox-lia"
       },
       {
-        "id": "g-sandbox-max",
-        "nick": "MAX",
         "name": "Iron Pellets",
         "tag": "IRON",
-        "notice": ""
+        "notice": "",
+        "leader": "g-sandbox-max"
       }
     ]
   }
