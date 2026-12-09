@@ -81,6 +81,7 @@ export function quote(kit, give, take, held, nums) {
   return { cost, gives, takes: countOf(CATALOG.types[take]) };
 }
 
+// runs only after quote() passed: no give slot throws; overflow is not checked here
 export function swapKit(kit, give, take) {
   const gives = givesOf(slotOf(kit, give));
   const pack = without(kit.pack, give, gives);

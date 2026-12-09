@@ -45,7 +45,7 @@ test("unitPrice and feePctOf", () => {
 test("quote: worked examples", () => {
   const q = (k, g, t, h = 0) => quote(k, g, t, h, NUMS);
   assert.deepEqual(q(kitOf(slot("bombs", 3)), "bombs", "shield"), { cost: 38, gives: 3, takes: 1 });
-  assert.deepEqual(q(kitOf(slot("shield", 1, 30 * 20, 5)), "shield", "bombs"), { cost: 5, gives: 1, takes: 3 });
+  assert.deepEqual(q(kitOf(slot("shield", 1, CATALOG.types.shield.durTicks, 5)), "shield", "bombs"), { cost: 5, gives: 1, takes: 3 });
   assert.equal(q(kitOf(slot("bombs", 1)), "bombs", "dash").cost, 28);
   const sh = CATALOG.types.shield.durTicks;
   assert.equal(q(kitOf(slot("shield", 1, sh, 2)), "shield", "speed").cost, 34);
@@ -70,4 +70,12 @@ test("swapKit: 4 bombs -> shield, and a repeat is refused", () => {
   assert.equal(total(n), total(k) - 3 + 1);
   const k2 = swapKit(kitOf(slot("bombs", 3)), "bombs", "shield");
   assert.equal(quote(k2, "bombs", "shield", 0, NUMS).refused, "refused.marketGive");
+});
+
+test("quote: wear by left, no wear on a partial give, table order", () => {
+  const sp = CATALOG.types.speed.durTicks;
+  assert.equal(quote(kitOf(slot("speed", 1, sp / 2)), "speed", "dash", 0, NUMS).cost, 14);
+  const sh = CATALOG.types.shield.durTicks;
+  assert.equal(quote(kitOf(slot("shield", 2, sh, 2)), "shield", "speed", 0, NUMS).cost, 6);
+  assert.equal(quote(kitOf(slot("shield", 1, sh, 5)), "bomb", "bomb", 0, NUMS).refused, "refused.marketItem");
 });
