@@ -24,8 +24,8 @@ const senders = { refuse: () => {}, refuseC: () => {} };
 test("every step declares its needs, and only the steps do", () => {
   assert.deepEqual(Object.keys(NEEDS_OF).sort(), STEPS.map((s) => s.name).sort());
   assert.ok(Object.isFrozen(NEEDS_OF));
-  // the chain's whole pool: 34 deps, none of them the refusal senders
-  assert.equal(ALL.length, 34);
+  // the chain's whole pool: 33 deps, none of them the refusal senders (clans part 2: feeOf went to PortalEntry.transitFee)
+  assert.equal(ALL.length, 33);
 });
 
 test("each module's source uses exactly the deps its steps declare", () => {

@@ -1,6 +1,7 @@
 {
   "clan": {
     "maxMembers": 8,
+    "fullMin": 2,
     "nameMin": 3,
     "nameMax": 24,
     "tagMin": 2,

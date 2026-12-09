@@ -16,11 +16,11 @@ const { Transits } = require("../server/transit/transits.cjs");
 const { RelayEvents } = require("../server/events.cjs");
 const Wallet = require("../relay-wallet.cjs");
 
-const TODAY = ["inRoom", "entry", "revive", "via", "cool", "fee", "ownedCreate", "squareEntry",
+const TODAY = ["inRoom", "entry", "revive", "via", "cool", "mate", "fee", "ownedCreate", "squareEntry",
                "private", "proto", "rules", "map", "worldOpts", "conquestId", "mazeCode",
                "deadRoom", "roomRules", "codeTaken", "moveRecord", "ended", "newRoom",
                "sleeping", "running", "seat"];
-const CHECKS = new Set(["inRoom", "cool", "squareEntry", "private", "proto", "rules", "map",
+const CHECKS = new Set(["inRoom", "cool", "mate", "squareEntry", "private", "proto", "rules", "map",
                         "worldOpts", "conquestId", "mazeCode", "roomRules", "codeTaken", "ended"]);
 
 const sock = (cid, extra = {}) => {
@@ -31,7 +31,7 @@ const sock = (cid, extra = {}) => {
 
 // the transit's square MAZE-1-1 (owned by cid-O), its west neighbour MAZE-0-1
 const SQ = { x: 1, y: 1, gen: 1, code: "MAZE-1-1", form: "f1", seed: 7, owner: "cid-O" };
-const make = ({ steps = STEPS, cools = new Map(), owned = new Map() } = {}) => {
+const make = ({ steps = STEPS, cools = new Map(), owned = new Map(), mates = () => false } = {}) => {
   const muts = [];
   const mut = (name) => (...a) => { muts.push([name, ...a]); };
   const clock = { now: () => 100000 };
@@ -51,7 +51,7 @@ const make = ({ steps = STEPS, cools = new Map(), owned = new Map() } = {}) => {
   const wallets = Wallet.createWallets(store, () => () => {});
   const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf: () => 20,
                                    world: { forms: [{ map: "f1", portals: { w: [0, 5] } }] },
-                                   notAttack: new Set(["transit", "enter", "own"]) });
+                                   notAttack: new Set(["transit", "enter", "own"]), mates });
   const transits = new Transits({ wallets, records, homes: { grid: null }, knowledge: {},
                                   events: new RelayEvents(), timeline: { pushLog: () => {} },
                                   seatAttacks: () => false, attackersIn: () => 0,
@@ -77,7 +77,7 @@ const make = ({ steps = STEPS, cools = new Map(), owned = new Map() } = {}) => {
     lockstep: { doStart: mut("doStart") },
     timeline: { pushLog: mut("pushLog") },
     clock, refuse, refuseC,
-    feeOf: () => 20, viaHows: VIA_HOWS, notAttack: new Set(["transit", "enter", "own"]),
+    viaHows: VIA_HOWS, notAttack: new Set(["transit", "enter", "own"]),
     proto: 1, stdIds: ["std"],
     pluginsOf: (ids) => ids.map((id) => ({ id })),
     rulesHexOf: (set) => "hex-" + set.map((p) => p.id).join("+"),
@@ -186,6 +186,8 @@ test("a check step changes nothing", () => {
     [(t) => t.registry.set("OW1", live("OW1")), null, { t: "join", room: "OW1" }, "refused.noId", { own: "OW1" }],
     [(t) => t.registry.set("OW1", live("OW1")), "cid-A", { t: "join", room: "OW1" }, "refused.cool",
      { own: "OW1", cool: 3000 }],
+    [(t) => t.registry.set("OW1", live("OW1")), "cid-A", { t: "join", room: "OW1" }, "refused.clanmate",
+     { own: "OW1", mate: true }],
     [(t) => t.registry.set("P1", live("P1", { kind: "conquest", creator: "cid-C" })), "cid-A",
      { t: "join", room: "P1" }, "refused.private"],
     [null, "cid-A", { t: "join", room: "R", proto: 2 }, "refused.proto"],
@@ -216,7 +218,8 @@ test("a check step changes nothing", () => {
       },
     }));
     t = make({ steps: watched,
-               owned: new Map(opt.own ? [[opt.own, { code: opt.own }]] : []),
+               owned: new Map(opt.own ? [[opt.own, { code: opt.own, cid: "cid-O" }]] : []),
+               mates: (a, b) => !!opt.mate && a === "cid-O" && b === "cid-A",
                cools: new Map(opt.cool ? [["cid-A", opt.cool]] : []) });
     if (setup) setup(t);
     const ws = sock(cid);
@@ -255,4 +258,44 @@ test("a socket already in a room is not moved, the turn still settles", () => {
   t.flow.onJoin(ws, { t: "join", room: "R" });
   assert.deepEqual(ws.sent, []);
   assert.equal(ws.paid, undefined);
+});
+
+// clans part 2 (owner 2026-12-10): a clanmate of the owner (a full clan)
+// passes in transit for no fee and never attacks the mate's maze
+test("clan mates: a mate's transit pays nothing; another entrant pays the fee", () => {
+  const via = { how: "transit", from: "MAZE-0-1", side: "w", fee: 0 };
+  const t = make({ mates: (a, b) => a === "cid-O" && b === "cid-T" });
+  t.wallets.load({ "cid-T": 50 });
+  const ws = sock("cid-T");
+  const log = console.log;
+  console.log = () => {};
+  try { t.flow.onJoin(ws, { t: "join", room: SQ.code, via, proto: 2 }); } finally { console.log = log; }
+  assert.deepEqual(ws.sent.map((m) => m.key), ["refused.proto"]);
+  assert.equal(t.wallets.points("cid-T"), 50);
+  assert.equal(t.wallets.points("cid-O"), 0);
+  assert.equal(ws.paid, undefined);
+  // a mate who saw an old fee (not 0) is refused like any changed fee
+  const u = make({ mates: (a, b) => a === "cid-O" && b === "cid-T" });
+  const w2 = sock("cid-T");
+  console.log = () => {};
+  try { u.flow.onJoin(w2, { t: "join", room: SQ.code, via: { ...via, fee: 20 }, proto: 1 }); }
+  finally { console.log = log; }
+  assert.deepEqual(w2.sent.map((m) => m.key), ["refused.fee"]);
+});
+
+test("clan mates: an attack on a mate's maze is refused; a transit or a stranger is not", () => {
+  const own = (t) => t.registry.set("OW1", live("OW1"));
+  const run = (cid, m, mate) => {
+    const t = make({ owned: new Map([["OW1", { code: "OW1", cid: "cid-O" }]]),
+                     mates: (a, b) => mate && a === "cid-O" && b === cid });
+    own(t);
+    const ws = sock(cid);
+    const log = console.log;
+    console.log = () => {};
+    try { t.flow.onJoin(ws, { t: "join", room: "OW1", proto: 2, ...m }); } finally { console.log = log; }
+    return ws.sent.map((x) => x.key);
+  };
+  assert.deepEqual(run("cid-A", {}, true), ["refused.clanmate"]);
+  assert.deepEqual(run("cid-A", {}, false), ["refused.proto"]);
+  assert.notDeepEqual(run("cid-A", { watch: true }, true), ["refused.clanmate"]);
 });

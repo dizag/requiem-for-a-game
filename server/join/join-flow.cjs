@@ -30,7 +30,7 @@ class JoinFlow {
      chain, the two refusal senders and Transits for settleTransit.
      The pool: registry, records, homes, portal, cooldowns, wallets, transits,
      roomSleep, roomWake, vacancy, conquests, seats, queries, handover,
-     ownerCommands, outcomes, lockstep, timeline, clock, feeOf, viaHows,
+     ownerCommands, outcomes, lockstep, timeline, clock, viaHows,
      notAttack, proto, stdIds, pluginsOf, rulesHexOf, createWorld, roomMaps,
      maps, worldOptsMax, siegeSeats, maxN, hotDefault, randomSeed. */
   constructor({ steps, needsOf = NEEDS_OF, refuse, refuseC, ...pool }) {

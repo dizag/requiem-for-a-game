@@ -18,7 +18,7 @@ const VIA_FITS = {
 
 class PortalEntry {
   constructor({ homes, records, knowledge, wallets, feeOf, world, notAttack, statsOf = () => ({}),
-                tempoOf = () => TEMPO_PCT }) {
+                tempoOf = () => TEMPO_PCT, mates = () => false }) {
     this.homes = homes;             // HomeSquares (homes.grid)
     this.records = records;         // MazeRecords (recAt)
     this.knowledge = knowledge;     // MapKnowledge (whoseOf, labelOf)
@@ -28,7 +28,17 @@ class PortalEntry {
     this.notAttack = notAttack;     // the modes that are not an attack
     this.statsOf = statsOf;         // economy Task 13: owner -> {def, held} (owner-stats.cjs)
     this.tempoOf = tempoOf;         // maze tempo Task 7: sq -> its maze's tempo percent
+    this.mates = mates;             // clans part 2: (cid, cid) -> clanmates of a full clan
   }
+
+  // clans part 2: the maze on square sq is owned by a clanmate of cid
+  mateOwns(sq, cid) {
+    const rec = sq ? this.records.recAt(sq) : null;
+    return !!rec && this.mates(rec.cid, cid);
+  }
+
+  // the transit fee cid pays on square sq: none to a clanmate
+  transitFee(sq, cid) { return this.mateOwns(sq, cid) ? 0 : this.feeOf(sq); }
 
   // via {from, side, how, fee?} on a join to square sq -> {ok, why, portal}
   // (fee is taken and not used here: payment is Task 9)
@@ -70,7 +80,8 @@ class PortalEntry {
     const to = { code: nb.code, map: nb.form, x: nb.x, y: nb.y, whose: whose, label: this.knowledge.labelOf(nb),
                  tempo: this.tempoOf(nb) };
     if (whose === "foreign") {
-      to.fee = this.feeOf(nb);
+      to.fee = this.transitFee(nb, cid);
+      if (this.mateOwns(nb, cid)) to.mate = true;   // clans part 2: no fee, no attack
       to.you = this.wallets.points(cid);   // world-map Task 9: the live balance
       Object.assign(to, this.statsOf(this.records.recAt(nb).cid));
     }

@@ -236,7 +236,7 @@ function startServer(port) {
   const joinFlow = new JoinFlow({ steps: STEPS, registry, records, homes, portal, cooldowns, wallets,
                                   transits, roomSleep, roomWake, vacancy, conquests, seats,
                                   queries: seatQueries, handover, ownerCommands, outcomes, lockstep,
-                                  timeline, clock, refuse, refuseC, feeOf, viaHows: VIA_HOWS,
+                                  timeline, clock, refuse, refuseC, viaHows: VIA_HOWS,
                                   notAttack: L.NOT_ATTACK, proto: L.PROTO, stdIds: PLUGINS.stdIds,
                                   pluginsOf: PLUGINS.pluginsOf,
                                   rulesHexOf, createWorld: NewCore.createWorld, roomMaps, maps: Maps,

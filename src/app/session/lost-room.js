@@ -19,7 +19,7 @@ const BY_KEY = {
   "refused.seatTaken": FINAL, "refused.cool": FINAL, "refused.private": FINAL,
   "refused.rules": FINAL, "refused.badSeat": FINAL, "refused.noMap": FINAL,
   // the portal's own refusals (portal/controller.js REFUSED) stay its own
-  "refused.fee": FINAL, "refused.funds": FINAL, "refused.via": FINAL,
+  "refused.fee": FINAL, "refused.clanmate": FINAL, "refused.funds": FINAL, "refused.via": FINAL,
   "": FINAL,
 };
 const BY_STATE = { none: GONE };

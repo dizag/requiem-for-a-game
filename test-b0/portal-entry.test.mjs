@@ -197,3 +197,24 @@ test("market T4: joins leave from the market to its neighbours", () => {
   assert.deepEqual(t.portal.viaCheck(via("attack"), nb, "cid-A"), portal("attack"));
   assert.deepEqual(t.portal.viaCheck(via("transit"), nb, "cid-A"), portal("transit"));
 });
+
+// clans part 2 (owner 2026-12-10): a clanmate of the maze's owner sees
+// and pays no transit fee
+test("clan mates: transitFee is 0 for the owner's mate; beyond says mate and fee 0", () => {
+  const t = make({ mates: (x, y) => (x === "cid-B" && y === "cid-A") || (x === "cid-A" && y === "cid-B") });
+  const { a, b, side } = twoSquares(t);
+  assert.equal(t.portal.transitFee(b, "cid-A"), 0);
+  assert.equal(t.portal.transitFee(b, "cid-C"), t.feeOf(b));
+  assert.equal(t.portal.mateOwns(b, "cid-A"), true);
+  assert.equal(t.portal.mateOwns(b, "cid-C"), false);
+  assert.equal(t.portal.mateOwns(a, "cid-B"), false, "no record: nobody owns it");
+  const wa = sock("cid-A", { idx: 0 });
+  wa.room = { sq: { x: a.x, y: a.y, gen: a.gen } };
+  t.portal.onBeyond(wa, { side: WORLD.opposite[side] });
+  assert.equal(wa.sent[0].to.fee, 0);
+  assert.equal(wa.sent[0].to.mate, true);
+  // with no mates given, nobody is a mate
+  const u = make();
+  const two = twoSquares(u);
+  assert.equal(u.portal.mateOwns(two.b, "cid-A"), false);
+});

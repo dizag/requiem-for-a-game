@@ -32,6 +32,7 @@ class ClanSide {
     this.desk = null;
     this.last = Promise.resolve();
     this.frames = new Map();    // cid -> its clan's frame colour (clans part 2: the map)
+    this.teams = new Map();     // cid -> its full clan's id (clans part 2: ClanMates)
     this.table = { clanHello: (ws, m) => this.onHello(ws, m) };
     for (const t of ["clanFind", ...PLAYER_TYPES]) this.table[t] = (ws, m) => this.onAction(ws, m);
   }
@@ -40,9 +41,9 @@ class ClanSide {
     await this.keeper.load();
     if (this.keeper.broken) { this.log("[кланове] записът не се чете — клановете са затворени"); return; }
     const ids = this.keeper.ids, port = this.keeper.statePort();
-    this.noteFrames(await port.load());
+    this.noteSaved(await port.load());
     this.desk = createClanDesk({
-      store: { load: port.load, save: async (s) => { await port.save(s); this.noteFrames(s); } }, cfg: this.cfg, now: () => this.clock.now(), newId: this.newId,
+      store: { load: port.load, save: async (s) => { await port.save(s); this.noteSaved(s); } }, cfg: this.cfg, now: () => this.clock.now(), newId: this.newId,
       send: (to, msg) => this.sendTo(ids.cidOf(to), msg),
       wallet: {
         balance: (p) => this.wallets.points(ids.cidOf(p) || ""),
@@ -67,6 +68,24 @@ class ClanSide {
     if (!same) this.events.emit("clanFrames", next);
   }
   frameOf(cid) { return this.frames.get(cid) || null; }
+
+  /* clans part 2: the members of every full clan (clan.fullMin or more),
+     cid -> clan id; a change is told as "clanTeams" (ClanMates) */
+  noteTeams(s) {
+    const next = new Map();
+    for (const c of Object.values((s && s.clans) || {})) {
+      if (c.members.length < this.cfg.clan.fullMin) continue;
+      for (const m of c.members) {
+        const cid = this.keeper.ids.cidOf(m.id);
+        if (cid) next.set(cid, c.id);
+      }
+    }
+    const same = next.size === this.teams.size && [...next].every(([k, v]) => this.teams.get(k) === v);
+    this.teams = next;
+    if (!same) this.events.emit("clanTeams", next);
+  }
+
+  noteSaved(s) { this.noteFrames(s); this.noteTeams(s); }
 
   settled() { return this.last; }
   run(job) { this.last = job(); return this.last; }

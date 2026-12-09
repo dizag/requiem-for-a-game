@@ -16,6 +16,7 @@ const { pseudoOf, ClanIds } = require("../server/clans/clan-ids.cjs");
 const { memoryClanRecord, fileClanRecord, firestoreClanRecord, pickClanRecord } = require("../server/clans/clan-record.cjs");
 const { ClanKeeper } = require("../server/clans/clan-keeper.cjs");
 const { ClanSide } = require("../server/clans/clan-side.cjs");
+const { ClanMates } = require("../server/clans/clan-mates.cjs");
 const { RelayEvents } = require("../server/events.cjs");
 const { createWallets } = require("../relay-wallet.cjs");
 const CFG = require("../src/config/clans.json");
@@ -406,4 +407,43 @@ test("clan frames: a restart sends the saved frames once at start", async () => 
   await side.start();
   assert.equal(heard.length, 1);
   assert.ok(heard[0]["cid-ana"]);
+});
+
+// clans part 2 (owner 2026-12-10): clanmates of a full clan (clan.fullMin)
+test("clan teams: clanTeams names only the members of a full clan, only on a change", async () => {
+  const heard = [];
+  const s = await setup({ points: { "cid-ana": 1000, "cid-bob": 1000 } });
+  s.events.on("clanTeams", (m) => heard.push(Object.fromEntries(m)));
+  const mates = new ClanMates({ events: s.events });
+  const ana = s.join("cid-ana"), bob = s.join("cid-bob");
+  await s.say(ana, { t: "clanHello", nick: "ANA" });
+  await s.say(bob, { t: "clanHello", nick: "BOB" });
+  await s.say(ana, { t: "clanCreate", name: "Night Owls", tag: "OWL" });
+  assert.equal(CFG.clan.fullMin, 2);
+  assert.equal(heard.length, 0, "a clan of one is not full");
+  const clan = lastOf(ana, "clanMe").clan;
+  await s.say(bob, { t: "clanApply", clan: clan.id });
+  await s.say(ana, { t: "clanApplyOk", who: pseudoOf("cid-bob") });
+  assert.equal(heard.length, 1);
+  assert.deepEqual(Object.keys(heard[0]).sort(), ["cid-ana", "cid-bob"]);
+  assert.equal(mates.mates("cid-ana", "cid-bob"), true);
+  assert.equal(mates.mates("cid-bob", "cid-ana"), true);
+  assert.equal(mates.mates("cid-ana", "cid-ana"), false, "nobody is their own mate");
+  assert.equal(mates.mates("cid-ana", "cid-zed"), false);
+  await s.say(ana, { t: "clanSay", text: "hi" });
+  assert.equal(heard.length, 1, "chat changes no team");
+  await s.say(ana, { t: "clanDisband" });
+  assert.deepEqual(heard.at(-1), {});
+  assert.equal(mates.mates("cid-ana", "cid-bob"), false);
+});
+
+test("ClanMates: empty and odd input is never a mate", () => {
+  const events = new RelayEvents();
+  const mates = new ClanMates({ events });
+  assert.equal(mates.mates("a", "b"), false);
+  events.emit("clanTeams", new Map([["a", "c1"], ["b", "c1"], ["c", "c2"]]));
+  assert.equal(mates.mates("a", "b"), true);
+  assert.equal(mates.mates("a", "c"), false);
+  assert.equal(mates.mates("", ""), false);
+  assert.equal(mates.mates(null, "a"), false);
 });

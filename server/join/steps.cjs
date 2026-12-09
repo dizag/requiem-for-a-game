@@ -26,8 +26,11 @@
                            (refused.via); a portal entry keeps ws.portal
      5. cool        check  an owned room: no id (refused.noId), ATTACK_COOL
                            (refused.cool)
+     5b. mate       check  an attack on a clanmate's owned maze
+                           (refused.clanmate; clans part 2)
      6. fee         act    ws.paid reset; a transit pays the maze's owner
-                           (refused.fee, or the wallet's own refusal)
+                           (refused.fee, or the wallet's own refusal);
+                           a clanmate of the owner pays nothing
      7. ownedCreate act    the owner's MY MAZE drops its empty/sleeping owned
                            room; another create on an owned or sleeping
                            room is an entry
@@ -59,7 +62,7 @@ const { newRoom } = require("./steps-new-room.cjs");
 const Seat = require("./steps-seat.cjs");
 
 const STEPS = Object.freeze([
-  Entry.inRoom, Entry.entry, Entry.revive, Entry.via, Entry.cool, Entry.fee,
+  Entry.inRoom, Entry.entry, Entry.revive, Entry.via, Entry.cool, Entry.mate, Entry.fee,
   Entry.ownedCreate, Entry.squareEntry,
   Envelope.private, Envelope.proto, Envelope.rules, Envelope.map, Envelope.worldOpts,
   Envelope.conquestId, Envelope.mazeCode,

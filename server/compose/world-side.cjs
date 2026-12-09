@@ -26,6 +26,7 @@ const { OwnerAlerts } = require("../world/owner-alerts.cjs");
 const { Cooldowns } = require("../transit/cooldowns.cjs");
 const { Transits } = require("../transit/transits.cjs");
 const { PortalEntry } = require("../portal/portal-entry.cjs");
+const { ClanMates } = require("../clans/clan-mates.cjs");
 const { ownerStatsOf } = require("../portal/owner-stats.cjs");
 const { OwnerCommands } = require("../owner/owner-commands.cjs");
 const { tempoOf, tempoBase } = require("../../src/config/tempo.js");
@@ -99,7 +100,10 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                     coolMs: cfg.coolMs, records, timeline,
                                     seatAttacks: (r, i) => conquests.seatAttacks(r, i),
                                     attackersIn: (r) => conquests.attackersIn(r) });
+  // clans part 2: clanmates of a full clan (ClanSide tells "clanTeams")
+  const clanMates = new ClanMates({ events });
   const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf: cfg.feeOf,
+                                   mates: (a, b) => clanMates.mates(a, b),
                                    world: cfg.world, notAttack: cfg.notAttack,
                                    statsOf: ownerStatsOf({ profiles, records }), tempoOf: tempoOfSq });
   return { homes, hues, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,

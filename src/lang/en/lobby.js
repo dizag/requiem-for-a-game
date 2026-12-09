@@ -39,6 +39,7 @@ export default {
   "refused.seatGone": "Entry refused: seat {seat} is not waiting — its window expired or it never had a player",
   "refused.via": "Entry refused: you cannot come in this way",
   "refused.fee": "The fee has changed.",
+  "refused.clanmate": "That maze belongs to your clanmate: pass through instead of attacking.",
   "refused.funds": "Not enough points.",
   "refused.shopItem": "The shop has no such offer.",
   "refused.shopMax": "You cannot carry more of that.",

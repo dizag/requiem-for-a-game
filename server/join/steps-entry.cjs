@@ -7,7 +7,8 @@
 //   revive      records, roomSleep, registry
 //   via         portal
 //   cool        records, notAttack, cooldowns
-//   fee         feeOf, records, wallets
+//   mate        records, notAttack, portal
+//   fee         portal, records, wallets
 //   ownedCreate records, roomSleep
 //   squareEntry vacancy
 "use strict";
@@ -110,17 +111,33 @@ const cool = {
   },
 };
 
+/* clans part 2 (owner 2026-12-10): a seat entry into an owned maze that
+   is an attack is refused when the owner is a clanmate of a full clan
+   (a transit, the owner's own entry and watching are not attacks) */
+const mate = {
+  name: "mate", kind: "check",
+  run(ctx, f) {
+    const { ws, m, r } = ctx;
+    const rec = r && !m.watch ? f.records.ownedRec(r) : null;
+    if (rec && !f.notAttack.has(ws.how) && f.portal.mates(rec.cid, ws.cid))
+      return { refuse: "refused.clanmate", log: "[stая " + ctx.code + "] нападение на съкланов лабиринт — отказ" };
+    return null;
+  },
+};
+
 /* World-map Task 9 (R12): a transit pays its fee to the maze's owner
    here, in the same turn as the seat below (settleTransit refunds it
    when no seat came of it). The entrant confirms the fee it saw
-   (via.fee); a fee that changed since is refused. */
+   (via.fee); a fee that changed since is refused. Clans part 2: a
+   clanmate of the owner pays nothing (fee 0, no ws.paid). */
 const fee = {
   name: "fee", kind: "act",
   run(ctx, f) {
     const { ws, m, sqc, code } = ctx;
     delete ws.paid;
     if (ws.portal && ws.how === "transit" && !m.watch) {
-      const fee = f.feeOf(sqc), to = f.records.recAt(sqc).cid;
+      const fee = f.portal.transitFee(sqc, ws.cid), to = f.records.recAt(sqc).cid;
+      if (m.via.fee === fee && fee === 0) return null;
       const key = (m.via.fee !== fee) ? "refused.fee" : f.wallets.pay(ws.cid, to, fee, code);
       if (key) return { refuse: key, log: "[stая " + code + "] транзит: отказ (" + key + ")" };
       ws.paid = { fee: fee, to: to, code: code };
@@ -165,8 +182,9 @@ const squareEntry = {
 
 const NEEDS = Object.freeze({
   inRoom: [], entry: ["registry", "homes", "viaHows"], revive: ["records", "roomSleep", "registry"],
-  via: ["portal"], cool: ["records", "notAttack", "cooldowns"], fee: ["feeOf", "records", "wallets"],
+  via: ["portal"], cool: ["records", "notAttack", "cooldowns"], mate: ["records", "notAttack", "portal"],
+  fee: ["portal", "records", "wallets"],
   ownedCreate: ["records", "roomSleep"], squareEntry: ["vacancy"],
 });
 
-module.exports = { NEEDS, DONE, inRoom, entry, revive, via, cool, fee, ownedCreate, squareEntry };
+module.exports = { NEEDS, DONE, inRoom, entry, revive, via, cool, mate, fee, ownedCreate, squareEntry };
