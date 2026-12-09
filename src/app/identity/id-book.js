@@ -11,8 +11,11 @@
 //  * copy is a display copy only (setCopy): never sent to the relay and
 //    never read back as game truth — points, squares and the wallet are the
 //    server's. The key is never logged.
+//  * localStorage "pac.last" is the id this browser last played as (adopt /
+//    use): the clans page, opened in a new tab, speaks for that player.
 const IDS = "pac.ids";
 const ME = "pac.me";
+const LAST = "pac.last";
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const isEntry = (e) => isRecord(e) && typeof e.key === "string" && e.key.length > 0;
@@ -58,13 +61,27 @@ export class IdBook {
     ids[id] = { ...(ids[id] || {}), key, kind: k };
     this.#setIds(ids);
     this.#patchMe({ id, tab: this.tab(), ...(k === "guest" ? { guest: id } : {}) });
+    this.#local.write(LAST, id);
   }
 
   /** This tab plays as `id` (an entry of the book); false when there is none. */
   use(id){
     if (!Object.hasOwn(this.#ids(), id)) return false;
     this.#patchMe({ id, tab: this.tab() });
+    this.#local.write(LAST, id);
     return true;
+  }
+
+  /** This tab's entry is the one last played as (IdClient.ensure). */
+  played(){
+    const mine = this.mine();
+    if (mine) this.#local.write(LAST, mine.id);
+  }
+
+  /** The id this browser last played as (still in the book), or null. */
+  last(){
+    const id = this.#local.read(LAST);
+    return typeof id === "string" && Object.hasOwn(this.#ids(), id) ? id : null;
   }
 
   /** This tab plays as no entry now (its next ident brings a new guest). */

@@ -9,10 +9,11 @@ import { createRelayLink } from "../src/clans/link/relay-link.js";
 import { newPlayer, receive, screen } from "../src/clans/page/model.js";
 import CFG from "../src/config/clans.json" with { type: "json" };
 
-const book = ({ mine = null, entries = [], keys = {} } = {}) => {
+const book = ({ mine = null, entries = [], keys = {}, last = null } = {}) => {
   let me = mine;
   return {
     mine: () => me,
+    last: () => last,
     entries: () => entries,
     use: (id) => { if (!keys[id]) return false; me = { id, key: keys[id].key, kind: keys[id].kind }; return true; },
     tab: () => "tab-1",
@@ -22,6 +23,13 @@ const book = ({ mine = null, entries = [], keys = {} } = {}) => {
 test("pickTicket: this tab's own player first", () => {
   const t = pickTicket(book({ mine: { id: "g-me", key: "k1", kind: "guest" } }));
   assert.deepEqual(t, { id: "g-me", key: "k1", tab: "tab-1" });
+});
+
+test("pickTicket: a new tab takes the player the game last played as", () => {
+  const keys = { "g-a": { key: "kg", kind: "guest" }, "g-b": { key: "kb", kind: "guest" }, "u-1": { key: "ku", kind: "account" } };
+  const entries = [{ id: "g-a", kind: "guest" }, { id: "u-1", kind: "account" }, { id: "g-b", kind: "guest" }];
+  assert.equal(pickTicket(book({ entries, keys, last: "g-b" })).id, "g-b");
+  assert.equal(pickTicket(book({ entries, keys, last: "g-gone" })).id, "u-1");
 });
 
 test("pickTicket: else an account from the book, else a guest; none -> null", () => {

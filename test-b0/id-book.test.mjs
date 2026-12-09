@@ -301,3 +301,28 @@ test("an account's socket holds join / home until the ident answer; a guest's do
   assert.deepEqual(FakeWS.all[0].sent.map((m) => m.t), ["ident"]);
   p.close();
 });
+
+test("clans part 1: last() is the id this browser last played as (adopt / use), shared by the tabs", () => {
+  const local = new MemStore();
+  const a = new IdBook({ local, session: new MemStore(), makeTab });
+  assert.equal(a.last(), null);
+  a.adopt({ id: "g-1", key: "k1", kind: "guest" });
+  a.adopt({ id: "g-2", key: "k2", kind: "guest" });
+  assert.equal(a.last(), "g-2");
+  a.use("g-1");
+  const b = new IdBook({ local, session: new MemStore(), makeTab });
+  assert.equal(b.last(), "g-1");
+  b.drop("g-1");
+  assert.equal(b.last(), null);
+});
+
+test("clans part 1: ensure() on a tab that already plays as someone marks them last", async () => {
+  const local = new MemStore(), session = new MemStore(), srv = identServer();
+  const one = page(local, session, srv);
+  await one.client.ensure();                       // g-1, this tab
+  page(local, new MemStore(), srv).book.adopt({ id: "g-9", key: "k9", kind: "guest" });   // another tab
+  assert.equal(one.book.last(), "g-9");
+  await page(local, session, srv).client.ensure();  // this tab reloads
+  assert.equal(one.book.last(), "g-1");
+  assert.equal(srv.calls, 1);
+});

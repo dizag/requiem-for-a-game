@@ -46,6 +46,7 @@ export class IdClient {
       if (got) this.#book.adopt({ id: got.id, key: got.key, kind: "guest" });
       else this.#memId = this.#makeId();
     }
+    this.#book.played();
     return this.#current();
   }
 
