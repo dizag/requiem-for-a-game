@@ -3,7 +3,7 @@
 // shows. Pure: receive() folds one server message in, screen() reads it.
 import { may, mayKick, RIGHTS } from "../logic/rights.js";
 
-export const newPlayer = () => ({ me: null, lines: [], feed: [], nicks: {}, list: [], delivered: 0 });
+export const newPlayer = () => ({ me: null, lines: [], feed: [], nicks: {}, list: [], delivered: 0, points: 0 });
 
 const note = (kind) => (p, m, cfg) => {
   p.feed = [{ kind, key: m.key, args: m.args || {} }, ...p.feed].slice(0, cfg.sandbox.feedKeep);
@@ -13,7 +13,7 @@ const note = (kind) => (p, m, cfg) => {
 const ON = {
   clanMe:    (p, m) => { p.me = m; Object.assign(p.nicks, m.nicks); },
   clanLog:   (p, m) => { p.lines = m.lines; },
-  clanList:  (p, m) => { p.list = m.clans; p.delivered = m.delivered || 0; },
+  clanList:  (p, m) => { p.list = m.clans; p.delivered = m.delivered || 0; p.points = m.points || 0; },
   clanChat:  (p, m, cfg) => { p.lines = [...p.lines, m.line].slice(-cfg.chat.keep); },
   clanEvent: note("event"),
   clanNo:    note("no"),
@@ -64,7 +64,7 @@ function rowCan(myRole, me, row){
   };
 }
 
-function clanScreen(p, id, cfg, myRole){
+function clanScreen(p, id, cfg, myRole, roster){
   const c = p.me.clan;
   const members = c.members.map((m) => ({
     id: m.id, nick: nickOf(p, cfg, m.id), color: sandboxOf(cfg, m.id).color, role: m.role,
@@ -78,7 +78,7 @@ function clanScreen(p, id, cfg, myRole){
     applies: (c.applies || []).map((a) => asker(p, cfg, id, c, a)),
     terms: c.terms || { fee: 0, vouch: false, deliveries: 0 },
     pending: c.invites.map((i) => nickOf(p, cfg, i.id)),
-    others: cfg.sandbox.players.filter((x) => !inClan.has(x.id)).map((x) => ({ value: x.id, label: x.nick })),
+    others: roster.filter((x) => !inClan.has(x.id)).map((x) => ({ value: x.id, label: x.nick })),
     frames: cfg.clan.frames.map((f) => ({ value: f, label: f, on: f === c.frame })),
   };
 }
@@ -89,7 +89,8 @@ const feedLine = (p, cfg) => (f) => ({
   ...f, args: { ...f.args, ...Object.fromEntries(NICK_ARGS.filter((k) => f.args[k]).map((k) => [k, nickOf(p, cfg, f.args[k])])) },
 });
 
-export function screen(p, id, cfg, wallet){
+// roster: the players one may invite (the sandbox's made-up ones; live: none)
+export function screen(p, id, cfg, wallet, roster = cfg.sandbox.players){
   const c = p.me && p.me.clan;
   const myRole = c ? c.members.find((m) => m.id === id).role : "none";
   return {
@@ -97,7 +98,7 @@ export function screen(p, id, cfg, wallet){
     role: myRole,
     allowed: new Set(Object.keys(RIGHTS).filter((t) => may(myRole, t))),
     invites: p.me ? p.me.invites.map((i) => ({ id: i.clan, tag: i.tag, name: i.name, frame: i.frame })) : [],
-    clan: c ? clanScreen(p, id, cfg, myRole) : null,
+    clan: c ? clanScreen(p, id, cfg, myRole, roster) : null,
     list: p.list.map((x) => listItem(x, p.delivered, wallet, !!c)),
     delivered: p.delivered,
     history: (p.me ? p.me.history || [] : []).map(histLine),

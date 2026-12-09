@@ -166,7 +166,6 @@ function startServer(port) {
                                      onEvicted: (ws) => events.emit("seatClose", ws), store, events });
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
-
   // the world-map side (server/compose/world-side.cjs): homes, records,
   // knowledge, SeatQueries, Conquest, Transits, OwnerCommands, Cooldowns,
   // PortalEntry, with their "homeKnown" and "tellCid" subscriptions
@@ -214,6 +213,7 @@ function startServer(port) {
       store, wallets, timeline, clock, sendX, oPoll: L.O_POLL, homes, oAhead: L.O_AHEAD, cmdMax: L.CMD_MAX,
       knowledge, maps: roomMaps, records, portal }), records, homes, feeOf: (v) => feeOf({ fee: v }), knowledge, clock, registry, events, roomMaps });   // + OwnerFees, tempo
   const { missionReports: reports, kits, missionBook } = eco;   // login T8: a guest's holdings + kit move
+  const clanSide = require("./server/compose/clan-side.cjs").buildClanSide({ events, wallets, clock, db: fb && fb.db, dataPath: DATA_PATH, fs, clients: () => wss.clients });   // clans part 1
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
                                            clients: () => wss.clients, kits, hues });
@@ -250,7 +250,7 @@ function startServer(port) {
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
   seats.start(); adminFeed.start(); vacancy.start(); eco.start();
-  srv.on("close", () => { adminFeed.stop(); eco.stop(); });
+  srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); });
   // the HTTP side: /rooms, /room-map, /debug, /drop, /export and the static files
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
@@ -264,7 +264,7 @@ function startServer(port) {
                                      ...messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
-                                                       accountDesk, ...eco }) });   // economy: K, shop, fee
+                                                       accountDesk, clanSide: clanSide.side, ...eco }) });   // economy: K, shop, fee
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
     ws.room = null; ws.idx = -1; ws.addr = clientKey(req);
@@ -277,7 +277,7 @@ function startServer(port) {
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
   return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
                      roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, std: PLUGINS, kits, hues, missions: missionBook,
-                     storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) })
+                     storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) }).then(() => clanSide.start())
     .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }
 

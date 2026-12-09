@@ -393,3 +393,21 @@ test("goal: picked once, the same spot on a second visit; a take in the destinat
   report(w, d, { k: "atGoal", seat: 0 });
   assert.equal(w.paid.length, 1);
 });
+
+test("clans part 1: a delivery tells the bus \"delivered\" {cid, id}, once", () => {
+  const w = make();
+  const got = [];
+  w.events.on("delivered", (e) => got.push(e));
+  const a = room(w, "A", { x: 0, y: 0 }, ["p1"]);
+  floor(w, "m1", "A", { x: 4, y: 5 });
+  report(w, a, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
+  a.players[0] = null;
+  w.events.emit("seatOut", { r: a, seat: 0, cid: "p1", dead: false });
+  const d = room(w, "D", { x: 3, y: 0 }, ["p1"]);
+  w.events.emit("joined", { r: d, seat: 0, cid: "p1" });
+  report(w, d, { k: "carried", seat: 0, alive: true });
+  assert.deepEqual(got, [], "entering is not delivering");
+  report(w, d, { k: "atGoal", seat: 0 });
+  report(w, d, { k: "atGoal", seat: 0 });
+  assert.deepEqual(got, [{ cid: "p1", id: "m1" }]);
+});

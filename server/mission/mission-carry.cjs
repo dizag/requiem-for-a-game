@@ -69,6 +69,7 @@ class MissionCarry {
     this.homes = homes;             // HomeSquares (grid.at)
     this.knowledge = knowledge;     // MapKnowledge (whoseOf, labelOf)
     this.registry = registry;       // RoomRegistry (get)
+    this.events = events;           // RelayEvents ("delivered": clans part 1)
     this.send = send;               // (cid, msg) -> every socket of cid (transits.toCid)
     this.handMs = handMs;           // MISSION_HAND_MS (relay-numbers.cjs): the hand window
     this.clock = clock;             // { now }
@@ -188,6 +189,7 @@ class MissionCarry {
     this.wallets.add(cid, m.reward, "mission", m.id);
     this.carryOff(r, seat);
     this.send(cid, { t: "mission", id: m.id, paid: m.reward });
+    this.events.emit("delivered", { cid, id: m.id });   // clans part 1: the delivered count
   }
 
   // a seat out alive: the carrier's package waits in hand for the next room

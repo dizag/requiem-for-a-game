@@ -218,6 +218,13 @@ export function createView(doc, run){
 
   return {
     render,
+    // live or sandbox: only that mode's [data-mode] parts show
+    mode: (m) => {
+      for (const el of doc.querySelectorAll("[data-mode]")) el.hidden = el.getAttribute("data-mode") !== m;
+      doc.title = t(m === "live" ? "clans.titleLive" : "clans.title");
+    },
+    linkState: (s) => { $("liveState").textContent = t("clans.link." + s); },
+    fill: (name, v) => { input(name).value = v; },
     read: (name) => (input(name).type === "checkbox" ? input(name).checked : input(name).value),
     clear: (name) => { input(name).value = ""; },
     fakeFeeHint: (n) => { $("feeHint").textContent = t("clans.fakeFeeHint", { n }); },

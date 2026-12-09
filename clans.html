@@ -95,18 +95,26 @@
 
 <main class="wrap">
   <section class="panel">
-    <h1 data-t="clans.title"></h1>
-    <p class="lead" data-t="clans.lead"></p>
-    <h3 data-t="clans.playAs"></h3>
-    <div class="row" id="who"></div>
+    <h1 data-mode="sandbox" data-t="clans.title"></h1>
+    <h1 data-mode="live" data-t="clans.titleLive"></h1>
+    <p class="lead" data-mode="sandbox" data-t="clans.lead"></p>
+    <p class="lead" data-mode="live" data-t="clans.leadLive"></p>
+    <p class="note" data-mode="live" id="liveState" role="status"></p>
+    <div class="row" data-mode="live" style="margin-top:10px">
+      <label for="clanNick" data-t="clans.nick"></label>
+      <input id="clanNick" data-in="nick" maxlength="20" autocomplete="nickname">
+      <button type="button" data-x="enter" data-t="clans.enter"></button>
+    </div>
+    <h3 data-mode="sandbox" data-t="clans.playAs"></h3>
+    <div class="row" data-mode="sandbox" id="who"></div>
     <div class="row" style="margin-top:10px">
       <span class="vault" id="purse"></span>
       <span class="vault grow" id="delivered"></span>
-      <button type="button" data-x="fakeFee" data-t="clans.fakeFee"></button>
-      <button type="button" data-x="fakeDelivery" data-t="clans.fakeDelivery"></button>
-      <button type="button" class="ghost" data-x="reset" data-t="clans.reset"></button>
+      <button type="button" data-mode="sandbox" data-x="fakeFee" data-t="clans.fakeFee"></button>
+      <button type="button" data-mode="sandbox" data-x="fakeDelivery" data-t="clans.fakeDelivery"></button>
+      <button type="button" class="ghost" data-mode="sandbox" data-x="reset" data-t="clans.reset"></button>
     </div>
-    <p class="note" id="feeHint"></p>
+    <p class="note" data-mode="sandbox" id="feeHint"></p>
   </section>
 
   <div class="cols">

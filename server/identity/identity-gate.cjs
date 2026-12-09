@@ -11,7 +11,10 @@
    optional, default nothing. Final fix wave I1: guests (the RateLimiter
    POST /ident uses) counts the mints per client address (ws.addr, set at
    the socket's connection); past it the answer is "later" and nothing is
-   set. A valid ticket is never counted. Optional: none = no limit. */
+   set. A valid ticket is never counted. Optional: none = no limit.
+   Clans part 1: {side: true} is the clans page beside the game. A valid
+   ticket names the socket (ws.side) but claims no tab, so the game's tab
+   is never pushed out; anything else is "bad" — no guest is made. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 
@@ -41,6 +44,7 @@ class IdentityGate {
     if (ws.admin) return;
     if (ws.cid) { reply(ws, { k: "ok", id: ws.cid }); return; }
     if (!okString(m.tab, this.tabMax)) { reply(ws, { k: "bad" }); return; }
+    if (m.side === true) { this.sideIdent(ws, m); return; }
     this.verdicts[this.verdictOf(m.id, m.key)](ws, m.id, m.tab);
   }
   verdictOf(id, key) {
@@ -51,6 +55,12 @@ class IdentityGate {
     ws.cid = id; ws.kind = kind; ws.tab = tab;
     this.sessions.claim(id, tab, ws);
     reply(ws, { k: "ok", id });
+  }
+  sideIdent(ws, m) {
+    const v = this.verdictOf(m.id, m.key);
+    if (v !== "guest" && v !== "account") { reply(ws, { k: v === "expired" ? "expired" : "bad" }); return; }
+    ws.cid = m.id; ws.kind = v; ws.tab = m.tab; ws.side = true;
+    reply(ws, { k: "ok", id: m.id });
   }
   newGuest(ws, tab) {
     if (!this.guests.allow(ws.addr || "")) { reply(ws, { k: "later" }); return; }

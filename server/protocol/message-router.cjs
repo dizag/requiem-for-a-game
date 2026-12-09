@@ -13,6 +13,8 @@
    5. the types handled before the swap guard (`before`: home);
    6. the swap guard (guard(ws, m) -> true = drop the message);
    7. the table of the other types; a type in no table is dropped.
+   Clans part 1: a side socket (the clans page, IdentityGate) sends only
+   "clan…" types; the rest is dropped after the identity step.
    Steps 5 and 7 take only a string t that is an own key of their table:
    the old `m.t === "X"` chain matched nothing else. A handler gets
    (ws, m, buf): buf is the raw message (O, XC and X use its length). */
@@ -39,6 +41,7 @@ class MessageRouter {
       this.identity.rawId(ws, m);
     } else if (typeof m.id === "string" && m.id && !ws.cid && !ws.admin)
       ws.cid = m.id.slice(0, this.idMax);
+    if (ws.side && !(typeof m.t === "string" && m.t.startsWith("clan"))) return;
     if (owns(this.before, m.t)) { this.before[m.t](ws, m, buf); return; }
     if (this.guard(ws, m)) return;
     if (owns(this.table, m.t)) this.table[m.t](ws, m, buf);

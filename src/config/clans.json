@@ -28,12 +28,18 @@
     "entryFeeMax": 5000,
     "deliveriesMax": 50,
     "vouchesNeed": 1,
-    "historyKeep": 10
+    "historyKeep": 10,
+    "nickMax": 20,
+    "saveMs": 2000
   },
   "chat": {
     "lineMax": 200,
     "keep": 100,
     "minGapMs": 1000
+  },
+  "live": {
+    "path": "/room",
+    "nickKey": "requiem.clans.nick"
   },
   "sandbox": {
     "startPoints": 1000,
