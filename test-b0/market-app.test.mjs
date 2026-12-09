@@ -519,3 +519,50 @@ test("PortalWiring hands its app (join / market / home) out for the market page"
     createView: () => ({}), createController: () => ({}) });
   for (const k of ["join", "market", "home"]) assert.equal(typeof pw.app[k], "function", k);
 });
+
+// ------------------------------------------------- Market final fix M3/M4 --
+
+test("model: a ware says what one press gives and takes (quote's gives / takes)", () => {
+  const m = opened();
+  const shield = m.panel().wares.find((w) => w.take === "shield");
+  const q = quote(KIT, "bombs", "shield", 0, NUMS(10));
+  assert.deepEqual(shield.deal, { key: "market.deal", args: { gives: q.gives, takes: q.takes } });
+  assert.deepEqual(shield.deal.args, { gives: 3, takes: 1 }, "the whole box of bombs goes");
+  m.selectGive("dash");
+  const bombs = m.panel().wares.find((w) => w.take === "bombs");
+  assert.deepEqual(bombs.deal.args, { gives: 1, takes: 3 }, "bombs come as a box of 3");
+  const none = opened({ ...STATE, kit: { pack: [], hp: 5, rescue: 0 } }).panel().wares[0];
+  assert.equal(none.deal, null, "nothing to give: no deal line");
+});
+
+test("view: the ware row shows its deal line from tpl-market-ware", () => {
+  setLang("en");
+  assert.match(tplOf("tpl-market-ware"), /data-market-deal/);
+  const { doc, host } = fakeDoc();
+  const v = createMarketView(doc, { give(){}, swap(){}, exit(){}, home(){} });
+  v.render({ ...opened().panel(), busy: [] });
+  const row = host.children[0].querySelector('[data-take="shield"]').parent;
+  assert.equal(part(row, "data-market-deal").textContent, t("market.deal", { gives: 3, takes: 1 }));
+});
+
+test("commands: a swap with the line down (swap false / no net) says no connection", () => {
+  for (const net of [{ swap: () => false }, null]){
+    const model = new MarketModel();
+    const c = new MarketCommands({ model, net: () => net, app: {}, world: WORLD, say(){}, render(){} });
+    c.open(STATE);
+    assert.equal(c.swap("dash"), false);
+    assert.equal(model.panel().refused, "market.noLine");
+    assert.deepEqual(c.busy(), []);
+    c.onMsg(STATE);
+    assert.equal(model.panel().refused, "", "the next state clears it");
+  }
+});
+
+test("the deal and no-connection keys are in en and bg", async () => {
+  const BG = (await import("../src/lang/bg.js")).default;
+  for (const k of ["market.deal", "market.noLine"]){
+    setLang("en");
+    assert.notEqual(t(k, { gives: 1, takes: 1 }), k, "en " + k);
+    assert.ok(typeof BG[k] === "string" && BG[k].length > 0, "bg " + k);
+  }
+});

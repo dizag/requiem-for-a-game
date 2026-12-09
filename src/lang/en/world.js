@@ -72,6 +72,9 @@ export default {
   "market.give": "Give one piece of",
   "market.take": "Take",
   "market.cost": "Pay {cost} points",
+  // Market final fix M3/M4: what one swap moves; a swap with the line down
+  "market.deal": "give {gives}, get {takes}",
+  "market.noLine": "No connection — try again in a moment.",
   "market.swap": "SWAP",
   "market.count": "×{n}",
   "market.packEmpty": "Your pack is empty: there is nothing to give.",

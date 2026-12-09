@@ -5,7 +5,8 @@
 // fieldset [data-market-pack], the wares list [data-market-wares], the
 // exits list [data-market-exits], the home button), tpl-market-give (one
 // radio per pack type), tpl-market-ware (a ware row: name, cost, SWAP, the
-// reason it is off), tpl-market-exit (a side's row) and tpl-market-go (an
+// reason it is off, [data-market-deal] what one press gives and takes —
+// final fix M3), tpl-market-exit (a side's row) and tpl-market-go (an
 // exit button). This clones them and fills text from the model's lang keys;
 // [data-t] = a key filled with t(), [data-market-x] = a command.
 // A disabled button names its reason (aria-describedby -> the row's
@@ -72,6 +73,7 @@ function createMarketView(doc, on){
     const el = fillT(clone("tpl-market-ware"));
     part(el, "data-market-name").textContent = text(w.name);
     part(el, "data-market-cost").textContent = text(w.cost);
+    part(el, "data-market-deal").textContent = text(w.deal);
     const b = part(el, "data-market-x");
     b.setAttribute("data-take", w.take);
     b.setAttribute("data-market-key", "swap-" + w.take);

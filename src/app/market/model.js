@@ -7,7 +7,10 @@
 //     no code field = a marketIn refusal: only its line shows.
 //   selectGive(type): the pack slot I give (by default the first one).
 //   quoteOf(take): price.js quote() for my give/take pair, at the relay's
-//     feePct (the one price module the relay uses too) -> {cost, can, why}.
+//     feePct (the one price module the relay uses too) -> {cost, can, why,
+//     gives, takes} (final fix M3: a ware row says what one press moves).
+//   note(key): a line of the page's own (final fix M4: no connection); the
+//     next state from the relay clears it.
 //   exitTo(side, how): the square beyond the side, if that side offers how.
 //   panel(): what the view shows, as lang keys ({key, args}), never text.
 import { quote } from "../../plugins/market/price.js";
@@ -79,14 +82,16 @@ export class MarketModel {
 
   close(){ this.#s = { ...CLOSED, refused: "" }; this.#give = null; }
 
+  note(key){ this.#s = { ...this.#s, refused: key }; }
+
   selectGive(type){ if (this.#givable().includes(type)) this.#give = type; }
 
   quoteOf(take){
     const s = this.#s;
     const q = this.#give === null ? NOTHING : quote(s.kit, this.#give, take, 0, feeNums(s.feePct));
-    if (q.refused) return { cost: null, can: false, why: q.refused };
+    if (q.refused) return { cost: null, can: false, why: q.refused, gives: null, takes: null };
     const can = s.points >= q.cost;
-    return { cost: q.cost, can, why: can ? "" : "refused.marketFunds" };
+    return { cost: q.cost, can, why: can ? "" : "refused.marketFunds", gives: q.gives, takes: q.takes };
   }
 
   exitTo(side, how){
@@ -103,7 +108,8 @@ export class MarketModel {
     const wares = Object.keys(s.prices).filter((take) => take !== this.#give).map((take) => {
       const q = this.quoteOf(take);
       return { take, name: { key: "art." + take }, can: q.can, why: q.why,
-               cost: q.cost === null ? null : { key: "market.cost", args: { cost: q.cost } } };
+               cost: q.cost === null ? null : { key: "market.cost", args: { cost: q.cost } },
+               deal: q.gives === null ? null : { key: "market.deal", args: { gives: q.gives, takes: q.takes } } };
     });
     return { open: s.open, code: s.code,
              points: { key: "market.points", args: { points: s.points } },

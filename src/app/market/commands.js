@@ -4,7 +4,8 @@
 //   onMsg(m): any other {t:"market"} (a swap's answer, the reload answer);
 //   give(type): the pack slot I give; swap(take): one swap, only when the
 //     model says it pays and no other swap still waits for its answer
-//     (Review Focus 1: a double press sends once);
+//     (Review Focus 1: a double press sends once); a swap the line cannot
+//     send (reconnecting) shows market.noLine (final fix M4);
 //   exit(side, how): the page closes and I join the square beyond with the
 //     market's via (portal/model.js viaOf: from, the opposite side, how,
 //     the fee of a transit); a refusal opens my maze and says why (Review
@@ -30,6 +31,11 @@ const AFTER = {
 };
 // a state that comes while I have left: only its waits end
 const APPLY = { true: () => undefined, false: (model, m) => model.onState(m) };
+// by "did the swap go out": wait for its answer, or say the line is down
+const SENT = {
+  true:  (c, take) => c.wait.start(SWAP, take, c.render),
+  false: (c) => c.model.note("market.noLine"),
+};
 
 export class MarketCommands {
   #model; #net; #wait; #app; #world; #say; #render;
@@ -59,7 +65,8 @@ export class MarketCommands {
     if (this.#wait.has(SWAP) || !q.can) return false;
     const n = this.#net();
     const sent = !!n && n.swap(this.#model.give, take, q.cost) === true;
-    if (sent){ this.#wait.start(SWAP, take, this.#render); this.#render(); }
+    SENT[sent]({ wait: this.#wait, model: this.#model, render: this.#render }, take);
+    this.#render();
     return sent;
   }
 

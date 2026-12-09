@@ -79,3 +79,14 @@ test("quote: wear by left, no wear on a partial give, table order", () => {
   assert.equal(quote(kitOf(slot("shield", 2, sh, 2)), "shield", "speed", 0, NUMS).cost, 6);
   assert.equal(quote(kitOf(slot("shield", 1, sh, 5)), "bomb", "bomb", 0, NUMS).refused, "refused.marketItem");
 });
+
+// Market final fix M1: the admin page says what the fee is (on the item taken,
+// down per maze held) and the market rows do not split the SHOP_RESCUE pair
+test("numbers-table: the market fee rows say taken / maze held, the rescue pair stays together", async () => {
+  const { TABLE } = await import("../src/config/numbers-table.js");
+  assert.match(TABLE.MARKET_FEE_PCT.note, /taken/);
+  assert.match(TABLE.MARKET_FEE_STEP_PCT.note, /each maze .*holds/);
+  assert.match(TABLE.MARKET_FEE_MIN_PCT.note, /mazes/);
+  const keys = Object.keys(TABLE);
+  assert.equal(keys.indexOf("SHOP_RESCUE_MAX"), keys.indexOf("SHOP_RESCUE_PRICE") + 1);
+});

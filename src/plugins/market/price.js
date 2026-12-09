@@ -2,7 +2,8 @@
 // the relay require()s it and the page imports it, as for catalog.js).
 //
 // unitPrice(type) -> price / count (count 1 by default); null without price.
-// feePctOf(held, nums) -> int: the fee falls with the pieces held, to a floor.
+// feePctOf(held, nums) -> int: the fee (on the taken item's price) falls per
+//   maze held, to a floor.
 // quote(kit, give, take, held, nums) -> {cost, gives, takes} | {refused: key}.
 // swapKit(kit, give, take) -> a new kit: `gives` pieces out of the give slot
 //   (the last first, as KitBook.takeOne), one `take` piece in through addTo.

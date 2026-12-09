@@ -209,6 +209,9 @@ export default {
   "market.give": "Даваш едно парче от",
   "market.take": "Взимаш",
   "market.cost": "Доплащаш {cost} точки",
+  // Market final fix M3/M4: какво мести една размяна; размяна без връзка
+  "market.deal": "даваш {gives}, получаваш {takes}",
+  "market.noLine": "Няма връзка — опитай пак след малко.",
   "market.swap": "РАЗМЕНИ",
   "market.count": "×{n}",
   "market.packEmpty": "Раницата ти е празна: нямаш какво да дадеш.",

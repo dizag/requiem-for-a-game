@@ -134,11 +134,11 @@ export const TABLE = {
   MISSION_PER_SQUARE: N("mission.perSquare",           "plain",         0,     100000, "points", "Reward per square of distance for a delivered package."),
   MISSION_DEADLINE_MS: N("mission.deadline",           "secMs",         30000, 7200000, "ms",     "Life of a mission; at this time after spawn it ends wherever it is."),
   SHOP_RESCUE_PRICE: N("shop.rescuePrice",             "plain",         0,     100000, "points", "Price of one rescue in the shop."),
-  // ---- market T1 (market spec 2026-12-09): the fee on a sale, in percent
-  MARKET_FEE_PCT: N("market.feePct",                   "plain",         0,     100,    "%",      "Fee the market takes from a sale's price."),
-  MARKET_FEE_STEP_PCT: N("market.feeStepPct",          "plain",         0,     100,    "%",      "How much the fee drops for each step of a seller's standing."),
-  MARKET_FEE_MIN_PCT: N("market.feeMinPct",            "plain",         0,     100,    "%",      "The lowest fee a seller can reach."),
   SHOP_RESCUE_MAX: N("shop.rescueMax",                 "plain",         0,     9,      "rescues", "Most rescues a player may hold at once."),
+  // ---- market T1 (market spec 2026-12-09): the swap fee, in percent of the taken item's price
+  MARKET_FEE_PCT: N("market.feePct",                   "plain",         0,     100,    "%",      "Fee on a swap, in percent of the price of the item taken."),
+  MARKET_FEE_STEP_PCT: N("market.feeStepPct",          "plain",         0,     100,    "%",      "How much the fee drops for each maze the player holds."),
+  MARKET_FEE_MIN_PCT: N("market.feeMinPct",            "plain",         0,     100,    "%",      "The lowest fee, however many mazes the player holds."),
   // ---- artifacts T1 (artifacts spec 2026-11-22 §6.1; src/config/artifacts.json)
   ART_SPAWN_EVERY: N("artifacts.spawn.every",          "secTicks",      20,    72000,  "ticks", "How often a new artifact appears in the maze (if there is room)."),
   ART_ON_MAP:     N("artifacts.spawn.onMap",           "plain",         0,     50,     "count", "Most artifacts on the floor of a maze at once; 0 = none appear."),

@@ -5,7 +5,8 @@
 // backpack (capped at the row's max; no max: no cap); `rescue` stays its
 // own kit field, priced and capped by numbers.js (SHOP_RESCUE_PRICE,
 // SHOP_RESCUE_MAX). KitBook and Shop read the same table, so a new ware is
-// a price in src/config/artifacts.json.
+// `shop: true` on a priced type in src/config/artifacts.json (Market final
+// fix M2: every type has a price now; the market trades them all).
 // A kit is {pack, hp, rescue}: the backpack (pack.js slots), the hero's
 // life points and the paid rescues; ZERO_KIT is the kit of nobody.
 "use strict";

@@ -345,6 +345,8 @@
   .market-wares,.market-exits{list-style:none;margin:0;padding:0;display:grid;gap:6px}
   .market-ware,.market-exit{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 8px}
   .market-exit{grid-template-columns:auto 1fr auto}
+  .market-ware{grid-template-columns:1fr auto auto auto}
+  .market-deal{color:#9fb0e8;font-size:12px}
   .market-side{font-weight:700;min-inline-size:4.5em}
   .market-go{display:flex;gap:6px}
   .market-why{grid-column:1/-1;color:#ff8a8a;font-size:12px}
@@ -445,7 +447,7 @@
 <!-- Market T8: the market page (src/app/market/view.js fills it) -->
 <template id="tpl-market"><section class="market" aria-labelledby="market-title"><h2 id="market-title" tabindex="-1" data-market-title data-t="market.title"></h2><p class="market-status" role="status" aria-live="polite"><span data-market-points></span><span data-market-fee></span></p><p class="market-err" role="alert" data-market-err hidden></p><fieldset class="market-give"><legend data-t="market.give"></legend><div class="market-pack" data-market-pack></div><p class="market-note" data-market-empty data-t="market.packEmpty" hidden></p></fieldset><section class="market-part" aria-labelledby="market-take"><h3 id="market-take" data-t="market.take"></h3><ul class="market-wares" data-market-wares></ul></section><section class="market-part" aria-labelledby="market-exits"><h3 id="market-exits" data-t="market.exits"></h3><ul class="market-exits" data-market-exits></ul></section><button type="button" class="alt market-home" data-market-x="home" data-market-key="home" data-t="market.home"></button></section></template>
 <template id="tpl-market-give"><label class="market-slot"><input type="radio" name="market-give" data-market-x="give"><span data-market-name></span><span class="market-count" data-market-count></span></label></template>
-<template id="tpl-market-ware"><li class="market-ware"><span data-market-name></span><span class="market-cost" data-market-cost></span><button type="button" data-market-x="swap"><span data-t="market.swap"></span><span class="vh" data-market-for></span></button><span class="market-why" data-market-why></span></li></template>
+<template id="tpl-market-ware"><li class="market-ware"><span data-market-name></span><span class="market-deal" data-market-deal></span><span class="market-cost" data-market-cost></span><button type="button" data-market-x="swap"><span data-t="market.swap"></span><span class="vh" data-market-for></span></button><span class="market-why" data-market-why></span></li></template>
 <template id="tpl-market-exit"><li class="market-exit"><span class="market-side" data-market-side></span><span class="market-label" data-market-label></span><span class="market-go" data-market-go></span><span class="market-why" data-market-why></span></li></template>
 <template id="tpl-market-go"><button type="button" data-market-x="exit"><span data-market-go-t></span><span class="vh" data-market-for></span></button></template>
 <template id="tpl-fee"><div class="fee"><label><input name="fee" type="range" data-fee-input><span data-fee-val></span></label><button type="button" data-fee-x="save" data-t="fee.label"></button><div class="fee-note" data-fee-note></div></div></template>
