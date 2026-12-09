@@ -24,7 +24,7 @@ const MSG = {
   askNo:       (read, id) => ({ t: "clanAskNo", ask: id }),
   save:        (read) => ({
     t: "clanEdit", name: read("editName"), tag: read("editTag"), notice: read("editNotice"), frame: read("editFrame"),
-    fee: Number(read("editFee")), deliveries: Number(read("editDeliveries")), vouch: read("editVouch"),
+    fee: Number(read("editFee")), deliveries: Number(read("editDeliveries")), trial: Number(read("editTrial")), vouch: read("editVouch"),
   }),
   leave:       () => ({ t: "clanLeave" }),
   disband:     () => ({ t: "clanDisband" }),

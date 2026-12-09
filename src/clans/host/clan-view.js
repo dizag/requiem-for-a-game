@@ -20,12 +20,17 @@ function nicksFor(s, clan, invites){
   return Object.fromEntries([...ids].filter((id) => s.players[id]).map((id) => [id, s.players[id].nick]));
 }
 
-// for each player asking to join this clan: their packages and clan history
-const askersOf = (s, clan, delivered) => Object.fromEntries((clan ? clan.applies : [])
-  .map((a) => [a.id, { delivered: delivered(a.id), history: historyOf(s, a.id) }]));
+const NONE = () => 0;
+const idsOf = (c) => c.members.map((m) => m.id);
 
-// `delivered(id)` = packages that player delivered in the game
-export function clanMe(s, id, now, delivered = () => 0){
+// for each player asking to join this clan: their packages (all, and the
+// trial ones to this clan's mazes) and clan history
+const askersOf = (s, clan, delivered, toward) => Object.fromEntries((clan ? clan.applies : [])
+  .map((a) => [a.id, { delivered: delivered(a.id), trial: toward(a.id, idsOf(clan)), history: historyOf(s, a.id) }]));
+
+// `delivered(id)` = packages that player delivered in the game;
+// `toward(id, owners)` = those delivered to mazes of these owners
+export function clanMe(s, id, now, delivered = NONE, toward = NONE){
   const c = clanOf(s, id);
   const clan = c ? { ...c, invites: c.invites.filter((i) => i.until > now), asks: c.asks.filter((a) => a.until > now),
     applies: (c.applies || []).filter((a) => a.until > now) } : null;
@@ -33,7 +38,7 @@ export function clanMe(s, id, now, delivered = () => 0){
   const vouchers = clan ? clan.applies.flatMap((a) => a.vouches || []) : [];
   const nicks = nicksFor(s, clan, invites);
   for (const v of vouchers) if (s.players[v]) nicks[v] = s.players[v].nick;
-  return { t: "clanMe", clan, invites, nicks, history: historyOf(s, id), askers: askersOf(s, clan, delivered) };
+  return { t: "clanMe", clan, invites, nicks, history: historyOf(s, id), askers: askersOf(s, clan, delivered, toward) };
 }
 
 export function clanLog(s, id){
@@ -43,8 +48,9 @@ export function clanLog(s, id){
 
 // every clan, for a player picking one to ask to join: the biggest first,
 // then the oldest; `applied` = this player already asked to join it; `terms`
-// = what the clan asks; `delivered` = this player's delivered packages
-export function clanList(s, id, cfg = null, delivered = 0){
+// = what the clan asks; `delivered` = this player's delivered packages;
+// `trial` = those this player delivered to the clan's members' mazes
+export function clanList(s, id, cfg = null, delivered = 0, toward = NONE){
   const max = cfg ? cfg.clan.maxMembers : null;
   const clans = Object.values(s.clans)
     .sort((a, b) => b.members.length - a.members.length || a.createdAt - b.createdAt)
@@ -52,7 +58,8 @@ export function clanList(s, id, cfg = null, delivered = 0){
       id: c.id, tag: c.tag, name: c.name, frame: c.frame, notice: c.notice,
       members: c.members.length, max,
       applied: (c.applies || []).some((a) => a.id === id),
-      terms: c.terms || { fee: 0, vouch: false, deliveries: 0 },
+      terms: c.terms || { fee: 0, vouch: false, deliveries: 0, trial: 0 },
+      trial: toward(id, idsOf(c)),
     }));
   return { t: "clanList", clans, delivered };
 }

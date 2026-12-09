@@ -30,6 +30,7 @@ function make() {
   const knowledge = {
     whoseOf: (sq, cid) => (owners.has(sq.x + "," + sq.y) ? (owners.get(sq.x + "," + sq.y) === cid ? "mine" : "foreign") : "empty"),
     labelOf: (sq) => "L" + sq.x + sq.y,
+    ownerOf: (sq) => owners.get(sq.x + "," + sq.y) || null,
   };
   const homes = { grid: { at: (x, y) => ({ x, y }) } };
   const registry = new Map();
@@ -409,5 +410,22 @@ test("clans part 1: a delivery tells the bus \"delivered\" {cid, id}, once", () 
   assert.deepEqual(got, [], "entering is not delivering");
   report(w, d, { k: "atGoal", seat: 0 });
   report(w, d, { k: "atGoal", seat: 0 });
-  assert.deepEqual(got, [{ cid: "p1", id: "m1" }]);
+  assert.deepEqual(got, [{ cid: "p1", id: "m1", owner: null }]);
+});
+
+test("clans trial: \"delivered\" names the owner of the destination maze", () => {
+  const w = make();
+  const got = [];
+  w.events.on("delivered", (e) => got.push(e));
+  w.owners.set("3,0", "p9");
+  const a = room(w, "A", { x: 0, y: 0 }, ["p1"]);
+  floor(w, "m1", "A", { x: 4, y: 5 });
+  report(w, a, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
+  a.players[0] = null;
+  w.events.emit("seatOut", { r: a, seat: 0, cid: "p1", dead: false });
+  const d = room(w, "D", { x: 3, y: 0 }, ["p1"]);
+  w.events.emit("joined", { r: d, seat: 0, cid: "p1" });
+  report(w, d, { k: "carried", seat: 0, alive: true });
+  report(w, d, { k: "atGoal", seat: 0 });
+  assert.deepEqual(got, [{ cid: "p1", id: "m1", owner: "p9" }]);
 });

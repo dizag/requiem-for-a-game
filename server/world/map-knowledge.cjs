@@ -110,6 +110,8 @@ class MapKnowledge {
     if (rec) return rec.cid === cid ? "mine" : "foreign";
     return (cid && sq.owner === cid) ? "mine" : "empty";
   }
+  // clans trial: the CID that owns square sq (stays in the relay), or null
+  ownerOf(sq) { const rec = this.records.recAt(sq); return rec ? rec.cid : null; }
   labelOf(sq) { const rec = this.records.recAt(sq); return rec ? String(rec.label || "") : ""; }
 
   /* World-map Task 8: THE PLAYER'S MAP. {t:"map", here, squares, fog} —

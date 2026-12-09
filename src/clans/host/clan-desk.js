@@ -4,7 +4,8 @@
 // desk runs in the sandbox page (fake link) and, later, in the clans server.
 //   deps = { store: {load, save}, cfg, now(), newId(), send(to, msg),
 //            wallet: {balance(id), move(id, delta, why)},
-//            stats: {delivered(id)} (packages a player delivered; optional) }
+//            stats: {delivered(id), deliveredTo(id, owners)} (packages a
+//                   player delivered, all / to these owners' mazes; optional) }
 // Messages are handled one at a time, in the order they came.
 import { applyClan } from "../logic/apply.js";
 import { emptyClans, hello as seen } from "../logic/state.js";
@@ -22,24 +23,25 @@ function audience(s, by, r){
   return ids;
 }
 
-function deliver(s, by, r, now, send, before, cfg, delivered){
+function deliver(s, by, r, now, send, before, cfg, delivered, toward){
   const who = audience(s, by, r);
   for (const n of r.news){
     for (const id of n.to || membersOf(s, n.clan)) send(id, { t: "clanEvent", key: n.key, args: n.args });
   }
   for (const c of r.chat) for (const id of membersOf(s, c.clan)) send(id, { t: "clanChat", line: c.line });
   for (const id of who){
-    send(id, clanMe(s, id, now, delivered));
+    send(id, clanMe(s, id, now, delivered, toward));
     const was = before.players[id] && before.players[id].clan;
     if (s.players[id] && s.players[id].clan !== was) send(id, clanLog(s, id));
-    if (s.players[id]) send(id, clanList(s, id, cfg, delivered(id)));
+    if (s.players[id]) send(id, clanList(s, id, cfg, delivered(id), toward));
   }
 }
 
-const NO_STATS = { delivered: () => 0 };
+const NO_STATS = { delivered: () => 0, deliveredTo: () => 0 };
 
 export function createClanDesk({ store, cfg, now, newId, send, wallet, stats = NO_STATS }){
   const delivered = stats.delivered;
+  const toward = stats.deliveredTo || NO_STATS.deliveredTo;
   let state = null;
   let line = Promise.resolve();
   const queue = (job) => (line = line.then(async () => {
@@ -50,14 +52,14 @@ export function createClanDesk({ store, cfg, now, newId, send, wallet, stats = N
   const hello = (id, nick) => queue(async () => {
     state = seen(state, id, nick);
     await store.save(state);
-    send(id, clanMe(state, id, now(), delivered));
+    send(id, clanMe(state, id, now(), delivered, toward));
     send(id, clanLog(state, id));
-    send(id, clanList(state, id, cfg, delivered(id)));
+    send(id, clanList(state, id, cfg, delivered(id), toward));
   });
 
   // reads: answered to the asker only, the state does not change
   const READS = {
-    clanFind: (id) => [clanMe(state, id, now(), delivered), clanList(state, id, cfg, delivered(id))],
+    clanFind: (id) => [clanMe(state, id, now(), delivered, toward), clanList(state, id, cfg, delivered(id), toward)],
   };
 
   const handle = (by, msg) => queue(async () => {
@@ -65,7 +67,7 @@ export function createClanDesk({ store, cfg, now, newId, send, wallet, stats = N
       for (const m of READS[msg.t](by)) send(by, m);
       return;
     }
-    const r = applyClan(state, by, msg, { now: now(), cfg, newId, balance: wallet.balance, delivered });
+    const r = applyClan(state, by, msg, { now: now(), cfg, newId, balance: wallet.balance, delivered, deliveredTo: toward });
     if (!r.ok){
       if (by !== "relay") send(by, { t: "clanNo", key: r.key, args: r.args });
       return;
@@ -74,7 +76,7 @@ export function createClanDesk({ store, cfg, now, newId, send, wallet, stats = N
     state = r.state;
     for (const w of r.wallet) wallet.move(w.who, w.delta, w.why);
     await store.save(state);
-    deliver(state, by, r, now(), send, before, cfg, delivered);
+    deliver(state, by, r, now(), send, before, cfg, delivered, toward);
   });
 
   return { hello, handle };

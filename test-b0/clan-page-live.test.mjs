@@ -109,3 +109,12 @@ test("model: clanList keeps the wallet points; screen shows them and an empty ro
     terms: { fee: 0, vouch: false, deliveries: 0 } }, invites: [], nicks: { p1: "ANA" } }, CFG);
   assert.deepEqual(screen(p, "p1", CFG, 75, []).clan.others, []);
 });
+
+test("model: a clan's trial not done greys the ask with how many trial packages are missing", () => {
+  const p = newPlayer();
+  const terms = { fee: 0, vouch: false, deliveries: 0, trial: 3 };
+  receive(p, { t: "clanList", clans: [{ id: "c1", tag: "O", name: "O", terms, trial: 1 }], delivered: 9, points: 0 }, CFG);
+  assert.deepEqual(screen(p, "p1", CFG, 0, []).list[0].short, { key: "clans.shortTrial", n: 2 });
+  receive(p, { t: "clanList", clans: [{ id: "c1", tag: "O", name: "O", terms, trial: 3 }], delivered: 9, points: 0 }, CFG);
+  assert.equal(screen(p, "p1", CFG, 0, []).list[0].short, null);
+});

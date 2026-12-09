@@ -55,10 +55,12 @@ export function startSandbox(doc, storage){
       desk.handle("relay", { t: "clanFee", who: current, n: SB.feeTest });
       draw();
     },
-    // the game's part: the player delivered a package; a fresh read shows the
-    // new count in the clan list
+    // the game's part: the player delivered a package to the maze of the
+    // next made-up player (the clan trial counts it when that one is a
+    // member); a fresh read shows the new counts in the clan list
     fakeDelivery: () => {
-      stats.add(current);
+      const i = SB.players.findIndex((p) => p.id === current);
+      stats.add(current, SB.players[(i + 1) % SB.players.length].id);
       links[current].send({ t: "clanFind" });
     },
     reset: () => {

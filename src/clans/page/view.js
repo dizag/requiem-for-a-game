@@ -27,7 +27,10 @@ const TERM_TEXT = [
   (tm) => (tm.fee ? t("clans.termFeeShort", { n: tm.fee }) : null),
   (tm) => (tm.vouch ? t("clans.termVouchShort") : null),
   (tm) => (tm.deliveries ? t("clans.termDeliveriesShort", { n: tm.deliveries }) : null),
+  (tm) => (tm.trial ? t("clans.termTrialShort", { n: tm.trial }) : null),
 ];
+// the asker's packages: all of them, and the trial ones when the clan asks a trial
+const ASKER_TRIAL = { true: (a) => " · " + t("clans.askerTrial", { n: a.trial }), false: () => "" };
 function termsText(tm){
   const parts = TERM_TEXT.map((f) => f(tm)).filter(Boolean);
   return parts.length ? t("clans.termsLine", { list: parts.join(", ") }) : t("clans.termsFree");
@@ -129,7 +132,7 @@ export function createView(doc, run){
     paint(field(el, "dot"), a.color);
     setF(el, "nick", a.who);
     for (const f of el.querySelectorAll('[data-f="for"]')) f.textContent = " " + a.who;
-    setF(el, "delivered", t("clans.askerDelivered", { n: a.delivered }));
+    setF(el, "delivered", t("clans.askerDelivered", { n: a.delivered }) + ASKER_TRIAL[a.trialOn](a));
     setF(el, "vouches", !a.vouch ? "" : a.vouchedBy.length ? t("clans.vouchedBy", { list: a.vouchedBy.join(", ") }) : t("clans.noVouchYet"));
     if (!a.canVouch) field(el, "vouch").remove();
     setF(el, "histHead", t(a.history.length ? "clans.askerHistory" : "clans.askerNoHistory"));
@@ -167,6 +170,7 @@ export function createView(doc, run){
     filled = now;
     input("editFee").value = c.terms.fee;
     input("editDeliveries").value = c.terms.deliveries;
+    input("editTrial").value = c.terms.trial;
     input("editVouch").checked = c.terms.vouch;
     input("editName").value = c.name;
     input("editTag").value = c.tag;

@@ -34,13 +34,13 @@ const histLine = (h) => ({ tag: h.tag, name: h.name, from: h.from, to: h.to, how
 // one join ask as the clan sees it: who recommended them, their packages and
 // clan history, and whether I may still recommend them
 function asker(p, cfg, me, c, a){
-  const info = (p.me.askers || {})[a.id] || { delivered: 0, history: [] };
+  const info = (p.me.askers || {})[a.id] || { delivered: 0, trial: 0, history: [] };
   const vouches = a.vouches || [];
   return {
     id: a.id, who: nickOf(p, cfg, a.id), color: sandboxOf(cfg, a.id).color,
     vouch: c.terms.vouch, vouchedBy: vouches.map((v) => nickOf(p, cfg, v)),
     canVouch: c.terms.vouch && !vouches.includes(me),
-    delivered: info.delivered, history: info.history.map(histLine),
+    delivered: info.delivered, trial: info.trial || 0, trialOn: !!c.terms.trial, history: info.history.map(histLine),
   };
 }
 
@@ -48,7 +48,9 @@ function asker(p, cfg, me, c, a){
 // what the player still lacks to ask a clan; nothing once they are in one
 function listItem(c, delivered, wallet, inClan){
   const t = c.terms;
+  const trial = c.trial || 0;
   const short = inClan ? null : t.deliveries > delivered ? { key: "clans.shortDeliveries", n: t.deliveries - delivered }
+    : t.trial > trial ? { key: "clans.shortTrial", n: t.trial - trial }
     : t.fee > wallet ? { key: "clans.shortFee", n: t.fee } : null;
   return { ...c, short };
 }
@@ -76,7 +78,7 @@ function clanScreen(p, id, cfg, myRole, roster){
     vault: c.vault.points, members,
     asks: c.asks.map((a) => ({ id: a.ask, who: nickOf(p, cfg, a.by), n: a.n })),
     applies: (c.applies || []).map((a) => asker(p, cfg, id, c, a)),
-    terms: c.terms || { fee: 0, vouch: false, deliveries: 0 },
+    terms: { fee: 0, vouch: false, deliveries: 0, trial: 0, ...c.terms },
     pending: c.invites.map((i) => nickOf(p, cfg, i.id)),
     others: roster.filter((x) => !inClan.has(x.id)).map((x) => ({ value: x.id, label: x.nick })),
     frames: cfg.clan.frames.map((f) => ({ value: f, label: f, on: f === c.frame })),

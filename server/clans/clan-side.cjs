@@ -5,7 +5,8 @@
 //     pseudonym (clan-ids.cjs); a CID never goes to a page;
 //   - the wallet: the relay's real wallets (points, add);
 //   - the fee cut: "transitPaid" -> the desk's clanFee from "relay";
-//   - the deliveries: "delivered" -> +1 for that player (ClanKeeper).
+//   - the deliveries: "delivered" -> +1 for that player, and +1 toward the
+//     destination's owner (the clan trial) (ClanKeeper).
 // A socket hears the clans only after its own clanHello (ws.clanOn); the
 // game's sockets of the same player hear nothing. table: one handler per
 // message type, for the relay's message table (clanFee is not in it).
@@ -49,7 +50,8 @@ class ClanSide {
         balance: (p) => this.wallets.points(ids.cidOf(p) || ""),
         move: (p, delta, why) => this.move(ids.cidOf(p), delta, why),
       },
-      stats: { delivered: (p) => this.keeper.delivered(p) },
+      stats: { delivered: (p) => this.keeper.delivered(p),
+               deliveredTo: (p, owners) => this.keeper.deliveredTo(p, owners) },
     });
     this.events.on("transitPaid", (e) => this.onFee(e));
     this.events.on("delivered", (e) => this.onDelivered(e));
@@ -118,10 +120,10 @@ class ClanSide {
     this.run(() => this.desk.handle("relay", { t: "clanFee", who: p, n: fee }));
   }
 
-  onDelivered({ cid }) {
+  onDelivered({ cid, owner }) {
     if (!this.desk || !cid) return;
     const p = this.keeper.ids.note(cid);
-    this.keeper.addDelivered(p);
+    this.keeper.addDelivered(p, owner ? this.keeper.ids.note(owner) : null);
     this.run(() => this.desk.handle(p, { t: "clanFind" }));   // the player's view, fresh
   }
 

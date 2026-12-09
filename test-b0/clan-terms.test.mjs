@@ -17,7 +17,9 @@ const ctx = (now = 1000) => ({
   now, cfg: CFG, newId: () => "c-" + (++seq),
   balance: (id) => (id in wallets ? wallets[id] : 1000),
   delivered: (id) => done[id] || 0,
+  deliveredTo: (id, owners) => owners.reduce((n, o) => n + ((toward[id] || {})[o] || 0), 0),
 });
+const toward = {};   // id -> {owner: packages delivered to that owner's maze}
 const people = (...ids) => ids.reduce((s, id) => hello(s, id, id.toUpperCase()), emptyClans());
 const go = (s, by, msg, now) => applyClan(s, by, msg, ctx(now));
 const run = (s, by, msg, now) => {
@@ -30,6 +32,7 @@ const run = (s, by, msg, now) => {
 function clan(terms = {}){
   for (const k of Object.keys(wallets)) delete wallets[k];
   for (const k of Object.keys(done)) delete done[k];
+  for (const k of Object.keys(toward)) delete toward[k];
   let s = people("ana", "bob", "cez", "dim");
   s = run(s, "ana", { t: "clanCreate", name: "Requiem", tag: "RQM" });
   s = run(s, "ana", { t: "clanInvite", who: "cez" });
@@ -41,9 +44,9 @@ function clan(terms = {}){
 test("terms: a new clan asks nothing; the leader sets fee, recommendation, deliveries", () => {
   let s = clan();
   const c = s.players.ana.clan;
-  assert.deepEqual(s.clans[c].terms, { fee: 0, vouch: false, deliveries: 0 });
-  s = run(s, "ana", { t: "clanEdit", fee: 200, vouch: true, deliveries: 3 });
-  assert.deepEqual(s.clans[c].terms, { fee: 200, vouch: true, deliveries: 3 });
+  assert.deepEqual(s.clans[c].terms, { fee: 0, vouch: false, deliveries: 0, trial: 0 });
+  s = run(s, "ana", { t: "clanEdit", fee: 200, vouch: true, deliveries: 3, trial: 2 });
+  assert.deepEqual(s.clans[c].terms, { fee: 200, vouch: true, deliveries: 3, trial: 2 });
 });
 
 test("terms: a fee or deliveries out of range, or a vouch that is not yes/no, is refused", () => {
@@ -52,6 +55,8 @@ test("terms: a fee or deliveries out of range, or a vouch that is not yes/no, is
   assert.equal(go(s, "ana", { t: "clanEdit", fee: CFG.clan.entryFeeMax + 1 }).key, "clan.badFee");
   assert.equal(go(s, "ana", { t: "clanEdit", deliveries: 1.5 }).key, "clan.badDeliveries");
   assert.equal(go(s, "ana", { t: "clanEdit", deliveries: CFG.clan.deliveriesMax + 1 }).key, "clan.badDeliveries");
+  assert.equal(go(s, "ana", { t: "clanEdit", trial: -1 }).key, "clan.badTrial");
+  assert.equal(go(s, "ana", { t: "clanEdit", trial: CFG.clan.trialMax + 1 }).key, "clan.badTrial");
   assert.equal(go(s, "ana", { t: "clanEdit", vouch: "yes" }).key, "clan.badVouch");
 });
 
@@ -167,6 +172,39 @@ test("clanList: shows each clan's terms and how many deliveries the player has",
   const s = clan({ fee: 200, vouch: true, deliveries: 3 });
   done.bob = 1;
   const l = clanList(s, "bob", CFG, 1);
-  assert.deepEqual(l.clans[0].terms, { fee: 200, vouch: true, deliveries: 3 });
+  assert.deepEqual(l.clans[0].terms, { fee: 200, vouch: true, deliveries: 3, trial: 0 });
   assert.equal(l.delivered, 1);
+});
+
+test("trial: only packages delivered to a member's maze count; the ask waits until there are enough", () => {
+  let s = clan({ trial: 3 });
+  const c = s.players.ana.clan;
+  done.bob = 9;                                  // delivered elsewhere: not the trial
+  toward.bob = { dim: 5, ana: 1, cez: 1 };       // dim is in no clan
+  const r = go(s, "bob", { t: "clanApply", clan: c });
+  assert.equal(r.key, "clan.fewTrial");
+  assert.deepEqual(r.args, { n: 1 });
+  toward.bob.cez = 2;
+  s = run(s, "bob", { t: "clanApply", clan: c });
+  assert.equal(s.clans[c].applies.length, 1);
+});
+
+test("trial: a maze of a player who left the clan no longer counts", () => {
+  let s = clan({ trial: 2 });
+  const c = s.players.ana.clan;
+  toward.bob = { cez: 2 };
+  s = run(s, "cez", { t: "clanLeave" });
+  assert.equal(go(s, "bob", { t: "clanApply", clan: c }).key, "clan.fewTrial");
+});
+
+test("trial: clanList tells each clan how many trial packages the player has; the leader sees the asker's", () => {
+  let s = clan({ trial: 2 });
+  const c = s.players.ana.clan;
+  toward.bob = { ana: 1, cez: 1 };
+  const to = ctx().deliveredTo;
+  const l = clanList(s, "bob", CFG, 0, to);
+  assert.equal(l.clans.find((x) => x.id === c).trial, 2);
+  s = run(s, "bob", { t: "clanApply", clan: c });
+  assert.equal(clanMe(s, "ana", 1001, () => 0, to).askers.bob.trial, 2);
+  assert.equal(clanList(s, "bob", CFG, 0).clans[0].trial, 0, "no stats: 0");
 });

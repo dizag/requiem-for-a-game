@@ -16,7 +16,7 @@ function apply(s, by, m, ctx, out){
   if (c.applies.some((a) => a.id === by)) return no("clan.applied");
   if (c.members.length >= cfg.clan.maxMembers) return no("clan.full");
   if (c.applies.length >= cfg.clan.appliesMax) return no("clan.tooManyApplies");
-  const block = askBlock(c.terms, by, ctx);
+  const block = askBlock(c.terms, by, ctx, c.members.map((x) => x.id));
   if (block) return block;
   c.applies.push({ id: by, at: now, until: now + cfg.clan.applyTtlMs, vouches: [] });
   out.touch.push(by);

@@ -67,7 +67,7 @@ class MissionCarry {
     this.stamps = stamps;           // RoomStamps (stamp)
     this.wallets = wallets;         // relay-wallet.cjs createWallets (add)
     this.homes = homes;             // HomeSquares (grid.at)
-    this.knowledge = knowledge;     // MapKnowledge (whoseOf, labelOf)
+    this.knowledge = knowledge;     // MapKnowledge (whoseOf, labelOf, ownerOf)
     this.registry = registry;       // RoomRegistry (get)
     this.events = events;           // RelayEvents ("delivered": clans part 1)
     this.send = send;               // (cid, msg) -> every socket of cid (transits.toCid)
@@ -189,7 +189,8 @@ class MissionCarry {
     this.wallets.add(cid, m.reward, "mission", m.id);
     this.carryOff(r, seat);
     this.send(cid, { t: "mission", id: m.id, paid: m.reward });
-    this.events.emit("delivered", { cid, id: m.id });   // clans part 1: the delivered count
+    // clans: the delivered count, and the owner for the clan trial
+    this.events.emit("delivered", { cid, id: m.id, owner: this.knowledge.ownerOf(this.squareOf(m.dest)) });
   }
 
   // a seat out alive: the carrier's package waits in hand for the next room

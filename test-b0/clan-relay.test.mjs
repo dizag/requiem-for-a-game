@@ -133,7 +133,7 @@ test("ClanKeeper: loads the record; a change is written once after saveMs", asyn
   assert.deepEqual((await record.read()).delivered, { p1: 2 }, "not yet written");
   clock.advance(500);
   await k.flushed();
-  assert.deepEqual(await record.read(), { state: { clans: {} }, ids: { p1: "cid-1" }, delivered: { p1: 3 } });
+  assert.deepEqual(await record.read(), { state: { clans: {} }, ids: { p1: "cid-1" }, delivered: { p1: 3 }, toward: {} });
 });
 
 test("ClanKeeper: an empty record starts with no state; stop() writes what is left", async () => {
@@ -280,6 +280,31 @@ test("ClanSide: delivered counts per player, kept in the record, and opens a del
   assert.ok(lastOf(ana, "clanMe").clan.applies.some((a) => a.id === pseudoOf("cid-bob")));
   await s.keeper.stop();
   assert.equal((await s.record.read()).delivered[pseudoOf("cid-bob")], 2);
+});
+
+test("ClanSide: the clan trial — packages delivered to a member's maze, kept in the record", async () => {
+  const s = await setup();
+  const ana = s.join("cid-ana"), bob = s.join("cid-bob");
+  await s.say(ana, { t: "clanHello", nick: "ANA" });
+  await s.say(bob, { t: "clanHello", nick: "BOB" });
+  await s.say(ana, { t: "clanCreate", name: "Iron Pellets", tag: "IRON" });
+  const clan = lastOf(ana, "clanMe").clan;
+  await s.say(ana, { t: "clanEdit", trial: 2 });
+  s.events.emit("delivered", { cid: "cid-bob", id: "m1", owner: "cid-zed" });
+  s.events.emit("delivered", { cid: "cid-bob", id: "m2", owner: "cid-ana" });
+  s.events.emit("delivered", { cid: "cid-bob", id: "m3", owner: null });
+  await s.side.settled();
+  assert.equal(lastOf(bob, "clanList").clans.find((c) => c.id === clan.id).trial, 1);
+  await s.say(bob, { t: "clanApply", clan: clan.id });
+  assert.equal(lastOf(bob, "clanNo").key, "clan.fewTrial");
+  s.events.emit("delivered", { cid: "cid-bob", id: "m4", owner: "cid-ana" });
+  await s.side.settled();
+  await s.say(bob, { t: "clanApply", clan: clan.id });
+  assert.equal(lastOf(ana, "clanMe").askers[pseudoOf("cid-bob")].trial, 2);
+  await s.keeper.stop();
+  const rec = await s.record.read();
+  assert.equal(rec.toward[pseudoOf("cid-bob")][pseudoOf("cid-ana")], 2);
+  assert.ok(!JSON.stringify(rec.toward).includes("cid-"), "no CID in the trial counts");
 });
 
 test("ClanSide: the clans come back after a restart from the record", async () => {

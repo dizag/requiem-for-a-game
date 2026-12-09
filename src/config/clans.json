@@ -28,6 +28,7 @@
     ],
     "entryFeeMax": 5000,
     "deliveriesMax": 50,
+    "trialMax": 20,
     "vouchesNeed": 1,
     "historyKeep": 10,
     "nickMax": 20,
