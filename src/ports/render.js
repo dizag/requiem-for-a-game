@@ -60,12 +60,13 @@
  *           surface (a canvas for the 2D adapter); layer, optional = a
  *           see-through surface over every HUD text: the minimap goes there
  *           (owner 2026-12-08: nothing may cover the minimap)
- * @property {function(View, number, {away?:boolean}=): void} frame  draw
+ * @property {function(View, number, {away?:boolean, calm?:boolean}=): void} frame  draw
  *           one View; alpha in [0, 1] is the sub-tick fraction (the 2D
  *           canvas draws the tick state as is, as the old page did); the
  *           optional extras: away = my hero is parked at a portal (alive
  *           false, but no death: no dead glyph, no death banner; world-map
- *           Task 10)
+ *           Task 10); calm = the ghosts are mine (app/ghosts-mine.js): no
+ *           near-ghost frame (owner 2026-12-09)
  * @property {function(): void} dispose     drop the surface; later frames
  *           draw nothing
  * @property {function(View, number, number): (number[]|null)} [toScreen]

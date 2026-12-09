@@ -119,7 +119,7 @@ function createCanvas2D(opts){
   // a hero's emblem and P label: screen-space UI, sized by u
   const emblemAt = (u, seat, p) => inUi(ctx, u, () => heroEmblem(ctx, T.emblem, opts.seatEmblem, seat, atUi(p, u)));
 
-  /** @param {View} v @param {number} alpha @param {{away?:boolean}} [ex] */
+  /** @param {View} v @param {number} alpha @param {{away?:boolean, calm?:boolean}} [ex] */
   function frame(v, alpha, ex){             // alpha: drawn as is (see the port)
     last.at = null;                         // review m1: no early return keeps an old view's spot
     if (!ctx || !v) return;
@@ -243,7 +243,7 @@ function createCanvas2D(opts){
     const ar = dc && arrowAt(mp, toScreen(dc.x, dc.y), G.gap); if (ar) drawArrow(ctx, G, ar);
 
     // 4. overlays, in UI units (W, H: the surface / u)
-    inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u));
+    inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u, !!(ex && ex.calm)));
 
     const msg = v.msg ? t(v.msg, v.msgArgs) : "";
     let txt = v.state === "ready"

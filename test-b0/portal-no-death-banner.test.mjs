@@ -87,7 +87,7 @@ test("the loop: parked -> no deathNow, no death text, {away: true} to the render
   const { loop, last } = await downLoop(true);
   assert.equal(loop.deathNow(), null);
   assert.equal(last[0].deathText, "");
-  assert.deepEqual(last[1], { away: true });
+  assert.deepEqual(last[1], { away: true, calm: false });
   loop.stop();
 });
 test("the loop: a real death still has its banner text", async () => {
@@ -97,6 +97,6 @@ test("the loop: a real death still has its banner text", async () => {
   assert.ok(d);
   assert.match(d.text, /^YOU DIED/);
   assert.equal(last[0].deathText, d.text);
-  assert.deepEqual(last[1], { away: false });
+  assert.deepEqual(last[1], { away: false, calm: false });
   loop.stop();
 });

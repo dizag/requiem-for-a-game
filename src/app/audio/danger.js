@@ -7,6 +7,8 @@
 //   createDanger({near, clear}, emit) -> {view(v, info), on()}; emit() on entry;
 //   info.away: my hero is parked / due back.
 
+import { ghostsMine } from "../ghosts-mine.js";
+
 const mine = (v) => v.heroes[v.me];
 
 // any of these: there is no danger to hear now
@@ -15,8 +17,8 @@ const CALM = [
   (v) => Number.isInteger(v.watching) || !!(v.net && v.net.watch),
   (v, info) => !!info.away,
   (v) => !mine(v) || !mine(v).alive || !!mine(v).shield,
-  // the owner of an owned maze: the ghosts are its own
-  (v) => v.mode === "owned" && !!v.conquest && v.conquest.ownerSeat === v.me,
+  // the owner of an owned maze holding every flag: the ghosts are its own
+  ghostsMine,
 ];
 
 // the ghosts run from a powered hero: outside owned any alive hero on power,

@@ -6,6 +6,7 @@ import { t } from "../lang/index.js";
 import { WIN_MENU_MS, TICK, SMOOTH_MAX_STEP, otherWin, easeCam } from "./loop-rules.js";
 import { createSmoother } from "./smooth.js";
 import { ordersOf } from "./audio/orders-of.js";
+import { ghostsMine } from "./ghosts-mine.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installFrame(L) {
@@ -99,7 +100,7 @@ export function installFrame(L) {
       });
       S.lastView = v;
       const drawn = smooth.frame(v, v.tick);
-      render.frame(drawn.view, drawn.alpha, { away: L.notDead() });
+      render.frame(drawn.view, drawn.alpha, { away: L.notDead(), calm: ghostsMine(drawn.view) });
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       away: L.notDead(),        // parked / due back: no death (the event log)

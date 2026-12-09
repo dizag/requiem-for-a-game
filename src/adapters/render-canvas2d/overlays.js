@@ -9,8 +9,8 @@
 //     heroes (an arrow when off the strip) and me; heroCol(v, i) a hero's
 //     colour;
 //   drawWaiting(ctx, T, W, H)  the WAITING text before the shared maze starts;
-//   drawHints(ctx, T, v, hero, cam, t, W, H)  the queued turn, the wall hint,
-//     the near-ghost frame.
+//   drawHints(ctx, T, v, hero, cam, t, W, H, calm)  the queued turn, the wall
+//     hint, the near-ghost frame (none when calm: the ghosts are mine).
 // render.js draws them in UI units (ui-scale.js): W, H are the surface / u.
 // T is the theme (draw.js themeOf). No DOM, no globals.
 import { font, drawTowerMark } from "./draw.js";
@@ -124,7 +124,7 @@ export function drawWaiting(ctx, T, W, H){
 
 // the play hints: the queued turn, the wall hint (cam: the frame's camera,
 // its texts), and the near-ghost frame round the surface
-export function drawHints(ctx, T, v, hero, cam, t, W, H){
+export function drawHints(ctx, T, v, hero, cam, t, W, H, calm){
   const F = T.hud.font;
   if (v.state === "play" && hero.want !== hero.h){
     const dw = (hero.want - hero.h + 4) % 4;
@@ -141,8 +141,9 @@ export function drawHints(ctx, T, v, hero, cam, t, W, H){
     ctx.fillText(cam.wall(t), W / 2, H - 14);
     ctx.textAlign = "left";
   }
+  // owner 2026-12-09: no frame while the ghosts are mine (app/ghosts-mine.js)
   let near = 99;
-  for (const g of v.ghosts){
+  if (!calm) for (const g of v.ghosts){
     if (!g.see.maze) continue;
     const dd = Math.abs(g.x - hero.x) + Math.abs(g.y - hero.y);
     if (dd < near) near = dd;
