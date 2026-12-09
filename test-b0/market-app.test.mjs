@@ -566,3 +566,295 @@ test("the deal and no-connection keys are in en and bg", async () => {
     assert.ok(typeof BG[k] === "string" && BG[k].length > 0, "bg " + k);
   }
 });
+
+// ------------------------------------------- Market part 2 T6: missions --
+
+const DEST = { x: 4, y: 1, label: "Bo" };
+const SALE = { id: "s1", kind: "sale", dest: DEST, reward: 120, left: 125000, price: 101, cargo: null, mine: false };
+const COURIER = { id: "c1", kind: "courier", dest: DEST, reward: 40, left: 60000, price: 0,
+                  cargo: { type: "bombs", count: 2 }, mine: false };
+const TARGETS = [{ x: 4, y: 1, label: "Bo", dist: 2, min: 20 }, { x: 9, y: 9, label: "Cy", dist: 7, min: 70 }];
+const MSTATE = { ...STATE, points: 150, missions: [SALE, COURIER], carrying: null, targets: TARGETS,
+                 courier: { max: 3, open: 0 } };
+const rowOf = (p, id) => p.missions.find((r) => r.id === id);
+
+test("T6 model: a sale row buys at its price; a courier row takes for free; texts are keys", () => {
+  const p = opened(MSTATE).panel();
+  const s = rowOf(p, "s1"), c = rowOf(p, "c1");
+  assert.equal(s.action, "buy");
+  assert.equal(s.can, true);
+  assert.deepEqual(s.button, { key: "market.buy" });
+  assert.deepEqual(s.cost, { key: "market.cost", args: { cost: 101 } });
+  assert.deepEqual([s.key, s.args], ["mission.to", { label: "Bo" }]);
+  assert.deepEqual(s.left, { key: "market.missionLeft", args: { min: 3 } }, "minutes rounded up");
+  assert.deepEqual(s.reward, { key: "mission.reward", args: { reward: 120 } });
+  assert.equal(c.action, "take");
+  assert.deepEqual(c.button, { key: "market.takeFree" });
+  assert.equal(c.cost, null);
+  assert.deepEqual(c.cargo, { key: "market.cargo", args: { count: 2, name: { key: "art.bombs" } } });
+  assert.deepEqual(opened({ ...MSTATE, missions: [] }).panel().missions, []);
+  assert.deepEqual(opened(STATE).panel().missions, [], "a part-1 state has no missions");
+});
+
+test("T6 model: Buy is disabled below its price, with refused.missionFunds", () => {
+  const s = rowOf(opened({ ...MSTATE, points: 100 }).panel(), "s1");
+  assert.equal(s.can, false);
+  assert.equal(s.why, "refused.missionFunds");
+});
+
+test("T6 model: my own courier's Take is disabled (missionOwn); my own sale is a TAKE BACK", () => {
+  const p = opened({ ...MSTATE, missions: [{ ...SALE, mine: true }, { ...COURIER, mine: true }] }).panel();
+  const s = rowOf(p, "s1"), c = rowOf(p, "c1");
+  assert.equal(c.action, "take");
+  assert.equal(c.can, false);
+  assert.equal(c.why, "refused.missionOwn");
+  assert.equal(s.action, "unsell");
+  assert.equal(s.can, true);
+  assert.deepEqual(s.button, { key: "market.unsell" });
+});
+
+test("T6 model: with a package in hand Buy and Take are off (missionHands)", () => {
+  const p = opened({ ...MSTATE, carrying: { id: "m9", dest: DEST, reward: 50, left: 1000, listed: false } }).panel();
+  for (const id of ["s1", "c1"]) {
+    assert.equal(rowOf(p, id).can, false, id);
+    assert.equal(rowOf(p, id).why, "refused.missionHands", id);
+  }
+});
+
+test("T6 model: missionAct(id) gives what to send only for an action that is on", () => {
+  const m = opened(MSTATE);
+  assert.deepEqual(m.missionAct("s1"), { action: "buy", id: "s1", price: 101 });
+  assert.deepEqual(m.missionAct("c1"), { action: "take", id: "c1", price: 0 });
+  assert.equal(m.missionAct("nope"), null);
+  assert.equal(opened({ ...MSTATE, points: 10 }).missionAct("s1"), null);
+});
+
+test("T6 model: the sell box shows the after-fee amount (101 at 10% -> 90)", () => {
+  const m = opened({ ...MSTATE, carrying: { id: "m9", dest: DEST, reward: 50, left: 1000, listed: false } });
+  assert.deepEqual(m.panel().sell, { show: true, price: 50, can: true, why: "",
+    get: { key: "market.sellGet", args: { get: 45 } } }, "the reward is the first price");
+  m.setSellPrice(101);
+  assert.deepEqual(m.panel().sell.get, { key: "market.sellGet", args: { get: 90 } });
+  assert.deepEqual(m.sellOf(), { can: true, price: 101 });
+  m.setSellPrice(0);
+  assert.equal(m.panel().sell.can, false);
+  assert.equal(m.panel().sell.why, "refused.missionPrice");
+  m.setSellPrice(2.5);
+  assert.equal(m.sellOf().can, false);
+});
+
+test("T6 model: no sell box without a package, or once it is listed", () => {
+  assert.equal(opened(MSTATE).panel().sell.show, false);
+  const listed = opened({ ...MSTATE, carrying: { id: "m9", dest: DEST, reward: 50, left: 1000, listed: true } });
+  assert.equal(listed.panel().sell.show, false);
+  assert.equal(listed.sellOf().can, false);
+});
+
+test("T6 model: the courier's min follows the chosen target", () => {
+  const m = opened(MSTATE);
+  let c = m.panel().courier;
+  assert.deepEqual(c.targets.map((o) => [o.value, o.selected]), [["4,1", true], ["9,9", false]]);
+  assert.deepEqual(c.targets[0].text, { key: "market.target", args: { label: "Bo", dist: 2 } });
+  assert.equal(c.min, 20);
+  assert.deepEqual(c.minLine, { key: "market.courierMin", args: { min: 20 } });
+  assert.equal(c.reward, 20, "the reward starts at the min");
+  m.setCourier({ dest: "9,9" });
+  c = m.panel().courier;
+  assert.equal(c.min, 70);
+  assert.equal(c.reward, 70, "an untouched reward follows the min");
+  assert.deepEqual(c.targets.map((o) => o.selected), [false, true]);
+  m.setCourier({ reward: 69 });
+  assert.equal(m.panel().courier.can, false);
+  assert.equal(m.panel().courier.why, "refused.courierReward");
+  m.setCourier({ dest: "1,1" });
+  assert.equal(m.panel().courier.min, 20, "an unknown target falls back to the first");
+});
+
+test("T6 model: sendable = count - 1 with a worn piece (cargo.js, the relay's rule)", async () => {
+  const { sendable } = await import("../src/plugins/market/cargo.js");
+  const kit = { pack: [{ type: "bombs", count: 3, left: null, hp: null }, { type: "shield", count: 3, left: 600, hp: 2 },
+                       { type: "dash", count: 1, left: 12, hp: null }], hp: 5, rescue: 0 };
+  assert.equal(sendable(kit, "bombs"), 3, "bombs are never worn");
+  assert.equal(sendable(kit, "shield"), 2, "the worn shield stays");
+  assert.equal(sendable(kit, "dash"), 0);
+  assert.equal(sendable(kit, "life"), 0);
+  assert.equal(sendable(null, "bombs"), 0);
+  const m = opened({ ...MSTATE, kit });
+  const c = m.panel().courier;
+  assert.deepEqual(c.sendable, { bombs: 3, shield: 2, dash: 0 });
+  assert.deepEqual(c.types.map((o) => [o.value, o.max, o.selected]), [["bombs", 3, true], ["shield", 2, false]],
+                   "a type with nothing to send is not offered");
+  m.setCourier({ type: "shield", n: 3 });
+  assert.equal(m.panel().courier.can, false);
+  assert.equal(m.panel().courier.why, "refused.courierCargo");
+  const src = readFileSync(new URL("../server/market/kit-gift.cjs", import.meta.url), "utf8");
+  assert.match(src, /require\("\.\.\/\.\.\/src\/plugins\/market\/cargo\.js"\)/, "the relay uses the same rule");
+});
+
+test("T6 model: the courier form's reasons in the relay's order; courierOf() is the message", () => {
+  const m = opened(MSTATE);
+  assert.deepEqual(m.courierOf(), { can: true, dest: { x: 4, y: 1 }, type: "bombs", n: 1, reward: 20 });
+  assert.equal(opened({ ...MSTATE, courier: { max: 3, open: 3 } }).panel().courier.why, "refused.courierMax");
+  assert.equal(opened({ ...MSTATE, targets: [] }).panel().courier.why, "refused.courierDest");
+  assert.equal(opened({ ...MSTATE, kit: { pack: [] } }).panel().courier.why, "refused.courierCargo");
+  assert.equal(opened({ ...MSTATE, points: 10 }).panel().courier.why, "refused.missionFunds");
+  m.setCourier({ n: 0 });
+  assert.equal(m.courierOf().can, false);
+});
+
+test("T6 model: courierNote(why): delivered, else back", async () => {
+  const { courierNote } = await import("../src/app/market/model.js");
+  assert.equal(courierNote({ t: "courier", id: "c1", why: "delivered" }), "courier.delivered");
+  assert.equal(courierNote({ t: "courier", id: "c1", why: "expired" }), "courier.back");
+  assert.equal(courierNote(null), "courier.back");
+});
+
+// T6 commands: one mission message at a time, only an action that is on
+function mrig(state = MSTATE){
+  const sent = [];
+  const net = { buyMission: (id, p) => sent.push(["buy", id, p]) > 0, takeCourier: (id) => sent.push(["take", id]) > 0,
+                unsellMission: () => sent.push(["unsell"]) > 0, sellMission: (p) => sent.push(["sell", p]) > 0,
+                postCourier: (d, ty, n, rw) => sent.push(["post", d, ty, n, rw]) > 0 };
+  const model = new MarketModel();
+  const said = [];
+  const c = new MarketCommands({ model, net: () => net, wait: rigWait(), app: {}, world: WORLD,
+    say: (k) => said.push(k), render(){} });
+  c.open(state);
+  return { c, model, sent, said };
+}
+function rigWait(){
+  const waits = new Map();
+  return { start(k, d){ waits.set(k, d); }, end(k){ waits.delete(k); }, endIf(f){ for (const [k, d] of [...waits]) if (f(d, k)) waits.delete(k); },
+           has: (k) => waits.has(k), list: () => [...waits].map(([key, data]) => ({ key, data })) };
+}
+
+test("T6 commands: buy / take send once per answer; an action that is off sends nothing", () => {
+  const r = mrig();
+  assert.equal(r.c.mission("s1"), true);
+  assert.equal(r.c.mission("c1"), false, "one waits");
+  assert.deepEqual(r.c.missionBusy(), ["s1"]);
+  assert.deepEqual(r.c.busy(), [], "a mission is not a ware's swap");
+  r.c.onMsg(MSTATE);
+  assert.equal(r.c.mission("c1"), true);
+  assert.deepEqual(r.sent, [["buy", "s1", 101], ["take", "c1"]]);
+  const poor = mrig({ ...MSTATE, points: 5, missions: [{ ...COURIER, mine: true }] });
+  assert.equal(poor.c.mission("c1"), false);
+  assert.deepEqual(poor.sent, []);
+  const mine = mrig({ ...MSTATE, missions: [{ ...SALE, mine: true }] });
+  mine.c.mission("s1");
+  assert.deepEqual(mine.sent, [["unsell"]]);
+});
+
+test("T6 commands: sell at the box's price; post the courier form", () => {
+  const r = mrig({ ...MSTATE, carrying: { id: "m9", dest: DEST, reward: 50, left: 1000, listed: false } });
+  r.c.sellPrice(101);
+  assert.equal(r.c.sell(), true);
+  r.c.onMsg(MSTATE);
+  r.c.courierSet({ dest: "9,9", n: 2 });
+  assert.equal(r.c.courier(), true);
+  assert.deepEqual(r.sent, [["sell", 101], ["post", { x: 9, y: 9 }, "bombs", 2, 70]]);
+  const off = mrig();
+  assert.equal(off.c.sell(), false, "no package");
+  off.c.courierSet({ reward: 1 });
+  assert.equal(off.c.courier(), false, "below the min");
+  assert.deepEqual(off.sent, []);
+});
+
+test("T6 commands: a courier's end is a line on the page, else the notice", () => {
+  const r = mrig();
+  r.c.onCourier({ t: "courier", id: "c1", why: "delivered" });
+  assert.equal(r.model.panel().notice, "courier.delivered");
+  assert.deepEqual(r.said, []);
+  r.c.onMsg(MSTATE);
+  assert.equal(r.model.panel().notice, "", "the next state clears it");
+  r.c.leave();
+  r.c.onCourier({ t: "courier", id: "c1", why: "expired" });
+  assert.deepEqual(r.said, ["courier.back"]);
+});
+
+test("T6 view: index.html has the missions, sell and courier templates in tpl-market's slots", () => {
+  for (const id of ["tpl-market-missions", "tpl-market-mission", "tpl-market-sell", "tpl-market-courier", "tpl-market-option"]) tplOf(id);
+  for (const at of ["missions", "sell", "courier"]) assert.match(tplOf("tpl-market"), new RegExp('data-market-at="' + at + '"'));
+  assert.match(tplOf("tpl-market-sell"), /<label for="market-sell-price"[^>]*>[\s\S]*<input id="market-sell-price"[^>]*type="number"[^>]*min="1"[^>]*step="1"/);
+  assert.match(tplOf("tpl-market-courier"), /<label for="market-courier-reward"[\s\S]*aria-describedby="market-courier-min"/);
+});
+
+test("T6 view: mission rows, the sell box and the courier form from the model", () => {
+  setLang("en");
+  const { doc, host } = fakeDoc();
+  const calls = [];
+  const on = { give(){}, swap(){}, exit(){}, home(){}, mission: (id) => calls.push(["mission", id]), sell: () => calls.push(["sell"]),
+               sellPrice: (v) => calls.push(["price", v]), courier: () => calls.push(["courier"]), courierSet: (p) => calls.push(["set", p]) };
+  const v = createMarketView(doc, on);
+  const m = opened({ ...MSTATE, points: 100, carrying: null });
+  v.render({ ...m.panel(), busy: [], missionBusy: [] });
+  const win = host.children[0];
+  const rows = win.querySelectorAll('[data-market-x="mission"]');
+  assert.deepEqual(rows.map((b) => [b.getAttribute("data-id"), b.disabled]), [["s1", true], ["c1", false]]);
+  const s1 = rows[0];
+  assert.equal(part(s1, "data-market-act").textContent, t("market.buy"));
+  const why = win.querySelectorAll("[id]").find((e) => e.id === s1.getAttribute("aria-describedby"));
+  assert.equal(why.textContent, t("refused.missionFunds"), "a disabled Buy names its reason");
+  assert.ok(win.textContent.includes(t("market.cargo", { count: 2, name: t("art.bombs") })), "the cargo names its artifact");
+  assert.equal(part(win, "data-market-nomissions").hidden, true);
+  const sell = win.querySelector('[data-market-form="sell"]');
+  assert.equal(sell.hidden, true, "no package, no sell box");
+  const courier = win.querySelector('[data-market-form="courier"]');
+  const to = courier.querySelector('[data-market-in="dest"]');
+  assert.deepEqual(to.children.map((o) => [o.getAttribute("value"), o.textContent]),
+                   [["4,1", t("market.target", { label: "Bo", dist: 2 })], ["9,9", t("market.target", { label: "Cy", dist: 7 })]]);
+  assert.equal(to.value, "4,1");
+  assert.equal(courier.querySelector('[data-market-in="reward"]').value, "20");
+  assert.equal(part(courier, "data-market-min").textContent, t("market.courierMin", { min: 20 }));
+  rows[1].fire("click");
+  rows[0].fire("click");
+  to.value = "9,9"; to.fire("change");
+  const n = courier.querySelector('[data-market-in="n"]');
+  n.value = "2"; n.fire("input");
+  courier.fire("submit");
+  assert.deepEqual(calls, [["mission", "c1"], ["set", { dest: "9,9" }], ["set", { n: 2 }], ["courier"]]);
+  v.render({ ...opened({ ...MSTATE, missions: [], carrying: { id: "m9", dest: DEST, reward: 50, left: 1000, listed: false } }).panel(),
+             busy: [], missionBusy: [] });
+  assert.equal(part(win, "data-market-nomissions").hidden, false);
+  assert.equal(sell.hidden, false);
+  assert.equal(sell.querySelector('[data-market-in="sellPrice"]').value, "50");
+  assert.equal(part(sell, "data-market-get").textContent, t("market.sellGet", { get: 45 }));
+});
+
+test("T6 view: a field being typed in keeps its value across a repaint", () => {
+  const { doc, host } = fakeDoc();
+  const v = createMarketView(doc, { give(){}, swap(){}, exit(){}, home(){} });
+  const m = opened(MSTATE);
+  v.render({ ...m.panel(), busy: [], missionBusy: [] });
+  const reward = host.children[0].querySelector('[data-market-in="reward"]');
+  reward.focus();
+  reward.value = "3";
+  v.render({ ...m.panel(), busy: [], missionBusy: [] });
+  assert.equal(reward.value, "3", "not overwritten under the caret");
+  assert.equal(doc.activeElement, reward);
+});
+
+test("T6 wiring + main.js: {t:courier} reaches the market wiring through the econ table", async () => {
+  const { ECON_T: T } = await import("../src/adapters/net-relay/relay-protocol.js");
+  assert.ok(T.has("courier"));
+  const src = readFileSync(new URL("../src/app/main.js", import.meta.url), "utf8");
+  assert.match(src, /courier: \(m\) => market\.onCourier\(m\)/);
+  const { doc } = fakeDoc();
+  const said = [];
+  const w = new MarketWiring({ doc, net: () => null, app: {}, world: WORLD, say: (k) => said.push(k) });
+  w.onCourier({ t: "courier", id: "c1", why: "delivered" });
+  assert.deepEqual(said, ["courier.delivered"]);
+});
+
+test("T6 net: ECON_OUT builds the five mission messages, null for a bad argument", async () => {
+  const { ECON_OUT: O } = await import("../src/adapters/net-relay/relay-protocol.js");
+  assert.deepEqual(O.sellMission(5), { t: "sellMission", price: 5 });
+  assert.equal(O.sellMission(0), null);
+  assert.deepEqual(O.unsellMission(), { t: "unsellMission" });
+  assert.deepEqual(O.buyMission("s1", 101), { t: "buyMission", id: "s1", price: 101 });
+  assert.equal(O.buyMission("", 1), null);
+  assert.deepEqual(O.takeCourier("c1"), { t: "takeCourier", id: "c1" });
+  assert.deepEqual(O.postCourier({ x: 9, y: 9, label: "Cy" }, "bombs", 2, 70),
+                   { t: "postCourier", dest: { x: 9, y: 9 }, type: "bombs", n: 2, reward: 70 });
+  assert.equal(O.postCourier({ x: 9, y: 9 }, "bombs", 0, 70), null);
+});

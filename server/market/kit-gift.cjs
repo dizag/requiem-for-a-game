@@ -2,7 +2,8 @@
 // T3: a courier mission's cargo). Only FULL pieces travel: the slot's current
 // piece is the one that may be worn (left / hp not those of fresh()), and it
 // stays with its owner.
-//   sendable(kit, type)        -> how many full pieces the kit may send
+//   sendable(kit, type)        -> how many full pieces the kit may send (T6:
+//     src/plugins/market/cargo.js, the one rule the page uses too)
 //   takeFull(kits, pid, type, n) -> true when n full pieces left the pack
 //     (count - n; the current piece's wear stays; an emptied slot goes); false,
 //     nothing changed, when n is not a count of 1..sendable
@@ -11,20 +12,10 @@
 "use strict";
 
 const { CATALOG } = require("../../src/plugins/artifacts/catalog.js");
-const { fresh } = require("../../src/plugins/artifacts/pack.js");
+const { sendable } = require("../../src/plugins/market/cargo.js");
 
 const slotOf = (kit, type) => (kit && kit.pack.find((s) => s.type === type && s.count > 0)) || null;
-const isWorn = (s) => {
-  const f = fresh(CATALOG, s.type);
-  return s.left !== f.left || s.hp !== f.hp;
-};
-const WORN = { true: 1, false: 0 };
 const capOf = (type) => (Object.hasOwn(CATALOG.types[type], "max") ? CATALOG.types[type].max : Number.MAX_SAFE_INTEGER);
-
-function sendable(kit, type) {
-  const s = slotOf(kit, type);
-  return s ? s.count - WORN[isWorn(s)] : 0;
-}
 
 function takeFull(kits, pid, type, n) {
   const kit = kits.kitOf(pid);

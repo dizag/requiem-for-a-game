@@ -15,6 +15,7 @@
 //   field shows where I own a square); economy Task 15: mission(m), the
 //   taker's {t:"mission"} (the delivery window), routed the same way
 //   maze tempo Task 8: tempo(m), the relay's {t:"tempo"} answer (the slider)
+//   Market part 2 T6: courier(m), the poster's {t:"courier", id, why}
 //   remote command Task 5, optional: o.book (an AttackBook, shared with the
 //   world map); o.onLost(code), a maze of mine lost (the side commander shuts)
 //   owner 2026-12-08, optional: o.log {say(key, args)} (the event log): a
@@ -22,7 +23,7 @@
 import { AttackBook } from "./command/attack-book.js";
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
-const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, bait(){}, market(){}, changed(){} };
+const NO_ECON = { shop(){}, fee(){}, mission(){}, tempo(){}, bait(){}, market(){}, courier(){}, changed(){} };
 const NO_LOG = { say(){} };
 // by "the maze was under attack before this alert" and "it is now": the log's line
 const ATTACK_LINE = {

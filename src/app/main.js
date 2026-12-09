@@ -327,7 +327,8 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
   onLost: (c) => command.target.gone(c), log: eventLog,
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
-          tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => marketReplies.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
+          tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => marketReplies.onMsg(m),
+          courier: (m) => market.onCourier(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   // Market T8: a new lobby line asks where I am, so a reload at the market reopens its page
   openPresence: marketAsking((onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt })) });
 // (the main maze draws its orders only while the panel shows it, not a side maze)

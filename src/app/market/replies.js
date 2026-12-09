@@ -8,6 +8,11 @@
 //     answer of a later ask.
 //   onMsg(m): a pending ask takes its answer; anything else (the reload
 //     answer, every swap's answer) goes to o.page(m), the market page.
+//     Market part 2 T6: so does the answer to a sellMission / unsellMission /
+//     buyMission / takeCourier / postCourier: the new state, or the state +
+//     refused (mission-sale.cjs / courier.cjs through refusedState), as a
+//     swap's. The poster's {t:"courier"} is not a {t:"market"}: main.js's
+//     econ table hands it to the market wiring (onCourier).
 const NO = Object.freeze({ refused: "refused.marketIn" });
 const own = Object.prototype.hasOwnProperty;
 // is m the pending ask's answer: a refusal (no code) or its market's state

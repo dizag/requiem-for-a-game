@@ -100,6 +100,13 @@ export default {
   "market.courierMin": "At least {min} points.",
   "market.missionLeft": "{min} min left",
   "market.cargo": "{count} × {name}",
+  // Market part 2 T6: the sell box's and the courier form's labels
+  "market.sellPrice": "Your price (points)",
+  "market.courierTo": "Deliver to",
+  "market.courierWhat": "What to send",
+  "market.courierCount": "How many",
+  "market.courierReward": "Reward for the courier (points)",
+  "market.target": "{label}, {dist} squares away",
   "courier.delivered": "Your delivery arrived.",
   "courier.back": "Your delivery did not arrive: the goods and the reward came back to you.",
 };

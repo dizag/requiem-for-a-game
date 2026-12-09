@@ -32,9 +32,11 @@ export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
    what the page sends — {t:"shop"}, {t:"buy", item, n}, {t:"fee", code,
    fee} — or null for a bad argument. Maze tempo Task 8: the owner's tempo
    slider, {t:"tempo", code} (a read) and {t:"tempo", code, v} (a set);
-   the relay's {t:"tempo"} answer goes the same way. */
-export const ECON_T = new Set(["shop", "fee", "mission", "tempo", "bait", "market"]);
+   the relay's {t:"tempo"} answer goes the same way. Market part 2 T6: the
+   poster's {t:"courier", id, why} (a courier job ended) goes the same way. */
+export const ECON_T = new Set(["shop", "fee", "mission", "tempo", "bait", "market", "courier"]);
 const isCode = (code) => typeof code === "string" && !!code;
+const atLeast = (v, lo) => Number.isSafeInteger(v) && v >= lo;
 // maze tempo Task 8: by "a value came along" — the owner's set, or a read
 const TEMPO_OUT = {
   true:  (code) => ({ t: "tempo", code: code }),
@@ -65,4 +67,11 @@ export const ECON_OUT = {
   market: () => ({ t: "market" }),
   swap: (give, take, cost) => (isCode(give) && isCode(take) && Number.isSafeInteger(cost) && cost >= 0 ? { t: "swap", give: give, take: take, cost: cost } : null),
   bait: (code, i) => (isCode(code) && i ? BAIT_OUT[i.clear === true](code, i) : null),
+  // Market part 2 T6: the missions at the market (server/market/mission-sale.cjs, courier.cjs)
+  sellMission: (price) => (atLeast(price, 1) ? { t: "sellMission", price: price } : null),
+  unsellMission: () => ({ t: "unsellMission" }),
+  buyMission: (id, price) => (isCode(id) && atLeast(price, 0) ? { t: "buyMission", id: id, price: price } : null),
+  takeCourier: (id) => (isCode(id) ? { t: "takeCourier", id: id } : null),
+  postCourier: (dest, type, n, reward) => (dest && atLeast(dest.x, 0) && atLeast(dest.y, 0) && isCode(type) && atLeast(n, 1) && atLeast(reward, 0)
+    ? { t: "postCourier", dest: { x: dest.x, y: dest.y }, type: type, n: n, reward: reward } : null),
 };

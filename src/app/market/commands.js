@@ -19,8 +19,21 @@
 // page; the next open(m) (the portal again) does.
 import { NO_WAITS } from "../wait/wait-book.js";
 import { viaOf } from "../portal/model.js";
+import { courierNote } from "./model.js";
 
 const SWAP = "swap";
+const MISSION = "mission";
+// T6: what a mission row's action sends
+const SEND = {
+  buy:    (n, a) => n.buyMission(a.id, a.price),
+  take:   (n, a) => n.takeCourier(a.id),
+  unsell: (n) => n.unsellMission(),
+};
+// T6: a courier's end, by "is the page up": its line there, else the notice
+const COURIER_LINE = {
+  true:  (c, key) => { c.model.tell(key); c.render(); },
+  false: (c, key) => c.say(key),
+};
 // the way on by how: a market is opened, any other square joined
 const GO = { market: (app, to, via) => app.market(to, via), default: (app, to, via) => app.join(to, via) };
 const goOf = (how) => GO[Object.hasOwn(GO, how) ? how : "default"];
@@ -33,7 +46,7 @@ const AFTER = {
 const APPLY = { true: () => undefined, false: (model, m) => model.onState(m) };
 // by "did the swap go out": wait for its answer, or say the line is down
 const SENT = {
-  true:  (c, take) => c.wait.start(SWAP, take, c.render),
+  true:  (c, key, data) => c.wait.start(key, data, c.render),
   false: (c) => c.model.note("market.noLine"),
 };
 
@@ -65,13 +78,54 @@ export class MarketCommands {
     if (this.#wait.has(SWAP) || !q.can) return false;
     const n = this.#net();
     const sent = !!n && n.swap(this.#model.give, take, q.cost) === true;
-    SENT[sent]({ wait: this.#wait, model: this.#model, render: this.#render }, take);
+    SENT[sent]({ wait: this.#wait, model: this.#model, render: this.#render }, SWAP, take);
     this.#render();
     return sent;
   }
 
   /** the wares whose swap still waits for the relay */
-  busy(){ return this.#wait.list().map((e) => e.data); }
+  busy(){ return this.#busyOf(SWAP); }
+
+  /** T6: the mission rows whose action still waits for the relay */
+  missionBusy(){ return this.#busyOf(MISSION); }
+
+  mission(id){
+    const a = this.#model.missionAct(id);
+    if (!a) return false;
+    return this.#sendOne(id, (n) => SEND[a.action](n, a));
+  }
+
+  sell(){
+    const q = this.#model.sellOf();
+    if (!q.can) return false;
+    return this.#sendOne("sell", (n) => n.sellMission(q.price));
+  }
+
+  courier(){
+    const q = this.#model.courierOf();
+    if (!q.can) return false;
+    return this.#sendOne("courier", (n) => n.postCourier(q.dest, q.type, q.n, q.reward));
+  }
+
+  sellPrice(v){ this.#model.setSellPrice(v); this.#render(); }
+
+  courierSet(part){ this.#model.setCourier(part); this.#render(); }
+
+  onCourier(m){
+    COURIER_LINE[this.#model.state.open]({ model: this.#model, render: this.#render, say: this.#say }, courierNote(m));
+  }
+
+  // one mission message at a time; it waits for the relay's {t:"market"}
+  #sendOne(what, put){
+    if (this.#wait.has(MISSION)) return false;
+    const n = this.#net();
+    const sent = !!n && put(n) === true;
+    SENT[sent]({ wait: this.#wait, model: this.#model, render: this.#render }, MISSION, what);
+    this.#render();
+    return sent;
+  }
+
+  #busyOf(key){ return this.#wait.list().filter((e) => e.key === key).map((e) => e.data); }
 
   async exit(side, how){
     const to = this.#model.exitTo(side, how);

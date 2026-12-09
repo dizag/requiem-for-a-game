@@ -14,11 +14,23 @@
 // ([data-market-key]); the page takes focus on its heading when it opens.
 // Esc does not close it: the exits and home are the only ways out. While it
 // is up every other top-level layer of <body> is inert (fix round 1).
-//   on: {give(type), swap(take), exit(side, how), home()}
+// Market part 2 T6: tpl-market's [data-market-at] slots take, once, the
+// missions list (tpl-market-missions, a row each: tpl-market-mission), the
+// sell box (tpl-market-sell) and the courier form (tpl-market-courier, its
+// <select>s' options: tpl-market-option). The forms are cloned once and kept
+// across repaints, so a field being typed in keeps its caret: a repaint
+// sets a field's value only while it does not have focus. A {key, args}
+// whose arg is itself a {key} (market.cargo's {name}) has it translated.
+//   on: {give(type), swap(take), exit(side, how), home(), mission(id),
+//        sell(), sellPrice(v), courier(), courierSet(part)}
 import { t } from "../../lang/index.js";
 import { setBusy } from "../wait/busy.js";
 
-const text = (k) => (k ? t(k.key, k.args) : "");
+const isKey = (v) => v !== null && typeof v === "object" && typeof v.key === "string";
+const argsOf = (a) => (a ? Object.fromEntries(Object.entries(a).map(([n, v]) => [n, isKey(v) ? text(v) : v])) : a);
+function text(k){ return k ? t(k.key, argsOf(k.args)) : ""; }
+// a number field's text -> a number ("" is NaN: not a value)
+const numOf = (v) => (String(v).trim() === "" ? NaN : Number(v));
 
 function createMarketView(doc, on){
   const clone = (id) => doc.getElementById(id).content.firstElementChild.cloneNode(true);
@@ -33,13 +45,40 @@ function createMarketView(doc, on){
   const win = fillT(clone("tpl-market"));
   host.append(win);
   let shown = false;
+  // T6: the missions list, the sell box and the courier form, in their slots
+  const slot = (name, id) => { const el = fillT(clone(id)); win.querySelector('[data-market-at="' + name + '"]').append(el); return el; };
+  const missionsPart = slot("missions", "tpl-market-missions");
+  const sellForm = slot("sell", "tpl-market-sell");
+  const courierForm = slot("courier", "tpl-market-courier");
+  const field = (form, name) => form.querySelector('[data-market-in="' + name + '"]');
 
   // the page's commands, by their [data-market-x]
   const ACT = {
     swap: (b) => on.swap(b.getAttribute("data-take")),
     exit: (b) => on.exit(b.getAttribute("data-side"), b.getAttribute("data-how")),
     home: () => on.home(),
+    mission: (b) => on.mission(b.getAttribute("data-id")),
   };
+  // T6: a form's field, by its [data-market-in], into the model
+  const IN = {
+    sellPrice: (v) => on.sellPrice(numOf(v)),
+    n:         (v) => on.courierSet({ n: numOf(v) }),
+    reward:    (v) => on.courierSet({ reward: numOf(v) }),
+    dest:      (v) => on.courierSet({ dest: v }),
+    type:      (v) => on.courierSet({ type: v }),
+  };
+  const SUBMIT = { sell: () => on.sell(), courier: () => on.courier() };
+  const fieldIn = (e) => {
+    const f = e.target, name = f && f.getAttribute ? f.getAttribute("data-market-in") : null;
+    if (name && Object.hasOwn(IN, name)) IN[name](f.value);
+  };
+  win.addEventListener("input", fieldIn);
+  win.addEventListener("submit", (e) => {
+    if (e.preventDefault) e.preventDefault();
+    const form = e.target && e.target.closest ? e.target.closest("[data-market-form]") : null;
+    const name = form && form.getAttribute("data-market-form");
+    if (name && Object.hasOwn(SUBMIT, name)) SUBMIT[name]();
+  });
   win.addEventListener("click", (e) => {
     const b = e.target && e.target.closest ? e.target.closest("[data-market-x]") : null;
     const x = b && b.getAttribute("data-market-x");
@@ -48,6 +87,7 @@ function createMarketView(doc, on){
   win.addEventListener("change", (e) => {
     const r = e.target;
     if (r && r.getAttribute && r.getAttribute("data-market-x") === "give") on.give(r.getAttribute("value"));
+    else fieldIn(e);
   });
 
   // a control that is off says why: its row's reason line (empty in the
@@ -108,6 +148,72 @@ function createMarketView(doc, on){
     return el;
   }
 
+  // T6: a mission row (a listing or a courier job)
+  function mission(r, busy){
+    const el = fillT(clone("tpl-market-mission"));
+    part(el, "data-market-to").textContent = t(r.key, r.args);
+    part(el, "data-market-cargo").textContent = text(r.cargo);
+    part(el, "data-market-reward").textContent = text(r.reward);
+    part(el, "data-market-left").textContent = text(r.left);
+    part(el, "data-market-cost").textContent = text(r.cost);
+    const b = part(el, "data-market-x");
+    b.setAttribute("data-id", r.id);
+    b.setAttribute("data-market-key", "mission-" + r.id);
+    part(b, "data-market-act").textContent = text(r.button);
+    part(b, "data-market-for").textContent = " " + t(r.key, r.args);
+    b.disabled = !r.can;
+    setBusy(b, busy.includes(r.id));
+    const why = part(el, "data-market-why");
+    why.id = "market-why-m-" + r.id;
+    reason(b, r.why ? t(r.why) : "", why);
+    return el;
+  }
+
+  // a field's value, only while nobody types in it
+  const setValue = (f, v) => { if (doc.activeElement !== f) f.value = Number.isFinite(v) || typeof v === "string" ? String(v) : ""; };
+  // a <select>'s options: rebuilt only when they change (an open list stays open)
+  function options(sel, list){
+    const sig = JSON.stringify(list.map((o) => [o.value, o.label]));
+    if (sel.getAttribute("data-market-sig") !== sig){
+      sel.replaceChildren(...list.map((o) => {
+        const opt = clone("tpl-market-option");
+        opt.setAttribute("value", o.value);
+        opt.textContent = o.label;
+        return opt;
+      }));
+      sel.setAttribute("data-market-sig", sig);
+    }
+    const on = list.find((o) => o.selected);
+    sel.value = on ? on.value : "";
+  }
+  const submitOf = (form) => form.querySelector('[type="submit"]');
+
+  function sellBox(sell, busy){
+    sellForm.hidden = !sell.show;
+    setValue(field(sellForm, "sellPrice"), sell.price);
+    part(sellForm, "data-market-get").textContent = text(sell.get);
+    const b = submitOf(sellForm);
+    b.disabled = !sell.can;
+    setBusy(b, busy.includes("sell"));
+    reason(b, sell.why ? t(sell.why) : "", part(sellForm, "data-market-why"));
+  }
+
+  function courierBox(c, busy){
+    options(field(courierForm, "dest"), c.targets.map((o) => ({ value: o.value, label: text(o.text), selected: o.selected })));
+    options(field(courierForm, "type"), c.types.map((o) => ({ value: o.value, label: text(o.name) + " " + t("market.count", { n: o.max }), selected: o.selected })));
+    const n = field(courierForm, "n");
+    setValue(n, c.n);
+    n.setAttribute("max", String(c.type ? c.sendable[c.type] : 1));
+    const reward = field(courierForm, "reward");
+    setValue(reward, c.reward);
+    reward.setAttribute("min", String(c.min));
+    part(courierForm, "data-market-min").textContent = text(c.minLine);
+    const b = submitOf(courierForm);
+    b.disabled = !c.can;
+    setBusy(b, busy.includes("courier"));
+    reason(b, c.why ? t(c.why) : "", part(courierForm, "data-market-why"));
+  }
+
   // the focused control's key, if focus is on the page
   const focusKey = () => {
     const a = doc.activeElement;
@@ -144,6 +250,14 @@ function createMarketView(doc, on){
     part(win, "data-market-empty").hidden = p.kit.length > 0;
     part(win, "data-market-wares").replaceChildren(...p.wares.map((w) => ware(w, p.busy || [])));
     part(win, "data-market-exits").replaceChildren(...p.exits.map(exit));
+    const missions = p.missions || [], mBusy = p.missionBusy || [];
+    part(missionsPart, "data-market-missions").replaceChildren(...missions.map((r) => mission(r, mBusy)));
+    part(missionsPart, "data-market-nomissions").hidden = missions.length > 0;
+    sellBox(p.sell, mBusy);
+    courierBox(p.courier, mBusy);
+    const note = part(win, "data-market-notice");
+    note.hidden = !p.notice;
+    note.textContent = p.notice ? t(p.notice) : "";
     const err = part(win, "data-market-err");
     err.hidden = !p.refused;
     err.textContent = p.refused ? t(p.refused) : "";

@@ -82,6 +82,12 @@ export function openPresence(o) {
     market: () => hold(tag(ECON_OUT.market())),
     swap: (give, take, cost) => { const m = tag(ECON_OUT.swap(give, take, cost)); return !!m && say(m); },
     bait: (code, i) => { const m = tag(ECON_OUT.bait(code, i)); return !!m && say(m); },   // ghost-command Task 6
+    // Market part 2 T6: the missions at the market; each answer is a {t:"market"}
+    sellMission: (price) => { const m = tag(ECON_OUT.sellMission(price)); return !!m && say(m); },
+    unsellMission: () => { const m = tag(ECON_OUT.unsellMission()); return !!m && say(m); },
+    buyMission: (id, price) => { const m = tag(ECON_OUT.buyMission(id, price)); return !!m && say(m); },
+    takeCourier: (id) => { const m = tag(ECON_OUT.takeCourier(id)); return !!m && say(m); },
+    postCourier: (dest, type, n, reward) => { const m = tag(ECON_OUT.postCourier(dest, type, n, reward)); return !!m && say(m); },
     close() {
       closed = true;
       held.clear();

@@ -249,6 +249,12 @@ export default {
   "market.courierMin": "Поне {min} точки.",
   "market.missionLeft": "Остават {min} мин",
   "market.cargo": "{count} × {name}",
+  "market.sellPrice": "Твоята цена (точки)",
+  "market.courierTo": "Достави до",
+  "market.courierWhat": "Какво пращаш",
+  "market.courierCount": "Колко броя",
+  "market.courierReward": "Награда за куриера (точки)",
+  "market.target": "{label}, на {dist} квадрата",
   "courier.delivered": "Доставката ти пристигна.",
   "courier.back": "Доставката ти не стигна: стоката и наградата се върнаха при теб.",
 };
