@@ -1,0 +1,15 @@
+// market-stays.cjs — MarketStays (Market T6): who stands at a market now,
+// cid -> the market's square code. In memory only: a restart or a join
+// (MarketDesk on "joined") ends a stay.
+"use strict";
+
+class MarketStays {
+  constructor() {
+    this.byCid = new Map();         // cid -> market code
+  }
+  set(cid, code) { this.byCid.set(cid, code); }
+  codeOf(cid) { return this.byCid.get(cid) ?? null; }
+  drop(cid) { this.byCid.delete(cid); }
+}
+
+module.exports = { MarketStays };

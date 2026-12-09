@@ -34,6 +34,8 @@
 //               round on a snapshot first sets its parcels against the
 //               book (wake-parcels.cjs, final review I2);
 //   roomWiped   its floor packages are lost (placed on its next join).
+// Market T6: holdAtMarket(cid) — a package in hand stays in hand at a
+// market (handUntil null: MissionSweep never drops it).
 /* States beyond the book's four: "drop" = the relay stamped pkgDrop{seat}
    and waits for its pkgDropped (cid null: the carrier no longer holds it).
    A package report the relay has no mission for (an expired one still in
@@ -198,6 +200,14 @@ class MissionCarry {
     // after the hand window still lays the package: the core drops it by
     // the seat, flag or not)
     this.carryOff(r, seat);
+  }
+
+  // Market T6: the player stepped onto a market — its package in hand
+  // waits there with no clock (the sweep's hand rule needs a handUntil);
+  // the next join carries it on (carryOn)
+  holdAtMarket(cid) {
+    const m = this.book.loaded ? this.book.carriedBy(cid) : null;
+    if (m && m.where === "hand") this.book.set(m.id, { handUntil: null });
   }
 
   joined({ r, seat, cid }) {

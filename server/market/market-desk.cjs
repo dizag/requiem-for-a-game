@@ -1,0 +1,115 @@
+// market-desk.cjs — MarketDesk (Market T6): the relay's market desk.
+//   {t:"marketIn", code, from, side}  the player steps from square `from`
+//     onto the market `code` through its `side`: `code` must be a market and
+//     `from` its neighbour on that side, else {t:"market", refused:
+//     "refused.marketIn"}. A stay begins (MarketStays), a package in hand
+//     waits there with no clock (MissionCarry.holdAtMarket); the answer is
+//     the state.
+//   {t:"market"}  the state at the player's market, or {t:"market", code:null}.
+//   {t:"swap", give, take, cost}  one swap (price.js quote / swapKit). The
+//     refusals in their order: not at a market (refused.marketAway), the
+//     quote's own, a cost that is not the relay's (refused.marketPrice), a
+//     wallet that cannot pay (refused.marketFunds). Else the wallet pays
+//     first ("market", ref give>take), then the kit is saved. One turn, no
+//     await: a second identical swap sees the first's kit. The answer is
+//     always the state (+ refused).
+//   "joined"  any join ends the player's stay.
+/* State: {t:"market", code, exits:{N,E,S,W: to|null}, kit, points,
+   prices:{type: price}, counts:{type: count}, feePct}; exits[side] is
+   PortalEntry.toOf of that neighbour. Every number is config's (the
+   catalog's prices and counts, numbers.js MARKET_FEE_*). */
+"use strict";
+
+const { CATALOG } = require("../../src/plugins/artifacts/catalog.js");
+const { quote, swapKit, feePctOf } = require("../../src/plugins/market/price.js");
+const { ZERO_KIT, copyKit } = require("../mission/shop-items.cjs");
+
+const send = (ws, m) => ws.send(JSON.stringify(m));
+const own = Object.prototype.hasOwnProperty;
+// every catalog type with a price -> f(row)
+const PRICED = Object.entries(CATALOG.types).filter(([, row]) => typeof row.price === "number");
+const byType = (f) => Object.fromEntries(PRICED.map(([type, row]) => [type, f(row)]));
+const PRICES = byType((row) => row.price);
+const COUNTS = byType((row) => (own.call(row, "count") ? row.count : 1));
+
+class MarketDesk {
+  constructor({ homes, portal, kits, wallets, carry, stays, events, nums, heldOf, send: sendTo = send }) {
+    this.homes = homes;             // HomeSquares (grid: byCode, neighbour; world.sides)
+    this.portal = portal;           // PortalEntry (toOf)
+    this.kits = kits;               // KitBook (kitOf, save)
+    this.wallets = wallets;         // relay-wallet.cjs (points, add)
+    this.carry = carry;             // MissionCarry (holdAtMarket)
+    this.stays = stays;             // MarketStays
+    this.nums = nums;               // MARKET_FEE_PCT / _STEP_PCT / _MIN_PCT
+    this.heldOf = heldOf;           // cid -> the mazes it holds (owner-stats.cjs held)
+    this.send = sendTo;             // (ws, msg) -> the reply
+    // a swap's refusals in their order: [key of c, holds(c)], the first that holds answers
+    this.REFUSALS = [
+      [() => "refused.marketAway", (c) => !c.code],
+      [(c) => c.q.refused, (c) => !!c.q.refused],
+      [() => "refused.marketPrice", (c) => c.m.cost !== c.q.cost],
+      [() => "refused.marketFunds", (c) => this.wallets.points(c.pid) < c.q.cost],
+    ];
+    events.on("joined", ({ cid }) => { if (cid) this.stays.drop(cid); });
+  }
+
+  kitOf(pid) { return this.kits.kitOf(pid) || copyKit(ZERO_KIT); }
+  held(pid) { return Number(this.heldOf(pid)) || 0; }
+
+  // the market state of pid at market `code` (a square code)
+  stateOf(pid, code) {
+    const grid = this.homes.grid, sq = grid.byCode(code);
+    const exits = Object.fromEntries(Object.keys(this.homes.world.sides).map((side) => {
+      const nb = grid.neighbour(sq.x, sq.y, side);
+      return [side, nb ? this.portal.toOf(nb, pid) : null];
+    }));
+    return { t: "market", code, exits, kit: this.kitOf(pid), points: this.wallets.points(pid),
+             prices: { ...PRICES }, counts: { ...COUNTS }, feePct: feePctOf(this.held(pid), this.nums) };
+  }
+
+  // {t:"marketIn", code, from, side}
+  onMarketIn(ws, m) {
+    const pid = ws.cid;
+    if (!pid) return;
+    const grid = this.homes.grid;
+    const sq = grid ? grid.byCode(String(m && m.code)) : null;
+    const nb = sq && sq.kind === "market" ? grid.neighbour(sq.x, sq.y, String(m.side)) : null;
+    if (!nb || nb.code !== m.from) { this.send(ws, { t: "market", refused: "refused.marketIn" }); return; }
+    this.stays.set(pid, sq.code);
+    this.carry.holdAtMarket(pid);
+    this.send(ws, this.stateOf(pid, sq.code));
+  }
+
+  // {t:"market"}
+  onMarket(ws) {
+    const pid = ws.cid;
+    if (!pid) return;
+    const code = this.stays.codeOf(pid);
+    this.send(ws, code ? this.stateOf(pid, code) : { t: "market", code: null });
+  }
+
+  // {t:"swap", give, take, cost}: synchronous, the wallet before the kit
+  onSwap(ws, m) {
+    const pid = ws.cid;
+    if (!pid) return;
+    const code = this.stays.codeOf(pid);
+    const kit = this.kitOf(pid);
+    const c = { pid, code, m: m || {}, kit,
+                q: code ? quote(kit, m && m.give, m && m.take, this.held(pid), this.nums) : {} };
+    const no = this.REFUSALS.find(([, holds]) => holds(c));
+    const refused = no ? no[0](c) : this.pay(c);
+    if (refused) {
+      this.send(ws, code ? { ...this.stateOf(pid, code), refused } : { t: "market", code: null, refused });
+      return;
+    }
+    this.kits.save(pid, swapKit(kit, c.m.give, c.m.take));
+    this.send(ws, this.stateOf(pid, code));
+  }
+
+  // the wallet pays the quote -> null, or the refusal when it cannot
+  pay(c) {
+    return this.wallets.add(c.pid, 0 - c.q.cost, "market", c.m.give + ">" + c.m.take) ? null : "refused.marketFunds";
+  }
+}
+
+module.exports = { MarketDesk };

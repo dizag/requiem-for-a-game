@@ -8,7 +8,7 @@
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
-                        missionReports, shop, ownerFees, ownerTempo, ownerBait }) {
+                        missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -24,6 +24,10 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       // economy Task 9: the shop's state and a purchase (Shop)
       shop: (ws) => shop.onShop(ws),
       buy: (ws, m) => shop.onBuy(ws, m),
+      // Market T6: entering the market, its state, a swap (MarketDesk)
+      marketIn: (ws, m) => marketDesk.onMarketIn(ws, m),
+      market: (ws) => marketDesk.onMarket(ws),
+      swap: (ws, m) => marketDesk.onSwap(ws, m),
       // economy Task 12: an owner's transit fee {t:"fee", code, fee} (OwnerFees)
       fee: (ws, m) => ownerFees.onFee(ws, m),
       // maze tempo Task 5: an owner's tempo slider {t:"tempo", code[, v]} (OwnerTempo)

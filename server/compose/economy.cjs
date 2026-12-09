@@ -10,6 +10,9 @@
 // Task 11: MissionCarry (the package reports, seatOut, joined, roomWiped;
 // its window messages go out as "tellCid") and MissionSweep (deadline and
 // hand window; its timer, too, is started by Task 12's composition).
+// Market T6: MarketStays and MarketDesk ({t:"marketIn"}, {t:"market"},
+// {t:"swap"}); `portal` (PortalEntry, world-side.cjs, built before the
+// economy) gives the exits' toOf and the fee's held (its statsOf).
 /* Economy Task 6 fix round 1 (controller ruling): kept out of net-server.js
    (its line cap); later economy tasks add their objects here. */
 "use strict";
@@ -22,6 +25,8 @@ const { MissionBook } = require("../mission/mission-book.cjs");
 const { MissionSpawn } = require("../mission/mission-spawn.cjs");
 const { MissionCarry } = require("../mission/mission-carry.cjs");
 const { MissionSweep } = require("../mission/mission-sweep.cjs");
+const { MarketStays } = require("../market/market-stays.cjs");
+const { MarketDesk } = require("../market/market-desk.cjs");
 const { MISSION_SWEEP_MS, MISSION_HAND_MS } = require("../../src/config/relay-numbers.cjs");
 // numbers.js DEFAULTS only (artifacts T10): a ware's price and cap come from
 // the artifacts catalog (shop-items.cjs), not from these numbers
@@ -30,7 +35,7 @@ const { storeErr } = require("../util.cjs");
 
 function buildEconomy({ registry, queries, outcomes, events, timeline, clock, sendX, oPoll, oAhead,
                         cmdMax, store, wallets, homes, knowledge, maps, nums = SHOP_NUMS,
-                        rand = Math.random, records = null }) {
+                        rand = Math.random, records = null, portal = null }) {
   const missionReports = new MissionReports({ registry, queries, outcomes, events, timeline, clock,
                                               oPoll, oAhead, cmdMax });
   const roomStamps = new RoomStamps({ timeline, clock, queries, sendX });
@@ -47,7 +52,11 @@ function buildEconomy({ registry, queries, outcomes, events, timeline, clock, se
                                           send: (cid, msg) => events.emit("tellCid", cid, msg) });
   const missionSweep = new MissionSweep({ book: missionBook, carry: missionCarry, clock,
                                           every: MISSION_SWEEP_MS });
-  return { missionReports, roomStamps, kits, shop, missionBook, missionSpawn, missionCarry, missionSweep };
+  const marketStays = new MarketStays();
+  const marketDesk = new MarketDesk({ homes, portal, kits, wallets, carry: missionCarry, stays: marketStays,
+                                      events, nums, heldOf: (cid) => (portal ? portal.statsOf(cid).held : 0) });
+  return { missionReports, roomStamps, kits, shop, missionBook, missionSpawn, missionCarry, missionSweep,
+           marketStays, marketDesk };
 }
 
 module.exports = { buildEconomy };
