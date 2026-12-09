@@ -292,6 +292,8 @@ function createCommandPanel(o){
     refresh: paintJump,
     /** the orders are drawn on the maze while this is true (extras.panelOpen) */
     isOpen: () => open,
+    /** the last View is a maze I own (a local maze has no room code to ask about) */
+    ownsView: () => owns(view, lastInfo),
     /** the panel opens by itself on the next View I own (a maze picked on the map) */
     openWhenOwned(){ wantOpen = true; sync(); paint(); },
     /** another maze from now: forget() and close; the last View goes too */

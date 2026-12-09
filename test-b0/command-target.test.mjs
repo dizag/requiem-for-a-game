@@ -8,13 +8,15 @@ import { AttackBook } from "../src/app/command/attack-book.js";
 
 function fakes({ cur = "H", home = "H", mine = ["H", "A", "B"] } = {}){
   const log = { updates: [], resets: 0, opens: 0, sideOpen: [], sideClose: 0, sideEmit: [], views: 0 };
-  let open = false, cb = null;
+  let open = false, owned = false, cb = null;
   const panel = {
     update: (v, info) => log.updates.push(v),
     reset(){ log.resets++; open = false; },
     openWhenOwned(){ log.opens++; },
     onIntent(f){ cb = f; },
     isOpen: () => open,
+    ownsView: () => owned,                 // the last View is my owned maze
+    setOwned(b){ owned = b; },
     press: (it) => cb(it),                 // the test's "a button pressed"
     setOpen(b){ open = b; },
   };
@@ -246,6 +248,21 @@ test("auto: a lost side stops it (no redial every frame)", () => {
   a.t.mainUpdate("main", {});
   a.t.gone("H");
   a.t.mainUpdate("main", {});
+  assert.deepEqual(a.log.sideOpen, ["H"]);
+});
+// ?dev=visit: a local maze has no room code ("" is in no list of mine);
+// its own View says whether I own it
+test("auto: a local maze (no code) I own opens the panel, not a side", () => {
+  const a = autoFakes({ cur: "" });
+  a.panel.setOwned(true);
+  a.t.mainUpdate("main", {});
+  assert.equal(a.log.opens, 1);
+  assert.deepEqual(a.log.sideOpen, []);
+});
+test("auto: a local maze (no code) not mine: my home maze as a side, as before", () => {
+  const a = autoFakes({ cur: "" });
+  a.t.mainUpdate("main", {});
+  assert.equal(a.log.opens, 1);
   assert.deepEqual(a.log.sideOpen, ["H"]);
 });
 test("without auto (the default) nothing opens by itself", () => {

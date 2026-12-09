@@ -3,7 +3,7 @@
 // mainInput) or the side commander of one of my mazes picked on the world
 // map (SideCommand: sideUpdate, side.input). The panel has one View source
 // and one order sink at a time; the side wins while it is open.
-//   panel: update / reset / openWhenOwned / onIntent / isOpen (command-panel.js)
+//   panel: update / reset / openWhenOwned / onIntent / isOpen / ownsView (command-panel.js)
 //   side: SideCommand (code / open / close / input.emit)
 //   state: PageState (curCode, homeCode, isMine)
 //   onView() (optional): viewing() changed (the world map redraws its frame)
@@ -60,9 +60,15 @@ export class CommandTarget {
 
   // the panel opens by itself: on my maze here, else on a maze of mine as a side
   #autoOpen(){
-    const s = this.#state;
-    if (s.isMine(s.curCode)) this.#panel.openWhenOwned();
+    if (this.#hereMine()) this.#panel.openWhenOwned();
     else this.want();
+  }
+
+  // my maze here: its room code is mine, or a local maze (?dev=visit: no
+  // code) whose own View says I own it
+  #hereMine(){
+    const s = this.#state;
+    return s.isMine(s.curCode) || (!s.curCode && this.#panel.ownsView());
   }
 
   sideUpdate(v, info){

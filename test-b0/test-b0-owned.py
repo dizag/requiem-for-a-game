@@ -245,7 +245,7 @@ def run_visit(b):
     # frame watcher in the page notes the first tick hero 1 is within
     # RANGE_DEF cells (Manhattan <= the BFS distance the patrol measures, so it starts
     # the count early, never late) and the tick hero 1 dies.
-    P.evaluate("""([gi, rng]) => { const R = window.__VISIT = { tin: -1, tdead: -1 };
+    P.evaluate("""([gi, rng]) => { const R = window.__VISIT = { tin: -1, tdead: -1, t0: window.world.tick, a0: window.world.heroes[1].alive, g0: [window.world.ghosts[gi].x, window.world.ghosts[gi].y], h0: [window.world.heroes[1].x, window.world.heroes[1].y] };
       const f = () => { const w = window.world, h = w.heroes[1], g = w.ghosts[gi];
         if (R.tin < 0 && h.alive && (Math.abs(h.x - g.x) + Math.abs(h.y - g.y)) / w.SCALE <= rng) R.tin = w.tick;
         if (R.tdead < 0 && !h.alive) R.tdead = w.tick;
