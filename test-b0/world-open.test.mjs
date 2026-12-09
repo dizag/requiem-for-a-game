@@ -182,15 +182,17 @@ test("solo game unchanged by extra seats (R4)", () => {
   // a parked hero (stepped on a portal) comes back the same way in both
   // worlds, so the bot keeps playing the whole run
   const cells = new Set();
+  let fewest = one.dots.size;   // a death refills the maze, so the run's least
   for (let t = 0; t < 1200; t++) {
     for (const w of [one, many]) if (w.layerState.portals?.parked?.[0] !== undefined) w.applyCmd(0, { k: "portalBack" });
     one.stepTick([codes[t]]);
     many.stepTick([codes[t], ...new Array(SIEGE_SEATS - 1).fill(0)]);
     assert.deepEqual(pick(many), pick(one), "R4: the worlds differ at tick " + t);
     cells.add(one.heroes[0].x + "," + one.heroes[0].y);
+    fewest = Math.min(fewest, one.dots.size);
   }
   assert.ok(cells.size > 100, "the bot really played (cells " + cells.size + ")");
-  assert.ok(one.dots.size < Pac.createWorld({ seed: SEED, mode: "conquest", nHeroes: 1 }).dots.size, "dots were eaten");
+  assert.ok(fewest < Pac.createWorld({ seed: SEED, mode: "conquest", nHeroes: 1 }).dots.size, "dots were eaten");
 });
 
 // ---------------------------------------------------------------- app (R5)

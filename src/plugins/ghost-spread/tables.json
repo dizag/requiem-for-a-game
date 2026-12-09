@@ -1,10 +1,12 @@
 {
   "states": {
     "spreadOn":    ["orderable"],
-    "spreadTrail": ["orderable", "spreadTrailing"]
+    "spreadTrail": ["isGhost", "!eaten", "spreadTrailing"],
+    "spreadChase": ["chasing"]
   },
   "speed": { "spreadTrail": { "ghost": { "pace": [["mul", "ghosts.spread.speed"]] } } },
   "ghostOrder": { "spreadOn": { "ghost": { "order": [["spreadOrder"]] } } },
+  "ghostBehavior": { "spreadChase": { "ghost": { "target": [["spreadChase"]] } } },
   "ghostTemplate": {
     "spreadOn": { "ghost": { "aim": [["spreadAim"]], "target": [["spreadAim"]] } }
   }

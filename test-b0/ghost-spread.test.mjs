@@ -179,3 +179,48 @@ test("four ghosts sent to one point do not walk there on one spot", () => {
   }
   assert.ok(stacked * 100 <= T * 5, "same cell and heading in " + stacked + " of " + T + " ticks");
 });
+
+// owner 2026-12-09: in a maze nobody owns yet (the classic ghosts) the four
+// chased the hero down one shortest way, one behind the other. The ghosts of
+// that maze keep apart too: the one behind is slower and a chaser's way to
+// the hero is its own. The page's own map and numbers, the hero standing.
+const Live = (await import("./fixtures/core.mjs")).onMapLive("pacman");
+function fileShare(seed){
+  const w = Live.createWorld({ seed, mode: "conquest", nHeroes: 1, ghosts: 4 });
+  assert.equal(w.mode, "conquest");
+  w.start();
+  let samples = 0, file = 0;
+  for (let t = 0; t < 1500 && w.heroes[0].alive; t++){
+    w.stepTick();
+    assert.equal(w.loopErr || null, null);
+    if (t < 150 || t % 3) continue;
+    samples++;
+    const behind = w.ghosts.filter(g => !g.eaten && taken(w, g, g.h, DEFAULTS.SPREAD_GAP + 1));
+    if (behind.length >= 2) file++;
+  }
+  return { samples, file };
+}
+
+test("a maze nobody owns: the chasing ghosts do not walk in one file", () => {
+  for (const seed of [1, 3, 5]){
+    const { samples, file } = fileShare(seed);
+    assert.ok(samples > 50, "seed " + seed + ": enough to see");
+    assert.ok(file * 100 <= samples * 10, "seed " + seed + ": two or more behind another in " + file + " of " + samples);
+  }
+});
+
+test("a maze nobody owns: the ghost right behind another is slower", () => {
+  const w = Live.createWorld({ seed: 3, mode: "conquest", nHeroes: 1, ghosts: 4 });
+  const lane = [];   // a north-south corridor four cells long
+  for (let cy = 1; cy < w.ROWS - 4; cy++) for (let cx = 1; cx < w.COLS - 1; cx++)
+    if ([0, 1, 2, 3].every(i => String(opens(w, cx, cy + i)) === "0,2")) lane.push([cx, cy]);
+  const [x, y] = lane[0];
+  clear(w, 0, 1);
+  w.ghostSet(0, x, y + 2, S, 0); w.ghostSet(1, x, y, S, 0);
+  const pace = g => w.machine.value("speed", "ghost", "pace", w, g).k;   // k: the speed
+  assert.ok(trailing(w, w.ghosts[1]));
+  const slow = pace(w.ghosts[1]);
+  w.ghostSet(0, 9, 9, W, 0);   // nobody in front any more
+  assert.ok(!trailing(w, w.ghosts[1]));
+  assert.ok(slow > 0 && slow < pace(w.ghosts[1]), "slower behind another, never stopped: " + slow + " < " + pace(w.ghosts[1]));
+});
