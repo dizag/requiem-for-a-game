@@ -26,7 +26,7 @@ const { NO_KIT, mergeKits } = require("../mission/shop-items.cjs");
 
 class PlayerMove {
   constructor({ grid, records, knowledge, wallets, homes, vacancy, store, rooms, clients, onStoreErr,
-               tagOf, kits = null, hues = null, nums = SHOP_NUMS }) {
+               tagOf, kits = null, hues = null, nums = SHOP_NUMS, events = null }) {
     // the world grid (relay-world.cjs); Task 8: none = homes.grid at move
     // time (null until homes.load, so a mover built before the load works)
     this.grid = grid;
@@ -45,6 +45,9 @@ class PlayerMove {
     this.kits = kits;
     this.hues = hues;               // HueBook (move(from, to) -> square|null) or none
     this.nums = nums;               // SHOP_RESCUE_MAX
+    // RelayEvents or none: "playerMoved" {from, to} once the sockets are
+    // the account's (the clans follow the player, ClanSide)
+    this.events = events;
   }
 
   async move(from, to) {
@@ -60,6 +63,7 @@ class PlayerMove {
     for (const c of this.clients()) if (c.cid === from) c.cid = to;
     moveRoomIds(this.rooms, from, to);
     this.vacancy.forget(from);
+    if (this.events) this.events.emit("playerMoved", { from, to });
     await this.store.commit(this.opsOf(from, to, { squares, recs, cells, delta, kit, hue }))
       .catch(this.onStoreErr("вход: " + this.tagOf(from) + " -> " + this.tagOf(to)));
   }

@@ -499,3 +499,37 @@ test("ClanSide: the store moves a piece between the real backpack and the clan",
   await s.say(ana, { t: "clanStoreTake", item: item.item });
   assert.deepEqual(packs.get("cid-ana").pack.map((x) => [x.type, x.count, x.left]), [["dash", 1, 9]]);
 });
+
+test("ClanKeeper: moveCounts sums the guest's deliveries into the account's, also as an owner", () => {
+  const k = new ClanKeeper({ record: memoryClanRecord(), clock: fakeClock(), saveMs: 500, onErr: () => {} });
+  k.addDelivered("pg", "po"); k.addDelivered("pa", "po"); k.addDelivered("pa", "po");
+  k.addDelivered("px", "pg"); k.addDelivered("px", "pa");
+  k.moveCounts("pg", "pa");
+  assert.equal(k.delivered("pa"), 3);
+  assert.equal(k.delivered("pg"), 0);
+  assert.equal(k.deliveredTo("pa", ["po"]), 3);
+  assert.equal(k.deliveredTo("px", ["pa"]), 2, "deliveries to the guest's mazes count as the account's");
+  assert.equal(k.deliveredTo("px", ["pg"]), 0);
+});
+
+test("ClanSide: a guest who logs in keeps the clan under the account (playerMoved)", async () => {
+  const s = await setup();
+  const gst = s.join("g-guest");
+  await s.say(gst, { t: "clanHello", nick: "GST" });
+  await s.say(gst, { t: "clanCreate", name: "Requiem", tag: "RQM" });
+  gst.cid = "u-acc";   // PlayerMove gives the socket the account's id, then tells
+  s.events.emit("playerMoved", { from: "g-guest", to: "u-acc" });
+  await s.side.settled();
+  assert.equal(s.keeper.ids.cidOf(lastOf(gst, "clanYou").id), "u-acc", "the page hears its new name");
+  assert.equal(lastOf(gst, "clanMe").clan.tag, "RQM");
+  assert.ok(!JSON.stringify(gst.sent).includes("u-acc"), "no CID goes to the page");
+  assert.equal(s.side.frameOf("u-acc"), lastOf(gst, "clanMe").clan.frame);
+  assert.equal(s.side.frameOf("g-guest"), null);
+});
+
+test("ClanSide: playerMoved of a guest the clans never saw changes nothing", async () => {
+  const s = await setup();
+  s.events.emit("playerMoved", { from: "g-none", to: "u-acc" });
+  await s.side.settled();
+  assert.equal(s.keeper.state === null || !Object.keys(s.keeper.state.players).length, true);
+});

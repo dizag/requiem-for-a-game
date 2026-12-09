@@ -5,6 +5,7 @@
 //     pseudonym (clan-ids.cjs); a CID never goes to a page;
 //   - the wallet: the relay's real wallets (points, add);
 //   - the fee cut: "transitPaid" -> the desk's clanFee from "relay";
+//   - a login: "playerMoved" -> the desk's clanMove from "relay" (a guest keeps the clan);
 //   - the deliveries: "delivered" -> +1 for that player, and +1 toward the
 //     destination's owner (the clan trial) (ClanKeeper);
 //   - the backpacks: KitBook through ClanKits (the clan's store; no kits:
@@ -60,6 +61,7 @@ class ClanSide {
     });
     this.events.on("transitPaid", (e) => this.onFee(e));
     this.events.on("delivered", (e) => this.onDelivered(e));
+    this.events.on("playerMoved", (e) => this.onMoved(e));
   }
 
   /* clans part 2: every clan member's frame colour (cid -> frame); a change
@@ -130,6 +132,18 @@ class ClanSide {
     const p = this.keeper.ids.note(cid);
     this.keeper.addDelivered(p, owner ? this.keeper.ids.note(owner) : null);
     this.run(() => this.desk.handle(p, { t: "clanFind" }));   // the player's view, fresh
+  }
+
+  /* a guest logged in (PlayerMove, after the sockets took the account's id):
+     the clans follow — the counts at once, the clan state through the desk
+     (clanMove from "relay"); the account's open clan pages hear their new
+     pseudonym first */
+  onMoved({ from, to } = {}) {
+    if (!this.desk || !from || !to || from === to) return;
+    const pf = this.keeper.ids.note(from), pt = this.keeper.ids.note(to);
+    this.keeper.moveCounts(pf, pt);
+    this.sendTo(to, { t: "clanYou", id: pt });
+    this.run(() => this.desk.handle("relay", { t: "clanMove", from: pf, to: pt }));
   }
 
   move(cid, delta, why) {

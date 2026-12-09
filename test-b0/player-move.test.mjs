@@ -212,3 +212,11 @@ test("a move to the same id or an empty id does nothing", async () => {
   assert.equal(n, 0);
   assert.equal(env.homes.homeSq("g-a").owner, "g-a");
 });
+
+test("move tells the relay playerMoved {from, to} (the clans follow the player)", async () => {
+  const env = make();
+  const heard = [];
+  env.m.events = { emit: (k, e) => heard.push([k, e]) };
+  await env.m.move("g-a", "u1");
+  assert.deepEqual(heard, [["playerMoved", { from: "g-a", to: "u1" }]]);
+});

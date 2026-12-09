@@ -30,6 +30,7 @@ export const RIGHTS = {
   clanStoreNo:   ["leader", "officer"],
   clanSay:      ["leader", "officer", "member"],
   clanFee:      ["relay"],
+  clanMove:     ["relay"],
 };
 
 // who each role may kick

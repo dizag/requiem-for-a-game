@@ -53,6 +53,24 @@ class ClanKeeper {
     }
     this.dirty();
   }
+  // a guest logged in: their packages become the account's, both as the
+  // one who delivered and as the owner they were delivered to
+  moveCounts(from, to) {
+    if (from === to) return;
+    this.counts.set(to, this.delivered(to) + this.delivered(from));
+    this.counts.delete(from);
+    const mine = this.toward.get(to) || {};
+    for (const [o, n] of Object.entries(this.toward.get(from) || {})) mine[o] = (Object.hasOwn(mine, o) ? mine[o] : 0) + n;
+    this.toward.delete(from);
+    if (Object.keys(mine).length) this.toward.set(to, mine);
+    for (const to2 of this.toward.values()) {
+      if (!Object.hasOwn(to2, from)) continue;
+      to2[to] = (Object.hasOwn(to2, to) ? to2[to] : 0) + to2[from];
+      delete to2[from];
+    }
+    for (const [p, to2] of this.toward) if (Object.hasOwn(to2, p)) delete to2[p];   // none to oneself
+    this.dirty();
+  }
   dirty() {
     if (this.broken || this.timer) return;
     this.timer = this.clock.setTimeout(() => { this.timer = null; this.flush(); }, this.saveMs);

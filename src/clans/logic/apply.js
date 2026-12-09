@@ -16,10 +16,11 @@ import { APPLY } from "./act-apply.js";
 import { VAULT } from "./act-vault.js";
 import { CHAT } from "./act-chat.js";
 import { STORE } from "./act-store.js";
+import { MOVE } from "./act-move.js";
 import { roleOf, prune } from "./state.js";
 import { may } from "./rights.js";
 
-const ACTIONS = { ...LIFE, ...MEMBERS, ...APPLY, ...VAULT, ...CHAT, ...STORE };
+const ACTIONS = { ...LIFE, ...MEMBERS, ...APPLY, ...VAULT, ...CHAT, ...STORE, ...MOVE };
 
 // why a sender who may not send `t` is refused: no clan when they need one,
 // already in one when they must not be, else no right
