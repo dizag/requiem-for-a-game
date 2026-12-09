@@ -16,7 +16,7 @@ const Weave = (await import("./fixtures/core.mjs")).onMap("weave-50x70-portals")
 const { SIEGE_SEATS, SHIELD_TICKS } = await import("../src/plugins/siege/index.js");
 const { TRUCE_END } = await import("../src/plugins/portals/index.js");
 const { DEFAULTS } = await import("../src/config/numbers.js");
-const { POW_MS, SCORE_DOT, SCORE_ENERG, SCORE_GHOST, TOWER_BACK } = DEFAULTS;
+const { POW_MS, POW_SHORT_MS, SCORE_DOT, SCORE_ENERG, SCORE_GHOST, TOWER_BACK } = DEFAULTS;
 
 const OWNER = 0, TRANSIT = 1, OTHER = 2;
 const N = 0;
@@ -243,7 +243,8 @@ test("transit cannot change a flag", () => {
   const key = w.towerCells[1];
   const flags = s.flags.slice();
   const h = visit(w, TRANSIT, key);
-  assert.ok(h.pow > POW_MS - 100, "the tower's energizer: power POW_MS");
+  // owner 2026-12-09: a transit is a foreigner, so the short window
+  assert.ok(h.pow > POW_SHORT_MS - 100 && h.pow <= POW_SHORT_MS, "the tower's energizer: power POW_SHORT_MS");
   assert.notEqual(s.towerBack[1], -1, "the energizer is gone");
   assert.ok(s.towerBack[1] > w.tick && s.towerBack[1] <= w.tick + TOWER_BACK, "until TOWER_BACK");
   assert.deepEqual(s.flags, flags, "the flags unchanged");

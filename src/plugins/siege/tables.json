@@ -17,7 +17,7 @@
               "siegeCalm":  { "world": { "hold": [["holdFright"]] } } },
   "interaction": {
     "enterCell": { "hero": {
-      "tower": { "owned": { "*": { "*": { "*": { "*": { "*": [["siegeFlag", "energizers.power", "siege.towerBack"]] } } } } } },
+      "tower": { "owned": { "*": { "*": { "*": { "*": { "*": [["siegeFlag", "energizers.power", "siege.towerBack", "energizers.shortPower"]] } } } } } },
       "dot":   { "owned": { "*": { "*": { "*": { "*": { "*": [["eatDot", "score.dot"], ["siegeDotBack", "siege.dotBack"]] } } } } } }
     } },
     "collide": { "hero": {

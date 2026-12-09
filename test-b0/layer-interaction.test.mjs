@@ -62,7 +62,7 @@ const PAIRS = [
   // siege / towers
   // world map Task 2: the conquest tower row is the portals plugin's: the same call, then portalsMark
   ["takeTower", "enterCell", "hero", "tower", { mode: "conquest" }, [["takeTower", POW, 100], ["portalsMark"]]],
-  ["siegeTakeTower", "enterCell", "hero", "tower", { mode: "owned" }, [["siegeFlag", POW, DEFAULTS.TOWER_BACK]]],
+  ["siegeTakeTower", "enterCell", "hero", "tower", { mode: "owned" }, [["siegeFlag", POW, DEFAULTS.TOWER_BACK, SHORT]]],
   ["siegeEatDot", "enterCell", "hero", "dot", { mode: "owned" }, [["eatDot", 10], ["siegeDotBack", DEFAULTS.DOT_BACK]]],
   ["ghostKillsForeign", "collide", "hero", "ghost", HG("owned", "foreign", "off", ALIVE, "normal"), [["killHero", "a"]]],
   ["foreignPoweredEatsGhost", "collide", "hero", "ghost", HG("owned", "foreign", "off", POWERED, "normal"), [["eatGhost", 150]]],

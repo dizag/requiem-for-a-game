@@ -17,7 +17,7 @@ const TODAY = {
   // owner 2026-12-06: 20% faster again (was hero 400/8/255, ghost 465/11/280)
   HERO_PACE: 333, HERO_EVERY: 40, HERO_BY: 7, HERO_MIN: 212, LATE_TURN_MC: 750,
   GHOST_PACE: 388, GHOST_EVERY: 40, GHOST_BY: 9, GHOST_MIN: 233,
-  HPOW: 1100, RECHARGE_TICKS: 1200, ENERG_MAX: 5, COOLDOWN_TICKS: 100,
+  HPOW: 1100, RECHARGE_TICKS: 3600, ENERG_MAX: 2, COOLDOWN_TICKS: 100,
   TOWER_RESPAWN: 600,                  // owner 2026-11-28: the flag energizer comes back after 30 s
   WON_NOTICE_MS: 7000,                 // owner 2026-12-06: the "maze conquered" line fades after 7 s (new number)
   CQ_NEED_PCT: 0,                      // owner 2026-11-29: the 4 flags alone take your maze

@@ -11,6 +11,14 @@ const PLANT = {
   false: (s, i, seat) => { s.flags[i] = seat; },
 };
 
+// the tower's power window by "the hero is the maze's owner" (owner
+// 2026-12-09): the owner gets the full window, any other hero (attacker,
+// transit) the short one, so one tower cannot clear the maze of ghosts
+const TOWER_POW = {
+  true:  (own) => own,
+  false: (own, foreign) => foreign,
+};
+
 // The transit-aware collide rows (R1), each doing what a core method does
 // (core/machine/methods.js: eatGhost, killHero, pass), since a plugin
 // method cannot call another by name. The walls probe (machine/probe.js)
@@ -113,13 +121,14 @@ const methods = {
     if (s.on === 1 && !siegeOn(w)) endSiege(w, s);
     return acc;
   },
-  // siegeFlag(pow, towerBack): energizers.power, siege.towerBack
-  siegeFlag(acc, { world: w, ctx }, pow, towerBack){
+  // siegeFlag(pow, towerBack, foreignPow): energizers.power,
+  // siege.towerBack, energizers.shortPower
+  siegeFlag(acc, { world: w, ctx }, pow, towerBack, foreignPow){
     const s = st(w), i = towerAt(w, ctx.key);
     if (!s || i < 0) return acc;
     PLANT[portalsSeam(w, "transit")(ctx.subj.a.id) === true](s, i, ctx.subj.a.id);
     if (s.towerBack[i] === -1){
-      ctx.subj.a.pow = pow;
+      ctx.subj.a.pow = TOWER_POW[ctx.subj.a.id === w.ownerSeat](pow, foreignPow);
       s.towerBack[i] = w.tick + towerBack;
     }
     return acc;

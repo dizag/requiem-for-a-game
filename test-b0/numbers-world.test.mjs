@@ -209,7 +209,12 @@ test("GSPD_FRT and HPOW change a powered run", () => {
 test("GSPD_DOT, RECHARGE_TICKS and ENERG_MAX change the run", () => {
   const def = walkHashes({}, 600);
   assert.notEqual(walkHashes({ numbers: { GSPD_DOT: 900 } }, 600), def);
-  assert.notEqual(walkHashes({ numbers: { ENERG_MAX: 0 } }, 600), def);
+  // owner 2026-12-09: the default recharge (180 s) is past this run and the
+  // default cap (2) is under the map's own energizers, so ENERG_MAX is
+  // compared on a fast recharge with room under the cap
+  const fast = { RECHARGE_TICKS: 100 };
+  assert.notEqual(walkHashes({ numbers: { ...fast, ENERG_MAX: 0 } }, 600),
+    walkHashes({ numbers: { ...fast, ENERG_MAX: 5 } }, 600));
   // maps are data: the map's energizers and the towers fill ENERG_MAX at the
   // start, so the run clears them at tick 0 (room for the recharge)
   const room = (w, t) => { if (t === 0) w.energ.clear(); };
@@ -271,7 +276,8 @@ function visit(w, seat, key){
 const FOE = 3;
 
 test("TOWER_BACK and DOT_BACK overrides in siege", () => {
-  const w = siegeWorld({ TOWER_BACK: 77, DOT_BACK: 55, POW_MS: 3000 });
+  // a foreigner's tower power is the short window (owner 2026-12-09)
+  const w = siegeWorld({ TOWER_BACK: 77, DOT_BACK: 55, POW_SHORT_MS: 3000 });
   const s = w.layerState.siege;
   const t0 = w.tick;
   const pt = trackPow(w.heroes[FOE]);

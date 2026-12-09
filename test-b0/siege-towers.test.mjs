@@ -71,7 +71,8 @@ test("power only when energizer present", () => {
   assert.equal(w.energ.has(k), false, "it lives in the layer, not in w.energ");
   const t0 = w.tick;
   const h = visit(w, FOE, k);
-  assert.ok(h.pow > POW_SHORT_MS && h.pow <= POW_MS, "full power window: " + h.pow);
+  // owner 2026-12-09: a foreigner at the owner's tower gets the short window
+  assert.ok(h.pow > 0 && h.pow <= POW_SHORT_MS, "short power window: " + h.pow);
   assert.equal(s.towerBack[1], t0 + TOWER_BACK);
   // back again with the energizer gone: the flag changes, no power
   idle(w, 1);
@@ -95,6 +96,15 @@ test("owner gets power at own tower", () => {
   assert.notEqual(s.towerBack[0], -1);
 });
 
+test("foreigner gets short power, owner full", () => {
+  const w = ownedWorld();
+  const keys = towerKeys(w);
+  const foe = visit(w, FOE, keys[0]);
+  assert.ok(foe.pow > 0 && foe.pow <= POW_SHORT_MS, "foreigner: " + foe.pow);
+  const own = visit(w, w.ownerSeat, keys[1]);
+  assert.ok(own.pow > POW_SHORT_MS && own.pow <= POW_MS, "owner: " + own.pow);
+});
+
 test("energizer back after exactly TOWER_BACK", () => {
   const w = ownedWorld();
   const s = w.layerState.siege;
@@ -109,7 +119,7 @@ test("energizer back after exactly TOWER_BACK", () => {
   assert.equal(w.energ.has(k), false);
   // and it powers again
   const h = visit(w, 6, k);
-  assert.ok(h.pow > POW_SHORT_MS);
+  assert.ok(h.pow > 0 && h.pow <= POW_SHORT_MS);
   assert.equal(s.flags[3], 6);
 });
 
