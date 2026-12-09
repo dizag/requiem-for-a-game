@@ -1,6 +1,6 @@
 // view-mode.test.mjs — desktop mode Task 7: the view switch (model, controller,
 // toggle view) and its wiring helpers: the canvas surface, the DPR-scaled desktop
-// numbers, the event-log dock, the hotkey calls (C only with a shown COMMAND
+// numbers, the hotkey calls (C only with a shown COMMAND
 // button), the Esc closers' order, Esc's preventDefault, EXIT by view.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,6 @@ import { createViewMode, byView } from "../src/app/view-mode/controller.js";
 import { createViewToggle } from "../src/app/view-mode/view.js";
 import { createSurface } from "../src/app/view-mode/surface.js";
 import { scaledDesk } from "../src/app/view-mode/desk-scale.js";
-import { createDock } from "../src/app/view-mode/dock.js";
 import { hotkeyCalls, escClosers } from "../src/app/view-mode/desktop-calls.js";
 import { escChain } from "../src/app/view-mode/esc-chain.js";
 import { createKeys } from "../src/adapters/input-keys/keys.js";
@@ -195,33 +194,6 @@ test("cellMin / cellMax scale by the live DPR; edgeCells (squares) does not", ()
   assert.deepEqual([d.cellMin, d.cellMax, d.edgeCells, d.uiScale], [18, 48, 4, 1.5]);
   dpr = undefined;
   assert.deepEqual([d.cellMin, d.cellMax, d.uiScale], [12, 32, 1]);
-});
-
-// ---- the event-log dock ----
-function fakeParent(name){
-  const kids = [];
-  const p = { name, kids,
-    insertBefore(n, before){
-      if (n.parentNode){ const k = n.parentNode.kids; k.splice(k.indexOf(n), 1); }
-      const i = before ? kids.indexOf(before) : -1;
-      if (i < 0) kids.push(n); else kids.splice(i, 0, n);
-      n.parentNode = p;
-    } };
-  return p;
-}
-const sib = (n) => { const k = n.parentNode.kids; return k[k.indexOf(n) + 1] || null; };
-test("the log moves into the side column in desktop and back home in mobile", () => {
-  const box = fakeParent("box"), wrap = fakeParent("wrap");
-  const log = { name: "log" }, btn = { name: "btn" }, after = { name: "btns" }, cmd = { name: "cmd" };
-  box.insertBefore(log, null); box.insertBefore(btn, null);
-  wrap.insertBefore(cmd, null); wrap.insertBefore(after, null);
-  Object.defineProperty(log, "nextSibling", { get: () => sib(log) });
-  const dock = createDock(log, { parent: wrap, before: after });
-  dock.desktop();
-  assert.deepEqual(wrap.kids.map((n) => n.name), ["cmd", "log", "btns"]);
-  dock.mobile();
-  assert.deepEqual(box.kids.map((n) => n.name), ["log", "btn"]);
-  assert.deepEqual(wrap.kids.map((n) => n.name), ["cmd", "btns"]);
 });
 
 // ---- the hotkeys' calls ----

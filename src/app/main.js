@@ -74,7 +74,6 @@ import { createViewMode, byView } from "./view-mode/controller.js";
 import { createViewToggle } from "./view-mode/view.js";
 import { createSurface } from "./view-mode/surface.js";
 import { scaledDesk } from "./view-mode/desk-scale.js";
-import { createDock } from "./view-mode/dock.js";
 import { hotkeyCalls, escClosers } from "./view-mode/desktop-calls.js";
 import { escChain } from "./view-mode/esc-chain.js";
 import { createExitConfirm } from "./view-mode/exit-confirm.js";
@@ -207,7 +206,7 @@ const showCommanding = () => panel.title(commandingNo(command.target.viewing(), 
 const tempoHud = createTempoLog((k, a) => eventLog.say(k, a), () => hereNormal(myMap));
 const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEFAULTS,
   onLines: sound.logLines }));   // signals, my death, flags, a delivery; a new line plays the log riff
-createLogToggle($("eventLogBtn"), $("eventLog"), { label: t("log.toggle") });   // the corner icon: show / hide the log
+createLogToggle($("eventLogBtn"), $("eventLog"), { label: t("log.toggle"), onShow: () => eventLog.recall() });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
   update(v, info){ stageWait.done(); hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
@@ -368,8 +367,7 @@ const viewMode = createViewMode({
   model: new ViewModel({ desktopBrowser: isDesktopBrowser(navigator), store: storeOf("localStorage") }),
   body: document.body, sets: INPUT_SETS, render, view: viewToggle,
   parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
-                          dpr: () => window.devicePixelRatio || 1 }),
-          createDock($("eventLog"), { parent: $("cmd").parentElement, before: $("cmd").nextSibling })],
+                          dpr: () => window.devicePixelRatio || 1 })],
 });
 $("exit").addEventListener("click", byView(() => viewMode.view(), { mobile: () => exitRoom(), desktop: () => exitConfirm.ask() }));
 // a tab close / reload / navigation: my owned maze sends its last snapshot

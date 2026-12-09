@@ -1,8 +1,7 @@
 // src/app/view-mode/controller.js — desktop mode Task 7: applies the model's
 // view to the page. apply(): body.dataset.view, the renderer's camera, and on a
 // change of view the input set (the old set disposed before the new one is
-// built), then each part's mobile() / desktop() (the canvas surface, the event-log
-// dock), then the toggle view's paint.
+// built), then each part's mobile() / desktop() (the canvas surface), then the toggle view's paint.
 //   o.model: ViewModel; o.body: {dataset}; o.sets: {mobile, desktop} -> Input[];
 //   o.render: {setCamera}; o.view: {paint({view, canToggle})} or none;
 //   o.parts: [{mobile(), desktop()}].

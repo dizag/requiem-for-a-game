@@ -34,3 +34,12 @@ test("the icon carries its label", () => {
   assert.equal(btn.title, "Show or hide the log");
   assert.equal(btn.attrs["aria-label"], "Show or hide the log");
 });
+
+test("turning the log on calls onShow (the last lines come back); turning it off does not", () => {
+  const btn = fakeEl(); let shows = 0;
+  createLogToggle(btn, fakeEl(), { onShow: () => { shows++; } });
+  btn.click();
+  assert.equal(shows, 0);
+  btn.click();
+  assert.equal(shows, 1);
+});

@@ -62,3 +62,22 @@ test("the numbers come from config (eventLog)", () => {
   assert.equal(DEFAULTS.EVENT_LOG_FADE_MS, 600);
   assert.equal(DEFAULTS.EVENT_LOG_MAX, 5);
 });
+
+// owner 2026-12-09: the log's button showed nothing (the lines had faded);
+// turning the log on brings the last lines back for a new showMs
+test("recall: the last max lines come back for a new showMs, with their own clock time", () => {
+  const m = make();
+  m.add("log.a", null, 0); m.add("log.b", null, 10); m.add("log.c", null, 20); m.add("log.d", null, 30);
+  assert.equal(m.lines(10000).length, 0, "all gone");
+  m.recall(10000);
+  const ls = m.lines(10001);
+  assert.deepEqual(ls.map((l) => [l.key, l.at]), [["log.b", 10], ["log.c", 20], ["log.d", 30]]);
+  assert.equal(ls[0].fading, false);
+  assert.equal(m.nextChange(10000), 4500 - 600);
+  assert.equal(m.lines(10000 + 4500).length, 0, "gone again after showMs");
+});
+test("recall with nothing said yet: still empty", () => {
+  const m = make();
+  m.recall(5);
+  assert.equal(m.lines(6).length, 0);
+});

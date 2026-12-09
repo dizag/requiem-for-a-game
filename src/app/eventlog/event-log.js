@@ -22,6 +22,12 @@ export class EventLog {
     this.#render();
   }
 
+  /** the log was turned on: its last lines show again */
+  recall(){
+    this.#model.recall(this.#now());
+    this.#render();
+  }
+
   #render(){
     const now = this.#now();
     this.#view.render(this.#model.lines(now));
