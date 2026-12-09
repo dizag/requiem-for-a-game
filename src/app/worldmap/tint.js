@@ -26,11 +26,16 @@ const emblemOf = (sq) => EMBLEM_Y * sq.y - sq.x;
 const isSq = (s) => !!s && Number.isInteger(s.x) && Number.isInteger(s.y);
 
 const sameSq = (a, b) => a.x === b.x && a.y === b.y;
-// the home square of the owner of the square `here`, from the map's squares
+// a square's owner's colour square, the one rule for the world map and the
+// maze's flags (owner 2026-12-09: a pink maze flew yellow flags): an owned
+// square (foreign or mine) by its owner's colour square; none known, or a
+// free square: null — nobody's colour, nobody's emblem ("if it is not clear
+// whose it is, it must not be coloured")
+const ownerSq = (s) => (isSq(s) && isSq(s.home) ? s.home : null);
+// the colour square of the owner of the square `here`, from the map's squares
 function ownerHome(msg){
   const here = msg && msg.here, list = msg && Array.isArray(msg.squares) ? msg.squares : [];
-  const sq = isSq(here) ? list.find((s) => isSq(s) && sameSq(s, here)) : null;
-  return sq && isSq(sq.home) ? sq.home : null;
+  return isSq(here) ? ownerSq(list.find((s) => isSq(s) && sameSq(s, here))) : null;
 }
 
 function createSeatTints(){
@@ -43,4 +48,4 @@ function createSeatTints(){
   };
 }
 
-export { tintOf, emblemOf, createSeatTints };
+export { tintOf, emblemOf, ownerSq, createSeatTints };

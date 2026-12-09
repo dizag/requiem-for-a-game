@@ -13,4 +13,11 @@ function centreOn(model, cellPx, box){
 const at = (b, c, px, box) => ({ left: Math.max(0, (c.x - b.x0 + 0.5) * px - box.w / 2),
                                  top: Math.max(0, (c.y - b.y0 + 0.5) * px - box.h / 2) });
 
-export { centreOn };
+// owner 2026-12-09: the key of my square ("x,y"), "" with none — the view
+// centres again when it changes (the map is always open now)
+function hereKey(model){
+  const c = model && Array.isArray(model.cells) ? model.cells.find((k) => k.here === true) : null;
+  return c ? c.x + "," + c.y : "";
+}
+
+export { centreOn, hereKey };

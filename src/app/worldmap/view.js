@@ -10,7 +10,7 @@ import { t } from "../../lang/index.js";
 import { paintWorldMap } from "../../adapters/render-canvas2d/world-map.js";
 import { DEFAULTS } from "../../config/numbers.js";
 import { createPulse } from "./pulse.js";
-import { centreOn } from "./scroll.js";
+import { centreOn, hereKey } from "./scroll.js";
 
 // roots: {root, toggle} — the panel's place and the MAP button;
 // o: {cellPx, palette, onToggle, onClick?, raf?, now?, pulseMs?, framePx?}
@@ -38,7 +38,7 @@ function createWorldMapView(roots, o){
   const raf = o.raf || ((f) => win.requestAnimationFrame(f));
   const now = o.now || (() => (win.performance ? win.performance.now() : 0));
   const pulse = createPulse({ raf, now, paint: (ms) => paint(ms),
-                              wanted: () => !root.hidden && !!shown && shown.cells.some((c) => c.attacked) });
+                              wanted: () => !root.hidden && !!shown && shown.cells.some((c) => c.attacked || c.here) });
   function paint(ms){
     const b = shown.bounds, px = o.cellPx;
     const w = Math.max(1, (b.x1 - b.x0 + 1) * px), h = Math.max(1, (b.y1 - b.y0 + 1) * px);
@@ -46,19 +46,26 @@ function createWorldMapView(roots, o){
     if (canvas.height !== h) canvas.height = h;
     paintWorldMap(canvas.getContext("2d"), shown, { cellPx: px, palette: o.palette, t: ms,
       pulseMs: o.pulseMs || DEFAULTS.WORLDMAP_PULSE_MS, framePx: o.framePx || DEFAULTS.WORLDMAP_FRAME_PX,
+      pingMs: o.pingMs || DEFAULTS.WORLDMAP_PING_MS,
       tempoText: (pct) => t("map.tempo", { pct }) });
   }
   // owner 2026-12-08: the canvas scrolls in its box (.worldmap-scroll); on
   // opening, the next paint puts my square in the box's middle, once, so a
-  // later redraw never undoes the player's own scrolling
+  // later redraw never undoes the player's own scrolling; owner 2026-12-09:
+  // the map is always open, so moving to another square centres it again
   const box = canvas.parentElement;
-  let centre = false;
+  let centre = false, centredAt = "";
   function scrollHome(){
     const to = centre && shown && box ? centreOn(shown, o.cellPx, { w: box.clientWidth, h: box.clientHeight }) : null;
     if (!to) return;
-    box.scrollLeft = to.left; box.scrollTop = to.top; centre = false;
+    box.scrollLeft = to.left; box.scrollTop = to.top; centre = false; centredAt = hereKey(shown);
   }
-  function render(model){ shown = model; paint(now()); scrollHome(); pulse.kick(); }
+  function render(model){
+    shown = model;
+    const k = hereKey(model);
+    if (k !== "" && k !== centredAt) centre = true;
+    paint(now()); scrollHome(); pulse.kick();
+  }
   function show(open){ root.hidden = !open; centre = open === true; scrollHome(); pulse.kick(); }
   return { render, show };
 }

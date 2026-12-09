@@ -202,7 +202,7 @@ test("conquest restore round-trip keeps the towers", () => {
   assert.deepEqual(b.layerSums(), a.layerSums());
 });
 
-test("towers view: every tower has a flag; grey while free, owner's colour once taken", async () => {
+test("towers view: every tower has a flag; grey while free, owner's colour once taken (grey while not known)", async () => {
   const view = await import(towers.view);
   assert.equal(typeof view.draw2d, "function");
   const rec = () => {
@@ -221,8 +221,14 @@ test("towers view: every tower has a flag; grey while free, owner's colour once 
   const taken = rec();
   view.draw2d(taken.ctx, { simMs: 0, towers: [{ x: 5, y: 5, taken: true }], ownerCi: 1 }, theme);
   assert.equal(taken.calls.filter(c => c[0] === "arc").length, 2, "plinth + ring, the energizer is gone");
-  assert.ok(taken.fills.includes("P1"), "a taken tower flies the owner's colour");
-  assert.ok(!taken.fills.includes("GREY"));
+  // owner 2026-12-09: the owner's colour comes from the page (ownerColour);
+  // not known -> grey, never the seat palette's guess
+  assert.ok(taken.fills.includes("GREY"), "an owner the page cannot name: grey");
+  assert.ok(!taken.fills.includes("P1"));
+  const named = rec();
+  view.draw2d(named.ctx, { simMs: 0, towers: [{ x: 5, y: 5, taken: true }], ownerCi: 1 }, { ...theme, ownerColour: () => "OWN" });
+  assert.ok(named.fills.includes("OWN"), "a taken tower flies the owner's colour");
+  assert.ok(!named.fills.includes("GREY"));
 });
 
 // T8 (R2) -> state machine Task 6/16: guards are gone (a guard is a state

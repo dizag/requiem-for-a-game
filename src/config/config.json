@@ -41,7 +41,7 @@
                   "perSquare": 100, "deadline": 600 },
   "shop":       { "rescuePrice": 200, "rescueMax": 1 },
   "market":     { "feePct": 10, "feeStepPct": 1, "feeMinPct": 3 },
-  "worldMap":   { "cell": 40, "pulseMs": 900, "framePx": 2 },
+  "worldMap":   { "cell": 40, "pulseMs": 900, "framePx": 2, "pingMs": 1400 },
   "eventLog":   { "show": 4.5, "fadeMs": 600, "max": 5, "dotsStep": 25 },
   "audio":      { "master": 70, "cue": 80, "music": 20, "bpm": 66, "swing": 62, "fadeMs": 800,
                   "cueGapMs": 70, "aheadMs": 700, "tickMs": 120, "hatPct": 40, "fillPct": 30,

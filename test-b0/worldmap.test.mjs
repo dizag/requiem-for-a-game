@@ -69,9 +69,9 @@ test("same owner same colour: the owner's home square gives it, on every viewer'
   const other = mapModel({ t: "map", here: null, fog: [], squares: [sq[1], sq[0]] }).cells;
   assert.equal(other[0].ownerIdx, c.ownerIdx);
   assert.equal(other[1].ownerIdx, b1.ownerIdx);
-  // no home: the square's own tint
+  // owner 2026-12-09: no home known -> nobody's colour (the painter's grey)
   const lone = mapModel({ t: "map", fog: [], squares: [{ x: 2, y: 1, whose: "foreign", label: "x" }] });
-  assert.equal(lone.cells[0].ownerIdx, tintOf({ x: 2, y: 1 }));
+  assert.equal(lone.cells[0].ownerIdx, null);
 });
 
 test("neighbouring homes never share a colour; no owner colour is red", () => {

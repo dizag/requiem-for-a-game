@@ -19,7 +19,7 @@
 //     in marks.attacked; viewing = code is marks.viewing (remote command Task 3).
 //     no = the maze's number (number.js mazeNo; owner 2026-12-08), null on fog.
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
-import { tintOf, emblemOf } from "./tint.js";
+import { tintOf, emblemOf, ownerSq } from "./tint.js";
 import { mazeNo } from "./number.js";
 import { TEMPO_PCT } from "../../config/tempo.js";
 
@@ -42,16 +42,15 @@ function mapModel(msg, goal = null, marks = NO_MARKS){
   const here = m.here && Number.isInteger(m.here.x) && Number.isInteger(m.here.y) ? m.here : null;
   const isHere = (c) => !!here && c.x === here.x && c.y === here.y;
   const isGoal = (c) => isSq(goal) && c.x === goal.x && c.y === goal.y;
-  // the owner's colour index: foreign squares only, by the owner's home
-  // square (tint.js; no home: the square's own)
+  // the owner's colour index, by the owner's colour square (tint.js ownerSq);
+  // owner 2026-12-09: none known -> null, the painter's grey (no square's own)
   // owner 2026-12-05: my squares too, in my colour (my home square's), as
   // the others see them; without a home they keep the palette's "mine"
-  const IDX = { foreign: (s) => tintOf(isSq(s.home) ? s.home : s),
-                mine: (s) => (isSq(s.home) ? tintOf(s.home) : null) };
+  const known = (f) => (s) => { const o = ownerSq(s); return o ? f(o) : null; };
+  const IDX = { foreign: known(tintOf), mine: known(tintOf) };
   const idxOf = (fill, s) => (Object.hasOwn(IDX, fill) ? IDX[fill](s) : null);
   // the owner's emblem index (tint.js emblemOf), by the same square as its colour
-  const EMB = { foreign: (s) => emblemOf(isSq(s.home) ? s.home : s),
-                mine: (s) => (isSq(s.home) ? emblemOf(s.home) : null) };
+  const EMB = { foreign: known(emblemOf), mine: known(emblemOf) };
   const embOf = (fill, s) => (Object.hasOwn(EMB, fill) ? EMB[fill](s) : null);
 
   const cells = [];

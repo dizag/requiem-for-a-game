@@ -153,6 +153,7 @@ export const TABLE = {
   WAIT_SPIN:      N("wait.spinMs",                     "plain",         200,   5000,   "ms",    "How long a spinner takes for one turn."),
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
   WORLDMAP_PULSE_MS: N("worldMap.pulseMs",             "plain",         200,   5000,   "ms",    "The world map: one pulse of the red frame on a maze under attack."),
+  WORLDMAP_PING_MS: N("worldMap.pingMs",               "plain",         300,   5000,   "ms",    "The world map: one ring spreading from my square, so I see where I am."),
   WORLDMAP_FRAME_PX: N("worldMap.framePx",             "plain",         1,     8,      "px",    "The world map: thickness of the attack and viewing frames."),
   EVENT_LOG_SHOW_MS: N("eventLog.show",               "secMs",         1000,  30000,  "ms",    "The event log (bottom-left of the maze): how long one line stays on screen (owner 2026-12-08: 4-5 s)."),
   EVENT_LOG_FADE_MS: N("eventLog.fadeMs",             "plain",         0,     5000,   "ms",    "The event log: the fade at the end of a line's time."),

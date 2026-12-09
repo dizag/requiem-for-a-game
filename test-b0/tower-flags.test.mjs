@@ -64,7 +64,8 @@ test("towers plugin: the same pennant (theme sizes, dark edge) on every tower", 
   towersView.draw2d(recCtx(log), { simMs: 0, ownerCi: 0,
     towers: [{ x: 1, y: 5, taken: true }, { x: 3, y: 5, taken: false }] }, theme);
   const p = pennants(log);
-  assert.deepEqual(p, [T.pal.player[0], PIXEL_NIGHT.tower.neutral]);
+  // owner 2026-12-09: an owner the page cannot name flies grey too
+  assert.deepEqual(p, [PIXEL_NIGHT.tower.neutral, PIXEL_NIGHT.tower.neutral]);
   assert.ok(log.some(e => e[0] === "=strokeStyle" && e[1] === PIXEL_NIGHT.tower.edge), "dark edge");
   assert.equal(poleTop(log), 5 * CELL - F.pole * CELL);
 });

@@ -9,7 +9,10 @@
 import { drawEmblem } from "./emblems.js";
 
 const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
-const HERE_R = 0.25;     // the here dot's radius, as a part of the square
+const HERE_R = 0.32;     // the here dot's radius, as a part of the square (owner 2026-12-09: bigger)
+const HERE_RIM = 2;      // the here dot's dark rim, px
+const PING_R = 0.85;     // how far the here ping spreads, as a part of the square (past its edge)
+const PING_W = 3;        // the ping ring's line, px
 const BADGE_FONT = 0.26; // the tempo badge's font size, as a part of the square
 const BADGE_PAD = 0.04;  // its distance from the square's corner, as a part of the square
 const BADGE_FAMILY = "monospace";
@@ -21,20 +24,30 @@ const ownerColour = (owners, k) => owners[((k % owners.length) + owners.length) 
 // a cell's fill -> how it is drawn
 const PAINT = {
   mine:    (ctx, P, c, r) => square(ctx, c.ownerIdx === null ? P.mine : ownerColour(P.owners, c.ownerIdx), r),
-  foreign: (ctx, P, c, r) => square(ctx, ownerColour(P.owners, c.ownerIdx), r),
+  // owner 2026-12-09: an owner the map cannot name is grey, never a guess
+  foreign: (ctx, P, c, r) => square(ctx, c.ownerIdx === null ? P.unknown : ownerColour(P.owners, c.ownerIdx), r),
   empty:   (ctx, P, c, r) => square(ctx, P.empty, r),
   market:  (ctx, P, c, r) => square(ctx, P.market, r), // Market T3
   fog:     (ctx, P, c, r) => outline(ctx, P.fog, r),
 };
 function square(ctx, colour, r){ ctx.fillStyle = colour; ctx.fillRect(r.x, r.y, r.s, r.s); }
 function outline(ctx, colour, r){ ctx.strokeStyle = colour; ctx.lineWidth = 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.s - 1, r.s - 1); }
-function dot(ctx, colour, r){
-  ctx.fillStyle = colour;
+// owner 2026-12-09 ("I can't tell the white dot well"): a big dot with a
+// dark rim, and a ring that spreads from it and fades, once per pingMs
+function dot(ctx, P, r){
+  ctx.fillStyle = P.here; ctx.strokeStyle = P.hereRim; ctx.lineWidth = HERE_RIM;
   ctx.beginPath();
   ctx.arc(r.x + r.s / 2, r.y + r.s / 2, r.s * HERE_R, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fill(); ctx.stroke();
 }
-const HERE = { true: dot, false: () => undefined };
+function ping(ctx, P, r, phase){
+  ctx.globalAlpha = 1 - phase; ctx.strokeStyle = P.here; ctx.lineWidth = PING_W;
+  ctx.beginPath();
+  ctx.arc(r.x + r.s / 2, r.y + r.s / 2, r.s * (HERE_R + (PING_R - HERE_R) * phase), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+const PING = { true: ping, false: () => undefined };
 // the square my carried package goes to: a five-point star (owner 2026-12-06)
 const STAR_R = 0.46, STAR_IN = 0.45, POINTS = 5;
 function star(ctx, colour, r){
@@ -111,7 +124,6 @@ function paintWorldMap(ctx, model, o){
     (Object.hasOwn(PAINT, c.fill) ? PAINT[c.fill] : PAINT.empty)(ctx, P, c, r);
     OWN[c.fill === "mine"](ctx, P, r, f);
     GOAL[c.goal === true](ctx, P.goal, r);
-    HERE[c.here === true](ctx, P.here, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
     EMBLEM[Number.isInteger(c.emblem)](ctx, P, c, r);
     NUMBER[Number.isInteger(c.no)](ctx, P, c, r);
@@ -119,6 +131,13 @@ function paintWorldMap(ctx, model, o){
     ATTACK[c.attacked === true](ctx, P, c, box, fo);
     VIEWING[c.viewing === true](ctx, P, c, box, fo);
   }
+  // my square's mark last, over every square (the ping reaches past its edge)
+  const me = model.cells.find((c) => c.here === true);
+  if (!me) return;
+  const r = { x: (me.x - b.x0) * px + inset, y: (me.y - b.y0) * px + inset, s: px - 2 * inset };
+  dot(ctx, P, r);
+  const clock = o.pingMs > 0 && Number.isFinite(o.t);
+  PING[clock](ctx, P, r, clock ? (o.t % o.pingMs) / o.pingMs : 0);
 }
 
 export { paintWorldMap, ownerColour };

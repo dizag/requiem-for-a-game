@@ -19,15 +19,18 @@ const FLAG = Object.freeze({ pole: 1.2, poleX: 0.3, foot: 0.2, w: 0.8, h: 0.55, 
 const EDGE = "rgba(2,6,18,.9)";
 
 // a taken flag: its player's own colour when the page knows it
-// (theme.seatColour / ownerColour, owner 2026-12-05), else the palette's
+// (theme.seatColour / ownerColour, owner 2026-12-05). A held flag, else,
+// its holder's seat colour (the colour its hero is drawn in); owner
+// 2026-12-09: the away owner's flag, not known -> grey, never a palette
+// guess (its first colour is yellow, like my own pacman)
+const NEUTRAL = "#8b93a3";
 const own = (f, ...a) => (typeof f === "function" ? f(...a) : null);
+const seatPal = (theme, i) => { const p = theme.player; return p && p.length ? p[i % p.length] : null; };
 function flagColour(view, theme, t){
-  const pal = theme.player;
-  if (!t.taken || !pal || !pal.length) return theme.neutral || "#8b93a3";
-  const mine = t.holder >= 0 ? own(theme.seatColour, t.holder) : own(theme.ownerColour);
-  if (mine) return mine;
-  const ci = t.holder >= 0 ? t.holder : (view.ownerCi || 0);
-  return pal[ci % pal.length];
+  const grey = theme.neutral || NEUTRAL;
+  if (!t.taken) return grey;
+  if (t.holder >= 0) return own(theme.seatColour, t.holder) || seatPal(theme, t.holder) || grey;
+  return own(theme.ownerColour) || grey;
 }
 
 function drawPlinth(ctx, theme, cx, cy, s, col){
