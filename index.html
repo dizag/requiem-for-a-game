@@ -132,6 +132,12 @@
   .cmdp-items{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;flex-wrap:nowrap}
   .cmdp-items button{flex:0 0 auto;white-space:nowrap}
   .cmdp-msg{flex:1;min-width:0;color:#ffb3b3;font-size:11px;text-align:center}
+  /* the ghost picker (owner 2026-12-09): the four ghosts on one row, ALL under
+     them; a grid gives each its own cell, so labels never overlap */
+  .cmdp-r:has(> [data-ghost]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  #cmd .cmdp-r > [data-ghost]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding-inline:2px}
+  #cmd .cmdp-r > [data-ghost] .cmdp-dot{margin-right:3px}
+  .cmdp-r > [data-x="all"]{grid-column:1 / -1}
   .cmdp-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
   .cmdp-h{color:#9fb0e8;font-size:11px;text-align:center}
   .cmdp-title{color:#fff;font-size:13px;font-weight:bold;text-align:center}
@@ -307,11 +313,6 @@
   body[data-view="desktop"] #cmd,body[data-view="desktop"] #worldMap,body[data-view="desktop"] #hudShop,
   body[data-view="desktop"] #hudOwn{width:100%;max-width:100%}
   body[data-view="desktop"] .side button{min-width:0;max-width:100%}
-  /* the ghost picker: min-width:0 above lets five flex:1 buttons shrink until the
-     labels overlap (one looks like the only one); a grid gives each its own cell */
-  body[data-view="desktop"] .cmdp-r:has(> [data-ghost]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  body[data-view="desktop"] .cmdp-r > [data-ghost]{white-space:nowrap}
-  body[data-view="desktop"] .cmdp-r > [data-x="all"]{grid-column:1 / -1}
   body[data-view="desktop"] .cv-box{width:100%;height:100%;max-width:none;max-height:none;min-height:0;min-width:0}
   body[data-view="desktop"] #cv{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none}
   /* a fixed-height slot: the artifact bar never changes the maze row (labels wrap and scroll inside it) */
