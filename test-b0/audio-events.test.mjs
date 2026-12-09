@@ -4,6 +4,7 @@ import { createViewEvents } from "../src/app/audio/view-events.js";
 import { createSounds } from "../src/app/audio/cue-map.js";
 import { tapLog, tapPanel, eventOfLog, eventOfIntent } from "../src/app/audio/taps.js";
 import { createSoundToggle } from "../src/app/audio/toggle.js";
+import { masterMute } from "../src/app/settings/master-mute.js";
 import { createAudioWiring } from "../src/app/audio/wiring.js";
 import { ordersOf } from "../src/app/audio/orders-of.js";
 import { CUES } from "../src/adapters/audio-webaudio/cue-table.js";
@@ -120,31 +121,40 @@ function fakeButton(){
   const attrs = {}, on = {};
   return { attrs, title: "", setAttribute(k, v){ attrs[k] = v; }, addEventListener(t, f){ on[t] = f; }, click(){ on.click(); } };
 }
-const memStore = (o = {}) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = v; }, o });
+const fakeSettings = (muted = false) => {
+  let vols = { master: { pct: 100, muted }, music: { pct: 100, muted: false } };
+  const subs = new Set();
+  return { volumes: () => vols, subscribe(f){ subs.add(f); return () => subs.delete(f); },
+           setMuted(g, on){ vols = { ...vols, [g]: { ...vols[g], muted: on } }; for (const f of subs) f(); } };
+};
+const memStore = (o = {}) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = v; },
+                                removeItem: (k) => { delete o[k]; }, o });
 
-test("the sound button: on at start, click toggles, the choice is kept and read back", () => {
-  const b = fakeButton(), st = memStore(), calls = [];
-  const tg = createSoundToggle(b, st, { key: "k", onChange: (v) => calls.push(v), label: (on) => (on ? "on" : "off") });
+test("the sound button and the Settings' Master mute are one switch, both ways", () => {
+  const b = fakeButton(), st = fakeSettings(), calls = [];
+  const tg = createSoundToggle(b, masterMute(st), { onChange: (v) => calls.push(v), label: (on) => (on ? "on" : "off") });
   assert.equal(tg.on(), true);
   assert.equal(b.attrs["aria-pressed"], "true");
   assert.equal(b.title, "on");
-  b.click();
-  assert.equal(tg.on(), false);
-  assert.equal(st.o.k, "0");
+  b.click();                                             // the button mutes the Master
+  assert.equal(st.volumes().master.muted, true);
   assert.equal(b.attrs["aria-pressed"], "false");
-  assert.deepEqual(calls, [true, false]);
-  const b2 = fakeButton();
-  assert.equal(createSoundToggle(b2, st, { key: "k", onChange: () => {}, label: String }).on(), false);   // remembered
-  b.click();
-  assert.equal(st.o.k, "1");
+  st.setMuted("master", false);                          // the panel's Mute brings the button back
+  assert.equal(tg.on(), true);
+  assert.equal(b.attrs["aria-pressed"], "true");
+  st.setMuted("music", true);                            // another group: the button does not move
+  assert.equal(b.attrs["aria-pressed"], "true");
+  assert.deepEqual(calls, [true, false, true]);
 });
-test("a missing or throwing storage still works", () => {
-  const b = fakeButton();
-  const bad = { getItem(){ throw new Error("x"); }, setItem(){ throw new Error("x"); } };
-  const tg = createSoundToggle(b, bad, { key: "k", onChange: () => {}, label: String });
-  b.click();
-  assert.equal(tg.on(), false);
-  assert.equal(createSoundToggle(fakeButton(), null, { key: "k", onChange: () => {}, label: String }).on(), true);
+test("the old sound-off choice (pac.sound = 0) moves to the Master mute once", () => {
+  const st = fakeSettings(), old = memStore({ "pac.sound": "0" });
+  assert.equal(masterMute(st, old).on(), false);
+  assert.equal("pac.sound" in old.o, false);
+  const st2 = fakeSettings(), old2 = memStore({ "pac.sound": "1" });
+  assert.equal(masterMute(st2, old2).on(), true);
+  assert.equal("pac.sound" in old2.o, false);
+  const bad = { getItem(){ throw new Error("x"); } };
+  assert.equal(masterMute(fakeSettings(), bad).on(), true);   // a broken storage: no throw
 });
 
 test("the wiring: unlock on the first gesture only, events reach the audio, toggle mutes", () => {
@@ -153,7 +163,7 @@ test("the wiring: unlock on the first gesture only, events reach the audio, togg
     listeners[t] = (listeners[t] || []).filter((x) => x !== f); } };
   const audio = { unlock: () => log.push("unlock"), cue: (n) => log.push("cue:" + n), setEnabled: (v) => log.push("en:" + v) };
   const b = fakeButton();
-  const w = createAudioWiring({ button: b, win, doc: {}, store: memStore(), numbers: {}, text: (k) => k, createAudio: () => audio });
+  const w = createAudioWiring({ button: b, win, doc: {}, numbers: {}, text: (k) => k, createAudio: () => audio });
   assert.deepEqual(log, ["en:true"]);
   listeners.pointerdown[0]();
   assert.deepEqual(log.slice(1), ["unlock"]);

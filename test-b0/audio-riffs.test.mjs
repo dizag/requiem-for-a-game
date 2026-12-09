@@ -141,7 +141,7 @@ test("the wiring: danger entry and a new log line ask for their riffs, each kind
   const audio = { unlock(){}, cue(){}, setEnabled(){}, riff: (k) => { asked.push(k); return !busy; } };
   const win = { addEventListener(){}, removeEventListener(){} };
   const btn = { setAttribute(){}, addEventListener(){} };
-  const w = createAudioWiring({ button: btn, win, doc: {}, store: null, text: String, createAudio: () => audio,
+  const w = createAudioWiring({ button: btn, win, doc: {}, text: String, createAudio: () => audio,
     numbers: { ...AUDIO, riffDangerGapMs: 1000, riffLogGapMs: 500, dangerCells: 3, dangerClearCells: 5 }, now: () => t });
   w.view(V([G(6, 5)]), {});
   w.view(V([G(9, 5)]), {}); w.view(V([G(5, 6)]), {});   // stayed in danger: once
@@ -161,7 +161,7 @@ test("the wiring: danger entry and a new log line ask for their riffs, each kind
 test("the wiring with an audio without riffs (an old fake) does not throw", () => {
   const audio = { unlock(){}, cue(){}, setEnabled(){} };
   const w = createAudioWiring({ button: { setAttribute(){}, addEventListener(){} }, win: { addEventListener(){} },
-    doc: {}, store: null, numbers: {}, text: String, createAudio: () => audio });
+    doc: {}, numbers: {}, text: String, createAudio: () => audio });
   w.view(V([G(5, 6)]), {}); w.logLines([{ id: 1 }]);
 });
 

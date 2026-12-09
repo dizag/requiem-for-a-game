@@ -52,6 +52,7 @@ import { createAudioWiring } from "./audio/wiring.js";
 import { createAudio } from "../adapters/audio-webaudio/audio.js";
 import { createSettingsStore } from "./settings/store.js";
 import { bindVolumes } from "./settings/audio-volumes.js";
+import { masterMute } from "./settings/master-mute.js";
 import { createSettingsPanel } from "../adapters/hud-dom/settings-panel.js";
 import { keyLabel } from "../adapters/hud-dom/key-label.js";
 import { KEY_ACTIONS, KEY_SLOTS, DEFAULT_BINDINGS } from "../config/keys.js";
@@ -158,12 +159,13 @@ const attackBook = new AttackBook();
 const hasAlert = () => attackBook.last() !== "";   // the book has a maze to jump to
 // the sound (owner 2026-12-08): synthesized cues + a quiet blues bed; it only listens (the view each
 // frame, the log's lines, the panel's orders) and never touches the world
-const sound = createAudioWiring({ button: $("soundBtn"), win: window, doc: document, store: storeOf("localStorage"),
-  numbers: AUDIO, text: t, createAudio });
 // the player's settings (key bindings, volumes; kept in localStorage): the keys and the
 // sound read them through the settings port; the Settings button opens the panel
 const settings = createSettingsStore({ storage: storeOf("localStorage"),
   defaults: { keys: DEFAULT_BINDINGS, volumes: VOLUME_DEFAULTS, slots: KEY_SLOTS } });
+// the sound button is the panel's Master mute (owner 2026-12-09): one switch, two places
+const sound = createAudioWiring({ button: $("soundBtn"), win: window, doc: document,
+  mute: masterMute(settings, storeOf("localStorage")), numbers: AUDIO, text: t, createAudio });
 bindVolumes(settings, sound.setVolume, VOLUME_CURVE);
 const settingsPanel = createSettingsPanel({ doc: document, button: $("settingsBtn"), t, store: settings,
   actions: KEY_ACTIONS, groups: SOUND_GROUPS, label: keyLabel,

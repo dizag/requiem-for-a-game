@@ -1,28 +1,31 @@
 // src/app/audio/toggle.js — the sound button: a click turns the sound and the
-// music off, another turns them on; the choice is kept in the browser's
-// storage (a blocked or full storage just forgets it). The button is
-// index.html's #soundBtn; its words are lang keys, set by the caller as o.label.
-//   button: the icon; store: localStorage-like {getItem, setItem} or null;
-//   o.onChange(on): the audio port's setEnabled; o.key: the storage key;
-//   o.label(on): the tooltip text for the state.
+// music off, another turns them on. Owner 2026-12-09: the button IS the
+// Settings panel's Master mute — the state lives in the source (one place),
+// so a click here shows in the panel and a Mute there shows here. The button
+// is index.html's #soundBtn; its words are lang keys, set by the caller as o.label.
+//   button: the icon; source: {on(), set(on), subscribe(f)} (master-mute.js);
+//   o.onChange(on): the audio port's setEnabled; o.label(on): the tooltip text.
 // Answers {on()}.
-const ON = "1", OFF = "0";
-
-export function createSoundToggle(button, store, { onChange, key, label }){
-  let on = true;
-  try { on = !store || store.getItem(key) !== OFF; } catch (e){ on = true; }
+export function createSoundToggle(button, source, { onChange, label }){
+  let shown = null;
   const paint = () => {
+    const on = source.on();
+    if (on === shown) return;
+    shown = on;
     const text = label(on);
     button.setAttribute("aria-pressed", String(on));
     button.title = text;
     button.setAttribute("aria-label", text);
     onChange(on);
   };
-  button.addEventListener("click", () => {
-    on = !on;
-    try { if (store) store.setItem(key, on ? ON : OFF); } catch (e){}
-    paint();
-  });
+  button.addEventListener("click", () => source.set(!source.on()));
+  source.subscribe(paint);
   paint();
-  return { on: () => on };
+  return { on: () => source.on() };
+}
+
+// a source kept only in memory (tests, a page without settings)
+export function memorySource(on = true){
+  const subs = new Set();
+  return { on: () => on, set(v){ on = !!v; for (const f of subs) f(); }, subscribe(f){ subs.add(f); return () => subs.delete(f); } };
 }
