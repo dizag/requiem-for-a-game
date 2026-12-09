@@ -81,6 +81,7 @@ import { escChain } from "./view-mode/esc-chain.js";
 import { createExitConfirm } from "./view-mode/exit-confirm.js";
 import { WaitBook } from "./wait/wait-book.js";
 import { StageWait } from "./wait/stage-wait.js";
+import { startPage, marketAsking } from "./start-page.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
 // set before any adapter builds its labels.
@@ -328,11 +329,7 @@ const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
           tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => marketReplies.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   // Market T8: a new lobby line asks where I am, so a reload at the market reopens its page
-  openPresence: (onMsg, opt) => {
-    const p = openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt });
-    p.market();
-    return p;
-  } });
+  openPresence: marketAsking((onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt })) });
 // (the main maze draws its orders only while the panel shows it, not a side maze)
 const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => command.target.mainOpen() },
   doc: document, play, exitRoom, exitPick,
@@ -398,8 +395,11 @@ bindPageClose(window, () => state.cur, (c) => { state.lastSnap = c.loop.snaps().
 // the hooks the browser checks and the test harness read (app-hooks.js)
 window.__PAC_APP = appHooks({ state, opener, play, exitRoom, lobby, alertBar, render, canvas: () => $("cv") });
 
-if (shell.params.dev === "visit") devVisit.devVisit();
-else if (shell.params.room)
-  play({ kind: "join", code: shell.params.room,
-         ...(shell.params.seat >= 0 ? { resumeSeat: shell.params.seat } : {}) });
-else lobby.open();
+// Market final fix I1: the lobby opens its lobby line too (econ-only), so a
+// reload at the market asks where I am and the market page comes back
+startPage(shell.params, {
+  visit: () => devVisit.devVisit(),
+  room: () => play({ kind: "join", code: shell.params.room,
+                     ...(shell.params.seat >= 0 ? { resumeSeat: shell.params.seat } : {}) }),
+  lobby, line: lobbyLine,
+});
