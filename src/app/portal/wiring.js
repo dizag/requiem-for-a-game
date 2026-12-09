@@ -11,6 +11,7 @@
 //   {t:"market"} reply (marketIn on the lobby line); o.onMarket(msg) opens
 //   the market page (Task 8; a no-op until then). o.marketMs / o.after(ms, f):
 //   the wait for the reply, then it counts as refused (config wait.marketMs).
+//   Market T8: this.app (join / market / home) is handed to the market page.
 import { createPortalController } from "./controller.js";
 import { createPortalView } from "./view.js";
 
@@ -35,36 +36,35 @@ export class PortalWiring {
     let portal = null;
     const view = createView(roots,
       { pick: (id) => portal.pick(id), unleash: (code, seat) => portal.unleash(code, seat) });
-    portal = createController({
-      view, world,
-      app: {
-        cmd: (c) => !!state.cur && state.cur.loop.cmd(c),
-        close: () => leave(),
-        // the neighbour square through the portal (via: R2/R3); a refusal
-        // comes back as its key (and the key's lang args). The old session dies with its seat out
-        // (portalOut) and its onDead opens the list: the new room closes it,
-        // as home does (Task 12's gate)
-        async join(to, via){
-          lobby.close();
-          await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
-          const st = state.cur && state.cur.net ? state.cur.net.status() : null;
-          return st && st.dead ? { refused: st.refused, args: st.refusedArgs } : { refused: "" };
-        },
-        // Market T7: the lobby closes, marketIn goes out, the state opens the page
-        async market(to, via){
-          lobby.close();
-          const NO = { refused: "refused.marketIn" };
-          // a lost reply must not wedge the portal: the timeout counts as a refusal
-          const m = (await Promise.race([askMarket({ code: to.code, from: via.from, side: via.side }),
-                                         new Promise((r) => after(marketMs, () => r(NO)))])) || NO;
-          const OPEN = { true: () => ({ refused: m.refused }), false: () => { onMarket(m); return { refused: "" }; } };
-          return OPEN[!!m.refused]();
-        },
-        home: () => { lobby.close(); return play({ kind: "maze" }); },
-        ownerNet: () => (state.cur && state.cur.net) || state.presence,
+    const app = {
+      cmd: (c) => !!state.cur && state.cur.loop.cmd(c),
+      close: () => leave(),
+      // the neighbour square through the portal (via: R2/R3); a refusal
+      // comes back as its key (and the key's lang args). The old session dies with its seat out
+      // (portalOut) and its onDead opens the list: the new room closes it,
+      // as home does (Task 12's gate)
+      async join(to, via){
+        lobby.close();
+        await play({ kind: "join", code: to.code, mode: "conquest", map: to.map, via });
+        const st = state.cur && state.cur.net ? state.cur.net.status() : null;
+        return st && st.dead ? { refused: st.refused, args: st.refusedArgs } : { refused: "" };
       },
-    });
+      // Market T7: the lobby closes, marketIn goes out, the state opens the page
+      async market(to, via){
+        lobby.close();
+        const NO = { refused: "refused.marketIn" };
+        // a lost reply must not wedge the portal: the timeout counts as a refusal
+        const m = (await Promise.race([askMarket({ code: to.code, from: via.from, side: via.side }),
+                                       new Promise((r) => after(marketMs, () => r(NO)))])) || NO;
+        const OPEN = { true: () => ({ refused: m.refused }), false: () => { onMarket(m); return { refused: "" }; } };
+        return OPEN[!!m.refused]();
+      },
+      home: () => { lobby.close(); return play({ kind: "maze" }); },
+      ownerNet: () => (state.cur && state.cur.net) || state.presence,
+    };
+    portal = createController({ view, world, app });
     this.controller = portal;
+    this.app = app;   // Market T8: the market page's exits and home use the same steps
   }
 
   readout(net){ return portalReadout(this.#state, net); }

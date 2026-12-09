@@ -207,7 +207,8 @@ function createPortalController(o){
   const away = () => phase === "out" || phase === "moving" || (!!last && model().at !== null);
 
   // seat states Task 4: a line over my maze (a refused return sent me home)
-  const notice = (key) => { if (phase === "idle") view.notice(noticeOf(key)); };
+  // Market T8: and the args of a refused exit from the market page
+  const notice = (key, args) => { if (phase === "idle") view.notice(noticeOf(key, args)); };
 
   // desktop mode Task 7: the Esc chain's closer — an open choice / pay panel, closed as its CANCEL
   const isOpen = () => phase === "choice" || phase === "pay";

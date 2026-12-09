@@ -79,3 +79,15 @@ test("by.bomb and by.ownBomb exist in en and bg", () => {
   assert.equal(t("by.ownBomb"), "your own bomb");
   for (const k of ["by.bomb", "by.ownBomb"]) assert.ok(k in bg, k);
 });
+
+// Market T8: the market page's keys, each in en and bg
+const MARKET_KEYS = ["market.title", "market.points", "market.fee", "market.give", "market.take",
+  "market.cost", "market.swap", "market.exits", "market.exit.go", "market.exit.closed", "market.exit.market",
+  "market.home", "market.packEmpty", "market.count", "market.side.N", "market.side.E", "market.side.S", "market.side.W"];
+test("Market T8: every market.* key has en and bg", () => {
+  for (const k of MARKET_KEYS) {
+    assert.ok(Object.hasOwn(en, k), "en " + k);
+    assert.ok(Object.hasOwn(bg, k), "bg " + k);
+  }
+  assert.deepEqual(KEYS.filter((k) => k.startsWith("market.") && !Object.hasOwn(bg, k)), [], "no market key only in en");
+});

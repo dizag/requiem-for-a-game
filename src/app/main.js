@@ -46,6 +46,8 @@ import { TempoWiring } from "./tempo/wiring.js";
 import { BaitWiring } from "./command/bait-wiring.js";
 import { MissionWiring } from "./mission/wiring.js";
 import { Toast } from "./toast/toast.js";
+import { MarketWiring } from "./market/wiring.js";
+import { MarketReplies } from "./market/replies.js";
 import { createEventLogWiring } from "./eventlog/wiring.js";
 import { createLogToggle } from "./eventlog/toggle.js";
 import { createAudioWiring } from "./audio/wiring.js";
@@ -235,18 +237,20 @@ const alertBar = createAlertBar(document, {
   onBeep: () => sound.event("siegeAlert"),   // through the sound port: Mute and the sliders hold it
 });
 command.book.onChange(() => { alertBar.refresh(); panel.refresh(); });
-// Market T7: marketIn goes out on the lobby line; the relay's {t:"market"}
-// answer resolves the waiting ask (marketWait). onMarket opens the market page (Task 8)
-let marketWait = null;
-const askMarket = (m) => new Promise((resolve) => {
-  if (marketWait) marketWait({ refused: "refused.marketIn" });   // a second ask settles the first
-  marketWait = resolve;
-  lobbyLine().marketIn(m.code, m.from, m.side);
-});
-const onMarketReply = (m) => { const r = marketWait; marketWait = null; if (r) r(m); };
-const portal = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
+// Market T7/T8: marketIn goes out on the lobby line; every {t:"market"} from
+// the relay goes through marketReplies: a pending marketIn ask takes its
+// answer, anything else (the reload answer, a swap's answer) goes to the
+// market page. The portal's onMarket opens the page; its exits and home are
+// the portal's own steps (portalWiring.app); Esc does not close it
+const marketReplies = new MarketReplies({ ms: DEFAULTS.MARKET_WAIT_MS, after: (ms, f) => { setTimeout(f, ms); },
+  page: (m) => market.onMsg(m) });
+const askMarket = (m) => marketReplies.ask(m, () => lobbyLine().marketIn(m.code, m.from, m.side));
+const portalWiring = new PortalWiring({ state, roots: { panel: $("portal"), notes: $("transitNotes") },
   world: WORLD, lobby: { close: () => lobby.close() }, leave: () => opener.leave(), play,
-  askMarket, onMarket: () => {}, marketMs: DEFAULTS.MARKET_WAIT_MS }).controller;
+  askMarket, onMarket: (m) => market.open(m), marketMs: DEFAULTS.MARKET_WAIT_MS });
+const portal = portalWiring.controller;
+const market = new MarketWiring({ doc: document, net: () => lobbyLine(), app: portalWiring.app, world: WORLD,
+  say: (k, a) => portal.notice(k, a), wait: newWaitBook() });
 // owner 2026-12-08: without my hero here (I watch as the commander) a pick
 // of another maze of mine moves the screen there; else only the panel
 const watching = () => { const st = state.cur && state.cur.net ? state.cur.net.status() : null; return !!(st && st.watch); };
@@ -321,8 +325,13 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
   onLost: (c) => command.target.gone(c), log: eventLog,
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
-          tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => onMarketReply(m), changed: () => { fee.refresh(); tempo.refresh(); } },
-  openPresence: (onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt }) });
+          tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => marketReplies.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
+  // Market T8: a new lobby line asks where I am, so a reload at the market reopens its page
+  openPresence: (onMsg, opt) => {
+    const p = openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt });
+    p.market();
+    return p;
+  } });
 // (the main maze draws its orders only while the panel shows it, not a side maze)
 const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => command.target.mainOpen() },
   doc: document, play, exitRoom, exitPick,
@@ -357,7 +366,8 @@ const exitConfirm = createExitConfirm({ doc: document, tpl: "exitConfirmTpl", t,
 const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission }),
   () => exitConfirm.ask());
 // keys sleep under the lobby, the exit dialog and the Settings panel (its own Esc / Enter / Space work there)
-const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen() && !settingsPanel.isOpen();
+const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen() && !settingsPanel.isOpen()
+  && !market.isOpen();   // Market T8: no maze keys on the market page
 const onAlertJump = () => command.target.jumpAlert(command.book);
 const INPUT_SETS = {
   mobile: () => [createKeys(window, { enabled: keysOn, onAlertJump, bindings: settings.bindings }),

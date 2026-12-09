@@ -1,0 +1,86 @@
+// src/app/market/commands.js — Market T8: the market page's commands (the
+// controller).
+//   open(m): the portal stepped me onto a market (its state) -> the page;
+//   onMsg(m): any other {t:"market"} (a swap's answer, the reload answer);
+//   give(type): the pack slot I give; swap(take): one swap, only when the
+//     model says it pays and no other swap still waits for its answer
+//     (Review Focus 1: a double press sends once);
+//   exit(side, how): the page closes and I join the square beyond with the
+//     market's via (portal/model.js viaOf: from, the opposite side, how,
+//     the fee of a transit); a refusal opens my maze and says why (Review
+//     Focus 3: never stuck at the market);
+//   home(): the page closes, my maze opens.
+// o.net() -> the lobby line; o.app: {join, market, home} (portal/wiring.js);
+// o.world: world.json (opposite); o.say(key, args): the refusal's notice;
+// o.wait: a WaitBook (a sent swap spins); o.render(): repaint.
+// After exit / home a late state (a swap's answer) does not reopen the
+// page; the next open(m) (the portal again) does.
+import { NO_WAITS } from "../wait/wait-book.js";
+import { viaOf } from "../portal/model.js";
+
+const SWAP = "swap";
+// the way on by how: a market is opened, any other square joined
+const GO = { market: (app, to, via) => app.market(to, via), default: (app, to, via) => app.join(to, via) };
+const goOf = (how) => GO[Object.hasOwn(GO, how) ? how : "default"];
+// a refusal goes home with its reason; "" is the join's own path
+const AFTER = {
+  true:  async (c, res) => { await c.app.home(); c.say(res.refused, res.args); },
+  false: async () => undefined,
+};
+// a state that comes while I have left: only its waits end
+const APPLY = { true: () => undefined, false: (model, m) => model.onState(m) };
+
+export class MarketCommands {
+  #model; #net; #wait; #app; #world; #say; #render;
+  #left = false;
+
+  constructor({ model, net, app, world, say, render, wait = NO_WAITS }){
+    this.#model = model; this.#net = net; this.#wait = wait; this.#app = app;
+    this.#world = world; this.#say = say; this.#render = render;
+  }
+
+  open(m){
+    this.#left = false;
+    this.#model.onState(m);
+    this.#render();
+  }
+
+  onMsg(m){
+    this.#wait.endIf(() => true);
+    APPLY[this.#left && !!m && typeof m.code === "string"](this.#model, m);
+    this.#render();
+  }
+
+  give(type){ this.#model.selectGive(type); this.#render(); }
+
+  swap(take){
+    if (this.#wait.has(SWAP) || !this.#model.quoteOf(take).can) return false;
+    const n = this.#net();
+    const sent = !!n && n.swap(this.#model.give, take, this.#model.quoteOf(take).cost) === true;
+    if (sent){ this.#wait.start(SWAP, take, this.#render); this.#render(); }
+    return sent;
+  }
+
+  /** the wares whose swap still waits for the relay */
+  busy(){ return this.#wait.list().map((e) => e.data); }
+
+  async exit(side, how){
+    const to = this.#model.exitTo(side, how);
+    if (!to) return;
+    const via = viaOf(this.#world, this.#model.code, side, to, how);
+    this.#leave();
+    const res = (await goOf(how)(this.#app, to, via)) || {};
+    await AFTER[!!res.refused]({ app: this.#app, say: this.#say }, res);
+  }
+
+  async home(){
+    this.#leave();
+    await this.#app.home();
+  }
+
+  #leave(){
+    this.#left = true;
+    this.#model.close();
+    this.#render();
+  }
+}
