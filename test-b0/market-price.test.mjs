@@ -90,3 +90,11 @@ test("numbers-table: the market fee rows say taken / maze held, the rescue pair 
   const keys = Object.keys(TABLE);
   assert.equal(keys.indexOf("SHOP_RESCUE_MAX"), keys.indexOf("SHOP_RESCUE_PRICE") + 1);
 });
+
+test("worthOf: whole points, rounded up (bombs: price 50 per 3)", async () => {
+  const { worthOf } = await import("../src/plugins/market/price.js");
+  assert.equal(worthOf("bombs", 1), 17);
+  assert.equal(worthOf("bombs", 2), 34);
+  assert.equal(worthOf("bombs", 3), 50);
+  assert.equal(worthOf("nothing", 1), null);
+});

@@ -20,11 +20,9 @@ const { createWallets } = require("../relay-wallet.cjs");
 const { openStore } = require("../relay-store.cjs");
 const RelayNumbers = require("../src/config/relay-numbers.cjs");
 const { SHOP_NUMS } = require("../server/mission/shop-nums.cjs");
-const { CATALOG } = require("../src/plugins/artifacts/catalog.js");
 const WORLD = require("../src/config/world.json");
 
-const row = (type) => CATALOG.types[type];
-const priceOf = (type) => row(type).price / (row(type).count || 1);
+const { worthOf } = await import("../src/plugins/market/price.js");
 
 function make({ points = {}, kits: kitsOf = {} } = {}) {
   let now = 1000;
@@ -55,7 +53,7 @@ function make({ points = {}, kits: kitsOf = {} } = {}) {
   const sweep = new MissionSweep({ book, carry, clock, every: 1000 });
   const told = [];
   const settle = (k = kits) => new CourierSettle({ book, kits: k, wallets, knowledge, homes,
-                                                   tell: (cid, m) => told.push([cid, m]), priceOf });
+                                                   tell: (cid, m) => told.push([cid, m]), worthOf });
   const s = settle();
   const maze = (cid) => {
     const sq = homes.placeHome(cid);
@@ -157,7 +155,17 @@ test("receiver over the cap: surplus to poster; poster over the cap: price x lef
   w2.deliver(id2);
   assert.equal(countOf(w2.kits, "B", "bombs"), 10);
   assert.equal(countOf(w2.kits, "P", "bombs"), 10);
-  assert.equal(w2.wallets.points("P"), 3 * priceOf("bombs"));
+  assert.equal(w2.wallets.points("P"), 50);              // 3 bombs: price 50 per 3
+});
+
+test("poster full, 1 or 2 bombs left over: whole points rounded up (17, 34)", () => {
+  for (const [count, points] of [[1, 17], [2, 34]]) {
+    const w = make({ points: { P: 0, T: 0 }, kits: { B: { bombs: 10 }, P: { bombs: 10 } } });
+    const B = w.maze("B");
+    w.deliver(w.courier(B, { type: "bombs", count, where: "carried" }));
+    assert.equal(countOf(w.kits, "P", "bombs"), 10);
+    assert.equal(w.wallets.points("P"), points);
+  }
 });
 
 test("a game mission (no poster) ending changes no wallet", () => {

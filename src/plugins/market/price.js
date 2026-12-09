@@ -24,6 +24,9 @@ export function unitPrice(type) {
   return row && typeof row.price === "number" ? row.price / countOf(row) : null;
 }
 
+// whole points for n pieces of a type, rounded up in the player's favour; null without price
+export const worthOf = (type, n) => { const r = rowOf(type); return r && typeof r.price === "number" ? Math.ceil(n * r.price / countOf(r)) : null; };
+
 export const feePctOf = (held, nums) =>
   Math.max(nums.MARKET_FEE_MIN_PCT, nums.MARKET_FEE_PCT - nums.MARKET_FEE_STEP_PCT * held);
 

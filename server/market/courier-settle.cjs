@@ -6,20 +6,21 @@
 //               has no owner, goes back to the poster. The carrier's pay is
 //               MissionCarry.deliver's (the reward the poster prepaid).
 //   any other   (expired, noRoom, ...) the reward and the whole cargo go back.
-// A piece the poster cannot hold (cap) is paid in points: unit price x left.
+// Pieces the poster cannot hold (cap) are paid in whole points: worthOf(type, left).
 // The poster is told {t:"courier", id, why}.
 "use strict";
 
 const { giftTo } = require("./kit-gift.cjs");
 
 class CourierSettle {
-  constructor({ book, kits, wallets, knowledge, homes, tell, priceOf }) {
+  constructor({ book, kits, wallets, knowledge, homes, tell, worthOf, warn = console.warn }) {
     this.kits = kits;               // KitBook (kitOf, add, seatOf, giveAt)
     this.wallets = wallets;         // relay-wallet.cjs (add)
     this.knowledge = knowledge;     // MapKnowledge (ownerOf)
     this.homes = homes;             // HomeSquares (grid.at)
     this.tell = tell;               // (cid, msg) -> void
-    this.priceOf = priceOf;         // (type) -> points per piece
+    this.worthOf = worthOf;         // (type, n) -> whole points for n pieces (price.js), or null
+    this.warn = warn;               // (text) -> void
     // by why: the money and cargo step; every other why is a refund
     this.WHY = { delivered: (e) => this.deliver(e) };
     book.onEnd((e) => this.settle(e));
@@ -27,7 +28,8 @@ class CourierSettle {
 
   settle(e) {
     if (!e.poster) return;
-    (Object.hasOwn(this.WHY, e.why) ? this.WHY[e.why] : (x) => this.refund(x))(e);
+    const fn = Object.hasOwn(this.WHY, e.why) ? this.WHY[e.why] : (x) => this.refund(x);
+    fn(e);
     this.tell(e.poster, { t: "courier", id: e.id, why: e.why });
   }
 
@@ -38,14 +40,21 @@ class CourierSettle {
   }
 
   refund({ poster, id, reward, cargo: { type, count } }) {
-    this.wallets.add(poster, reward, "courierRefund", id);
+    this.pay(poster, reward, id);
     this.back(poster, id, type, count);
   }
 
   // n pieces to pid; what the pack cannot hold is paid in points
   back(pid, id, type, n) {
     const left = n - giftTo(this.kits, pid, type, n);
-    if (left > 0) this.wallets.add(pid, left * this.priceOf(type), "courierRefund", id);
+    if (left < 1) return;
+    const worth = this.worthOf(type, left);
+    if (worth === null) { this.warn("courier " + id + ": " + type + " has no price, " + left + " lost"); return; }
+    this.pay(pid, worth, id);
+  }
+
+  pay(pid, points, id) {
+    if (!this.wallets.add(pid, points, "courierRefund", id)) this.warn("courier " + id + ": refund of " + points + " to " + pid + " refused");
   }
 }
 
