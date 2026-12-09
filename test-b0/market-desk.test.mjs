@@ -178,6 +178,30 @@ test("swap without marketIn: refused.marketAway", () => {
   assert.deepEqual(w.kits.kitOf("A"), bombs(3));
 });
 
+// Market final fix I2: a player whose hero still has a live seat in a room
+// cannot swap (the room's hero keeps the old kit: a bait + a pack report
+// would copy artifacts), and a marketIn does not freeze the hand clock then
+test("swap while a live seat holds the hero: refused.marketAway, nothing moves", () => {
+  const w = make({ points: { A: 100 } });
+  w.kits.save("A", bombs(3));
+  const ws = sock("A");
+  w.enter(ws);
+  w.kits.seatOf = (pid) => (pid === "A" ? { r: { code: "R1" }, seat: 0 } : null);
+  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 38 });
+  assert.equal(last(ws).refused, "refused.marketAway");
+  assert.equal(w.wallets.points("A"), 100);
+  assert.deepEqual(w.kits.kitOf("A"), bombs(3));
+});
+
+test("marketIn while a live seat holds the hero: the package in hand keeps its clock", () => {
+  const w = make({ points: { A: 100 } });
+  w.book.add({ id: "m1", from: { x: 0, y: 0 }, dest: { x: 3, y: 0 }, dist: 3, reward: 300, until: 600000,
+               where: "hand", code: "Q", cell: null, hint: null, cid: "A", seat: 0, handUntil: 1000 + HAND });
+  w.kits.seatOf = (pid) => (pid === "A" ? { r: { code: "R1" }, seat: 0 } : null);
+  w.enter(sock("A"));
+  assert.equal(w.book.get("m1").handUntil, 1000 + HAND);
+});
+
 test("a join leaves the market: no stay, {t:market} answers code null", () => {
   const w = make({ points: { A: 100 } });
   const ws = sock("A");

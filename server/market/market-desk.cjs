@@ -3,12 +3,16 @@
 //     onto the market `code` through its `side`: `code` must be a market and
 //     `from` its neighbour on that side, else {t:"market", refused:
 //     "refused.marketIn"}. A stay begins (MarketStays), a package in hand
-//     waits there with no clock (MissionCarry.holdAtMarket); the answer is
+//     waits there with no clock (MissionCarry.holdAtMarket) — only when the
+//     hero has no live seat (KitBook.seatOf; final fix I2); the answer is
 //     the state.
 //   {t:"market"}  the state at the player's market, or {t:"market", code:null}.
 //   {t:"swap", give, take, cost}  one swap (price.js quote / swapKit). The
 //     refusals in their order: not at a market (refused.marketAway), the
-//     quote's own, a cost that is not the relay's (refused.marketPrice), a
+//     quote's own — a live seat counts as away too (final fix I2: the room's
+//     hero keeps the old kit, a bait + pack report would copy artifacts;
+//     checked on swap, not marketIn: the client closes the room socket right
+//     before marketIn on the lobby socket) — a cost that is not the relay's (refused.marketPrice), a
 //     wallet that cannot pay (refused.marketFunds). Else the wallet pays
 //     first ("market", ref give>take), then the kit is saved. One turn, no
 //     await: a second identical swap sees the first's kit. The answer is
@@ -36,7 +40,7 @@ class MarketDesk {
   constructor({ homes, portal, kits, wallets, carry, stays, events, nums, heldOf, send: sendTo = send }) {
     this.homes = homes;             // HomeSquares (grid: byCode, neighbour; world.sides)
     this.portal = portal;           // PortalEntry (toOf)
-    this.kits = kits;               // KitBook (kitOf, save)
+    this.kits = kits;               // KitBook (kitOf, save, seatOf)
     this.wallets = wallets;         // relay-wallet.cjs (points, add)
     this.carry = carry;             // MissionCarry (holdAtMarket)
     this.stays = stays;             // MarketStays
@@ -45,7 +49,7 @@ class MarketDesk {
     this.send = sendTo;             // (ws, msg) -> the reply
     // a swap's refusals in their order: [key of c, holds(c)], the first that holds answers
     this.REFUSALS = [
-      [() => "refused.marketAway", (c) => !c.code],
+      [() => "refused.marketAway", (c) => !c.code || this.seated(c.pid)],
       [(c) => c.q.refused, (c) => !!c.q.refused],
       [() => "refused.marketPrice", (c) => c.m.cost !== c.q.cost],
       [() => "refused.marketFunds", (c) => this.wallets.points(c.pid) < c.q.cost],
@@ -55,6 +59,7 @@ class MarketDesk {
 
   kitOf(pid) { return this.kits.kitOf(pid) || copyKit(ZERO_KIT); }
   held(pid) { return Number(this.heldOf(pid)) || 0; }
+  seated(pid) { return !!this.kits.seatOf(pid); }
 
   // the market state of pid at market `code` (a square code)
   stateOf(pid, code) {
@@ -76,7 +81,7 @@ class MarketDesk {
     const nb = sq && sq.kind === "market" ? grid.neighbour(sq.x, sq.y, String(m.side)) : null;
     if (!nb || nb.code !== m.from) { this.send(ws, { t: "market", refused: "refused.marketIn" }); return; }
     this.stays.set(pid, sq.code);
-    this.carry.holdAtMarket(pid);
+    if (!this.seated(pid)) this.carry.holdAtMarket(pid);
     this.send(ws, this.stateOf(pid, sq.code));
   }
 
