@@ -283,3 +283,11 @@ test("buildEconomy builds KitBook and Shop beside the stamps", () => {
 test("the shop's refusal keys are in en", () => {
   for (const k of ["refused.shopItem", "refused.shopMax", "refused.shopFunds"]) assert.ok(KEYS.includes(k), k);
 });
+
+// Market T1: a price alone does not make a ware; only shop:true types do
+test("only shop:true types are wares", async () => {
+  const { ITEMS, itemOf } = require("../server/mission/shop-items.cjs");
+  assert.deepEqual(Object.keys(ITEMS).sort(), ["bombs", "rescue"]);
+  assert.equal(itemOf("shield"), null);
+  assert.equal(CATALOG.types.shield.price, 80);
+});

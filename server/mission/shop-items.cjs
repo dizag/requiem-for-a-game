@@ -1,5 +1,6 @@
 // shop-items.cjs — the shop's wares (economy plan Task 9; artifacts plan
-// Task 10, spec §6.9): every artifacts catalog type with a `price` is a
+// Task 10, spec §6.9): every artifacts catalog type with `shop: true` (Market T1: a price alone
+// no longer makes a ware) is a
 // ware {field:"pack", type, price}, named by its type, that goes into the
 // backpack (capped at the row's max; no max: no cap); `rescue` stays its
 // own kit field, priced and capped by numbers.js (SHOP_RESCUE_PRICE,
@@ -18,7 +19,7 @@ const NONE = 0;
 
 const typeItem = (type) => Object.freeze({ field: "pack", type, price: CATALOG.types[type].price });
 const ITEMS = Object.freeze({
-  ...Object.fromEntries(CATALOG.names.filter((n) => own.call(CATALOG.types[n], "price"))
+  ...Object.fromEntries(CATALOG.names.filter((n) => CATALOG.types[n].shop === true)
     .map((n) => [n, typeItem(n)])),
   rescue: Object.freeze({ field: "rescue", price: "SHOP_RESCUE_PRICE", max: "SHOP_RESCUE_MAX" }),
 });

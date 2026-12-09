@@ -79,6 +79,8 @@ const FIELDS = Object.freeze({
   sprite:      [isName,                                             "must be a name"],
   spawnChance: [(v) => isNum(v) && v >= 0,                          "must be a number >= 0"],
   price:       [(v) => isInt(v) && v >= 0,                          "must be an integer >= 0"],
+  // Market T1: opt-in flag; only `shop: true` types are shop wares
+  shop:        [(v) => typeof v === "boolean",                      "must be true or false"],
 });
 
 // every row has these; its effect adds the rest (price is never required)

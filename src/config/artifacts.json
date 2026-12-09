@@ -5,16 +5,16 @@
   "view":  { "jumpKeep": 1 },
   "types": {
     "bombs":  { "effect": "bombs",  "count": 3, "max": 10,
-                "icon": "bomb",   "sprite": "bombBox", "spawnChance": 4, "price": 50 },
+                "icon": "bomb",   "sprite": "bombBox", "spawnChance": 4, "price": 50, "shop": true },
     "shield": { "effect": "shield", "hp": 5, "duration": 30, "blocks": ["bomb", "shot"],
-                "icon": "shield", "sprite": "shield",  "spawnChance": 2 },
+                "icon": "shield", "sprite": "shield",  "spawnChance": 2, "price": 80 },
     "speed":  { "effect": "speed",  "speed": 130, "duration": 20,
-                "icon": "boots",  "sprite": "boots",   "spawnChance": 2 },
+                "icon": "boots",  "sprite": "boots",   "spawnChance": 2, "price": 60 },
     "dash":   { "effect": "dash",   "speed": 250, "duration": 2,
-                "icon": "bolt",   "sprite": "bolt",    "spawnChance": 2 },
+                "icon": "bolt",   "sprite": "bolt",    "spawnChance": 2, "price": 40 },
     "jump":   { "effect": "jump",
-                "icon": "spring", "sprite": "spring",  "spawnChance": 2 },
+                "icon": "spring", "sprite": "spring",  "spawnChance": 2, "price": 40 },
     "life":   { "effect": "life",   "hp": 2,
-                "icon": "heart",  "sprite": "heart",   "spawnChance": 1 }
+                "icon": "heart",  "sprite": "heart",   "spawnChance": 1, "price": 70 }
   }
 }

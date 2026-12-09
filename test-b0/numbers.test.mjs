@@ -105,7 +105,9 @@ const TODAY = {
   // shop: bomb 50, rescue 200, at most 1 rescue held
   MISSION_EVERY_MS: 60000, MISSION_MAX_OPEN: 3, MISSION_DIST_MIN: 2,
   MISSION_DIST_MAX: 4, MISSION_PER_SQUARE: 100, MISSION_DEADLINE_MS: 600000,
-  SHOP_RESCUE_PRICE: 200, SHOP_RESCUE_MAX: 1,   // artifacts T1: the bomb's price is types.bombs.price
+  SHOP_RESCUE_PRICE: 200, SHOP_RESCUE_MAX: 1,
+  MARKET_FEE_PCT: 10, MARKET_FEE_STEP_PCT: 1, MARKET_FEE_MIN_PCT: 3,   // Market T1
+  // artifacts T1: the bomb's price is types.bombs.price
 };
 
 test("every entry: integer def in [min, max], unit and note", () => {
