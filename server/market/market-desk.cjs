@@ -37,7 +37,7 @@ const PRICES = byType((row) => row.price);
 const COUNTS = byType((row) => (own.call(row, "count") ? row.count : 1));
 
 class MarketDesk {
-  constructor({ homes, portal, kits, wallets, carry, stays, events, nums, heldOf, send: sendTo = send }) {
+  constructor({ homes, portal, kits, wallets, carry, stays, events, nums, heldOf, send: sendTo = send, view = null, tell = () => {} }) {
     this.homes = homes;             // HomeSquares (grid: byCode, neighbour; world.sides)
     this.portal = portal;           // PortalEntry (toOf)
     this.kits = kits;               // KitBook (kitOf, save, seatOf)
@@ -47,6 +47,8 @@ class MarketDesk {
     this.nums = nums;               // MARKET_FEE_PCT / _STEP_PCT / _MIN_PCT
     this.heldOf = heldOf;           // cid -> the mazes it holds (owner-stats.cjs held)
     this.send = sendTo;             // (ws, msg) -> the reply
+    this.view = view;               // optional { viewOf(pid, code) -> fields spread into the state }
+    this.tell = tell;               // (cid, msg) -> every socket of cid
     // a swap's refusals in their order: [key of c, holds(c)], the first that holds answers
     this.REFUSALS = [
       [() => "refused.marketAway", (c) => !c.code || this.seated(c.pid)],
@@ -69,7 +71,19 @@ class MarketDesk {
       return [side, nb ? this.portal.toOf(nb, pid) : null];
     }));
     return { t: "market", code, exits, kit: this.kitOf(pid), points: this.wallets.points(pid),
-             prices: { ...PRICES }, counts: { ...COUNTS }, feePct: feePctOf(this.held(pid), this.nums) };
+             prices: { ...PRICES }, counts: { ...COUNTS }, feePct: feePctOf(this.held(pid), this.nums),
+             ...(this.view ? this.view.viewOf(pid, code) : {}) };
+  }
+
+  // the state to every cid standing at market `code`
+  pushAt(code) {
+    for (const cid of this.stays.cidsAt(code)) this.tell(cid, this.stateOf(cid, code));
+  }
+
+  // a refused request's reply: the state + refused (or {code:null} away)
+  refusedState(ws, pid, refused) {
+    const code = this.stays.codeOf(pid);
+    this.send(ws, code ? { ...this.stateOf(pid, code), refused } : { t: "market", code: null, refused });
   }
 
   // {t:"marketIn", code, from, side}
@@ -104,7 +118,7 @@ class MarketDesk {
     const no = this.REFUSALS.find(([, holds]) => holds(c));
     const refused = no ? no[0](c) : this.pay(c);
     if (refused) {
-      this.send(ws, code ? { ...this.stateOf(pid, code), refused } : { t: "market", code: null, refused });
+      this.refusedState(ws, pid, refused);
       return;
     }
     this.kits.save(pid, swapKit(kit, c.m.give, c.m.take));

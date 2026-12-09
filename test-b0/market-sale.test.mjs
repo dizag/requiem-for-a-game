@@ -1,0 +1,192 @@
+// market-sale.test.mjs — Market part 2 T2: MissionSale (sell / unsell / buy a
+// carried mission at a market), MarketListings, MarketStays.cidsAt. Set up
+// as market-desk.test.mjs: real homes / wallets / KitBook / book / carry /
+// stays / desk, fake sockets; the desk's tell collects what it sends.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { MarketDesk } = require("../server/market/market-desk.cjs");
+const { MarketStays } = require("../server/market/market-stays.cjs");
+const { MarketListings } = require("../server/market/market-listings.cjs");
+const { MissionSale } = require("../server/market/mission-sale.cjs");
+const { PortalEntry } = require("../server/portal/portal-entry.cjs");
+const { HomeSquares } = require("../server/world/home-squares.cjs");
+const { MazeRecords } = require("../server/world/maze-records.cjs");
+const { MapKnowledge } = require("../server/world/map-knowledge.cjs");
+const { KitBook } = require("../server/mission/kit-book.cjs");
+const { MissionBook } = require("../server/mission/mission-book.cjs");
+const { MissionCarry } = require("../server/mission/mission-carry.cjs");
+const { RelayEvents, emitJoined } = require("../server/events.cjs");
+const { createWallets, feeOf } = require("../relay-wallet.cjs");
+const { openStore } = require("../relay-store.cjs");
+const RelayNumbers = require("../src/config/relay-numbers.cjs");
+const { SHOP_NUMS } = require("../server/mission/shop-nums.cjs");
+const WORLD = require("../src/config/world.json");
+
+const sock = (cid) => {
+  const s = { cid, readyState: 1, sent: [], room: null, idx: -1 };
+  s.send = (m) => s.sent.push(JSON.parse(m));
+  return s;
+};
+const lastOf = (ws, t) => ws.sent.filter((m) => m.t === t).at(-1);
+
+function make({ points = {} } = {}) {
+  const now = 1000;
+  const clock = { now: () => now };
+  const store = openStore();
+  const events = new RelayEvents();
+  const onStoreErr = () => () => {};
+  const homes = new HomeSquares({ store, world: WORLD, rnd: () => 7, onStoreErr,
+                                  addKnown: (cid, x, y) => events.emit("homeKnown", cid, x, y) });
+  const records = new MazeRecords({ store, homeMax: RelayNumbers.HOME_MAX, onStoreErr,
+                                    homeSq: (cid) => homes.homeSq(cid) });
+  const knowledge = new MapKnowledge({ homes, records, store, world: WORLD, onStoreErr,
+                                       tagOf: (cid) => "tag-" + cid, socketsOf: () => [] });
+  events.on("homeKnown", (cid, x, y) => knowledge.addKnown(cid, x, y));
+  const wallets = createWallets(store, () => () => {});
+  wallets.load(points);
+  for (const [pid, v] of Object.entries(points)) store.addPoints(pid, v, "seed");
+  const portal = new PortalEntry({ homes, records, knowledge, wallets, feeOf: (sq) => feeOf(sq ? sq.fee : null),
+                                   world: WORLD, notAttack: new Set(["transit", "enter", "own"]) });
+  homes.load([]);
+  homes.placeHome("A");
+  const stamps = { stamp: () => null };
+  const kits = new KitBook({ store, events, stamps, registry: new Map(), queries: {} });
+  const book = new MissionBook({ store: { commit: async () => {} }, clock });
+  book.load({});
+  const windows = [];
+  const carry = new MissionCarry({ book, stamps, wallets, homes, knowledge, registry: new Map(), events,
+                                   maps: { mapOnlyOf: () => null }, send: (cid, m) => windows.push([cid, m]),
+                                   handMs: RelayNumbers.MISSION_HAND_MS, clock, rand: () => 0 });
+  const stays = new MarketStays();
+  const socks = new Map();
+  const tell = (cid, msg) => (socks.get(cid) || []).forEach((ws) => ws.send(JSON.stringify(msg)));
+  const desk = new MarketDesk({ homes, portal, kits, wallets, carry, stays, events, nums: SHOP_NUMS,
+                                heldOf: () => 0, tell });
+  const listings = new MarketListings();
+  const sale = new MissionSale({ book, carry, listings, stays, wallets, desk, heldOf: () => 0,
+                                 nums: SHOP_NUMS, events });
+  const grid = homes.grid;
+  const mk = grid.markets()[0];
+  const open = Object.keys(WORLD.sides).filter((s) => grid.neighbour(mk.x, mk.y, s));
+  const person = (cid, { at = true } = {}) => {
+    const ws = sock(cid);
+    socks.set(cid, [ws]);
+    if (at) desk.onMarketIn(ws, { t: "marketIn", code: mk.code, from: grid.neighbour(mk.x, mk.y, open[0]).code, side: open[0] });
+    return ws;
+  };
+  const mission = (id, cid, until = 600000) =>
+    book.add({ id, from: { x: 0, y: 0 }, dest: { x: 3, y: 0 }, dist: 3, reward: 300, until,
+               where: "hand", code: "Q", cell: null, hint: null, cid, seat: 0, handUntil: null });
+  return { events, wallets, book, stays, desk, listings, sale, mk, person, mission, windows };
+}
+
+test("cidsAt lists who stands at a market", () => {
+  const s = new MarketStays();
+  s.set("A", "C3"); s.set("B", "C3"); s.set("C", "D4");
+  assert.deepEqual(s.cidsAt("C3").sort(), ["A", "B"]);
+  assert.deepEqual(s.cidsAt("Z9"), []);
+});
+
+test("a sale moves the package and the points, fee off the seller", () => {
+  const w = make({ points: { S: 50, B: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B");
+  const before = w.book.get("M");
+  w.sale.onSell(seller, { price: 101 });
+  assert.equal(lastOf(buyer, "market").code, w.mk.code);
+  w.sale.onBuy(buyer, { id: "M", price: 101 });
+  assert.equal(w.book.get("M").cid, "B");
+  assert.equal(w.wallets.points("B"), 500 - 101);
+  assert.equal(w.wallets.points("S"), 50 + 101 - 11);
+  assert.equal(w.windows.at(-1)[0], "B");
+  assert.equal(w.windows.at(-1)[1].dest.x, before.dest.x);
+  assert.equal(lastOf(seller, "mission").gone, true);
+  assert.equal(w.book.get("M").until, before.until);
+  assert.equal(w.book.get("M").reward, before.reward);
+  assert.equal(w.listings.get("M"), null);
+});
+
+test("double buy: the second gets refused.missionGone, points moved once", () => {
+  const w = make({ points: { S: 0, B: 500, C: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), b = w.person("B"), c = w.person("C");
+  w.sale.onSell(seller, { price: 100 });
+  w.sale.onBuy(b, { id: "M", price: 100 });
+  w.sale.onBuy(c, { id: "M", price: 100 });
+  assert.equal(lastOf(c, "market").refused, "refused.missionGone");
+  assert.equal(w.wallets.points("C"), 500);
+  assert.equal(w.wallets.points("B"), 400);
+  assert.equal(w.wallets.points("S"), 90);
+});
+
+test("the seller leaves (joined): the listing is gone, buying it is refused.missionGone", () => {
+  const w = make({ points: { B: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B");
+  w.sale.onSell(seller, { price: 100 });
+  emitJoined(w.events, null, 0, seller);
+  assert.equal(w.listings.get("M"), null);
+  w.sale.onBuy(buyer, { id: "M", price: 100 });
+  assert.equal(lastOf(buyer, "market").refused, "refused.missionGone");
+});
+
+test("own listing: refused.missionOwn; buyer with a package: refused.missionHands; no funds", () => {
+  const w = make({ points: { S: 500, B: 500, P: 5 } });
+  w.mission("M", "S"); w.mission("N", "B");
+  const seller = w.person("S"), buyer = w.person("B"), poor = w.person("P");
+  w.sale.onSell(seller, { price: 100 });
+  w.sale.onBuy(seller, { id: "M", price: 100 });
+  assert.equal(lastOf(seller, "market").refused, "refused.missionOwn");
+  w.sale.onBuy(buyer, { id: "M", price: 100 });
+  assert.equal(lastOf(buyer, "market").refused, "refused.missionHands");
+  w.sale.onBuy(poor, { id: "M", price: 100 });
+  assert.equal(lastOf(poor, "market").refused, "refused.missionFunds");
+  assert.equal(w.book.get("M").cid, "S");
+});
+
+test("sell refusals: away, no package, bad price; buy: stale price", () => {
+  const w = make({ points: { S: 0, B: 500 } });
+  const away = w.person("S", { at: false });
+  w.sale.onSell(away, { price: 10 });
+  assert.deepEqual(lastOf(away, "market"), { t: "market", code: null, refused: "refused.marketAway" });
+  const seller = w.person("S");
+  w.sale.onSell(seller, { price: 10 });
+  assert.equal(lastOf(seller, "market").refused, "refused.missionNoPack");
+  w.mission("M", "S");
+  for (const price of [0, 1.5, "7", -3, undefined]) {
+    w.sale.onSell(seller, { price });
+    assert.equal(lastOf(seller, "market").refused, "refused.missionPrice", String(price));
+  }
+  assert.equal(w.listings.get("M"), null);
+  w.sale.onSell(seller, { price: 10 });
+  const buyer = w.person("B");
+  w.sale.onBuy(buyer, { id: "M", price: 9 });
+  assert.equal(lastOf(buyer, "market").refused, "refused.marketPrice");
+});
+
+test("unsell takes it back; the mission expiring while listed drops it and pushes the market", () => {
+  const w = make({ points: { S: 0, B: 500 } });
+  w.mission("M", "S"); w.mission("N", "T");
+  const seller = w.person("S"), buyer = w.person("B");
+  w.sale.onSell(seller, { price: 10 });
+  w.sale.onUnsell(seller);
+  assert.equal(w.listings.get("M"), null);
+  w.sale.onSell(seller, { price: 10 });
+  const n = buyer.sent.length;
+  w.book.end("M", "expired");
+  assert.equal(w.listings.get("M"), null);
+  assert.ok(buyer.sent.length > n);
+});
+
+test("a listing pushes the state to everyone at the market, not to another market", () => {
+  const w = make({ points: { S: 0, B: 500, X: 0 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B"), away = w.person("X", { at: false });
+  const nb = buyer.sent.length, na = away.sent.length;
+  w.sale.onSell(seller, { price: 10 });
+  assert.equal(buyer.sent.length, nb + 1);
+  assert.equal(away.sent.length, na);
+});

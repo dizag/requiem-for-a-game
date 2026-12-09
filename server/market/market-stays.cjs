@@ -9,6 +9,8 @@ class MarketStays {
   }
   set(cid, code) { this.byCid.set(cid, code); }
   codeOf(cid) { return this.byCid.get(cid) ?? null; }
+  // the cids standing at market `code` now
+  cidsAt(code) { return [...this.byCid].filter(([, c]) => c === code).map(([cid]) => cid); }
   drop(cid) { this.byCid.delete(cid); }
 }
 
