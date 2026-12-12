@@ -28,6 +28,7 @@ import { replayBundle } from "../adapters/net-relay/catchup.js";
 import { createLoop, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
+import { createPreloader } from "./preloader.js";
 import { createShell } from "./shell.js";
 import { IdBook } from "./identity/id-book.js";
 import { IdClient, makeCid } from "./identity/id-client.js";
@@ -337,8 +338,11 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);
     if (r && r.kind === "owned" && !(r.attackers > 0)) alertBar.hide();
   } });
-// the 3D city's models: ENTER says how far they are and waits until all are in (the 2D canvas has none)
-render.watchModels?.((p) => lobby.setLoading(p.done < p.all ? p : null));
+// the 3D city's models: the start screen says which is coming, ENTER waits until all are in;
+// the 2D canvas has none, so its start screen goes at once
+const preloader = createPreloader($("preload"), t);
+if (render.watchModels) render.watchModels((p) => { const busy = p.done < p.all; lobby.setLoading(busy ? p : null); preloader.draw(p); if (!busy) preloader.hide(); });
+else preloader.hide();
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
   onLost: (c) => command.target.gone(c), log: eventLog,

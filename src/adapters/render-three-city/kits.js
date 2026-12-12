@@ -8,7 +8,7 @@ export class Kits {
   /** models: model-loads.js; prepare(model): centres it and softens it (Quarters'); done(): called once all loaded. */
   constructor(cfg, models, prepare, done) {
     this.cfg = cfg; this.models = {}; this.maps = new Map(); this.mats = new Map();
-    const load = (url) => models.load(url).then((g) => prepare(g.scene),
+    const load = (url) => models.load(url, "load.buildings").then((g) => prepare(g.scene),
       (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; });
     const kits = Object.entries(cfg.kits);
     Promise.all(kits.map(([, k]) => Promise.all(k.names.map((n) => load(k.dir + n + ".glb")))))

@@ -18,7 +18,7 @@ export class Heroes {
   constructor(scene, cfg, T, models) {
     this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null;
     this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg);
-    models.load(cfg.hero.boatUrl).then((g) => { this.boat = this.#fit(g.scene); this.#reskin(); },
+    models.load(cfg.hero.boatUrl, "load.hero").then((g) => { this.boat = this.#fit(g.scene); this.#reskin(); },
       (e) => console.warn("city-3d: boat did not load", e?.message ?? e));
   }
 

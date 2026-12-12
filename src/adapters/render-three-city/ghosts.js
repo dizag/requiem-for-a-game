@@ -25,7 +25,7 @@ export class Ghosts {
                  pupil: new THREE.SphereGeometry(r * e.pupilShare, 10, 6) };
     this.mat = { eye: new THREE.MeshBasicMaterial({ color: T.ghost.eye }), pupil: new THREE.MeshBasicMaterial({ color: T.ghost.pupil }) };
     this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg); this.pool = glowPoolOf(cfg);
-    models.load(cfg.ghost.model.url).then((g) => this.#take(g.scene),
+    models.load(cfg.ghost.model.url, "load.ghost").then((g) => this.#take(g.scene),
       (e) => console.warn("city-3d: ghost model did not load", e?.message ?? e));
   }
 

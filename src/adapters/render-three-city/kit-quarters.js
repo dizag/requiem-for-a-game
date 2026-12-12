@@ -18,12 +18,12 @@ export class KitQuarters {
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.lawn = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.yard.color }) };
     this.plaza = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.landmarks.plazaColor }) };
-    const load = (url, strip) => models.load(url).then((g) => this.#prepare(g.scene, strip),
+    const load = (url, strip, name) => models.load(url, name).then((g) => this.#prepare(g.scene, strip),
       (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; });
     let waiting = 2;
     const ready = () => { if (--waiting === 0) { this.loaded = true; this.#draw(); } };
     this.kits = new Kits(cfg.quarter, models, (m) => this.#prepare(m, false), ready);
-    Promise.all(cfg.landmarks.list.map((l) => load(l.url, true))).then((landmarks) => { this.landmarks = landmarks; ready(); });
+    Promise.all(cfg.landmarks.list.map((l) => load(l.url, true, l.name ?? "load.landmark"))).then((landmarks) => { this.landmarks = landmarks; ready(); });
   }
 
   /** New maze: rects from MazeMesh, the board size for the edge test. */

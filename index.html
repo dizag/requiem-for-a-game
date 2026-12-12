@@ -169,6 +169,26 @@
   .cmdp-key span{display:inline-flex;gap:4px;align-items:center}
   .cmdp-key canvas{color:#cfe0ff}
   [hidden]{display:none!important}
+  /* the start screen (preloader.js) over everything until the game has all it needs */
+  .preload{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;
+    background:#05070f;color:#cfe8ff;font-family:inherit;transition:opacity .4s ease,visibility 0s linear .4s}
+  .preload.gone{opacity:0;visibility:hidden;pointer-events:none}
+  .preload-box{width:min(92vw,420px);display:flex;flex-direction:column;gap:12px}
+  .preload h2{margin:0;font-size:20px;letter-spacing:3px;color:#7ff3ff;text-align:center}
+  .preload h2:empty::before{content:"";display:block;margin:0 auto;width:28px;height:28px;border-radius:50%;
+    border:3px solid #7ff3ff44;border-top-color:#7ff3ff;animation:preload-spin 1s linear infinite}
+  @keyframes preload-spin{to{transform:rotate(360deg)}}
+  .preload-note{margin:0;font-size:12px;opacity:.7;text-align:center}
+  .preload-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
+  .preload-list li{display:flex;justify-content:space-between;gap:10px;opacity:.75}
+  .preload-list li::before{content:"…";width:1em;color:#ffcf6e}
+  .preload-list li.done{opacity:1}
+  .preload-list li.done::before{content:"✓";color:#7dffa8}
+  .preload-list .name{flex:1}
+  .preload-list .amount{font-variant-numeric:tabular-nums;opacity:.8}
+  .preload-bar{height:6px;border-radius:3px;background:#ffffff1a;overflow:hidden}
+  .preload-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7ff3ff,#7dffa8);transition:width .25s}
+  @media (prefers-reduced-motion:reduce){.preload,.preload-bar i{transition:none}.preload h2:empty::before{animation:none}}
   #menu{position:fixed;inset:0;z-index:30;display:none;align-items:center;
     justify-content:center;background:rgba(2,4,10,.88);padding:12px}
   #menu.show{display:flex}
@@ -432,6 +452,10 @@
 </style>
 </head>
 <body>
+<!-- the start screen: what the game is downloading (src/app/preloader.js fills it; shown from the first
+     moment, before the code has come — then the spinner alone says it) -->
+<div id="preload" class="preload" role="status" aria-live="polite" aria-busy="true"><div class="preload-box"><h2 data-t="load.title"></h2><p class="preload-note" data-t="load.note"></p><ul class="preload-list"></ul><div class="preload-bar"><i></i></div></div></div>
+<template id="preloadItemTpl"><li><span class="name"></span><span class="amount"></span></li></template>
 <div id="menu"></div>
 <div id="market" hidden></div>
 <!-- the lobby's markup (src/app/lobby/view.js clones these) -->

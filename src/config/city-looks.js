@@ -49,9 +49,12 @@ const KITS = {
   // here and there a building alone on a block of its own size, a paved square plazaM wide around
   // it; sizeM: its longest side; footShare: how much of sizeM its short side needs, for the block choice
   landmarks: { plazaM: 12, footShare: 0.8, plazaColor: 0xc8bfae, list: [
-    { url: "docs/research/city-maze/assets/models/sacreCoeurD_trellis.glb", sizeM: 90 },
-    { url: "docs/research/city-maze/assets/models/brandenburg_trellis.glb", sizeM: 70 },
-    { url: "docs/research/city-maze/assets/models/nyBricksW_trellis.glb", sizeM: 60 },
+    // St Alexander Nevsky, Sofia (owner 2026-12-12); first, so it always gets a block. The generated
+    // model with its colour picture as JPEG (nevsky_trellis.glb → 14 MB, the shape the same)
+    { url: "docs/research/city-maze/assets/models/nevsky.glb", sizeM: 85, name: "landmark.nevsky" },
+    { url: "docs/research/city-maze/assets/models/sacreCoeurD_trellis.glb", sizeM: 90, name: "landmark.sacreCoeur" },
+    { url: "docs/research/city-maze/assets/models/brandenburg_trellis.glb", sizeM: 70, name: "landmark.brandenburg" },
+    { url: "docs/research/city-maze/assets/models/nyBricksW_trellis.glb", sizeM: 60, name: "landmark.nyBricks" },
   ] },
   material: { metalnessScale: 0.1, roughnessMin: 0.6 },   // the generated models come out too shiny
 };
