@@ -514,7 +514,18 @@ flowchart LR
   - Security headers: HSTS, nosniff, `X-Frame-Options DENY` and a CSP.
   - It proxies only `/room` (WebSocket), `/ident`, `/auth-config`, `/rooms` and `/room-map`.
     `/export`, `/drop` and `/debug` are never proxied.
-  - Static files are served from the site volume with `expires epoch` (always revalidate).
+  - Static files are served from the site volume. Documents and plain names revalidate on every load
+    (`expires epoch`); content-stamped names (`name.<10 hex>.ext`) get a one-year `max-age`, and a
+    stamp from a previous deploy falls back to the current plain file via the `@old_stamp` location.
+  - The CSP `script-src` carries `$csp_inline`: one `sha256` source per inline import map, generated
+    at deploy time (below), plus `cdn.jsdelivr.net` for three.js. `connect-src` admits `blob:`/`data:`
+    for GLTF embedded textures.
+- **Site export.** The one-shot `site` service copies the three pages (`index.html`, `admin.html`,
+  `clans.html`), `src/`, `mazes/` and the 3D asset tree into `/site/www`, then runs
+  [tools/export-site.cjs](tools/export-site.cjs) ([server/http/site-export.cjs](server/http/site-export.cjs)).
+  That step applies the same `SiteStamps` scheme the relay uses in dev: it hard-links each stamped name,
+  rewrites each page's import map, and writes `/site/conf/csp.conf`, an nginx include outside the
+  document root.
 - **Redeploying the relay** drops every live room socket. Pages come back through `comeBack()`, but
   the round in progress is interrupted.
 
@@ -627,10 +638,10 @@ flowchart LR
 
 | # | Risk / debt | Evidence |
 |---|---|---|
-| 1 | **The CSP in production likely blocks the page.** `script-src` allows one fixed sha256 that does not match the current inline import map in index.html. The CSP does not allow `cdn.jsdelivr.net` (three.js). Stamping rewrites the import map, so any fixed hash would break anyway. | [deploy/nginx/site.conf.template](deploy/nginx/site.conf.template), [index.html](index.html) |
-| 2 | **Production does not ship everything the page needs.** The `site` service copies only index.html, admin.html, src and mazes. It leaves out `clans.html` (main.js opens it) and the 3D models in `docs/research/city-maze/assets`. | [deploy/compose.prod.yml](deploy/compose.prod.yml) |
-| 3 | **No content stamps in production.** nginx serves static files with `expires epoch`, so SiteStamps and the immutable cache apply only when the relay serves the files. | site.conf.template, [server/http/stamps.cjs](server/http/stamps.cjs) |
-| 4 | **Slow, memory-heavy relay start.** SiteStamps hashes every file under the model folder with synchronous reads. On disk that folder is about 1.3 GB, including untracked files. | stamps.cjs |
+| 1 | ~~**The CSP in production likely blocks the page.**~~ **Resolved:** the inline-script hashes are generated at deploy time by the site export and injected through an nginx include; `cdn.jsdelivr.net` is allowed. Verified against nginx 1.27 with the real template: zero CSP violations with the 3D renderer. | [deploy/nginx/site.conf.template](deploy/nginx/site.conf.template), [server/http/site-export.cjs](server/http/site-export.cjs) |
+| 2 | ~~**Production does not ship everything the page needs.**~~ **Resolved:** the `site` service now also copies `clans.html` and the 3D asset tree. | [deploy/compose.prod.yml](deploy/compose.prod.yml) |
+| 3 | ~~**No content stamps in production.**~~ **Resolved:** the site export stamps the files once at deploy, and nginx serves the stamped names with a one-year `max-age`. | site.conf.template, [server/http/stamps.cjs](server/http/stamps.cjs) |
+| 4 | **Build-context hygiene (downgraded from "slow start").** Profiled: stamping 673 files takes about 0.6 s on a warm cache. The 1.3 GB on disk is about 1.2 GB of *untracked* research models that only exist in a local workspace. They still get into a locally built image, because `.dockerignore` keeps the whole asset tree. An image built from a clean checkout hashes about 95 MB. Mitigation: build production images from a clean checkout, or allow-list the shipped models. | stamps.cjs, [.dockerignore](.dockerignore) |
 | 5 | **Model size on phones.** Single models are 11–20 MB, and the 3D plan aims for 20–50 MB in total. iOS takes the GPU context away under memory pressure, and the page then reloads. | [docs/city-3d-plan.md](docs/city-3d-plan.md), gpu-loss.js |
 | 6 | **Model licensing.** The 3D plan says models stay out of git until licensing is clear, yet 79 `.glb` files are tracked in a public repository. | `git ls-files '*.glb'` |
 | 7 | **Changing numbers needs a lockstep deploy** (ADR-4). The admin page is read-only. | [src/app/rules.js](src/app/rules.js) |
@@ -653,7 +664,7 @@ flowchart LR
   and the default view is still the 2D one.
 - [docs/city-3d-plan.md](docs/city-3d-plan.md) says models stay out of git, but 79 `.glb` files are
   tracked.
-- The CSP hash in the nginx template does not match index.html (risk 1).
+- ~~The CSP hash in the nginx template does not match index.html (risk 1).~~ Resolved; the hash is now generated.
 
 ---
 

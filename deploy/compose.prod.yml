@@ -41,14 +41,16 @@ services:
 
   # one-shot: copies the page files from the relay image into the site
   # volume at every start; nginx serves only these and its allow-listed
-  # relay paths. An explicit list (final fix M2): the two pages, src/ (all
-  # their scripts and modules) and mazes/ (the maps the page fetches) —
-  # never the relay, its tools or its tests
+  # relay paths. An explicit list (final fix M2): the three pages, src/ (all
+  # their scripts and modules), mazes/ (the maps the page fetches) and the
+  # 3D models — never the relay, its tools or its tests. Then
+  # tools/export-site.cjs adds the content-stamped names, the pages' import
+  # maps and the CSP hash include (conf/, not served) that nginx reads
   site:
     build: *relay-build
     image: pacman-relay:prod
     restart: "no"
-    command: ["sh", "-c", "rm -rf /site/* && cp -r /app/index.html /app/admin.html /app/src /app/mazes /site/"]
+    command: ["sh", "-c", "set -e; rm -rf /site/* && mkdir -p /site/www/docs/research/city-maze /site/conf && cp -r /app/index.html /app/admin.html /app/clans.html /app/src /app/mazes /site/www/ && cp -r /app/docs/research/city-maze/assets /site/www/docs/research/city-maze/ && node /app/tools/export-site.cjs /site/www /site/conf/csp.conf"]
     volumes:
       - site:/site
 

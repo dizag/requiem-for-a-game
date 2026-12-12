@@ -40,7 +40,8 @@ class SiteStamps {
     for (const e of this.#fs.readdirSync(abs, { withFileTypes: true })) {
       const r = rel + "/" + e.name;
       if (e.isDirectory()) this.#walk(r, len);
-      else if (this.#exts.has(path.extname(e.name))) this.#stamp(r, len);
+      // an already stamped name (an exported site's hard link, site-export.cjs) is not stamped again
+      else if (this.#exts.has(path.extname(e.name)) && !this.#old.test(e.name)) this.#stamp(r, len);
     }
   }
 
@@ -53,6 +54,8 @@ class SiteStamps {
   }
 
   get size() { return this.#to.size; }
+  /** every [plain url, stamped url] of this start (the prod site export links them) */
+  entries() { return [...this.#to]; }
   /** /src/x.js -> /src/x.<hash>.js, or null */
   stampedOf(p) { return this.#to.get(p) || null; }
   /** the file behind a stamp of this start, or null */

@@ -44,9 +44,15 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header X-Frame-Options "DENY" always;
-    # the sha256 is index.html's inline import map; gstatic and apis.google
-    # load the Firebase SDK and its sign-in popup, googleapis is its login API
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-xprw4KUsBcSs5RY8PR9SRUtJBPVyjBuamAhRQGccLSI=' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://${PAC_DOMAIN} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    # $csp_inline: the sha256 of each page's inline import map, written by
+    # tools/export-site.cjs at every site start (the map lists the stamped
+    # file names, so it changes with the code: a hash fixed here goes stale).
+    # jsdelivr serves three.js (index.html's import map); gstatic and
+    # apis.google load the Firebase SDK and its sign-in popup, googleapis is
+    # its login API; blob:/data: in connect-src: GLTFLoader fetches the
+    # models' embedded textures through blob: URLs
+    include /srv/site/conf/csp.conf;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' $csp_inline https://cdn.jsdelivr.net https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: wss://${PAC_DOMAIN} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     charset utf-8;
     # the page's ~300 files and the 3D models go packed (owner 2026-12-12: slow on a phone)
     gzip on;
@@ -99,11 +105,23 @@ server {
         proxy_pass $relay/room-map$is_args$args;
     }
 
-    # ---- the page: files of the site volume only, revalidated on each load
-    # (ETag / Last-Modified make a reload cheap); "/" is the conquest app
-    root /srv/site;
+    # ---- the page: files of the site volume only; "/" is the conquest app.
+    # The pages and plain names are revalidated on each load (ETag /
+    # Last-Modified make a reload cheap); a content-stamped name
+    # (name.<10 hex>.ext, STATIC_STAMP in server/config/relay-limits.cjs) is
+    # kept a year, since a changed file gets a new name. A stamp of an older
+    # site (a page left open over a deploy) gets today's plain file instead.
+    root /srv/site/www;
     location = / {
         try_files /index.html =404;
+        expires epoch;
+    }
+    location ~ "^(?<plain_base>.+)\.[0-9a-f]{10}(?<plain_ext>\.[A-Za-z0-9]+)$" {
+        try_files $uri @old_stamp;
+        expires 1y;
+    }
+    location @old_stamp {
+        rewrite ^ $plain_base$plain_ext break;
         expires epoch;
     }
     location / {
