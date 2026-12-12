@@ -13,7 +13,9 @@ const Admin = require("../../relay-admin.cjs");
 const RoomMap = require("../../relay-roommap.cjs");
 
 const { clientKeyOf } = require("./client-key.cjs");
-const { sendFile } = require("./static-file.cjs");
+const { sendFile, sendPage } = require("./static-file.cjs");
+const { SiteStamps } = require("./stamps.cjs");
+const { STATIC_STAMP } = require("../config/relay-limits.cjs");
 const { clientLog } = require("./client-log.cjs");
 
 const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -21,7 +23,7 @@ const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-con
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false }) {
+                mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false, stamp = false }) {
     this.root = root;               // the directory of the static files
     this.home = home;               // the page `/` serves (PAC_HOME_PAGE)
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
@@ -38,6 +40,8 @@ class HttpRoutes {
     this.clock = clock;             // { now, ... }
     this.authWeb = authWeb || "";   // PAC_FIREBASE_WEB: the page's public Firebase config (JSON)
     this.clientKey = clientKeyOf(trustProxy);   // PAC_TRUST_PROXY=1: behind nginx (client-key.cjs)
+    // owner 2026-12-12: the files go out under names stamped with their content (stamps.cjs)
+    this.stamps = stamp ? new SiteStamps({ fs, root, cfg: STATIC_STAMP }) : null;
     this.table = {
       "/rooms": (req, res) => this.roomsList(res),
       "/room-map": (req, res, u) => this.roomMap(res, u),
@@ -233,13 +237,16 @@ class HttpRoutes {
   }
 
   staticFile(req, res, p0) {
-    const p = p0 === "/" ? this.home : p0;
-    const root = this.root;
-    const f = path.normalize(path.join(root, p.replace(/^\/+/, "")));
+    const p = p0 === "/" ? this.home : p0, st = this.stamps, typeOf = (f) => this.mime[path.extname(f)] || "application/octet-stream";
+    const kept = st && st.fileOf(p);
+    if (kept) { sendFile(req, res, { fs: this.fs, file: kept, type: typeOf(kept), keepS: STATIC_STAMP.maxAgeS }); return; }
+    const root = this.root, plain = (st && st.plainOf(p)) || p;   // an earlier start's stamp: today's file
+    const f = path.normalize(path.join(root, plain.replace(/^\/+/, "")));
     if (!f.startsWith(root + path.sep) || !this.fs.existsSync(f) || !this.fs.statSync(f).isFile()) {
       res.writeHead(404); res.end("404"); return;
     }
-    sendFile(req, res, { fs: this.fs, file: f, type: this.mime[path.extname(f)] || "application/octet-stream" });
+    if (st && path.extname(f) === ".html") { sendPage(req, res, { html: st.page(f), type: typeOf(f) }); return; }
+    sendFile(req, res, { fs: this.fs, file: f, type: typeOf(f) });
   }
 }
 

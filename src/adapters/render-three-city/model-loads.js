@@ -6,6 +6,7 @@
 // A model that stalls (no byte for o.stallMs; owner 2026-12-12: a phone stuck on the last building) is
 // asked for again beside the slow one (url?try=n: the loader would join a request for the same url),
 // up to o.tries asks in all; the first that comes wins. o.timer: {set, clear} (a test gives its own).
+// o.urlOf(url): the name it is asked under (render.js: the stamped one, stamped-url.js).
 
 const MB = 1024 * 1024;
 const mbOf = (bytes) => (bytes / MB).toFixed(1);
@@ -47,7 +48,7 @@ export function createModelLoads(loader, o = {}) {
     /** The model at url (a promise of the GLTF), counted under name. */
     load(url, name) {
       const file = { name, bytes: 0, done: false }; files.push(file); tell();
-      return fetchModel(loader, url, (b) => { file.bytes = Math.max(file.bytes, b); tell(); }, o)
+      return fetchModel(loader, o.urlOf ? o.urlOf(url) : url, (b) => { file.bytes = Math.max(file.bytes, b); tell(); }, o)
         .finally(() => { file.done = true; tell(); });
     },
     /** f({done, all, mb, items:[{name, done, all, mb}]}) now and on every change; returns stop. */

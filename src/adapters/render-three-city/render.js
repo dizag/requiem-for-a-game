@@ -27,6 +27,14 @@ import { Props3D } from "./props/props-3d.js";
 import { watchContextLoss } from "./gpu-loss.js";
 import { warmScene } from "./gpu-warm.js";
 import { createModelLoads } from "./model-loads.js";
+import { pageStamp } from "./stamped-url.js";
+
+// the models' own files too (a building's Textures/colormap.png) under their stamped names
+function stampedLoader() {
+  const files = new THREE.LoadingManager();
+  files.setURLModifier(pageStamp);
+  return new GLTFLoader(files);
+}
 
 // what stands on the blocks, by CITY_3D.quarter.kind (the look, src/config/city-looks.js)
 const QUARTERS = { towers: Quarters, kits: KitQuarters };
@@ -36,7 +44,7 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
  *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js)
  */
 export function createThreeCity(opts) {
-  const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(new GLTFLoader(), cfg.load);
+  const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(stampedLoader(), { ...cfg.load, urlOf: pageStamp });
   let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false;
   models.watch((p) => { if (p.all && p.done === p.all) warm = true; });   // all in: to the video card next frame
 
