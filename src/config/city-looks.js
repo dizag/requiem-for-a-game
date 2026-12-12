@@ -52,7 +52,8 @@ const KITS = {
     // St Alexander Nevsky, Sofia (owner 2026-12-12); first, so it always gets a block. The generated
     // model with its colour picture as JPEG (nevsky_trellis.glb → 14 MB, the shape the same)
     { url: "docs/research/city-maze/assets/models/nevsky.glb", sizeM: 85, grow: 1.18, name: "landmark.nevsky" },
-    { url: "docs/research/city-maze/assets/models/sacreCoeurD_trellis.glb", sizeM: 90, name: "landmark.sacreCoeur" },
+    // Sacré-Cœur: its colour picture as JPEG 2048 like Nevsky (owner 2026-12-12: phones waited on it; 41.7 → 19.8 MB)
+    { url: "docs/research/city-maze/assets/models/sacreCoeurD.glb", sizeM: 90, name: "landmark.sacreCoeur" },
     { url: "docs/research/city-maze/assets/models/brandenburg_trellis.glb", sizeM: 70, name: "landmark.brandenburg" },
     { url: "docs/research/city-maze/assets/models/nyBricksW_trellis.glb", sizeM: 60, name: "landmark.nyBricks" },
   ] },
