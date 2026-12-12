@@ -36,7 +36,7 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
  *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js)
  */
 export function createThreeCity(opts) {
-  const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(new GLTFLoader());
+  const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(new GLTFLoader(), cfg.load);
   let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false;
   models.watch((p) => { if (p.all && p.done === p.all) warm = true; });   // all in: to the video card next frame
 

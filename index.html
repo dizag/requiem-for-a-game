@@ -188,8 +188,6 @@
   .preload-list li.done::before{content:"✓";color:#7dffa8}
   .preload-list .name{flex:1}
   .preload-list .amount{font-variant-numeric:tabular-nums;opacity:.8}
-  .preload-skip{margin-top:6px;padding:12px;border:0;border-radius:10px;font:inherit;font-weight:700;letter-spacing:1px;
-    color:#04121a;background:linear-gradient(180deg,#7dffa8,#2fc27a);cursor:pointer}
   .preload-bar{height:6px;border-radius:3px;background:#ffffff1a;overflow:hidden}
   .preload-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7ff3ff,#7dffa8);transition:width .25s}
   @media (prefers-reduced-motion:reduce){.preload,.preload-bar i{transition:none}.preload h2:empty::before{animation:none}}
@@ -458,7 +456,7 @@
 <body>
 <!-- the start screen: what the game is downloading (src/app/preloader.js fills it; shown from the first
      moment, before the code has come — then the spinner alone says it) -->
-<div id="preload" class="preload" role="status" aria-live="polite" aria-busy="true"><div class="preload-box"><h2 data-t="load.title"></h2><p class="preload-note" data-t="load.note"></p><ul class="preload-list"></ul><div class="preload-bar"><i></i></div><button type="button" class="preload-skip" data-t="load.skip" hidden></button></div></div>
+<div id="preload" class="preload" role="status" aria-live="polite" aria-busy="true"><div class="preload-box"><h2 data-t="load.title"></h2><p class="preload-note" data-t="load.note"></p><ul class="preload-list"></ul><div class="preload-bar"><i></i></div></div></div>
 <template id="preloadItemTpl"><li><span class="name"></span><span class="amount"></span></li></template>
 <div id="menu"></div>
 <div id="market" hidden></div>

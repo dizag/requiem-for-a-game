@@ -5,7 +5,6 @@ export default {
   "load.note": "everything the game needs comes now, so nothing stops it later",
   "load.code": "game code",
   "load.amount": "{done}/{all} · {mb} MB",
-  "load.skip": "PLAY NOW — the rest comes while you play",
   "load.hero": "your ship",
   "load.ghost": "the ghost ships",
   "load.buildings": "the city's buildings",

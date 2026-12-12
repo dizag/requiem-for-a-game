@@ -29,6 +29,7 @@ import { createLoop, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createPreloader } from "./preloader.js";
+import { ModelsGate } from "./models-gate.js";
 import { createShell } from "./shell.js";
 import { IdBook } from "./identity/id-book.js";
 import { IdClient, makeCid } from "./identity/id-client.js";
@@ -239,8 +240,10 @@ const CLANS_PAGE = "clans.html"; // the clans page (src/clans/page), live with t
 const stageWait = new StageWait({ el: $("stageWait"), book: newWaitBook() });
 $("stageWait").textContent = t("wait.maze");
 // Market T8 fix round 1: any way into a maze (the alert bar, the map, an exit) closes the market page
+// owner 2026-12-12: every way in (ENTER, the map, a ?room= link, a portal) waits until the 3D models are in
+const modelsGate = new ModelsGate({ ready: !render.watchModels });
 const play = (pick) => { market.leave(); signals.releaseEcon(); heroBack.note(pick); stageWait.start();
-  return opener.play(pick).catch((e) => { stageWait.done(); throw e; }); };
+  return modelsGate.pass(() => opener.play(pick)).catch((e) => { stageWait.done(); throw e; }); };
 // owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by
 const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });
 const exitRoom = () => roomExit.exitRoom();
@@ -341,11 +344,8 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the 3D city's models: the start screen says which is coming, ENTER waits until all are in;
 // the 2D canvas has none, so its start screen goes at once
-// (PLAY NOW / its time ran out: it lets go, and ENTER no longer waits)
-const preloader = createPreloader($("preload"), t, CITY_3D.load);
-const loadGate = (p) => { const busy = p.done < p.all && !preloader.released(); lobby.setLoading(busy ? p : null);
-  preloader.draw(p); if (!busy) preloader.hide(); };
-if (render.watchModels){ let last = null; render.watchModels((p) => loadGate(last = p)); preloader.onRelease(() => last && loadGate(last)); }
+const preloader = createPreloader($("preload"), t);
+if (render.watchModels) render.watchModels((p) => { const busy = p.done < p.all; lobby.setLoading(busy ? p : null); preloader.draw(p); if (!busy){ preloader.hide(); modelsGate.open(); } });
 else preloader.hide();
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
