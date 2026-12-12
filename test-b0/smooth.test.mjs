@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSmoother } from "../src/app/smooth.js";
+import { createLateness } from "../src/app/smooth-late.js";
 
 const view = (x, gx = 5) => ({ me: 0, heroes: [{ x, y: 2 }], ghosts: [{ x: gx, y: 3 }], dots: "keep" });
 const clock = () => { let ms = 0; return { now: () => ms, go: (d) => { ms += d; } }; };
@@ -64,4 +65,33 @@ test("the drawn hero is the newest one, only its place on the way", () => {
   const v = view(1.2); v.heroes[0].pow = 9;
   const d = s.frame(v, 12);
   assert.equal(d.view.heroes[0].pow, 9);
+});
+
+test("ticks that come unevenly (wifi): the maze does not stop between them", () => {
+  const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now });
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const at = []; let prev = 0;                    // tick n made at n*50 ms, seen up to ~60 ms late
+  for (let n = 0; n < 1300; n++) { prev = Math.max(prev, n * 50 + 15 * -Math.log(1 - rnd())); at.push(prev); }
+  let t = 0, ms = 0; const seen = [];
+  for (let f = 0; f < 3600; f++) {                // 60 Hz frames for a minute
+    c.go(1000 / 60); ms += 1000 / 60;
+    while (t + 1 < at.length && at[t + 1] <= ms) t++;
+    seen.push(s.frame(view(t * 0.1), t).view.heroes[0].x);
+  }
+  const pace = 0.1 * (1000 / 60) / 50;
+  const stops = seen.slice(600).filter((v, i, a) => i && v - a[i - 1] < pace * 0.5).length;
+  assert.equal(stops, 0);
+});
+
+test("how late ticks come sets how far behind the drawing runs (smooth-late.js)", () => {
+  const cfg = { minLag: 1, maxLag: 5, windowTicks: 4, marginTicks: 0.2 };
+  const l = createLateness(50, cfg);
+  l.reset(0, 0); l.seen(1, 50); l.seen(2, 100);
+  assert.equal(l.lag(), 1);                       // even: one tick
+  l.seen(3, 175);                                 // half a tick late
+  assert.ok(Math.abs(l.lag() - 1.7) < 1e-9);
+  l.seen(4, 2000);                                // far too late: no further than maxLag
+  assert.equal(l.lag(), 5);
+  for (let n = 5; n < 10; n++) l.seen(n, 2000 + (n - 4) * 50);
+  assert.equal(l.lag(), 1);                       // out of the window: even again
 });

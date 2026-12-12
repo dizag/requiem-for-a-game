@@ -12,8 +12,9 @@ import { ghostsMine } from "./ghosts-mine.js";
 export function installFrame(L) {
   const { S, net, render, hud, hooks, now, DEATH_EXIT_MS } = L;
   // the maze scrolls at the screen's rate, not in 20 Hz steps (smooth.js)
-  const smooth = createSmoother({ tickMs: TICK, maxStep: SMOOTH_MAX_STEP,
-    now: () => (typeof performance !== "undefined" ? performance.now() : now()) });
+  // its clock: the frame's own time (loop-clock.js), so the drawing moves by the screen's frames
+  const frameMs = () => S.frameMs ?? (typeof performance !== "undefined" ? performance.now() : now());
+  const smooth = createSmoother({ tickMs: TICK, maxStep: SMOOTH_MAX_STEP, now: frameMs });
   // ---- one frame ----
   // the banner names the killer through the language file; the core's
   // marker (h.deadTo) is a key with its arguments ({key: "by.ghost"} or
@@ -100,7 +101,7 @@ export function installFrame(L) {
       });
       S.lastView = v;
       const drawn = smooth.frame(v, v.tick);
-      render.frame(drawn.view, drawn.alpha, { away: L.notDead(), calm: ghostsMine(drawn.view),
+      render.frame(drawn.view, drawn.alpha, { away: L.notDead(), calm: ghostsMine(drawn.view), at: frameMs(),
                                               lift: hooks.logCover ? hooks.logCover() : 0 });   // the log's share: the hints go above it
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),

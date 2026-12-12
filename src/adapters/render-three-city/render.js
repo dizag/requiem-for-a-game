@@ -86,10 +86,10 @@ export function createThreeCity(opts) {
     return p.z > 1 ? null : [(p.x + 1) / 2 * stage.canvas.width, (1 - p.y) / 2 * stage.canvas.height];
   }
 
-  /** @param {View} view  @param {number} alpha  @param {{away?:boolean, calm?:boolean}} [extras] */
+  /** @param {View} view  @param {number} alpha  @param {{away?:boolean, calm?:boolean, at?:number}} [extras] at: the frame's ms (the loop's clock) */
   function frame(view, alpha, extras) {
     if (!stage || !view || !view.maze) return;
-    const now = performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
+    const now = extras?.at ?? performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
     if (parts.maze.update(view)) {
       parts.quarters.build(parts.maze.rects, view.cols, view.rows);
       parts.skyline?.build(view.cols, view.rows); parts.streets?.build(view);
