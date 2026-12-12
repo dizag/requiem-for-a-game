@@ -4,6 +4,12 @@
 export const CITY_3D = Object.freeze({
   query: { key: "render", value: "city" },
   cellM: 40,                         // one maze cell
+  // the graphics card: maxDpr the sharpest the 3D canvas gets (x the screen's CSS px); lostReloadS how
+  // long the picture may stay lost (black) before the page reloads itself
+  gpu: { antialias: true, maxDpr: 3, lostReloadS: 4 },
+  // on a phone (owner 2026-12-12: iPhone 17 + Chrome went black — the phone ran out of graphics
+  // memory: a 3x screen, 4096 px shadows): laid over the look (app/city-look.js), lighter
+  phone: { gpu: { antialias: false, maxDpr: 2 }, light: { shadowMapPx: 1024 }, decal: { anisotropy: 2 } },
   // the wall rectangles (render-three-city/wall-rects.js): a block is a stone plinth with houses on it,
   // a block on the map's edge a park, a one-cell-thin rectangle a low quay with a parapet
   plinths: {

@@ -154,8 +154,11 @@ const seatTints = createSeatTints();   // the other players' map colours
 // ?render=city (docs/city-3d-plan.md): the 3D city instead of the 2D canvas; it loads only when asked
 const cityWanted = new URLSearchParams(location.search).get(CITY_3D.query.key) === CITY_3D.query.value;
 // ?look= which version of the city (src/config/city-looks.js; owner 2026-12-12: to compare them)
-const look = cityLook(CITY_3D, CITY_LOOKS, new URLSearchParams(location.search).get(CITY_LOOKS.key));
-const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, () => window.devicePixelRatio || 1), sprites: DRAW,
+// a phone gets the lighter city (CITY_3D.phone: its graphics memory is small)
+const look = cityLook(CITY_3D, CITY_LOOKS, new URLSearchParams(location.search).get(CITY_LOOKS.key), { phone: !isDesktopBrowser(navigator) });
+// the canvas's sharpness: the screen's, no more than the city's maxDpr
+const dprOf = () => Math.min(window.devicePixelRatio || 1, cityWanted ? look.config.gpu.maxDpr : Infinity);
+const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, dprOf), sprites: DRAW, reload: () => location.reload(),
                      seatTint: seatTints.of, seatEmblem: seatTints.emblem, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                      goal: () => mission.goal()?.side ?? null };
 const render = cityWanted
@@ -397,7 +400,7 @@ const viewMode = createViewMode({
   model: new ViewModel({ desktopBrowser: isDesktopBrowser(navigator), store: storeOf("localStorage") }),
   body: document.body, sets: INPUT_SETS, render, view: viewToggle,
   parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
-                          dpr: () => window.devicePixelRatio || 1, fillMobile: cityWanted })],
+                          dpr: dprOf, fillMobile: cityWanted })],
 });
 $("exit").addEventListener("click", byView(() => viewMode.view(), { mobile: () => exitRoom(), desktop: () => exitConfirm.ask() }));
 // a tab close / reload / navigation: my owned maze sends its last snapshot

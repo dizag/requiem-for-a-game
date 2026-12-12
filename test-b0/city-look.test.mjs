@@ -30,3 +30,11 @@ test("every real look picks a quarter kind the renderer knows", () => {
   // owner 2026-12-12: the day buildings inside the moving night city — not wanted
   assert.equal(CITY_LOOKS.list["buildings-night"], undefined);
 });
+
+test("a phone gets the lighter city (owner 2026-12-12: iPhone went black), a computer does not", () => {
+  const pc = cityLook(CITY_3D, CITY_LOOKS, "neon").config, ph = cityLook(CITY_3D, CITY_LOOKS, "neon", { phone: true }).config;
+  assert.equal(pc.light.shadowMapPx, CITY_3D.light.shadowMapPx); assert.equal(pc.gpu.antialias, true);
+  assert.equal(ph.light.shadowMapPx, CITY_3D.phone.light.shadowMapPx); assert.equal(ph.gpu.maxDpr, CITY_3D.phone.gpu.maxDpr);
+  assert.equal(ph.gpu.antialias, false); assert.equal(ph.decal.pxPerCell, pc.decal.pxPerCell);   // only what phone names
+  assert.equal(ph.light.sun, pc.light.sun);
+});

@@ -23,6 +23,7 @@ import { Skyline } from "./skyline.js";
 import { MazeStreets } from "./maze-streets.js";
 import { Fx } from "./fx/fx.js";
 import { Props3D } from "./props/props-3d.js";
+import { watchContextLoss } from "./gpu-loss.js";
 
 // what stands on the blocks, by CITY_3D.quarter.kind (the look, src/config/city-looks.js)
 const QUARTERS = { towers: Quarters, kits: KitQuarters };
@@ -33,11 +34,12 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
  */
 export function createThreeCity(opts) {
   const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets);
-  let stage = null, parts = null, last = 0, mode = "follow-rotate";
+  let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null;
 
   /** layer: the see-through canvas over the surface, for the interface (the 2D canvas's top layer). */
   function mount(surface, layer) {
     stage = new Stage(surface, cfg); hud.mount(layer);
+    unwatch = watchContextLoss(surface, cfg.gpu.lostReloadS, opts.reload ?? (() => {}));
     parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg), dots: new DotsMesh(stage.scene, cfg),
               heroes: new Heroes(stage.scene, cfg, T), ghosts: new Ghosts(stage.scene, cfg, T),
               decal: new GroundDecal(stage.scene, cfg, opts, T),
@@ -94,7 +96,7 @@ export function createThreeCity(opts) {
     hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project });
   }
 
-  function dispose() { parts?.look.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
+  function dispose() { unwatch?.(); unwatch = null; parts?.look.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
 
   /** Cells -> surface pixels, as the last frame's camera sees them (the ground). */
   function toScreen(view, wx, wy) { return project(wx, wy, 0); }
