@@ -2,19 +2,11 @@
 // effects ... call to action"): rings running out from a spot and fading, one after another, and a
 // beam of light standing over it, breathing. Its colour can change (a flag's owner).
 //   cfg: CITY_3D.props.beacon — rings (how many at a time), fromM / toM (the ring's radius from / to),
-//   widthM, periodS (one ring's life), ringAlpha, beam {radiusM, heightM, alpha, breatheS}, liftM
+//   widthM, periodS (one ring's life), ringAlpha, beam {radiusM, foot, heightM, alpha, breatheS, fadePow, edgePow}, liftM
 import * as THREE from "three";
 
-let fade = null;      // the beam's see-through gradient, bottom solid .. top gone (shared)
-function fadeTex() {
-  if (fade) return fade;
-  const c = document.createElement("canvas"); c.width = 1; c.height = 64;
-  const g = c.getContext("2d"), grad = g.createLinearGradient(0, 64, 0, 0);
-  grad.addColorStop(0, "#fff"); grad.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = grad; g.fillRect(0, 0, 1, 64);
-  fade = new THREE.CanvasTexture(c);
-  return fade;
-}
+import { beamGlow } from "./beam-glow.js";
+
 const glow = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false,
   blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
 
@@ -29,9 +21,9 @@ export class Beacon {
       this.group.add(m);
       return m;
     });
-    const b = cfg.beam;
-    const beamMat = glow(this.color); beamMat.alphaMap = fadeTex();
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(b.radiusM, b.radiusM * b.foot, b.heightM, 20, 1, true), beamMat);
+    const b = cfg.beam;   // its light: beam-glow.js
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(b.radiusM, b.radiusM * b.foot, b.heightM, 20, 1, true),
+      beamGlow(this.color, b));
     this.beam.position.y = b.heightM / 2; this.beam.renderOrder = 2;
     this.group.add(this.beam);
   }
@@ -40,7 +32,7 @@ export class Beacon {
   paint(color) {
     this.color.set(color);
     for (const r of this.rings) r.material.color.copy(this.color);
-    this.beam.material.color.copy(this.color);
+    this.beam.material.uniforms.color.value.copy(this.color);
   }
 
   /** @param {number} t seconds  @param {number} [rate] 1: the config's pace; 2: twice as fast */
@@ -53,6 +45,6 @@ export class Beacon {
       m.material.opacity = c.ringAlpha * (1 - k) * (1 - k);
     });
     const b = c.beam;
-    this.beam.material.opacity = b.alpha * (0.55 + 0.45 * Math.sin(t * Math.PI * 2 * rate / b.breatheS));
+    this.beam.material.uniforms.opacity.value = b.alpha * (0.55 + 0.45 * Math.sin(t * Math.PI * 2 * rate / b.breatheS));
   }
 }
