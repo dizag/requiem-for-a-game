@@ -25,6 +25,7 @@ import { MazeStreets } from "./maze-streets.js";
 import { Fx } from "./fx/fx.js";
 import { Props3D } from "./props/props-3d.js";
 import { watchContextLoss } from "./gpu-loss.js";
+import { warmScene } from "./gpu-warm.js";
 import { createModelLoads } from "./model-loads.js";
 
 // what stands on the blocks, by CITY_3D.quarter.kind (the look, src/config/city-looks.js)
@@ -36,7 +37,8 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
  */
 export function createThreeCity(opts) {
   const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(new GLTFLoader());
-  let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null;
+  let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false;
+  models.watch((p) => { if (p.all && p.done === p.all) warm = true; });   // all in: to the video card next frame
 
   /** layer: the see-through canvas over the surface, for the interface (the 2D canvas's top layer). */
   function mount(surface, layer) {
@@ -84,6 +86,7 @@ export function createThreeCity(opts) {
       parts.quarters.build(parts.maze.rects, view.cols, view.rows);
       parts.skyline?.build(view.cols, view.rows); parts.streets?.build(view);
       stage.shadeArea({ minX: -cfg.cellM, maxX: view.cols * cfg.cellM, minZ: -cfg.cellM, maxZ: view.rows * cfg.cellM });
+      warm = true;
     }
     parts.dots.update(view); parts.skyline?.step(dt);
     parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt);
@@ -94,6 +97,7 @@ export function createThreeCity(opts) {
     parts.fx.update(view, dt, stage.camera, stage.canvas.height, fxAt);
     stage.fogFor(cfg.light.fog, parts.cam.dist - cfg.camera.follow.distanceM);
     stage.draw();
+    if (warm) { warm = false; warmScene(stage.renderer, stage.scene, stage.camera); }
     if (stage.canvas.dataset) stage.canvas.dataset.ghosts = parts.ghosts.shown().join(",");   // the ghosts drawn (gates)
     hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project });
   }

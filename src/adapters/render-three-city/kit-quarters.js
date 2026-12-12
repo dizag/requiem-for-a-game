@@ -115,7 +115,7 @@ export class KitQuarters {
     square.position.set(x, this.cfg.plinths.block.heightM + 0.1, z);
     square.receiveShadow = true;
     this.group.add(square);
-    this.#put(model, fit.scale, fit.turns, x, z);
+    this.#put(model, fit.scale * (spec.grow ?? 1), fit.turns, x, z);
   }
 
   #put(model, scale, turns, x, z, tall = 1) { this.#place(model.clone(true), scale, turns, x, z, tall); }
