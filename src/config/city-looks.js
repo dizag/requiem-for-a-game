@@ -66,8 +66,6 @@ export const CITY_LOOKS = Object.freeze({
     neon: {},
     // the same, with the neon city round the maze
     "neon-city": { skyline: { around: true } },
-    // the ready-made buildings (Kenney kits), three landmarks and trees, the night city round the
-    // maze with its glowing streets; the boats as they were then (lighter, no pools of light)
     // the ready-made buildings (Kenney kits), three landmarks and trees, by day as they were before the
     // night city: light plinths, light blue water, a pale sky (owner 2026-12-12: "further back, when
     // there was the pink, right after it without the pink"); the boats as they were then
@@ -82,20 +80,6 @@ export const CITY_LOOKS = Object.freeze({
       street: { canalColor: 0x6cb6c4 },
       // the sky: once pink (0xf4cfdc), now pale; fog: where the far city starts to fade, where it is gone
       light: { background: 0xdde8f0, fog: { nearM: 1600, farM: 6000 } },
-    },
-    // the same buildings at night, round them the neon night city with its glowing streets, dark
-    // plinths with a neon rim (the version just before the neon towers)
-    "buildings-night": { ...KITS, ...OLD_BOATS,
-      plinths: {
-        block: { color: 0x161a2b, topColor: 0x20263d, neon: { style: "band", color: 0x19c8ff, outsetM: 1.6, topShare: 0.6, glow: null } },
-        park: { topColor: 0x3d6230, neon: { style: "band", color: 0x19c8ff, outsetM: 1.6, topShare: 0.6, glow: null } },
-        fence: { neon: { style: "band", color: 0xff2bd6, outsetM: 1.6, topShare: 0.6 } },
-      },
-      // the old city round the maze: black walls, windows each its own tone, the streets glowing
-      skyline: { around: true, body: 0x05070f, tint: 0,
-                 roof: { innerGlow: 0.5, panelGlow: 0.5, rimGlow: 1 },
-                 windows: { widthM: 6, floorM: 7, lit: 0.22, frame: [0.18, 0.3], power: 0.65, neonMix: 0, spread: 0.46 },
-                 streets: { colors: [0xff2bd6, 0x19c8ff], edgeM: 14, glowM: 3, power: 0.45, carM: 60, carMps: 40 } },
     },
   },
 });

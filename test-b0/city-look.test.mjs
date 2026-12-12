@@ -24,8 +24,9 @@ test("no look or an unknown one is the fallback", () => {
 test("every real look picks a quarter kind the renderer knows", () => {
   for (const n of Object.keys(CITY_LOOKS.list))
     assert.ok(["towers", "kits"].includes(cityLook(CITY_3D, CITY_LOOKS, n).config.quarter.kind), n);
-  const day = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, night = cityLook(CITY_3D, CITY_LOOKS, "buildings-night").config;
+  const day = cityLook(CITY_3D, CITY_LOOKS, "buildings").config;
   assert.equal(day.skyline, null); assert.equal(day.plinths.block.neon, null); assert.equal(day.yard.color, 0x9ccf7e);
-  assert.equal(night.glowPool, null); assert.equal(night.mazeStreets, null); assert.equal(night.skyline.around, true);
-  assert.equal(night.quarter.zones[0].mix.tall, 3);
+  assert.equal(day.glowPool, null); assert.equal(day.mazeStreets, null); assert.equal(day.quarter.zones[0].mix.tall, 3);
+  // owner 2026-12-12: the day buildings inside the moving night city — not wanted
+  assert.equal(CITY_LOOKS.list["buildings-night"], undefined);
 });
