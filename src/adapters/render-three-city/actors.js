@@ -12,13 +12,13 @@ import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { createFlights } from "../render-canvas2d/jump.js";
 import { heroPose } from "./hero-pose.js";
 
-import { GlowPool } from "./glow-pool.js";
+import { glowPoolOf } from "./glow-pool.js";
 
 export class Heroes {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
   constructor(scene, cfg, T) {
     this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null;
-    this.jumps = createFlights(T); this.spots = []; this.pool = new GlowPool(cfg);
+    this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg);
     new GLTFLoader().loadAsync(cfg.hero.boatUrl).then((g) => { this.boat = this.#fit(g.scene); this.#reskin(); },
       (e) => console.warn("city-3d: boat did not load", e?.message ?? e));
   }
@@ -60,7 +60,7 @@ export class Heroes {
   // pivot: where the hero is and its heading; tilt (inside it): the lean, the slide and the bob
   #make() {
     const pivot = new THREE.Group(), tilt = new THREE.Group(), body = this.#body();
-    const halo = this.pool.make(this.cfg.glowPool.hero);
+    const halo = this.pool.make(this.cfg.glowPool?.hero);
     tilt.add(body); pivot.add(tilt); this.scene.add(pivot, halo);
     return { pivot, halo, tilt, body, fly: null, chase: null, boat: !!this.boat, alpha: 1 };
   }

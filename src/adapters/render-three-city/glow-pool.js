@@ -12,6 +12,18 @@ function fadeTexture(px = 64) {
   return new THREE.CanvasTexture(c);
 }
 
+/** The pool for this look: GlowPool, or NoGlow when CITY_3D.glowPool is null (the buildings look). */
+export function glowPoolOf(cfg) { return cfg.glowPool ? new GlowPool(cfg) : new NoGlow(); }
+
+/** No pools: empty holders, so the heroes and the ghosts need no ifs. */
+class NoGlow {
+  make() { return new THREE.Object3D(); }
+  paint() {}
+  place() {}
+  drop(mesh) { mesh.removeFromParent(); }
+  dispose() {}
+}
+
 export class GlowPool {
   /** @param {Object} cfg CITY_3D */
   constructor(cfg) {

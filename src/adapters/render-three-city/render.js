@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { Stage } from "./stage.js";
 import { MazeMesh } from "./maze-mesh.js";
 import { Quarters } from "./quarters.js";
+import { KitQuarters } from "./kit-quarters.js";
 import { DotsMesh } from "./dots-mesh.js";
 import { Heroes } from "./actors.js";
 import { Ghosts } from "./ghosts.js";
@@ -21,6 +22,9 @@ import { Skyline } from "./skyline.js";
 import { MazeStreets } from "./maze-streets.js";
 import { Fx } from "./fx/fx.js";
 
+// what stands on the blocks, by CITY_3D.quarter.kind (the look, src/config/city-looks.js)
+const QUARTERS = { towers: Quarters, kits: KitQuarters };
+
 /**
  * @param {Object} opts  config: src/config/city-3d.js CITY_3D; the rest as the 2D canvas's options
  *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js)
@@ -32,11 +36,11 @@ export function createThreeCity(opts) {
   /** layer: the see-through canvas over the surface, for the interface (the 2D canvas's top layer). */
   function mount(surface, layer) {
     stage = new Stage(surface, cfg); hud.mount(layer);
-    parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new Quarters(stage.scene, cfg), dots: new DotsMesh(stage.scene, cfg),
+    parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg), dots: new DotsMesh(stage.scene, cfg),
               heroes: new Heroes(stage.scene, cfg, T), ghosts: new Ghosts(stage.scene, cfg, T),
               decal: new GroundDecal(stage.scene, cfg, opts, T),
               rings: new HeroRings(stage.scene, cfg, T, (i) => (opts.seatTint ? opts.seatTint(i) : null)),
-              cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: new Skyline(stage.scene, cfg), streets: new MazeStreets(stage.scene, cfg) };
+              cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: cfg.skyline ? new Skyline(stage.scene, cfg) : null, streets: cfg.mazeStreets ? new MazeStreets(stage.scene, cfg) : null };
     parts.cam.set(mode);
     const cam = parts.cam;
     parts.look = new LookInput(surface, { active: () => mode === "fixed-north", zoom: (n) => cam.zoom(n),
@@ -71,10 +75,10 @@ export function createThreeCity(opts) {
     const now = performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
     if (parts.maze.update(view)) {
       parts.quarters.build(parts.maze.rects, view.cols, view.rows);
-      parts.skyline.build(view.cols, view.rows); parts.streets.build(view);
+      parts.skyline?.build(view.cols, view.rows); parts.streets?.build(view);
       stage.shadeArea({ minX: -cfg.cellM, maxX: view.cols * cfg.cellM, minZ: -cfg.cellM, maxZ: view.rows * cfg.cellM });
     }
-    parts.dots.update(view);
+    parts.dots.update(view); parts.skyline?.step(dt);
     parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt);
     parts.decal.update(view, dt, (i) => parts.heroes.spot(i));
     parts.rings.update(view, (i) => parts.heroes.spot(i));
@@ -86,7 +90,7 @@ export function createThreeCity(opts) {
     hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project });
   }
 
-  function dispose() { parts?.look.dispose(); parts?.decal.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline.dispose(); parts?.streets.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
+  function dispose() { parts?.look.dispose(); parts?.decal.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
 
   /** Cells -> surface pixels, as the last frame's camera sees them (the ground). */
   function toScreen(view, wx, wy) { return project(wx, wy, 0); }

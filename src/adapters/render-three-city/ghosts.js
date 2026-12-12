@@ -12,7 +12,7 @@ import { DIRS, yawOf, yawOfWay } from "./coords.js";
 import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { GhostShadow } from "./ghost-shadow.js";
-import { GlowPool } from "./glow-pool.js";
+import { glowPoolOf } from "./glow-pool.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
 import { GhostPaint } from "./ghost-paint.js";
@@ -25,7 +25,7 @@ export class Ghosts {
     this.geo = { body: new THREE.SphereGeometry(r, 20, 14), eye: new THREE.SphereGeometry(r * e.eyeShare, 12, 8),
                  pupil: new THREE.SphereGeometry(r * e.pupilShare, 10, 6) };
     this.mat = { eye: new THREE.MeshBasicMaterial({ color: T.ghost.eye }), pupil: new THREE.MeshBasicMaterial({ color: T.ghost.pupil }) };
-    this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg); this.pool = new GlowPool(cfg);
+    this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg); this.pool = glowPoolOf(cfg);
     new GLTFLoader().loadAsync(cfg.ghost.model.url).then((g) => this.#take(g.scene),
       (e) => console.warn("city-3d: ghost model did not load", e?.message ?? e));
   }

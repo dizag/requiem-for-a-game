@@ -21,7 +21,7 @@ export const CITY_3D = Object.freeze({
   // fill: the share of the lot a tower takes; thinShare: up to that much less on a side; marginM off
   // the plinth's edge. A block's zone by its distance from the board's middle (0 middle .. 1 corner;
   // the first zone with d <= upTo): its towers' height h [low, high] metres. seed: the same maze, the same towers
-  quarter: { seed: 11, lotM: 54, fill: 0.72, thinShare: 0.25, marginM: 2,
+  quarter: { kind: "towers", seed: 11, lotM: 54, fill: 0.72, thinShare: 0.25, marginM: 2,
              zones: [{ upTo: 0.3, h: [70, 150] }, { upTo: 0.65, h: [40, 95] }, { upTo: 1, h: [22, 55] }] },
   // the dark glass under and round the maze: opacity 1 solid .. 0 gone; the neon city (skyline) shows
   // through it (owner 2026-12-12: "the neon background should show under the maze")
