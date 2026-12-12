@@ -8,6 +8,7 @@ import { moveGhost, ghostBudgetMil } from "../controllers/ghost-move.js";
 import { TIMER } from "../machine/timers.js";
 import { cellOf } from "../machine/util.js";
 import { lateTurn } from "../controllers/late-turn.js";
+import { earlyTurn } from "../controllers/early-turn.js";
 
 // c: {w, MACH, HK}; f: {hitWall, HERO_MAZE, GHOST_MAZE, heroAtCenter,
 // aimGhost, killCheck, setPowAtTick} -> {tick}
@@ -138,7 +139,10 @@ function installStep(c, f){
     }
     // the late turn (controllers/late-turn.js): a side want that came just
     // after the hero passed a centre open that way turns there after all
-    for (const h of w.heroes) lateTurn(h, w.numbers.LATE_TURN_MC, enterHero, walkHero);
+    // and its mirror (controllers/early-turn.js): a side want just before a centre open that way
+    // walks on to it and turns now, not "QUEUED"
+    for (const h of w.heroes) lateTurn(h, w.numbers.LATE_TURN_MC, enterHero, walkHero) ||
+                              earlyTurn(h, w.numbers.EARLY_TURN_MC, enterHero, walkHero);
     setPowAtTick(w.heroes.map(h => h.pow > 0));   // hero x hero, owned (heroPowState)
     for (let s = 0; s < TICK_MS / SUB_MS && w.state === "play"; s++){
       substep();

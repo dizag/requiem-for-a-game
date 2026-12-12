@@ -109,7 +109,7 @@ const PIXEL_NIGHT = {
   hud: { text: "#cfe0ff", sub: "#9fb0e8", win: "#5dff8f", lose: "#ff5a5a",
          queued: "#7dfcff", wallWarn: "rgba(255,90,90,.95)",
          miniBg: "rgba(3,7,20,.85)", miniRim: "rgba(77,242,255,.4)",
-         bannerBg: "rgba(2,5,16,.82)", bannerRim: "rgba(77,242,255,.28)",
+         bannerBg: "rgba(2,5,16,.38)", bannerRim: "rgba(77,242,255,.28)",
          dangerOuter: "255,45,85", dangerInner: "255,60,90",
          font: "ui-monospace,monospace" },
 };

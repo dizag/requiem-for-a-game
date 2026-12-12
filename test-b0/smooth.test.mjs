@@ -42,3 +42,26 @@ test("the world going back in time is drawn as is; the world is not touched", ()
   assert.equal(d.view.heroes[0].x, 3);
   assert.equal(d.alpha, 1);
 });
+
+test("a tick seen late does not twitch the drawing: it moves at an even pace", () => {
+  const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now });
+  let t = 10, x = 1, ms = 0;
+  s.frame(view(x), t);
+  const seen = [];
+  for (let f = 0; f < 400; f++) {                 // 8 ms frames; a tick every 50 ms, seen at the next frame
+    c.go(8); ms += 8;
+    if (ms >= 50) { ms -= 50; t++; x += 0.15; }
+    seen.push(s.frame(view(x), t).view.heroes[0].x);
+  }
+  const steps = seen.slice(200).map((v, i, a) => (i ? v - a[i - 1] : null)).slice(1);
+  const pace = 0.15 * 8 / 50;
+  assert.ok(steps.every((d) => Math.abs(d - pace) < pace * 0.3), `uneven: ${Math.min(...steps)}..${Math.max(...steps)}`);
+});
+
+test("the drawn hero is the newest one, only its place on the way", () => {
+  const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now });
+  s.frame(view(1), 10); c.go(50); s.frame(view(1.1), 11); c.go(25);
+  const v = view(1.2); v.heroes[0].pow = 9;
+  const d = s.frame(v, 12);
+  assert.equal(d.view.heroes[0].pow, 9);
+});

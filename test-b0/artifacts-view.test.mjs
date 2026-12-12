@@ -82,6 +82,10 @@ test("viewData lists pack with sel and time", () => {
   s.sel[h.id] = 9;
   assert.equal(view.viewData(w, 0).sel, 2, "sel past the end is clamped");
   assert.deepEqual(view.viewData(w, 0).shielded, [], "speed selected: no halo");
+  assert.deepEqual(view.viewData(w, 0).fast, [], "speed selected but off: not fast");
+  s.pack[h.id][2].on = true;
+  assert.deepEqual(view.viewData(w, 0).fast, [0], "speed on: fast (the 3D trail)");
+  s.pack[h.id][2].on = false;
   assert.deepEqual(buildView(w, 0, {}).plugins.artifacts, view.viewData(w, 0), "the View carries my entry");
   assert.deepEqual(buildView(w, 1, {}).plugins.artifacts.pack, [], "seat 1 sees its own pack");
   assert.equal(plugin.viewData({ layerState: {} }), null, "no layer: null");

@@ -16,6 +16,7 @@ const TODAY = {
   // owner 2026-12-05: about 25% faster (was hero 520/11/330, ghost 604/14/362)
   // owner 2026-12-06: 20% faster again (was hero 400/8/255, ghost 465/11/280)
   HERO_PACE: 333, HERO_EVERY: 40, HERO_BY: 7, HERO_MIN: 212, LATE_TURN_MC: 750,
+  EARLY_TURN_MC: 600,                  // owner 2026-12-12: "the turn right when I press" (new number)
   GHOST_PACE: 388, GHOST_EVERY: 40, GHOST_BY: 9, GHOST_MIN: 233,
   HPOW: 1100, RECHARGE_TICKS: 3600, ENERG_MAX: 2, COOLDOWN_TICKS: 100,
   TOWER_RESPAWN: 600,                  // owner 2026-11-28: the flag energizer comes back after 30 s

@@ -15,6 +15,8 @@
 //            with no hero seat, never for a foreign hero);
 //   shielded the ids of alive heroes whose selected slot absorbs and is on
 //            (a halo);
+//   fast     the ids of alive heroes running faster than the base pace (a
+//            speed slot on, or a dash; effects.js pacePct): the 3D speed trail;
 //   jumps    the recent jumps [{id, x0, y0, x1, y1, tick}] (cells: from,
 //            to; tick: the one it happened in), from w.artFx, the jump's
 //            view note (effects.js), which is in no hash and no serialize:
@@ -34,7 +36,7 @@
 import { CATALOG } from "./catalog.js";
 import { artOf } from "./layer.js";
 import { clampSel } from "./pack.js";
-import { keptJumps } from "./effects.js";
+import { keptJumps, pacePct, BASE_PCT } from "./effects.js";
 import { keyXY } from "../../core/machine/util.js";
 
 const own = Object.prototype.hasOwnProperty;
@@ -77,6 +79,7 @@ function viewData(w, heroId){
     floor: s.floor.map((f) => ({ ...xy(f.key), sprite: rowOf(f.type).sprite,
                                 ...BAIT_SEEN[f.bait === 1 && seesBait(w, h, heroId)]() })),
     shielded: heroes.filter((o) => o.alive && absorbs(s, o)).map((o) => o.id),
+    fast: heroes.filter((o) => o.alive && pacePct(w, o) > BASE_PCT).map((o) => o.id),
     jumps: jumpsOf(w),
     bombs: s.bombs.map((b) => ({ ...xy(b.key), fuse: b.fuse })),
     flames: s.flames.map((f) => xy(f.key)),

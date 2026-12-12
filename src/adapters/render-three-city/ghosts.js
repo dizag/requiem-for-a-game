@@ -1,0 +1,134 @@
+// render-three-city/ghosts.js — the ghosts: a soft shadow on the water marks each ghost's own place
+// (the 2D point, ghost-shadow.js); over it a vehicle model (CITY_3D.ghost.model), whose orange parts
+// take the ghost's own colour (ghost-paint.js), flies after it as the boat flies after its ring
+// (boat-chase.js: the spring; flight.js: the smooth turn, the lean, the bob); a glowing ball with two
+// eyes until the model has loaded (or when it does not).
+// As the 2D canvas (draw.js ghostCol / drawGhost): its own colour; blue and blinking while a hero
+// it fears is on power (frightFor); eaten, its model fades out where it was hit (ghost.eatenFadeS),
+// then only its eyes fly home. Only the ghosts the View lets
+// this viewer see in the maze (see.maze) are drawn.
+import * as THREE from "three";
+import { DIRS, yawOf, yawOfWay } from "./coords.js";
+import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
+import { startFlight, stepFlight, bobOf } from "./flight.js";
+import { GhostShadow } from "./ghost-shadow.js";
+import { GlowPool } from "./glow-pool.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
+import { GhostPaint } from "./ghost-paint.js";
+
+export class Ghosts {
+  /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
+  constructor(scene, cfg, T) {
+    this.scene = scene; this.cfg = cfg; this.T = T; this.list = []; this.drawn = [];
+    const r = cfg.ghost.radiusM, e = cfg.ghost.eyes;
+    this.geo = { body: new THREE.SphereGeometry(r, 20, 14), eye: new THREE.SphereGeometry(r * e.eyeShare, 12, 8),
+                 pupil: new THREE.SphereGeometry(r * e.pupilShare, 10, 6) };
+    this.mat = { eye: new THREE.MeshBasicMaterial({ color: T.ghost.eye }), pupil: new THREE.MeshBasicMaterial({ color: T.ghost.pupil }) };
+    this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg); this.pool = new GlowPool(cfg);
+    new GLTFLoader().loadAsync(cfg.ghost.model.url).then((g) => this.#take(g.scene),
+      (e) => console.warn("city-3d: ghost model did not load", e?.message ?? e));
+  }
+
+  // the loaded model: sized to lengthM, centred on its origin; its colour map to repaint per ghost
+  #take(model) {
+    const m = this.cfg.ghost.model, box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+    const c = box.getCenter(new THREE.Vector3()), s = m.lengthM / Math.max(size.x, size.y, size.z);
+    model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
+    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; this.paint ??= o.material.map ? new GhostPaint(o.material.map, m.accent) : null; } });
+    this.model = model;
+    this.list.forEach((g) => this.#dress(g));
+  }
+
+  // a ghost gets its own copy of the model, with materials of its own (its own colour map)
+  #dress(g) {
+    if (!this.model || g.ship) return;
+    const ship = this.model.clone(true), { glow, shade } = this.cfg.ghost.model;
+    ship.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = o.material.clone();
+      o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveIntensity = glow; o.material.color.multiplyScalar(shade);
+    });
+    g.ship = ship; g.tilt.add(ship); g.body.visible = false; g.tint = null;
+  }
+
+  // the ghost's colour on its model's accent parts (the map remade only when it changes)
+  #tint(g, color) {
+    if (!g.ship || !this.paint || g.tint === color) return;
+    const map = this.paint.map(color);
+    g.ship.traverse((o) => { if (o.isMesh) { o.material.map = map; o.material.emissiveMap = map; o.material.needsUpdate = true; } });
+    g.tint = color;
+  }
+
+  // a ghost: its body and, in a group turned to its heading, two eyes with pupils looking ahead (+x)
+  #make() {
+    const r = this.cfg.ghost.radiusM, e = this.cfg.ghost.eyes, g = new THREE.Group(), look = new THREE.Group();
+    const body = new THREE.Mesh(this.geo.body, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
+    body.castShadow = true;
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(this.geo.eye, this.mat.eye), pupil = new THREE.Mesh(this.geo.pupil, this.mat.pupil);
+      eye.position.set(r * e.aheadShare, r * e.upShare, side * r * e.apartShare);
+      pupil.position.set(r * (e.aheadShare + e.eyeShare * 0.8), r * e.upShare, side * r * e.apartShare);
+      look.add(eye, pupil);
+    }
+    const turn = new THREE.Group(), tilt = new THREE.Group(), shade = this.shadow.make(), halo = this.pool.make(this.cfg.ghost.colors[0]);
+    turn.add(tilt); g.add(body, look, turn); this.scene.add(g, shade, halo);
+    const made = { g, body, look, turn, tilt, shade, halo, ship: null, tint: null, chase: null, fly: null };
+    this.#dress(made);
+    return made;
+  }
+
+  /** @param {Object} view  @param {number} [dt] seconds since the last frame */
+  update(view, dt = 0) {
+    const { cellM, ghost } = this.cfg, off = ghost.model.offDeg * Math.PI / 180, shown = view.ghosts.filter((g) => !g.see || g.see.maze);
+    const scared = frightFor(view, view.me);
+    this.drawn = shown.map((g) => String(g.ci));
+    while (this.list.length < shown.length) this.list.push(this.#make());
+    this.list.forEach((m, i) => {
+      const g = shown[i];
+      m.g.visible = m.shade.visible = m.halo.visible = !!g;
+      m.ci = g ? g.ci : null;
+      if (!g) { m.chase = m.fly = m.fade = null; m.wasEaten = undefined; return; }
+      const color = scared ? ghostCol(this.T, view, g, true) : ghost.colors[g.ci % ghost.colors.length];
+      const [dx, dz] = DIRS[((g.h % 4) + 4) % 4], yaw = -Math.atan2(dz, dx);
+      // the model flies after the ghost's own place; its nose: its own way, else the ghost's heading.
+      // Eaten (the game sends it home that same tick), it stays where it was hit while it fades out
+      const justEaten = !!g.eaten && m.wasEaten === false; m.wasEaten = !!g.eaten;
+      if (justEaten && m.ship && m.chase) m.fade = { t: 0 };
+      if (m.fade && (!g.eaten || (m.fade.t += dt) >= ghost.eatenFadeS)) { m.fade = null; this.#alpha(m, 1); }
+      if (!m.fade) m.chase = m.chase ? stepChase(m.chase, g.x, g.y, dt, ghost.chase) : startChase(g.x, g.y);
+      const want = chaseMoving(m.chase, ghost.chase) ? yawOfWay(m.chase.vx, m.chase.vy, off) : yawOf(g.h, off);
+      m.fly = m.fly ? stepFlight(m.fly, want, dt, ghost.flight) : startFlight(want);
+      this.shadow.place(m.shade, g.x * cellM, g.y * cellM);
+      m.shade.visible = m.halo.visible = !g.eaten;
+      this.pool.place(m.halo, m.chase.x, m.chase.y); this.pool.paint(m.halo, color);
+      if (m.ship) {                                  // the model; eaten: it fades, then only the eyes fly home
+        m.ship.visible = !g.eaten || !!m.fade; m.look.visible = !!g.eaten && !m.fade;
+        if (m.fade) this.#alpha(m, 1 - m.fade.t / ghost.eatenFadeS);
+        this.#tint(m, color);
+        // the model's nose is its +Z, its left +X: it leans and slides to the left on +bank / +slip
+        m.turn.rotation.y = m.fly.yaw;
+        m.tilt.rotation.set(0, 0, -m.fly.bank);
+        m.tilt.position.set(m.fly.slip, bobOf(m.fly, ghost.flight), 0);
+      } else {
+        m.body.visible = !g.eaten;                   // eaten: only the eyes
+        m.body.material.color.set(color); m.body.material.emissive.set(color); m.body.material.emissiveIntensity = ghost.glow;
+      }
+      m.look.rotation.y = yaw;
+      m.g.position.set(m.chase.x * cellM, ghost.hoverM, m.chase.y * cellM);
+    });
+  }
+
+  // the model see-through by a (1: solid again)
+  #alpha(m, a) {
+    m.ship.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material.opacity = a; o.material.transparent = a < 1; o.material.depthWrite = a === 1;
+    });
+  }
+
+  dispose() { this.paint?.dispose(); this.shadow.dispose(); this.list.forEach((m) => this.pool.drop(m.halo)); this.pool.dispose(); }
+
+  /** The ghosts drawn last frame, by ci (as strings). */
+  shown() { return this.drawn; }
+}

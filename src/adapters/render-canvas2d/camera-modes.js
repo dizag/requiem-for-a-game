@@ -37,6 +37,13 @@ const ANCHOR_UP = 140;               // my hero's height above the bottom (follo
 const QUEUED = { 1: "QUEUED: RIGHT ▸", 3: "QUEUED: LEFT ◂" };
 const DIR_KEYS = ["dir.0", "dir.1", "dir.2", "dir.3"];   // N E S W
 
+// the overlay texts by mode: queued(hero, dw, t) the queued turn, wall(t) the wall hint
+// (exported: the 3D city shows the same texts for the same camera modes)
+const HINTS = Object.freeze({
+  "follow-rotate": { queued: (hero, dw) => QUEUED[dw] || "QUEUED: BACK ⇄", wall: () => "WALL — TURN OR 2×TAP = BACK" },
+  "fixed-north": { queued: (hero, dw, t) => t("queue.compass", { dir: t(DIR_KEYS[hero.want]) }), wall: (t) => t("wall.compass") },
+});
+
 const anchorOf = (W, H) => [W / 2, H - ANCHOR_UP];
 
 function turnedTo(AX, AY, px, py, c, s){
@@ -61,8 +68,7 @@ function followFrame(v, at, W, H){
     actor: (ctx, p, draw) => draw(p[0], p[1]),
     grow(){},
     minimap: true, marker: true, fit: null,
-    queued: (hero, dw) => QUEUED[dw] || "QUEUED: BACK ⇄",
-    wall: () => "WALL — TURN OR 2×TAP = BACK",
+    ...HINTS["follow-rotate"],
   };
 }
 
@@ -84,8 +90,7 @@ function northFrame(v, at, W, H, prev, desk){
     grow(ctx){ ctx.scale(k, k); },
     minimap: !f.whole, marker: false,
     fit: { ...f, cols: v.cols, rows: v.rows, W, H },
-    queued: (hero, dw, t) => t("queue.compass", { dir: t(DIR_KEYS[hero.want]) }),
-    wall: (t) => t("wall.compass"),
+    ...HINTS["fixed-north"],
   };
 }
 
@@ -118,4 +123,4 @@ const MODES = Object.freeze({
   },
 });
 
-export { MODES };
+export { MODES, HINTS };

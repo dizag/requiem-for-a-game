@@ -10,6 +10,7 @@ import { DEFAULTS, DESKTOP, AUDIO } from "../config/numbers.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
+import { CITY_3D } from "../config/city-3d.js";
 import { CELL as TERRAIN } from "../core/layers/terrain.js";
 import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
@@ -148,10 +149,16 @@ for (const p of Core.STD_PLUGINS)
 const seatTints = createSeatTints();   // the other players' map colours
 // the delivery guide (owner 2026-12-06): the door to leave by, while I carry a package
 // desktop mode Task 7: the desktop canvas is CSS px x DPR, so the fit's px numbers are too (desk-scale.js)
-const render = createCanvas2D({ assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, () => window.devicePixelRatio || 1), sprites: DRAW, seatTint: seatTints.of, seatEmblem: seatTints.emblem,
-                               ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
-                               goal: () => mission.goal()?.side ?? null });
+// ?render=city (docs/city-3d-plan.md): the 3D city instead of the 2D canvas; it loads only when asked
+const cityWanted = new URLSearchParams(location.search).get(CITY_3D.query.key) === CITY_3D.query.value;
+const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, () => window.devicePixelRatio || 1), sprites: DRAW,
+                     seatTint: seatTints.of, seatEmblem: seatTints.emblem, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
+                     goal: () => mission.goal()?.side ?? null };
+const render = cityWanted
+  ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, config: CITY_3D })
+  : createCanvas2D(renderOpts);
 render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
+if (cityWanted) document.body.dataset.render = "city";   // index.html: the city's window as wide as the buttons
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel"), log: (k, a) => eventLog.say(k, a) });
 
 // the COMMAND panel's small plan: the renderer's colours (ghosts by ci, heroes by
@@ -386,7 +393,7 @@ const viewMode = createViewMode({
   model: new ViewModel({ desktopBrowser: isDesktopBrowser(navigator), store: storeOf("localStorage") }),
   body: document.body, sets: INPUT_SETS, render, view: viewToggle,
   parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
-                          dpr: () => window.devicePixelRatio || 1 })],
+                          dpr: () => window.devicePixelRatio || 1, fillMobile: cityWanted })],
 });
 $("exit").addEventListener("click", byView(() => viewMode.view(), { mobile: () => exitRoom(), desktop: () => exitConfirm.ask() }));
 // a tab close / reload / navigation: my owned maze sends its last snapshot

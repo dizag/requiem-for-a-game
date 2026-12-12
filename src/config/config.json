@@ -1,6 +1,6 @@
 {
   "base":       { "speed": 100, "cell": 1, "second": 1 },
-  "hero":       { "powerSpeed": 110, "lateTurn": 75,
+  "hero":       { "powerSpeed": 110, "lateTurn": 75, "earlyTurn": 60,
                   "speed": { "base": 333, "progress": { "every": 40, "by": 7, "min": 212 } } },
   "ghosts": {
     "speed":      { "base": 388, "progress": { "every": 40, "by": 9, "min": 233 } },

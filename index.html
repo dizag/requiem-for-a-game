@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Requiem for a Game</title>
-<script type="importmap">{ "imports": {} }</script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <script src="src/app/warm.js"></script>
 <style>
   html{color-scheme:dark}
@@ -20,6 +20,13 @@
   /* owner 2026-12-08: the canvas's box — the maze, the minimap's layer over
      every HUD text (the menu covers it; it takes no clicks) and the event log */
   .cv-box{position:relative;width:fit-content;max-width:100%}
+  /* the 3D city (?render=city) on a phone: the window as wide as the button bar (.btns), the canvas
+     filling it (view-mode/surface.js fillMobile sizes its pixels to the box) */
+  /* owner 2026-12-12: taller, so more of the city shows */
+  body[data-render="city"]:not([data-view="desktop"]) .cv-box{width:460px;max-width:96vw;height:min(72vh,780px)}
+  body[data-render="city"]:not([data-view="desktop"]) #cv{width:100%;height:100%;max-height:none;box-sizing:border-box}
+  body[data-render="city"][data-view="desktop"] #cv{cursor:grab;touch-action:none}
+  body[data-render="city"][data-view="desktop"] #cv:active{cursor:grabbing}
   #miniCv{position:absolute;inset:0;z-index:45;width:100%;height:100%;box-sizing:border-box;
     max-width:none;max-height:none;background:none;border-color:transparent;box-shadow:none;pointer-events:none}
   #menu.show ~ .wrap #miniCv{visibility:hidden}
@@ -128,6 +135,9 @@
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:12px;cursor:pointer}
   /* the middle button: the selected backpack piece (bomb, jump, ...) */
   .btns button.use{flex:0 0 72px;font-size:26px;background:linear-gradient(180deg,#ffd94a,#ff8a3d)}
+  /* the turn row: smaller and lower (owner 2026-12-12) */
+  #padRow button{padding:10px 0;font-size:14px}
+  #padRow button.use{font-size:20px}
   .btns button.small{font-size:14px;padding:12px 0;background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
   /* the owner's command panel (B0 T16): under the maze, never over it */
   #cmd{display:flex;flex-direction:column;align-items:center;gap:6px;width:460px;max-width:96vw}

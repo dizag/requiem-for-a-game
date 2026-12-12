@@ -1,0 +1,59 @@
+// render-three-city/hero-rings.js — under every boat its player's colour ring and, on power, the
+// 2D power ring just outside it (draw.js heroCol / powerRing — shared, not copied). Each ring is
+// its own small flat sheet that moves with its boat every frame (owner 2026-12-12: painted on the
+// street sheet, ground-decal.js, it lagged behind the boat in steps and flickered). A sheet is
+// repainted only when its colour or power changes.
+import * as THREE from "three";
+import { CELL, heroCol, powerRing } from "../render-canvas2d/draw.js";
+
+const PAD = 10;                                  // 2D units round the ring: the power ring and its width
+
+export class HeroRings {
+  /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D (cellM, decal)  @param {Object} T the 2D theme  @param {(i:number)=>any} tint */
+  constructor(scene, cfg, T, tint) {
+    this.scene = scene; this.cfg = cfg; this.T = T; this.tint = tint; this.bySeat = [];
+  }
+
+  #make() {
+    const d = this.cfg.decal, half = d.ringCells * CELL + PAD, px = Math.ceil(2 * half * d.ringPxPerUnit);
+    const canvas = document.createElement("canvas"); canvas.width = canvas.height = px;
+    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = d.anisotropy;
+    const sideM = 2 * half / CELL * this.cfg.cellM;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sideM, sideM),
+      new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, toneMapped: false }));   // solid: the boat over it hides it
+    mesh.rotation.x = -Math.PI / 2; this.scene.add(mesh);
+    return { mesh, canvas, tex, half, key: null };
+  }
+
+  // the ring's own picture: the 2D ring at its centre, in 2D units
+  #paint(r, col, pow) {
+    const key = `${col}|${pow > 0}`;
+    if (r.key === key) return;
+    r.key = key;
+    const ctx = r.canvas.getContext("2d"), k = r.canvas.width / (2 * r.half), R = this.cfg.decal.ringCells * CELL;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, r.canvas.width, r.canvas.height);
+    ctx.setTransform(k, 0, 0, k, r.canvas.width / 2, r.canvas.height / 2);
+    ctx.strokeStyle = col; ctx.lineWidth = this.cfg.decal.ringW;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+    powerRing(ctx, this.T, pow, 0, 0, R);
+    r.tex.needsUpdate = true;
+  }
+
+  /** @param {Object} v the View  @param {(i:number)=>({x:number,y:number}|null)} at where a hero is drawn (cells) */
+  update(v, at) {
+    const { cellM, decal } = this.cfg;
+    v.heroes.forEach((h, i) => {
+      const r = this.bySeat[i] ?? (this.bySeat[i] = this.#make()), p = at(i);
+      r.mesh.visible = !!p && h.alive && !h.done;
+      if (!r.mesh.visible) return;
+      this.#paint(r, heroCol(this.T, v, i, this.tint), h.pow);
+      r.mesh.position.set(p.x * cellM, decal.liftM + decal.ringLiftM, p.y * cellM);
+    });
+    for (let i = v.heroes.length; i < this.bySeat.length; i++) this.bySeat[i].mesh.visible = false;
+  }
+
+  dispose() {
+    for (const r of this.bySeat) { this.scene.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh.material.dispose(); r.tex.dispose(); }
+    this.bySeat = [];
+  }
+}

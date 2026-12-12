@@ -184,6 +184,15 @@ test("desktop: the backing store is the box x DPR; mobile: back to 460x640", () 
   assert.equal(stops, 1);
   assert.equal(watched, null);
 });
+test("fillMobile (the 3D city): mobile keeps the canvas fitted to its box", () => {
+  const canvas = { width: 460, height: 640 };
+  let watched = null;
+  const s = createSurface({ canvas, box: {}, observe: (el, f) => { watched = f; return () => { watched = null; }; },
+                            dpr: () => 2, fillMobile: true });
+  s.mobile();
+  watched({ width: 460, height: 500 });
+  assert.deepEqual([canvas.width, canvas.height], [920, 1000]);
+});
 
 // ---- the DPR scale of the desktop numbers ----
 test("cellMin / cellMax scale by the live DPR; edgeCells (squares) does not", () => {

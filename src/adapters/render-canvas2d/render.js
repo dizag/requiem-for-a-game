@@ -32,6 +32,7 @@ import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap, drawWaiting, drawHints } from "./overlays.js";
 import { guideCell, arrowAt, drawDoor, drawArrow } from "./guide.js";
 import { heroEmblem } from "./emblems.js";
+import { bannerOf, waitingOf } from "./banner-text.js";
 import { MODES } from "./camera-modes.js";
 import { inUi, atUi } from "./ui-scale.js";
 import { CELL, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf, powerRing,
@@ -127,9 +128,7 @@ function createCanvas2D(opts){
     const W = el.width, H = el.height;
     const F = T.hud.font;
     const u = MODES[mode].ui(opts.desktop);
-    const net = v.net;
-    const live = !!(net && !net.dead && !net.watch && !net.lobby);
-    if (v.state === "ready" && live){       // the shared maze has not started
+    if (waitingOf(v)){                       // the shared maze has not started
       ctx.fillStyle = T.bg.waiting;
       ctx.fillRect(0, 0, W, H);
       inUi(ctx, u, () => drawWaiting(ctx, T, W / u, H / u));
@@ -245,27 +244,9 @@ function createCanvas2D(opts){
     // 4. overlays, in UI units (W, H: the surface / u)
     inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u, !!(ex && ex.calm)));
 
-    const msg = v.msg ? t(v.msg, v.msgArgs) : "";
-    let txt = v.state === "ready"
-      ? (net && net.dead ? msg : t("start.prompt"))
-      : msg;
-    // a watcher has no seat: hero is the view's fallback, never "my" death
-    if (down && !(net && net.watch)) txt = v.deathText || t("death.banner");
-    let sub = v.state !== "ready" ? t("banner.newGame") : "";
-    const cq = v.conquest;
-    if (cq){
-      if (v.state === "cool"){ txt = t("attempt.retryIn", { s: cq.secsLeft }); sub = ""; }
-      else if (v.state === "win" && cq.conquered){
-        txt = t("conquest.won");          // mine: a moment only, the loop owns it (loop-win.js)
-        sub = t(cq.ownerSeat === v.me ? "banner.command" : "banner.menu");
-      } else if (v.state === "ready" && cq.attempt > 1){
-        txt = t("attempt.n", { n: cq.attempt }); sub = t("start.prompt");
-      }
-    }
+    const { txt, sub, tone } = bannerOf(v, down, t);
     if (el.dataset) el.dataset.msg = txt || "";      // what the banner shows (gates)
-    if (txt)
-      banner(u, W, H, txt, sub, v.state === "win" ? T.hud.win
-        : (down || v.state === "over" || v.state === "cool") ? T.hud.lose : T.hud.text);
+    if (txt) banner(u, W, H, txt, sub, T.hud[tone]);
 
     // 5. the minimap, over everything (not while the whole maze shows)
     if (cam.minimap) drawMinimap(u, v, px, py);

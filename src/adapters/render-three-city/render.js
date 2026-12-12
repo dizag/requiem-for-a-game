@@ -1,0 +1,98 @@
+// render-three-city/render.js — the Render port (src/ports/render.js) as a 3D city: the maze's
+// walls are city blocks, the corridors streets over a canal, my hero the flying boat.
+// World, quarters of houses, dots, heroes (actors.js), ghosts (ghosts.js), the 2D game's flat drawings
+// on the streets (ground-decal.js: towers, items, bombs, the door, rings), the cameras (camera-rig.js)
+// and the interface layer (hud-layer.js). It reads only the View, its config and the 2D theme.
+/** @typedef {import("../../core/view.js").View} View */
+import * as THREE from "three";
+import { Stage } from "./stage.js";
+import { MazeMesh } from "./maze-mesh.js";
+import { Quarters } from "./quarters.js";
+import { DotsMesh } from "./dots-mesh.js";
+import { Heroes } from "./actors.js";
+import { Ghosts } from "./ghosts.js";
+import { GroundDecal } from "./ground-decal.js";
+import { themeOf } from "../render-canvas2d/draw.js";
+import { CameraRig } from "./camera-rig.js";
+import { LookInput } from "./look-input.js";
+import { HeroRings } from "./hero-rings.js";
+import { HudLayer } from "./hud-layer.js";
+import { Skyline } from "./skyline.js";
+import { MazeStreets } from "./maze-streets.js";
+import { Fx } from "./fx/fx.js";
+
+/**
+ * @param {Object} opts  config: src/config/city-3d.js CITY_3D; the rest as the 2D canvas's options
+ *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js)
+ */
+export function createThreeCity(opts) {
+  const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets);
+  let stage = null, parts = null, last = 0, mode = "follow-rotate";
+
+  /** layer: the see-through canvas over the surface, for the interface (the 2D canvas's top layer). */
+  function mount(surface, layer) {
+    stage = new Stage(surface, cfg); hud.mount(layer);
+    parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new Quarters(stage.scene, cfg), dots: new DotsMesh(stage.scene, cfg),
+              heroes: new Heroes(stage.scene, cfg, T), ghosts: new Ghosts(stage.scene, cfg, T),
+              decal: new GroundDecal(stage.scene, cfg, opts, T),
+              rings: new HeroRings(stage.scene, cfg, T, (i) => (opts.seatTint ? opts.seatTint(i) : null)),
+              cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: new Skyline(stage.scene, cfg), streets: new MazeStreets(stage.scene, cfg) };
+    parts.cam.set(mode);
+    const cam = parts.cam;
+    parts.look = new LookInput(surface, { active: () => mode === "fixed-north", zoom: (n) => cam.zoom(n),
+                                          drag: (dx, dy) => cam.drag(dx, dy, surface.height), reset: () => cam.resetLook() });
+  }
+
+  // what the effects ask of the actors (fx/fx.js)
+  const fxAt = { hero: (id) => parts.heroes.motion(id), ghostColor: (ci) => cfg.ghost.colors[ci % cfg.ghost.colors.length] };
+
+  /** The boat to follow, on the ground: my hero or the hero I watch (null: none). */
+  function target(view) {
+    const h = parts.heroes.at(view.watching ?? view.me);
+    return h ? new THREE.Vector3(h.x, 0, h.z) : null;
+  }
+
+  /** The maze in metres, cell edges included. */
+  function areaOf(view) {
+    const c = cfg.cellM / 2;
+    return { minX: -c, maxX: (view.cols - 1) * cfg.cellM + c, minZ: -c, maxZ: (view.rows - 1) * cfg.cellM + c };
+  }
+
+  /** Cells -> surface pixels of a point upM metres above the ground, by the last frame's camera. */
+  function project(wx, wy, upM = 0) {
+    if (!stage) return null;
+    const p = new THREE.Vector3(wx * cfg.cellM, upM, wy * cfg.cellM).project(stage.camera);
+    return p.z > 1 ? null : [(p.x + 1) / 2 * stage.canvas.width, (1 - p.y) / 2 * stage.canvas.height];
+  }
+
+  /** @param {View} view  @param {number} alpha  @param {{away?:boolean, calm?:boolean}} [extras] */
+  function frame(view, alpha, extras) {
+    if (!stage || !view || !view.maze) return;
+    const now = performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
+    if (parts.maze.update(view)) {
+      parts.quarters.build(parts.maze.rects, view.cols, view.rows);
+      parts.skyline.build(view.cols, view.rows); parts.streets.build(view);
+      stage.shadeArea({ minX: -cfg.cellM, maxX: view.cols * cfg.cellM, minZ: -cfg.cellM, maxZ: view.rows * cfg.cellM });
+    }
+    parts.dots.update(view);
+    parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt);
+    parts.decal.update(view, dt, (i) => parts.heroes.spot(i));
+    parts.rings.update(view, (i) => parts.heroes.spot(i));
+    parts.cam.update({ hero: target(view), view, area: areaOf(view), dt });
+    parts.fx.update(view, dt, stage.camera, stage.canvas.height, fxAt);
+    stage.fogFor(cfg.light.fog, parts.cam.dist - cfg.camera.follow.distanceM);
+    stage.draw();
+    if (stage.canvas.dataset) stage.canvas.dataset.ghosts = parts.ghosts.shown().join(",");   // the ghosts drawn (gates)
+    hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project });
+  }
+
+  function dispose() { parts?.look.dispose(); parts?.decal.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline.dispose(); parts?.streets.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
+
+  /** Cells -> surface pixels, as the last frame's camera sees them (the ground). */
+  function toScreen(view, wx, wy) { return project(wx, wy, 0); }
+
+  /** "follow-rotate" or "fixed-north" (camera-rig.js); an unknown mode keeps the current one. */
+  function setCamera(m) { if (m === "follow-rotate" || m === "fixed-north") { mode = m; parts?.cam.set(m); } }
+
+  return { mount, frame, dispose, toScreen, setCamera, camera: () => mode };
+}

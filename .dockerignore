@@ -8,7 +8,12 @@ node_modules
 .codegraph
 _v9-work
 logs-lobby
-docs
+docs/*
+!docs/research
+docs/research/*
+!docs/research/city-maze
+docs/research/city-maze/*
+!docs/research/city-maze/assets
 test-b0
 __pycache__
 *.pyc
