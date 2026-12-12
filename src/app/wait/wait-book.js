@@ -24,7 +24,9 @@ export class WaitBook {
     const w = { since: this.#now(), data };
     this.#on.set(key, w);
     if (onOver && this.#after)
-      this.#after(this.#max, () => { if (this.#on.get(key) === w){ this.#on.delete(key); onOver(); } });
+      // owner 2026-12-12: a wait that has() already let go at maxMs (a busy phone runs the timer late)
+      // still gets its onOver, or its spinner would stay on the screen
+      this.#after(this.#max, () => { const on = this.#on.get(key) === w; if (on) this.#on.delete(key); if (on || w.dropped) onOver(); });
   }
 
   /** the answer for key came */
@@ -48,6 +50,6 @@ export class WaitBook {
   // the waits past maxMs end on their own
   #drop(){
     const now = this.#now();
-    for (const [k, w] of [...this.#on]) if (now - w.since >= this.#max) this.#on.delete(k);
+    for (const [k, w] of [...this.#on]) if (now - w.since >= this.#max){ w.dropped = true; this.#on.delete(k); }
   }
 }

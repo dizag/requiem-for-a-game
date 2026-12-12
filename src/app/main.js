@@ -86,7 +86,7 @@ import { hotkeyCalls, escClosers } from "./view-mode/desktop-calls.js";
 import { escChain } from "./view-mode/esc-chain.js";
 import { createExitConfirm } from "./view-mode/exit-confirm.js";
 import { WaitBook } from "./wait/wait-book.js";
-import { StageWait } from "./wait/stage-wait.js";
+import { LoadingScreen } from "./wait/loading-screen.js";
 import { startPage, marketAsking } from "./start-page.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
@@ -229,30 +229,32 @@ const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEF
 createLogToggle($("eventLogBtn"), { label: t("log.toggle"), onChange: (on) => eventLog.setOpen(on) });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
-  update(v, info){ stageWait.done(); hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
+  update(v, info){ loading.on("shown"); hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
   dispose(){},
 };
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 
 // the opener's and EXIT's calls the other parts make (bound late: built last)
 // T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
-// owner 2026-12-09: a picked maze spins over the game until it shows
 const CLANS_PAGE = "clans.html"; // the clans page (src/clans/page), live with this game's ticket
-const stageWait = new StageWait({ el: $("stageWait"), book: newWaitBook() });
-$("stageWait").textContent = t("wait.maze");
 // Market T8 fix round 1: any way into a maze (the alert bar, the map, an exit) closes the market page
 // owner 2026-12-12: every way in (ENTER, the map, a ?room= link, a portal) waits until the 3D models are in
 const modelsGate = new ModelsGate({ ready: !render.watchModels });
+// owner 2026-12-12: the one owner of what shows while the page loads (the start screen, the spinner
+// over the game); the rest only reports to it (loading.on) or listens (loading.watch)
+const loading = new LoadingScreen({ start: createPreloader($("preload"), t), stage: $("stageWait"), label: t("wait.maze"),
+  now: () => performance.now(), after: (ms, f) => { setTimeout(f, ms); }, maxMs: DEFAULTS.WAIT_MAX });
+loading.watch((s) => { if (s.modelsIn) modelsGate.open(); });
 // owner 2026-12-12: the phone's own story on the relay's console (dev only: PAC_CLIENT_LOG)
 const clientLog = new ClientLog({ id: shell.cid, now: () => performance.now(),
   post: (u, b) => (navigator.sendBeacon ? navigator.sendBeacon(u, b) : fetch(u, { method: "POST", body: b })) });
 clientLog.watch(window, $("cv"));
-const play = (pick) => { market.leave(); signals.releaseEcon(); heroBack.note(pick); stageWait.start();
+const play = (pick) => { market.leave(); signals.releaseEcon(); heroBack.note(pick); loading.on("pick");
   const t0 = performance.now(), what = pick.kind + " " + (pick.code || "");
   clientLog.say("pick " + what + (modelsGate.ready ? "" : " (held: models loading)"));
   return modelsGate.pass(() => opener.play(pick))
     .then((r) => { clientLog.say("pick " + what + " open in " + Math.round(performance.now() - t0) + " ms"); return r; })
-    .catch((e) => { clientLog.say("pick " + what + " failed: " + (e && e.message)); stageWait.done(); throw e; }); };
+    .catch((e) => { clientLog.say("pick " + what + " failed: " + (e && e.message)); loading.on("stopped"); throw e; }); };
 // owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by
 const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });
 const exitRoom = () => roomExit.exitRoom();
@@ -353,9 +355,9 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the 3D city's models: the start screen says which is coming, ENTER waits until all are in;
 // the 2D canvas has none, so its start screen goes at once
-const preloader = createPreloader($("preload"), t);
-if (render.watchModels) render.watchModels((p) => { const busy = p.done < p.all; lobby.setLoading(busy ? p : null); preloader.draw(p); if (!busy){ preloader.hide(); modelsGate.open(); } });
-else preloader.hide();
+loading.watch((s) => lobby.setLoading(s.models));
+if (render.watchModels) render.watchModels((p) => loading.on("models", p));
+else loading.on("models", { done: 0, all: 0, items: [] });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
   onLost: (c) => command.target.gone(c), log: eventLog,
@@ -373,7 +375,7 @@ const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => co
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
   inputs: () => [...viewMode.inputs(), command.target.mainInput, hud], createLoop, hooksFor: (net) => hooks.for(net) };
 const opener = new SessionOpener({
-  ...loopParts, state, shell, lobby: stageWait.guard(lobby), alertBar, fetch: fetch.bind(globalThis),
+  ...loopParts, state, shell, lobby: loading.guard(lobby), alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),
   say: (key) => portal.notice(key),
   relay: RELAY, createRelayNet,
