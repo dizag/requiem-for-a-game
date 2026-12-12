@@ -156,3 +156,17 @@ test("a lost foreign room joined by code shows the refusal", async () => {
   assert.equal(nets.length, 1);
   assert.deepEqual(log.slice(-2), ["refused:gone", "open"]);
 });
+
+// owner 2026-12-12: "concurrent events, one hangs on the phone" — two overlapping picks
+test("two overlapping picks: the newest opens, the older closes its socket and stops", async () => {
+  const { log, state, opener, nets, loops } = rig({ rows: [{ code: "MAZE-A", map: "a.json" }, { code: "MAZE-B", map: "b.json" }] });
+  const a = opener.play({ kind: "join", code: "MAZE-A" });
+  const b = opener.play({ kind: "join", code: "MAZE-B" });
+  await Promise.all([a, b]);
+  assert.equal(loops.length, 1);
+  assert.equal(loops[0].opts.room.code, "MAZE-B");
+  assert.equal(state.curCode, "MAZE-B");
+  assert.equal(state.cur.loop, loops[0]);
+  const closed = log.filter((l) => l === "close").length;
+  assert.ok(closed >= nets.length - 1, "the older pick's socket is closed");
+});

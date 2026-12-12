@@ -56,6 +56,8 @@ services:
       PAC_PORT: "8787"
       PAC_FIREBASE_PROJECT: demo-pacman
       PAC_HOME_PAGE: /index.html
+      # owner 2026-12-12: the pages' own reports (errors, the "Loading…" sign) on this console
+      PAC_CLIENT_LOG: "1"
       FIRESTORE_EMULATOR_HOST: emulators:8080
       FIREBASE_AUTH_EMULATOR_HOST: emulators:9099
       PAC_FIREBASE_WEB: '{"apiKey":"demo-key","authDomain":"demo-pacman.firebaseapp.com","projectId":"demo-pacman","emulator":"http://{host}:9099"}'

@@ -14,13 +14,14 @@ const RoomMap = require("../../relay-roommap.cjs");
 
 const { clientKeyOf } = require("./client-key.cjs");
 const { sendFile } = require("./static-file.cjs");
+const { clientLog } = require("./client-log.cjs");
 
 const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-config
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html" }) {
+                mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false }) {
     this.root = root;               // the directory of the static files
     this.home = home;               // the page `/` serves (PAC_HOME_PAGE)
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
@@ -44,6 +45,8 @@ class HttpRoutes {
       "/drop": (req, res, u, p) => this.inspect(req, res, u, p),
       // containers-login Task 8 (C2): public by design; never the service account
       "/auth-config": (req, res) => this.authConfig(req, res),
+      // owner 2026-12-12: what a phone's page reports (PAC_CLIENT_LOG=1 only; client-log.cjs)
+      "/client-log": clientLog({ on: clientLogOn }),
     };
     // containers-login Task 2: idents = { tickets, limiter } (account-side.cjs)
     if (idents) {

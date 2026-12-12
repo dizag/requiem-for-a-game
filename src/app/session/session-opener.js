@@ -45,6 +45,7 @@ const conquestOpts = (cool) => ({ mode: "conquest", ...(cool ? { coolTicks: cool
 
 export class SessionOpener {
   #state; #shell; #lobby; #alertBar; #fetch; #stayEnd; #loops; #dialer; #say;
+  #gen = 0;   // owner 2026-12-12: the newest pick wins; an older one still on its way gives up
 
   constructor(deps){
     requireDeps("SessionOpener", deps, { fns: ["fetch", "stayEnd"],
@@ -110,9 +111,14 @@ export class SessionOpener {
   // way home (portal/wiring.js home); "join" — a portal's square (with
   // via), DEFEND on another code, ?room=; "watch" — EXIT's watch, the alert
   // bar's WATCH; "solo" and "create" — the tests and harnesses only
+  // Two picks can overlap (a slow phone: a win's own maze, a portal, a tap): each await below is a
+  // point where a newer pick may have started. The older one then closes its own socket and stops,
+  // so only one room is ever opened and nothing hangs on a session no one draws (owner 2026-12-12).
   async play(pick){
     const s = this.#state, shell = this.#shell, lobby = this.#lobby, fetch = this.#fetch;
+    const gen = ++this.#gen, stale = () => gen !== this.#gen;
     await this.leave();
+    if (stale()) return;
     lobby.setRefused("");
     if (pick.kind === "solo"){
       await shell.loadMap(fetch);   // the URL's map (not a square's)
@@ -125,13 +131,17 @@ export class SessionOpener {
                                     isLive: () => !!(loop && loop.live()) });
     /* world-map Task 6: MY MAZE is the home square — its code, and its form
        loaded before the world is built; any other room uses the URL's map */
+    const quit = () => { net.close(); };
     const sq = pick.kind === "maze" ? await net.home().catch(() => null) : null;
+    if (stale()) return quit();
     // (a square reached through a portal: its form, pick.map; world-map Task
     // 12: by code — the lobby, the alert bar, EXIT's watch — the room's own
     // map from the relay by code — listed in /rooms or not, final fix 3 — so
     // a square's room is not built on the URL's map)
     const rows = byCode(pick) ? await shell.fetchRoomMap(fetch, pick.code) : null;
+    if (stale()) return quit();
     await shell.loadMap(fetch, sq && sq.map ? sq.map : roomMapOf(pick, rows));
+    if (stale()) return quit();
     if (pick.kind === "maze")
       room = { code: (sq && sq.code) || s.homeCode || shell.conquestCode(),
                opts: { create: true, mode: "conquest",

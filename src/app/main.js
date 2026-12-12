@@ -30,6 +30,7 @@ import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
 import { createPreloader } from "./preloader.js";
 import { ModelsGate } from "./models-gate.js";
+import { ClientLog } from "./client-log.js";
 import { createShell } from "./shell.js";
 import { IdBook } from "./identity/id-book.js";
 import { IdClient, makeCid } from "./identity/id-client.js";
@@ -242,8 +243,16 @@ $("stageWait").textContent = t("wait.maze");
 // Market T8 fix round 1: any way into a maze (the alert bar, the map, an exit) closes the market page
 // owner 2026-12-12: every way in (ENTER, the map, a ?room= link, a portal) waits until the 3D models are in
 const modelsGate = new ModelsGate({ ready: !render.watchModels });
+// owner 2026-12-12: the phone's own story on the relay's console (dev only: PAC_CLIENT_LOG)
+const clientLog = new ClientLog({ id: shell.cid, now: () => performance.now(),
+  post: (u, b) => (navigator.sendBeacon ? navigator.sendBeacon(u, b) : fetch(u, { method: "POST", body: b })) });
+clientLog.watch(window, $("cv"));
 const play = (pick) => { market.leave(); signals.releaseEcon(); heroBack.note(pick); stageWait.start();
-  return modelsGate.pass(() => opener.play(pick)).catch((e) => { stageWait.done(); throw e; }); };
+  const t0 = performance.now(), what = pick.kind + " " + (pick.code || "");
+  clientLog.say("pick " + what + (modelsGate.ready ? "" : " (held: models loading)"));
+  return modelsGate.pass(() => opener.play(pick))
+    .then((r) => { clientLog.say("pick " + what + " open in " + Math.round(performance.now() - t0) + " ms"); return r; })
+    .catch((e) => { clientLog.say("pick " + what + " failed: " + (e && e.message)); stageWait.done(); throw e; }); };
 // owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by
 const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });
 const exitRoom = () => roomExit.exitRoom();
