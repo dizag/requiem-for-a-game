@@ -1,28 +1,139 @@
-// render-three-city/quarters.js — what stands on the blocks: neon towers along every block's edges
-// (quarter-towers.js; drawn as the night city round the maze, skyline-mesh.js; owner 2026-12-12:
-// "your neon city over the ready-made models"); the courtyards and the parks round the maze
-// stay bare plinths (owner 2026-12-12: no green). The same maze, the same towers (seeded by the config).
+// render-three-city/quarters.js — what stands on the blocks: city buildings side by side along
+// every block's edges, fronts to the streets, a green courtyard inside (which kits by the block's
+// zone, towers in the middle, houses outside; kits.js); here and there a landmark alone on a paved square;
+// trees in the parks around the maze. Models load once; every house is a copy that shares
+// geometry and materials with the original.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { kindOf, rectInMetres } from "./wall-rects.js";
-import { quarterTowers } from "./quarter-towers.js";
-import { SkylineTowers } from "./skyline-mesh.js";
-import { rng } from "./fx/fx-lightning.js";
+import { terraceSlots, landmarkFit, landmarkBlocks } from "./house-layout.js";
+import { stripGround } from "./model-strip.js";
+import { Trees } from "./trees.js";
+import { Kits, hash } from "./kits.js";
+import { zoneOf } from "./palette-math.js";
 
 export class Quarters {
-  constructor(scene, cfg) { this.scene = scene; this.cfg = cfg; this.towers = null; }
-
-  /** New maze: rects from MazeMesh, the board size for the zones. */
-  build(rects, cols, rows) {
-    this.dispose();
-    const rnd = rng(this.cfg.quarter.seed);
-    const towers = rects.filter((r) => kindOf(r, cols, rows) === "block").flatMap((r) => this.#block(r, rnd, cols, rows));
-    this.towers = new SkylineTowers(this.scene, towers, this.cfg.skyline);
+  constructor(scene, cfg) {
+    this.scene = scene; this.cfg = cfg; this.group = null; this.plan = null;
+    this.loaded = false; this.landmarks = null; this.trees = new Trees(scene, cfg);
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.lawn = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.yard.color }) };
+    this.plaza = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.landmarks.plazaColor }) };
+    const load = (url, strip) => new GLTFLoader().loadAsync(url).then((g) => this.#prepare(g.scene, strip),
+      (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; });
+    let waiting = 2;
+    const ready = () => { if (--waiting === 0) { this.loaded = true; this.#draw(); } };
+    this.kits = new Kits(cfg.quarter, (m) => this.#prepare(m, false), ready);
+    Promise.all(cfg.landmarks.list.map((l) => load(l.url, true))).then((landmarks) => { this.landmarks = landmarks; ready(); });
   }
 
-  #block(r, rnd, cols, rows) {
-    const q = this.cfg.quarter, b = rectInMetres(r, this.cfg.cellM), m = this.cfg.plinths.block.insetM + q.marginM;
-    const free = { x0: b.minX + m, z0: b.minZ + m, w: b.maxX - b.minX - 2 * m, d: b.maxZ - b.minZ - 2 * m };
-    return quarterTowers(rnd, free, { cx: r.x + r.w / 2, cy: r.y + r.h / 2, cols, rows }, this.cfg.plinths.block.heightM, q, this.cfg.skyline.neon).towers;
+  /** New maze: rects from MazeMesh, the board size for the edge test. */
+  build(rects, cols, rows) { this.plan = { rects, cols, rows }; this.#draw(); }
+
+  /** Centred on its own origin, standing on y = 0, softer materials; strip: drop the street pieces first. */
+  #prepare(model, strip) {
+    const box = strip ? stripGround(model, this.cfg.strip) : new THREE.Box3().setFromObject(model), c = box.getCenter(new THREE.Vector3());
+    model.position.set(-c.x, -box.min.y, -c.z);
+    const { metalnessScale, roughnessMin } = this.cfg.material;
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      for (const m of [o.material].flat()) {
+        if ("metalness" in m) m.metalness *= metalnessScale;
+        if ("roughness" in m) m.roughness = Math.max(m.roughness, roughnessMin);
+      }
+    });
+    const holder = new THREE.Group(); holder.add(model);
+    holder.userData.size = box.getSize(new THREE.Vector3());
+    return holder;
   }
 
-  dispose() { this.towers?.dispose(); this.towers = null; }
+  #draw() {
+    if (!this.plan) return;
+    if (this.group) this.scene.remove(this.group);       // copies share geometry: nothing to dispose
+    this.group = new THREE.Group(); this.trees.clear();
+    const { rects, cols, rows } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
+    const lm = this.cfg.landmarks, needs = ready.map((m) => this.#spec(m).sizeM * lm.footShare + 2 * lm.plazaM);
+    const chosen = landmarkBlocks(rects, cols, rows, needs, (r) => this.#free(r));
+    const draw = { park: (r) => this.#park(r), fence: () => {}, block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
+    rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
+    this.scene.add(this.group);
+  }
+
+  #block(r, i, n, ready) {
+    if (!this.loaded) return;                             // models still loading: the plinth only
+    if (n !== undefined) return this.#landmark(r, ready[n], this.#spec(ready[n]));
+    this.#quarter(r, i);
+  }
+
+  #spec(model) { return this.cfg.landmarks.list[this.landmarks.indexOf(model)]; }
+
+  // a block's free ground: its cells less the plinth's inset (which widens the street) and marginM
+  #free(r) { return this.#inner(r, this.cfg.plinths.block.insetM + this.cfg.quarter.marginM); }
+
+  #inner(r, marginM) {
+    const b = rectInMetres(r, this.cfg.cellM), m = marginM;
+    return { x0: b.minX + m, z0: b.minZ + m, w: b.maxX - b.minX - 2 * m, d: b.maxZ - b.minZ - 2 * m, b };
+  }
+
+  #park(r) {
+    const { x0, z0, w, d } = this.#inner(r, this.cfg.plinths.park.insetM + this.cfg.trees.edgeM);
+    this.trees.fill({ minX: x0, maxX: x0 + w, minZ: z0, maxZ: z0 + d }, this.cfg.plinths.park.heightM);
+  }
+
+  #quarter(r, i) {
+    if (!this.kits.any) return this.#fallback(r);
+    const q = this.cfg.quarter, { x0, z0, w, d } = this.#free(r), { cols, rows } = this.plan;
+    const zone = zoneOf(q.zones, r.x + r.w / 2, r.y + r.h / 2, cols, rows);
+    const { lot, slots, yard } = terraceSlots({ w, d }, q.lotM);
+    slots.forEach((s, k) => {
+      const pick = this.kits.pick(zone, i * 97 + k);
+      if (!pick) return;
+      const size = pick.model.userData.size, tall = 1 + q.heightJitter * (2 * hash(i * 131 + k) - 1);
+      this.#place(this.kits.copy(pick), lot * q.fill / Math.max(size.x, size.z), s.turns, x0 + s.u, z0 + s.v, tall);
+    });
+    if (yard) this.#yard({ minX: x0 + yard.u0, maxX: x0 + yard.u1, minZ: z0 + yard.v0, maxZ: z0 + yard.v1 });
+  }
+
+  /** The courtyard: a lawn on the plinth and a few trees. */
+  #yard(a) {
+    const y = this.cfg.plinths.block.heightM, lawn = new THREE.Mesh(this.lawn.geo, this.lawn.mat);
+    lawn.scale.set(a.maxX - a.minX, 1, a.maxZ - a.minZ);
+    lawn.position.set((a.minX + a.maxX) / 2, y + 0.1, (a.minZ + a.maxZ) / 2);
+    lawn.receiveShadow = true;
+    this.group.add(lawn);
+    const e = this.cfg.yard.treeEdgeM;
+    if (a.maxX - a.minX > 2 * e && a.maxZ - a.minZ > 2 * e)
+      this.trees.fill({ minX: a.minX + e, maxX: a.maxX - e, minZ: a.minZ + e, maxZ: a.maxZ - e }, y);
+  }
+
+  /** A building alone in the middle of its block, a paved square all around it. */
+  #landmark(r, model, spec) {
+    const { b, w, d } = this.#free(r), p = this.cfg.landmarks.plazaM;
+    const fit = landmarkFit(model.userData.size, { w: w - 2 * p, d: d - 2 * p }, spec.sizeM);
+    const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2, square = new THREE.Mesh(this.plaza.geo, this.plaza.mat);
+    square.scale.set(w, 1, d);
+    square.position.set(x, this.cfg.plinths.block.heightM + 0.1, z);
+    square.receiveShadow = true;
+    this.group.add(square);
+    this.#put(model, fit.scale, fit.turns, x, z);
+  }
+
+  #put(model, scale, turns, x, z, tall = 1) { this.#place(model.clone(true), scale, turns, x, z, tall); }
+
+  #place(copy, scale, turns, x, z, tall = 1) {
+    copy.scale.set(scale, scale * tall, scale);
+    copy.rotation.y = turns * Math.PI / 2;
+    copy.position.set(x, this.cfg.plinths.block.heightM, z);
+    this.group.add(copy);
+  }
+
+  /** No house model at all: a plain block, as tall as a house. */
+  #fallback(r) {
+    const { x0, z0, w, d } = this.#free(r), f = this.cfg.quarter;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, f.lotM, d), new THREE.MeshLambertMaterial({ color: f.fallbackColor }));
+    box.position.set(x0 + w / 2, this.cfg.plinths.block.heightM + f.lotM / 2, z0 + d / 2);
+    box.castShadow = true;
+    this.group.add(box);
+  }
 }

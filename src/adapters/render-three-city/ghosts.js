@@ -12,7 +12,6 @@ import { DIRS, yawOf, yawOfWay } from "./coords.js";
 import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { GhostShadow } from "./ghost-shadow.js";
-import { GlowPool } from "./glow-pool.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
 import { GhostPaint } from "./ghost-paint.js";
@@ -25,7 +24,7 @@ export class Ghosts {
     this.geo = { body: new THREE.SphereGeometry(r, 20, 14), eye: new THREE.SphereGeometry(r * e.eyeShare, 12, 8),
                  pupil: new THREE.SphereGeometry(r * e.pupilShare, 10, 6) };
     this.mat = { eye: new THREE.MeshBasicMaterial({ color: T.ghost.eye }), pupil: new THREE.MeshBasicMaterial({ color: T.ghost.pupil }) };
-    this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg); this.pool = new GlowPool(cfg);
+    this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg);
     new GLTFLoader().loadAsync(cfg.ghost.model.url).then((g) => this.#take(g.scene),
       (e) => console.warn("city-3d: ghost model did not load", e?.message ?? e));
   }
@@ -43,11 +42,11 @@ export class Ghosts {
   // a ghost gets its own copy of the model, with materials of its own (its own colour map)
   #dress(g) {
     if (!this.model || g.ship) return;
-    const ship = this.model.clone(true), { glow, shade } = this.cfg.ghost.model;
+    const ship = this.model.clone(true), glow = this.cfg.ghost.model.glow;
     ship.traverse((o) => {
       if (!o.isMesh) return;
       o.material = o.material.clone();
-      o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveIntensity = glow; o.material.color.multiplyScalar(shade);
+      o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveIntensity = glow;
     });
     g.ship = ship; g.tilt.add(ship); g.body.visible = false; g.tint = null;
   }
@@ -71,9 +70,9 @@ export class Ghosts {
       pupil.position.set(r * (e.aheadShare + e.eyeShare * 0.8), r * e.upShare, side * r * e.apartShare);
       look.add(eye, pupil);
     }
-    const turn = new THREE.Group(), tilt = new THREE.Group(), shade = this.shadow.make(), halo = this.pool.make(this.cfg.ghost.colors[0]);
-    turn.add(tilt); g.add(body, look, turn); this.scene.add(g, shade, halo);
-    const made = { g, body, look, turn, tilt, shade, halo, ship: null, tint: null, chase: null, fly: null };
+    const turn = new THREE.Group(), tilt = new THREE.Group(), shade = this.shadow.make();
+    turn.add(tilt); g.add(body, look, turn); this.scene.add(g, shade);
+    const made = { g, body, look, turn, tilt, shade, ship: null, tint: null, chase: null, fly: null };
     this.#dress(made);
     return made;
   }
@@ -86,7 +85,7 @@ export class Ghosts {
     while (this.list.length < shown.length) this.list.push(this.#make());
     this.list.forEach((m, i) => {
       const g = shown[i];
-      m.g.visible = m.shade.visible = m.halo.visible = !!g;
+      m.g.visible = m.shade.visible = !!g;
       m.ci = g ? g.ci : null;
       if (!g) { m.chase = m.fly = m.fade = null; m.wasEaten = undefined; return; }
       const color = scared ? ghostCol(this.T, view, g, true) : ghost.colors[g.ci % ghost.colors.length];
@@ -100,8 +99,7 @@ export class Ghosts {
       const want = chaseMoving(m.chase, ghost.chase) ? yawOfWay(m.chase.vx, m.chase.vy, off) : yawOf(g.h, off);
       m.fly = m.fly ? stepFlight(m.fly, want, dt, ghost.flight) : startFlight(want);
       this.shadow.place(m.shade, g.x * cellM, g.y * cellM);
-      m.shade.visible = m.halo.visible = !g.eaten;
-      this.pool.place(m.halo, m.chase.x, m.chase.y); this.pool.paint(m.halo, color);
+      m.shade.visible = !g.eaten;
       if (m.ship) {                                  // the model; eaten: it fades, then only the eyes fly home
         m.ship.visible = !g.eaten || !!m.fade; m.look.visible = !!g.eaten && !m.fade;
         if (m.fade) this.#alpha(m, 1 - m.fade.t / ghost.eatenFadeS);
@@ -127,7 +125,7 @@ export class Ghosts {
     });
   }
 
-  dispose() { this.paint?.dispose(); this.shadow.dispose(); this.list.forEach((m) => this.pool.drop(m.halo)); this.pool.dispose(); }
+  dispose() { this.paint?.dispose(); this.shadow.dispose(); }
 
   /** The ghosts drawn last frame, by ci (as strings). */
   shown() { return this.drawn; }

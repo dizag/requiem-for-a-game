@@ -12,13 +12,11 @@ import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { createFlights } from "../render-canvas2d/jump.js";
 import { heroPose } from "./hero-pose.js";
 
-import { GlowPool } from "./glow-pool.js";
-
 export class Heroes {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
   constructor(scene, cfg, T) {
     this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null;
-    this.jumps = createFlights(T); this.spots = []; this.pool = new GlowPool(cfg);
+    this.jumps = createFlights(T); this.spots = [];
     new GLTFLoader().loadAsync(cfg.hero.boatUrl).then((g) => { this.boat = this.#fit(g.scene); this.#reskin(); },
       (e) => console.warn("city-3d: boat did not load", e?.message ?? e));
   }
@@ -28,14 +26,13 @@ export class Heroes {
     const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3()), s = this.cfg.hero.lengthM / Math.max(size.x, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
-    const { glow, metalnessScale, shade } = this.cfg.hero.look;
+    const { glow, metalnessScale } = this.cfg.hero.look;
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = ![o.material].flat().some((m) => m.transparent);   // see-through glass casts no shadow on the cabin
       o.material = [o.material].flat().map((m0) => {           // its own light (no lamp on the street; a part that glows already keeps its glow), less metal
         const m = m0.clone();
         if ("metalness" in m) m.metalness *= metalnessScale;
-        m.color?.multiplyScalar(shade);                         // darker (owner 2026-12-12)
         if (m.emissive && m.emissive.getHex() === 0) { m.emissiveMap = m.map ?? null; m.emissive.copy(m.map ? new THREE.Color(0xffffff) : m.color); m.emissiveIntensity = glow; }
         return m;
       });
@@ -60,9 +57,8 @@ export class Heroes {
   // pivot: where the hero is and its heading; tilt (inside it): the lean, the slide and the bob
   #make() {
     const pivot = new THREE.Group(), tilt = new THREE.Group(), body = this.#body();
-    const halo = this.pool.make(this.cfg.glowPool.hero);
-    tilt.add(body); pivot.add(tilt); this.scene.add(pivot, halo);
-    return { pivot, halo, tilt, body, fly: null, chase: null, boat: !!this.boat, alpha: 1 };
+    tilt.add(body); pivot.add(tilt); this.scene.add(pivot);
+    return { pivot, tilt, body, fly: null, chase: null, boat: !!this.boat, alpha: 1 };
   }
 
   /** The boat arrived after some heroes got markers: swap their bodies. */
@@ -93,11 +89,10 @@ export class Heroes {
       h.pivot.scale.setScalar(p.grow);
       h.tilt.rotation.set(p.down ? hero.down.rollDeg * Math.PI / 180 : left * h.fly.bank, 0, 0);
       h.tilt.position.set(0, p.down ? 0 : bobOf(h.fly, hero.flight), p.down ? 0 : left * h.fly.slip);
-      h.pivot.visible = h.halo.visible = p.visible;
-      this.pool.place(h.halo, h.chase.x, h.chase.y);
+      h.pivot.visible = p.visible;
       this.#see(h, p.alpha);
     });
-    for (const [id, h] of this.byId) if (!seen.has(id)) { this.scene.remove(h.pivot); this.pool.drop(h.halo); this.byId.delete(id); }
+    for (const [id, h] of this.byId) if (!seen.has(id)) { this.scene.remove(h.pivot); this.byId.delete(id); }
   }
 
   // how see-through a boat is (1: as made); its materials change only when it does. A part that is
