@@ -11,6 +11,7 @@ export default {
   "hint.map": "[M]",
   "hint.log": "[L]",
   "hint.exit": "[Esc]",
+  "hud.clans": "CLANS",
   "hint.jump": "[F]",
   // core messages (w.msg)
   "conquest.won": "THE MAZE IS YOURS",

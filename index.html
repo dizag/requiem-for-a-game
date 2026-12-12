@@ -139,6 +139,8 @@
   #padRow button{padding:10px 0;font-size:14px}
   #padRow button.use{font-size:20px}
   .btns button.small{font-size:14px;padding:12px 0;background:linear-gradient(180deg,#ff5ec8,#9d1f8e);color:#ffeaf9}
+  /* owner 2026-12-12: the clans page, a row above the exit */
+  .btns button.small.clans{background:linear-gradient(180deg,#ffd94a,#c98a1e);color:#2a1a04}
   /* the owner's command panel (B0 T16): under the maze, never over it */
   #cmd{display:flex;flex-direction:column;align-items:center;gap:6px;width:460px;max-width:96vw}
   #cmd button{font:inherit;font-size:13px;font-weight:700;padding:9px 10px;color:#04121a;
@@ -542,6 +544,7 @@
   <div id="hudShop" class="shop-slot"></div>
   <div class="btns"><button id="heroBack" type="button" class="small" hidden></button></div>
   <div id="hudOwn" class="own-row"><div id="hudFee" class="fee-slot"></div><div id="hudTempo" class="tempo-slot"></div></div>
+  <div class="btns"><button id="clans" type="button" class="small clans">CLANS</button></div>
   <div class="btns"><button id="exit" type="button" class="small">EXIT GAME (menu)</button></div>
   </div>
 </div>

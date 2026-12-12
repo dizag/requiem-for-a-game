@@ -245,7 +245,7 @@ test("painter: owner 2026-12-09 - a market cell draws the stall sign (arcs), a n
     return ctx.calls;
   };
   const arcs = (calls) => calls.filter((c) => c[0] === "arc").length;
-  assert.equal(arcs(one("market")), 4);
+  assert.equal(arcs(one("market")), 5); // 4 scallops + the coin (owner 2026-12-12)
   assert.equal(arcs(one("empty")), 0);
   assert.equal(arcs(one("mine")), 0);
 });

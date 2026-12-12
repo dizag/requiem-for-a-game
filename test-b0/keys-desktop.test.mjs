@@ -117,3 +117,24 @@ test("resolveHotkeys: distinct free keys are kept, lower case", () => {
     { map: "g", command: "h", log: "j" });
   assert.deepEqual(resolveHotkeys({}, HOTKEY_TAKEN, () => assert.fail("no warn")), { map: "m", command: "c", log: "l" });
 });
+
+// owner 2026-12-12: on a Bulgarian (or any non-Latin) layout W types "в"; the key's place still steers
+test("keys-desktop: a non-Latin letter steers by the key's place (KeyW -> up)", async () => {
+  const { createDesktopKeys } = await import("../src/adapters/input-keys/keys-desktop.js");
+  const { DEFAULT_BINDINGS } = await import("../src/config/keys.js");
+  const handlers = {};
+  const target = { addEventListener: (t, f) => { handlers[t] = f; }, removeEventListener() {} };
+  const got = [];
+  const k = createDesktopKeys(target, { bindings: () => DEFAULT_BINDINGS });
+  k.onIntent((it) => got.push(it));
+  const press = (key, code) => handlers.keydown({ key, code, target: null, preventDefault() {} });
+  press("в", "KeyW"); press("д", "KeyD"); press("ж", "KeyV");
+  assert.deepEqual(got, [{ k: "dir", d: 0 }, { k: "dir", d: 1 }]);
+});
+
+test("key-capture: a non-Latin letter binds the key's place; Space and Latin keys stay", async () => {
+  const { captureOf } = await import("../src/adapters/hud-dom/key-capture.js");
+  assert.deepEqual(captureOf({ key: "в", code: "KeyW" }), { act: "bind", key: "w" });
+  assert.deepEqual(captureOf({ key: "q", code: "KeyQ" }), { act: "bind", key: "q" });
+  assert.deepEqual(captureOf({ key: " ", code: "Space" }), { act: "bind", key: " " });
+});

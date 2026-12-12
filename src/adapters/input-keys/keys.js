@@ -11,7 +11,7 @@
 // opts.alertKey checked as before (resolveAlertKey).
 
 import { KEYS as CONFIG_KEYS, KEY_ACTIONS, SLOT_ACTIONS, DEFAULT_BINDINGS, resolveAlertKey } from "../../config/keys.js";
-import { keyLookup } from "./bind-index.js";
+import { keyLookup, eventAction } from "./bind-index.js";
 
 // action -> the intent it emits; repeat: false = the key's
 // auto-repeat (held down) is ignored (a held Space must not drop, or turn
@@ -48,7 +48,7 @@ function createKeys(target, opts){
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (!enabled() || !cb) return;
-    const a = actionOf(String(e.key || "").toLowerCase());
+    const a = eventAction(actionOf, e);
     if (a === null) return;
     if (Object.hasOwn(CALLS, a)){
       if (e.ctrlKey || e.metaKey || e.altKey) return;   // Cmd/Ctrl+F stays the browser's Find

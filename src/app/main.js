@@ -235,6 +235,7 @@ const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 // the opener's and EXIT's calls the other parts make (bound late: built last)
 // T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
 // owner 2026-12-09: a picked maze spins over the game until it shows
+const CLANS_PAGE = "clans.html"; // the clans page (src/clans/page), live with this game's ticket
 const stageWait = new StageWait({ el: $("stageWait"), book: newWaitBook() });
 $("stageWait").textContent = t("wait.maze");
 // Market T8 fix round 1: any way into a maze (the alert bar, the map, an exit) closes the market page
@@ -408,6 +409,9 @@ const viewMode = createViewMode({
   parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
                           dpr: dprOf, fillMobile: cityWanted })],
 });
+// owner 2026-12-12: the clans page in its own tab, so the game keeps running
+$("clans").textContent = t("hud.clans");
+$("clans").addEventListener("click", () => window.open(CLANS_PAGE, "_blank", "noopener"));
 $("exit").addEventListener("click", byView(() => viewMode.view(), { mobile: () => exitRoom(), desktop: () => exitConfirm.ask() }));
 // a tab close / reload / navigation: my owned maze sends its last snapshot
 // on the still-open socket ("one send on close"; best effort)

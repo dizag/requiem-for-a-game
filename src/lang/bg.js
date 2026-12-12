@@ -1,5 +1,6 @@
 // bg.js — the first translation of en.js. Keys left out fall back to English.
 export default {
+  "hud.clans": "КЛАНОВЕ",
   "conquest.won": "ЛАБИРИНТЪТ Е ТВОЙ",
   "conquest.toast": "Лабиринтът е завладян — твой е!",
   "classic.allDots": "ИЗХОД! ВСИЧКИ ТОЧКИ ОБРАНИ",

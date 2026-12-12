@@ -11,7 +11,7 @@
 
 import { KEYS as CONFIG_KEYS, DESKTOP_FIXED, HOTKEY_TAKEN, KEY_ACTIONS, SLOT_ACTIONS, DEFAULT_BINDINGS,
   resolveAlertKey, resolveHotkeys } from "../../config/keys.js";
-import { keyLookup } from "./bind-index.js";
+import { keyLookup, eventAction } from "./bind-index.js";
 
 const dir = (d, repeat = false) => ({ it: { k: "dir", d }, repeat });
 const turn = (s) => ({ it: { k: "turn", s }, repeat: false });
@@ -53,7 +53,7 @@ function createDesktopKeys(target, opts){
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
     if (!enabled() || !cb) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;   // Cmd/Ctrl+L, Cmd+F ... stay the browser's
-    const a = actionOf(String(e.key || "").toLowerCase());
+    const a = eventAction(actionOf, e);
     if (a === null) return;
     if (Object.hasOwn(CALLS, a)){
       e.preventDefault();
