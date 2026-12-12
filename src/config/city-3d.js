@@ -7,6 +7,9 @@ export const CITY_3D = Object.freeze({
   // the graphics card: maxDpr the sharpest the 3D canvas gets (x the screen's CSS px); lostReloadS how
   // long the picture may stay lost (black) before the page reloads itself
   gpu: { antialias: true, maxDpr: 3, lostReloadS: 4 },
+  // the start screen (src/app/preloader.js; owner 2026-12-12: on a phone it stayed up): a PLAY NOW button
+  // after skipAfterMs, and after giveUpMs it goes by itself; a model still coming is drawn when it comes
+  load: { skipAfterMs: 8000, giveUpMs: 60000 },
   // on a phone (owner 2026-12-12: iPhone 17 + Chrome went black — the phone ran out of graphics
   // memory: a 3x screen, 4096 px shadows): laid over the look (app/city-look.js), lighter
   phone: { gpu: { antialias: false, maxDpr: 2 }, light: { shadowMapPx: 1024 }, decal: { anisotropy: 2 },

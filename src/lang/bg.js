@@ -72,6 +72,7 @@ export default {
   "landmark.nevsky": "Храм-паметник „Св. Александър Невски“",
   "landmark.sacreCoeur": "Сакре Кьор",
   "landmark.brandenburg": "Бранденбургската врата",
+  "load.skip": "ИГРАЙ СЕГА — останалото идва докато играеш",
   "landmark.nyBricks": "тухлен блок от Ню Йорк",
   "lobby.loading": "ЗАРЕЖДАНЕ {done}/{all} · {mb} MB",
   "lobby.enterSub": "твоят лабиринт на картата · другите могат да влязат",

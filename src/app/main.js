@@ -341,8 +341,11 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
   } });
 // the 3D city's models: the start screen says which is coming, ENTER waits until all are in;
 // the 2D canvas has none, so its start screen goes at once
-const preloader = createPreloader($("preload"), t);
-if (render.watchModels) render.watchModels((p) => { const busy = p.done < p.all; lobby.setLoading(busy ? p : null); preloader.draw(p); if (!busy) preloader.hide(); });
+// (PLAY NOW / its time ran out: it lets go, and ENTER no longer waits)
+const preloader = createPreloader($("preload"), t, CITY_3D.load);
+const loadGate = (p) => { const busy = p.done < p.all && !preloader.released(); lobby.setLoading(busy ? p : null);
+  preloader.draw(p); if (!busy) preloader.hide(); };
+if (render.watchModels){ let last = null; render.watchModels((p) => loadGate(last = p)); preloader.onRelease(() => last && loadGate(last)); }
 else preloader.hide();
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
