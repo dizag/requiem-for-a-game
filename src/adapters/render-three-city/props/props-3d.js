@@ -5,6 +5,8 @@
 //   while it is still to take;
 //   every bomb: bomb-mesh.js, throbbing faster as its fuse burns;
 //   every pile on the floor (an artifact to pick up): a beacon (beacon.js);
+//   every mission package waiting to be picked up (the mission plugin's View entry parcels; owner
+//   2026-12-12): a beacon in P.parcel's colour;
 //   the mission's goal while I carry a package (owner 2026-12-12): a beacon in the guide's colour on
 //   the cell the 2D guide lights (render-canvas2d/guide.js guideCell: my delivery's spot, else the door).
 // The flat pictures under them stay on the street sheet (ground-decal.js): the plinths, the piles'
@@ -34,6 +36,9 @@ export class Props3D {
     this.bombs = new KeyedSet(this.root, (b) => new BombMesh(P, b.fuse), (b) => `${b.x},${b.y}`);
     this.piles = new KeyedSet(this.root, () => {
       const b = new Beacon(P.beacon, P.pile.color); b.group.scale.setScalar(P.pile.scale); return b;
+    }, at);
+    this.parcels = new KeyedSet(this.root, () => {
+      const b = new Beacon(P.beacon, P.parcel.color); b.group.scale.setScalar(P.parcel.scale); return b;
     }, at);
     const guide = o.goal ? o.assets.get("guide") : null;
     this.goals = new KeyedSet(this.root, () => {
@@ -69,8 +74,9 @@ export class Props3D {
     });
     this.bombs.sync((art && art.bombs) || NONE, (b, it) => { put(b.group, it); b.step(dt, t, it.fuse); });
     this.piles.sync((art && art.floor) || NONE, (p, it) => { put(p.group, it); p.step(t + (it.x * 7 + it.y * 3) * 0.13); });
+    this.parcels.sync((v.plugins && v.plugins.mission && v.plugins.mission.parcels) || NONE, (p, it) => { put(p.group, it); p.step(t); });
     this.goals.sync(this.#goalsOf(v), (g, it) => { put(g.group, it); g.step(t); });
   }
 
-  dispose() { this.flags.dispose(); this.bombs.dispose(); this.piles.dispose(); this.goals.dispose(); this.root.removeFromParent(); }
+  dispose() { this.flags.dispose(); this.bombs.dispose(); this.piles.dispose(); this.parcels.dispose(); this.goals.dispose(); this.root.removeFromParent(); }
 }

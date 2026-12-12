@@ -86,6 +86,15 @@ export function createThreeCity(opts) {
     return p.z > 1 ? null : [(p.x + 1) / 2 * stage.canvas.width, (1 - p.y) / 2 * stage.canvas.height];
   }
 
+  /** Surface pixels upM metres over seat i's boat as drawn (it flies after the hero: the camera follows
+   *  it, so what hangs over it must too, or it shakes against it); null: no boat. */
+  function overBoat(i, upM = 0) {
+    const b = stage && parts.heroes.at(i);
+    if (!b) return null;
+    const p = new THREE.Vector3(b.x, upM, b.z).project(stage.camera);
+    return p.z > 1 ? null : [(p.x + 1) / 2 * stage.canvas.width, (1 - p.y) / 2 * stage.canvas.height];
+  }
+
   /** @param {View} view  @param {number} alpha  @param {{away?:boolean, calm?:boolean, at?:number}} [extras] at: the frame's ms (the loop's clock) */
   function frame(view, alpha, extras) {
     if (!stage || !view || !view.maze) return;
@@ -107,7 +116,7 @@ export function createThreeCity(opts) {
     stage.draw();
     if (warm) { warm = false; warmScene(stage.renderer, stage.scene, stage.camera); }
     if (stage.canvas.dataset) stage.canvas.dataset.ghosts = parts.ghosts.shown().join(",");   // the ghosts drawn (gates)
-    hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project });
+    hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project, overBoat });
   }
 
   function dispose() { unwatch?.(); unwatch = null; parts?.look.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }

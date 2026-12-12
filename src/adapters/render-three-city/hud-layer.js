@@ -5,7 +5,8 @@
 //   waiting screen · emblem and P label over every hero · north marker (follow-rotate) ·
 //   arrow to the way out (delivery guide) · queued turn, wall hint, near-ghost frame · banner ·
 //   minimap (last: no text covers it; not while the whole maze shows)
-// project(wx, wy, upM) -> surface pixels of a point in cells, upM metres above the ground.
+// project(wx, wy, upM) -> surface pixels of a point in cells, upM metres above the ground;
+// overBoat(i, upM) -> the same over seat i's boat as drawn (the emblems and the arrow hang on the boat).
 import { drawBanner, drawMinimap, drawWaiting, drawHints } from "../render-canvas2d/overlays.js";
 import { heroEmblem } from "../render-canvas2d/emblems.js";
 import { guideCell, arrowAt, drawArrow } from "../render-canvas2d/guide.js";
@@ -36,7 +37,7 @@ export class HudLayer {
 
   /**
    * @param {Object} v the View  @param {Object} [ex] the frame's extras {away, calm}
-   * @param {{surface:HTMLCanvasElement, mode:string, whole:boolean, project:Function}} s
+   * @param {{surface:HTMLCanvasElement, mode:string, whole:boolean, project:Function, overBoat?:Function}} s
    * @returns {boolean} true: the waiting screen covers the maze
    */
   // the phone view's interface was laid out for a 460 px wide canvas (index.html); the city's canvas
@@ -55,9 +56,10 @@ export class HudLayer {
     const hero = v.heroes[v.me];
     if (!hero) return false;
     const down = heroDown(hero, ex);
-    this.#labels(v, u, s.project, down);
+    const over = (i, h, upM) => (s.overBoat && s.overBoat(i, upM)) || s.project(h.x, h.y, upM);
+    this.#labels(v, u, over, down);
     if (s.mode === "follow-rotate") this.#marker(W);
-    this.project = s.project; this.#guide(v, s.project(hero.x, hero.y, 0));
+    this.project = s.project; this.#guide(v, over(v.me, hero, 0));
     inUi(ctx, u, () => drawHints(ctx, T, v, hero, HINTS[s.mode], this.t, W / u, H / u, !!(ex && ex.calm), (ex && ex.lift) || 0));
     const { txt, sub, tone } = bannerOf(v, down, this.t);
     if (s.surface.dataset) s.surface.dataset.msg = txt || "";        // what the banner shows (gates)
@@ -72,12 +74,12 @@ export class HudLayer {
   }
 
   // every hero on the board: its emblem over the boat, and (others) its P label in its colour
-  #labels(v, u, project, down) {
+  #labels(v, u, over, down) {
     const ctx = this.ctx, F = this.T.hud.font, up = this.cfg.labelUpM;
     v.heroes.forEach((h, i) => {
       const mine = i === v.me;
       if (!h.alive || (mine && down) || (!mine && h.done)) return;
-      const p = project(h.x, h.y, up);
+      const p = over(i, h, up);
       if (!p) return;
       inUi(ctx, u, () => heroEmblem(ctx, this.T.emblem, this.o.seatEmblem, i, atUi(p, u)));
       if (mine || v.nHeroes < 2) return;

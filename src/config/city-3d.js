@@ -258,7 +258,8 @@ export const CITY_3D = Object.freeze({
             fuseM: 9, sparkR: 2.6, sparkColor: 0xffd36b, hz: [1.2, 4] },
     pile: { color: 0xffd23f, scale: 1.1 },
     beacon: { rings: 2, fromM: 6, toM: 32, widthM: 5, periodS: 1.4, ringAlpha: 0.9, liftM: 1,
-              beam: { radiusM: 7, foot: 1, heightM: 80, alpha: 0.55, breatheS: 1.4, fadePow: 2.2, edgePow: 1.6 } },
+              beam: { radiusM: 8, foot: 1, heightM: 170, alpha: 1, low: 0.65, breatheS: 1.4, fadePow: 1.3, edgePow: 1.2 } },
+    parcel: { color: 0x3dffb0, scale: 1.3 },   // the beacon on a mission package to pick up
     goal: { scale: 1.3 },   // the beacon on my delivery's spot (or the door to leave by), in the guide's colour
   },
   // the interface layer (hud-layer.js): emblems and P labels this high over a boat

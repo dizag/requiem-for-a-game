@@ -2,7 +2,7 @@
 // effects ... call to action"): rings running out from a spot and fading, one after another, and a
 // beam of light standing over it, breathing. Its colour can change (a flag's owner).
 //   cfg: CITY_3D.props.beacon — rings (how many at a time), fromM / toM (the ring's radius from / to),
-//   widthM, periodS (one ring's life), ringAlpha, beam {radiusM, foot, heightM, alpha, breatheS, fadePow, edgePow}, liftM
+//   widthM, periodS (one ring's life), ringAlpha, beam {radiusM, foot, heightM, alpha, low (its dimmest share of alpha), breatheS, fadePow, edgePow}, liftM
 import * as THREE from "three";
 
 import { beamGlow } from "./beam-glow.js";
@@ -45,6 +45,7 @@ export class Beacon {
       m.material.opacity = c.ringAlpha * (1 - k) * (1 - k);
     });
     const b = c.beam;
-    this.beam.material.uniforms.opacity.value = b.alpha * (0.55 + 0.45 * Math.sin(t * Math.PI * 2 * rate / b.breatheS));
+    const beat = (1 + Math.sin(t * Math.PI * 2 * rate / b.breatheS)) / 2;            // 0 .. 1
+    this.beam.material.uniforms.opacity.value = b.alpha * (b.low + (1 - b.low) * beat);
   }
 }
