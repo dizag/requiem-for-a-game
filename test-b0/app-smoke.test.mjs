@@ -71,7 +71,7 @@ test("net loop: onTick applies stage, then cmds in order, then stepTick; answers
   loop.stop();
 });
 
-test("solo turns: tap queues 1/2, a double tap within 350 sim ms replaces the queue with 3", () => {
+test("solo turns: the last tap wins (left then right = right), a double tap within 350 sim ms is 3, a slow second tap adds nothing", () => {
   const bot = createBot({});
   const loop = createLoop({ core: Core, net: null, render: fakeRender(), hud: fakeHud(),
                             inputs: [bot], seed: 3 });
@@ -82,12 +82,21 @@ test("solo turns: tap queues 1/2, a double tap within 350 sim ms replaces the qu
   bot.emit({ k: "turn", s: -1 });
   bot.emit({ k: "turn", s: 1 });
   loop.frame(50); loop.frame(50); loop.frame(50);
-  assert.deepEqual(seen, [1, 2, 0]);
+  assert.deepEqual(seen, [2, 0, 0]);      // owner 2026-12-12: only the last tap counts
   seen.length = 0;
   bot.emit({ k: "turn", s: 1 });
   bot.emit({ k: "turn", s: 1 });          // same sim time: a double tap
   loop.frame(50); loop.frame(50);
   assert.deepEqual(seen, [3, 0]);
+  // a slow second tap the same way: the want stays one side of the heading, never a turn back
+  for (let i = 0; i < 12; i++) loop.frame(50);
+  const h = w.heroes[0];
+  bot.emit({ k: "turn", s: -1 });
+  loop.frame(50);
+  for (let i = 0; i < 9; i++) loop.frame(50);   // > 350 sim ms later
+  bot.emit({ k: "turn", s: -1 });
+  loop.frame(50);
+  assert.equal(h.want === h.h || h.want === (h.h + 3) % 4, true, "never the reverse of the heading");
 });
 
 test("src/app has no 'waiting' or 'take a seat' wording", () => {

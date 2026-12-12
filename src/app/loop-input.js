@@ -4,6 +4,10 @@
 import { createNetSteer } from "./net-steer.js";
 import { TICK, USE, NEXT, DBL_MS, otherWin } from "./loop-rules.js";
 import { nextsTo } from "./pick-slot.js";
+import { dirCodes } from "./dir-codes.js";
+
+// the turn codes on the wire (1 left, 2 right, 3 back); a new turn tap replaces them
+const TURN_CODES = new Set([1, 2, 3]);
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installInput(L) {
@@ -24,10 +28,20 @@ export function installInput(L) {
     const gap = S.world.simMs - S.tapT;
     const dbl = gap >= 0 && gap < DBL_MS && S.tapDir === s;
     S.tapT = S.world.simMs; S.tapDir = s;
-    const code = dbl ? 3 : (s < 0 ? 1 : 2);
-    if (net){ steer.push({ code }); return; }
-    if (dbl) S.pending = [3];
-    else if (S.pending.length < 8) S.pending.push(code);
+    if (dbl){
+      if (net){ steer.push({ code: 3 }); return; }
+      S.pending = [3]; return;
+    }
+    // owner 2026-12-12: a slow second tap does not add to the first (two
+    // lefts are not a turn back): the want goes one side of the heading NOW,
+    // so only the last tap counts; a quick double tap still turns back
+    const h = S.world.heroes[S.seat];
+    if (!h) return;
+    const d = (h.h + s + 4) % 4;
+    if (net){ steer.push({ d }); return; }
+    const kept = S.pending.filter((c) => !TURN_CODES.has(c));
+    const codes = dirCodes({ h: h.h, want: h.want }, d);
+    S.pending = [...kept, ...codes].slice(0, 8);
   }
   // s: solo only, another hero of this world (the dev visit's bot, seat 1)
   function dir(d, s){
