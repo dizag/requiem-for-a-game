@@ -1,31 +1,31 @@
-// city-look.test.mjs — render-three-city/look-around.js: the desktop camera's zoom and drag.
+// the 3D city's looks (src/app/city-look.js, src/config/city-looks.js): ?look= lays a look over CITY_3D
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startLook, zoomLook, dragLook, settleLook, resetLook, metresPerPx } from "../src/adapters/render-three-city/look-around.js";
+import { cityLook } from "../src/app/city-look.js";
 import { CITY_3D } from "../src/config/city-3d.js";
+import { CITY_LOOKS } from "../src/config/city-looks.js";
 
-const c = CITY_3D.camera.look;
+const looks = { key: "look", fallback: "a", list: { a: {}, b: { x: { y: 2, l: [9] }, off: null } } };
+const base = { x: { y: 1, z: 3, l: [1, 2] }, off: { n: 1 }, k: 5 };
 
-test("it starts at startM, not dragged", () => assert.deepEqual(startLook(c), { distM: c.startM, panX: 0, panZ: 0, idleMs: 0 }));
-test("the wheel zooms out and in, held between minM and the whole maze", () => {
-  const out = zoomLook(startLook(c), 1, 5000, c), inn = zoomLook(startLook(c), -1, 5000, c);
-  assert.ok(out.distM > c.startM && inn.distM < c.startM);
-  assert.equal(zoomLook(startLook(c), 100, 5000, c).distM, 5000);
-  assert.equal(zoomLook(startLook(c), -100, 5000, c).distM, c.minM);
+test("a look changes only what it names; objects merge, lists and null replace", () => {
+  const { name, config } = cityLook(base, looks, "b");
+  assert.equal(name, "b");
+  assert.deepEqual(config, { x: { y: 2, z: 3, l: [9] }, off: null, k: 5 });
+  assert.deepEqual(base.x, { y: 1, z: 3, l: [1, 2] });   // the base is not touched
 });
-test("a drag moves the ground with the hand", () => {
-  const s = dragLook(startLook(c), 10, -20, 2);
-  assert.deepEqual([s.panX, s.panZ], [-20, 40]);
+
+test("no look or an unknown one is the fallback", () => {
+  assert.equal(cityLook(base, looks, null).name, "a");
+  assert.equal(cityLook(base, looks, "zzz").name, "a");
+  assert.deepEqual(cityLook(base, looks, null).config, base);
 });
-test("the view stays put holdMs, then glides back to the boat", () => {
-  let s = dragLook(startLook(c), 100, 0, 1);
-  s = settleLook(s, c.holdMs - 1, c);
-  assert.equal(s.panX, -100);
-  for (let i = 0; i < 300; i++) s = settleLook(s, 16, c);
-  assert.ok(Math.abs(s.panX) < 1);
-});
-test("a double click puts it back", () => assert.deepEqual(resetLook(c), startLook(c)));
-test("metres a pixel grow with the distance", () => {
-  assert.ok(Math.abs(metresPerPx(100, 90, 200) - 1) < 1e-9);
-  assert.ok(metresPerPx(200, 40, 800) > metresPerPx(100, 40, 800));
+
+test("every real look picks a quarter kind the renderer knows", () => {
+  for (const n of Object.keys(CITY_LOOKS.list))
+    assert.ok(["towers", "kits"].includes(cityLook(CITY_3D, CITY_LOOKS, n).config.quarter.kind), n);
+  const day = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, night = cityLook(CITY_3D, CITY_LOOKS, "buildings-night").config;
+  assert.equal(day.skyline, null); assert.equal(day.plinths.block.neon, null); assert.equal(day.yard.color, 0x9ccf7e);
+  assert.equal(night.glowPool, null); assert.equal(night.mazeStreets, null); assert.equal(night.skyline.around, true);
+  assert.equal(night.quarter.zones[0].mix.tall, 3);
 });

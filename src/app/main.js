@@ -11,6 +11,8 @@ import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
 import { CITY_3D } from "../config/city-3d.js";
+import { CITY_LOOKS } from "../config/city-looks.js";
+import { cityLook } from "./city-look.js";
 import { CELL as TERRAIN } from "../core/layers/terrain.js";
 import { heroCol } from "../adapters/render-canvas2d/draw.js";
 import { createHud, createAlertBar } from "../adapters/hud-dom/hud.js";
@@ -151,14 +153,16 @@ const seatTints = createSeatTints();   // the other players' map colours
 // desktop mode Task 7: the desktop canvas is CSS px x DPR, so the fit's px numbers are too (desk-scale.js)
 // ?render=city (docs/city-3d-plan.md): the 3D city instead of the 2D canvas; it loads only when asked
 const cityWanted = new URLSearchParams(location.search).get(CITY_3D.query.key) === CITY_3D.query.value;
+// ?look= which version of the city (src/config/city-looks.js; owner 2026-12-12: to compare them)
+const look = cityLook(CITY_3D, CITY_LOOKS, new URLSearchParams(location.search).get(CITY_LOOKS.key));
 const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, () => window.devicePixelRatio || 1), sprites: DRAW,
                      seatTint: seatTints.of, seatEmblem: seatTints.emblem, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                      goal: () => mission.goal()?.side ?? null };
 const render = cityWanted
-  ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, config: CITY_3D })
+  ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, config: look.config })
   : createCanvas2D(renderOpts);
 render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
-if (cityWanted) document.body.dataset.render = "city";   // index.html: the city's window as wide as the buttons
+if (cityWanted) { document.body.dataset.render = "city"; document.body.dataset.look = look.name; }   // index.html: the city's window as wide as the buttons
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel"), log: (k, a) => eventLog.say(k, a) });
 
 // the COMMAND panel's small plan: the renderer's colours (ghosts by ci, heroes by

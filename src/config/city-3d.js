@@ -8,62 +8,21 @@ export const CITY_3D = Object.freeze({
   // a block on the map's edge a park, a one-cell-thin rectangle a low quay with a parapet
   plinths: {
     // night (owner 2026-12-12: the light plinths did not sit well): dark stone, a neon rim (neon:
-    // its colour, outsetM past the plinth, from the ground to topShare of its height: well under
-    // the top, so from far the top never flickers through)
-    block: { heightM: 3, insetM: 8, color: 0x161a2b, topColor: 0x20263d, neon: { color: 0x19c8ff, outsetM: 1.6, topShare: 0.6 } },
-    park: { heightM: 2, insetM: 1, color: 0x161a2b, topColor: 0x3d6230, neon: { color: 0x19c8ff, outsetM: 1.6, topShare: 0.6 } },
-    fence: { heightM: 5, insetM: 14, color: 0x1d1528, topColor: 0x2a2040, neon: { color: 0xff2bd6, outsetM: 1.6, topShare: 0.6 } },
+    // style band - outsetM past the plinth, from the ground to topShare of its height, well under
+    // the top so it never flickers through; style frame - a line frameM wide round the top, liftM
+    // over it; see maze-mesh.js RIM_STYLES; glow: a soft light on the ground round it, fading over
+    // about m metres, its colour times power, liftM up - plinth-glow.js)
+    block: { heightM: 3, insetM: 8, color: 0x161a2b, topColor: 0x20263d, neon: { style: "band", color: 0x0b4a28, outsetM: 1.6, topShare: 0.6, glow: { m: 5, power: 0.9, liftM: 0.15 } } },
+    park: { heightM: 2, insetM: 1, color: 0x161a2b, topColor: 0x20263d, neon: { style: "band", color: 0x0b4a28, outsetM: 1.6, topShare: 0.6, glow: { m: 5, power: 0.9, liftM: 0.15 } } },
+    fence: { heightM: 5, insetM: 14, color: 0x1d1528, topColor: 0x2a2040, neon: { style: "frame", color: 0xb21e96, frameM: 2.5, liftM: 0.3 } },
   },
-  yard: { color: 0x4f7a3c, minM: 12, treeEdgeM: 4 },       // the green courtyard inside a block
-  trees: { capacity: 4000, spacingM: 34, edgeM: 6, trunk: { radiusM: 1.2, heightM: 5 }, crown: { radiusM: 6 },
-           trunkColor: 0x6e5a48, crownColor: 0x6f9654, crownAltColor: 0x86a862 },
-  // a quarter: buildings on square lots along every block's edge, side by side, fronts to the
-  // streets, a courtyard inside. The models: Kenney city kits (CC0, docs/research/city-maze/assets/kenney/<kit>/License.txt),
-  // each kit one folder with its own Textures/colormap.png. Which kit a lot takes: by its block's
-  // zone (distance from the board's centre, 0 middle .. 1 corner; the first zone with d <= upTo),
-  // `mix` gives each kit's weight. lotM: one lot's side; fill: the share of the lot a building's
-  // longest side takes (the rest is a gap to the next one); heightJitter: ± share of height
-  quarter: {
-    kits: {
-      commercial: { dir: "docs/research/city-maze/assets/kenney/commercial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n"] },
-      tall: { dir: "docs/research/city-maze/assets/kenney/commercial/", names: ["building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e"] },
-      suburban: { dir: "docs/research/city-maze/assets/kenney/suburban/", names: ["building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e", "building-type-f", "building-type-g", "building-type-h", "building-type-i", "building-type-j", "building-type-k", "building-type-l", "building-type-m", "building-type-n", "building-type-o", "building-type-p", "building-type-q", "building-type-r", "building-type-s", "building-type-t", "building-type-u"] },
-      industrial: { dir: "docs/research/city-maze/assets/kenney/industrial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n", "building-o", "building-p", "building-q", "building-r", "building-s", "building-t", "water-tower"] },
-      modular: { dir: "docs/research/city-maze/assets/kenney/modular/", names: ["building-sample-house-a", "building-sample-house-b", "building-sample-house-c", "building-sample-tower-a", "building-sample-tower-b", "building-sample-tower-c", "building-sample-tower-d"] },
-    },
-    zones: [
-      { upTo: 0.3, mix: { tall: 3, commercial: 4, modular: 1 } },
-      { upTo: 0.65, mix: { commercial: 3, modular: 2, suburban: 2, industrial: 1 } },
-      { upTo: 1, mix: { suburban: 4, industrial: 2, modular: 1 } },
-    ],
-    // a dreamlike city: each building's colour map repainted by one palette (palette-math.js
-    // repaint: hueDeg turns the colour wheel, sat scales saturation, lift pulls toward white,
-    // tint mixed in by tintShare); weights: how often each; a name with no entry in `list`
-    // keeps the kit's own colours (kenney here: its own, only softened)
-    palettes: {
-      weights: { kenney: 2, rose: 3, mint: 2, lavender: 3, peach: 2, dusk: 1 },
-      list: {
-        kenney: { sat: 0.75, lift: 0.12 },
-        rose: { hueDeg: -20, sat: 0.55, lift: 0.32, tint: 0xf6c9d4, tintShare: 0.18 },
-        mint: { hueDeg: 130, sat: 0.45, lift: 0.36, tint: 0xcdeedd, tintShare: 0.15 },
-        lavender: { hueDeg: 200, sat: 0.5, lift: 0.32, tint: 0xd9cff2, tintShare: 0.18 },
-        peach: { hueDeg: 18, sat: 0.6, lift: 0.3, tint: 0xf7dcc3, tintShare: 0.15 },
-        dusk: { hueDeg: 240, sat: 0.55, lift: 0.15, tint: 0xa898c8, tintShare: 0.15 },
-      },
-    },
-    lotM: 54, fill: 0.7, heightJitter: 0.12, marginM: 2, fallbackColor: 0xc9b9a4,
-  },
-  // the generated models (the landmarks) carry a piece of street (asphalt, cars, lamps): drop what lies in the
-  // bottom cutShare of the height and what is outside the footprint of the part above coreShare
-  strip: { cutShare: 0.05, coreShare: 0.35, marginShare: 0.04 },
-  // here and there a building alone on a block of its own size, a paved square plazaM wide around
-  // it; sizeM: its longest side; footShare: how much of sizeM its short side needs, for the block choice
-  landmarks: { plazaM: 12, footShare: 0.8, plazaColor: 0xc8bfae, list: [
-    { url: "docs/research/city-maze/assets/models/sacreCoeurD_trellis.glb", sizeM: 90 },
-    { url: "docs/research/city-maze/assets/models/brandenburg_trellis.glb", sizeM: 70 },
-    { url: "docs/research/city-maze/assets/models/nyBricksW_trellis.glb", sizeM: 60 },
-  ] },
-  material: { metalnessScale: 0.1, roughnessMin: 0.6 },   // the generated models come out too shiny
+  // a quarter: neon towers (as the night city's, skyline) on square lots along every block's edge,
+  // the inner lots left bare (owner 2026-12-12: these over the ready-made models; no green). lotM: one lot's side;
+  // fill: the share of the lot a tower takes; thinShare: up to that much less on a side; marginM off
+  // the plinth's edge. A block's zone by its distance from the board's middle (0 middle .. 1 corner;
+  // the first zone with d <= upTo): its towers' height h [low, high] metres. seed: the same maze, the same towers
+  quarter: { kind: "towers", seed: 11, lotM: 54, fill: 0.72, thinShare: 0.25, marginM: 2,
+             zones: [{ upTo: 0.3, h: [70, 150] }, { upTo: 0.65, h: [40, 95] }, { upTo: 1, h: [22, 55] }] },
   // the dark glass under and round the maze: opacity 1 solid .. 0 gone; the neon city (skyline) shows
   // through it (owner 2026-12-12: "the neon background should show under the maze")
   ground: { color: 0x05060f, opacity: 0.45, marginCells: 3 },
@@ -76,8 +35,11 @@ export const CITY_3D = Object.freeze({
   energizer: { radiusM: 9, heightM: 9, color: 0xfff3c4, glow: 1.2, pulse: { share: 0.25, periodMs: 120 } },
   // the boat: look.glow: how much it shines by itself (lights only the boat, nothing around it),
   // metalnessScale: less metal, so it is not dark
+  // a soft pool of neon light on the ground under every hero and ghost (glow-pool.js; owner
+  // 2026-12-12): radiusCells wide, its colour (a ghost's own, the heroes' hero) times power, liftM up
+  glowPool: { radiusCells: 1.2, power: 1.3, liftM: 0.4, hero: 0xffd23f },
   hero: { hoverM: 40, lengthM: 70,
-          look: { glow: 0.15, metalnessScale: 0.2 }, markerColor: 0xffd23f, yawOffsetDeg: 180,   // the .glb bow points to -X
+          look: { glow: 0.12, metalnessScale: 0.2, shade: 0.8 }, markerColor: 0xffd23f, yawOffsetDeg: 180,   // the .glb bow points to -X; shade: its colour times this (owner 2026-12-12: darker)
           // how it flies (flight.js): the heading on a spring (stiffness, damping: 2×√stiffness or more: no
           // sway at a turn's end — a sway looked like a crash; lower: more sway); it leans bankPerRate rad per rad/s of turn (at most maxBankDeg) and
           // slides out of the turn slipPerRate m per rad/s (at most maxSlipM: the drift), both easing in
@@ -104,7 +66,7 @@ export const CITY_3D = Object.freeze({
   ghost: { radiusM: 15, hoverM: 36, colors: [0xff4d4d, 0xff9be0, 0x4de1ff, 0xffb347], glow: 0.25,
            eyes: { eyeShare: 0.3, pupilShare: 0.15, aheadShare: 0.78, upShare: 0.25, apartShare: 0.4 },
            model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5.glb", lengthM: 70, offDeg: 90,
-                    accent: { sat: 0.35, minV: 0.25, hueFrom: 12, hueTo: 65, soft: 0.15 }, glow: 0.35 },
+                    accent: { sat: 0.35, minV: 0.25, hueFrom: 12, hueTo: 65, soft: 0.15 }, glow: 0.03, shade: 0.25 },  // shade: the model's colour times this (owner 2026-12-12: darker ghosts)
            eatenFadeS: 0.25,                  // eaten: the model fades out where it was hit this fast, then only the eyes fly home
            shadow: { radiusCells: 0.45, liftM: 0.1, opacity: 0.55, color: 0x0a1020 },
            chase: { perS: 8, snapCells: 1.5, minSpeed: 0.8, maxStepS: 0.05 },
@@ -296,13 +258,21 @@ export const CITY_3D = Object.freeze({
   // towers; height nearH by the maze rising (rise) to farH far out. Dark glass (body), windows
   // widthM × floorM, lit share lit (cool/warm, a few in the neon), neon lines edgeM wide on the
   // corners, the roof rim and bandShare of the floor bands, neonPower strong. The ground: dark,
-  // the streets glowing (colors), cars carM apart at carMps. baseM: just under the water.
-  skyline: { seed: 7, blockM: 130, streetM: 44, clearM: 40, bandM: 4200, splitShare: 0.55, emptyShare: 0.12, gapM: 10,
+  // baseM: just under the glass.
+  // around: the towers round the maze on or off (owner 2026-12-12: off, no background in the neon version)
+  skyline: { around: false, seed: 7, blockM: 130, streetM: 44, clearM: 40, bandM: 4200, splitShare: 0.55, emptyShare: 0.12, gapM: 10,
              nearH: [40, 120], farH: [180, 620], rise: 0.7, baseM: -0.5,
-             body: 0x05070f, neon: [0xff2bd6, 0xff3d8a, 0x19d3ff, 0x3a7bff, 0xb44dff], neonPower: 1.0, edgeM: 1.4, bandShare: 0.25,
-             roof: { insetM: 6, panelM: 9, lit: 0.3, color: 0x0d1226 },
-             windows: { widthM: 6, floorM: 7, lit: 0.22, cool: 0x7fd8ff, warm: 0xffc8a0 },
-             ground: 0x04050c, streets: { colors: [0xff2bd6, 0x19c8ff], edgeM: 14, glowM: 3, power: 0.45, carM: 60, carMps: 40 } },
+             body: 0x14204a, tint: 0.06, neon: [0xff2bd6, 0xff3d8a, 0x19d3ff, 0x3a7bff, 0xb44dff], neonPower: 1.0, edgeM: 1.4, bandShare: 0.25,
+             // tint: how much of a tower's neon colours its walls (owner 2026-12-12: a light colour)
+             roof: { insetM: 6, panelM: 9, lit: 0.3, color: 0x0d1226, innerGlow: 0.2, panelGlow: 0.15, rimGlow: 0.45 },  // the roof's inner line, lit panels, edge line (owner 2026-12-12: darker)
+             // windows (owner 2026-12-12: more lit, bigger): frame [side, floor] share of a window's cell left dark, power its glow
+             // (owner 2026-12-12: less noise) one tone a tower, neonMix of the way to its neon, windows dimmer by up to spread
+             windows: { widthM: 8, floorM: 9, lit: 0.3, frame: [0.1, 0.16], power: 0.55, neonMix: 0.5, spread: 0.3, cool: 0x7fd8ff, warm: 0xffc8a0 },
+             ground: 0x04050c },
+  // the maze's glowing streets (maze-streets.js; owner 2026-12-12: the background's streets, in the
+  // maze): a line down each corridor's middle (where the heroes walk; owner 2026-12-12: one thicker, not two), laneShare of a cell off it each side (0: one line), lineM its sharp core, a glow glowM
+  // soft at glow strength; color (cyan; the plinths' rims pink) times power; liftM over the glass ground
+  mazeStreets: { laneShare: 0, lineM: 3, glowM: 3, glow: 0.5, color: 0x19c8ff, power: 0.45, liftM: 0.3 },
   // a warm low sun (long shadows), a lavender sky and a peach bounce from the ground, a cool blue
   // fill from the other side so the shaded walls stay coloured, not black; the far city fades
   // into the night (fog: starts nearM, full farM; owner 2026-12-12: no pink, a night city round it). ACES tone mapping keeps the pastels from burning
