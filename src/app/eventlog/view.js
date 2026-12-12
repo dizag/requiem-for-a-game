@@ -38,5 +38,11 @@ export function createEventLogView(host, { fadeMs = 0, text = t } = {}){
       host.hidden = lines.length === 0;
       host.scrollTop = host.scrollHeight;   // past the CSS cap it scrolls: show the newest line
     },
+    /** how much of the maze's box the log covers from its bottom (0..1; 0: no lines shown):
+     *  the maze's bottom hints are drawn above it (owner 2026-12-12: they overlapped) */
+    cover(){
+      const box = host.offsetParent;
+      return host.hidden || !box || !box.clientHeight ? 0 : host.offsetHeight / box.clientHeight;
+    },
   };
 }

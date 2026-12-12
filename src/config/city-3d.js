@@ -236,6 +236,18 @@ export const CITY_3D = Object.freeze({
   // the ground, redrawn every everyMs; ringCells: the player's colour ring under a boat (cells), ringW its width (2D px)
   decal: { pxPerCell: 48, liftM: 0.6, everyMs: 33, anisotropy: 8, ringCells: 0.62, ringW: 3,
            ringPxPerUnit: 4, ringLiftM: 0.2 },   // the boat rings (hero-rings.js): sharpness, just over the sheet
+  // what stands up on the streets (props/): the towers' flags, the bombs, and a beacon (rings running out
+  // from fromM to toM metres every periodS, a beam of light heightM tall) under every pile to pick up,
+  // under a flag still to take and under a bomb (red, faster as its fuse burns: bomb.hz from .. to)
+  props: {
+    flag: { poleM: 95, poleR: 1.6, poleColor: 0xd8dde8, knobR: 3.2, wM: 48, hM: 32, segments: 12, glow: 0.45,
+            wave: { ampM: 5, hz: 0.9, waves: 1.2 } },
+    bomb: { radiusM: 11, color: 0x1a1d26, glowColor: 0xff3b2f, swell: 0.18, glowAlpha: 0.5, shellM: 3,
+            fuseM: 9, sparkR: 2.6, sparkColor: 0xffd36b, hz: [1.2, 4] },
+    pile: { color: 0xffd23f, scale: 1.1 },
+    beacon: { rings: 2, fromM: 6, toM: 32, widthM: 5, periodS: 1.4, ringAlpha: 0.9, liftM: 1,
+              beam: { radiusM: 7, foot: 1, heightM: 80, alpha: 0.55, breatheS: 1.4 } },
+  },
   // the interface layer (hud-layer.js): emblems and P labels this high over a boat
   hud: { labelUpM: 34, minimapScale: 1.8, minimapAlpha: 0.82, uiBaseWidthPx: 460 },   // minimapAlpha: 1 solid .. 0 unseen
   // the cameras (camera-rig.js): follow — behind my boat, turning with it, looking aheadM past it;

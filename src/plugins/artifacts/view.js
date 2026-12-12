@@ -112,6 +112,7 @@ function draw2d(ctx, view, theme){
   const CELL = theme.cell;
   ctx.fillStyle = theme.flame || FLAME_COLOR;
   for (const f of view.flames || []) cross(ctx, f.x * CELL, f.y * CELL, FLAME_LEN * CELL, FLAME_W * CELL);
+  if (theme.standing) return;          // the 3D city stands the bombs up itself (render-three-city/props)
   for (const b of view.bombs || []) bomb(ctx, b.x * CELL, b.y * CELL, CELL, theme);
 }
 

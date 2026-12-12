@@ -7,7 +7,8 @@
 // import time.
 // A held tower (holder >= 0, MY ROOM) flies its holder's colour instead.
 //   view  {simMs, towers:[{x, y, taken, holder}], ownerCi}  (cell coordinates)
-//   theme {cell, halo?, core?, neutral?, base?, player?, flag?, edge?,
+//   theme {cell, halo?, core?, neutral?, base?, player?, flag?, edge?, standing?
+//          (true: no flat flag — the 3D city stands one up, render-three-city/props),
 //          seatColour?(seat), ownerColour?()} (a player's own colour or null)
 // ctx is already transformed into world space (cell * x, cell * y), as for
 // the energizers in pac-render.js. The plinth sizes are fractions of a cell
@@ -69,10 +70,10 @@ function draw2d(ctx, view, theme){
   for (const t of view.towers){
     const cx = t.x * s, cy = t.y * s, col = flagColour(view, theme, t);
     drawPlinth(ctx, theme, cx, cy, s, col);
-    drawFlag(ctx, theme, cx, cy, s, col);
+    if (!theme.standing) drawFlag(ctx, theme, cx, cy, s, col);   // the 3D city stands it up itself
     // ready: the energizer is on the cell (it comes back after a while)
     if (t.ready ?? !t.taken) drawEnergizer(ctx, theme, cx, cy, pulse);
   }
 }
 
-export { draw2d };
+export { draw2d, flagColour };

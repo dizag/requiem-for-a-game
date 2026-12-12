@@ -1,7 +1,8 @@
 // render-three-city/render.js — the Render port (src/ports/render.js) as a 3D city: the maze's
 // walls are city blocks, the corridors streets over a canal, my hero the flying boat.
 // World, quarters of houses, dots, heroes (actors.js), ghosts (ghosts.js), the 2D game's flat drawings
-// on the streets (ground-decal.js: towers, items, bombs, the door, rings), the cameras (camera-rig.js)
+// on the streets (ground-decal.js: towers, items, the door, rings), what stands up on them (props/: the flags,
+// the bombs, the beacons over the items), the cameras (camera-rig.js)
 // and the interface layer (hud-layer.js). It reads only the View, its config and the 2D theme.
 /** @typedef {import("../../core/view.js").View} View */
 import * as THREE from "three";
@@ -21,6 +22,7 @@ import { HudLayer } from "./hud-layer.js";
 import { Skyline } from "./skyline.js";
 import { MazeStreets } from "./maze-streets.js";
 import { Fx } from "./fx/fx.js";
+import { Props3D } from "./props/props-3d.js";
 
 // what stands on the blocks, by CITY_3D.quarter.kind (the look, src/config/city-looks.js)
 const QUARTERS = { towers: Quarters, kits: KitQuarters };
@@ -41,6 +43,7 @@ export function createThreeCity(opts) {
               decal: new GroundDecal(stage.scene, cfg, opts, T),
               rings: new HeroRings(stage.scene, cfg, T, (i) => (opts.seatTint ? opts.seatTint(i) : null)),
               cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: cfg.skyline ? new Skyline(stage.scene, cfg) : null, streets: cfg.mazeStreets ? new MazeStreets(stage.scene, cfg) : null };
+    parts.props = new Props3D(stage.scene, cfg, opts, T, parts.decal.theme);   // the flags, bombs and beacons standing up
     parts.cam.set(mode);
     const cam = parts.cam;
     parts.look = new LookInput(surface, { active: () => mode === "fixed-north", zoom: (n) => cam.zoom(n),
@@ -82,6 +85,7 @@ export function createThreeCity(opts) {
     parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt);
     parts.decal.update(view, dt, (i) => parts.heroes.spot(i));
     parts.rings.update(view, (i) => parts.heroes.spot(i));
+    parts.props.update(view, dt, stage.camera);
     parts.cam.update({ hero: target(view), view, area: areaOf(view), dt });
     parts.fx.update(view, dt, stage.camera, stage.canvas.height, fxAt);
     stage.fogFor(cfg.light.fog, parts.cam.dist - cfg.camera.follow.distanceM);
@@ -90,7 +94,7 @@ export function createThreeCity(opts) {
     hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project });
   }
 
-  function dispose() { parts?.look.dispose(); parts?.decal.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
+  function dispose() { parts?.look.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
 
   /** Cells -> surface pixels, as the last frame's camera sees them (the ground). */
   function toScreen(view, wx, wy) { return project(wx, wy, 0); }

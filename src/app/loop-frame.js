@@ -100,7 +100,8 @@ export function installFrame(L) {
       });
       S.lastView = v;
       const drawn = smooth.frame(v, v.tick);
-      render.frame(drawn.view, drawn.alpha, { away: L.notDead(), calm: ghostsMine(drawn.view) });
+      render.frame(drawn.view, drawn.alpha, { away: L.notDead(), calm: ghostsMine(drawn.view),
+                                              lift: hooks.logCover ? hooks.logCover() : 0 });   // the log's share: the hints go above it
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),
                       away: L.notDead(),        // parked / due back: no death (the event log)

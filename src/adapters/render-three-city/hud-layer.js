@@ -58,7 +58,7 @@ export class HudLayer {
     this.#labels(v, u, s.project, down);
     if (s.mode === "follow-rotate") this.#marker(W);
     this.project = s.project; this.#guide(v, s.project(hero.x, hero.y, 0));
-    inUi(ctx, u, () => drawHints(ctx, T, v, hero, HINTS[s.mode], this.t, W / u, H / u, !!(ex && ex.calm)));
+    inUi(ctx, u, () => drawHints(ctx, T, v, hero, HINTS[s.mode], this.t, W / u, H / u, !!(ex && ex.calm), (ex && ex.lift) || 0));
     const { txt, sub, tone } = bannerOf(v, down, this.t);
     if (s.surface.dataset) s.surface.dataset.msg = txt || "";        // what the banner shows (gates)
     if (txt) inUi(ctx, u, () => drawBanner(ctx, T, W / u, H / u, txt, sub, T.hud[tone]));

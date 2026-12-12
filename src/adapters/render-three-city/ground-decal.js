@@ -20,7 +20,8 @@ export class GroundDecal {
   constructor(scene, cfg, o, T) {
     this.scene = scene; this.cfg = cfg; this.o = o; this.T = T;
     this.tint = (i) => (o.seatTint ? o.seatTint(i) : null);
-    this.theme = themeForPlugins(T, { seat: this.tint, owner: () => (o.ownerTint ? o.ownerTint() : null) });
+    // standing: the flags and the bombs are not painted flat here, they stand up (props/props-3d.js)
+    this.theme = Object.freeze({ ...themeForPlugins(T, { seat: this.tint, owner: () => (o.ownerTint ? o.ownerTint() : null) }), standing: true });
     this.G = o.goal ? o.assets.get("guide") : null;
     this.arcs = createArcs(T);
     this.size = null; this.mesh = null; this.since = Infinity;
@@ -79,7 +80,7 @@ const artOf = (v) => (v.plugins && v.plugins.artifacts) || null;
 const LAYERS = [
   (d, ctx, v) => drawPiles(ctx, d.T, artOf(v), d.o.sprites, all),
   (d, ctx, v) => drawPlugins(ctx, d.o.views || {}, d.theme, v),
-  (d, ctx, v) => { if (v.siege) drawTowers(ctx, d.T, v, v.siege.towers, all, d.tint); },
+  (d, ctx, v) => { if (v.siege) drawTowers(ctx, d.T, v, v.siege.towers, all, d.tint, false); },
   (d, ctx, v) => {
     const dc = d.G && guideCell(v, d.o.goal(), d.o.portal);
     if (dc) drawDoor(ctx, d.G, dc, v.simMs, CELL);

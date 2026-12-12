@@ -346,7 +346,7 @@ const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command
 const hooks = new SessionHooks({ state, portal, lobby, panel: { isOpen: () => command.target.mainOpen() },
   doc: document, play, exitRoom, exitPick,
   home: shell.conquestCode, say: (key) => portal.notice(key),
-  won: () => toast.show("conquest.toast") });
+  won: () => toast.show("conquest.toast"), logCover: () => eventLog.cover() });
 // what a session's loop is made of (LoopMaker: the opener's and the visit's)
 const loopParts = { core: Core, render, huds, makeWorld, replay: replayBundle,
   inputs: () => [...viewMode.inputs(), command.target.mainInput, hud], createLoop, hooksFor: (net) => hooks.for(net) };

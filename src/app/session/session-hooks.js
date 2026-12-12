@@ -3,6 +3,7 @@
 // for(net) builds one hooks object per session (net null: a local one).
 //   o.state: PageState; o.portal: stayEnd() / died() / frame(r) / away();
 //   o.lobby: setOwned / open / setRefused; o.panel: isOpen();
+//   o.logCover(): the event log's share of the maze's bottom (0..1);
 //   o.doc: {hidden}; o.play(pick); o.exitRoom(); o.exitPick (loop.js);
 //   o.home(): my home-maze code (shell.conquestCode), optional
 //   o.say(key): a line over the page (the portal's notice), optional;
@@ -13,10 +14,10 @@ import { winnerSeat } from "../../core/machine/util.js";
 import { DEFAULTS } from "../../config/numbers.js";
 import { refusalOf, sayOverMyMaze } from "./lost-room.js";
 export class SessionHooks {
-  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home; #say; #now; #won;
+  #state; #portal; #lobby; #panel; #doc; #play; #exitRoom; #exitPick; #home; #say; #now; #won; #logCover;
   #reopenAt = -Infinity;   // the last reopen / home (ms): one per relay.reopenGap
 
-  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick, home, say, now, won }){
+  constructor({ state, portal, lobby, panel, doc, play, exitRoom, exitPick, home, say, now, won, logCover }){
     this.#state = state;
     this.#portal = portal;
     this.#lobby = lobby;
@@ -29,6 +30,7 @@ export class SessionHooks {
     this.#say = say || (() => {});
     this.#now = now || (() => Date.now());
     this.#won = won || (() => {});
+    this.#logCover = logCover || (() => 0);
   }
 
   // seat states Task 4: after a refusal my maze opens (reopen, or home from
@@ -83,6 +85,7 @@ export class SessionHooks {
       owned: () => s.owned,
       onConquered: () => this.#won(),
       panelOpen: () => this.#panel.isOpen(),
+      logCover: () => this.#logCover(),   // the event log's share of the maze's bottom (the hints go above it)
       hidden: () => this.#doc.hidden,
       // world-map Task 10: the portal controller's readout, once per frame
       frame: () => { if (net && s.cur && s.cur.net === net) portal.frame(this.readout(net)); },

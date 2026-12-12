@@ -9,7 +9,8 @@
 //     heroes (an arrow when off the strip) and me; heroCol(v, i) a hero's
 //     colour;
 //   drawWaiting(ctx, T, W, H)  the WAITING text before the shared maze starts;
-//   drawHints(ctx, T, v, hero, cam, t, W, H, calm)  the queued turn, the wall
+//   drawHints(ctx, T, v, hero, cam, t, W, H, calm, lift)  lift: the share of H the event log covers
+//   from the bottom (0..1): the two bottom lines go above it;  the queued turn, the wall
 //     hint, the near-ghost frame (none when calm: the ghosts are mine).
 // render.js draws them in UI units (ui-scale.js): W, H are the surface / u.
 // T is the theme (draw.js themeOf). No DOM, no globals.
@@ -124,21 +125,21 @@ export function drawWaiting(ctx, T, W, H){
 
 // the play hints: the queued turn, the wall hint (cam: the frame's camera,
 // its texts), and the near-ghost frame round the surface
-export function drawHints(ctx, T, v, hero, cam, t, W, H, calm){
-  const F = T.hud.font;
+export function drawHints(ctx, T, v, hero, cam, t, W, H, calm, lift = 0){
+  const F = T.hud.font, base = H - 14 - lift * H;
   if (v.state === "play" && hero.want !== hero.h){
     const dw = (hero.want - hero.h + 4) % 4;
     ctx.fillStyle = T.hud.queued;
     ctx.font = font(13, true, F);
     ctx.textAlign = "right";
-    ctx.fillText(cam.queued(hero, dw, t), W - 12, H - 14);
+    ctx.fillText(cam.queued(hero, dw, t), W - 12, base);
     ctx.textAlign = "left";
   }
   if (v.state === "play" && !hero.moving){
     ctx.fillStyle = T.hud.wallWarn;
     ctx.font = font(13, true, F);
     ctx.textAlign = "center";
-    ctx.fillText(cam.wall(t), W / 2, H - 14);
+    ctx.fillText(cam.wall(t), W / 2, base);
     ctx.textAlign = "left";
   }
   // owner 2026-12-09: no frame while the ghosts are mine (app/ghosts-mine.js)

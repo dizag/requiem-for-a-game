@@ -225,21 +225,22 @@ function drawPennant(ctx, TW, cx, cy, s, col){
 // a tower's mark at (cx, cy): a base disc of radius r, a ring of radius
 // ringR and width ringW in `col`, and the pennant at scale s. The big screen
 // (15, 13.5, 3, one cell) and the minimap (its own small sizes) share it.
-function drawTowerMark(ctx, T, cx, cy, r, ringR, ringW, s, col){
+function drawTowerMark(ctx, T, cx, cy, r, ringR, ringW, s, col, pennant = true){
   ctx.fillStyle = T.tower.base || T.wall.shade;
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = col; ctx.lineWidth = ringW;
   ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, Math.PI * 2); ctx.stroke();
-  drawPennant(ctx, T.tower, cx, cy, s, col);
+  if (pennant) drawPennant(ctx, T.tower, cx, cy, s, col);
 }
 
-function drawTowers(ctx, T, v, towers, keep, tint){
+// pennant false: no flat flag (the 3D city stands one up)
+function drawTowers(ctx, T, v, towers, keep, tint, pennant = true){
   const epulse = pulseAt(v);
   for (const tw of towers){
     if (!keep(tw.x, tw.y)) continue;
     const cx = tw.x * CELL, cy = tw.y * CELL;
     const col = tw.holder >= 0 ? heroCol(T, v, tw.holder, tint) : (T.tower.neutral || T.hero.dead);
-    drawTowerMark(ctx, T, cx, cy, 15, 13.5, 3, CELL, col);
+    drawTowerMark(ctx, T, cx, cy, 15, 13.5, 3, CELL, col, pennant);
     ctx.lineWidth = 1;
     if (!tw.ready) continue;
     ctx.fillStyle = T.tower.halo;

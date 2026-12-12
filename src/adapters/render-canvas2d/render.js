@@ -242,7 +242,7 @@ function createCanvas2D(opts){
     const ar = dc && arrowAt(mp, toScreen(dc.x, dc.y), G.gap); if (ar) drawArrow(ctx, G, ar);
 
     // 4. overlays, in UI units (W, H: the surface / u)
-    inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u, !!(ex && ex.calm)));
+    inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u, !!(ex && ex.calm), (ex && ex.lift) || 0));
 
     const { txt, sub, tone } = bannerOf(v, down, t);
     if (el.dataset) el.dataset.msg = txt || "";      // what the banner shows (gates)
