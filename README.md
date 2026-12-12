@@ -12,7 +12,7 @@
 <p align="center">
   <img alt="Status: work in progress" src="https://img.shields.io/badge/status-work%20in%20progress-ff4fd8?style=for-the-badge">
   <img alt="Plays in the browser" src="https://img.shields.io/badge/plays%20in-the%20browser-35e0ff?style=for-the-badge">
-  <img alt="Multiplayer: up to 16 per maze" src="https://img.shields.io/badge/multiplayer-up%20to%2016%20per%20maze-8a5cff?style=for-the-badge">
+  <img alt="Multiplayer: one shared world" src="https://img.shields.io/badge/multiplayer-one%20shared%20world-8a5cff?style=for-the-badge">
   <br>
   <img alt="Three.js" src="https://img.shields.io/badge/3D-Three.js-black?style=flat-square&logo=threedotjs">
   <img alt="Node.js" src="https://img.shields.io/badge/server-Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white">
@@ -23,10 +23,12 @@
 
 <p align="center">
   <a href="#how-to-play">How to play</a> ·
-  <a href="#the-world-map-and-conquest">Conquest</a> ·
-  <a href="#ghosts-and-ambushes">Ghosts</a> ·
-  <a href="#market-missions-and-artifacts">Market</a> ·
-  <a href="#roadmap">Roadmap</a> ·
+  <a href="#the-world-map">World map</a> ·
+  <a href="#conquest-and-siege">Conquest</a> ·
+  <a href="#your-ghosts">Ghosts</a> ·
+  <a href="#points-shop-market-and-deliveries">Market</a> ·
+  <a href="#clans">Clans</a> ·
+  <a href="#whats-next">What's next</a> ·
   <a href="#run-it-locally">Run it locally</a> ·
   <a href="ARCHITECTURE.md">For engineers</a>
 </p>
@@ -35,178 +37,240 @@
 
 ## The pitch
 
-The city is dark. Its streets are a maze, lit by neon and guarded by ghost
-ships. You fly one small ship and you have **two buttons**.
-
-Every maze is one square on a shared world map. A free maze has flags in its
-corners. **Take every flag in one run without a ghost touching you, and the
-maze is yours.** Then the real game begins. You command its ghosts, set their
-ambushes, charge a toll to anyone passing through, and look at the next
-square on the map. Other players are looking at yours.
+Every maze is one square on a shared world map. A free maze has flags on its
+towers. **Hold every flag and the maze is yours.** Then the real game begins:
+you command its ghosts, lay bait for ambushes, set the toll for anyone passing
+through, and set its tempo. Then you look at the next square. Other players
+are looking at yours.
 
 <p align="center">
   <img src="media/readme/gameplay.gif" alt="Gameplay: the ship races through the neon streets, eating dots, while ghost ships close in" width="720">
   <br>
-  <sub>Real gameplay, captured in the browser. <a href="media/readme/gameplay.mp4">Watch it as MP4</a>.</sub>
+  <sub>Real gameplay, captured in the browser with the 3D city turned on. <a href="media/readme/gameplay.mp4">Watch it as MP4</a>.</sub>
 </p>
 
 ## In the game now
+
+Everything on this page is playable in the current build. Plans live in
+[What's next](#whats-next).
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src="media/readme/streets.jpg" alt="The ship with an electric aura flying down a neon street towards a corner flag">
-      <h3>Two buttons, a whole city</h3>
-      Turn left, turn right. Two quick taps the same way and you turn around.
-      It is easy to learn, and with ghosts on your tail it never stops being tense.
+      <h3>Eat, run, take the towers</h3>
+      Eat dots for score. Energizers give a few seconds of power to turn the
+      hunt around. The more of the maze is eaten, the faster everyone moves.
     </td>
     <td width="50%" valign="top">
       <img src="media/readme/ghosts.jpg" alt="Four ghost ships closing in on the player's ship near a flag">
       <h3>Ghosts that work for someone</h3>
-      In a maze someone owns, the ghosts follow that player's orders. They
-      patrol, guard, hunt, or lie in ambush beside a piece of bait.
+      In a maze someone owns, the ghosts follow that player's orders:
+      <b>POSITION</b>, <b>PATROL</b> or <b>AMBUSH</b>, with bait from the pack.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="media/readme/beam.jpg" alt="A tall beam of yellow light over a shield item in the street, beside the player's ship">
-      <h3>Loot you can see from across town</h3>
-      Artifacts drop into the streets under beams of light. Shields, speed
-      boots, bombs, a dash, a jump and extra lives are all worth a detour.
+      <h3>Loot in the streets</h3>
+      A new artifact drops every 45 seconds: <b>Bombs</b>, <b>Shield</b>,
+      <b>Speed boots</b>, <b>Dash</b>, <b>Jump</b> or <b>Extra life</b>. It goes
+      into your pack, up to nine slots.
     </td>
     <td width="50%" valign="top">
       <img src="media/readme/city.jpg" alt="Close-up of glowing neon towers lining the maze streets">
-      <h3>A neon city, not a grid</h3>
-      The walls of the maze are city blocks. The corridors are lit streets.
-      It all renders live in 3D in your browser.
+      <h3>A 2D maze, or a 3D neon city</h3>
+      The game draws the maze in 2D by default. Add <code>?render=city</code>
+      to the address and the walls become lit city blocks in live 3D.
     </td>
   </tr>
 </table>
 
 ## How to play
 
-You can play on a desktop or a phone. The game has two views, and you pick
-one in the menu.
+The game runs in the browser on a computer or a phone. On a computer you can
+switch between **DESKTOP VIEW** and **MOBILE VIEW**. A phone always uses the
+mobile view.
 
 | | Desktop view | Mobile view |
 |---|---|---|
-| **Steer** | Arrow keys turn you to that compass direction. The camera always faces north. | **TURN LEFT** / **TURN RIGHT** buttons, or the arrow keys, or **A** / **D**. The camera rides behind your ship. |
-| **Turn around** | Press the opposite arrow | Two quick taps in the same direction |
-| **Start a maze** | **Space** | The start button |
-| **Next item in your pack** | **E** | Tap the pack |
-| **World map** | **M** | Panel under the controls |
-| **Command your ghosts** | **C** | The command panel |
-| **Jump to the maze under attack** | **F** (ALERT) | The ALERT button |
-| **Event log** | **L** | The log bar |
-| **Menu / exit** | **Esc** | EXIT GAME |
+| **Steer** | Arrow keys or **W A S D** move you north, west, south or east. The whole maze stays in view. At a wall the game says *WALL — PRESS AN ARROW*. | **◐ TURN LEFT** and **TURN RIGHT ◑**, or the left and right keys. A quick double tap turns you back. |
+| **Start a run** | **Space** | The start button |
+| **Use an item** | **Space** | **★ USE** |
+| **Next item in the pack** | **E**, or **1**–**9** for a slot | Tap the pack |
+| **Open the event log** | **L** | The log button |
+| **Jump to the maze under attack** | **F** (ALERT) | **ALERT (F)** |
+| **Close a window** | **Esc** | The window's own button |
 
-Eat dots for points. Grab an energizer for a few seconds of power and turn the
-hunt around. The emptier the maze, the faster everyone moves. In a maze you
-are trying to conquer there is **no mercy**: one ghost touch ends the attempt,
-even with power, and you try again a few seconds later.
+The world map and the command panel stay open beside the game in both views.
+Every key can be rebound in **Settings** (the gear button), with two keys per
+action. Keys work by their place on the keyboard, so non-Latin layouts work
+too.
 
 <p align="center">
   <img src="media/readme/phone.jpg" alt="The game on a phone: 3D neon city above, TURN LEFT and TURN RIGHT buttons below" width="300">
   &nbsp;&nbsp;&nbsp;
   <img src="media/readme/menu.jpg" alt="The game menu: player ID, display name, ENTER, Shop, Close menu" width="360">
   <br>
-  <sub>On a phone: the camera rides behind your ship. Right: the menu, where ENTER puts you in your own maze on the world map.</sub>
+  <sub>Left: a phone in the mobile view, with the 3D city on. Right: the menu. ENTER puts you in your own maze on the world map.</sub>
 </p>
 
-## The world map and conquest
+## The world map
 
 <img align="right" src="media/readme/world-map.png" alt="The world map panel: your own square in the middle, the market square to the east, unexplored squares around" width="300">
 
-- **One shared world.** The mazes are squares on a single map, laid out in a
-  spiral and linked by **portals on all four sides**. Fog hides the squares
-  you have not seen yet.
-- **Three kinds of maze.** A *classic* maze is won by eating every dot. A
-  *conquest* maze is a free square to take. An *owned* maze has a master.
-- **Flags.** You win a free maze by holding all of its flags at once. A flag
-  you drop goes back after a while.
-- **Siege.** Other players can attack your maze. It changes hands only when
-  the attacker holds every flag. A newcomer gets a short shield.
-- **Your colours.** Each player has a lasting colour and a sign: a crown,
-  feather, bow, horns, heart, leaf, moon or antenna. It shows over your ship
-  and on every square you own.
-- **Transit and tolls.** At a foreign portal you choose **ATTACK**,
-  **TRANSIT** or **PAY**. Owners set their own transit fee.
-- **Maze tempo.** An owner can speed their maze up or slow it down, between
-  80% and 150%, with a countdown so nobody is caught out.
-- **Remote command.** You can run the ghosts of any maze you own without
-  leaving the game. Squares under attack get a red frame.
+- **One shared world.** The mazes are squares on one map that grows in a
+  spiral. Each maze has portals on its four sides into its neighbours.
+- **Fog.** Squares you have not seen are only outlines.
+- **You are here.** Your square pings, and the map re-centres when you move.
+- **On every square:** its maze number, its owner's colour and sign, and its
+  tempo if it is not 100%. Your own squares have a frame. A square under
+  attack pulses red.
+- **Your colours.** Each player keeps one colour and a sign, such as a crown
+  or a feather. It shows on every square you own.
+- **The market square** carries a market stall sign.
+- **Deliveries.** The square your package goes to is marked with a star.
 
 <br clear="right">
 
-## Ghosts and ambushes
+## Conquest and siege
 
-Ghosts are the defence of every maze. In a maze you own, they are yours to
-command.
+- **Take a free maze.** You go in alone. A maze is yours when you hold all its
+  flags. If the attempt fails, the game says *ATTEMPT FAILED* and you retry
+  after a few seconds. When you win, the game says *THE MAZE IS YOURS*.
+- **Portals open after your first maze.** Until you own a maze, the doors stay
+  shut.
+- **At a foreign portal** you see the owner's record (transit fee, attacks
+  defended, mazes held, tempo) and choose **ATTACK** or **TRANSIT**. Transit
+  costs the owner's fee (**PAY** or **BACK**). The owner sees *"{name} is
+  passing through your maze"*.
+- **Siege.** An owned maze holds up to 8 heroes. An attacker enters with a
+  3-second shield. A flag taken by an attacker goes back to the owner after
+  30 seconds. The maze changes hands only when one living attacker holds
+  every flag at once. When the attackers are gone, the maze is restored.
+- **The owner is warned.** *YOUR MAZE IS UNDER ATTACK* appears with the
+  number of attackers, and an alert bar offers **MAP**, **ALERT (F)** and
+  **WATCH**.
+- **Owner controls.** Set the **Transit fee** (10–100 points) and the
+  **Maze tempo** (80–150%). A tempo change starts after a 5-second countdown,
+  so nobody is caught out.
 
-- **Orders:** **GUARD**, **POSITION**, **PATROL**, **HUNT** and **AMBUSH**,
-  with **Stealth** and **Rush** modifiers. Pick a group of ghosts (or ALL),
-  then tap the plan.
-- **Ambush with bait.** Put an item from your pack on the floor. Ghosts spring
-  on any foreign ship that comes for it.
-- **More ghosts** join as more players come in and as the maze is eaten.
+## Your ghosts
 
-## Market, missions and artifacts
+The command panel is always open. It commands the maze you are in, or any
+maze you own: pick it on the world map, and the panel says *Commanding: maze
+N*. **ALERT (F)** jumps the panel to the maze attacked last.
 
-- **Wallet.** Points you earn in the mazes are your money.
-- **Shop.** Buy bombs and a rescue.
-- **Market square.** A square on the world map where you swap items for a
-  fee, sell a package and send couriers.
-- **Missions.** Carry a package from one square to another before the
-  deadline. Follow the glowing door, and the farther it is, the bigger the pay.
-- **Artifacts.** These spawn in the streets or come from the shop: **bombs**,
-  **shield**, **speed boots**, **dash**, **jump** and **extra life**. Your ship
-  has hit points and a pack to carry them in.
+- **Pick ghosts:** GHOST 1 to 4, or **ALL** (which then becomes
+  **DESELECT ALL**).
+- **Give an order:** **POSITION**, **PATROL** or **AMBUSH**, then *tap the
+  plan*. The plan is a small map of the maze with icons for the owner, the
+  ones in transit and the attackers. Flags show in their holder's colour.
+- **Bait.** Put one item from your pack on the floor. Ambush ghosts spring
+  on the hero who comes for it. **CLEAR** takes the bait back.
 
-## The look: a 3D neon city
+## Points, shop, market and deliveries
 
-The game has two renderers. The 3D city is the main look, and the 2D view is a lighter option (`?render=city` turns the city on).
+- **Points** are the money of the game. You earn them from deliveries and
+  transit fees.
+- **Shop.** It sells two things: a **Bomb** pack (50 points) and a
+  **Rescue** (200 points), which spares you from one death.
+- **Bombs.** A bomb burns for 3 seconds and blasts 3 cells. A ghost it hits
+  turns into eyes and goes home.
+- **Market.** One square on the map is a market. There you can:
+  - **SWAP** one artifact for another, for a fee;
+  - buy or take **Deliveries**, or **SELL MY PACKAGE**;
+  - **Send a courier** with artifacts to another maze, for a reward you set;
+  - leave by **Exits** north, east, south or west, or go **TO MY MAZE**.
+- **Deliveries.** New packages appear over time. Carry one to its square
+  before its time runs out, and *follow the glowing door*. The farther it
+  goes, the more it pays.
+
+## Clans
+
+The **CLANS** button opens the clan page in a new tab, signed in as you.
+
+- **Found a clan** with a tag of 2–4 letters and up to 8 members, each with a
+  rank.
+- **Join.** Browse **All clans**, then ask to join or accept an **Invite**.
+  Each clan sets its own terms **To join**: an **Entry fee**, a
+  recommendation from a member, delivered packages, or a trial of packages to
+  members' mazes.
+- **The vault.** Put points in or take them out. A share of every member's
+  transit fees goes there on its own. Ordinary members file an **Ask**, and
+  the leaders approve it. There is a shared store for artifacts too.
+- **Clan chat** and a log of **What happened**, plus **My clan history**.
+- **In the game.** Clanmates pass through each other's mazes for free and
+  cannot attack each other. On the world map, members' squares carry a frame
+  in the clan's colour.
+
+## Sound, settings and accounts
+
+- **Music.** A blues soundtrack, plus a danger riff and a riff for the event
+  log. Each has its own volume in **Settings**, alongside the game sounds and
+  the command and delivery sounds.
+- **Event log.** It records when you took or lost a maze, when your maze was
+  attacked, flags, deliveries and deaths.
+- **Accounts.** Continue with Google, use email and a password, or just
+  **Play here** as a guest. **Your record** counts games, wins, deaths,
+  conquests, defended attacks and transit fees. A guest who signs up keeps
+  their clan.
+- **Loading.** While the 3D models download, a start screen lists what is
+  loading. After 8 seconds it offers **PLAY NOW**, and the rest arrives while
+  you play.
+- **Admin page** (`/admin.html`), for the server owner. It shows the whole
+  world map without fog, every room live (click one to watch it), the maps,
+  and the game numbers.
+
+## The look
 
 <table>
   <tr>
     <td width="62%" valign="top">
       <img src="media/readme/hero.jpg" alt="Wide view of the 3D neon city">
-      <b>3D city.</b> Neon towers, glowing streets, beams over loot and
-      animated ship models. While it loads you see "the city's buildings"
-      arrive, with landmark models (a cathedral, a basilica, a city gate, a
-      brick block) waiting in the wings.
+      <b>3D city</b> (<code>?render=city</code>). Neon towers on the blocks,
+      glowing streets, beams over loot, light pillars over packages, standing
+      flags and animated ship models. Add <code>&amp;look=neon-city</code> for
+      a skyline, or <code>&amp;look=buildings</code> for a day city with
+      landmark buildings. Phones get a lighter version.
     </td>
     <td width="38%" valign="top">
-      <img src="media/readme/view-2d.jpg" alt="The same maze drawn in the lighter 2D view">
-      <b>2D view.</b> The same maze, the same rules, drawn flat. It is light
-      and fast, and works on modest hardware.
+      <img src="media/readme/view-2d.jpg" alt="The same maze drawn in the 2D view">
+      <b>2D view</b> (the default). The same maze and the same rules, drawn
+      flat. It is light and fast.
     </td>
   </tr>
 </table>
 
-## Multiplayer
+## What's next
 
-- **Up to 16 players** share one maze in real time over the network.
-- **Clans.** Found a clan with a 2–4 letter tag and up to 8 members, with
-  ranks, a shared vault, invites, applications and clan chat.
-- **Accounts.** Sign in, or just play as a guest. Your progress is saved.
-- **Admin page** (`/admin.html`) for the server owner. It shows the whole
-  world map without fog, and a click on any square opens that maze live.
+None of this is in the game yet. Each line names where it comes from.
 
-## Roadmap
+**Next up**
 
-These are **not in the game yet**. They come from the design document and may
-still change.
+- [ ] Admin: reset the whole world (*old README TODO; waiting for approval*)
+- [ ] Admin: change the game numbers from the page; today it only shows them (*old README TODO*)
+- [ ] Finish the UI review: move the last texts into the language files (*old README TODO*)
 
-- [ ] **Moving mazes:** inner walls that shift over time
-- [ ] **Smarter ghosts:** BAIT, ALERT and LINK modifiers, and simple if/then orders
-- [ ] **Maze styles:** defensive, commercial, trap and chaos layouts
-- [ ] **Bomb chain reactions**
-- [ ] **Cargo and trade:** goods between squares, and profit from price gaps
-- [ ] **A fuller market**, built around artifacts and their stats
-- [ ] **Toll rules:** allow lists and block lists
-- [ ] **Diplomacy:** pacts, escrow and lending ghosts to allies
-- [ ] **War and game modes:** free for all, capture the flag, siege, king of the hill
-- [ ] **Admin tools:** change the game numbers from the admin page
+**Planned**
+
+- [ ] Clans: hand control of your ghosts to clanmates, from viewer to co-owner (*design-clans.md, "waiting" column; GDD:270-276*)
+- [ ] Clans: sieges led by a clan (*design-clans.md*)
+- [ ] Pacts between clans (*design-clans.md; GDD:200-228*)
+- [ ] Smarter ghosts: alert and link modifiers, and if/then orders (*old README TODO; design-gdd-vs-code.md*)
+- [ ] A wait after a failed attack before the next one; today there is none (*design-gdd-vs-code.md, "attackCool = 0"*)
+- [ ] A market in the style of HoMM3, starting with artifacts and their stats (*old README TODO*)
+- [ ] Cargo and trade between squares (*old README TODO; design-gdd-vs-code.md "Cargo"*)
+- [ ] Toll types and timers (*design-economy.md; GDD:172-196*)
+
+**Later (vision)**
+
+- [ ] Isometric 3D city with a post-punk hero ship and Meshy models (*old README TODO; design-visual.md*)
+- [ ] Moving mazes and maze styles (*old README TODO; GDD:97-114*)
+- [ ] Bombs with a remote detonator (*design-gdd-vs-code.md; GDD:118-146*)
+- [ ] Diplomacy: escrow and lending ghosts (*old README TODO; GDD:200-228*)
+- [ ] Game modes: declared war, capture the flag, king of the hill, free for all (*old README TODO; GDD:232-259*)
+- [ ] Features revealed step by step as you play (*design-gdd-vs-code.md; GDD:322*)
 
 The full vision is in [game_design_document.md](game_design_document.md) (in Bulgarian).
 
@@ -219,7 +283,8 @@ sh deploy/dev-up.sh
 ```
 
 Then open <http://127.0.0.1:8787>. The script also prints an address for other
-devices on your home network, so you can play from a phone.
+devices on your home network, so you can play from a phone. Add
+`?render=city` to the address for the 3D city.
 
 The dev setup uses the Firebase emulators, so sign-up works offline and needs
 no real Firebase project or secret. For the details, and for production, see
@@ -239,12 +304,13 @@ described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 - **Game code:** ISC license (see `package.json`).
 - **3D engine:** [Three.js](https://threejs.org), MIT license.
-- **City building kits:** [Kenney](https://www.kenney.nl) City Kits
-  (Commercial, Suburban, Industrial, Modular), CC0. The license files are in
-  `docs/research/city-maze/assets/kenney/`.
-- **Landmark models:** made for this project with TRELLIS image-to-3D.
+- **City building kits** (the `buildings` look): [Kenney](https://www.kenney.nl)
+  City Kits (Commercial, Suburban, Industrial, Modular), CC0. The license
+  files are in `docs/research/city-maze/assets/kenney/`.
+- **Landmark models** (the `buildings` look): made for this project with
+  TRELLIS image-to-3D.
 - **Hero ship:** made for this project.
 - **Server:** Node.js with [`ws`](https://github.com/websockets/ws) and
   `firebase-admin`.
 
-<p align="center"><sub>Requiem for a Game is an original game, made by one developer. Screenshots and the clip are real captures from the current build.</sub></p>
+<p align="center"><sub>Requiem for a Game is an original game, made by one developer. Screenshots and the clip are real captures from the current build, with the 3D city turned on.</sub></p>
