@@ -2,7 +2,7 @@
 // "the flags stand like 3D in the 3D"): a metal pole with a knob and a pennant in its owner's
 // colour (grey while nobody holds it) waving in the wind, turned to face the camera so it never
 // shows its edge. A flag still to take has a beacon pulsing under it (beacon.js).
-//   cfg: CITY_3D.props.flag — poleM, poleR, poleColor, knobR, wM, hM, segments, glow, wave {ampM, hz, waves}
+//   cfg: CITY_3D.props.flag — poleM, poleR, poleColor, knobR, wM, hM, segments, wave {ampM, hz, waves}
 import * as THREE from "three";
 import { Beacon } from "./beacon.js";
 
@@ -28,8 +28,9 @@ export class FlagMesh {
     pole.position.y = f.poleM / 2;
     const knob = new THREE.Mesh(new THREE.SphereGeometry(f.knobR, 12, 8), metal.clone());
     knob.position.y = f.poleM + f.knobR * 0.6;
-    this.cloth = new THREE.Mesh(pennantGeo(f), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6,
-      emissiveIntensity: f.glow }));
+    // unlit, not tone-mapped: the exact colour of the world map's square (owner 2026-12-12: the map and
+    // the flags differed — the city's coloured lights tinted a lit cloth)
+    this.cloth = new THREE.Mesh(pennantGeo(f), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }));
     this.cloth.position.set(f.poleR, f.poleM - f.hM / 2 - f.knobR, 0);
     this.mast = new THREE.Group(); this.mast.add(pole, knob, this.cloth);
     this.beacon = new Beacon(props.beacon, 0xffffff);
@@ -40,7 +41,7 @@ export class FlagMesh {
   paint(css, todo) {
     if (this.css !== css) {
       this.css = css;
-      const m = this.cloth.material; m.color.setStyle(css); m.emissive.setStyle(css);
+      const m = this.cloth.material; m.color.setStyle(css);
       this.beacon.paint(m.color);
     }
     this.beacon.group.visible = todo;
@@ -54,7 +55,7 @@ export class FlagMesh {
       const x = p.getX(i), k = x / this.f.wM;
       p.setZ(i, w.ampM * k * Math.sin(t * Math.PI * 2 * w.hz - k * Math.PI * 2 * w.waves));
     }
-    p.needsUpdate = true; this.cloth.geometry.computeVertexNormals();
+    p.needsUpdate = true;
     if (this.beacon.group.visible) this.beacon.step(t);
   }
 }

@@ -240,7 +240,7 @@ export const CITY_3D = Object.freeze({
   // from fromM to toM metres every periodS, a beam of light heightM tall) under every pile to pick up,
   // under a flag still to take and under a bomb (red, faster as its fuse burns: bomb.hz from .. to)
   props: {
-    flag: { poleM: 95, poleR: 1.6, poleColor: 0xd8dde8, knobR: 3.2, wM: 48, hM: 32, segments: 12, glow: 0.45,
+    flag: { poleM: 95, poleR: 1.6, poleColor: 0xd8dde8, knobR: 3.2, wM: 48, hM: 32, segments: 12,
             wave: { ampM: 5, hz: 0.9, waves: 1.2 } },
     bomb: { radiusM: 11, color: 0x1a1d26, glowColor: 0xff3b2f, swell: 0.18, glowAlpha: 0.5, shellM: 3,
             fuseM: 9, sparkR: 2.6, sparkColor: 0xffd36b, hz: [1.2, 4] },
