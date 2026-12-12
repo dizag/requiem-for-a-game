@@ -4,7 +4,6 @@
 // trees in the parks around the maze. Models load once; every house is a copy that shares
 // geometry and materials with the original.
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { kindOf, rectInMetres } from "./wall-rects.js";
 import { terraceSlots, landmarkFit, landmarkBlocks } from "./house-layout.js";
 import { stripGround } from "./model-strip.js";
@@ -13,17 +12,17 @@ import { Kits, hash } from "./kits.js";
 import { zoneOf } from "./palette-math.js";
 
 export class KitQuarters {
-  constructor(scene, cfg) {
+  constructor(scene, cfg, models) {
     this.scene = scene; this.cfg = cfg; this.group = null; this.plan = null;
     this.loaded = false; this.landmarks = null; this.trees = new Trees(scene, cfg);
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.lawn = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.yard.color }) };
     this.plaza = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.landmarks.plazaColor }) };
-    const load = (url, strip) => new GLTFLoader().loadAsync(url).then((g) => this.#prepare(g.scene, strip),
+    const load = (url, strip) => models.load(url).then((g) => this.#prepare(g.scene, strip),
       (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; });
     let waiting = 2;
     const ready = () => { if (--waiting === 0) { this.loaded = true; this.#draw(); } };
-    this.kits = new Kits(cfg.quarter, (m) => this.#prepare(m, false), ready);
+    this.kits = new Kits(cfg.quarter, models, (m) => this.#prepare(m, false), ready);
     Promise.all(cfg.landmarks.list.map((l) => load(l.url, true))).then((landmarks) => { this.landmarks = landmarks; ready(); });
   }
 

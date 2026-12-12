@@ -6,6 +6,7 @@
 // and the interface layer (hud-layer.js). It reads only the View, its config and the 2D theme.
 /** @typedef {import("../../core/view.js").View} View */
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Stage } from "./stage.js";
 import { MazeMesh } from "./maze-mesh.js";
 import { Quarters } from "./quarters.js";
@@ -24,6 +25,7 @@ import { MazeStreets } from "./maze-streets.js";
 import { Fx } from "./fx/fx.js";
 import { Props3D } from "./props/props-3d.js";
 import { watchContextLoss } from "./gpu-loss.js";
+import { createModelLoads } from "./model-loads.js";
 
 // what stands on the blocks, by CITY_3D.quarter.kind (the look, src/config/city-looks.js)
 const QUARTERS = { towers: Quarters, kits: KitQuarters };
@@ -33,15 +35,15 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
  *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js)
  */
 export function createThreeCity(opts) {
-  const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets);
+  const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(new GLTFLoader());
   let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null;
 
   /** layer: the see-through canvas over the surface, for the interface (the 2D canvas's top layer). */
   function mount(surface, layer) {
     stage = new Stage(surface, cfg); hud.mount(layer);
     unwatch = watchContextLoss(surface, cfg.gpu.lostReloadS, opts.reload ?? (() => {}));
-    parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg), dots: new DotsMesh(stage.scene, cfg),
-              heroes: new Heroes(stage.scene, cfg, T), ghosts: new Ghosts(stage.scene, cfg, T),
+    parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg, models), dots: new DotsMesh(stage.scene, cfg),
+              heroes: new Heroes(stage.scene, cfg, T, models), ghosts: new Ghosts(stage.scene, cfg, T, models),
               decal: new GroundDecal(stage.scene, cfg, opts, T),
               rings: new HeroRings(stage.scene, cfg, T, (i) => (opts.seatTint ? opts.seatTint(i) : null)),
               cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: cfg.skyline ? new Skyline(stage.scene, cfg) : null, streets: cfg.mazeStreets ? new MazeStreets(stage.scene, cfg) : null };
@@ -104,5 +106,7 @@ export function createThreeCity(opts) {
   /** "follow-rotate" or "fixed-north" (camera-rig.js); an unknown mode keeps the current one. */
   function setCamera(m) { if (m === "follow-rotate" || m === "fixed-north") { mode = m; parts?.cam.set(m); } }
 
-  return { mount, frame, dispose, toScreen, setCamera, camera: () => mode };
+  /** f({done, all, mb}) as the 3D models come in (the menu's ENTER waits for them); returns stop */
+  const watchModels = (f) => models.watch(f);
+  return { mount, frame, dispose, toScreen, setCamera, camera: () => mode, watchModels };
 }

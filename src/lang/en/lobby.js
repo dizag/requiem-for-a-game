@@ -7,6 +7,7 @@ export default {
   "lobby.noRooms": "can't reach the relay — is the server up?",
   "lobby.close": "CLOSE MENU",
   "lobby.enter": "ENTER",
+  "lobby.loading": "LOADING {done}/{all} · {mb} MB",
   "lobby.enterSub": "your maze on the world map · others can come in",
   // siege
   "siege.dots": "DOTS {n}/{need}",

@@ -6,7 +6,7 @@
 // relay update, so the nick field keeps its caret.
 
 // a row kind -> the template it is cloned from
-const TPL = { error: "lobbyErrTpl", maze: "lobbyPickTpl" };
+const TPL = { error: "lobbyErrTpl", maze: "lobbyPickTpl", wait: "lobbyWaitTpl" };
 
 function setText(el, sel, text){ el.querySelector(sel).textContent = text; }
 
@@ -21,6 +21,7 @@ function createView(root, cmd){
       el.setAttribute("data-x", row.actions[0].x);
       setText(el, ".label", row.label); setText(el, ".info", row.info);
     },
+    lobbyWaitTpl(el, row){ setText(el, ".label", row.label); setText(el, ".info", row.info); },
   };
   function rowEl(row){
     const id = TPL[row.kind];

@@ -13,20 +13,19 @@ import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { GhostShadow } from "./ghost-shadow.js";
 import { glowPoolOf } from "./glow-pool.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
 import { GhostPaint } from "./ghost-paint.js";
 
 export class Ghosts {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
-  constructor(scene, cfg, T) {
+  constructor(scene, cfg, T, models) {
     this.scene = scene; this.cfg = cfg; this.T = T; this.list = []; this.drawn = [];
     const r = cfg.ghost.radiusM, e = cfg.ghost.eyes;
     this.geo = { body: new THREE.SphereGeometry(r, 20, 14), eye: new THREE.SphereGeometry(r * e.eyeShare, 12, 8),
                  pupil: new THREE.SphereGeometry(r * e.pupilShare, 10, 6) };
     this.mat = { eye: new THREE.MeshBasicMaterial({ color: T.ghost.eye }), pupil: new THREE.MeshBasicMaterial({ color: T.ghost.pupil }) };
     this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg); this.pool = glowPoolOf(cfg);
-    new GLTFLoader().loadAsync(cfg.ghost.model.url).then((g) => this.#take(g.scene),
+    models.load(cfg.ghost.model.url).then((g) => this.#take(g.scene),
       (e) => console.warn("city-3d: ghost model did not load", e?.message ?? e));
   }
 
@@ -37,6 +36,8 @@ export class Ghosts {
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
     model.traverse((o) => { if (o.isMesh) { o.castShadow = true; this.paint ??= o.material.map ? new GhostPaint(o.material.map, m.accent) : null; } });
     this.model = model;
+    // every colour a ghost can take, painted now (in the menu), not the first time it shows in the game
+    [...this.T.pal.ghost, this.T.ghost.frightA, this.T.ghost.frightB].forEach((c) => this.paint?.map(c));
     this.list.forEach((g) => this.#dress(g));
   }
 

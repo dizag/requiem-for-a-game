@@ -60,6 +60,7 @@ export default {
   "lobby.noRooms": "няма връзка със сървъра — пуснат ли е?",
   "lobby.close": "ЗАТВОРИ МЕНЮТО",
   "lobby.enter": "ВЛЕЗ",
+  "lobby.loading": "ЗАРЕЖДАНЕ {done}/{all} · {mb} MB",
   "lobby.enterSub": "твоят лабиринт на картата · другите могат да влязат",
   "siege.dots": "ТОЧКИ {n}/{need}",
   "siege.towers": "КУЛИ {k}/{n}",

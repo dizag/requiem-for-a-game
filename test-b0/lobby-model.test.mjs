@@ -128,3 +128,12 @@ test("createLobby exposes the command table and the old API, without setMine", (
     assert.equal(typeof L[k], "function", k);
   assert.equal(L.setMine, undefined);
 });
+
+// owner 2026-12-12: ENTER waits until the 3D models are in, and says how far they are
+test("rowsOf: while the models load ENTER is a row that can't be clicked", async () => {
+  const { rowsOf, update, initial } = await import("../src/app/lobby/model.js");
+  const S = update.loading(initial(), { done: 1, all: 2, mb: "4.0" });
+  const [row] = rowsOf(S);
+  assert.equal(row.kind, "wait"); assert.deepEqual(row.actions, []);
+  assert.equal(rowsOf(update.loading(S, null)).at(-1).kind, "maze");
+});

@@ -50,6 +50,7 @@ function createLobby(o){
     retitle(){ if (store.get().open) view.drawTitle(panelOf(shell.myId(), shell.myNick())); },
     setRefused(key, args){ store.apply("refused", key, args); },
     setOwned(v){ store.apply("owned", v); },
+    setLoading(v){ store.apply("loading", v); },
     dispose(){ cmd.close(); view.dispose(); },
   };
 }

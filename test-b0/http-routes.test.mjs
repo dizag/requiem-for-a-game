@@ -112,3 +112,16 @@ test("an unknown path falls through to static files", async () => {
   assert.equal((await get("/no-such-file.js")).status, 404);
   assert.equal((await get("/server")).status, 404, "a directory is no file");
 });
+
+// owner 2026-12-12: the phone downloaded every file again on each visit — now kept, asked again, packed
+test("static files: kept by the browser (ETag, 304) and gzipped when asked", async () => {
+  const { get } = await serve();
+  const a = await get("/index.html");
+  assert.equal(a.status, 200); assert.equal(a.headers.get("cache-control"), "no-cache");
+  const tag = a.headers.get("etag"); assert.ok(tag);
+  const again = await get("/index.html", { "If-None-Match": tag });
+  assert.equal(again.status, 304); assert.equal(again.text, "");
+  const packed = await get("/index.html", { "Accept-Encoding": "gzip" });
+  assert.equal(packed.headers.get("content-encoding"), "gzip");
+  assert.equal(packed.text, a.text);   // the same page, unpacked by the browser
+});

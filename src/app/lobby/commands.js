@@ -27,7 +27,7 @@ function createCommands(ctx){
       store.apply("open", false);
       ctx.onClose();
     },
-    maze(){ cmd.close(); ctx.onPick({ kind: "maze" }); },
+    maze(){ if (store.get().loading) return; cmd.close(); ctx.onPick({ kind: "maze" }); },
     nick({ value } = {}){ shell.setNick(value); },
   };
   return cmd;

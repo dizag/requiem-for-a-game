@@ -9,7 +9,9 @@ export const CITY_3D = Object.freeze({
   gpu: { antialias: true, maxDpr: 3, lostReloadS: 4 },
   // on a phone (owner 2026-12-12: iPhone 17 + Chrome went black — the phone ran out of graphics
   // memory: a 3x screen, 4096 px shadows): laid over the look (app/city-look.js), lighter
-  phone: { gpu: { antialias: false, maxDpr: 2 }, light: { shadowMapPx: 1024 }, decal: { anisotropy: 2 } },
+  phone: { gpu: { antialias: false, maxDpr: 2 }, light: { shadowMapPx: 1024 }, decal: { anisotropy: 2 },
+           // the same ghost with 1024 px pictures (11 MB, not 20): the whole one froze the phone while loading
+           ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5-phone.glb" } } },
   // the wall rectangles (render-three-city/wall-rects.js): a block is a stone plinth with houses on it,
   // a block on the map's edge a park, a one-cell-thin rectangle a low quay with a parapet
   plinths: {

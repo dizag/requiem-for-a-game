@@ -337,6 +337,8 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);
     if (r && r.kind === "owned" && !(r.attackers > 0)) alertBar.hide();
   } });
+// the 3D city's models: ENTER says how far they are and waits until all are in (the 2D canvas has none)
+render.watchModels?.((p) => lobby.setLoading(p.done < p.all ? p : null));
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
   onLost: (c) => command.target.gone(c), log: eventLog,

@@ -5,7 +5,6 @@
 // end over a few frames, up and bigger on the way (render-canvas2d/jump.js createFlights).
 // The hero itself is the ring under the boat (hero-rings.js); the boat chases it (boat-chase.js).
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { yawOf, yawOfWay } from "./coords.js";
 import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
@@ -16,10 +15,10 @@ import { glowPoolOf } from "./glow-pool.js";
 
 export class Heroes {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
-  constructor(scene, cfg, T) {
+  constructor(scene, cfg, T, models) {
     this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null;
     this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg);
-    new GLTFLoader().loadAsync(cfg.hero.boatUrl).then((g) => { this.boat = this.#fit(g.scene); this.#reskin(); },
+    models.load(cfg.hero.boatUrl).then((g) => { this.boat = this.#fit(g.scene); this.#reskin(); },
       (e) => console.warn("city-3d: boat did not load", e?.message ?? e));
   }
 

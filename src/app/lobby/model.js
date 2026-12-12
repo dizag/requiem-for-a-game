@@ -13,7 +13,7 @@ import { t } from "../../lang/index.js";
 
 /** The lobby's state. err is a lang key ("" = none). */
 function initial(){
-  return { open: false, err: "", refused: "", refusedArgs: null, owned: false };
+  return { open: false, err: "", refused: "", refusedArgs: null, owned: false, loading: null };
 }
 
 /** Pure updates: (state, ...args) -> new state. The store applies them by name. */
@@ -23,6 +23,8 @@ const update = {
   rooms: (S, list) => ({ ...S, err: list ? "" : "lobby.noRooms" }),
   refused: (S, key, args) => ({ ...S, refused: key || "", refusedArgs: args }),
   owned: (S, v) => ({ ...S, owned: !!v }),
+  // the 3D models still coming ({done, all, mb}), or null: ENTER waits for them (owner 2026-12-12)
+  loading: (S, v) => ({ ...S, loading: v || null }),
 };
 
 /** A tiny store: get, apply(name, ...args) by the update table, subscribe. */
@@ -45,6 +47,7 @@ function pickRow(kind, x, label, info){
 
 /** ENTER: your maze on the world map; it says won once the tab owns it. */
 function enterRow(S){
+  if (S.loading) return { kind: "wait", label: t("lobby.loading", S.loading), info: t("lobby.enterSub"), actions: [] };
   return pickRow("maze", "maze", t("lobby.enter"), S.owned ? t("conquest.won") : t("lobby.enterSub"));
 }
 

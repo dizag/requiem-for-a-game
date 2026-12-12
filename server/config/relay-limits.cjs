@@ -83,6 +83,9 @@ const MIME = Object.freeze({
   ".json": "application/json",
   ".txt": "text/plain; charset=utf-8",   // layout-картите (mazes/*.txt)
 });
+/* the static files (server/http/static-file.cjs; owner 2026-12-12: the phone downloaded everything
+   again on every visit, the 20 MB models too): these kinds go gzipped at this level */
+const STATIC_GZIP = Object.freeze({ exts: Object.freeze([".html", ".js", ".json", ".txt", ".css", ".svg", ".glb"]), level: 6 });
 const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS чака 60 s)
 /* Admin page Task 1: a wrong admin password makes the same socket wait
    ADMIN_WAIT_MS before its next try (why:"wait"); the ADMIN_TRIES-th wrong
@@ -137,7 +140,7 @@ const ID_MAX = 40;
 
 module.exports = Object.freeze({
   PROTO, WORLD_OPTS_MAX, CMD_MAX, X_HORIZON, X_PER_TICK, TOP_JUMP, SNAP_MAX, XC_TTL, O_WAIT,
-  SWAP_MS, O_LAG, O_AHEAD, O_POLL, HREC_MAX, SLEEP_MAX, MIME, PAUSE_KEEP_MS, ADMIN_WAIT_MS,
+  SWAP_MS, O_LAG, O_AHEAD, O_POLL, HREC_MAX, SLEEP_MAX, MIME, STATIC_GZIP, PAUSE_KEEP_MS, ADMIN_WAIT_MS,
   ADMIN_TRIES, ADMIN_LIST_MS, HOLD_MS, PEER_PAUSE_MS, TICK_MS, DLY, TAIL, RELAY_ONLY, NOT_ATTACK,
   ID_MAX,
 });

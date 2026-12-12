@@ -193,6 +193,7 @@
   #menu .row.mine .label{font-size:22px;letter-spacing:2px;text-align:center}
   #menu .row.mine .info{font-size:12px;font-weight:600;text-align:center;opacity:.8}
   #menu .row.mine:hover{filter:brightness(1.08)}
+  #menu .row.mine:disabled{filter:grayscale(.7) brightness(.7);cursor:progress}   /* ENTER while the 3D models load */
   #menu .bar button.alt{background:transparent;color:#9fb0e8;border:1px solid rgba(159,176,232,.35)}
   #menu .shop-btn{background:transparent;color:#ffd27a;border:1px solid rgba(255,210,122,.45)}
   #menu .bar button{font:inherit;font-size:13px;font-weight:700;padding:8px 10px;
@@ -437,6 +438,8 @@
 <template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div><div class="bar"><button class="alt" data-x="close"></button><button type="button" class="alt" data-view-toggle hidden></button></div></div></template>
 <template id="lobbyErrTpl"><div class="err"></div></template>
 <template id="lobbyPickTpl"><button class="row mine"><span class="label"></span><span class="info"></span></button></template>
+<!-- ENTER while the 3D models still load: the same row, not clickable -->
+<template id="lobbyWaitTpl"><button class="row mine" disabled aria-busy="true"><span class="label"></span><span class="info"></span></button></template>
 <!-- containers-login Task 11: the account panel (src/app/account/view.js
      clones these; [data-x] = a command, [data-t] = its key; no <form>: the
      password goes only to the login provider, never in a URL) -->

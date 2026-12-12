@@ -13,6 +13,7 @@ const Admin = require("../../relay-admin.cjs");
 const RoomMap = require("../../relay-roommap.cjs");
 
 const { clientKeyOf } = require("./client-key.cjs");
+const { sendFile } = require("./static-file.cjs");
 
 const JSON_HEAD = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-config
@@ -63,7 +64,7 @@ class HttpRoutes {
     const u = new URL(req.url || "/", "http://x");
     const p = decodeURIComponent(u.pathname);
     if (Object.hasOwn(this.table, p)) { this.table[p](req, res, u, p); return; }
-    this.staticFile(res, p);
+    this.staticFile(req, res, p);
   }
 
   // Admin Task 2: /debug and /drop need the admin password (Basic auth)
@@ -228,18 +229,14 @@ class HttpRoutes {
     };
   }
 
-  staticFile(res, p0) {
+  staticFile(req, res, p0) {
     const p = p0 === "/" ? this.home : p0;
     const root = this.root;
     const f = path.normalize(path.join(root, p.replace(/^\/+/, "")));
     if (!f.startsWith(root + path.sep) || !this.fs.existsSync(f) || !this.fs.statSync(f).isFile()) {
       res.writeHead(404); res.end("404"); return;
     }
-    res.writeHead(200, {
-      "Content-Type": this.mime[path.extname(f)] || "application/octet-stream",
-      "Cache-Control": "no-store",
-    });
-    this.fs.createReadStream(f).pipe(res);
+    sendFile(req, res, { fs: this.fs, file: f, type: this.mime[path.extname(f)] || "application/octet-stream" });
   }
 }
 
