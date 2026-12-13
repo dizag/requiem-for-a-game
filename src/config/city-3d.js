@@ -50,7 +50,7 @@ export const CITY_3D = Object.freeze({
   // a soft pool of neon light on the ground under every hero and ghost (glow-pool.js; owner
   // 2026-12-12): radiusCells wide, its colour (a ghost's own, the heroes' hero) times power, liftM up
   glowPool: { radiusCells: 1.2, power: 1.3, liftM: 0.4, hero: 0xffd23f },
-  hero: { hoverM: 40, lengthM: 70,
+  hero: { hoverM: 40, lengthM: 60,   // owner 2026-12-13: 15% smaller (was 70); the trail's nozzles and the aura with it
           look: { glow: 0.12, metalnessScale: 0.2, shade: 0.8 }, markerColor: 0xffd23f, yawOffsetDeg: 180,   // the .glb bow points to -X; shade: its colour times this (owner 2026-12-12: darker)
           // how it flies (flight.js): the heading on a spring (stiffness, damping: 2×√stiffness or more: no
           // sway at a turn's end — a sway looked like a crash; lower: more sway); it leans bankPerRate rad per rad/s of turn (at most maxBankDeg) and
@@ -219,7 +219,7 @@ export const CITY_3D = Object.freeze({
                   additive: true, colors: [0xffffff, 0x9fe4ff] } },
     },
     // the speed trail on a boost (fx/fx-trail.js), metres and seconds
-    trail: { sternM: 33, dropM: 3, engineM: 9,       // the nozzles: behind the boat's middle, lower, out to each side
+    trail: { sternM: 28, dropM: 3, engineM: 7.5,       // the nozzles: behind the boat's middle, lower, out to each side
              historyS: 0.7, stepM: 4, points: 110,     // ribbon length (seconds of flight); a point every stepM; ring size (room for the boost length)
              widthM: [3.5, 10], flareShare: 0.2, taper: 0.6,   // half width at the nozzle / widest (by flareShare of the length); tail taper
              colors: { hot: 0xfff8e8, mid: 0x14d8ff, cold: 0x4433ff }, midAt: 0.14,   // white-hot -> cyan (at midAt) -> electric blue
@@ -240,7 +240,7 @@ export const CITY_3D = Object.freeze({
     // and seconds: static creeping over an egg round the hull (shellM: half length, height, width;
     // upM over the boat's middle) and leaping off it (fx-aura-arcs.js), and a ring pulsing out every
     // everyS (pulse: as a shock ring). bolt: as the shock's (fx-shock.js). fadeIn/OutS: show / go.
-    aura: { fadeInS: 0.15, fadeOutS: 0.4, upM: 6, shellM: [48, 24, 34],
+    aura: { fadeInS: 0.15, fadeOutS: 0.4, upM: 6, shellM: [41, 20, 29],
             bolt: { maxSeg: 600, reforkS: [0.045, 0.09], blank: 0.1, flicker: [0.6, 1], widthM: 5.5, taper: 0.4,
                     look: { core: 0.12, halo: 0.45, deep: 0.6 },   // owner 2026-12-13: dimmer (was core 0.25, halo 0.9, deep 0.75)
                     tree: { levels: 3, jag: 0.3, flat: 0, forks: 0.8, forkLen: [0.2, 0.45], forkTurn: 0.8, depth: 1, thin: 0.55, dim: 0.7 } },

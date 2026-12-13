@@ -78,9 +78,7 @@ const KITS = {
 // the boats as they were with the buildings: lighter, no pools of light, the maze's streets not drawn
 // the ghost as it was by day: ghost5, a model with orange parts that take the ghost's colour (owner
 // 2026-12-13: ghost3 is for the night map only); a phone takes its 1024 px copy (city-look.js: phone)
-// owner 2026-12-13: the boat 15% smaller (CITY_3D.hero.lengthM 70), its nozzles and aura with it
-const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.15, shade: 1 }, lengthM: 60 },
-  fx: { trail: { sternM: 28, engineM: 7.5 }, aura: { shellM: [41, 20, 29] } },
+const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.15, shade: 1 } },
   ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5.glb", glow: 0.35, shade: 1, metal: 1, glowOwn: false, neon: null } },
   phone: { ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5-phone.glb" } } } };
 
