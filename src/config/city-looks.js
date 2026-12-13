@@ -61,7 +61,11 @@ const KITS = {
 };
 
 // the boats as they were with the buildings: lighter, no pools of light, the maze's streets not drawn
-const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.15, shade: 1 } }, ghost: { model: { glow: 0.35, shade: 1 } } };
+// the ghost as it was by day: ghost5, a model with orange parts that take the ghost's colour (owner
+// 2026-12-13: ghost3 is for the night map only); a phone takes its 1024 px copy (city-look.js: phone)
+const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.15, shade: 1 } },
+  ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5.glb", glow: 0.35, shade: 1, metal: 1, glowOwn: false } },
+  phone: { ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5-phone.glb" } } } };
 
 export const CITY_LOOKS = Object.freeze({
   key: "look", fallback: "neon",

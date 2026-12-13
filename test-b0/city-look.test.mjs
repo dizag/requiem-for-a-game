@@ -38,3 +38,10 @@ test("a phone gets the lighter city (owner 2026-12-12: iPhone went black), a com
   assert.equal(ph.gpu.antialias, false); assert.equal(ph.decal.pxPerCell, pc.decal.pxPerCell);   // only what phone names
   assert.equal(ph.light.sun, pc.light.sun);
 });
+
+test("ghost3 only on the night map, the day keeps ghost5, on a phone too (owner 2026-12-13)", () => {
+  const url = (n, phone) => cityLook(CITY_3D, CITY_LOOKS, n, { phone }).config.ghost.model.url;
+  assert.match(url("neon", false), /veh-ghost3\.glb$/); assert.match(url("neon", true), /veh-ghost3-phone\.glb$/);
+  assert.match(url("buildings", false), /veh-ghost5\.glb$/); assert.match(url("buildings", true), /veh-ghost5-phone\.glb$/);
+  assert.equal(cityLook(CITY_3D, CITY_LOOKS, "buildings").config.ghost.model.glowOwn, false);
+});
