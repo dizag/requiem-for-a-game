@@ -18,6 +18,8 @@
 //     await: a second identical swap sees the first's kit. The answer is
 //     always the state (+ refused).
 //   "joined"  any join ends the player's stay.
+//   "socketClosed" (ws)  the socket that carried marketIn closing ends the stay
+//     (onLeft(fn(cid, code)) hears it); any other socket of the cid is ignored.
 // Final review fix 2: the actor's own answer carries ack: its message's t
 //   (swap here; sellMission ... through doneAt), so the page ends its one wait
 //   only on its own answer; a push to the others has no ack.
@@ -62,10 +64,25 @@ class MarketDesk {
       [() => "refused.marketFunds", (c) => this.wallets.points(c.pid) < c.q.cost],
     ];
     this.movers = [];               // fn(cid, oldCode) per onMoved
+    this.leavers = [];              // fn(cid, code) per onLeft
+    this.carriers = new Map();      // cid -> the socket that carried its marketIn (the stay's socket)
     events.on("joined", ({ cid }) => { if (cid) this.stays.drop(cid); });
+    // closing the tab that carried the stay is leaving the market (owner's answer 3);
+    // another socket of the same cid (a room tab) closing is not
+    events.on("socketClosed", (ws) => this.onSocketClosed(ws));
   }
 
   onMoved(fn) { this.movers.push(fn); }
+  onLeft(fn) { this.leavers.push(fn); }
+
+  onSocketClosed(ws) {
+    const cid = ws && ws.cid;
+    if (!cid || this.carriers.get(cid) !== ws) return;
+    this.carriers.delete(cid);
+    const code = this.stays.codeOf(cid);
+    this.stays.drop(cid);
+    if (code) this.leavers.forEach((fn) => fn(cid, code));
+  }
 
   kitOf(pid) { return this.kits.kitOf(pid) || copyKit(ZERO_KIT); }
   held(pid) { return Number(this.heldOf(pid)) || 0; }
@@ -113,6 +130,7 @@ class MarketDesk {
     if (!nb || nb.code !== m.from) { this.send(ws, { t: "market", refused: "refused.marketIn" }); return; }
     const was = this.stays.codeOf(pid);
     this.stays.set(pid, sq.code);
+    this.carriers.set(pid, ws);
     if (was && was !== sq.code) this.movers.forEach((fn) => fn(pid, was));
     if (!this.seated(pid)) this.carry.holdAtMarket(pid);
     this.send(ws, this.stateOf(pid, sq.code));

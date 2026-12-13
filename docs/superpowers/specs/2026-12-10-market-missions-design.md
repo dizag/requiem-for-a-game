@@ -210,7 +210,7 @@
 
 ## Calls made while the owner was away (2026-12-13)
 
-- A seller who closes the tab keeps the listing: the market stay outlives the socket, and the owner's rule is "if the seller leaves the market". Whoever buys it pays the seller as usual. (Claude's call.)
+- Closing the tab counts as leaving the market (owner's answer 3): the listing comes down and the parcel stays with the seller.
 - A player cannot take or buy a package addressed to a maze they own: they could never deliver it, and it would block the courier for 10 minutes. (Claude's call, after the final review.)
 - A rounding remainder in a refund paid in points is rounded up in the player's favour (1 bomb = 17 points, from 50 for 3). (Claude's call.)
 - When the target maze has no owner name, the market row shows its coordinates. (Claude's call.)

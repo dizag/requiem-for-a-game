@@ -8,7 +8,7 @@
 //     moves to the buyer (same deadline and reward), the listing goes, the
 //     buyer gets the mission window, the seller "gone", the market the state.
 // The refusals in their order (first that holds): see SELL_NO / BUY_NO.
-// A seller's join, or the mission's end, drops the listing (+ pushAt).
+// A seller's join, leaving (market socket closed), or the mission's end, drops the listing (+ pushAt).
 // The answer to a refusal is the market state + refused (desk.refusedState);
 // to a success every player at the market gets the state (desk.pushAt).
 // Final review fixes: the actor's answer carries ack (desk.doneAt); a listed or
@@ -51,6 +51,8 @@ class MissionSale {
     events.on("joined", ({ cid }) => { if (cid) this.pushDropped(this.listings.dropSeller(cid)); });
     book.onEnd((m) => this.onEnded(m));
     desk.onMoved((cid) => this.pushDropped(this.listings.dropSeller(cid)));
+    // the market socket closed (the tab shut): no unattended listing; the parcel stays in hand
+    desk.onLeft((cid) => this.pushDropped(this.listings.dropSeller(cid)));
   }
 
   // {t:"sellMission", price}

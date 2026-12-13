@@ -271,6 +271,7 @@ function startServer(port) {
     ws.on("message", (buf) => router.onMessage(ws, buf));
     ws.on("close", () => vacancy.cidMaybeGone(ws.cid));   // world-map Task 6: vacating
     // the swap guard ends, then the seat's resume window
+    ws.on("close", () => events.emit("socketClosed", ws));   // market: the tab that stood at a market left
     ws.on("close", () => resumeWindow.onClose(ws));
     ws.on("close", () => account.onClose(ws));   // containers-login Task 3/5: session, lastSeen
   });
