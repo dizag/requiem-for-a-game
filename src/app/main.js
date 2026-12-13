@@ -336,6 +336,8 @@ shop.mount($("hudShop")); fee.mount("hud", $("hudFee")); tempo.mount("hud", $("h
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches
 // only the taker (the signal router below, any socket)
 let myMap = null;  // the last {t:"map"}: my square now (here) and the squares that exist (the delivery's way)
+// a {t:"map"} from a room's net or the lobby line (owner 2026-12-14: a carrier's reload)
+function onMyMap(m){ myMap = m || null; seatTints.onMap(m); command.book.fromMap(m); worldMap.onMap(m); fee.refresh(); showCommanding(); }
 const timers = { after: (ms, f) => { const h = setTimeout(f, ms); return () => clearTimeout(h); },
                  every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } };
 // owner 2026-12-06: a conquest win is a fading line, not a stop (conquest.wonNotice)
@@ -383,7 +385,7 @@ if (render.watchModels) render.watchModels((p) => loading.on("models", p));
 else loading.on("models", { done: 0, all: 0, items: [] });
 // the relay's word on my mazes (any socket) and the hooks a loop calls
 const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command.book,
-  onLost: (c) => command.target.gone(c), log: eventLog,
+  onLost: (c) => command.target.gone(c), log: eventLog, onMap: (m) => onMyMap(m),
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
           tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => marketReplies.onMsg(m),
           courier: (m) => market.onCourier(m), changed: () => { fee.refresh(); tempo.refresh(); } },
@@ -403,7 +405,7 @@ const opener = new SessionOpener({
   say: (key) => portal.notice(key),
   relay: RELAY, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
-  onMap: (m) => { myMap = m || null; seatTints.onMap(m); command.book.fromMap(m); worldMap.onMap(m); fee.refresh(); showCommanding(); },
+  onMap: (m) => onMyMap(m),
 });
 const roomExit = new RoomExit({ leave: () => opener.leave(), openLobby: () => lobby.open(),
                                 location, history });

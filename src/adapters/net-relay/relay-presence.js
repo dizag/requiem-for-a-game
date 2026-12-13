@@ -31,7 +31,8 @@ import { identHook } from "./relay-ident.js";
 export function openPresence(o) {
   const WS = o.WebSocket || globalThis.WebSocket;
   const retryMs = o.retryMs == null ? 3000 : o.retryMs;
-  const PASS = new Set(["home", "alert", "lost", "owned", ...TRANSIT_T, ...ECON_T]);
+  // owner 2026-12-14: + map (a reload's start screen pulses the delivery's destination)
+  const PASS = new Set(["home", "alert", "lost", "owned", "map", ...TRANSIT_T, ...ECON_T]);
   const idh = identHook(o);
   let ws = null, closed = false, timer = 0, ready = false;
   let homeOn = o.home !== false;    // T14 fix round 1: false = no {t:"home"} until home()

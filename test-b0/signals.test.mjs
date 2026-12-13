@@ -120,3 +120,15 @@ test("lost calls onLost(code); no code: not", () => {
   router.onSignal({ t: "lost" });
   assert.deepEqual(lost, ["A"]);
 });
+
+// owner 2026-12-14: the lobby line's {t:"map"} (a reload's start screen)
+// goes to onMap; the lobby is not touched
+test("map goes to onMap only", () => {
+  const got = [];
+  const state = new PageState();
+  const router = new SignalRouter({ state, alertBar: { code: () => "", show(){}, hide(){} },
+    portal: { onTransit(){} }, lobby: { setOwned(){ got.push("owned"); } }, openPresence: () => null,
+    onMap: (m) => got.push(m.t) });
+  router.onSignal({ t: "map", here: null, squares: [] });
+  assert.deepEqual(got, ["map"]);
+});

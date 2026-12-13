@@ -23,7 +23,7 @@ const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <
 
 class IdentityGate {
   constructor({ tickets, rawIds, idMax, sessions, tabMax = N.TAB_MAX, keyMax = N.KEY_MAX,
-                onAccount = () => {}, guests = { allow: () => true } }) {
+                onAccount = () => {}, onIdentified = () => {}, guests = { allow: () => true } }) {
     this.tickets = tickets;     // IdTickets (issueGuest, check, expired)
     this.rawIds = rawIds;       // true: a raw m.id (not "g-") is still a CID
     this.idMax = idMax;         // the longest CID
@@ -31,6 +31,7 @@ class IdentityGate {
     this.keyMax = keyMax;       // the longest ticket
     this.sessions = sessions || { claim() {} };
     this.onAccount = onAccount;     // id -> an account was identified
+    this.onIdentified = onIdentified; // ws -> a guest or account was accepted (owner 2026-12-14)
     this.guests = guests;           // RateLimiter: allow(client address)
     this.verdicts = {
       guest: (ws, id, tab) => this.accept(ws, id, "guest", tab),
@@ -55,6 +56,7 @@ class IdentityGate {
     ws.cid = id; ws.kind = kind; ws.tab = tab;
     this.sessions.claim(id, tab, ws);
     reply(ws, { k: "ok", id });
+    this.onIdentified(ws);
   }
   sideIdent(ws, m) {
     const v = this.verdictOf(m.id, m.key);

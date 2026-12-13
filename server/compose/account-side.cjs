@@ -37,7 +37,9 @@ function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted, store, event
   const limiter = new RateLimiter({ clock, perMin: N.IDENT_PER_MIN });
   const identity = new IdentityGate({ tickets, rawIds, idMax, sessions,
                                       tabMax: N.TAB_MAX, keyMax: N.KEY_MAX,
-                                      onAccount: (id) => profiles.seen(id), guests: limiter });
+                                      onAccount: (id) => profiles.seen(id), guests: limiter,
+                                      // owner 2026-12-14: the bus's "identified" (CarrierReminder)
+                                      onIdentified: (ws) => events.emit("identified", ws) });
   // a socket's close: its session goes; an account was last seen now
   const onClose = (ws) => {
     sessions.release(ws);

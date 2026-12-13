@@ -20,6 +20,8 @@
 //   world map); o.onLost(code), a maze of mine lost (the side commander shuts)
 //   owner 2026-12-08, optional: o.log {say(key, args)} (the event log): a
 //   maze taken / lost, an attack on my maze starts / ends
+//   owner 2026-12-14, optional: o.onMap(m), the lobby line's {t:"map"}
+//   (a carrier's reload: the world map pulses the destination); nothing else happens
 import { AttackBook } from "./command/attack-book.js";
 import { TRANSIT_T, ECON_T } from "../adapters/net-relay/relay-net.js";
 
@@ -32,11 +34,12 @@ const ATTACK_LINE = {
 };
 
 export class SignalRouter {
-  #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ; #onLost; #log;
+  #state; #book; #alertBar; #portal; #lobby; #openPresence; #table; #econ; #onLost; #log; #onMap;
   #econOnly = false;   // T14 fix round 1: the lobby socket is the shop's only
 
-  constructor({ state, alertBar, portal, lobby, openPresence, econ, book, onLost, log }){
+  constructor({ state, alertBar, portal, lobby, openPresence, econ, book, onLost, log, onMap }){
     this.#log = log || NO_LOG;
+    this.#onMap = onMap || (() => {});
     this.#book = book || new AttackBook();
     this.#onLost = onLost || (() => {});
     this.#state = state;
@@ -50,6 +53,7 @@ export class SignalRouter {
       owned: (m) => this.#owned(m),
       lost: (m) => this.#lost(m),
       alert: (m) => this.#alert(m),
+      map: (m) => { this.#onMap(m); return false; },
     };
     for (const t of TRANSIT_T) table[t] = (m) => this.#transit(m);
     for (const t of ECON_T) table[t] = (m) => { this.#econ[t](m); return false; };

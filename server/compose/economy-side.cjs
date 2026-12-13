@@ -12,6 +12,7 @@ const { OwnerFees } = require("../world/owner-fees.cjs");
 const { OwnerTempo } = require("../world/owner-tempo.cjs");
 const { OwnerBait } = require("../world/owner-bait.cjs");
 const { TempoSync } = require("../world/tempo-sync.cjs");
+const { CarrierReminder } = require("../mission/carrier-reminder.cjs");
 
 function buildEconomySide({ economy, records, homes, feeOf, send, knowledge, clock, nums,
                             registry, events, roomMaps }) {
@@ -22,6 +23,10 @@ function buildEconomySide({ economy, records, homes, feeOf, send, knowledge, clo
   const ownerBait = new OwnerBait({ records, homes, kits: economy.kits, stamps: economy.roomStamps,
                                     registry, events, roomMaps, send });
   events.on("joined", (j) => tempoSync.onJoin(j.r));
+  // owner 2026-12-14: an identified carrier gets its window and its map again
+  const reminder = new CarrierReminder({ book: economy.missionBook, carry: economy.missionCarry,
+                                         mapOf: (ws) => (homes.grid ? knowledge.mapOf(ws.cid, ws) : null) });
+  events.on("identified", (ws) => reminder.onIdentified(ws));
   const timers = [economy.missionSpawn, economy.missionSweep];
   return {
     ...economy,
