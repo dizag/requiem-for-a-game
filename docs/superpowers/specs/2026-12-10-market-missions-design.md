@@ -210,7 +210,7 @@
 
 ## Calls made while the owner was away (2026-12-13)
 
-- Closing the tab counts as leaving the market (owner's answer 3): the listing comes down and the parcel stays with the seller.
+- Closing the tab counts as leaving the market (owner's answer 3): the listing comes down and the parcel stays with the seller. The market stay itself survives the close, so a reload at the market brings its page back; the reloaded tab then carries the stay. (Claude's call.)
 - A player cannot take or buy a package addressed to a maze they own: they could never deliver it, and it would block the courier for 10 minutes. (Claude's call, after the final review.)
 - A rounding remainder in a refund paid in points is rounded up in the player's favour (1 bomb = 17 points, from 50 for 3). (Claude's call.)
 - When the target maze has no owner name, the market row shows its coordinates. (Claude's call.)

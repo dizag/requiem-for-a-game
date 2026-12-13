@@ -18,8 +18,11 @@
 //     await: a second identical swap sees the first's kit. The answer is
 //     always the state (+ refused).
 //   "joined"  any join ends the player's stay.
-//   "socketClosed" (ws)  the socket that carried marketIn closing ends the stay
-//     (onLeft(fn(cid, code)) hears it); any other socket of the cid is ignored.
+//   "socketClosed" (ws)  the socket that carries the stay (its marketIn, or
+//     the reload's {t:"market"}) closing is leaving the market: onLeft(fn(cid,
+//     code)) hears it (the listing comes down). The stay itself stays, so a
+//     reload asks where I am and the market page comes back (final fix I1);
+//     any other socket of the cid is ignored.
 // Final review fix 2: the actor's own answer carries ack: its message's t
 //   (swap here; sellMission ... through doneAt), so the page ends its one wait
 //   only on its own answer; a push to the others has no ack.
@@ -80,7 +83,6 @@ class MarketDesk {
     if (!cid || this.carriers.get(cid) !== ws) return;
     this.carriers.delete(cid);
     const code = this.stays.codeOf(cid);
-    this.stays.drop(cid);
     if (code) this.leavers.forEach((fn) => fn(cid, code));
   }
 
@@ -141,6 +143,7 @@ class MarketDesk {
     const pid = ws.cid;
     if (!pid) return;
     const code = this.stays.codeOf(pid);
+    if (code) this.carriers.set(pid, ws);   // the reloaded tab now carries the stay
     this.send(ws, code ? this.stateOf(pid, code) : { t: "market", code: null });
   }
 
