@@ -19,7 +19,7 @@
 // Home (ruling R8): the square the player was placed on while he still owns
 // it, else his owned square with the lowest idx, else none. A square is freed
 // per player (vacate) or one at a time (vacateAt, ruling R13).
-const PacCore = require("./pacman-core.js");
+const PacCore = require("./legacy-core.js");
 
 const hex8 = (n) => n.toString(16).padStart(8, "0").toUpperCase();
 const squareCode = (x, y, gen) => "MAZE-" + hex8(PacCore.fnv1a("sq:" + x + "," + y + "#" + gen));
@@ -74,9 +74,18 @@ function createGrid({ world, squares = [], rnd }) {
     byCodeMap.set(sq.code, sq);
     nextIdx = Math.max(nextIdx, sq.idx + 1);
   };
-  for (const s of squares) index(copy(s));
+  /* owner 2026-12-13: a saved square of a form's old name (world.json
+     renamed) loads under its name now and is written back */
+  const renamed = world.renamed || {};
+  const migrated = [];
+  for (const s of squares) {
+    const sq = copy(s);
+    if (Object.hasOwn(renamed, sq.form)) { sq.form = renamed[sq.form]; migrated.push(sq); }
+    index(sq);
+  }
 
   const touch = (sq) => touched.add(cellKey(sq.x, sq.y));
+  migrated.forEach(touch);
   const find = (x, y) => byCell.get(cellKey(x, y)) || null;
   const out = (sq) => (sq ? copy(sq) : null);
   const owned = (pid) => [...byCell.values()].filter((s) => s.owner === pid).sort((a, b) => a.idx - b.idx);

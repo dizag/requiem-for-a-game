@@ -1,5 +1,5 @@
 // test-b0/flag-colour.test.mjs — owner 2026-12-09: "I enter a pink maze on
-// the world map, but the flags inside are yellow" (yellow is my own pacman's
+// the world map, but the flags inside are yellow" (yellow is my own hero's
 // colour). The maze's flags and its square on the world map take the owner's
 // colour by ONE rule: the owner's colour square; with none known, nobody's
 // colour — the flags fly grey and the map's square is grey with no emblem
@@ -55,7 +55,7 @@ test("my own maze: my colour square's colour; without one, none (the map's 'mine
 
 // owner 2026-12-09: "if it finds no owner, it should be grey?" — a taken
 // flag whose colour the page does not know flies the neutral grey, never a
-// palette colour (the first one is yellow, like my own pacman)
+// palette colour (the first one is yellow, like my own hero)
 test("the away owner's flag with no known colour is grey (theme.neutral)", async () => {
   const { draw2d } = await import("../src/plugins/towers/view.js");
   const fills = [];

@@ -35,11 +35,14 @@ function makeCid(){
   return Date.now().toString(16) + "-" + String(Math.random()).slice(2, 12);
 }
 
+// an alias or an old name (maps.json renamed) -> the map's name now
+const NAME_TO = { ...(MAPS.renamed || {}), ...MAPS.aliases };
+
 // a map name -> its file under mazes/ ("" = not a valid map name)
 function mapFileOf(raw){
   const mz = String(raw || "").trim().toLowerCase();
   if (!NAMES.valid.test(mz) || NAMES.gone.test(mz)) return "";
-  const name = Object.hasOwn(MAPS.aliases, mz) ? MAPS.aliases[mz] : mz;
+  const name = Object.hasOwn(NAME_TO, mz) ? NAME_TO[mz] : mz;
   return NAMES.hasExt.test(name) ? name : name + MAPS.names.ext;
 }
 

@@ -33,7 +33,7 @@ test("world.json sides and opposites", () => {
   assert.deepEqual(WORLD.sides, { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] });
   assert.deepEqual(WORLD.opposite, { N: "S", E: "W", S: "N", W: "E" });
   assert.equal(WORLD.pick, "byOrder");
-  assert.deepEqual(WORLD.forms.map(f => f.map), ["pacman-28x31-portals", "weave-50x70-portals"]);
+  assert.deepEqual(WORLD.forms.map(f => f.map), ["maze-28x31-portals", "weave-50x70-portals"]);
 });
 
 for (const form of WORLD.forms){

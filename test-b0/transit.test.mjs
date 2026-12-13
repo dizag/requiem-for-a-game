@@ -4,7 +4,7 @@
 // TRUCE_END): the ghosts leave it alone. The truce ends (shield[seat] =
 // w.tick) when the owner sends truceOff, when the transit eats a ghost
 // (siege row truceGhost) or when the seat leaves or dies (portalsLeave).
-// The owner's powered pacman may eat a transit in truce (siege row
+// The owner's powered hero may eat a transit in truce (siege row
 // truceHero). A tower gives the transit its energizer but never its flag
 // (siegeFlag's guard), and a transit never takes the maze (win's guard,
 // even by dots alone on a map with no towers). Attackers keep today's rows. Heroes and ghosts move

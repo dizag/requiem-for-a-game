@@ -82,7 +82,7 @@ test("a refused square write is reported with its cell", async () => {
 test("grid is null until load, then the loaded squares", () => {
   const h = make();
   assert.equal(h.grid, null);
-  const sq = { x: 0, y: 0, code: "MAZE-EF20228C", form: "pacman-28x31-portals", owner: "cid-A",
+  const sq = { x: 0, y: 0, code: "MAZE-EF20228C", form: "maze-28x31-portals", owner: "cid-A",
                seed: 12345, gen: 0, idx: 0, placed: "cid-A", fee: null };
   h.load([sq]);
   assert.deepEqual(h.grid.at(0, 0), sq);

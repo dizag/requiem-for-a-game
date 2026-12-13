@@ -21,7 +21,7 @@ const { BASE_TABLES } = await import("../src/config/layers/index.js");
 const { HOOKS, loadPlugins } = await import("../src/core/plugins.js");
 const { SPAWN_CHECKS } = await import("../src/core/machine/spawn.js");
 
-const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
+const PAC = fs.readFileSync(new URL("../mazes/maze-28x31.txt", import.meta.url), "utf8");
 const WEAVE = fs.readFileSync(new URL("../mazes/weave-50x70.txt", import.meta.url), "utf8");
 const spawn = (w, obj, prop, subject) => w.machine.value("spawn", obj, prop, w, subject);
 const rn = (w) => JSON.parse(w.serialize()).rn;

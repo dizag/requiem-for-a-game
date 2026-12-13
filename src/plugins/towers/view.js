@@ -23,7 +23,7 @@ const EDGE = "rgba(2,6,18,.9)";
 // (theme.seatColour / ownerColour, owner 2026-12-05). A held flag, else,
 // its holder's seat colour (the colour its hero is drawn in); owner
 // 2026-12-09: the away owner's flag, not known -> grey, never a palette
-// guess (its first colour is yellow, like my own pacman)
+// guess (its first colour is yellow, like my own hero)
 const NEUTRAL = "#8b93a3";
 const own = (f, ...a) => (typeof f === "function" ? f(...a) : null);
 const seatPal = (theme, i) => { const p = theme.player; return p && p.length ? p[i % p.length] : null; };

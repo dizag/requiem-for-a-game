@@ -134,7 +134,7 @@ test("two MazeRecords are independent", () => {
 const FIXTURE = {
   v: 1,
   squares: {
-    "0,0": { x: 0, y: 0, code: "MAZE-EF20228C", form: "pacman-28x31-portals", owner: "cid-A",
+    "0,0": { x: 0, y: 0, code: "MAZE-EF20228C", form: "maze-28x31-portals", owner: "cid-A",
              seed: 12345, gen: 0, idx: 0, placed: "cid-A", fee: null },
     "1,0": { x: 1, y: 0, code: "MAZE-A26C5B1F", form: "weave-50x70-portals", owner: "cid-B",
              seed: 12345, gen: 0, idx: 1, placed: "cid-B", fee: 5 },

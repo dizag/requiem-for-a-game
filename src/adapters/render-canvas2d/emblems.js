@@ -1,9 +1,9 @@
 // render-canvas2d/emblems.js — owner 2026-12-08: each player's small sign
-// (crown, feather, bow…) over its pacman and on its world-map squares, so
+// (crown, feather, bow…) over its hero and on its world-map squares, so
 // two players of one colour still differ at a glance. The index comes from
 // the app (worldmap/tint.js emblemOf), the list and its colours from the
 // theme (assets-pixelnight "emblem": kinds, fill, rim), the shapes from here
-// by name. Drawn upright (never turned with the pacman), a light body with
+// by name. Drawn upright (never turned with the hero), a light body with
 // a dark rim, so it reads on any colour and is never taken for a dot, a
 // star or a power-up.
 //

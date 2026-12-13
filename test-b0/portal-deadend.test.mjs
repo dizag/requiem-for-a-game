@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 const Core = await import("./fixtures/core.mjs");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
 
-const MAP = "pacman-28x31-portals";
+const MAP = "maze-28x31-portals";
 const OWNER = 0, W = 3;
 
 function ownedWorld(){

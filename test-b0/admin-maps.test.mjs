@@ -23,7 +23,7 @@ function cellsByKind(t){
   return { cols: Math.max(...rows.map(r => r.length)), rows: rows.length, of: (k) => out[k] || [] };
 }
 
-for (const [name, cols, rows] of [["pacman-28x31", 28, 31], ["weave-50x70", 50, 70]]){
+for (const [name, cols, rows] of [["maze-28x31", 28, 31], ["weave-50x70", 50, 70]]){
   test("mapFacts " + name + ": size and counts equal the map text read by the legend", () => {
     const m = cellsByKind(text(name));
     const f = mapFacts(cardWorld(text(name)));
@@ -60,25 +60,25 @@ const okFetch = (files) => async (url) => {
 };
 
 test("loadMaps: every map of maps.json, with its file, aliases and text; exactly one default", async () => {
-  const files = { "pacman-28x31.txt": "﻿" + text("pacman-28x31"), "weave-50x70.txt": text("weave-50x70") };
+  const files = { "maze-28x31.txt": "﻿" + text("maze-28x31"), "weave-50x70.txt": text("weave-50x70") };
   const asked = [];
   const list = await loadMaps(async (url, o) => { asked.push(url); return okFetch(files)(url, o); });
-  assert.deepEqual(list.map(m => m.name).sort(), ["pacman-28x31", "pacman-28x31-portals", "weave-50x70", "weave-50x70-portals"]);
-  assert.deepEqual(asked.sort(), ["mazes/pacman-28x31-portals.txt", "mazes/pacman-28x31.txt",
+  assert.deepEqual(list.map(m => m.name).sort(), ["maze-28x31", "maze-28x31-portals", "weave-50x70", "weave-50x70-portals"]);
+  assert.deepEqual(asked.sort(), ["mazes/maze-28x31-portals.txt", "mazes/maze-28x31.txt",
                                   "mazes/weave-50x70-portals.txt", "mazes/weave-50x70.txt"]);
   assert.equal(list.filter(m => m.isDefault).length, 1);
   assert.equal(list.find(m => m.isDefault).name, MAPS.default);
-  const pac = list.find(m => m.name === "pacman-28x31");
-  assert.equal(pac.file, "pacman-28x31.txt");
-  assert.deepEqual(pac.aliases, ["pacman"]);
-  assert.equal(pac.layout, text("pacman-28x31"), "the BOM is dropped");
+  const pac = list.find(m => m.name === "maze-28x31");
+  assert.equal(pac.file, "maze-28x31.txt");
+  assert.deepEqual(pac.aliases, ["maze"]);
+  assert.equal(pac.layout, text("maze-28x31"), "the BOM is dropped");
   assert.deepEqual(list.find(m => m.name === "weave-50x70").aliases, ["weave"]);
 });
 
 test("loadMaps: a map that does not load has layout null (the others still load)", async () => {
   const list = await loadMaps(okFetch({ "weave-50x70.txt": text("weave-50x70") }));
   assert.equal(list.length, 4);
-  assert.equal(list.find(m => m.name === "pacman-28x31").layout, null);
+  assert.equal(list.find(m => m.name === "maze-28x31").layout, null);
   assert.equal(typeof list.find(m => m.name === "weave-50x70").layout, "string");
   const thrown = await loadMaps(async () => { throw new Error("offline"); });
   assert.deepEqual(thrown.map(m => m.layout), [null, null, null, null]);
@@ -136,7 +136,7 @@ test("createWholeMap: the render port plus setNames / setMarks; the maze fits th
 });
 
 test("createWholeMap: every ghost of the View is drawn (one eye pair each)", () => {
-  const w = cardWorld(text("pacman-28x31"));
+  const w = cardWorld(text("maze-28x31"));
   const v = buildView(w, 0, { commander: true });
   const log = [];
   const r = createWholeMap({ canvas: stubCanvas(log, 280, 310), assets: loadAssets() });
@@ -149,7 +149,7 @@ test("createWholeMap: every ghost of the View is drawn (one eye pair each)", () 
 test("factRows: the size first, then every count, each with an admin.maps.fact.* label", async () => {
   const { factRows } = await import("../src/app/admin/maps.js");
   const { KEYS } = await import("../src/lang/index.js");
-  const f = mapFacts(cardWorld(text("pacman-28x31")));
+  const f = mapFacts(cardWorld(text("maze-28x31")));
   const rows = factRows(f);
   assert.deepEqual(rows[0], { key: "admin.maps.fact.size", value: "28 × 31" });
   assert.deepEqual(rows.slice(1).map(r => r.value), [f.towers, f.portals, f.dots, f.energizerCells, f.heroSeats]);
@@ -162,7 +162,7 @@ const { PIXEL_NIGHT } = await import("../src/adapters/assets-pixelnight/theme.js
 const { CELL: TERRAIN } = await import("../src/core/layers/terrain.js");
 
 test("createWholeMap: a portal cell (the core's terrain value) is filled in the theme's portal colour", () => {
-  const w = cardWorld(text("pacman-28x31"));
+  const w = cardWorld(text("maze-28x31"));
   const v0 = buildView(w, 0, { commander: true });
   const maze = v0.maze.slice();
   const open = [];
@@ -193,7 +193,7 @@ test("createWholeMap: the hero label's font scales with the cell, floored, by th
   };
   const px = (cell) => Math.max(L.minPx, Math.min(L.maxPx, Math.round(cell * L.perCell)));
   assert.ok(fontOf("weave-50x70", 280, 392).includes(" " + px(5) + "px "), "cell 5");
-  assert.ok(fontOf("pacman-28x31", 300, 420).includes(" " + px(10) + "px "), "cell 10");
+  assert.ok(fontOf("maze-28x31", 300, 420).includes(" " + px(10) + "px "), "cell 10");
   assert.equal(px(1), L.minPx, "a floor");
   assert.ok(px(5) < px(10), "it scales");
 });

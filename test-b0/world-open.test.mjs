@@ -36,7 +36,7 @@ const { WebSocket } = require("ws");
 const FEE = require("../src/config/numbers.js").DEFAULTS.TRANSIT_FEE;
 const { OPEN_MAZE_GHOSTS } = require("../src/config/relay-numbers.cjs");
 const Core = await import("./fixtures/core.mjs");
-const Pac = Core.onMap("pacman-28x31-portals");
+const Pac = Core.onMap("maze-28x31-portals");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
   .toString(16).padStart(8, "0");

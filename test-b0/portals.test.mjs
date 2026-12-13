@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const Pac = (await import("./fixtures/core.mjs")).onMap("pacman-28x31-portals");
+const Pac = (await import("./fixtures/core.mjs")).onMap("maze-28x31-portals");
 const Weave = Pac.onMap("weave-50x70-portals");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");
 const { keyOf, cellOf } = await import("../src/core/machine/util.js");
@@ -17,7 +17,7 @@ const { DIRS } = await import("../src/core/units.js");
 
 const WORLD = JSON.parse(fs.readFileSync(new URL("../src/config/world.json", import.meta.url), "utf8"));
 const FORM = Object.fromEntries(WORLD.forms.map(f => [f.map, f.portals]));
-const PAC = FORM["pacman-28x31-portals"], WEAVE = FORM["weave-50x70-portals"];
+const PAC = FORM["maze-28x31-portals"], WEAVE = FORM["weave-50x70-portals"];
 const N = 0, E = 1, S = 2, W = 3;
 const NO_PORTALS = Pac.STD_PLUGINS.filter(p => p.id !== "portals");
 

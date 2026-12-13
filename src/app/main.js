@@ -62,6 +62,10 @@ import { createSettingsStore } from "./settings/store.js";
 import { bindVolumes } from "./settings/audio-volumes.js";
 import { masterMute } from "./settings/master-mute.js";
 import { createSettingsPanel } from "../adapters/hud-dom/settings-panel.js";
+import { LENS } from "../config/lens.js";
+import { createLensStore } from "./lens/store.js";
+import { mountLensLayers } from "../adapters/hud-dom/lens-layers.js";
+import { createLensRows } from "../adapters/hud-dom/settings-lens.js";
 import { keyLabel } from "../adapters/hud-dom/key-label.js";
 import { KEY_ACTIONS, KEY_SLOTS, DEFAULT_BINDINGS } from "../config/keys.js";
 import { SOUND_GROUPS, VOLUME_DEFAULTS, VOLUME_CURVE } from "../config/audio.js";
@@ -165,8 +169,12 @@ const dprOf = () => Math.min(window.devicePixelRatio || 1, cityWanted ? look.con
 const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, dprOf), sprites: DRAW, reload: () => location.reload(),
                      seatTint: seatTints.of, seatEmblem: seatTints.emblem, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                      goal: () => mission.goal()?.side ?? null };
+// owner 2026-12-13: the map's photo lens (dim / blur the edges), the 3D map's desktop view only, on / off
+// in Settings; its clear middle follows the boat (the city renderer's onFocus)
+const lens = createLensStore({ storage: storeOf("localStorage"), key: LENS.storageKey, effects: LENS.effects });
+const lensLayers = mountLensLayers({ root: document.documentElement, body: document.body, cfg: LENS, store: lens });
 const render = cityWanted
-  ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, config: look.config })
+  ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, config: look.config, onFocus: lensLayers.focus })
   : createCanvas2D(renderOpts);
 render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
 if (cityWanted) { document.body.dataset.render = "city"; document.body.dataset.look = look.name; }   // index.html: the city's window as wide as the buttons
@@ -191,7 +199,8 @@ const sound = createAudioWiring({ button: $("soundBtn"), win: window, doc: docum
 bindVolumes(settings, sound.setVolume, VOLUME_CURVE);
 const settingsPanel = createSettingsPanel({ doc: document, button: $("settingsBtn"), t, store: settings,
   actions: KEY_ACTIONS, groups: SOUND_GROUPS, label: keyLabel,
-  tpl: { panel: "settingsTpl", volume: "settingsVolTpl", key: "settingsKeyTpl" } });
+  tpl: { panel: "settingsTpl", volume: "settingsVolTpl", key: "settingsKeyTpl" },
+  extras: [(dlg) => createLensRows({ host: dlg.querySelector('[data-rows="lens"]'), tpl: $("settingsLensTpl"), t, store: lens })] });
 // owner 2026-12-09: what the page waits on spins until the answer (wait.maxMs at most)
 const newWaitBook = () => new WaitBook({ now: () => performance.now(), maxMs: DEFAULTS.WAIT_MAX,
   after: (ms, f) => { setTimeout(f, ms); } });

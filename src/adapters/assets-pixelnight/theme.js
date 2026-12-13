@@ -5,11 +5,11 @@
 // Pixel checks: no colour here may enter r(50..100), g>190, b>235 (the
 // window the gates count player 2's cyan in) — the values are the old ones.
 
-// the players' signs (emblem below), one list for the pacman and the map
+// the players' signs (emblem below), one list for the hero and the map
 const EMBLEM = Object.freeze({
   kinds: Object.freeze(["crown", "feather", "bow", "horns", "heart", "leaf", "moon", "antenna"]),
   fill: "#f4f7ff", rim: "rgba(2,6,18,.9)",
-  size: 15, lift: 27,   // over a pacman: its height and its centre's rise, px
+  size: 15, lift: 27,   // over a hero: its height and its centre's rise, px
 });
 
 // the players' colours: an owned maze's 8 seats, and a player's own colour
@@ -62,7 +62,7 @@ const PIXEL_NIGHT = {
   // owners: a player's colour by its home square's tint (worldmap/tint.js);
   // owner 2026-12-05: one colour per player everywhere, so it is the same
   // list as palette.seat (the hero, its tower flags, its squares)
-  // owner 2026-12-08: each player's sign over its pacman and on its map
+  // owner 2026-12-08: each player's sign over its hero and on its map
   // squares (render-canvas2d/emblems.js draws them by name; the index is
   // worldmap/tint.js emblemOf): a light body, a dark rim, on any colour
   emblem: EMBLEM,

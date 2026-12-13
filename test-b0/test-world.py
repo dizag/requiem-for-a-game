@@ -2,7 +2,7 @@
 # map on a real relay (its own port, PAC_DEBUG_OPEN=1, PAC_DATA=<tmp file>,
 # PAC_RESUME_MS=2000, PAC_TRANSIT_FEE=10). Two tabs, each its own browser
 # context (its own CID, nick set in the lobby): A "alpha", B "bravo".
-#   W1  A opens MY MAZE first: square (0,0) (pacman-28x31-portals); B
+#   W1  A opens MY MAZE first: square (0,0) (maze-28x31-portals); B
 #       second: (1,0) (classic too: new squares take the classic form,
 #       world.json newForms, owner 2026-12-05). B wins its maze (the siege
 #       gate's injected win: dots cleared, towers taken, one turn) and opens
@@ -47,7 +47,7 @@ FEE = 10                       # PAC_TRANSIT_FEE (the clamp's minimum, transit.f
 RESUME_MS = 2000
 SIEGE_SEATS = 8
 # src/config/world.json: (0,0) is idx 0 -> forms[0], (1,0) idx 1 -> forms[1]
-A_MAP = B_MAP = "pacman-28x31-portals"   # every new square is classic (newForms)
+A_MAP = B_MAP = "maze-28x31-portals"   # every new square is classic (newForms)
 B_COLS = 28
 A_E, A_E_IN = (27, 15), (26, 15)     # A's E portal and the floor cell inside it
 B_W, B_W_IN = (0, 15), (1, 15)       # B's W portal and its inside (classic)

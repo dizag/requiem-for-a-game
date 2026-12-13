@@ -71,6 +71,7 @@ services:
       PAC_ADMIN_PASS_FILE: /run/secrets/admin_pass
       # owner 2026-12-13: the relay numbers the admin page saved (read at start)
       PAC_SETTINGS: /data/relay-settings.json
+      PAC_GAME_NUMBERS: /data/game-numbers.json
     secrets:
       - admin_pass
     volumes:

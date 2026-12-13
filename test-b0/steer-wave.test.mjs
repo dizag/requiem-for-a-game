@@ -77,7 +77,7 @@ const counting = (m) => { const c = { n: 0, open: (x, y) => { c.n++; return m.op
 // deterministic picks (no Math.random: the same cases every run)
 function lcg(seed){ let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
 
-const MAPS = ["pacman-28x31.txt", "weave-50x70.txt"];
+const MAPS = ["maze-28x31.txt", "weave-50x70.txt"];
 const FNS = ["stepToward", "steerToward", "steerAway"];
 const NEW = { stepToward, steerToward, steerAway };
 

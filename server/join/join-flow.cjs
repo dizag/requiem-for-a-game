@@ -32,7 +32,7 @@ class JoinFlow {
      roomSleep, roomWake, vacancy, conquests, seats, queries, handover,
      ownerCommands, outcomes, lockstep, timeline, clock, viaHows,
      notAttack, proto, stdIds, pluginsOf, rulesHexOf, createWorld, roomMaps,
-     maps, worldOptsMax, siegeSeats, maxN, hotDefault, randomSeed. */
+     maps, worldOptsMax, siegeSeats, maxN, hotDefault, randomSeed, gameNums. */
   constructor({ steps, needsOf = NEEDS_OF, refuse, refuseC, ...pool }) {
     if (!pool.transits) throw new Error("JoinFlow needs transits");
     if (typeof refuse !== "function" || typeof refuseC !== "function")

@@ -76,20 +76,12 @@ const { realClock } = require("./server/compose/real-clock.cjs");
 const PLUGINS = readPlugins(process.env, __dirname);
 /* The relay's numbers come from src/config/numbers.js DEFAULTS; the PAC_*
    env vars below still win (the tests use them). */
-const { DEFAULTS } = require("./src/config/numbers.js");
-/* owner 2026-12-13: five of them the admin page may change; its saved values
-   (PAC_SETTINGS, a JSON file read once here) win over env and DEFAULTS */
-const { TABLE: NUM_TABLE } = require("./src/config/numbers-table.js");
-const RelaySettings = require("./server/config/relay-settings.cjs");
-const { RelayTune } = require("./server/admin/relay-tune.cjs");
-const SETTINGS_PATH = String(process.env.PAC_SETTINGS || "");
-const SAVED_NUMS = RelaySettings.readSaved(fs, SETTINGS_PATH, NUM_TABLE, console.log);
-const RN = RelaySettings.relayNumbersOf({ env: process.env, saved: SAVED_NUMS, defaults: DEFAULTS });
+const { DEFAULTS } = require("./src/config/numbers.js");   // owner 2026-12-13: ADMIN_NUMS: what the admin page may change
+const ADMIN_NUMS = require("./server/compose/admin-numbers.cjs").adminNumbers({ env: process.env, fs, log: console.log }), RN = ADMIN_NUMS.RN;
 // Siege Task 18: a seat that left an owned maze is refused there ATTACK_COOL ms
 const ATTACK_COOL_MS = RN.attackCoolMs;
-/* Siege answers В4: {t:"leave", dead} is cut to DEAD_MAX_MS — the page's
-   DEATH_EXIT_MS (8000, src/app/loop.js) plus 2000 slack (deadCut, lockstep.cjs).
-   A protocol limit, not a balance number: not in numbers.js. */
+/* Siege answers В4: {t:"leave", dead} is cut to DEAD_MAX_MS — DEATH_EXIT_MS (8000, src/app/loop.js) plus
+   2000 slack (deadCut, lockstep.cjs). A protocol limit, not a balance number: not in numbers.js. */
 const DEAD_MAX_MS = 10000;
 // Siege answers В7: an XC a live carrier holds XC_HOLD ms unstamped is dropped
 const XC_HOLD_MS = RN.xcHoldMs;
@@ -248,12 +240,13 @@ function startServer(port) {
                                   worldOptsMax: L.WORLD_OPTS_MAX, siegeSeats: SIEGE_SEATS, maxN: MAXN,
                                   hotDefault: () => (process.env.PAC_HOT === undefined ? true
                                                      : Number(process.env.PAC_HOT) !== 0),
-                                  randomSeed: () => crypto.randomBytes(4).readUInt32BE(0) });
+                                  randomSeed: () => crypto.randomBytes(4).readUInt32BE(0),
+                                  gameNums: () => ADMIN_NUMS.game.current() });
   const adminFeed = buildAdminSide({ pass: ADMIN_PASS, L, std: PLUGINS.stdRulesHex, registry, records, homes,
     relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
     knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events,
     store, exit: (code) => process.exit(code), world: WORLD,
-    tune: new RelayTune({ fs, path: SETTINGS_PATH, table: NUM_TABLE, saved: SAVED_NUMS }) });   // owner 2026-12-13: the restart / world wipe buttons   // admin socket: login, rooms, world map, watch
+    tune: ADMIN_NUMS.tune, game: ADMIN_NUMS.game });   // owner 2026-12-13: the restart / world wipe buttons   // admin socket: login, rooms, world map, watch
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
   seats.start(); adminFeed.start(); vacancy.start(); eco.start();

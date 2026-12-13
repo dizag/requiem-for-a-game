@@ -1,7 +1,7 @@
 // scenarios.cjs — the golden scenario lists.
 // Pure data: opts go verbatim to createWorld; script ops run before
 // stepTick() on tick t (see run.cjs).
-//   oldScenarios — the OLD core's list (pacman-core.js, golden/old/), frozen:
+//   oldScenarios — the OLD core's list (legacy-core.js, golden/old/), frozen:
 //     most of it runs generated mazes, which only the old core still has.
 //     Never change it; golden/old/ is never re-recorded.
 //   scenarios — the NEW core's list (golden/). Maps are data: generated
@@ -12,13 +12,13 @@
 const fs = require("fs");
 const path = require("path");
 
-const PACMAN = fs.readFileSync(path.join(__dirname, "../../mazes/pacman-28x31.txt"), "utf8");
+const BASE_MAZE = fs.readFileSync(path.join(__dirname, "../../mazes/maze-28x31.txt"), "utf8");
 const WEAVE = fs.readFileSync(path.join(__dirname, "../../mazes/weave-50x70.txt"), "utf8");
-// the old core knows no T (pacman-core.js parseLayout: T = wall) and
+// the old core knows no T (legacy-core.js parseLayout: T = wall) and
 // golden/old/ was recorded on the map with its 4 corner energizers as o:
 // the frozen list gets the map with T -> o, so golden/old/ stays unchanged
 const { oldCoreText } = require("../maps.cjs");
-const OLD_PACMAN = oldCoreText(PACMAN);
+const OLD_BASE = oldCoreText(BASE_MAZE);
 const START = [{ t: 0, op: "start" }];
 const T = 3000;
 // cq-cool's ghostSet cell (see cq-cool below) and cq-win's towers on weave
@@ -32,11 +32,11 @@ const oldScenarios = [
   { id: "cl-gen-3", opts: { seed: 3 }, ticks: T, script: START },
   { id: "cl-gen-7-n2", opts: { seed: 7, nHeroes: 2 }, ticks: T, script: START },
   { id: "cl-gen-11-n4", opts: { seed: 11, nHeroes: 4 }, ticks: T, script: START },
-  { id: "cl-lay-5", opts: { seed: 5, layout: OLD_PACMAN }, ticks: T, script: START },
+  { id: "cl-lay-5", opts: { seed: 5, layout: OLD_BASE }, ticks: T, script: START },
   { id: "cl-restore", opts: { seed: 2 }, ticks: T,
     script: [...START, { t: 600, op: "snapRestore" }] },
   { id: "cq-gen-9", opts: { seed: 9, mode: "conquest" }, ticks: T, script: START },
-  { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: OLD_PACMAN }, ticks: T, script: START },
+  { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: OLD_BASE }, ticks: T, script: START },
   // ghost 0 dropped onto hero 0's tick-50 position -> death -> cool (20 ticks)
   // -> reset (attempt 2, state ready) -> start again at t 100.
   // (21, 62.5) is hero 0's position at t 50, taken from a pre-run of this
@@ -61,20 +61,20 @@ const oldScenarios = [
       { t: 5, op: "setPos", i: 0, x: 15, y: 1, h: 1 }] }, // last dot (15001)
 ];
 
-// the new core: the old list on maps. cl-gen-* -> cl-pac-* (pacman-28x31,
+// the new core: the old list on maps. cl-gen-* -> cl-pac-* (maze-28x31,
 // same seeds), the 4-hero run and the conquest runs on weave-50x70 (the
 // size the generated conquest maze had); cl-lay-5 / cq-lay-4 unchanged.
 const scenarios = [
-  { id: "cl-pac-1", opts: { seed: 1, layout: PACMAN }, ticks: T, script: START },
-  { id: "cl-pac-2", opts: { seed: 2, layout: PACMAN }, ticks: T, script: START },
-  { id: "cl-pac-3", opts: { seed: 3, layout: PACMAN }, ticks: T, script: START },
-  { id: "cl-pac-7-n2", opts: { seed: 7, nHeroes: 2, layout: PACMAN }, ticks: T, script: START },
+  { id: "cl-pac-1", opts: { seed: 1, layout: BASE_MAZE }, ticks: T, script: START },
+  { id: "cl-pac-2", opts: { seed: 2, layout: BASE_MAZE }, ticks: T, script: START },
+  { id: "cl-pac-3", opts: { seed: 3, layout: BASE_MAZE }, ticks: T, script: START },
+  { id: "cl-pac-7-n2", opts: { seed: 7, nHeroes: 2, layout: BASE_MAZE }, ticks: T, script: START },
   { id: "cl-weave-11-n4", opts: { seed: 11, nHeroes: 4, layout: WEAVE }, ticks: T, script: START },
-  { id: "cl-lay-5", opts: { seed: 5, layout: PACMAN }, ticks: T, script: START },
-  { id: "cl-restore", opts: { seed: 2, layout: PACMAN }, ticks: T,
+  { id: "cl-lay-5", opts: { seed: 5, layout: BASE_MAZE }, ticks: T, script: START },
+  { id: "cl-restore", opts: { seed: 2, layout: BASE_MAZE }, ticks: T,
     script: [...START, { t: 600, op: "snapRestore" }] },
   { id: "cq-weave-9", opts: { seed: 9, mode: "conquest", layout: WEAVE }, ticks: T, script: START },
-  { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: PACMAN }, ticks: T, script: START },
+  { id: "cq-lay-4", opts: { seed: 4, mode: "conquest", layout: BASE_MAZE }, ticks: T, script: START },
   // ghost 0 dropped onto hero 0's tick-50 position -> death -> cool (20 ticks)
   // -> reset (attempt 2, state ready) -> start again at t 100.
   // (X, Y) is hero 0's position at t 50, taken from a pre-run of this

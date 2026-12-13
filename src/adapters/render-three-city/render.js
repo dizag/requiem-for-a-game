@@ -43,7 +43,9 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
 
 /**
  * @param {Object} opts  config: src/config/city-3d.js CITY_3D; the rest as the 2D canvas's options
- *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js)
+ *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js);
+ *        onFocus([fx, fy] | null): owner 2026-12-13, each frame, where the followed boat is drawn, as
+ *        fractions of the surface (the map lens centres on it, lens-layers.js); null: no boat
  */
 export function createThreeCity(opts) {
   const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(stampedLoader(), { ...cfg.load, urlOf: pageStamp });
@@ -97,6 +99,12 @@ export function createThreeCity(opts) {
     return p.z > 1 ? null : [(p.x + 1) / 2 * stage.canvas.width, (1 - p.y) / 2 * stage.canvas.height];
   }
 
+  /** Where the followed boat is drawn, as fractions of the surface; null: none or behind the camera. */
+  function boatFocus(view) {
+    const at = overBoat(view.watching ?? view.me);
+    return at ? [at[0] / stage.canvas.width, at[1] / stage.canvas.height] : null;
+  }
+
   /** @param {View} view  @param {number} alpha  @param {{away?:boolean, calm?:boolean, at?:number}} [extras] at: the frame's ms (the loop's clock) */
   function frame(view, alpha, extras) {
     if (!stage || !view || !view.maze) return;
@@ -116,6 +124,7 @@ export function createThreeCity(opts) {
     parts.fx.update(view, dt, stage.camera, stage.canvas.height, fxAt);
     stage.fogFor(cfg.light.fog, parts.cam.dist - cfg.camera.follow.distanceM);
     stage.draw();
+    opts.onFocus?.(boatFocus(view));
     if (warm) { warm = false; warmScene(stage.renderer, stage.scene, stage.camera); }
     if (stage.canvas.dataset) stage.canvas.dataset.ghosts = parts.ghosts.shown().join(",");   // the ghosts drawn (gates)
     hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project, overBoat });

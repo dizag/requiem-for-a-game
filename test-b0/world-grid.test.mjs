@@ -31,7 +31,7 @@ test("spiral order", () => {
 });
 
 test("squareCode is MAZE- plus 8 upper hex digits of fnv1a(sq:x,y#gen)", () => {
-  const PacCore = require("../pacman-core.js");
+  const PacCore = require("../legacy-core.js");
   const want = "MAZE-" + PacCore.fnv1a("sq:3,-2#5").toString(16).padStart(8, "0").toUpperCase();
   assert.equal(squareCode(3, -2, 5), want);
   assert.match(squareCode(0, 0, 0), /^MAZE-[0-9A-F]{8}$/);
@@ -103,7 +103,7 @@ test("forms by order, out of newForms only (owner 2026-12-05: classic only)", ()
   const forms = ["a", "b", "c"].map((p) => g.place(p).form);
   const n = WORLD.newForms;
   assert.deepEqual(forms, [0, 1, 2].map((i) => n[i % n.length]));
-  assert.deepEqual(n, ["pacman-28x31-portals"]);
+  assert.deepEqual(n, ["maze-28x31-portals"]);
 });
 
 test("neighbour and sides", () => {
@@ -346,4 +346,14 @@ test("a world without marketGrowCap still gets a market", () => {
   const m = g.ensureMarket({ x: 2, y: 0 });
   assert.equal(m.kind, "market");
   assert.equal(g.markets().length, 1);
+});
+
+// owner 2026-12-13: the maze form's old name (world.json renamed) loads
+// under its name now, and the square is written back
+test("a saved square of an old form name loads under the new one, marked changed", () => {
+  const old = Object.keys(WORLD.renamed)[0];
+  const g = createGrid({ world: WORLD, rnd: () => 7,
+    squares: [{ x: 0, y: 0, code: "Q", form: old, owner: null, seed: 1, gen: 0, idx: 0, placed: null }] });
+  assert.equal(g.byCode("Q").form, WORLD.renamed[old]);
+  assert.deepEqual(g.changed().map((s) => s.code), ["Q"]);
 });

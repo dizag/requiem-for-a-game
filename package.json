@@ -1,5 +1,5 @@
 {
-  "name": "pacman-conquest",
+  "name": "requiem-for-a-game",
   "version": "1.0.0",
   "description": "Requiem for a Game — a maze-conquest browser game",
   "main": "net-server.js",

@@ -1049,7 +1049,7 @@ flowchart LR
 | 8 | Layer leak: app and relay import `SIEGE_SEATS` from the siege plugin. | Open | [loop-open.js](src/app/loop-open.js), net-server.js |
 | 9 | Port drift: the net adapter exposes `setDrop`, which the Net port does not document. | Open | [relay-api.js](src/adapters/net-relay/relay-api.js), [net.js](src/ports/net.js) |
 | 10 | No aggregate test command: `npm test` fails by design; tests run per file. | Open | [package.json](package.json) |
-| 11 | Legacy modules at the root: [pacman-core.js](pacman-core.js) (old UMD core) and [net-catchup.js](net-catchup.js) sit outside `src/` and `server/`. | Open | repository root |
+| 11 | Legacy modules at the root: [legacy-core.js](legacy-core.js) (old UMD core) and [net-catchup.js](net-catchup.js) sit outside `src/` and `server/`. | Open | repository root |
 | 12 | `/client-log` is unauthenticated and logs client IPs when enabled. | Mitigated: dev-only and not proxied in production | [client-log.cjs](server/http/client-log.cjs) |
 | 13 | A relay redeploy interrupts live rounds (single process, in-memory rooms). | Accepted | [§II.11](#ii11-deployment-topology) |
 | 14 | Mixed-language source comments (English and Bulgarian), e.g. seat-handover.cjs, room-timeline.cjs. | Open | — |

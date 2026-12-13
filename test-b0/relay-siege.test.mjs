@@ -27,7 +27,7 @@ import { t as tr } from "../src/lang/index.js";
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
-const PacCore = require(path.join(ROOT, "pacman-core.js"));
+const PacCore = require(path.join(ROOT, "legacy-core.js"));
 const Core = await import("./fixtures/core.mjs");
 const { SIEGE_SEATS, ATTACK_COOL: COOL_DEFAULT } = await import("../src/plugins/siege/index.js");
 // owner 2026-11-29: the wait is off by default (siege.attackCool 0, the

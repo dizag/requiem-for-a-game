@@ -13,7 +13,7 @@ const keyXY = (k) => [Math.floor(k / 1000), k % 1000];
 const keyOf = (x, y) => x * 1000 + y;
 const cellOfHero = (w, h) => [Math.round(h.x / w.SCALE), Math.round(h.y / w.SCALE)];
 
-// a started world on the default map (pacman-28x31), ghosts kept away, the
+// a started world on the default map (maze-28x31), ghosts kept away, the
 // reports array the page loop adds in Task 5
 function world(seed = 3){
   const w = Core.createWorld({ seed });

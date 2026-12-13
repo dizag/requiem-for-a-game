@@ -184,7 +184,7 @@ test("four ghosts sent to one point do not walk there on one spot", () => {
 // chased the hero down one shortest way, one behind the other. The ghosts of
 // that maze keep apart too: the one behind is slower and a chaser's way to
 // the hero is its own. The page's own map and numbers, the hero standing.
-const Live = (await import("./fixtures/core.mjs")).onMapLive("pacman");
+const Live = (await import("./fixtures/core.mjs")).onMapLive("maze-28x31");
 function fileShare(seed){
   const w = Live.createWorld({ seed, mode: "conquest", nHeroes: 1, ghosts: 4 });
   assert.equal(w.mode, "conquest");

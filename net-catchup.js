@@ -19,7 +19,7 @@
 "use strict";
 (function (root, factory) {
   if (typeof module === "object" && module.exports)
-    module.exports = factory(require("./pacman-core.js"));
+    module.exports = factory(require("./legacy-core.js"));
   else root.NetCatchup = factory(root.PacCore);
 })(typeof self !== "undefined" ? self : this, function (PacCore) {
 
@@ -36,7 +36,7 @@
 
   // A seat event (net protocol §6.1) on a replayed world: the new core
   // (src/core, rooms with rules) decides through w.applySys; the old core
-  // (pacman-core.js, rooms without rules) has no plugins, so its effect is
+  // (legacy-core.js, rooms without rules) has no plugins, so its effect is
   // the default: in/back on the scene, out/away off it.
   const SEAT_ON = { in: true, back: true, out: false, away: false };
   // net §6.7: a tl kind is the kind itself; an old line's 1/0 is in/out
@@ -63,7 +63,7 @@
     // and plugin set (room.plugins, ids) as an envelope: createWorld gets
     // them as they are, the bundle echoes them unchanged (opts.pluginSet =
     // the relay's plugin objects for those ids). opts.mode/coolTicks stay
-    // for the old page's rooms (pacman-core.js) and its probes, as before.
+    // for the old page's rooms (legacy-core.js) and its probes, as before.
     // The room's own facts (seed, nHeroes, map) go last.
     const plugins = opts.pluginSet || room.plugins;
     // one merge style everywhere (net §6.8): object spread copies a key such as

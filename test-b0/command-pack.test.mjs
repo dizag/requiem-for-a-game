@@ -202,7 +202,7 @@ test("the template: the message lives inside the pack row, so no row is added; C
   assert.equal(rows.length, 8, "today's rows (no CLOSE row): the message line is not one of them");
   assert.equal(rows.filter(m => !/\bhidden\b/.test(m[1])).length, 7, "only the title starts hidden");
   assert.match(TPL, /<span class="cmdp-pack"><span class="cmdp-items"><\/span><span class="cmdp-msg" hidden><\/span><\/span>/);
-  assert.match(TPL, /<\/span><button type="button" data-x="clear"/, "CLEAR follows the pack span, outside .cmdp-items");
+  assert.match(TPL, /data-x="all" data-t="cmd.all"><\/button><button type="button" data-x="clear"/, "owner 2026-12-13: CLEAR sits on the ALL row, outside the pack");
   assert.match(HTML, /\.cmdp-pack\{[^}]*min-width:0/);
   assert.match(HTML, /\.cmdp-items\{[^}]*overflow-x:auto[^}]*flex-wrap:nowrap/);
 });

@@ -86,7 +86,11 @@ test("net-server.js takes its numbers from src/config/numbers.js (no literal def
   /* owner 2026-12-13: the five admin-editable numbers go through
      relay-settings.cjs (saved > env > DEFAULTS); each still has its env var
      and its DEFAULTS row, and net-server.js hands it DEFAULTS */
-  assert.match(src, /relayNumbersOf\(\{ env: process\.env, saved: SAVED_NUMS, defaults: DEFAULTS \}\)/);
+  /* owner 2026-12-13: the admin numbers are read in server/compose/admin-numbers.cjs (net-server.js stays
+     under 300 lines); net-server.js takes its RN from there */
+  assert.match(src, /require\("\.\/server\/compose\/admin-numbers\.cjs"\)\.adminNumbers\(\{ env: process\.env/);
+  const adm = fs.readFileSync(path.join(ROOT, "server/compose/admin-numbers.cjs"), "utf8");
+  assert.match(adm, /relayNumbersOf\(\{ env, saved, defaults: DEFAULTS \}\)/);
   for (const name of ["ATTACK_COOL_MS", "RESUME_MS", "LAG_CUT", "AWAY_MS", "XC_HOLD_MS"])
     assert.match(src, new RegExp("^const " + name + " = RN\\.", "m"), name + " comes from relayNumbersOf");
   const { TUNE } = createRequire(import.meta.url)("../server/config/relay-settings.cjs");

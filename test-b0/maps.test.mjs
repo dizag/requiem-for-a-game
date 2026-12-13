@@ -13,13 +13,13 @@ const Raw = await import("../src/core/index.js");
 const MAPS = JSON.parse(fs.readFileSync(new URL("../src/config/maps.json", import.meta.url), "utf8"));
 const { loadMap, mapName, mapFile, stripBom, oldCoreText } = require("../tools/maps.cjs");
 const { readParams, byCode, roomMapOf, createShell } = await import("../src/app/shell.js");
-const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
+const PAC = fs.readFileSync(new URL("../mazes/maze-28x31.txt", import.meta.url), "utf8");
 // the map with every `from` symbol on its map lines (not the comments) made `to`
 const swap = (text, from, to) =>
   text.split("\n").map(r => (r[0] === ";" ? r : r.replaceAll(from, to))).join("\n");
 
 test("maps.json: the default map, the aliases and the legend", () => {
-  assert.equal(MAPS.default, "pacman-28x31");
+  assert.equal(MAPS.default, "maze-28x31");
   assert.deepEqual(MAPS.legend, { "#": "wall", ".": "dot", "o": "energizer", "-": "open",
     "P": "heroStart", "G": "ghostStart", "T": "tower", "@": "portal" });
   for (const n of Object.values(MAPS.aliases))
@@ -116,7 +116,7 @@ test("parseLayout: more than one P is a load error", () => {
 // readParams) and the node loader the relay uses (tools/maps.cjs mapFile)
 // take and refuse the same names and give the same file
 test("map names: the page and the node loader share one rule", () => {
-  const names = ["pacman", "weave", "Weave-50x70", " pacman-28x31 ", "pacman-28x31.txt",
+  const names = ["pacman", "weave", "Weave-50x70", " maze-28x31 ", "maze-28x31.txt",
                  "my.map", "old.lay", "28x31", "../config", "_src_farid", ".hidden",
                  "a/b", "x".repeat(33), "x".repeat(32)];
   for (const n of names){
@@ -127,7 +127,7 @@ test("map names: the page and the node loader share one rule", () => {
   }
   assert.equal(mapFile("my.map"), "my.map.txt", "a dotted name is a name");
   assert.equal(mapFile("old.lay"), "old.lay", "a .lay keeps its extension");
-  assert.equal(loadMap("pacman-28x31.txt"), PAC, "a declared .txt name loads");
+  assert.equal(loadMap("maze-28x31.txt"), PAC, "a declared .txt name loads");
 });
 
 // review M8: node drops a leading BOM as the browser's r.text() does
@@ -139,14 +139,14 @@ test("map text: a leading UTF-8 BOM is dropped, the map builds", () => {
   assert.throws(() => Raw.createWorld({ seed: 1, layout: "\uFEFF" + PAC }), "without the strip it is refused");
 });
 
-// the old core (pacman-core.js, frozen) knows no T: whatever feeds it a map
+// the old core (legacy-core.js, frozen) knows no T: whatever feeds it a map
 // file passes oldCoreText, so it sees its corner energizers as before
 test("tools/maps.cjs oldCoreText: the old core gets T as o, comments kept", () => {
   const old = oldCoreText(PAC);
   const lines = (t) => t.split("\n");
   assert.ok(lines(old).every((r, i) => (r[0] === ";" ? r === lines(PAC)[i] : !r.includes("T"))));
   assert.equal(old, swap(PAC, "T", "o"));
-  const OldCore = require("../pacman-core.js");
+  const OldCore = require("../legacy-core.js");
   assert.equal(OldCore.createWorld({ seed: 5, layout: old }).energ.size, 4, "the 4 corner energizers");
   assert.equal(OldCore.createWorld({ seed: 5, layout: PAC }).energ.size, 0, "raw T: walls to the old core");
 });
@@ -155,14 +155,14 @@ test("tools/maps.cjs oldCoreText: the old core gets T as o, comments kept", () =
 // built on the room's own map, which /rooms names; any other pick keeps its
 // map (a portal's square form, MY MAZE's home form, solo's URL map)
 test("an entry by code takes the room's map from the rooms list", () => {
-  const rows = [{ code: "MAZE-AAAA0000", kind: "owned", map: "pacman-28x31-portals" },
+  const rows = [{ code: "MAZE-AAAA0000", kind: "owned", map: "maze-28x31-portals" },
                 { code: "ROOM-1", name: "x", players: 1, N: 4, map: "weave-50x70.txt" },
                 { code: "ROOM-2", name: "y", players: 1, N: 4 }];
   assert.equal(byCode({ kind: "join", code: "X" }), true);
   assert.equal(byCode({ kind: "watch", code: "X" }), true);
   for (const kind of ["maze", "solo", "create"]) assert.equal(byCode({ kind, code: "X" }), false, kind);
   assert.equal(byCode({ kind: "join", code: "X", map: "weave" }), false, "a portal's join has its map");
-  assert.equal(roomMapOf({ kind: "watch", code: "MAZE-AAAA0000", mode: "conquest" }, rows), "pacman-28x31-portals");
+  assert.equal(roomMapOf({ kind: "watch", code: "MAZE-AAAA0000", mode: "conquest" }, rows), "maze-28x31-portals");
   assert.equal(roomMapOf({ kind: "join", code: "ROOM-1@4" }, rows), "weave-50x70.txt", "the code's seat tail");
   assert.equal(roomMapOf({ kind: "join", code: "ROOM-2" }, rows), undefined, "no map: the URL's");
   assert.equal(roomMapOf({ kind: "join", code: "NOPE" }, rows), undefined, "not listed: the URL's");
@@ -189,4 +189,9 @@ test("an entry by code asks the relay for an unlisted room's map", async () => {
   assert.equal(await shell.fetchRoomMap(down, pick.code), null, "a failed request: no list");
   const bad = async () => ({ ok: false, status: 404, json: async () => ({}) });
   assert.equal(await shell.fetchRoomMap(bad, pick.code), null);
+});
+
+// owner 2026-12-13: an old map name (maps.json renamed) still loads, never listed as an alias
+test("an old map name loads its map now", () => {
+  for (const [old, now] of Object.entries(MAPS.renamed)) assert.equal(loadMap(old), loadMap(now), old);
 });

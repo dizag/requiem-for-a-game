@@ -5,7 +5,7 @@
 // select speed and run on it, drop a bomb, die in its flame and scatter the
 // pack, pick a scattered pile up again. The script is decided on world A
 // and fed unchanged to world B, as two lockstep pages would; every set-up
-// step (a placed pile, a placed hero) runs on both. Default map (pacman
+// step (a placed pile, a placed hero) runs on both. Default map (maze-28x31
 // 28x31): row 27 the hero's corridor, (9,26) a single wall (the jump tests').
 import { test } from "node:test";
 import assert from "node:assert/strict";

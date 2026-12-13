@@ -86,6 +86,7 @@ const make = ({ steps = STEPS, cools = new Map(), owned = new Map(), mates = () 
     maps: { MAPS: { default: "classic" } },
     worldOptsMax: 1024, siegeSeats: 4, maxN: 16, hotDefault: () => true,
     randomSeed: () => 42,
+    gameNums: () => ({}),
   });
   return { flow, registry, wallets, muts };
 };

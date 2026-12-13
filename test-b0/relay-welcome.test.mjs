@@ -14,7 +14,7 @@ import { installBundles } from "../src/adapters/net-relay/relay-bundles.js";
 const SNAP = { tick: 9, hash: 7, data: { v: 3 } };
 // a context with just what onWelcome reads; open() returns what it resolves
 function ctx(S) {
-  const R = { S: { mode: "conquest", map: "pacman-28x31-portals.txt", home: null, ...S },
+  const R = { S: { mode: "conquest", map: "maze-28x31-portals.txt", home: null, ...S },
               mapId: "", died: null, res: null };
   R.die = (key) => { R.died = key; R.S.dead = true; };
   R.refuseSeat = R.die;
@@ -26,7 +26,7 @@ function ctx(S) {
   installBundles(R);
   return R;
 }
-const welcome = (m) => ({ t: "welcome", role: 0, seed: 5, N: 8, map: "pacman-28x31-portals",
+const welcome = (m) => ({ t: "welcome", role: 0, seed: 5, N: 8, map: "maze-28x31-portals",
                           mode: "conquest", worldOpts: { mode: "conquest" }, plugins: [], ...m });
 
 test("a square's form and the page's file name are one map", () => {
@@ -38,7 +38,7 @@ test("a square's form and the page's file name are one map", () => {
 
 test("another map still dies", () => {
   const R = ctx({});
-  R.onWelcome(welcome({ map: "pacman-28x31" }));
+  R.onWelcome(welcome({ map: "maze-28x31" }));
   assert.equal(R.died, "net.diffMap");
 });
 

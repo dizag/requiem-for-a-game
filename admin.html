@@ -29,7 +29,9 @@
   table{border-collapse:collapse;width:100%}
   th,td{text-align:left;padding:4px 8px;border-bottom:1px solid rgba(77,242,255,.12);vertical-align:top}
   #numbers table{table-layout:fixed}
-  #numbers th:nth-child(1){width:24%}#numbers th:nth-child(2){width:15%}#numbers th:nth-child(3){width:11%}#numbers th:nth-child(4){width:14%}
+  #numbers th:nth-child(1){width:22%}#numbers th:nth-child(2){width:13%}#numbers th:nth-child(3){width:12%}#numbers th:nth-child(4){width:10%}#numbers th:nth-child(5){width:12%}
+  /* owner 2026-12-13: the game numbers' edit box */
+  #numbers input.nbox{width:100%;box-sizing:border-box}
   /* owner 2026-12-13: a long value ("110 % of base speed") wraps in its column instead of running over the next one */
   #numbers td.num{white-space:normal;overflow-wrap:anywhere}
   .legend{margin:0 0 6px;color:#9fb0e8;font-size:11px;line-height:1.4}
@@ -96,8 +98,8 @@
 <!-- the admin page's markup (src/app/admin/view.js clones these; [data-t] =
      the text key it fills, [data-f] = a field it fills from the model) -->
 <template id="admLoginTpl"><form class="panel login" autocomplete="off"><h2 data-t="admin.login.title"></h2><input type="password" name="pass" autocomplete="off" data-t-placeholder="admin.login.hint"><button type="submit" data-t="admin.login.go"></button><div class="err" data-f="why"></div></form></template>
-<template id="admGroupTpl"><div><h3 data-f="group"></h3><table><thead><tr><th data-t="admin.numbers.name"></th><th data-t="admin.numbers.value"></th><th data-t="admin.numbers.internal"></th><th data-t="admin.numbers.range"></th><th data-t="admin.numbers.note"></th></tr></thead><tbody data-f="rows"></tbody></table></div></template>
-<template id="admNumberTpl"><tr><td><div data-f="name"></div><div class="path" data-f="path"></div></td><td class="num" data-f="value"></td><td class="num" data-f="internal"></td><td class="num" data-f="range"></td><td class="note" data-f="note"></td></tr></template>
+<template id="admGroupTpl"><div><h3 data-f="group"></h3><table><thead><tr><th data-t="admin.numbers.name"></th><th data-t="admin.numbers.value"></th><th data-t="admin.numbers.new"></th><th data-t="admin.numbers.internal"></th><th data-t="admin.numbers.range"></th><th data-t="admin.numbers.note"></th></tr></thead><tbody data-f="rows"></tbody></table></div></template>
+<template id="admNumberTpl"><tr><td><div data-f="name"></div><div class="path" data-f="path"></div></td><td class="num" data-f="value"></td><td><input class="edit nbox" type="number" step="any" min="0" data-f="edit"><div class="path" data-f="saved"></div></td><td class="num" data-f="internal"></td><td class="num" data-f="range"></td><td class="note" data-f="note"></td></tr></template>
 <!-- owner 2026-12-13: a relay number with its edit box (empty = no change) and its bounds -->
 <template id="admRelayTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td><td><input type="number" inputmode="numeric" step="1" class="edit" data-f="edit"></td><td class="note" data-f="range"></td></tr></template>
 <template id="admFormTpl"><option data-f="name"></option></template>
@@ -152,7 +154,11 @@
       <table><thead><tr><th data-t="admin.rooms.code"></th><th data-t="admin.rooms.map"></th><th data-t="admin.rooms.kind"></th><th data-t="admin.rooms.modeHead"></th><th data-t="admin.rooms.players"></th><th data-t="admin.rooms.state"></th><th data-t="admin.rooms.watch"></th></tr></thead><tbody id="roomList"></tbody></table>
       <div class="err" data-f="ended"></div>
       </section>
-    <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><p class="legend" data-t="admin.numbers.legend"></p><div data-f="groups"></div></section>
+    <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><p class="legend" data-t="admin.numbers.legend"></p><p class="legend" data-t="admin.numbers.editLegend"></p>
+      <div class="row"><button type="button" data-x="saveGame" data-t="admin.numbers.save"></button>
+        <button type="button" class="alt" data-x="resetGame" data-t="admin.numbers.reset"></button></div>
+      <div class="err" data-f="note"></div><div data-f="groups"></div>
+      <div class="row"><button type="button" data-x="saveGame" data-t="admin.numbers.save"></button></div></section>
     <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2>
       <p class="legend" data-t="admin.relay.legend"></p>
       <table><thead><tr><th data-t="admin.relay.colName"></th><th data-t="admin.relay.colNow"></th><th data-t="admin.relay.colNew"></th><th data-t="admin.relay.colRange"></th></tr></thead><tbody data-f="rows"></tbody></table>

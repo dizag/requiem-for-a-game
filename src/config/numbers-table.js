@@ -164,7 +164,7 @@ export const TABLE = {
   // ---- maze tempo (spec 2026-12-06): every maze has a speed percent for
   // heroes and ghosts — the map's base times the owner's slider. A base row's
   // path ends with the map's name (src/config/tempo.js finds it by that).
-  TEMPO_BASE_PACMAN: N("tempo.base.pacman-28x31-portals", "plain",      50,    200,    "%",     "Maze tempo: the base speed of a maze on the classic 28x31 map, in % of the normal speed."),
+  TEMPO_BASE_MAZE: N("tempo.base.maze-28x31-portals", "plain",      50,    200,    "%",     "Maze tempo: the base speed of a maze on the classic 28x31 map, in % of the normal speed."),
   TEMPO_BASE_WEAVE: N("tempo.base.weave-50x70-portals", "plain",        50,    200,    "%",     "Maze tempo: the base speed of a maze on the big 50x70 map, in % of the normal speed."),
   TEMPO_MIN:      N("tempo.min",                       "plain",         10,    100,    "%",     "The slowest an owner may set the maze's tempo slider."),
   TEMPO_MAX:      N("tempo.max",                       "plain",         100,   300,    "%",     "The fastest an owner may set the maze's tempo slider."),

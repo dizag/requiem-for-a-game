@@ -1,5 +1,5 @@
 // test-b0/emblems.test.mjs — owner 2026-12-08: each player gets a small
-// sign (crown, feather…) over its pacman and on its map squares, so two
+// sign (crown, feather…) over its hero and on its map squares, so two
 // players of one colour still differ. The sign comes from the player's
 // colour square, so it never changes.
 import { test } from "node:test";

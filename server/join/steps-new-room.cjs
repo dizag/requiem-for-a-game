@@ -153,6 +153,12 @@ const newRoom = {
       f.vacancy.markRoom(r, ctx.sqc);
       r.worldOpts = { mode: "conquest" };
     }
+    /* owner 2026-12-13: the game numbers the admin changed (GameTune) go
+       into every new maze of the new core, under the creator's own; the
+       room carries them to every player and catch-up (worldOpts) */
+    const adm = f.gameNums();
+    if (r.worldOpts && Object.keys(adm).length)
+      r.worldOpts = { ...r.worldOpts, numbers: { ...adm, ...(r.worldOpts.numbers || {}) } };
     if (conquest) conquestRoom(ctx, f, r, sieged, openSq);
     /* an open square (ENTER's maze, a cold square; owner 2026-11-28: the
        1-seat ghost barely chased): a fixed OPEN_MAZE_GHOSTS, in worldOpts
@@ -173,7 +179,7 @@ const newRoom = {
 
 const NEEDS = Object.freeze({
   newRoom: ["registry", "roomSleep", "records", "siegeSeats", "maxN", "hotDefault", "randomSeed",
-            "clock", "proto", "vacancy", "homes", "cooldowns", "timeline", "conquests", "seats"],
+            "clock", "proto", "vacancy", "homes", "cooldowns", "timeline", "conquests", "seats", "gameNums"],
 });
 
 module.exports = { NEEDS, newRoom };

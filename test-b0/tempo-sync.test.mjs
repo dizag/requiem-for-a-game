@@ -15,9 +15,9 @@ const { TempoSync } = require("../server/world/tempo-sync.cjs");
 const { DEFAULTS: REAL } = await import("../src/config/numbers.js");
 // these tests pin the slider arithmetic on a neutral base of 100; the real
 // base (160 since 2026-12-06) is pinned by numbers.test.mjs
-const DEFAULTS = { ...REAL, TEMPO_BASE_PACMAN: 100, TEMPO_BASE_WEAVE: 100 };
+const DEFAULTS = { ...REAL, TEMPO_BASE_MAZE: 100, TEMPO_BASE_WEAVE: 100 };
 
-const PAC = "pacman-28x31-portals", WEAVE = "weave-50x70-portals";
+const PAC = "maze-28x31-portals", WEAVE = "weave-50x70-portals";
 
 // one square (3,4) gen 2 with its room; T = the tick a stamp lands at
 function setup({ T = 400, nums = DEFAULTS, form = PAC, ...room } = {}) {

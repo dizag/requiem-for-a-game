@@ -375,7 +375,7 @@ test("resume (owned room): no cmd until the frontier is proven and owned is back
 // a wrong H) on the same core gives the same rows, ticks, hashes, scene
 // and desync at every step. Net protocol §6.1: the ported watcher applies
 // scene events through w.applySys, so the shared core is src/core (the old
-// pacman-core.js has none); net-catchup.js uses applySys when present.
+// legacy-core.js has none); net-catchup.js uses applySys when present.
 test("watcher parity: the ported createWatcher (on createRowFeed) = net-catchup.js", async () => {
   const Old = require("../net-catchup.js");
   const { makeCatchup } = await import("../src/adapters/net-relay/catchup.js");

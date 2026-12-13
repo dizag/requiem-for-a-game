@@ -21,7 +21,7 @@ const box = (x0, x1, y0, y1) => { const out = new Set();
   return out; };
 // the house of each map: its open cells inside the walls (and the door row)
 const HOUSE = {
-  "pacman-28x31-portals": new Set([...box(10, 17, 15, 15), "13,14", "14,14"]),
+  "maze-28x31-portals": new Set([...box(10, 17, 15, 15), "13,14", "14,14"]),
   "weave-50x70-portals":  new Set([...box(22, 27, 33, 36)]),
 };
 const MAPS = Object.keys(HOUSE);
@@ -65,7 +65,7 @@ for (const name of MAPS){
 }
 
 test("random artifact spawns never land in the ghost house", () => {
-  const name = "pacman-28x31-portals", layout = Core.layoutOf(name), rows = rowsOf(layout), bad = [];
+  const name = "maze-28x31-portals", layout = Core.layoutOf(name), rows = rowsOf(layout), bad = [];
   let seen = 0;
   for (let seed = 1; seed <= 40; seed++){
     const w = Core.createWorld({ seed, layout, numbers: { ART_ON_MAP: 6, ART_SPAWN_EVERY: 20 } });

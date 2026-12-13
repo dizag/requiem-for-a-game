@@ -1,5 +1,5 @@
 // test-b0/hero-back.test.mjs — owner 2026-12-06: after WATCH (the alert
-// bar's, EXIT's) there was no way back to the maze my pacman was in; the
+// bar's, EXIT's) there was no way back to the maze my hero was in; the
 // BACK TO MY HERO button plays the last pick my hero came in by
 import { test } from "node:test";
 import assert from "node:assert/strict";

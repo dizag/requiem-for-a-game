@@ -28,6 +28,7 @@ services:
       PAC_DATA: ${PAC_DATA:-/data/world.json}
       # owner 2026-12-13: the relay numbers the admin page saved (read at start)
       PAC_SETTINGS: /data/relay-settings.json
+      PAC_GAME_NUMBERS: /data/game-numbers.json
       # nginx overwrites X-Forwarded-For: the /ident limiter keys on it
       PAC_TRUST_PROXY: "1"
       # the public server never trusts a raw player id from the browser

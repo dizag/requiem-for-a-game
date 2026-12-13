@@ -15,12 +15,14 @@ const N = MAPS.names;
 const VALID = new RegExp(N.valid), GONE = new RegExp(N.gone), HAS_EXT = new RegExp(N.hasExt);
 const BOM = "\uFEFF";
 
+// an alias or an old name (maps.json renamed) -> the map's name now
+const NAME_TO = { ...(MAPS.renamed || {}), ...MAPS.aliases };
 // a name or alias -> the map's name, alias resolved (no extension added);
 // undefined = the default; a name the rule refuses throws
 function mapName(name) {
   const mz = name === undefined ? MAPS.default : (typeof name === "string" ? name.trim().toLowerCase() : "");
   if (!VALID.test(mz) || GONE.test(mz)) throw new Error("map: bad name " + JSON.stringify(name));
-  return Object.hasOwn(MAPS.aliases, mz) ? MAPS.aliases[mz] : mz;
+  return Object.hasOwn(NAME_TO, mz) ? NAME_TO[mz] : mz;
 }
 
 // a name or alias -> the map's file name (a .txt/.lay name keeps its own)
@@ -40,7 +42,7 @@ function loadMap(name) {
   return stripBom(fs.readFileSync(file, "utf8"));
 }
 
-// The map's text for the OLD core (pacman-core.js, frozen): it knows no T
+// The map's text for the OLD core (legacy-core.js, frozen): it knows no T
 // (its parseLayout makes T a wall) and finds its own conquest towers, so a
 // T goes to it as the energizer it was before maps are data (o). Only the
 // map lines; a `;` line is a comment. Everything that feeds the old core a

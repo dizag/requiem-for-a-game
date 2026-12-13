@@ -67,6 +67,15 @@ function createView(doc, cmd){
     setF(el, "name", r.name);
     setF(el, "path", r.path);
     setF(el, "value", amount(r.value, r.ownerUnit));
+    // owner 2026-12-13: the edit box (owner's units); off when the relay
+    // does not take edits or the number is read outside the maze
+    const box = field(el, "edit");
+    box.setAttribute("data-name", r.name);
+    box.setAttribute("aria-label", r.name);
+    box.disabled = !r.editable;
+    box.placeholder = String(r.value);
+    box.value = r.saved === null ? "" : String(r.saved);
+    setF(el, "saved", r.mark ? t(r.mark) : "");
     setF(el, "internal", amount(r.def, r.unit));
     setF(el, "range", t("admin.numbers.between", { min: r.min, max: r.max, unit: r.unit }));
     setF(el, "note", r.note);
@@ -187,6 +196,16 @@ function createView(doc, cmd){
     rooms(rows){
       setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length }));
       $("roomList").replaceChildren(...(rows.length ? rows.map(roomEl) : [clone("admNoRoomsTpl")]));
+    },
+    // owner 2026-12-13: the game numbers again (after a save) and their boxes as typed: [{name, text}]
+    numbers(groups){ field($("numbers"), "groups").replaceChildren(...groups.map(groupEl)); },
+    gameBoxes(){
+      return [...$("numbers").querySelectorAll("input[data-name]")].map((b) => ({ name: b.getAttribute("data-name"), text: b.value }));
+    },
+    // the game numbers' line (a text key, "" = none); on = the relay takes edits
+    gameNote(key, params, on = true){
+      setF($("numbers"), "note", key ? t(key, params) : "");
+      for (const b of $("numbers").querySelectorAll("button")) b.disabled = !on;
     },
     // owner 2026-12-13: the relay numbers' boxes as typed: [{field, text}]
     numsBoxes(){

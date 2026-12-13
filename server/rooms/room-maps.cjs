@@ -3,11 +3,11 @@
 // state; the map loader, the files, the catch-up and the core of a room come
 // in through the constructor.
 "use strict";
-const PacCore = require("../../pacman-core.js");
+const PacCore = require("../../legacy-core.js");
 const NewCore = require("../../src/core/index.js");
 
 // the core of a room: a room with rules runs on the new core (src/core),
-// one without is the old page's (pacman-core.js), as before (Task 14: was
+// one without is the old page's (legacy-core.js), as before (Task 14: was
 // net-server.js's)
 const coreOf = (r) => (r.rules ? NewCore : PacCore);
 

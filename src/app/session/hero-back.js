@@ -1,5 +1,5 @@
 // src/app/session/hero-back.js — owner 2026-12-06: WATCH (the alert bar's,
-// EXIT's) leaves the room my pacman is in, and the watcher's only way out
+// EXIT's) leaves the room my hero is in, and the watcher's only way out
 // was EXIT to the lobby, whose ENTER is always my home maze. This keeps the
 // last pick my hero came in by (my maze, a portal's square, a code) and,
 // while I watch, shows BACK TO MY HERO: a click plays that pick again (a

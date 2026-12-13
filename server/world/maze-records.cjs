@@ -9,7 +9,7 @@
 // on its home square. The record outlives every room of its code: an empty
 // owned maze sleeps on it.
 "use strict";
-const PacCore = require("../../pacman-core.js");
+const PacCore = require("../../legacy-core.js");
 const { cellOf } = require("./home-squares.cjs");
 
 /* World-map Task 6: the HOME_MAX cap of the records (code -> record, the

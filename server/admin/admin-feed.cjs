@@ -30,6 +30,7 @@ const ADMIN_MSG = Object.freeze({
   // owner 2026-12-13: save the relay numbers (then restart); add free squares
   adminNums: (feed, ws, m) => feed.saveNums(ws, m),
   adminAdd: (feed, ws, m) => feed.addSquares(ws, m),
+  adminGame: (feed, ws, m) => feed.saveGame(ws, m),
 });
 
 // no power: the stop buttons answer "off" (a relay built without AdminPower)
@@ -38,6 +39,7 @@ const NO_POWER = Object.freeze({ restart: () => false, wipe: () => Promise.resol
 // no tune / no grow: the numbers are read-only, no squares are added
 const NO_TUNE = Object.freeze({ info: () => ({ on: false, bounds: {}, saved: {} }), save: () => "off" });
 const NO_GROW = Object.freeze({ info: () => ({ forms: [], max: 0 }), add: () => ({ why: "off" }) });
+const NO_GAME = Object.freeze({ info: () => ({ on: false, editable: [], saved: {} }), save: () => "off" });
 
 // no map: the admin map message is not sent (out() -> null)
 const NO_MAP = Object.freeze({ out: () => null });
@@ -48,7 +50,7 @@ const NO_GUARD = Object.freeze({ blocked: () => false, fail: () => {}, ok: () =>
 class AdminFeed {
   constructor({ pass, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
                 refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP, power = NO_POWER,
-                tune = NO_TUNE, grow = NO_GROW }) {
+                tune = NO_TUNE, grow = NO_GROW, game = NO_GAME }) {
     this.pass = pass;               // ADMIN_PASS ("" = the login is off)
     this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong password
     this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
@@ -65,6 +67,7 @@ class AdminFeed {
     this.power = power;             // AdminPower (restart, wipe)
     this.tune = tune;               // RelayTune (the relay numbers' edit)
     this.grow = grow;               // AdminGrow (free squares by hand)
+    this.game = game;               // GameTune (the game numbers of new mazes)
     this.iv = 0;
     // what Admin.adminRow takes: the standard rules hex, live seats, the owned label
     this.h = { std,
@@ -88,7 +91,7 @@ class AdminFeed {
     if (!no) {
       ws.admin = true; ws.cid = ""; ws.adminBad = 0;
       this.guard.ok(ws.addr || "");
-      say({ ok: true, relay: Admin.relayNumbers(this.relayNums), tune: this.tune.info(), grow: this.grow.info() });
+      say({ ok: true, relay: Admin.relayNumbers(this.relayNums), tune: this.tune.info(), grow: this.grow.info(), game: this.game.info() });
       this.adminSend(ws);           // Task 3: the list right after login
       return;
     }
@@ -189,6 +192,13 @@ class AdminFeed {
     const r = this.grow.add({ n: m.n, form: m.form });
     ws.send(JSON.stringify(r.squares ? { t: "adminAdded", ok: true, n: r.squares.length } : { t: "adminAdded", ok: false, why: r.why }));
     if (r.squares) this.sendMapAll();
+  }
+
+  /* {t:"adminGame", nums:{NAME: owner value|null}} -> saved for every new
+     maze, no restart: {t:"adminGame", ok:true, saved} or {ok:false, why} */
+  saveGame(ws, m) {
+    const why = this.game.save(m.nums);
+    ws.send(JSON.stringify(why ? { t: "adminGame", ok: false, why } : { t: "adminGame", ok: true, saved: this.game.info().saved }));
   }
 
   handles(t) { return Object.hasOwn(ADMIN_MSG, t); }

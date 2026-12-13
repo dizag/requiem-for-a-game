@@ -11,7 +11,7 @@ import { MIN_COLS, MIN_ROWS, MIN_LAYOUT_DOTS } from "../src/core/units.js";
 import { parseLayout } from "../src/core/index.js";
 
 const MAPS = JSON.parse(fs.readFileSync(new URL("../src/config/maps.json", import.meta.url), "utf8"));
-const PAC = fs.readFileSync(new URL("../mazes/pacman-28x31.txt", import.meta.url), "utf8");
+const PAC = fs.readFileSync(new URL("../mazes/maze-28x31.txt", import.meta.url), "utf8");
 
 // the table sim.js had before cells.json (reference copy)
 const OLD_KIND = {

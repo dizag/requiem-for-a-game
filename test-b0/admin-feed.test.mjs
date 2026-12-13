@@ -77,7 +77,8 @@ test("an admin socket gets the list right after login", () => {
   assert.deepEqual(ws.sent[0], { t: "admin", ok: true, relay: { attackCoolMs: 1, resumeMs: 2, awayMs: 3,
                                                                 lagCut: 4, xcHoldMs: 5, listMs: 1000 },
                                 // owner 2026-12-13: no tune / no grow wired here: read-only, no forms
-                                tune: { on: false, bounds: {}, saved: {} }, grow: { forms: [], max: 0 } });
+                                tune: { on: false, bounds: {}, saved: {} }, grow: { forms: [], max: 0 },
+                                game: { on: false, editable: [], saved: {} } });
   assert.equal(ws.sent[1].t, "adminRooms");
   assert.deepEqual(ws.sent[1].rooms.map((r) => [r.code, r.players, r.state, r.watchable]),
                    [["R1", 1, "running", true]]);

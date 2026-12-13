@@ -64,6 +64,7 @@ test("the ghost picker is one grid in every view: the four ghosts on one row, AL
   const all = css.replace(/\/\*[\s\S]*?\*\//g, "");
   assert.match(all, /\.cmdp-r:has\(> \[data-ghost\]\)\{[^}]*display:grid[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(all, /\.cmdp-r > \[data-ghost\]\{[^}]*white-space:nowrap/);
-  assert.match(all, /\.cmdp-r > \[data-x="all"\]\{[^}]*grid-column:1 \/ -1/);
+  assert.match(all, /\.cmdp-r > \[data-x="all"\]\{[^}]*grid-column:1 \/ 4/);   // owner 2026-12-13: CLEAR takes the 4th cell
+  assert.match(all, /\.cmdp-r > \[data-x="clear"\]\{[^}]*grid-column:4 \/ 5/);
   assert.doesNotMatch(block, /data-ghost\]\)\{[^}]*grid-template-columns/);   // no desktop-only grid on top
 });

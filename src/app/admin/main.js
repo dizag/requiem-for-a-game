@@ -21,7 +21,7 @@
 // or an unwatchable one: a note under the map); the watch carries the square
 // card (watch-card.js, card-view.js): the square, the maze, live rows.
 import { NUMBERS, CONFIG, DEFAULTS } from "../../config/numbers.js";
-import { numberGroups, relayRows, numsEdit, numsReset, WATCH0, watchStep, roomRow } from "./model.js";
+import { gameEdit, gameReset, numberGroups, relayRows, numsEdit, numsReset, WATCH0, watchStep, roomRow } from "./model.js";
 import { createView } from "./view.js";
 import { openAdmin } from "../../adapters/net-relay/admin-socket.js";
 import * as Core from "../../core/index.js";
@@ -213,19 +213,22 @@ const cmd = {
       onClose: (why) => { stopAll(); view.showLogin(downing ? "down" : why); downing = false; },
       onDown,
       onAdded,
+      onGame,
     }).then((a) => {
       pending = false;
       admin = a;
       pass = String(pass0 || "");
       relayList = relayRows(a.relay, a.tune);
       grow = a.grow || { forms: [], max: 0 };
-      view.showMain(numberGroups(CONFIG, NUMBERS), relayList,
+      game = a.game || { on: false, editable: [], saved: {} };
+      view.showMain(numberGroups(CONFIG, NUMBERS, game), relayList,
                     { tickMs: Core.TICK_MS, listMs: a.relay && a.relay.listMs });
       showMaps(a);
       view.powerNote("");
       view.relayNote(a.tune && a.tune.on ? "" : "admin.relay.off", undefined, !!(a.tune && a.tune.on));
       view.growInit(grow);
       view.growNote("");
+      view.gameNote(game.on ? "" : "admin.numbers.off", undefined, game.on);
     }, (why) => {
       pending = false;
       view.showLogin(why);
@@ -257,6 +260,21 @@ const cmd = {
     edit = e.nums; asking = "nums"; view.confirm(asking);
   },
   askReset(){ edit = numsReset(relayList); asking = "reset"; view.confirm(asking); },
+  // owner 2026-12-13: the game numbers (no restart, new mazes only): the relay answers adminGame
+  saveGame(){
+    if (!admin) return;
+    const rows = numberGroups(CONFIG, NUMBERS, game).flatMap((g) => g.rows);
+    const e = gameEdit(view.gameBoxes(), rows);
+    if (e.bad){ view.gameNote("admin.numbers.bad", { name: e.bad.name }); return; }
+    if (!Object.keys(e.nums).length){ view.gameNote("admin.numbers.nothing"); return; }
+    sendGame(e.nums);
+  },
+  resetGame(){
+    if (!admin) return;
+    const nums = gameReset(game);
+    if (!Object.keys(nums).length){ view.gameNote("admin.numbers.nothing"); return; }
+    sendGame(nums);
+  },
   // free squares by hand (no restart): the relay answers adminAdded
   addSquares(){
     if (!admin) return;
@@ -303,6 +321,18 @@ function onDown(m){
     return;
   }
   noteOf(m.what)("admin.power.why." + (m.why || "store"), undefined, false);
+}
+let game = { on: false, editable: [], saved: {} };   // the relay's GameTune info of this login
+function sendGame(nums){
+  view.gameNote("admin.numbers.saving", undefined, false);
+  admin.send({ t: "adminGame", nums });
+}
+// owner 2026-12-13: the game numbers saved (the table again) or refused
+function onGame(m){
+  if (m.ok !== true){ view.gameNote("admin.power.why." + (m.why || "off")); return; }
+  game = { ...game, saved: m.saved || {} };
+  view.numbers(numberGroups(CONFIG, NUMBERS, game));
+  view.gameNote("admin.numbers.done");
 }
 // owner 2026-12-13: free squares added (the map itself comes as adminMap)
 function onAdded(m){

@@ -1,11 +1,11 @@
-// src/core/sim.js — the old pacman-core.js as an ES module, the coordinator
+// src/core/sim.js — the old legacy-core.js as an ES module, the coordinator
 // of one maze: createWorld builds the world from the parts in src/core/sim/
 // (options, layout, rng, keys, walls, actors, deaths, step, cells-at, spots,
 // commands, snap, harness) in a fixed order. Game logic is the old core's; since B0 Task 3 the world state
 // lives in layers (src/core/layers/*, spec §6) and w.dots, w.heroes, w.cq…
 // are get/set accessors into them (registry.js installs the facade).
 /* =====================================================================
-   pacman-core.js — v3 ЯДРО (Фаза 1 на PLAN-lockstep.md)
+   legacy-core.js — v3 ЯДРО (Фаза 1 на PLAN-lockstep.md)
    Детерминистична симулация: фиксиран tick 20 Hz (50 ms = 10 substep
    по 5 ms), fixed-point мили-клетки (1000 mc = 1 клетка), integer-успи,
    НИКАКЪВ Math.hypot / float умножение в логиката, без DOM, без Date.now.

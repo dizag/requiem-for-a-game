@@ -5,7 +5,7 @@
 // tower, not the ghost house, free of ghosts and heroes. It lands on B's
 // centre through w.placeHero (pickups fire) and spends 1; otherwise nothing
 // happens, nothing is spent and the hero keeps its way (owner 2026-11-28:
-// "Пружината на практика сменя посоката" — it used to turn back). Default map (pacman
+// "Пружината на практика сменя посоката" — it used to turn back). Default map (maze-28x31
 // 28x31): row 27 the hero's corridor, (9,26) a single wall, (14,26)-(14,25)
 // a double one. Use runs on STD without bombs (the bombs plugin answers use
 // until Task 7).

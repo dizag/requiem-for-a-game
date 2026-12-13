@@ -24,7 +24,7 @@ function fakeDeps(own) {
     registry: { nickRoom: () => null, setNickRoom: () => {}, get: (c) => reg.get(c),
                 set: (c, r) => reg.set(c, r), clearEnded: () => {}, values: () => reg.values() },
     records: { ownedBy: () => own }, siegeSeats: 8, maxN: 9, hotDefault: () => true,
-    randomSeed: () => 1, clock, proto: 2, vacancy: { markRoom: () => {} },
+    randomSeed: () => 1, gameNums: () => ({}), clock, proto: 2, vacancy: { markRoom: () => {} },
     homes: { placeHome: () => ({ seed: 3 }) }, cooldowns: {}, timeline: { pushLog: () => {} },
     conquests: { pinGhosts: (r) => { spy.pins++; r.worldOpts = { ...r.worldOpts, ghosts: 1 }; } },
     seats: { seatsChanged: () => {} },

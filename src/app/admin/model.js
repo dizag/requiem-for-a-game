@@ -12,6 +12,12 @@
 // percentage of the base speed, of a cell, seconds…; a plain entry's value
 // is already in the internal unit).
 //
+// owner 2026-12-13: with `game` (the relay's GameTune info: on, editable,
+// saved) a row also has `editable` (a box to type in), `saved` (the owner's
+// value the admin saved, or null) and `mark` (the text key under the box:
+// saved / read outside the maze, "" = none). gameEdit / gameReset turn the
+// boxes into the relay's edit.
+//
 // relayRows(relay): the relay's live numbers ({t:"admin", ok:true, relay})
 // as rows; key = the text key of the label.
 
@@ -52,12 +58,19 @@ function valueAt(o, at){
  * @param {Object<string,{at:string,conv:string,unit:string,note:string,min:number,max:number,def:number}>} numbers
  * @returns {{group:string, rows:{name:string,path:string,value:number,ownerUnit:string,def:number,unit:string,note:string,min:number,max:number}[]}[]}
  */
-function numberGroups(config, numbers){
+const GAME0 = Object.freeze({ on: false, editable: [], saved: {} });
+// the key under a row's box: read outside the maze, saved, or none
+const markOf = (inMaze, saved) => (!inMaze ? "admin.numbers.outside" : (saved === null ? "" : "admin.numbers.savedMark"));
+function numberGroups(config, numbers, game = GAME0){
+  const inMaze = new Set(game.editable || []);
+  const savedOf = (name) => (own.call(game.saved || {}, name) ? game.saved[name] : null);
   const rank = new Map(leafPaths(config).map((p, i) => [p, i]));
   const rankOf = (p) => rank.has(p) ? rank.get(p) : Infinity;
   const rows = Object.entries(numbers)
     .map(([name, e]) => ({ name, path: e.at, value: valueAt(config, e.at), ownerUnit: ownerUnit(e), def: e.def,
-                           unit: e.unit, note: e.note, min: e.min, max: e.max }))
+                           unit: e.unit, note: e.note, min: e.min, max: e.max,
+                           editable: !!game.on && inMaze.has(name), saved: savedOf(name),
+                           mark: markOf(inMaze.has(name), savedOf(name)) }))
     .sort((a, b) => rankOf(a.path) - rankOf(b.path));
   const groups = new Map(Object.keys(config).map((g) => [g, []]));
   for (const r of rows){
@@ -102,6 +115,28 @@ function numsEdit(boxes, rows){
   }
   return { nums };
 }
+/* owner 2026-12-13: the game numbers' boxes -> {nums} | {bad: row}. boxes =
+   [{name, text}], rows = the numberGroups rows; a box left as it was is no
+   change, a box emptied drops its saved value (null), a box that is not a
+   number >= 0 is the row that is bad (the relay checks the range) */
+function gameEdit(boxes, rows){
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const nums = {};
+  for (const { name, text } of boxes){
+    const r = byName.get(name);
+    if (!r || !r.editable) continue;
+    const s = String(text).trim(), was = r.saved === null ? "" : String(r.saved);
+    if (s === was) continue;
+    if (s === ""){ nums[name] = null; continue; }
+    const v = Number(s);
+    if (!Number.isFinite(v) || v < 0) return { bad: r };
+    nums[name] = v;
+  }
+  return { nums };
+}
+// every saved game number dropped (null each): the defaults again
+const gameReset = (game) => Object.fromEntries(Object.keys((game && game.saved) || {}).map((k) => [k, null]));
+
 // every relay number back to its env / default (null each)
 const numsReset = (rows) => Object.fromEntries(rows.filter((r) => r.on).map((r) => [r.field, null]));
 
@@ -207,4 +242,4 @@ function roomRow(r, state){
   };
 }
 
-export { numberGroups, relayRows, numsEdit, numsReset, WATCH0, pickRoom, watchStep, roomRow };
+export { numberGroups, relayRows, numsEdit, numsReset, gameEdit, gameReset, WATCH0, pickRoom, watchStep, roomRow };

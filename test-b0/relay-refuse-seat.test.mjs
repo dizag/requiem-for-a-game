@@ -41,9 +41,9 @@ test("the same rules keep the socket", () => {
 test("a map mismatch gives the seat back", () => {
   const R = relay();
   const ws = R.S.ws;
-  R.S.map = "pacman-28x31-portals.txt";
+  R.S.map = "maze-28x31-portals.txt";
   installBundles(R);
-  R.onWelcome({ t: "welcome", role: 1, seed: 5, N: 8, map: "pacman-28x31", mode: "classic" });
+  R.onWelcome({ t: "welcome", role: 1, seed: 5, N: 8, map: "maze-28x31", mode: "classic" });
   assert.equal(R.S.dead, true);
   assert.deepEqual(ws.sent, [{ t: "leave" }]);
   assert.equal(ws.closed, true);

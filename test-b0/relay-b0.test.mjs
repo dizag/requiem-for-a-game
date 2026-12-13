@@ -508,7 +508,7 @@ const cmdsOf = async (code) => (await debugRoom(code)).cmds;
 
 // Lang T3: the private-maze and code-taken refusals as keys (the scenarios
 // of _v9-work/test-conquest-net.js N31/N42/N47/N49/N102 on the new shape)
-const PacCore = require(path.join(ROOT, "pacman-core.js"));
+const PacCore = require(path.join(ROOT, "legacy-core.js"));
 const mazeCode = (cid) => "MAZE-" + PacCore.fnv1a(cid).toString(16).padStart(8, "0").toUpperCase();
 const refusedT = (c) => waitT(c, "refused", 1500);
 const gotT = (c, t) => c.msgs.some((m) => m.t === t);
