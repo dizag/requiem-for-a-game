@@ -16,7 +16,7 @@ export const LENS = Object.freeze({
   focusStep: 0.002,
   effects: Object.freeze({
     dim: Object.freeze({ on: false, rPct: 80, inPct: 35, outPct: 100, alpha: 0.6 }),
-    blur: Object.freeze({ on: false, rPct: 80, inPct: 15, outPct: 60, px: 9 }),
+    blur: Object.freeze({ on: false, rPct: 80, inPct: 18, outPct: 65, px: 7 }),
   }),
   // a number's name -> [CSS variable, unit]
   vars: Object.freeze({ rPct: ["r", "%"], inPct: ["in", "%"], outPct: ["out", "%"], alpha: ["a", ""], px: ["px", "px"] }),
