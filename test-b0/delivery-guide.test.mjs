@@ -1,9 +1,12 @@
 // delivery-guide.test.mjs — owner 2026-12-06: while a package is carried,
 // the door to leave by glows and an arrow by the hero points at it
 // (render-canvas2d/guide.js; render.js draws them from opts.goal()).
+// owner 2026-12-14: the arrow hangs on a big thin ring round the ship
+// (render-canvas2d/guide-ring.js), a futuristic sight, in every look.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doorCell, spotCell, guideCell, arrowAt } from "../src/adapters/render-canvas2d/guide.js";
+import { doorCell, spotCell, guideCell } from "../src/adapters/render-canvas2d/guide.js";
+import { ringAt, drawRing } from "../src/adapters/render-canvas2d/guide-ring.js";
 
 // a 5x4 maze: portals (2) at (2, 0) and (4, 2)
 const V = { cols: 5, rows: 4, maze: [
@@ -23,12 +26,54 @@ test("doorCell finds the portal cell on that side's border, else null", () => {
   assert.equal(doorCell(null, "N", 2), null);
 });
 
-test("arrowAt: gap px toward the door; none when the door is that close", () => {
-  const a = arrowAt([100, 100], [100, 0], 46);
-  assert.equal(a.x, 100); assert.equal(a.y, 54);
+test("ringAt: the ring sits on the ship, its arrow's angle toward the target; no arrow while the target is inside", () => {
+  const a = ringAt([100, 100], [100, 0], 46);
+  assert.equal(a.x, 100); assert.equal(a.y, 100);
   assert.ok(Math.abs(a.ang + Math.PI / 2) < 1e-9);
-  assert.equal(arrowAt([100, 100], [100, 90], 46), null);
-  assert.equal(arrowAt([100, 100], [100, 100], 46), null, "on the hero: no NaN");
+  assert.deepEqual(ringAt([100, 100], [100, 90], 46), { x: 100, y: 100, ang: null });
+  assert.deepEqual(ringAt([100, 100], [100, 100], 46), { x: 100, y: 100, ang: null }, "on the ship: no NaN");
+  assert.equal(ringAt(null, [1, 1], 46), null);
+  assert.equal(ringAt([1, 1], null, 46), null);
+});
+
+// a recording 2D context: every call with the state it was drawn in
+function rec(){
+  const calls = [], ctx = { calls, fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1, shadowBlur: 0, shadowColor: "" };
+  for (const k of ["save", "restore", "translate", "rotate", "beginPath", "arc", "moveTo", "lineTo", "closePath", "fill", "stroke"])
+    ctx[k] = (...a) => calls.push([k, ...a, { fill: ctx.fillStyle, stroke: ctx.strokeStyle, w: ctx.lineWidth, alpha: ctx.globalAlpha }]);
+  return ctx;
+}
+
+test("drawRing: a thin big circle with ticks; the arrow, a bright arc and its fill only when there is an angle", async () => {
+  const { loadAssets } = await import("../src/adapters/assets-pixelnight/theme.js");
+  const G = loadAssets().get("guide"), R = G.ring;
+  for (const k of ["r", "w", "alpha", "glow", "ticks", "tickLen", "majorEvery", "majorLen", "tickAlpha", "spinMs", "arcDeg", "arcW", "arrow", "lift"])
+    assert.equal(typeof R[k], "number", k);
+  assert.ok(R.w <= 2, "a thin line");
+  assert.ok(R.r >= 50, "big: well past the ship");
+  const withArrow = rec();
+  drawRing(withArrow, G, { x: 10, y: 20, ang: 0 }, 0);
+  const circle = withArrow.calls.find((c) => c[0] === "arc" && c[3] === R.r && c[5] - c[4] >= Math.PI * 2 - 1e-9);
+  assert.ok(circle, "the full circle at r");
+  assert.ok(withArrow.calls.some((c) => c[0] === "stroke" && c.at(-1).w === R.w), "drawn with the thin line");
+  assert.equal(withArrow.calls.filter((c) => c[0] === "fill").length, 1, "one fill: the arrow");
+  assert.equal(withArrow.calls.filter((c) => c[0] === "fill")[0].at(-1).fill, G.arrow);
+  assert.ok(withArrow.calls.some((c) => c[0] === "stroke" && c.at(-1).w === R.arcW), "the bright arc toward the target");
+  const ticks = withArrow.calls.filter((c) => c[0] === "moveTo").length;
+  assert.ok(ticks >= R.ticks, "a tick per step");
+  const none = rec();
+  drawRing(none, G, { x: 10, y: 20, ang: null }, 0);
+  assert.equal(none.calls.filter((c) => c[0] === "fill").length, 0, "no angle: no arrow");
+  assert.equal(none.calls[0][0], "save"); assert.equal(none.calls.at(-1)[0], "restore");
+});
+
+test("drawRing: the ticks turn slowly, one turn per spinMs", async () => {
+  const { loadAssets } = await import("../src/adapters/assets-pixelnight/theme.js");
+  const G = loadAssets().get("guide");
+  const firstTick = (ms) => { const c = rec(); drawRing(c, G, { x: 0, y: 0, ang: null }, ms); return c.calls.find((k) => k[0] === "moveTo"); };
+  const a = firstTick(0), b = firstTick(G.ring.spinMs / 4), c = firstTick(G.ring.spinMs);
+  assert.notDeepEqual(a.slice(1, 3), b.slice(1, 3));
+  assert.ok(Math.abs(a[1] - c[1]) < 1e-6 && Math.abs(a[2] - c[2]) < 1e-6);
 });
 
 // a frame on a recording canvas: the fill colours set, in order
@@ -55,9 +100,9 @@ function fills(goal){
   return seen;
 }
 
-test("the canvas: the goal side's door and the arrow are drawn only while there is a goal", () => {
+test("the canvas: the goal side's door and the ring's arrow are drawn only while there is a goal", () => {
   const G = loadAssets().get("guide");
-  assert.equal(fills(() => "N").filter((c) => c === G.door).length, 2, "the door glow and the arrow");
+  assert.equal(fills(() => "N").filter((c) => c === G.door).length, 2, "the door glow and the ring's arrow");
   assert.ok(!fills(() => null).includes(G.door), "no goal: nothing");
   assert.ok(!fills(() => "S").includes(G.door), "no portal on that side: nothing");
   assert.ok(!fills(undefined).includes(G.door), "no goal port: nothing");

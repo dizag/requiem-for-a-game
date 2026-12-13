@@ -8,6 +8,7 @@
 
 import { drawEmblem } from "./emblems.js";
 import { drawMarketSign } from "./market-sign.js";
+import { goalPulse } from "./world-map-goal.js";
 
 const GAP = 0.08;        // a square's inset in its cell, as a part of the cell
 const HERE_R = 0.32;     // the here dot's radius, as a part of the square (owner 2026-12-09: bigger)
@@ -139,6 +140,10 @@ function paintWorldMap(ctx, model, o){
     ATTACK[c.attacked === true](ctx, P, c, box, fo);
     VIEWING[c.viewing === true](ctx, P, c, box, fo);
   }
+  // the destination's pulse over every square (owner 2026-12-14)
+  const goal = model.cells.find((c) => c.goal === true), goalClock = o.goalMs > 0 && Number.isFinite(o.t);
+  if (goal && goalClock) goalPulse(ctx, P, { x: (goal.x - b.x0) * px + inset, y: (goal.y - b.y0) * px + inset, s: px - 2 * inset },
+                                   (o.t % o.goalMs) / o.goalMs);
   // my square's mark last, over every square (the ping reaches past its edge)
   const me = model.cells.find((c) => c.here === true);
   if (!me) return;

@@ -43,7 +43,7 @@ function createWorldMapView(roots, o){
   const raf = o.raf || ((f) => win.requestAnimationFrame(f));
   const now = o.now || (() => (win.performance ? win.performance.now() : 0));
   const pulse = createPulse({ raf, now, paint: (ms) => paint(ms),
-                              wanted: () => !root.hidden && !!shown && shown.cells.some((c) => c.attacked || c.here) });
+                              wanted: () => !root.hidden && !!shown && shown.cells.some((c) => c.attacked || c.here || c.goal) });
   function paint(ms){
     const b = shown.bounds, px = o.cellPx;
     const w = Math.max(1, (b.x1 - b.x0 + 1) * px), h = Math.max(1, (b.y1 - b.y0 + 1) * px);
@@ -51,7 +51,7 @@ function createWorldMapView(roots, o){
     if (canvas.height !== h) canvas.height = h;
     paintWorldMap(canvas.getContext("2d"), shown, { cellPx: px, palette: o.palette, t: ms,
       pulseMs: o.pulseMs || DEFAULTS.WORLDMAP_PULSE_MS, framePx: o.framePx || DEFAULTS.WORLDMAP_FRAME_PX,
-      pingMs: o.pingMs || DEFAULTS.WORLDMAP_PING_MS,
+      pingMs: o.pingMs || DEFAULTS.WORLDMAP_PING_MS, goalMs: o.goalMs || DEFAULTS.WORLDMAP_GOAL_MS,
       tempoText: (pct) => t("map.tempo", { pct }) });
   }
   // owner 2026-12-08: the canvas scrolls in its box (.worldmap-scroll); on

@@ -9,7 +9,8 @@
 // overBoat(i, upM) -> the same over seat i's boat as drawn (the emblems and the arrow hang on the boat).
 import { drawBanner, drawMinimap, drawWaiting, drawHints } from "../render-canvas2d/overlays.js";
 import { heroEmblem } from "../render-canvas2d/emblems.js";
-import { guideCell, arrowAt, drawArrow } from "../render-canvas2d/guide.js";
+import { guideCell } from "../render-canvas2d/guide.js";
+import { ringAt, drawRing } from "../render-canvas2d/guide-ring.js";
 import { inUi, atUi } from "../render-canvas2d/ui-scale.js";
 import { themeOf, heroCol as colOf, font } from "../render-canvas2d/draw.js";
 import { heroDown } from "../render-canvas2d/down.js";
@@ -99,11 +100,11 @@ export class HudLayer {
     ctx.beginPath(); ctx.moveTo(W / 2, 16); ctx.lineTo(W / 2 - 8, 32); ctx.lineTo(W / 2 + 8, 32); ctx.closePath(); ctx.fill();
   }
 
-  // the delivery guide: an arrow from my boat towards the door to leave by
+  // the delivery guide: the big thin ring round my boat, its arrow toward the door (guide-ring.js)
   #guide(v, me) {
     if (!this.G || !me) return;
     const dc = guideCell(v, this.o.goal(), this.o.portal);
-    const ar = dc && arrowAt(me, this.project(dc.x, dc.y, 0), this.G.gap);
-    if (ar) drawArrow(this.ctx, this.G, ar);
+    const ring = dc && ringAt(me, this.project(dc.x, dc.y, 0), this.G.ring.r);
+    if (ring) drawRing(this.ctx, this.G, ring, v.simMs);
   }
 }

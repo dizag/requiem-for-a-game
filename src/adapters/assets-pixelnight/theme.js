@@ -69,6 +69,7 @@ const PIXEL_NIGHT = {
   worldmap: { mine: "#ffd94a", empty: "#3a4658", market: "#b8742e" /* Market T3: bronze, unlike any player neon */,
               marketSign: { awning: "#f4ecd8", stripe: "#d8453a", rim: "rgba(2,6,18,.9)", counter: "#6b4423", coin: "#ffd94a", coinMark: "#6b4423", coinSign: "$", frame: "#ffb347" } /* owner 2026-12-09: the stall on the market square */, fog: "rgba(150,214,246,.45)",
               here: "#ffffff", hereRim: "rgba(2,6,18,.9)" /* owner 2026-12-09: the here dot's dark rim */, owners: PLAYERS, unknown: "#8b93a3" /* owner 2026-12-09: an owned square of nobody known */, goal: "#ffb02e",
+              goalPulse: { from: 0.5, to: 1.15, w: 2, rings: 2 } /* owner 2026-12-14: the destination pulses; parts of the square */,
               // remote command: the red pulsing frame of a maze under attack and
               // the clear white frame of the one the command panel watches
               attack: "#ff3b30", viewing: "#ffffff", emblem: EMBLEM,
@@ -87,7 +88,11 @@ const PIXEL_NIGHT = {
   // points at it
   guide: { door: "#ffb02e", arrow: "#ffb02e", rim: "rgba(255,240,180,.95)", rimW: 2,
            boxBody: "#d9a05b", boxTape: "#7a4a1e",
-           glow: 0.95, box: 0.5, low: 0.35, pulseMs: 600, size: 16, gap: 54 },
+           glow: 0.95, box: 0.5, low: 0.35, pulseMs: 600,
+           // owner 2026-12-14: the big thin ring round the ship, the arrow on it
+           // (guide-ring.js); px, ms, degrees
+           ring: { r: 74, w: 1.25, alpha: 0.7, glow: 6, ticks: 48, tickLen: 4, majorEvery: 6, majorLen: 9,
+                   tickAlpha: 0.55, spinMs: 12000, arcDeg: 34, arcW: 2.5, arrow: 13, lift: 4 } },
   // artifacts T11: the artifacts' drawings (artifacts.js DRAW, in the pack
   // HUD and on the floor) and the maze's marks: pile = a floor pile's side
   // in cells, halo = the ring round a hero whose selected slot is a shield
