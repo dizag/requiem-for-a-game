@@ -134,7 +134,8 @@ def wallet(p):
 # (siege_walk.py's WALK, from test-siege.py: the turn buttons' path, loop.tap, armed early on a
 # shortest route; a double tap = BACK). Goals: "cell:x,y", "ghost" (a live
 # ghost), "dot" (any dot). A walk "safe" keeps off energizers and towers
-# (not a goal): a powered hero would eat a ghost and end its truce (R1).
+# (not a goal) while it has another way: a powered hero would eat a ghost
+# and end its truce (R1).
 WALK = """([goalKind, safe]) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
   window.__WALK_STOP = false;
   const W = { t: -1e9, s: 0, want: -1 };
@@ -156,19 +157,26 @@ WALK = """([goalKind, safe]) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
     // a hero placed standing on a dot (by a portal) does not eat it: not a goal
     if (goalKind === "dot" && atC && !h.moving) goals = goals.filter(([x, y]) => !(x === sx && y === sy));
     const gset = new Set(goals.map(([x, y]) => y * C + x));
-    const avoid = new Set();
     // a portal that is not the goal is a way OUT of this maze (a dot detour
     // over the entry portal took the hero back home): never a step
-    for (let x = 0; x < C; x++) for (const y of [0, R - 1]) avoid.add(y * C + x);
-    for (let y = 0; y < R; y++) for (const x of [0, C - 1]) avoid.add(y * C + x);
+    const portals = new Set();
+    for (let x = 0; x < C; x++) for (const y of [0, R - 1]) portals.add(y * C + x);
+    for (let y = 0; y < R; y++) for (const x of [0, C - 1]) portals.add(y * C + x);
+    // "safe" keeps off energizers and towers, but only as a preference: the
+    // owned maze spawns energizers at random, and one in the only corridor
+    // to the goal (25,15 in the E tunnel) left no route at all, so the hero
+    // stood for good (d0 -1 every frame, no tap sent)
+    const unsafe = new Set();
     if (safe){
-      for (const k of w.energ){ const [x, y] = kxy(k); avoid.add(y * C + x); }
+      for (const k of w.energ){ const [x, y] = kxy(k); unsafe.add(y * C + x); }
       const tw = w.layerState.towers;
-      if (tw) for (const t of tw.list){ const [x, y] = kxy(t.key); avoid.add(y * C + x); } }
+      if (tw) for (const t of tw.list){ const [x, y] = kxy(t.key); unsafe.add(y * C + x); } }
     const open = (x, y) => x >= 0 && y >= 0 && x < C && y < R && (w.cell(x, y) || gset.has(y * C + x));
     // the hero's own cell is never avoided: a hero that ran on past its turn
     // onto a tower (a dead end) would get no route at all and stand for good
-    const ok = (x, y) => open(x, y) && (!avoid.has(y * C + x) || gset.has(y * C + x) || (x === sx && y === sy));
+    const okOff = (soft) => (x, y) => { const k = y * C + x;
+      return open(x, y) && (gset.has(k) || (x === sx && y === sy) || (!portals.has(k) && !soft.has(k))); };
+    let ok = okOff(unsafe);
     const field = (block) => { const dist = new Int32Array(C * R).fill(-1), q = [];
       if (block) w.heroes.forEach((o, i) => { if (i === me || !o.alive) return;
         for (const ox of [Math.floor(o.x / S), Math.ceil(o.x / S)]) for (const oy of [Math.floor(o.y / S), Math.ceil(o.y / S)])
@@ -183,8 +191,11 @@ WALK = """([goalKind, safe]) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
         if (!ok(nx, ny) || dist[ny * C + nx] !== -1) continue;
         dist[ny * C + nx] = dist[q[i + 1] * C + q[i]] + 1; q.push(nx, ny); }
       return dist; };
-    let dist = field(true);
-    if (dist[sy * C + sx] < 0) dist = field(false);
+    // the first route the hero has, most careful first: round the bodies
+    // and off the unsafe cells; then through bodies; then over unsafe cells
+    const TRIES = [[unsafe, true], [unsafe, false], [new Set(), true], [new Set(), false]];
+    let dist = null;
+    for (const [soft, block] of TRIES){ ok = okOff(soft); dist = field(block); if (dist[sy * C + sx] >= 0) break; }
     const at = (x, y) => ok(x, y) ? dist[y * C + x] : -1;
     const d0 = at(sx, sy);
     if (d0 > 0){
@@ -319,7 +330,7 @@ DIAG = """() => { const w = window.__PAC_APP.world(), S = w.SCALE, me = window._
   return { me: [h.x / S, h.y / S, h.h, h.want, h.moving, h.pow, h.alive], tick: w.tick, mode: w.mode,
            parked: w.layerState.portals && w.layerState.portals.parked,
            dotE: w.dots.has(27015), cellE: w.cell(27, 15), live: window.__PAC_APP.loop().live(),
-           ghosts: w.ghosts.map(g => [g.x / S, g.y / S, g.eaten]) }; }"""
+           ghosts: w.ghosts.map(g => [g.x / S, g.y / S, g.eaten]), energ: [...w.energ] }; }"""
 RAW = "(m) => { window.__LOBBY.send(JSON.stringify(m)); return true; }"
 CLEAR = "() => { window.__RX.length = 0; window.__TX.length = 0; return true; }"
 GOAL = """() => { const a = window.__PAC_APP, w = a && a.world(), L = w && w.layerState.mission;
