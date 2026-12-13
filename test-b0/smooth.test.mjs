@@ -90,8 +90,22 @@ test("how late ticks come sets how far behind the drawing runs (smooth-late.js)"
   assert.equal(l.lag(), 1);                       // even: one tick
   l.seen(3, 175);                                 // half a tick late
   assert.ok(Math.abs(l.lag() - 1.7) < 1e-9);
-  l.seen(4, 2000);                                // far too late: no further than maxLag
-  assert.equal(l.lag(), 5);
-  for (let n = 5; n < 10; n++) l.seen(n, 2000 + (n - 4) * 50);
+  l.seen(4, 350);                                 // three ticks late
+  assert.ok(Math.abs(l.lag() - 4.2) < 1e-9);
+  for (let n = 5; n < 10; n++) l.seen(n, 350 + (n - 4) * 50);
   assert.equal(l.lag(), 1);                       // out of the window: even again
+  l.seen(10, 5000);                               // later than maxLag: a pause, this tick is on time now
+  assert.equal(l.lag(), 1);
+  assert.ok(l.goal(5000) <= 10);                  // never past the newest tick
+});
+
+test("after a pause (no ticks for a while) the maze slides again, not in tick steps", () => {
+  const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now });
+  let t = 0, due = 50;
+  const run = (frames) => { const xs = []; for (let f = 0; f < frames; f++) { c.go(8); if (c.now() >= due) { t++; due += 50; }
+    xs.push(s.frame(view(t * 0.1), t).view.heroes[0].x); } return xs; };
+  run(200);
+  c.go(3000); due += 3000;                 // a pause between attempts: no ticks for 3 s
+  const xs = run(60).slice(30);            // 30 frames, about 5 ticks
+  assert.ok(new Set(xs.map((x) => x.toFixed(4))).size > 20, "drawn between the ticks");
 });

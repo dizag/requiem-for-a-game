@@ -25,7 +25,8 @@ export const CITY_3D = Object.freeze({
     // about m metres, its colour times power, liftM up - plinth-glow.js)
     block: { heightM: 3, insetM: 8, color: 0x161a2b, topColor: 0x20263d, neon: { style: "band", color: 0x0b4a28, outsetM: 1.6, topShare: 0.6, glow: { m: 5, power: 0.9, liftM: 0.15 } } },
     park: { heightM: 2, insetM: 1, color: 0x161a2b, topColor: 0x20263d, neon: { style: "band", color: 0x0b4a28, outsetM: 1.6, topShare: 0.6, glow: { m: 5, power: 0.9, liftM: 0.15 } } },
-    fence: { heightM: 5, insetM: 14, color: 0x1d1528, topColor: 0x2a2040, neon: { style: "frame", color: 0xb21e96, frameM: 2.5, liftM: 0.3 } },
+    // fence (the middle's quays): the blocks' green, was pink (owner 2026-12-13)
+    fence: { heightM: 5, insetM: 14, color: 0x1d1528, topColor: 0x2a2040, neon: { style: "frame", color: 0x0b4a28, frameM: 2.5, liftM: 0.3 } },
   },
   // a quarter: neon towers (as the night city's, skyline) on square lots along every block's edge,
   // the inner lots left bare (owner 2026-12-12: these over the ready-made models; no green). lotM: one lot's side;
@@ -293,12 +294,12 @@ export const CITY_3D = Object.freeze({
   // around: the towers round the maze on or off (owner 2026-12-12: off, no background in the neon version)
   skyline: { around: false, seed: 7, blockM: 130, streetM: 44, clearM: 40, bandM: 4200, splitShare: 0.55, emptyShare: 0.12, gapM: 10,
              nearH: [40, 120], farH: [180, 620], rise: 0.7, baseM: -0.5,
-             body: 0x14204a, tint: 0.06, neon: [0xff2bd6, 0xff3d8a, 0x19d3ff, 0x3a7bff, 0xb44dff], neonPower: 1.0, edgeM: 1.4, bandShare: 0.25,
-             // tint: how much of a tower's neon colours its walls (owner 2026-12-12: a light colour)
+             body: 0x0a1230, tint: 0.03, neon: [0xff2bd6, 0xff3d8a, 0x19d3ff, 0x3a7bff, 0xb44dff], neonPower: 0.7, edgeM: 1.4, bandShare: 0.25,
+             // tint: how much of a tower's neon colours its walls (owner 2026-12-12: a light colour; 2026-12-13: darker, walls and windows)
              roof: { insetM: 6, panelM: 9, lit: 0.3, color: 0x0d1226, innerGlow: 0.2, panelGlow: 0.15, rimGlow: 0.45 },  // the roof's inner line, lit panels, edge line (owner 2026-12-12: darker)
              // windows (owner 2026-12-12: more lit, bigger): frame [side, floor] share of a window's cell left dark, power its glow
              // (owner 2026-12-12: less noise) one tone a tower, neonMix of the way to its neon, windows dimmer by up to spread
-             windows: { widthM: 8, floorM: 9, lit: 0.3, frame: [0.1, 0.16], power: 0.55, neonMix: 0.5, spread: 0.3, cool: 0x7fd8ff, warm: 0xffc8a0 },
+             windows: { widthM: 8, floorM: 9, lit: 0.2, frame: [0.1, 0.16], power: 0.35, neonMix: 0.3, spread: 0.3, cool: 0x7fd8ff, warm: 0xffc8a0 },
              ground: 0x04050c },
   // the maze's glowing streets (maze-streets.js; owner 2026-12-12: the background's streets, in the
   // maze): a line down each corridor's middle (where the heroes walk; owner 2026-12-12: one thicker, not two), laneShare of a cell off it each side (0: one line), lineM its sharp core, a glow glowM

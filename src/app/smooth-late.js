@@ -22,6 +22,10 @@ export function createLateness(tickMs, cfg){
     seen(t, ms){
       offs.push(ms - t * tickMs);
       if (offs.length > cfg.windowTicks) offs.shift();
+      // the ticks lost time for good (a pause between attempts, a stalled tab): the old on-time line
+      // would put the clock past the newest tick, so it drew only the ticks, in steps, until that
+      // line left the window (owner 2026-12-13: the ring under the boat chops). This tick is on time now
+      if (goal(ms) > t) offs = [ms - t * tickMs];
       return goal(ms);
     },
     /** ticks behind the on-time line now (for the tests) */
