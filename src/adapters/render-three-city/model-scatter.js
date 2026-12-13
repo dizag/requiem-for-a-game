@@ -1,13 +1,15 @@
 // render-three-city/model-scatter.js — many copies of a few small models (trees, rocks), one instanced
 // mesh per model part, so a thousand trees are a handful of draw calls. Each model is set on its own
 // origin, standing on y = 0, and sized so its height (fit "height") or its widest side (fit "foot") is 1.
-// Spots asked for before the models came are kept and drawn once they are in.
+// Spots asked for before the models came are kept and drawn once they are in. o.paint: a material's
+// name -> its colour, to bring a model into the look's palette (a name not there keeps its own).
 import * as THREE from "three";
 
 export class ModelScatter {
-  /** o: {urls, name (the start screen's lang key), capacity (copies of each model), fit: "height" | "foot"} */
+  /** o: {urls, name (the start screen's lang key), capacity (copies of each model), fit: "height" | "foot", paint?} */
   constructor(scene, models, o) {
     this.scene = scene; this.o = o; this.kinds = null; this.spots = [];
+    this.mats = new Map();
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = new THREE.Vector3(0, 1, 0);
     Promise.all(o.urls.map((url) => models.load(url, o.name).then((g) => this.#kind(g.scene),
       (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; })))
@@ -31,12 +33,20 @@ export class ModelScatter {
     const parts = [];
     model.traverse((o) => {
       if (!o.isMesh) return;
-      const mesh = new THREE.InstancedMesh(o.geometry, o.material, this.o.capacity);
+      const mesh = new THREE.InstancedMesh(o.geometry, Array.isArray(o.material) ? o.material.map((m) => this.#paint(m)) : this.#paint(o.material), this.o.capacity);
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.frustumCulled = false;
       this.scene.add(mesh);
       parts.push({ mesh, local: base.clone().multiply(o.matrixWorld) });
     });
     return parts;
+  }
+
+  // the material in the colour o.paint gives its name, one copy per name for all models
+  #paint(mat) {
+    const hex = this.o.paint?.[mat.name];
+    if (hex === undefined) return mat;
+    if (!this.mats.has(mat.name)) { const m = mat.clone(); m.color.setHex(hex); this.mats.set(mat.name, m); }
+    return this.mats.get(mat.name);
   }
 
   #draw({ pick, x, y, z, size, turn, tall }) {

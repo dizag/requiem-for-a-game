@@ -31,3 +31,9 @@ test("look buildings: model trees, rocks on a low fence plinth; neon keeps neith
   assert.ok(day.plinths.fence.heightM < 1);
   assert.equal(night.rocks, undefined);
 });
+
+test("look buildings: the rocks are painted in the plinths' colours, every rock material named", () => {
+  const day = cityLook(CITY_3D, CITY_LOOKS, "buildings").config;
+  for (const name of ["dirt", "grass", "_defaultMat"]) assert.equal(typeof day.rocks.paint[name], "number");
+  assert.equal(day.rocks.paint.dirt, day.plinths.block.color);
+});
