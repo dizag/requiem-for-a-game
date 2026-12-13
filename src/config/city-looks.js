@@ -86,8 +86,9 @@ export const CITY_LOOKS = Object.freeze({
       yard: { ...KITS.yard, color: 0x9ccf7e },
       ground: { color: 0x7cc4cf, opacity: 1 },
       street: { canalColor: 0x6cb6c4 },
-      // the sky: once pink (0xf4cfdc), now pale; fog: where the far city starts to fade, where it is gone
-      light: { background: 0xdde8f0, fog: { nearM: 1600, farM: 6000 } },
+      // the sky: once pink (0xf4cfdc), then pale (0xdde8f0); owner 2026-12-13: no white background, the
+      // night's dark one (CITY_3D.light.background); fog: where the far city starts to fade, where it is gone
+      light: { fog: { nearM: 1600, farM: 6000 } },
     },
   },
 });
