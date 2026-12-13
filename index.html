@@ -161,7 +161,9 @@
   .cmdp-r:has(> [data-ghost]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
   #cmd .cmdp-r > [data-ghost]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding-inline:2px}
   #cmd .cmdp-r > [data-ghost] .cmdp-dot{margin-right:3px}
-  .cmdp-r > [data-x="all"]{grid-column:1 / -1}
+  /* owner 2026-12-13: CLEAR sits on the SELECT ALL / DESELECT ALL row (it covered another button) */
+  .cmdp-r > [data-x="all"]{grid-column:1 / 4}
+  .cmdp-r > [data-x="clear"]{grid-column:4 / 5}
   .cmdp-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
   .cmdp-h{color:#9fb0e8;font-size:11px;text-align:center}
   .cmdp-title{color:#fff;font-size:13px;font-weight:bold;text-align:center}
@@ -451,6 +453,11 @@
   .clans-modal-top button{font:inherit;font-size:13px;font-weight:700;padding:8px 14px;min-height:36px;color:#ffeaf9;
     background:linear-gradient(180deg,#ff5ec8,#9d1f8e);border:0;border-radius:10px;cursor:pointer}
   .clans-modal iframe{flex:1;width:100%;border:0;background:#04060d}
+  /* owner 2026-12-13: the shop window over the game, like the clans one */
+  dialog.shop-modal:modal{box-sizing:border-box;width:min(460px,94vw);max-height:90vh;overflow:auto;padding:0;overscroll-behavior:contain;
+    color:#cfe9ff;background:rgba(4,6,13,.98);border:1px solid rgba(255,210,122,.6);border-radius:12px}
+  dialog.shop-modal::backdrop{background:rgba(2,4,14,.6)}
+  dialog.shop-modal .shop{border:0;margin:0}
   /* desktop mode Task 6: the leave dialog (native modal: top layer, Esc, focus) */
   body[data-view="desktop"] dialog.exit-confirm:modal{overscroll-behavior:contain;font-size:14px;color:#cfe9ff;
     background:rgba(7,11,30,.96);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:14px;width:min(360px,92vw)}
@@ -487,7 +494,7 @@
      data-detect / data-mod / data-x = the press; .cmdp-plan = the live plan,
      canvas[data-icon] = the key's icons) -->
 <template id="alertBarTpl"><div id="siegeAlert" class="siege-alert" role="alert" hidden><span data-alert-text></span><button type="button" data-x="map" data-t="siege.map"></button><button type="button" data-x="jump" data-t="siege.jump"></button><button type="button" data-x="watch" class="alt" data-t="siege.watch"></button></div></template>
-<template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-title" hidden></div><div class="cmdp-r"><button type="button" data-x="jump" data-t="cmd.jump"></button></div><div class="cmdp-r"><button type="button" data-ghost="0"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="1"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="2"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="3"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-x="all" data-t="cmd.all"></button></div><div class="cmdp-r"><button type="button" data-type="position" data-t="cmd.type.position"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-r"><span class="cmdp-pack"><span class="cmdp-items"></span><span class="cmdp-msg" hidden></span></span><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button></div><div class="cmdp-h" data-t="cmd.hintPlan"></div><div class="cmdp-pbox"><canvas class="cmdp-plan" width="1" height="1"></canvas></div><div class="cmdp-key"><span><canvas data-icon="owner" width="14" height="14"></canvas><span data-t="cmd.key.owner"></span></span><span><canvas data-icon="transit" width="14" height="14"></canvas><span data-t="cmd.key.transit"></span></span><span><canvas data-icon="attack" width="14" height="14"></canvas><span data-t="cmd.key.attack"></span></span></div></div></template>
+<template id="cmdPanelTpl"><div id="cmdPanel" class="cmdp"><div class="cmdp-title" hidden></div><div class="cmdp-r"><button type="button" data-x="jump" data-t="cmd.jump"></button></div><div class="cmdp-r"><button type="button" data-ghost="0"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="1"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="2"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-ghost="3"><span class="cmdp-dot"></span><span class="cmdp-gn"></span></button><button type="button" data-x="all" data-t="cmd.all"></button><button type="button" data-x="clear" class="alt" data-t="cmd.clear"></button></div><div class="cmdp-r"><button type="button" data-type="position" data-t="cmd.type.position"></button><button type="button" data-type="patrol" data-t="cmd.type.patrol"></button><button type="button" data-type="ambush" data-t="cmd.type.ambush"></button></div><div class="cmdp-r"><span class="cmdp-pack"><span class="cmdp-items"></span><span class="cmdp-msg" hidden></span></span></div><div class="cmdp-h" data-t="cmd.hintPlan"></div><div class="cmdp-pbox"><canvas class="cmdp-plan" width="1" height="1"></canvas></div><div class="cmdp-key"><span><canvas data-icon="owner" width="14" height="14"></canvas><span data-t="cmd.key.owner"></span></span><span><canvas data-icon="transit" width="14" height="14"></canvas><span data-t="cmd.key.transit"></span></span><span><canvas data-icon="attack" width="14" height="14"></canvas><span data-t="cmd.key.attack"></span></span></div></div></template>
 <!-- ghost-command Task 6: one backpack item of the bait row (command-pack.js fills .cmdp-in / .cmdp-ic) -->
 <template id="cmdPackItemTpl"><button type="button" data-bait=""><span class="cmdp-in"></span> <span class="cmdp-ic"></span></button></template>
 <!-- world-map Task 10: the portal (src/app/portal/view.js clones these;
@@ -512,7 +519,9 @@
      and src/app/fee/view.js clone these into each slot: the shop in the lobby
      panel and the HUD, the fee also in the world map; [data-shop-x] / [data-fee-x] = a command, [data-t] = its key) -->
 <template id="tpl-shop-btn"><button type="button" class="shop-btn" data-shop-x="open" data-t="shop.title"></button></template>
-<template id="tpl-shop"><div class="shop"><h3 data-t="shop.title"></h3><div class="shop-bal" data-shop-bal></div><div class="shop-wares" data-shop-wares></div><div class="shop-err" data-shop-err hidden></div><div class="shop-r"><button type="button" class="alt" data-shop-x="close" data-t="shop.close"></button></div></div></template>
+<!-- owner 2026-12-13: the shop window sits in this modal (src/app/shop/view.js) -->
+<template id="tpl-shop-modal"><dialog class="shop-modal" aria-labelledby="shopTitle"></dialog></template>
+<template id="tpl-shop"><div class="shop"><h3 id="shopTitle" data-t="shop.title"></h3><div class="shop-bal" data-shop-bal></div><div class="shop-wares" data-shop-wares></div><div class="shop-err" data-shop-err hidden></div><div class="shop-r"><button type="button" class="alt" data-shop-x="close" data-t="shop.close"></button></div></div></template>
 <template id="tpl-shop-ware"><div class="shop-ware"><span class="shop-name" data-shop-name></span><span class="shop-price" data-shop-price></span><button type="button" data-shop-x="buy" data-t="shop.buy"></button></div></template>
 <!-- Market T8: the market page (src/app/market/view.js fills it) -->
 <template id="tpl-market"><section class="market" aria-labelledby="market-title"><h2 id="market-title" tabindex="-1" data-market-title data-t="market.title"></h2><p class="market-status" role="status" aria-live="polite"><span data-market-points></span><span data-market-fee></span></p><p class="market-err" role="alert" data-market-err hidden></p><p class="market-notice" role="status" data-market-notice hidden></p><fieldset class="market-give"><legend data-t="market.give"></legend><div class="market-pack" data-market-pack></div><p class="market-note" data-market-empty data-t="market.packEmpty" hidden></p></fieldset><section class="market-part" aria-labelledby="market-take"><h3 id="market-take" data-t="market.take"></h3><ul class="market-wares" data-market-wares></ul></section><div class="market-at" data-market-at="missions"></div><div class="market-at" data-market-at="sell"></div><div class="market-at" data-market-at="courier"></div><section class="market-part" aria-labelledby="market-exits"><h3 id="market-exits" data-t="market.exits"></h3><ul class="market-exits" data-market-exits></ul></section><button type="button" class="alt market-home" data-market-x="home" data-market-key="home" data-t="market.home"></button></section></template>
@@ -552,9 +561,10 @@
     <button id="bu" type="button" class="use" aria-label="USE">&#9733;</button>
     <button id="br" type="button">TURN RIGHT &#9681;</button>
   </div>
-  <div id="hudShop" class="shop-slot"></div>
   <div class="btns"><button id="heroBack" type="button" class="small" hidden></button></div>
   <div id="hudOwn" class="own-row"><div id="hudFee" class="fee-slot"></div><div id="hudTempo" class="tempo-slot"></div></div>
+  <!-- owner 2026-12-13: the SHOP button above CLANS; its window is a modal -->
+  <div id="hudShop" class="shop-slot"></div>
   <div class="btns"><button id="clans" type="button" class="small clans">CLANS</button></div>
   <div class="btns"><button id="exit" type="button" class="small">EXIT GAME (menu)</button></div>
   </div>

@@ -403,7 +403,7 @@ const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission 
   () => exitConfirm.ask());
 // keys sleep under the lobby, the exit dialog and the Settings panel (its own Esc / Enter / Space work there)
 const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen() && !settingsPanel.isOpen()
-  && !clansModal.isOpen()
+  && !clansModal.isOpen() && !shop.isOpen()   // owner 2026-12-13: the shop is a modal now
   && !market.isOpen();   // Market T8: no maze keys on the market page
 const onAlertJump = () => command.target.jumpAlert(command.book);
 const INPUT_SETS = {

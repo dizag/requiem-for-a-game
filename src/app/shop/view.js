@@ -4,8 +4,10 @@
 // [data-shop-bal] the balance, [data-shop-wares] the rows, [data-shop-err]
 // a refusal) and tpl-shop-ware (one row: [data-shop-name], [data-shop-price],
 // the BUY button). This clones them and fills text from the model's lang
-// keys; [data-t] = a key filled with t(), [data-shop-x] = a command. The
-// window opens beside the button pressed; a greyed BUY does nothing.
+// keys; [data-t] = a key filled with t(), [data-shop-x] = a command. owner
+// 2026-12-13: the window sits in a modal (tpl-shop-modal, a native <dialog>
+// over the game, like the clans one); Esc and a click on the dim outside
+// close it; a greyed BUY does nothing.
 //   on: {open(), close(), buy(item)}
 import { t } from "../../lang/index.js";
 import { setBusy } from "../wait/busy.js";
@@ -21,6 +23,16 @@ function createShopView(doc, on){
 
   const win = fillT(clone("tpl-shop"));
   win.hidden = true;
+  const dlg = clone("tpl-shop-modal");
+  dlg.append(win);
+  doc.body.append(dlg);
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); on.close(); });
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) on.close(); });
+  // the model's open flag -> the modal shown or not
+  const SHOW = {
+    true: () => { if (!dlg.open) dlg.showModal(); },
+    false: () => { if (dlg.open) dlg.close(); },
+  };
   // the window's commands, by their [data-shop-x]
   const ACT = {
     close: () => on.close(),
@@ -32,10 +44,10 @@ function createShopView(doc, on){
     if (x && Object.hasOwn(ACT, x)) ACT[x](b);
   });
 
-  // a slot gets its SHOP button; pressing it opens the window there
+  // a slot gets its SHOP button; pressing it opens the modal
   function mount(host){
     const btn = fillT(clone("tpl-shop-btn"));
-    btn.addEventListener("click", () => { host.append(win); on.open(); });
+    btn.addEventListener("click", () => on.open());
     host.append(btn);
   }
 
@@ -52,6 +64,7 @@ function createShopView(doc, on){
 
   function render(p){
     win.hidden = !p.open;
+    SHOW[!!p.open]();
     part(win, "data-shop-bal").textContent = t(p.balance.key, p.balance.args);
     part(win, "data-shop-wares").replaceChildren(...p.wares.map(w => ware(w, p.busy || [])));
     const err = part(win, "data-shop-err");

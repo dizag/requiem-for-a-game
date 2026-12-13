@@ -129,17 +129,20 @@ test("view clones tpl-shop, no innerHTML strings", () => {
                                     buy: (item) => log.push("buy:" + item) });
   const slot = d.slot();
   v.mount(slot);
-  assert.deepEqual(d.asked.slice(0, 2).sort(), ["tpl-shop", "tpl-shop-btn"]);
+  assert.deepEqual(d.asked.slice(0, 3).sort(), ["tpl-shop", "tpl-shop-btn", "tpl-shop-modal"]);
   const btn = slot.children[0];
   assert.equal(btn.textContent, "Shop");
   btn.click();
   assert.deepEqual(log, ["open"]);
-  assert.equal(slot.children[1], d.win, "the window opens beside the button pressed");
+  assert.equal(d.win.parent, d.modal, "the window sits in the modal");
+  assert.equal(d.modal.parent, d.doc.body);
+  assert.equal(slot.children.length, 1, "the slot keeps only its button");
   const m = new ShopModel();
   m.apply({ ...MSG, points: 60 });
   m.setOpen(true);
   v.render(m.panel());
   assert.equal(d.win.hidden, false);
+  assert.equal(d.modal.open, true, "the modal is shown");
   assert.equal(d.win.bal.textContent, "You have 60 points.");
   assert.ok(d.asked.includes("tpl-shop-ware"));
   const rows = d.win.wares.children;
@@ -152,6 +155,10 @@ test("view clones tpl-shop, no innerHTML strings", () => {
   m.setOpen(false);
   v.render(m.panel());
   assert.equal(d.win.hidden, true);
+  assert.equal(d.modal.open, false, "the modal closes");
+  d.modal.on.cancel({ preventDefault(){} });
+  d.modal.on.click({ target: d.modal });
+  assert.deepEqual(log.slice(-2), ["close", "close"], "Esc and the dim outside close it");
   for (const f of ["model", "commands", "view", "wiring"]) {
     const src = readFileSync(new URL("../src/app/shop/" + f + ".js", import.meta.url), "utf8")
       .replace(/^\s*\/\/.*$/gm, "");   // the code, not its comments
@@ -267,8 +274,15 @@ function node(attrs = {}){
 }
 function fakeDom(){
   const asked = [];
-  let win = null;
+  let win = null, modal = null;
   const make = {
+    "tpl-shop-modal": () => {
+      modal = node({ class: "shop-modal" });
+      modal.open = false;
+      modal.showModal = () => { modal.open = true; };
+      modal.close = () => { modal.open = false; };
+      return modal;
+    },
     "tpl-shop-btn": () => node({ "data-shop-x": "open", "data-t": "shop.title" }),
     "tpl-shop": () => {
       const w = node({ "data-shop": "window" });
@@ -291,9 +305,9 @@ function fakeDom(){
       return r;
     },
   };
-  const doc = { getElementById(id){
+  const doc = { body: node(), getElementById(id){
     asked.push(id);
     return { content: { firstElementChild: { cloneNode: () => make[id]() } } };
   } };
-  return { doc, asked, slot: () => node(), get win(){ return win; } };
+  return { doc, asked, slot: () => node(), get win(){ return win; }, get modal(){ return modal; } };
 }
