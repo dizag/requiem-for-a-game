@@ -1,6 +1,7 @@
 // render-three-city/trees.js — simple trees (a trunk and a round crown), all in two instanced
 // meshes; the parks and the courtyards ask for them by point. Reset with every new maze.
 import * as THREE from "three";
+import { gridSpots } from "./scatter-spots.js";
 
 export class Trees {
   constructor(scene, cfg) {
@@ -20,12 +21,7 @@ export class Trees {
    * sized a little by a fixed hash of its spot (the same maze always grows the same trees).
    */
   fill(area, y) {
-    const s = this.cfg.spacingM, nx = Math.max(1, Math.floor((area.maxX - area.minX) / s)), nz = Math.max(1, Math.floor((area.maxZ - area.minZ) / s));
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const x = area.minX + (i + 0.5) * (area.maxX - area.minX) / nx, z = area.minZ + (j + 0.5) * (area.maxZ - area.minZ) / nz;
-      const h = hash(x, z);
-      this.#one(x + (h - 0.5) * s * 0.4, y, z + (hash(z, x) - 0.5) * s * 0.4, 0.8 + h * 0.4, h);
-    }
+    for (const p of gridSpots(area, this.cfg.spacingM)) this.#one(p.x, y, p.z, 0.8 + p.h * 0.4, p.h);
   }
 
   #one(x, y, z, size, h) {
@@ -39,6 +35,3 @@ export class Trees {
     if (this.crowns.instanceColor) this.crowns.instanceColor.needsUpdate = true;
   }
 }
-
-/** A fixed pseudo-random number in [0, 1) for a spot. */
-const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };

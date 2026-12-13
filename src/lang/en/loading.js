@@ -8,6 +8,7 @@ export default {
   "load.hero": "your ship",
   "load.ghost": "the ghost ships",
   "load.buildings": "the city's buildings",
+  "load.nature": "the trees and rocks",
   "load.landmark": "a landmark",
   "landmark.nevsky": "St Alexander Nevsky Cathedral",
   "landmark.sacreCoeur": "Sacré-Cœur",

@@ -6,7 +6,15 @@
 const KITS = {
   yard: { color: 0x4f7a3c, minM: 12, treeEdgeM: 4 },       // the green courtyard inside a block
   trees: { capacity: 4000, spacingM: 34, edgeM: 6, trunk: { radiusM: 1.2, heightM: 5 }, crown: { radiusM: 6 },
-           trunkColor: 0x6e5a48, crownColor: 0x6f9654, crownAltColor: 0x86a862 },
+           trunkColor: 0x6e5a48, crownColor: 0x6f9654, crownAltColor: 0x86a862,
+           // the trees as models (owner 2026-12-13: "more realistic"): Kenney Nature Kit (CC0,
+           // docs/research/city-maze/assets/kenney/nature/License.txt), a mix of the names; heightM ± jitter share
+           models: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["tree_oak", "tree_default", "tree_pineRoundC"], heightM: 16, jitter: 0.2 } },
+  // the one-cell-thin walls (the quays, the ghosts' house in the middle) as a row of rocks on a low
+  // plinth (owner 2026-12-13: "make them with stones"); stepM between rocks, none nearer than endM to a
+  // wall's end; sizeM: a rock's widest side ± jitter share; tall: that much higher than the model is
+  rocks: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["rock_largeA", "rock_largeC", "rock_smallA"],
+           capacity: 3000, stepM: 9, endM: 4, sizeM: 13, jitter: 0.25, tall: 1.6 },
   // a quarter: buildings on square lots along every block's edge, side by side, fronts to the
   // streets, a courtyard inside. The models: Kenney city kits (CC0, docs/research/city-maze/assets/kenney/<kit>/License.txt),
   // each kit one folder with its own Textures/colormap.png. Which kit a lot takes: by its block's
@@ -81,7 +89,7 @@ export const CITY_LOOKS = Object.freeze({
       plinths: {
         block: { color: 0xa99c88, topColor: 0xcfc6b4, neon: null },
         park: { color: 0x8f8a7c, topColor: 0x86b04e, neon: null },
-        fence: { color: 0x9a9488, topColor: 0xd8ccb0, neon: null },
+        fence: { heightM: 0.6, insetM: 12, color: 0x8a7f6c, topColor: 0x9c8f78, neon: null },   // a low gravel strip under the rocks (rocks)
       },
       yard: { ...KITS.yard, color: 0x9ccf7e },
       ground: { color: 0x7cc4cf, opacity: 1 },

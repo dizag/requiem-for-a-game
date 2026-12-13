@@ -1,20 +1,23 @@
 // render-three-city/kit-quarters.js — the "buildings" look (?look=buildings, city-looks.js): city buildings side by side along
 // every block's edges, fronts to the streets, a green courtyard inside (which kits by the block's
 // zone, towers in the middle, houses outside; kits.js); here and there a landmark alone on a paved square;
-// trees in the parks around the maze. Models load once; every house is a copy that shares
+// trees in the parks around the maze; rocks along the thin walls. Models load once; every house is a copy that shares
 // geometry and materials with the original.
 import * as THREE from "three";
 import { kindOf, rectInMetres } from "./wall-rects.js";
 import { terraceSlots, landmarkFit, landmarkBlocks } from "./house-layout.js";
 import { stripGround } from "./model-strip.js";
 import { Trees } from "./trees.js";
+import { ModelTrees } from "./model-trees.js";
+import { RockFences } from "./rock-fences.js";
 import { Kits, hash } from "./kits.js";
 import { zoneOf } from "./palette-math.js";
 
 export class KitQuarters {
   constructor(scene, cfg, models) {
     this.scene = scene; this.cfg = cfg; this.group = null; this.plan = null;
-    this.loaded = false; this.landmarks = null; this.trees = new Trees(scene, cfg);
+    this.loaded = false; this.landmarks = null; this.trees = cfg.trees.models ? new ModelTrees(scene, cfg, models) : new Trees(scene, cfg);
+    this.rocks = cfg.rocks ? new RockFences(scene, cfg, models) : null;
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.lawn = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.yard.color }) };
     this.plaza = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.landmarks.plazaColor }) };
@@ -50,11 +53,11 @@ export class KitQuarters {
   #draw() {
     if (!this.plan) return;
     if (this.group) this.scene.remove(this.group);       // copies share geometry: nothing to dispose
-    this.group = new THREE.Group(); this.trees.clear();
+    this.group = new THREE.Group(); this.trees.clear(); this.rocks?.clear();
     const { rects, cols, rows } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
     const lm = this.cfg.landmarks, needs = ready.map((m) => this.#spec(m).sizeM * lm.footShare + 2 * lm.plazaM);
     const chosen = landmarkBlocks(rects, cols, rows, needs, (r) => this.#free(r));
-    const draw = { park: (r) => this.#park(r), fence: () => {}, block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
+    const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
     this.scene.add(this.group);
   }
@@ -136,5 +139,5 @@ export class KitQuarters {
     this.group.add(box);
   }
 
-  dispose() { if (this.group) this.scene.remove(this.group); this.group = null; this.plan = null; this.trees.clear(); }
+  dispose() { if (this.group) this.scene.remove(this.group); this.group = null; this.plan = null; this.trees.clear(); this.rocks?.clear(); }
 }

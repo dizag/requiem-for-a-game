@@ -1,0 +1,53 @@
+// render-three-city/model-scatter.js — many copies of a few small models (trees, rocks), one instanced
+// mesh per model part, so a thousand trees are a handful of draw calls. Each model is set on its own
+// origin, standing on y = 0, and sized so its height (fit "height") or its widest side (fit "foot") is 1.
+// Spots asked for before the models came are kept and drawn once they are in.
+import * as THREE from "three";
+
+export class ModelScatter {
+  /** o: {urls, name (the start screen's lang key), capacity (copies of each model), fit: "height" | "foot"} */
+  constructor(scene, models, o) {
+    this.scene = scene; this.o = o; this.kinds = null; this.spots = [];
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = new THREE.Vector3(0, 1, 0);
+    Promise.all(o.urls.map((url) => models.load(url, o.name).then((g) => this.#kind(g.scene),
+      (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; })))
+      .then((kinds) => { this.kinds = kinds.filter(Boolean); this.spots.forEach((s) => this.#draw(s)); });
+  }
+
+  clear() { this.spots = []; for (const k of this.kinds ?? []) for (const p of k) p.mesh.count = 0; }
+
+  /** One copy: pick in [0, 1) chooses the model; size metres (as fit says); turn in [0, 1) of a full turn; tall stretches it up. */
+  put(pick, x, y, z, size, turn, tall = 1) {
+    const s = { pick, x, y, z, size, turn, tall };
+    this.spots.push(s);
+    if (this.kinds) this.#draw(s);
+  }
+
+  #kind(model) {
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const unit = 1 / (this.o.fit === "height" ? size.y : Math.max(size.x, size.z));
+    const base = new THREE.Matrix4().makeScale(unit, unit, unit).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
+    const parts = [];
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      const mesh = new THREE.InstancedMesh(o.geometry, o.material, this.o.capacity);
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      parts.push({ mesh, local: base.clone().multiply(o.matrixWorld) });
+    });
+    return parts;
+  }
+
+  #draw({ pick, x, y, z, size, turn, tall }) {
+    if (!this.kinds.length) return;
+    const parts = this.kinds[Math.floor(pick * this.kinds.length) % this.kinds.length];
+    this.q.setFromAxisAngle(this.up, turn * 2 * Math.PI);
+    const place = this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(size, size * tall, size));
+    for (const p of parts) {
+      if (p.mesh.count >= this.o.capacity) continue;
+      p.mesh.setMatrixAt(p.mesh.count++, place.clone().multiply(p.local));
+      p.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}

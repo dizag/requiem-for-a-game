@@ -70,6 +70,7 @@ export default {
   "load.hero": "твоят кораб",
   "load.ghost": "корабите-призраци",
   "load.buildings": "сградите на града",
+  "load.nature": "дърветата и камъните",
   "load.landmark": "забележителност",
   "landmark.nevsky": "Храм-паметник „Св. Александър Невски“",
   "landmark.sacreCoeur": "Сакре Кьор",
