@@ -9,7 +9,8 @@ const KITS = {
            trunkColor: 0x6e5a48, crownColor: 0x6f9654, crownAltColor: 0x86a862,
            // the trees as models (owner 2026-12-13: "more realistic"): Kenney Nature Kit (CC0,
            // docs/research/city-maze/assets/kenney/nature/License.txt), a mix of the names, on a grid of spacingM; heightM ± jitter share
-           models: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["tree_oak", "tree_default", "tree_pineRoundC"], spacingM: 22, heightM: 34, jitter: 0.4,   // each tree 34 m ± 40%
+           models: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["tree_oak", "tree_default", "tree_pineRoundC"], spacingM: 31, heightM: 34,   // owner 2026-12-13: half as many (22 m -> 22·√2)
+           jitter: 0.4,   // each tree 34 m ± 40%
            // owner 2026-12-13: random rocks of random size in the parks too, a share of the trees' spots
            rockShare: 0.15, rockSizeM: 11, rockJitter: 0.55,
            // the kit's leaves are blue-green; owner 2026-12-13: "they were better green" — each material by name
@@ -18,7 +19,8 @@ const KITS = {
   // plinth (owner 2026-12-13: "make them with stones"); stepM between rocks, none nearer than endM to a
   // wall's end; sizeM: a rock's widest side ± jitter share; tall: that much higher than the model is
   rocks: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["rock_largeA", "rock_largeC", "rock_smallA"],
-           capacity: 3000, stepM: 20, endM: 4, treeShare: 0.4, sizeM: 15, jitter: 0.25, tall: 2.1,
+           capacity: 3000, stepM: 40, endM: 4,   // half as many (20 m -> 40)
+           treeShare: 0.4, sizeM: 15, jitter: 0.25, tall: 2.1,
            // the models' own brown earth and green grass were out of the day's palette (owner 2026-12-13):
            // each material by name in the plinths' stone colours (a name not here keeps its own)
            paint: { dirt: 0xa99c88, grass: 0xcfc6b4, _defaultMat: 0xb8ad9a } },
