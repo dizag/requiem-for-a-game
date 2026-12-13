@@ -175,6 +175,9 @@ C4Component
 
 ## II.3 External interfaces
 
+This section is the overview. The complete reference, with every route, message type, field,
+reply, refusal and limit, is [API.md](API.md).
+
 ### II.3.1 HTTP surface
 
 `HttpRoutes.handle` rejects any path containing `\` or `%5C` (400), then dispatches by exact path, and
@@ -184,25 +187,26 @@ otherwise serves a static file.
 |---|---|---|---|---|
 | `/rooms` | GET | none | Lobby list of rooms | yes |
 | `/room-map?code=` | GET | none | Map name of a room or square; never a CID, owner or seed ([relay-roommap.cjs](relay-roommap.cjs)) | yes |
-| `/ident` | POST | rate-limited per client key | Issue or renew a guest/account ticket (registered only when identity is configured) | yes (+ nginx `ident` zone) |
+| `/ident` | POST | `IDENT_PER_MIN` (30) per address, shared with keyless socket idents | Issue a new guest ticket only; renewal and account tickets go over the socket (`ident`, `auth`). Registered only when identity is configured | yes (+ nginx `ident` zone) |
 | `/auth-config` | GET | none | Public Firebase web config; 404 means no accounts on this relay | yes |
-| `/debug`, `/drop` | GET | Basic (admin) unless `PAC_DEBUG_OPEN=1` | Inspection dump with CIDs hashed and private seeds removed; drop a room | **no** |
-| `/export?section=&after=&limit=` | GET | Basic (admin), always | Paged database export (served from the Firestore adapter's mirror: zero reads) | **no** (internal, used by backup) |
-| `/client-log` | POST | none | Client telemetry beacon; enabled only with `PAC_CLIENT_LOG=1` | **no** |
+| `/debug`, `/drop` | any (no method check) | Basic (admin) unless `PAC_DEBUG_OPEN=1` | Inspection dump with CIDs hashed and private seeds removed; inject frame loss (test tool) | **no** |
+| `/export?section=&after=&limit=` | GET | Basic (admin), always | Paged database export (served from the Firestore adapter's mirror: zero reads). 405 on anything but GET; `PAC_DEBUG_OPEN` does not open it | **no** (internal, used by backup) |
+| `/client-log` | POST | none | Client telemetry beacon; enabled only with `PAC_CLIENT_LOG=1` (404 when off, 413 above 4,096 bytes) | **no** |
 | any other path | GET/HEAD | none | Static files with content stamps and gzip (dev only; production uses nginx) | n/a |
 
 ### II.3.2 WebSocket protocol
 
 - **Endpoint and framing.** One endpoint, `/room` (`new WebSocketServer({server, path:"/room"})`,
   net-server.js). Text frames each carry one JSON object discriminated by `t`. Malformed JSON is
-  dropped silently. Size limits per message family: `CMD_MAX` 1024 bytes for commands and outcomes,
-  `SNAP_MAX` 65,536 bytes for snapshots, `WORLD_OPTS_MAX` 1024 bytes for world options
+  dropped silently. Size limits per message family: `CMD_MAX` 1024 bytes for commands, outcomes, `XC` and `K`,
+  `SNAP_MAX` 65,536 characters of `JSON.stringify(data)` for snapshots, `WORLD_OPTS_MAX` 1024 bytes for world options
   ([server/config/relay-limits.cjs](server/config/relay-limits.cjs)).
 - **Pipeline** (`MessageRouter.onMessage`):
   1. parse;
   2. admin login (`{t:"admin"}`);
   3. admin-socket messages;
-  4. identity (`{t:"ident", id, key, tab}` → `IdentityGate`);
+  4. identity (`{t:"ident", id, key, tab, side?}` → `IdentityGate`); with `PAC_RAW_IDS` a raw-id step
+     applies to non-ident messages;
   5. *side sockets* (the clans page) may send only `clan*` types;
   6. `before` table (`home`);
   7. swap guard (drops a stale lock's frames after a siege handover);
@@ -213,21 +217,28 @@ otherwise serves a static file.
 
 | Family | Types | Handler |
 |---|---|---|
-| Session and identity | `ident`, `auth`, `logout`, `profile`, `admin` | IdentityGate, AccountDesk, ProfileQueries, AdminFeed |
+| Session and identity | `ident`, `auth`, `logout`, `profile` | IdentityGate, AccountDesk, ProfileQueries |
+| Admin | `admin` (routed before the table). On an admin socket `join` becomes a watch, `create` / `resume` get `refused.admin`, and `start leave X XC O snap` are dropped | AdminFeed |
 | Room membership | `join`, `create`, `start`, `resume`, `leave` | JoinFlow, Lockstep |
 | Lockstep frames | `I` (inputs), `N` (NACK), `F` (fill), `H` (hash), `p` (pause) | FrameRelay |
 | Stamped commands | `X` (seat command), `XC` (owner command, carried by a seat) | FrameRelay, OwnerCommands |
 | Arbitration | `snap` (steward snapshot), `O` (outcome), `K` (mission report) | SnapJudge, Outcomes, MissionReports |
-| World map | `home`, `map`, `beyond`, `wallet`, `earned` | WorldQueries, Portal, Transits |
+| World map | `home` (in the `before` table), `map`, `wallet`, `beyond`, `earned` (`earned` and `K` get no reply) | WorldQueries; `beyond` Portal; `earned` Transits |
 | Owner settings | `fee`, `tempo`, `bait` | OwnerFees, OwnerTempo, OwnerBait |
 | Economy | `shop`, `buy`, `marketIn`, `market`, `swap`, `sellMission`, `unsellMission`, `buyMission`, `postCourier`, `takeCourier` | Shop, MarketDesk, MissionSale, Courier |
-| Clans | `clan*` (spread from `ClanSide.table`) | ClanSide |
+| Clans | `clanHello`, `clanFind` and 25 actions (spread from `ClanSide.table`; `clanFee`, `clanMove` are relay-only). All but `clanHello` need a prior `clanHello` (else `clan.noHello`) and a CID | ClanSide |
 
-  Relay → client messages include `welcome`, the catch-up bundle `C`, forwarded frames, `X`, `cut`,
-  `p`, `refused` / `{t:"C", refused}`, and pushes such as `owned`, `lost`, `alert` and transit notices.
+  Relay → client: 52 message types; the full list with shapes is in [API.md §4](API.md). By group:
+  join and catch-up (`welcome`, `C`, `refused`, `full`, `seat`, `roomGone`); lockstep and seat status
+  (forwarded frames, `X`, `V`, `BACK`, `steward`, `XR`, `XC` with `ok:false`, `snapRefused`, `desync`,
+  `cut`, `nick`, `names`); siege (`transit`, `transitOff`, `transitEnd`); identity (`ident`, `auth`,
+  `profile`); world (`home`, `map`, `wallet`, `beyond`, `owned`, `lost`, `alert`); owner settings (`fee`,
+  `tempo`, `bait`); economy (`shop`, `market`, `mission`, `courier`); admin (`adminRooms`, `adminMap`);
+  clans (`clanYou`, `clanMe`, `clanLog`, `clanList`, `clanEvent`, `clanChat`, `clanNo`).
   Refusals carry **i18n keys**, never prose ([server/protocol/wire.cjs](server/protocol/wire.cjs)).
 - **Versioning.** Compatibility is enforced at join, with two gates:
-  1. `proto` must equal `PROTO = 1` (`steps-envelope.cjs`, refusal `refused.proto`).
+  1. `proto` must equal `PROTO = 1` (`steps-envelope.cjs`, refusal `refused.proto`). A wrong `proto` is
+     always refused; a missing one is accepted only for classic rooms with no rules, plugins or worldOpts.
   2. The client's **rules hash** must equal the relay's (`rules` step).
 
   There is no in-band protocol negotiation. A mismatch is a hard refusal.
