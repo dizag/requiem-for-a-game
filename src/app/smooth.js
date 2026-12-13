@@ -12,7 +12,7 @@
 // clock would reach the newest tick and stop the maze until the next one came.
 // Only the drawing: the world, the HUD and the wire never see it. A move longer
 // than maxStep cells (a portal, a respawn, a hop) is drawn at once, and so is
-// anything after the world went back in time (a reset, a hydrate).
+// anything after the world went back in time (a reset, a hydrate) or far ahead (another maze).
 //   o.tickMs: a tick in ms; o.maxStep: cells (|dx| + |dy|); o.now(): ms; o.cfg: SMOOTH
 import { SMOOTH } from "../config/smooth.js";
 import { createLateness } from "./smooth-late.js";
@@ -21,9 +21,11 @@ export function createSmoother({ tickMs, maxStep, now, cfg = SMOOTH }){
   let kept = [], clock = null, wall = 0, pull = 0;  // kept: [{t, v}] oldest first; clock: in ticks
   const late = createLateness(tickMs, cfg);
   const near = (p, c) => !!p && !!c && Math.abs(c.x - p.x) + Math.abs(c.y - p.y) <= maxStep;
-  // the newest actor c, drawn on its way from p to q (two kept ticks); a long move: c as is
-  const mix = (p, q, c, k) => (near(p, q) && near(q, c) ? Object.assign({}, c, { x: p.x + (q.x - p.x) * k,
-                                                                                 y: p.y + (q.y - p.y) * k }) : c);
+  // the newest actor c, drawn on its way from p to q (two kept ticks); a long move: c as is. Only p -> q
+  // counts: c is lag ticks ahead, more than maxStep away on a fast map, and drawn as is every other frame
+  // it made the ring under the boat chop after each map change (owner 2026-12-13)
+  const mix = (p, q, c, k) => (near(p, q) ? Object.assign({}, c, { x: p.x + (q.x - p.x) * k,
+                                                                  y: p.y + (q.y - p.y) * k }) : c);
   const along = (a, b, cur, k) => (a && b ? cur.map((c, i) => mix(a[i], b[i], c, k)) : cur);
   const clampTo = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -39,7 +41,9 @@ export function createSmoother({ tickMs, maxStep, now, cfg = SMOOTH }){
   /** v: this frame's View of the world at tick t -> {view, alpha} to draw */
   function frame(v, t){
     const ms = now(), last = kept.length ? kept[kept.length - 1] : null;
-    if (!last || t < last.t){                     // the start, or back in time: as is
+    // the start, back in time, or far ahead (another maze, a stalled tab): as is, the lateness read afresh;
+    // the old maze's ticks kept it at maxLag until they left its window
+    if (!last || t < last.t || t - last.t > cfg.snapTicks){
       kept = [{ t, v }]; late.reset(t, ms); clock = t - cfg.minLag; wall = ms; pull = 0;
       return { view: v, alpha: 1 };
     }

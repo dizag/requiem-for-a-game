@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSmoother } from "../src/app/smooth.js";
 import { createLateness } from "../src/app/smooth-late.js";
+import { SMOOTH } from "../src/config/smooth.js";
 
 const view = (x, gx = 5) => ({ me: 0, heroes: [{ x, y: 2 }], ghosts: [{ x: gx, y: 3 }], dots: "keep" });
 const clock = () => { let ms = 0; return { now: () => ms, go: (d) => { ms += d; } }; };
@@ -108,4 +109,25 @@ test("after a pause (no ticks for a while) the maze slides again, not in tick st
   c.go(3000); due += 3000;                 // a pause between attempts: no ticks for 3 s
   const xs = run(60).slice(30);            // 30 frames, about 5 ticks
   assert.ok(new Set(xs.map((x) => x.toFixed(4))).size > 20, "drawn between the ticks");
+});
+
+// owner 2026-12-13: after a map change the ring under the boat chopped for 10-30 s
+const steady = (s, c, from, n, spd, every = 50) => {
+  const xs = [];
+  for (let t = from; t < from + n; t++) for (let f = 0; f < 3; f++) { c.go(every / 3); xs.push(s.frame(view(t * spd), t).view.heroes[0].x); }
+  return xs;
+};
+const jerky = (xs, spd) => xs.slice(1).filter((x, i) => { const d = x - xs[i]; return d < 0 || d > spd; }).length;
+
+test("a fast hero, drawn several ticks behind, still slides (not the newest tick every other frame)", () => {
+  const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now, cfg: { ...SMOOTH, minLag: 4 } });
+  const xs = steady(s, c, 10, 60, 0.4);
+  assert.equal(jerky(xs.slice(30), 0.4), 0);
+});
+
+test("a jump far ahead (another maze) starts the drawing afresh: no lag left from the old maze", () => {
+  const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now });
+  steady(s, c, 10, 100, 0.3);
+  const xs = steady(s, c, 5000, 60, 0.3);
+  assert.equal(jerky(xs.slice(3), 0.3), 0);
 });
