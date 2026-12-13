@@ -242,7 +242,7 @@ export const CITY_3D = Object.freeze({
     // everyS (pulse: as a shock ring). bolt: as the shock's (fx-shock.js). fadeIn/OutS: show / go.
     aura: { fadeInS: 0.15, fadeOutS: 0.4, upM: 6, shellM: [48, 24, 34],
             bolt: { maxSeg: 600, reforkS: [0.045, 0.09], blank: 0.1, flicker: [0.6, 1], widthM: 5.5, taper: 0.4,
-                    look: { core: 0.25, halo: 0.9, deep: 0.75 },
+                    look: { core: 0.12, halo: 0.45, deep: 0.6 },   // owner 2026-12-13: dimmer (was core 0.25, halo 0.9, deep 0.75)
                     tree: { levels: 3, jag: 0.3, flat: 0, forks: 0.8, forkLen: [0.2, 0.45], forkTurn: 0.8, depth: 1, thin: 0.55, dim: 0.7 } },
             arcs: { crawl: { n: 8, height: [-0.2, 0.95], spanRad: [0.5, 1.3], climb: 0.6, colors: [0x14d8ff, 0x3d5cff, 0x8a4dff, 0xbfefff] },
                     reach: { n: 3, height: [-0.1, 0.8], outM: [22, 48], liftM: [0, 14], colors: [0x14d8ff, 0x8a4dff] } },
