@@ -195,3 +195,14 @@ test("an entry by code asks the relay for an unlisted room's map", async () => {
 test("an old map name loads its map now", () => {
   for (const [old, now] of Object.entries(MAPS.renamed)) assert.equal(loadMap(old), loadMap(now), old);
 });
+
+// owner 2026-12-13: a record keeps its map as the page sent it, with the
+// extension too ("pacman-28x31-portals.txt") — the old name still loads
+test("an old map name with its extension loads its map now", () => {
+  const ext = MAPS.names.ext;
+  for (const [old, now] of Object.entries(MAPS.renamed)) {
+    assert.equal(loadMap(old + ext), loadMap(now), old + ext);
+    assert.equal(mapFile(old + ext), mapFile(now), old + ext);
+    assert.equal(readParams("?maze=" + old + ext).map, mapFile(now), "page " + old + ext);
+  }
+});

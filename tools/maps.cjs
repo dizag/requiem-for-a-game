@@ -17,12 +17,19 @@ const BOM = "\uFEFF";
 
 // an alias or an old name (maps.json renamed) -> the map's name now
 const NAME_TO = { ...(MAPS.renamed || {}), ...MAPS.aliases };
+// a name -> its name now: an alias or old name, with the extension too
+// (a record keeps the name the page sent: "pacman-28x31-portals.txt")
+function nameNow(mz) {
+  if (Object.hasOwn(NAME_TO, mz)) return NAME_TO[mz];
+  const stem = mz.endsWith(N.ext) ? mz.slice(0, -N.ext.length) : null;
+  return (stem !== null && Object.hasOwn(NAME_TO, stem)) ? NAME_TO[stem] + N.ext : mz;
+}
 // a name or alias -> the map's name, alias resolved (no extension added);
 // undefined = the default; a name the rule refuses throws
 function mapName(name) {
   const mz = name === undefined ? MAPS.default : (typeof name === "string" ? name.trim().toLowerCase() : "");
   if (!VALID.test(mz) || GONE.test(mz)) throw new Error("map: bad name " + JSON.stringify(name));
-  return Object.hasOwn(NAME_TO, mz) ? NAME_TO[mz] : mz;
+  return nameNow(mz);
 }
 
 // a name or alias -> the map's file name (a .txt/.lay name keeps its own)

@@ -37,12 +37,20 @@ function makeCid(){
 
 // an alias or an old name (maps.json renamed) -> the map's name now
 const NAME_TO = { ...(MAPS.renamed || {}), ...MAPS.aliases };
+// a name -> its name now: an alias or old name, with the extension too
+// (tools/maps.cjs nameNow: the same rule)
+function nameNow(mz){
+  if (Object.hasOwn(NAME_TO, mz)) return NAME_TO[mz];
+  const ext = MAPS.names.ext;
+  const stem = mz.endsWith(ext) ? mz.slice(0, -ext.length) : null;
+  return (stem !== null && Object.hasOwn(NAME_TO, stem)) ? NAME_TO[stem] + ext : mz;
+}
 
 // a map name -> its file under mazes/ ("" = not a valid map name)
 function mapFileOf(raw){
   const mz = String(raw || "").trim().toLowerCase();
   if (!NAMES.valid.test(mz) || NAMES.gone.test(mz)) return "";
-  const name = Object.hasOwn(NAME_TO, mz) ? NAME_TO[mz] : mz;
+  const name = nameNow(mz);
   return NAMES.hasExt.test(name) ? name : name + MAPS.names.ext;
 }
 
