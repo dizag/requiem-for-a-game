@@ -113,9 +113,18 @@ const MIN_MS = 60000;
 const whyOf = (list, ...a) => (list.find(([, holds]) => holds(...a)) || [""])[0];
 const actionOf = (r) => ACTION[r.kind + "," + (r.mine === true)];
 
+// a destination with no name is shown by its coordinates
+const DEST_LINE = {
+  named:   (d) => ({ key: "mission.to", args: { label: String(d.label) } }),
+  nameless: (d) => ({ key: "market.toSquare", args: { x: d.x, y: d.y } }),
+};
+const destLine = (d) => DEST_LINE[d.label ? "named" : "nameless"](d);
+// the distance line: one square or many
+const TARGET_KEY = { one: "market.targetOne", many: "market.target" };
+
 function missionRow(r, s){
   const action = actionOf(r), why = whyOf(ROW_NO[action], r, s);
-  return { id: r.id, kind: r.kind, key: "mission.to", args: { label: String(r.dest.label || "") },
+  return { id: r.id, kind: r.kind, ...destLine(r.dest),
            action, button: { key: BUTTON[action] }, can: why === "", why,
            cost: KIND[r.kind].cost(r), cargo: KIND[r.kind].cargo(r),
            reward: { key: "mission.reward", args: { reward: num(r.reward) } },
@@ -254,9 +263,9 @@ export class MarketModel {
   #courierPanel(){
     const c = this.#courier();
     return { targets: this.#s.targets.map((o) => ({ value: sqKey(o), selected: o === c.target,
-                                                   text: { key: "market.target", args: { label: String(o.label || ""), dist: num(o.dist) } } })),
+                                                   text: { key: TARGET_KEY[num(o.dist) === 1 ? "one" : "many"], args: { label: String(o.label || ""), dist: num(o.dist) } } })),
              types: c.offered.map((type) => ({ value: type, name: { key: "art." + type }, max: c.sendable[type], selected: type === c.type })),
-             sendable: c.sendable, type: c.type, n: c.n, reward: c.reward, min: c.min,
+             sendable: c.sendable, nothing: c.offered.length === 0, type: c.type, n: c.n, reward: c.reward, min: c.min,
              minLine: { key: "market.courierMin", args: { min: c.min } }, can: c.why === "", why: c.why };
   }
 

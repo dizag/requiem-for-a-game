@@ -199,6 +199,8 @@ function createMarketView(doc, on){
   }
 
   function courierBox(c, busy){
+    part(courierForm, "data-market-nothing").hidden = !c.nothing;
+    for (const f of courierForm.querySelectorAll("[data-market-fields]")) f.hidden = c.nothing;
     options(field(courierForm, "dest"), c.targets.map((o) => ({ value: o.value, label: text(o.text), selected: o.selected })));
     options(field(courierForm, "type"), c.types.map((o) => ({ value: o.value, label: text(o.name) + " " + t("market.count", { n: o.max }), selected: o.selected })));
     const n = field(courierForm, "n");

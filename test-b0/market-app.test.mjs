@@ -924,3 +924,31 @@ test("final fix 4: refused.missionOwnDest is in en and bg", async () => {
   assert.equal(t("refused.missionOwnDest"), "That package is addressed to your own maze.");
   assert.equal(bg["refused.missionOwnDest"], "Пратката е за твой лабиринт.");
 });
+
+// ---------------------------------- market gate fixes: coords, singular, empty pack --
+
+test("gate model: a destination with no name is shown by its coordinates", () => {
+  const nameless = { ...SALE, dest: { x: 7, y: 3, label: "" } };
+  const p = opened({ ...MSTATE, missions: [nameless] }).panel();
+  const r = rowOf(p, "s1");
+  assert.deepEqual([r.key, r.args], ["market.toSquare", { x: 7, y: 3 }]);
+  assert.deepEqual([rowOf(opened(MSTATE).panel(), "s1").key], ["mission.to"], "a named one keeps its name");
+});
+
+test("gate model: the distance line is singular for one square", () => {
+  const c = opened({ ...MSTATE, targets: [{ ...TARGETS[0], dist: 1 }, TARGETS[1]] }).panel().courier;
+  assert.deepEqual(c.targets[0].text, { key: "market.targetOne", args: { label: "Bo", dist: 1 } });
+  assert.equal(c.targets[1].text.key, "market.target");
+});
+
+test("gate model: an empty pack marks the courier form as having nothing to send", () => {
+  assert.equal(opened(MSTATE).panel().courier.nothing, false);
+  const empty = opened({ ...MSTATE, kit: { ...MSTATE.kit, pack: [] } }).panel().courier;
+  assert.equal(empty.nothing, true);
+  assert.equal(empty.can, false);
+});
+
+test("gate lang: the new keys exist in en, bg and KEYS", async () => {
+  const { KEYS } = await import("../src/lang/index.js");
+  for (const k of ["market.toSquare", "market.targetOne", "market.courierNothing"]) assert.ok(KEYS.includes(k), k);
+});

@@ -107,6 +107,9 @@ export default {
   "market.courierCount": "How many",
   "market.courierReward": "Reward for the courier (points)",
   "market.target": "{label}, {dist} squares away",
+  "market.targetOne": "{label}, {dist} square away",
+  "market.toSquare": "Take it to square {x}, {y}",
+  "market.courierNothing": "Nothing in your pack to send.",
   "courier.delivered": "Your delivery arrived.",
   "courier.back": "Your delivery did not arrive: the goods and the reward came back to you.",
 };
