@@ -528,7 +528,7 @@
 <template id="clansModalTpl"><dialog class="clans-modal" aria-labelledby="clansModalTitle"><div class="clans-modal-top"><h1 id="clansModalTitle" data-t="hud.clansTitle"></h1><button type="button" data-act="close" data-t="hud.clansClose"></button></div><iframe data-t-title="hud.clansTitle"></iframe></dialog></template>
 <template id="exitConfirmTpl"><dialog class="exit-confirm" aria-labelledby="exitAsk"><h1 id="exitAsk" data-t="exit.ask"></h1><div class="exit-r"><button type="button" data-act="yes" data-t="exit.yes"></button><button type="button" data-act="no" class="alt" autofocus data-t="exit.no"></button></div></dialog></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
-<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></div></template>
+<template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><p class="worldmap-key" role="status" data-map-note hidden></p><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></div></template>
 <!-- economy Task 14: the shop and the owner's fee field (src/app/shop/view.js
      and src/app/fee/view.js clone these into each slot: the shop in the lobby
      panel and the HUD, the fee also in the world map; [data-shop-x] / [data-fee-x] = a command, [data-t] = its key) -->

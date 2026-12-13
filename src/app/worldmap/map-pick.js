@@ -5,10 +5,12 @@
 // where it was. Then a pick of another maze of mine moves the screen there:
 // a watch of it, as the alert bar's WATCH does. With my hero here the pick
 // stays a panel switch (the hero walks through portals, never jumps).
-//   at: {watching, curCode, isMine(code)}; code: the picked maze
+//   at: {watching, curCode, commandable(code)}; code: the picked maze
 //   -> the pick to play, or null (the panel's pick only)
-export function mapPickWatch({ watching, curCode, isMine }, code){
-  return watching && code && code !== curCode && isMine(code)
+// owner 2026-12-13: only to a maze where someone is (commandable.js); an
+// empty one is the panel's pick, which shows the map's note instead
+export function mapPickWatch({ watching, curCode, commandable }, code){
+  return watching && code && code !== curCode && commandable(code)
     ? { kind: "watch", code, mode: "conquest" } : null;
 }
 

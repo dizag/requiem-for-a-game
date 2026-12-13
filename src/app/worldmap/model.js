@@ -20,6 +20,8 @@
 //     clan = the owner's clan frame colour "#rrggbb" (clans part 2), else null.
 //     no = the maze's number (number.js mazeNo; owner 2026-12-08), null on fog.
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
+//   note: marks.note, a lang key for the line under the map (owner
+//     2026-12-13: my picked maze is empty), or null.
 import { tintOf, emblemOf, ownerSq } from "./tint.js";
 import { mazeNo } from "./number.js";
 import { TEMPO_PCT } from "../../config/tempo.js";
@@ -72,7 +74,7 @@ function mapModel(msg, goal = null, marks = NO_MARKS){
     x0: Math.min(...cells.map((c) => c.x)), y0: Math.min(...cells.map((c) => c.y)),
     x1: Math.max(...cells.map((c) => c.x)), y1: Math.max(...cells.map((c) => c.y)),
   };
-  return { cells, bounds };
+  return { cells, bounds, note: typeof marks.note === "string" && marks.note !== "" ? marks.note : null };
 }
 
 // a canvas pixel -> the cell under it, or null (bounds' corner is pixel 0,0;

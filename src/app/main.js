@@ -297,7 +297,8 @@ const market = new MarketWiring({ doc: document, net: () => lobbyLine(), app: po
 // of another maze of mine moves the screen there; else only the panel
 const watching = () => { const st = state.cur && state.cur.net ? state.cur.net.status() : null; return !!(st && st.watch); };
 const mapPick = (code) => {
-  const pick = mapPickWatch({ watching: watching(), curCode: state.curCode, isMine: (c) => state.isMine(c) }, code);
+  const pick = mapPickWatch({ watching: watching(), curCode: state.curCode,
+    commandable: (c) => command.target.canCommand(c) }, code);
   if (pick) play(pick); else command.target.pick(code);
 };
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap") },

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mapPickWatch } from "../src/app/worldmap/map-pick.js";
 
 const mine = new Set(["HOME", "TWO"]);
-const at = (watching, curCode) => ({ watching, curCode, isMine: (c) => mine.has(c) });
+const at = (watching, curCode) => ({ watching, curCode, commandable: (c) => mine.has(c) });
 
 test("watching home (no hero): a pick of my other maze watches it", () => {
   assert.deepEqual(mapPickWatch(at(true, "HOME"), "TWO"), { kind: "watch", code: "TWO", mode: "conquest" });
