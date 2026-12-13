@@ -95,7 +95,8 @@ test("nginx template uses ${PAC_DOMAIN} and no hard-coded domain", () => {
   assert.match(ngx, /server_name \$\{PAC_DOMAIN\};/);
   assert.match(ngx, /\/etc\/letsencrypt\/live\/\$\{PAC_DOMAIN\}\/fullchain\.pem/);
   const names = ngx.match(/\b[a-z0-9-]+\.(com|net|org|io|bg|eu|app|dev)\b/g) || [];
-  const allowed = /(gstatic|googleapis|google|firebaseapp)\.com$/;
+  // jsdelivr serves three.js (index.html's import map)
+  const allowed = /(gstatic|googleapis|google|firebaseapp)\.com$|^jsdelivr\.net$/;
   assert.deepEqual(names.filter((n) => !allowed.test(n)), []);
 });
 
@@ -168,7 +169,7 @@ test("nginx overwrites X-Forwarded-For with the client address", () => {
 });
 
 test("nginx serves the page from the site volume", () => {
-  assert.match(ngx, /root \/srv\/site;/);
+  assert.match(ngx, /root \/srv\/site\/www;/);
   assert.match(y, /site:\/srv\/site:ro/);
 });
 

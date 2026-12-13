@@ -36,6 +36,10 @@ test("every local file the two pages load is under the list", () => {
 // (the ?plugins= test plugins are a built path under test-b0/, which the
 // relay image never holds: .dockerignore)
 test("the page modules import only files under src/", () => {
+  // a bare name is allowed only when index.html's import map names it
+  // (three, three/addons/ from jsdelivr)
+  const map = JSON.parse(read("index.html").match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  const mapped = (s) => Object.keys(map).some((k) => (k.endsWith("/") ? s.startsWith(k) : s === k));
   const seen = new Set();
   const q = ["src/app/warm.js", "src/app/main.js", "src/harness/pac.js", "src/app/admin/main.js"];
   const re = /^\s*(?:import|export)[^"'`;]*?from\s*["']([^"']+)["']|^\s*import\s+["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/gm;
@@ -46,6 +50,7 @@ test("the page modules import only files under src/", () => {
     assert.ok(f.startsWith("src/"), f + " is outside src/");
     for (const m of read(f).matchAll(re)) {
       const s = m[1] || m[2] || m[3];
+      if (mapped(s)) continue;
       assert.ok(s.startsWith("."), f + " imports " + s);
       q.push(path.posix.normalize(path.posix.join(path.posix.dirname(f), s)));
     }
