@@ -90,9 +90,10 @@ const PIXEL_NIGHT = {
            boxBody: "#d9a05b", boxTape: "#7a4a1e",
            glow: 0.95, box: 0.5, low: 0.35, pulseMs: 600,
            // owner 2026-12-14: the big thin ring round the ship, the arrow on it
-           // (guide-ring.js); px, ms, degrees
-           ring: { r: 74, w: 1.25, alpha: 0.7, glow: 6, ticks: 48, tickLen: 4, majorEvery: 6, majorLen: 9,
-                   tickAlpha: 0.55, spinMs: 12000, arcDeg: 34, arcW: 2.5, arrow: 13, lift: 4 } },
+           // (guide-ring.js); cells: its radius in maze squares on screen (owner
+           // 2026-12-14: "too big" at 74 px, ~1.5 squares), min/max px; px, ms, degrees
+           ring: { cells: 1.5, min: 28, max: 90, w: 1.25, alpha: 0.7, glow: 6, ticks: 36, tickLen: 3, majorEvery: 6, majorLen: 7,
+                   tickAlpha: 0.55, spinMs: 12000, arcDeg: 40, arcW: 2.5, arrow: 11, lift: 3 } },
   // artifacts T11: the artifacts' drawings (artifacts.js DRAW, in the pack
   // HUD and on the floor) and the maze's marks: pile = a floor pile's side
   // in cells, halo = the ring round a hero whose selected slot is a shield

@@ -31,7 +31,7 @@ import { heroDown } from "./down.js";
 import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap, drawWaiting, drawHints } from "./overlays.js";
 import { guideCell, drawDoor } from "./guide.js";
-import { ringAt, drawRing } from "./guide-ring.js";
+import { ringAt, cellSpan, ringRadius, drawRing } from "./guide-ring.js";
 import { heroEmblem } from "./emblems.js";
 import { bannerOf, waitingOf } from "./banner-text.js";
 import { MODES } from "./camera-modes.js";
@@ -240,7 +240,7 @@ function createCanvas2D(opts){
     ctx.restore();
     if (hero.alive && !down) emblemAt(u, v.me, mp);
     if (cam.marker) drawMarker(W);
-    const ring = dc && ringAt(mp, toScreen(dc.x, dc.y), G.ring.r); if (ring) drawRing(ctx, G, ring, v.simMs);
+    const ring = dc && ringAt(mp, toScreen(dc.x, dc.y), ringRadius(G.ring, cellSpan(toScreen, dc))); if (ring) drawRing(ctx, G, ring, v.simMs);
 
     // 4. overlays, in UI units (W, H: the surface / u)
     inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u, !!(ex && ex.calm), (ex && ex.lift) || 0));

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { doorCell, spotCell, guideCell } from "../src/adapters/render-canvas2d/guide.js";
-import { ringAt, drawRing } from "../src/adapters/render-canvas2d/guide-ring.js";
+import { ringAt, ringRadius, cellSpan, drawRing } from "../src/adapters/render-canvas2d/guide-ring.js";
 
 // a 5x4 maze: portals (2) at (2, 0) and (4, 2)
 const V = { cols: 5, rows: 4, maze: [
@@ -28,12 +28,24 @@ test("doorCell finds the portal cell on that side's border, else null", () => {
 
 test("ringAt: the ring sits on the ship, its arrow's angle toward the target; no arrow while the target is inside", () => {
   const a = ringAt([100, 100], [100, 0], 46);
-  assert.equal(a.x, 100); assert.equal(a.y, 100);
+  assert.equal(a.x, 100); assert.equal(a.y, 100); assert.equal(a.r, 46);
   assert.ok(Math.abs(a.ang + Math.PI / 2) < 1e-9);
-  assert.deepEqual(ringAt([100, 100], [100, 90], 46), { x: 100, y: 100, ang: null });
-  assert.deepEqual(ringAt([100, 100], [100, 100], 46), { x: 100, y: 100, ang: null }, "on the ship: no NaN");
+  assert.deepEqual(ringAt([100, 100], [100, 90], 46), { x: 100, y: 100, r: 46, ang: null });
+  assert.deepEqual(ringAt([100, 100], [100, 100], 46), { x: 100, y: 100, r: 46, ang: null }, "on the ship: no NaN");
   assert.equal(ringAt(null, [1, 1], 46), null);
   assert.equal(ringAt([1, 1], null, 46), null);
+});
+
+// owner 2026-12-14: "the ring is too big" -> about 1.5 maze squares round
+// the ship, measured on screen, so it follows the zoom (within min..max px)
+test("ringRadius / cellSpan: the ring is ring.cells squares wide on screen, kept within min..max px", () => {
+  const R = { cells: 1.5, min: 28, max: 90 };
+  assert.equal(ringRadius(R, 30), 45);
+  assert.equal(ringRadius(R, 5), 28, "never smaller than min");
+  assert.equal(ringRadius(R, 200), 90, "never bigger than max");
+  assert.equal(ringRadius(R, NaN), 28, "no span: min");
+  const turned = (x, y) => [10 + (x - y) * 18, 20 + (x + y) * 24];   // a turned, scaled grid
+  assert.equal(cellSpan(turned, { x: 3, y: 4 }), 30);
 });
 
 // a recording 2D context: every call with the state it was drawn in
@@ -47,13 +59,13 @@ function rec(){
 test("drawRing: a thin big circle with ticks; the arrow, a bright arc and its fill only when there is an angle", async () => {
   const { loadAssets } = await import("../src/adapters/assets-pixelnight/theme.js");
   const G = loadAssets().get("guide"), R = G.ring;
-  for (const k of ["r", "w", "alpha", "glow", "ticks", "tickLen", "majorEvery", "majorLen", "tickAlpha", "spinMs", "arcDeg", "arcW", "arrow", "lift"])
+  for (const k of ["cells", "min", "max", "w", "alpha", "glow", "ticks", "tickLen", "majorEvery", "majorLen", "tickAlpha", "spinMs", "arcDeg", "arcW", "arrow", "lift"])
     assert.equal(typeof R[k], "number", k);
   assert.ok(R.w <= 2, "a thin line");
-  assert.ok(R.r >= 50, "big: well past the ship");
+  assert.ok(R.cells >= 1 && R.cells <= 2, "about a square and a half (owner: not bigger)");
   const withArrow = rec();
-  drawRing(withArrow, G, { x: 10, y: 20, ang: 0 }, 0);
-  const circle = withArrow.calls.find((c) => c[0] === "arc" && c[3] === R.r && c[5] - c[4] >= Math.PI * 2 - 1e-9);
+  drawRing(withArrow, G, { x: 10, y: 20, r: 44, ang: 0 }, 0);
+  const circle = withArrow.calls.find((c) => c[0] === "arc" && c[3] === 44 && c[5] - c[4] >= Math.PI * 2 - 1e-9);
   assert.ok(circle, "the full circle at r");
   assert.ok(withArrow.calls.some((c) => c[0] === "stroke" && c.at(-1).w === R.w), "drawn with the thin line");
   assert.equal(withArrow.calls.filter((c) => c[0] === "fill").length, 1, "one fill: the arrow");
@@ -62,7 +74,7 @@ test("drawRing: a thin big circle with ticks; the arrow, a bright arc and its fi
   const ticks = withArrow.calls.filter((c) => c[0] === "moveTo").length;
   assert.ok(ticks >= R.ticks, "a tick per step");
   const none = rec();
-  drawRing(none, G, { x: 10, y: 20, ang: null }, 0);
+  drawRing(none, G, { x: 10, y: 20, r: 44, ang: null }, 0);
   assert.equal(none.calls.filter((c) => c[0] === "fill").length, 0, "no angle: no arrow");
   assert.equal(none.calls[0][0], "save"); assert.equal(none.calls.at(-1)[0], "restore");
 });
@@ -70,7 +82,7 @@ test("drawRing: a thin big circle with ticks; the arrow, a bright arc and its fi
 test("drawRing: the ticks turn slowly, one turn per spinMs", async () => {
   const { loadAssets } = await import("../src/adapters/assets-pixelnight/theme.js");
   const G = loadAssets().get("guide");
-  const firstTick = (ms) => { const c = rec(); drawRing(c, G, { x: 0, y: 0, ang: null }, ms); return c.calls.find((k) => k[0] === "moveTo"); };
+  const firstTick = (ms) => { const c = rec(); drawRing(c, G, { x: 0, y: 0, r: 44, ang: null }, ms); return c.calls.find((k) => k[0] === "moveTo"); };
   const a = firstTick(0), b = firstTick(G.ring.spinMs / 4), c = firstTick(G.ring.spinMs);
   assert.notDeepEqual(a.slice(1, 3), b.slice(1, 3));
   assert.ok(Math.abs(a[1] - c[1]) < 1e-6 && Math.abs(a[2] - c[2]) < 1e-6);

@@ -10,7 +10,7 @@
 import { drawBanner, drawMinimap, drawWaiting, drawHints } from "../render-canvas2d/overlays.js";
 import { heroEmblem } from "../render-canvas2d/emblems.js";
 import { guideCell } from "../render-canvas2d/guide.js";
-import { ringAt, drawRing } from "../render-canvas2d/guide-ring.js";
+import { ringAt, cellSpan, ringRadius, drawRing } from "../render-canvas2d/guide-ring.js";
 import { inUi, atUi } from "../render-canvas2d/ui-scale.js";
 import { themeOf, heroCol as colOf, font } from "../render-canvas2d/draw.js";
 import { heroDown } from "../render-canvas2d/down.js";
@@ -104,7 +104,8 @@ export class HudLayer {
   #guide(v, me) {
     if (!this.G || !me) return;
     const dc = guideCell(v, this.o.goal(), this.o.portal);
-    const ring = dc && ringAt(me, this.project(dc.x, dc.y, 0), this.G.ring.r);
+    const flat = (x, y) => this.project(x, y, 0);
+    const ring = dc && ringAt(me, flat(dc.x, dc.y), ringRadius(this.G.ring, cellSpan(flat, dc)));
     if (ring) drawRing(this.ctx, this.G, ring, v.simMs);
   }
 }
