@@ -157,12 +157,18 @@ WALK = """([goalKind, safe]) => { const D = [[0,-1],[1,0],[0,1],[-1,0]];
     if (goalKind === "dot" && atC && !h.moving) goals = goals.filter(([x, y]) => !(x === sx && y === sy));
     const gset = new Set(goals.map(([x, y]) => y * C + x));
     const avoid = new Set();
+    // a portal that is not the goal is a way OUT of this maze (a dot detour
+    // over the entry portal took the hero back home): never a step
+    for (let x = 0; x < C; x++) for (const y of [0, R - 1]) avoid.add(y * C + x);
+    for (let y = 0; y < R; y++) for (const x of [0, C - 1]) avoid.add(y * C + x);
     if (safe){
       for (const k of w.energ){ const [x, y] = kxy(k); avoid.add(y * C + x); }
       const tw = w.layerState.towers;
       if (tw) for (const t of tw.list){ const [x, y] = kxy(t.key); avoid.add(y * C + x); } }
     const open = (x, y) => x >= 0 && y >= 0 && x < C && y < R && (w.cell(x, y) || gset.has(y * C + x));
-    const ok = (x, y) => open(x, y) && (!avoid.has(y * C + x) || gset.has(y * C + x));
+    // the hero's own cell is never avoided: a hero that ran on past its turn
+    // onto a tower (a dead end) would get no route at all and stand for good
+    const ok = (x, y) => open(x, y) && (!avoid.has(y * C + x) || gset.has(y * C + x) || (x === sx && y === sy));
     const field = (block) => { const dist = new Int32Array(C * R).fill(-1), q = [];
       if (block) w.heroes.forEach((o, i) => { if (i === me || !o.alive) return;
         for (const ox of [Math.floor(o.x / S), Math.ceil(o.x / S)]) for (const oy of [Math.floor(o.y / S), Math.ceil(o.y / S)])
@@ -253,6 +259,7 @@ def walk_to_portal(p, cell, secs=120):
         p.evaluate(WALK, ["cell:%d,%d" % cell, True])
         pk = wait(lambda: is_pk(p.evaluate(ST)), 15, 0.05)
         p.evaluate(STOP)
+        if not pk: note("walk_to_portal try stalled: %s" % (p.evaluate(DIAG),))
         if not pk:
             p.evaluate(WALK, ["dot", True]); time.sleep(2.5); p.evaluate(STOP)
             pk = is_pk(p.evaluate(ST))
@@ -383,6 +390,7 @@ def walk_to_market(p, cell=E_PORT, secs=150):
         p.evaluate(WALK, ["cell:%d,%d" % cell, True])
         up = wait(lambda: mk(p), 20, 0.1)
         p.evaluate(STOP)
+        if not up: note("walk_to_market try stalled: %s" % (p.evaluate(DIAG),))
         if not up:
             p.evaluate(WALK, ["dot", True]); time.sleep(2.5); p.evaluate(STOP)
             up = mk(p)

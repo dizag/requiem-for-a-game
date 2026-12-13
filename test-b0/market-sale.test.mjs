@@ -191,6 +191,18 @@ test("an unrelated socket of the seller closing (a room tab) leaves the listing 
   assert.equal(w.stays.codeOf("S"), w.mk.code);
 });
 
+test("a second tab of the seller asks where I am, then closes: the market tab still stands there, the listing stays", () => {
+  const w = make();
+  w.mission("M", "S");
+  const seller = w.person("S"), tab2 = sock("S");
+  w.sale.onSell(seller, { price: 100 });
+  w.desk.onMarket(tab2);                     // every new lobby line asks {t:"market"} (start-page.js marketAsking)
+  w.events.emit("socketClosed", tab2);
+  assert.ok(w.listings.get("M"));
+  w.events.emit("socketClosed", seller);     // the last socket at the market: now it comes down
+  assert.equal(w.listings.get("M"), null);
+});
+
 test("a reload at the market: the new tab asks where I am, then carries the stay; its close drops a new listing", () => {
   const w = make();
   w.mission("M", "S");
