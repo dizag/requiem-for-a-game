@@ -9,10 +9,10 @@ const KITS = {
            trunkColor: 0x6e5a48, crownColor: 0x6f9654, crownAltColor: 0x86a862,
            // the trees as models (owner 2026-12-13: "more realistic"): Kenney Nature Kit (CC0,
            // docs/research/city-maze/assets/kenney/nature/License.txt), a mix of the names, on a grid of spacingM; heightM ± jitter share
-           models: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["tree_oak", "tree_default", "tree_pineRoundC"], spacingM: 31, heightM: 34,   // owner 2026-12-13: half as many (22 m -> 22·√2)
+           models: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["tree_oak", "tree_default", "tree_pineRoundC"], spacingM: 44, heightM: 34,   // owner 2026-12-13: half as many, twice (22 m -> 31 -> 44)
            jitter: 0.4,   // each tree 34 m ± 40%
            // owner 2026-12-13: random rocks of random size in the parks too, a share of the trees' spots
-           rockShare: 0.15, rockSizeM: 11, rockJitter: 0.55,
+           rockShare: 0.15, rockSizeM: 27.5, rockJitter: 0.55,   // owner 2026-12-13: the park rocks 150% bigger (11 m)
            // the kit's leaves are blue-green; owner 2026-12-13: "they were better green" — each material by name
            paint: { leafsGreen: 0x4f8a3a, leafsDark: 0x3d6b2c, woodBark: 0x7a5a3c, woodBarkDark: 0x5c4430 } } },
   // the one-cell-thin walls (the quays, the ghosts' house in the middle) as a row of rocks on a low
