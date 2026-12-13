@@ -12,10 +12,10 @@ export class ModelTrees {
 
   clear() { this.scatter.clear(); }
 
-  /** Trees on a grid of spacingM inside the area at height y, each heightM ± jitter tall. */
+  /** Trees on a grid of models.spacingM inside the area at height y, each heightM ± jitter tall. */
   fill(area, y) {
     const { heightM, jitter } = this.cfg.models;
-    for (const p of gridSpots(area, this.cfg.spacingM))
+    for (const p of gridSpots(area, this.cfg.models.spacingM))
       this.scatter.put(p.k, p.x, y, p.z, heightM * (1 + jitter * (2 * p.h - 1)), p.h * 7 % 1);
   }
 }
