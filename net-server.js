@@ -269,7 +269,7 @@ function startServer(port) {
   wss.on("connection", (ws, req) => {
     ws.room = null; ws.idx = -1; ws.addr = clientKey(req);
     ws.on("message", (buf) => router.onMessage(ws, buf));
-    ws.on("close", () => vacancy.cidMaybeGone(ws.cid));   // world-map Task 6: vacating
+    ws.on("close", () => { vacancy.cidMaybeGone(ws.cid); events.emit("socketClosed", ws); });   // vacating; a market tab left
     // the swap guard ends, then the seat's resume window
     ws.on("close", () => resumeWindow.onClose(ws));
     ws.on("close", () => account.onClose(ws));   // containers-login Task 3/5: session, lastSeen

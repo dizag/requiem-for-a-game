@@ -164,6 +164,47 @@ test("the seller leaves (joined): the listing is gone, buying it is refused.miss
   assert.equal(lastOf(buyer, "market").refused, "refused.missionGone");
 });
 
+test("the seller's market socket closes: the listing is gone, the parcel stays in hand, others see the row go", () => {
+  const w = make({ points: { B: 500 } });
+  w.mission("M", "S");
+  const seller = w.person("S"), buyer = w.person("B");
+  w.sale.onSell(seller, { price: 100 });
+  buyer.sent.length = 0;
+  w.events.emit("socketClosed", seller);
+  assert.equal(w.listings.get("M"), null);
+  assert.equal(w.book.get("M").where, "hand");
+  assert.equal(w.book.get("M").cid, "S");
+  assert.equal(w.stays.codeOf("S"), w.mk.code);   // the stay stays: a reload reopens the market page
+  assert.equal(lastOf(buyer, "market").code, w.mk.code);
+  assert.equal(lastOf(buyer, "market").listings?.length ?? 0, 0);
+  w.sale.onBuy(buyer, { id: "M", price: 100 });
+  assert.equal(lastOf(buyer, "market").refused, "refused.missionGone");
+});
+
+test("an unrelated socket of the seller closing (a room tab) leaves the listing and the stay", () => {
+  const w = make();
+  w.mission("M", "S");
+  const seller = w.person("S"), roomTab = sock("S");
+  w.sale.onSell(seller, { price: 100 });
+  w.events.emit("socketClosed", roomTab);
+  assert.ok(w.listings.get("M"));
+  assert.equal(w.stays.codeOf("S"), w.mk.code);
+});
+
+test("a reload at the market: the new tab asks where I am, then carries the stay; its close drops a new listing", () => {
+  const w = make();
+  w.mission("M", "S");
+  const seller = w.person("S");
+  w.events.emit("socketClosed", seller);
+  const reloaded = sock("S");
+  w.desk.onMarket(reloaded);
+  assert.equal(lastOf(reloaded, "market").code, w.mk.code);
+  w.sale.onSell(reloaded, { price: 100 });
+  assert.ok(w.listings.get("M"));
+  w.events.emit("socketClosed", reloaded);
+  assert.equal(w.listings.get("M"), null);
+});
+
 test("own listing: refused.missionOwn; buyer with a package: refused.missionHands; no funds", () => {
   const w = make({ points: { S: 500, B: 500, P: 5 } });
   w.mission("M", "S"); w.mission("N", "B");

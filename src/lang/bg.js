@@ -273,6 +273,9 @@ export default {
   "market.courierCount": "Колко броя",
   "market.courierReward": "Награда за куриера (точки)",
   "market.target": "{label}, на {dist} квадрата",
+  "market.targetOne": "{label}, на {dist} квадрат",
+  "market.toSquare": "Занеси го на квадрат {x}, {y}",
+  "market.courierNothing": "Нямаш какво да изпратиш.",
   "courier.delivered": "Доставката ти пристигна.",
   "courier.back": "Доставката ти не стигна: стоката и наградата се върнаха при теб.",
 };
