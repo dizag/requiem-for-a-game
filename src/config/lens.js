@@ -18,6 +18,8 @@ export const LENS = Object.freeze({
     dim: Object.freeze({ on: false, rPct: 80, inPct: 35, outPct: 100, alpha: 0.6 }),
     blur: Object.freeze({ on: false, rPct: 80, inPct: 25, outPct: 70, px: 5 }),
   }),
+  // the effects on by default on a city look (?look=, city-looks.js); owner 2026-12-13: the blur on the day map
+  onByLook: Object.freeze({ buildings: Object.freeze(["blur"]) }),
   // a number's name -> [CSS variable, unit]
   vars: Object.freeze({ rPct: ["r", "%"], inPct: ["in", "%"], outPct: ["out", "%"], alpha: ["a", ""], px: ["px", "px"] }),
 });

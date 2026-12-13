@@ -107,3 +107,12 @@ test("the page: the two layers over the map, the Settings rows, the 3D map in th
   const city = fs.readFileSync(new URL("../src/adapters/render-three-city/render.js", import.meta.url), "utf8");
   assert.match(city, /opts\.onFocus\?\.\(boatFocus\(view\)\)/);
 });
+
+test("effectsForLook: the day map's blur is on by default, other looks keep the config", async () => {
+  const { effectsForLook } = await import("../src/app/lens/store.js");
+  const { LENS } = await import("../src/config/lens.js");
+  assert.equal(effectsForLook(LENS.effects, LENS.onByLook, "buildings").blur.on, true);
+  assert.equal(effectsForLook(LENS.effects, LENS.onByLook, "buildings").dim.on, LENS.effects.dim.on);
+  assert.equal(effectsForLook(LENS.effects, LENS.onByLook, "neon").blur.on, LENS.effects.blur.on);
+  assert.equal(effectsForLook(LENS.effects, LENS.onByLook, null).blur.on, LENS.effects.blur.on);
+});

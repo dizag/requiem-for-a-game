@@ -15,6 +15,12 @@ export function lensOf(saved, effects){
   return Object.freeze(out);
 }
 
+/** The effects with on set for those onByLook[look] names (a look with none: as they are). Pure. */
+export function effectsForLook(effects, onByLook, look){
+  const on = new Set(onByLook?.[look] ?? []);
+  return Object.freeze(Object.fromEntries(Object.entries(effects).map(([n, e]) => [n, on.has(n) ? { ...e, on: true } : e])));
+}
+
 function load(storage, key, effects){
   try {
     const raw = storage && storage.getItem(key);

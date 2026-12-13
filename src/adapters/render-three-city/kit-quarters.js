@@ -57,7 +57,7 @@ export class KitQuarters {
     const { rects, cols, rows } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
     const lm = this.cfg.landmarks, needs = ready.map((m) => this.#spec(m).sizeM * lm.footShare + 2 * lm.plazaM);
     const chosen = landmarkBlocks(rects, cols, rows, needs, (r) => this.#free(r));
-    const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
+    const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, this.trees.one ? this.trees : null), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
     this.scene.add(this.group);
   }
@@ -80,7 +80,7 @@ export class KitQuarters {
 
   #park(r) {
     const { x0, z0, w, d } = this.#inner(r, this.cfg.plinths.park.insetM + this.cfg.trees.edgeM);
-    this.trees.fill({ minX: x0, maxX: x0 + w, minZ: z0, maxZ: z0 + d }, this.cfg.plinths.park.heightM);
+    this.trees.fill({ minX: x0, maxX: x0 + w, minZ: z0, maxZ: z0 + d }, this.cfg.plinths.park.heightM, this.rocks);
   }
 
   #quarter(r, i) {

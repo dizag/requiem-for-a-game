@@ -63,7 +63,7 @@ import { bindVolumes } from "./settings/audio-volumes.js";
 import { masterMute } from "./settings/master-mute.js";
 import { createSettingsPanel } from "../adapters/hud-dom/settings-panel.js";
 import { LENS } from "../config/lens.js";
-import { createLensStore } from "./lens/store.js";
+import { createLensStore, effectsForLook } from "./lens/store.js";
 import { mountLensLayers } from "../adapters/hud-dom/lens-layers.js";
 import { createLensRows } from "../adapters/hud-dom/settings-lens.js";
 import { keyLabel } from "../adapters/hud-dom/key-label.js";
@@ -171,7 +171,7 @@ const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP
                      goal: () => mission.goal()?.side ?? null };
 // owner 2026-12-13: the map's photo lens (dim / blur the edges), the 3D map's desktop view only, on / off
 // in Settings; its clear middle follows the boat (the city renderer's onFocus)
-const lens = createLensStore({ storage: storeOf("localStorage"), key: LENS.storageKey, effects: LENS.effects });
+const lens = createLensStore({ storage: storeOf("localStorage"), key: LENS.storageKey, effects: effectsForLook(LENS.effects, LENS.onByLook, cityWanted ? look.name : null) });
 const lensLayers = mountLensLayers({ root: document.documentElement, body: document.body, cfg: LENS, store: lens });
 const render = cityWanted
   ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, config: look.config, onFocus: lensLayers.focus })

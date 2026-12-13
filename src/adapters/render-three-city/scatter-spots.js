@@ -4,6 +4,12 @@
 /** A fixed pseudo-random number in [0, 1) for a spot. */
 export const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
+/** Whether spot p {h, k} holds a tree rather than a rock: a fixed share of spots, mixed along the row. */
+export const treeHere = (p, share) => hash(p.k, p.h) < (share ?? 0);
+
+/** Whether a park's spot p {h, k} holds a rock rather than a tree (another fixed draw than treeHere). */
+export const rockHere = (p, share) => hash(p.h + 1, p.k + 1) < (share ?? 0);
+
 /**
  * Spots on a grid of spacingM inside {minX, maxX, minZ, maxZ}, each nudged a little by a fixed hash.
  * @returns {{x:number, z:number, h:number, k:number}[]} h, k: two fixed numbers in [0, 1) for the spot
