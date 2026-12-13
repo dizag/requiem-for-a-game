@@ -78,11 +78,11 @@ export const CITY_3D = Object.freeze({
            eyes: { eyeShare: 0.3, pupilShare: 0.15, aheadShare: 0.78, upShare: 0.25, apartShare: 0.4 },
            model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost3.glb", lengthM: 70, offDeg: 90,
                     accent: { sat: 0.35, minV: 0.25, hueFrom: 12, hueTo: 65, soft: 0.15 }, glow: 5, shade: 0.2, metal: 0.1, glowOwn: true,
-                    neon: { rings: [0.32, 0.5, 0.68], tubeM: 0.8, liftM: 0.6, sliceShare: 0.02, sides: 48, smooth: 4, tubeSides: 6, bright: 2.5 } },
+                    neon: { rings: [], strips: { degs: [15, 60, 120, 165], from: 0.08, to: 0.9, steps: 24 }, tubeM: 0.8, liftM: 0.6, sliceShare: 0.02, sides: 48, smooth: 4, tubeSides: 6, bright: 2.5 } },
                     // shade: the model's colour times this; metal: its metalness times this; glowOwn: it glows in the
                     // ghost's own colour (owner 2026-12-13: ghost3 is grey and metal, dark on the night map)
-                    // neon: glowing bands round it in its colour (neon-trim.js; owner 2026-12-13): at rings shares of its
-                    // length, tubeM thick, liftM off the hull, the hull's cut sliceShare of the length thick, smooth: legs and antennae not followed; bright: the colour times this; null: none
+                    // neon: glowing lines on it in its colour (neon-trim.js; owner 2026-12-13): strips along it (degs: 0 one
+                    // side, 180 the other), rings round it at shares of its length; tubeM thick, liftM off the hull, the hull's cut sliceShare of the length thick, smooth: legs and antennae not followed; bright: the colour times this; null: none
            eatenFadeS: 0.25,                  // eaten: the model fades out where it was hit this fast, then only the eyes fly home
            shadow: { radiusCells: 0.45, liftM: 0.1, opacity: 0.55, color: 0x0a1020 },
            chase: { perS: 8, snapCells: 1.5, minSpeed: 0.8, maxStepS: 0.05 },
