@@ -78,8 +78,8 @@ export const CITY_3D = Object.freeze({
   ghost: { radiusM: 15, hoverM: 36, colors: [0xff4d4d, 0xff9be0, 0x4de1ff, 0xffb347], glow: 0.25,
            eyes: { eyeShare: 0.3, pupilShare: 0.15, aheadShare: 0.78, upShare: 0.25, apartShare: 0.4 },
            model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost3.glb", lengthM: 70, offDeg: 90,
-                    accent: { sat: 0.35, minV: 0.25, hueFrom: 12, hueTo: 65, soft: 0.15 }, glow: 5, shade: 0.2, metal: 0.1, glowOwn: true,
-                    neon: { rings: [], strips: { degs: [15, 60, 120, 165], from: 0.08, to: 0.9, steps: 24 }, tubeM: 0.8, liftM: 0.6, sliceShare: 0.02, sides: 48, smooth: 4, tubeSides: 6, bright: 2.5 } },
+                    accent: { sat: 0.35, minV: 0.25, hueFrom: 12, hueTo: 65, soft: 0.15 }, glow: 4, shade: 0.2, metal: 0.1, glowOwn: true,
+                    neon: { rings: [], strips: { degs: [15, 60, 120, 165], from: 0.08, to: 0.9, steps: 24 }, tubeM: 0.8, liftM: 0.6, sliceShare: 0.02, sides: 48, smooth: 4, tubeSides: 6, bright: 2 } },   // owner 2026-12-13: a bit dimmer (glow 5, bright 2.5 before)
                     // shade: the model's colour times this; metal: its metalness times this; glowOwn: it glows in the
                     // ghost's own colour (owner 2026-12-13: ghost3 is grey and metal, dark on the night map)
                     // neon: glowing lines on it in its colour (neon-trim.js; owner 2026-12-13): strips along it (degs: 0 one
