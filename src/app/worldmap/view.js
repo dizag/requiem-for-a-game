@@ -12,6 +12,9 @@ import { DEFAULTS } from "../../config/numbers.js";
 import { createPulse } from "./pulse.js";
 import { centreOn, hereKey } from "./scroll.js";
 
+// the note line's text: its lang key, or nothing
+const NOTE_TEXT = { true: (k) => t(k), false: () => "" };
+
 // roots: {root, toggle} — the panel's place and the MAP button;
 // o: {cellPx, palette, onToggle, onClick?, raf?, now?, pulseMs?, framePx?}
 function createWorldMapView(roots, o){
@@ -20,6 +23,8 @@ function createWorldMapView(roots, o){
   const el = doc.getElementById("tpl-worldmap").content.firstElementChild.cloneNode(true);
   for (const n of el.querySelectorAll("[data-t]")) n.textContent = t(n.getAttribute("data-t"));
   const canvas = el.querySelector("canvas");
+  // owner 2026-12-13: the line under the map (the model's note key, or none)
+  const noteEl = el.querySelector("[data-map-note]");
   root.replaceChildren(el);
   root.hidden = true;
   if (roots.toggle){
@@ -60,8 +65,14 @@ function createWorldMapView(roots, o){
     if (!to) return;
     box.scrollLeft = to.left; box.scrollTop = to.top; centre = false; centredAt = hereKey(shown);
   }
+  function showNote(key){
+    if (!noteEl) return;
+    noteEl.textContent = NOTE_TEXT[!!key](key);
+    noteEl.hidden = !key;
+  }
   function render(model){
     shown = model;
+    showNote(model.note);
     const k = hereKey(model);
     if (k !== "" && k !== centredAt) centre = true;
     paint(now()); scrollHome(); pulse.kick();

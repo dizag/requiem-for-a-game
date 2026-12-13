@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { CommandTarget } from "../src/app/command/command-target.js";
 import { AttackBook } from "../src/app/command/attack-book.js";
 
-function fakes({ cur = "H", home = "H", mine = ["H", "A", "B"] } = {}){
+// owner 2026-12-13: only a maze where someone is may be commanded
+// (commandable.js); these mazes of mine have an attacker in them
+function fakes({ cur = "H", home = "H", mine = ["H", "A", "B"], attacked = { H: 1, A: 1, B: 1 } } = {}){
   const log = { updates: [], resets: 0, opens: 0, sideOpen: [], sideClose: 0, sideEmit: [], views: 0 };
   let open = false, owned = false, cb = null;
   const panel = {
@@ -28,8 +30,9 @@ function fakes({ cur = "H", home = "H", mine = ["H", "A", "B"] } = {}){
     input: { emit: (it) => { log.sideEmit.push(it); return 7; } },
   };
   const state = { curCode: cur, homeCode: home, mine: new Set(mine), isMine(c){ return this.mine.has(c); } };
-  const t = new CommandTarget({ panel, side, state, onView: () => { log.views++; } });
-  return { t, panel, side, state, log };
+  const attackersOf = (c) => attacked[c] || 0;
+  const t = new CommandTarget({ panel, side, state, attackersOf, onView: () => { log.views++; } });
+  return { t, panel, side, state, log, attackersOf };
 }
 
 test("pick(A), mine and not here: side opens A, the panel resets and opens on its frames", () => {
@@ -186,6 +189,7 @@ test("CommandWiring: pick(A) dials A as a watcher on the page's relay, its loop 
     core, worldMaker, registry: {}, replay: () => ({ ok: true }),
     createLoop: (o) => { loops.push(o); return { start: () => Promise.resolve(), stop(){} }; },
   });
+  w.book.note("A", 1);                    // someone is in A: it may be commanded
   w.target.pick("A");
   await new Promise((r) => setImmediate(r));
   assert.equal(dialed.length, 1);
@@ -197,9 +201,7 @@ test("CommandWiring: pick(A) dials A as a watcher on the page's relay, its loop 
   assert.deepEqual(o.inputs, [w.side.input]);
   assert.equal(o.render, SIDE_RENDER);
   assert.equal(o.makeWorld(5, 1, {}).layout, "LAYOUT-A");
-  assert.deepEqual(w.marks(), { attacked: new Set(), viewing: "A" });
-  w.book.note("A", 1);
-  assert.deepEqual([...w.marks().attacked], ["A"]);
+  assert.deepEqual(w.marks(), { attacked: new Set(["A"]), viewing: "A", note: null });
 });
 // owner 2026-12-06: the side watcher stays while my hero goes to the lobby
 // or into another maze; only the panel's CLOSE, a lost maze or my hero
@@ -220,7 +222,7 @@ test("the hero goes to the lobby, then into another maze: the side stays on A", 
 // owner 2026-12-06: the panel opens by itself, until the player closes it
 function autoFakes(o){
   const f = fakes(o);
-  const t = new CommandTarget({ panel: f.panel, side: f.side, state: f.state, auto: true });
+  const t = new CommandTarget({ panel: f.panel, side: f.side, state: f.state, attackersOf: f.attackersOf, auto: true });
   return { ...f, t };
 }
 test("auto: in my maze the panel opens by itself; off it, my home maze as a side", () => {

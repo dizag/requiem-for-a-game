@@ -35,9 +35,13 @@ export class CommandWiring {
       onGone: (code) => target.gone(code),
     });
     this.side = side;
-    this.target = target = new CommandTarget({ panel, side, state, onView, auto });
+    this.target = target = new CommandTarget({ panel, side, state, onView, auto,
+                                               attackersOf: (code) => this.book.count(code) });
+    // an invader came in or the last one left: the rule again (commandable.js)
+    this.book.onChange(() => target.recheck());
   }
 
   // the world map's frames: red = attacked, the second = the panel's maze
-  marks(){ return { attacked: this.book.codes(), viewing: this.target.viewing() }; }
+  // note: the world map's line for my empty picked maze (a lang key or null)
+  marks(){ return { attacked: this.book.codes(), viewing: this.target.viewing(), note: this.target.note() }; }
 }

@@ -21,6 +21,8 @@ export default {
   "map.title": "World map",
   "map.here": "You are here",
   "map.toggle": "MAP",
+  // owner 2026-12-13: my picked maze is empty (no ghost control there)
+  "map.noOne": "No one is in this maze — ghost control opens when someone comes in.",
   // economy Task 14: the shop window and the owner's fee field
   "shop.title": "Shop",
   "shop.bomb": "Bomb",

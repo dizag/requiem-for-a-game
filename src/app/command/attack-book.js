@@ -27,6 +27,8 @@ export class AttackBook {
   }
 
   attacked(code){ return this.#m.has(code); }
+  /** the attackers noted on code now (0 with none) */
+  count(code){ const v = this.#m.get(code); return v ? v.n : 0; }
   codes(){ return new Set(this.#m.keys()); }
 
   last(){
