@@ -15,6 +15,7 @@ import { GhostShadow } from "./ghost-shadow.js";
 import { glowPoolOf } from "./glow-pool.js";
 import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
 import { GhostPaint } from "./ghost-paint.js";
+import { buildNeonTrim, neonOf } from "./neon-trim.js";
 
 export class Ghosts {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
@@ -35,7 +36,7 @@ export class Ghosts {
     const c = box.getCenter(new THREE.Vector3()), s = m.lengthM / Math.max(size.x, size.y, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
     model.traverse((o) => { if (o.isMesh) { o.castShadow = true; this.paint ??= o.material.map ? new GhostPaint(o.material.map, m.accent) : null; } });
-    this.model = model;
+    this.model = model; this.trim = m.neon ? buildNeonTrim(model, m.neon) : null;   // neon bands round it (neon-trim.js)
     // every colour a ghost can take, painted now (in the menu), not the first time it shows in the game
     [...this.T.pal.ghost, this.T.ghost.frightA, this.T.ghost.frightB].forEach((c) => this.paint?.map(c));
     this.list.forEach((g) => this.#dress(g));
@@ -51,7 +52,9 @@ export class Ghosts {
       o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveIntensity = glow; o.material.color.multiplyScalar(shade);
       o.material.metalness *= metal;   // a metal model has nothing to mirror in the night city: it goes black
     });
-    g.ship = ship; g.tilt.add(ship); g.body.visible = false; g.tint = null;
+    const holder = new THREE.Group();   // the model and its neon bands, shown, faded and tinted as one
+    holder.add(ship); if (this.trim) holder.add(neonOf(this.trim));
+    g.ship = holder; g.tilt.add(holder); g.body.visible = false; g.tint = null;
   }
 
   // the ghost's colour on its model's accent parts (the map remade only when it changes)
@@ -59,7 +62,12 @@ export class Ghosts {
     if (!g.ship || !this.paint || g.tint === color) return;
     const map = this.paint.map(color);
     const own = this.cfg.ghost.model.glowOwn;   // a model with no accent parts glows in the ghost's colour
-    g.ship.traverse((o) => { if (o.isMesh) { o.material.map = map; o.material.emissiveMap = map; if (own) o.material.emissive.set(color); o.material.needsUpdate = true; } });
+    const bright = this.cfg.ghost.model.neon?.bright ?? 1;
+    g.ship.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData.neon) { o.material.color.set(color).multiplyScalar(bright); return; }   // a band: the colour, brighter
+      o.material.map = map; o.material.emissiveMap = map; if (own) o.material.emissive.set(color); o.material.needsUpdate = true;
+    });
     g.tint = color;
   }
 
