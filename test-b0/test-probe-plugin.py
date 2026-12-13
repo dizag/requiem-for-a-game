@@ -22,7 +22,7 @@
 #      B's world): the H check kills the room (DESYNC); the tabs first
 #      differ at a tick at or after the skew.
 # Run (cwd = the repo):
-#   PAC_PAGE=index.html <venv>/python3 -I _v9-work/pw.py test-b0/test-probe-plugin.py
+#   PAC_PAGE=index.html <venv>/python3 -I tools/pw.py test-b0/test-probe-plugin.py
 import os, socket, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 

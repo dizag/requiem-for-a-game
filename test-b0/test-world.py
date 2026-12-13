@@ -37,7 +37,7 @@
 # Pass: exit 0 and the line WORLD OK.
 # Own relay on a free port (PAC_WORLD_PORT pins it), killed by its PID.
 # Run (cwd = the repo):
-#   <venv>/python -I _v9-work/pw.py test-b0/test-world.py
+#   <venv>/python -I tools/pw.py test-b0/test-world.py
 import json, os, socket, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
 

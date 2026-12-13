@@ -306,7 +306,7 @@ described in [ARCHITECTURE.md](ARCHITECTURE.md).
 - **3D engine:** [Three.js](https://threejs.org), MIT license.
 - **City building kits** (the `buildings` look): [Kenney](https://www.kenney.nl)
   City Kits (Commercial, Suburban, Industrial, Modular), CC0. The license
-  files are in `docs/research/city-maze/assets/kenney/`.
+  files are in `media/city/kenney/`.
 - **Landmark models** (the `buildings` look): made for this project with
   TRELLIS image-to-3D.
 - **Hero ship:** made for this project.

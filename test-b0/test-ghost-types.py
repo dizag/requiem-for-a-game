@@ -24,7 +24,7 @@
 #   G6  no page errors.
 # Own relay on a free port (PAC_GT_PORT pins it), killed by its PID.
 # Run (cwd = the repo):
-#   PAC_PAGE=index.html <venv>/python -I _v9-work/pw.py test-b0/test-ghost-types.py
+#   PAC_PAGE=index.html <venv>/python -I tools/pw.py test-b0/test-ghost-types.py
 import json, os, socket, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

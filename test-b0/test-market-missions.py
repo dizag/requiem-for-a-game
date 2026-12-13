@@ -37,17 +37,17 @@
 #       exits the market W (transit into B's maze), walks to the goal cell
 #       the relay stamped: C's wallet +100, B's pack gets the bomb, A's page
 #       says "Your delivery arrived."
-# Screenshots: PAC_SHOTS (default <repo>/_v9-work/market-live/).
+# Screenshots: PAC_SHOTS (default <repo>/shots/market-live/).
 # Pass: exit 0 and the line MARKET MISSIONS OK.
 # Own relay on a free port (PAC_MM_PORT pins it), killed by its PID.
 # Run (cwd = the repo):
-#   <venv>/python -I _v9-work/pw.py test-b0/test-market-missions.py
+#   <venv>/python -I tools/pw.py test-b0/test-market-missions.py
 import base64, hashlib, hmac, json, math, os, socket, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.environ.get("PAC_PAGE", "index.html")
-SHOTS = os.environ.get("PAC_SHOTS") or os.path.join(HERE, "_v9-work", "market-live")
+SHOTS = os.environ.get("PAC_SHOTS") or os.path.join(HERE, "shots", "market-live")
 FEE = 10                       # PAC_TRANSIT_FEE (transit.feeMin)
 RESUME_MS = 2000
 SIEGE_SEATS = 8

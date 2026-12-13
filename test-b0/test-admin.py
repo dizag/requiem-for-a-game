@@ -32,7 +32,7 @@
 # probed port was taken meanwhile) is started again on another free port. The admin page is PAC_PAGE (default
 # admin.html); the player page is index.html.
 # Run (cwd = the repo):
-#   PAC_PAGE=admin.html <venv>/python -I _v9-work/pw.py test-b0/test-admin.py
+#   PAC_PAGE=admin.html <venv>/python -I tools/pw.py test-b0/test-admin.py
 import json, os, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from playwright.sync_api import sync_playwright
 

@@ -33,12 +33,12 @@ pacman-conquest/
 │   ├── transit/ portal/ owner/ mission/ profile/
 │   ├── identity/ auth/ firebase/ store/ admin/ config/
 │   └── events.cjs        шината RelayEvents
-├── tools/                dev-smoke, export-db, import-db, maps, golden/
+├── tools/                dev-smoke, export-db, import-db, maps, golden/, pw.py (пуска браузърните проверки)
 ├── test-b0/              тестове (node:test *.test.mjs, Playwright *.py, fixtures/)
 ├── golden/               записани „златни“ партии
 ├── deploy/               Docker, nginx, Firebase правила, резервни копия
-├── docs/                 server.md, research/, superpowers/ (стари спецификации и планове), wiki/
-└── _v9-work/             работни проби и скриптове (pw.py, checkall.sh)
+├── media/                картинки за README и 3D моделите на града (media/city)
+└── docs/                 server.md, city-3d-plan.md, superpowers/ (текущи спецификации и планове), wiki/
 ```
 
 ## Кое къде да търсите

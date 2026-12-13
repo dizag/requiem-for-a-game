@@ -8,8 +8,8 @@ const KITS = {
   trees: { capacity: 4000, spacingM: 34, edgeM: 6, trunk: { radiusM: 1.2, heightM: 5 }, crown: { radiusM: 6 },
            trunkColor: 0x6e5a48, crownColor: 0x6f9654, crownAltColor: 0x86a862,
            // the trees as models (owner 2026-12-13: "more realistic"): Kenney Nature Kit (CC0,
-           // docs/research/city-maze/assets/kenney/nature/License.txt), a mix of the names, on a grid of spacingM; heightM ± jitter share
-           models: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["tree_oak", "tree_default", "tree_pineRoundC"], spacingM: 44, heightM: 34,   // owner 2026-12-13: half as many, twice (22 m -> 31 -> 44)
+           // media/city/kenney/nature/License.txt), a mix of the names, on a grid of spacingM; heightM ± jitter share
+           models: { dir: "media/city/kenney/nature/", names: ["tree_oak", "tree_default", "tree_pineRoundC"], spacingM: 44, heightM: 34,   // owner 2026-12-13: half as many, twice (22 m -> 31 -> 44)
            jitter: 0.4,   // each tree 34 m ± 40%
            // owner 2026-12-13: random rocks of random size in the parks too, a share of the trees' spots
            rockShare: 0.15, rockSizeM: 27.5, rockJitter: 0.55,   // owner 2026-12-13: the park rocks 150% bigger (11 m)
@@ -18,25 +18,25 @@ const KITS = {
   // the one-cell-thin walls (the quays, the ghosts' house in the middle) as a row of rocks on a low
   // plinth (owner 2026-12-13: "make them with stones"); stepM between rocks, none nearer than endM to a
   // wall's end; sizeM: a rock's widest side ± jitter share; tall: that much higher than the model is
-  rocks: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["rock_largeA", "rock_largeC", "rock_smallA"],
+  rocks: { dir: "media/city/kenney/nature/", names: ["rock_largeA", "rock_largeC", "rock_smallA"],
            capacity: 3000, stepM: 40, endM: 4,   // half as many (20 m -> 40)
            treeShare: 0.4, sizeM: 15, jitter: 0.25, tall: 2.1,
            // the models' own brown earth and green grass were out of the day's palette (owner 2026-12-13):
            // each material by name in the plinths' stone colours (a name not here keeps its own)
            paint: { dirt: 0xa99c88, grass: 0xcfc6b4, _defaultMat: 0xb8ad9a } },
   // a quarter: buildings on square lots along every block's edge, side by side, fronts to the
-  // streets, a courtyard inside. The models: Kenney city kits (CC0, docs/research/city-maze/assets/kenney/<kit>/License.txt),
+  // streets, a courtyard inside. The models: Kenney city kits (CC0, media/city/kenney/<kit>/License.txt),
   // each kit one folder with its own Textures/colormap.png. Which kit a lot takes: by its block's
   // zone (distance from the board's centre, 0 middle .. 1 corner; the first zone with d <= upTo),
   // `mix` gives each kit's weight. lotM: one lot's side; fill: the share of the lot a building's
   // longest side takes (the rest is a gap to the next one); heightJitter: ± share of height
   quarter: { kind: "kits",
     kits: {
-      commercial: { dir: "docs/research/city-maze/assets/kenney/commercial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n"] },
-      tall: { dir: "docs/research/city-maze/assets/kenney/commercial/", names: ["building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e"] },
-      suburban: { dir: "docs/research/city-maze/assets/kenney/suburban/", names: ["building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e", "building-type-f", "building-type-g", "building-type-h", "building-type-i", "building-type-j", "building-type-k", "building-type-l", "building-type-m", "building-type-n", "building-type-o", "building-type-p", "building-type-q", "building-type-r", "building-type-s", "building-type-t", "building-type-u"] },
-      industrial: { dir: "docs/research/city-maze/assets/kenney/industrial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n", "building-o", "building-p", "building-q", "building-r", "building-s", "building-t", "water-tower"] },
-      modular: { dir: "docs/research/city-maze/assets/kenney/modular/", names: ["building-sample-house-a", "building-sample-house-b", "building-sample-house-c", "building-sample-tower-a", "building-sample-tower-b", "building-sample-tower-c", "building-sample-tower-d"] },
+      commercial: { dir: "media/city/kenney/commercial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n"] },
+      tall: { dir: "media/city/kenney/commercial/", names: ["building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e"] },
+      suburban: { dir: "media/city/kenney/suburban/", names: ["building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e", "building-type-f", "building-type-g", "building-type-h", "building-type-i", "building-type-j", "building-type-k", "building-type-l", "building-type-m", "building-type-n", "building-type-o", "building-type-p", "building-type-q", "building-type-r", "building-type-s", "building-type-t", "building-type-u"] },
+      industrial: { dir: "media/city/kenney/industrial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n", "building-o", "building-p", "building-q", "building-r", "building-s", "building-t", "water-tower"] },
+      modular: { dir: "media/city/kenney/modular/", names: ["building-sample-house-a", "building-sample-house-b", "building-sample-house-c", "building-sample-tower-a", "building-sample-tower-b", "building-sample-tower-c", "building-sample-tower-d"] },
     },
     zones: [
       { upTo: 0.3, mix: { tall: 3, commercial: 4, modular: 1 } },
@@ -68,11 +68,11 @@ const KITS = {
   landmarks: { plazaM: 12, footShare: 0.8, plazaColor: 0xc8bfae, list: [
     // St Alexander Nevsky, Sofia (owner 2026-12-12); first, so it always gets a block. The generated
     // model with its colour picture as JPEG (nevsky_trellis.glb → 14 MB, the shape the same)
-    { url: "docs/research/city-maze/assets/models/nevsky.glb", sizeM: 85, grow: 1.18, name: "landmark.nevsky" },
+    { url: "media/city/models/nevsky.glb", sizeM: 85, grow: 1.18, name: "landmark.nevsky" },
     // Sacré-Cœur: its colour picture as JPEG 2048 like Nevsky (owner 2026-12-12: phones waited on it; 41.7 → 19.8 MB)
-    { url: "docs/research/city-maze/assets/models/sacreCoeurD.glb", sizeM: 90, name: "landmark.sacreCoeur" },
-    { url: "docs/research/city-maze/assets/models/brandenburg_trellis.glb", sizeM: 70, name: "landmark.brandenburg" },
-    { url: "docs/research/city-maze/assets/models/nyBricksW_trellis.glb", sizeM: 60, name: "landmark.nyBricks" },
+    { url: "media/city/models/sacreCoeurD.glb", sizeM: 90, name: "landmark.sacreCoeur" },
+    { url: "media/city/models/brandenburg_trellis.glb", sizeM: 70, name: "landmark.brandenburg" },
+    { url: "media/city/models/nyBricksW_trellis.glb", sizeM: 60, name: "landmark.nyBricks" },
   ] },
   material: { metalnessScale: 0.1, roughnessMin: 0.6 },   // the generated models come out too shiny
 };
@@ -81,8 +81,8 @@ const KITS = {
 // the ghost as it was by day: ghost5, a model with orange parts that take the ghost's colour (owner
 // 2026-12-13: ghost3 is for the night map only); a phone takes its 1024 px copy (city-look.js: phone)
 const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.15, shade: 1 } },
-  ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5.glb", glow: 0.35, shade: 1, metal: 1, glowOwn: false, neon: null } },
-  phone: { ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5-phone.glb" } } } };
+  ghost: { model: { url: "media/city/models/vehicles/veh-ghost5.glb", glow: 0.35, shade: 1, metal: 1, glowOwn: false, neon: null } },
+  phone: { ghost: { model: { url: "media/city/models/vehicles/veh-ghost5-phone.glb" } } } };
 
 export const CITY_LOOKS = Object.freeze({
   key: "look", fallback: "buildings",   // owner 2026-12-14: the day city is the default

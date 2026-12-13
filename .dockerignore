@@ -6,14 +6,10 @@ node_modules
 .superpowers
 .worktrees
 .codegraph
-_v9-work
 logs-lobby
-docs/*
-!docs/research
-docs/research/*
-!docs/research/city-maze
-docs/research/city-maze/*
-!docs/research/city-maze/assets
+docs
+media/readme
+.dbg
 test-b0
 __pycache__
 *.pyc

@@ -35,7 +35,7 @@
 # Screenshots go to PAC_SHOTS (default: a new temp dir), printed at the end.
 # Own relay on a free port (PAC_SIEGE_PORT pins it), killed by its PID.
 # Run (cwd = the repo):
-#   PAC_PAGE=index.html <venv>/python -I _v9-work/pw.py test-b0/test-siege.py
+#   PAC_PAGE=index.html <venv>/python -I tools/pw.py test-b0/test-siege.py
 # The gate is split (final review M10): siege_lib.py (constants, probes,
 # tabs), siege_walk.py (walks, canvas probes), siege_s1_s4.py and
 # siege_s5_s7.py (the steps); this file starts the relay and runs them.

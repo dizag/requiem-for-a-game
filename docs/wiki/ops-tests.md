@@ -55,7 +55,7 @@ node --test --test-timeout=20000 test-b0/side-command.test.mjs   # с таван
 Нужна е виртуалната среда `~/projects/.venvs/playwright`. Всеки гейт пуска свое реле на свободен порт и го спира по PID (`test-b0/test-siege.py:35-37`).
 
 ```
-PAC_PAGE=index.html ~/projects/.venvs/playwright/bin/python -I _v9-work/pw.py test-b0/test-siege.py
+PAC_PAGE=index.html ~/projects/.venvs/playwright/bin/python -I tools/pw.py test-b0/test-siege.py
 ```
 
 Гейтове: `test-b0-owned.py`, `test-ghost-types.py`, `test-siege.py`, `test-world.py`, `test-admin.py`, `test-probe-plugin.py`, `panel_steps.py`. Помощни: `siege_lib.py`, `siege_s1_s4.py`, `siege_s5_s7.py`, `siege_walk.py`.
@@ -76,9 +76,5 @@ FIRESTORE_EMULATOR_HOST=127.0.0.1:8180 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:909
 ```
 node tools/dev-smoke.cjs --url ws://127.0.0.1:8787/room
 ```
-
-## Остарели скриптове
-
-`_v9-work/checkall.sh` изброява стари тестове от корена, които вече ги няма. Не разчитай на него.
 
 ← [Пускане локално](ops-local.md) · Следваща: [Пускане в продукция →](ops-deploy.md)

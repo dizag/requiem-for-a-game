@@ -22,3 +22,8 @@ deploy/dev.env
 
 # debug tools: player tickets (tools/dbg)
 .dbg/
+
+# this machine's own Claude Code settings
+.claude/settings.local.json
+# browser-gate screenshots (PAC_SHOTS default)
+shots/

@@ -90,7 +90,7 @@ const STATIC_GZIP = Object.freeze({ exts: Object.freeze([".html", ".js", ".json"
    under these folders goes out as name.<hash>.ext (hash: the first `len` hex of its sha256); the
    browser keeps it maxAgeS and never asks again. The pages (.html) are asked anew each time and
    carry the list (server/http/stamps.cjs). */
-const STATIC_STAMP = Object.freeze({ dirs: Object.freeze(["src", "docs/research/city-maze/assets"]),
+const STATIC_STAMP = Object.freeze({ dirs: Object.freeze(["src", "media/city"]),
   exts: Object.freeze([".js", ".json", ".glb", ".gltf", ".bin", ".png", ".jpg", ".webp", ".ktx2", ".css", ".svg"]),
   len: 10, maxAgeS: 31536000 });
 const PAUSE_KEEP_MS = 2000;   // keepalive-ът държи LS-pause жива (LS чака 60 s)

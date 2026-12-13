@@ -1,5 +1,5 @@
 // command-panel.test.mjs — the COMMAND (ghost control) panel redesign
-// (spec docs/superpowers/specs/2026-11-29-command-panel-design.md).
+// (spec 2026-11-29-command-panel-design.md, in git history).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/config/numbers.js";

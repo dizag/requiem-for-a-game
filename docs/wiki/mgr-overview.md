@@ -25,7 +25,7 @@
 
 ## Кратка история
 - Предишната версия е в `/Users/dizag/projects/pacman-scroll-maze`. Тя не се пипа и не е описана тук.
-- Етапите (фази A → E+) са описани в `docs/superpowers/GUIDE.md`. Старите планове и описания са в `docs/superpowers/specs` и `docs/superpowers/plans` (2026-11-14 … 2026-12-06).
+- Текущите планове и описания са в `docs/superpowers/specs` и `docs/superpowers/plans`. По-старите (ноември 2026) са само в историята на git.
 
 ---
 ← [Начало](Home.md) · Следваща: [Състояние →](mgr-status.md)

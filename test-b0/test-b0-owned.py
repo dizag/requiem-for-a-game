@@ -2,7 +2,7 @@
 # remembered by the relay, and the ?dev=visit check, on the new page.
 #
 # Own relay on :8834 (PAC_OWNED_PORT moves it), spawned like
-# _v9-work/test-conquest-net.js and killed by its PID at the end. The page is
+# the old test-conquest-net.js and killed by its PID at the end. The page is
 # served by that relay from this repo (PAC_PAGE, default index.html).
 #   O1 MY MAZE (a real click on the lobby row) -> the page plays conquest;
 #      a win injected through the world (dots cleared, towers taken) -> the
@@ -28,7 +28,7 @@
 #      (aggressive: the panel, the first live ghost) kills hero 1 within
 #      600 ticks of the bot walking into its range.
 # Run (cwd = the repo):
-#   <venv>/python3 -I _v9-work/pw.py test-b0/test-b0-owned.py
+#   <venv>/python3 -I tools/pw.py test-b0/test-b0-owned.py
 import json, os, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

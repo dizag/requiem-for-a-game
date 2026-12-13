@@ -1,11 +1,11 @@
-# _v9-work/pw.py — run the Playwright gates with the CACHED chromium build.
+# tools/pw.py — run the Playwright gates with the CACHED chromium build.
 #
 # The installed playwright wants chromium build 1248, but only 1234 is in the
 # cache (no download without the owner's OK). Importing this module patches
 # BrowserType.launch so every chromium launch gets that executable_path.
 #
-#   gate of its own:   sys.path.insert(0, <_v9-work>); import pw
-#   any existing gate: python3 -I _v9-work/pw.py test-pvp-kill.py
+#   gate of its own:   sys.path.insert(0, <tools>); import pw
+#   any existing gate: python3 -I tools/pw.py test-pvp-kill.py
 #   (the gate file itself stays untouched)
 # PAC_CHROME=<path> overrides the binary.
 import os, sys, runpy
