@@ -7,7 +7,7 @@ export class ModelTrees {
   constructor(scene, cfg, models) {
     const t = cfg.trees, m = t.models;
     this.cfg = t;
-    this.scatter = new ModelScatter(scene, models, { urls: m.names.map((n) => m.dir + n + ".glb"), name: "load.nature", capacity: t.capacity, fit: "height" });
+    this.scatter = new ModelScatter(scene, models, { urls: m.names.map((n) => m.dir + n + ".glb"), name: "load.nature", capacity: t.capacity, fit: "height", soften: cfg.material });
   }
 
   clear() { this.scatter.clear(); }

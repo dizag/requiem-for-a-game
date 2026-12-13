@@ -8,7 +8,7 @@ export class RockFences {
   constructor(scene, cfg, models) {
     const r = cfg.rocks;
     this.cfg = cfg;
-    this.scatter = new ModelScatter(scene, models, { urls: r.names.map((n) => r.dir + n + ".glb"), name: "load.nature", capacity: r.capacity, fit: "foot", paint: r.paint });
+    this.scatter = new ModelScatter(scene, models, { urls: r.names.map((n) => r.dir + n + ".glb"), name: "load.nature", capacity: r.capacity, fit: "foot", paint: r.paint, soften: cfg.material });
   }
 
   clear() { this.scatter.clear(); }

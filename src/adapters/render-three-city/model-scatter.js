@@ -6,7 +6,7 @@
 import * as THREE from "three";
 
 export class ModelScatter {
-  /** o: {urls, name (the start screen's lang key), capacity (copies of each model), fit: "height" | "foot", paint?} */
+  /** o: {urls, name (the start screen's lang key), capacity (copies of each model), fit: "height" | "foot", paint?, soften?} */
   constructor(scene, models, o) {
     this.scene = scene; this.o = o; this.kinds = null; this.spots = [];
     this.mats = new Map();
@@ -41,12 +41,19 @@ export class ModelScatter {
     return parts;
   }
 
-  // the material in the colour o.paint gives its name, one copy per name for all models
+  // the material made fit for the look: o.soften {metalnessScale, roughnessMin} (the kits come fully
+  // metal, which with nothing to reflect looks black), and the colour o.paint gives its name; one copy each
   #paint(mat) {
-    const hex = this.o.paint?.[mat.name];
-    if (hex === undefined) return mat;
-    if (!this.mats.has(mat.name)) { const m = mat.clone(); m.color.setHex(hex); this.mats.set(mat.name, m); }
-    return this.mats.get(mat.name);
+    const hex = this.o.paint?.[mat.name], soft = this.o.soften;
+    if (hex === undefined && !soft) return mat;
+    if (!this.mats.has(mat.uuid)) {
+      const m = mat.clone();
+      if (hex !== undefined) m.color.setHex(hex);
+      if (soft && "metalness" in m) m.metalness *= soft.metalnessScale;
+      if (soft && "roughness" in m) m.roughness = Math.max(m.roughness, soft.roughnessMin);
+      this.mats.set(mat.uuid, m);
+    }
+    return this.mats.get(mat.uuid);
   }
 
   #draw({ pick, x, y, z, size, turn, tall }) {
