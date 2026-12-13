@@ -14,7 +14,7 @@ const KITS = {
   // plinth (owner 2026-12-13: "make them with stones"); stepM between rocks, none nearer than endM to a
   // wall's end; sizeM: a rock's widest side ± jitter share; tall: that much higher than the model is
   rocks: { dir: "docs/research/city-maze/assets/kenney/nature/", names: ["rock_largeA", "rock_largeC", "rock_smallA"],
-           capacity: 3000, stepM: 9, endM: 4, sizeM: 15, jitter: 0.25, tall: 2.1,
+           capacity: 3000, stepM: 13, endM: 4, sizeM: 15, jitter: 0.25, tall: 2.1,
            // the models' own brown earth and green grass were out of the day's palette (owner 2026-12-13):
            // each material by name in the plinths' stone colours (a name not here keeps its own)
            paint: { dirt: 0xa99c88, grass: 0xcfc6b4, _defaultMat: 0xb8ad9a } },
