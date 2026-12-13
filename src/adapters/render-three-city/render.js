@@ -7,6 +7,7 @@
 /** @typedef {import("../../core/view.js").View} View */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { Stage } from "./stage.js";
 import { MazeMesh } from "./maze-mesh.js";
 import { Quarters } from "./quarters.js";
@@ -29,11 +30,12 @@ import { warmScene } from "./gpu-warm.js";
 import { createModelLoads } from "./model-loads.js";
 import { pageStamp } from "./stamped-url.js";
 
-// the models' own files too (a building's Textures/colormap.png) under their stamped names
+// the models' own files too (a building's Textures/colormap.png) under their stamped names; a model
+// whose shape is packed (EXT_meshopt_compression, owner 2026-12-13: the ghost 14 -> 5 MB) is unpacked here
 function stampedLoader() {
   const files = new THREE.LoadingManager();
   files.setURLModifier(pageStamp);
-  return new GLTFLoader(files);
+  return new GLTFLoader(files).setMeshoptDecoder(MeshoptDecoder);
 }
 
 // what stands on the blocks, by CITY_3D.quarter.kind (the look, src/config/city-looks.js)

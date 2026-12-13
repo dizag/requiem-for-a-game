@@ -14,7 +14,7 @@ export const CITY_3D = Object.freeze({
   // memory: a 3x screen, 4096 px shadows): laid over the look (app/city-look.js), lighter
   phone: { gpu: { antialias: false, maxDpr: 2 }, light: { shadowMapPx: 1024 }, decal: { anisotropy: 2 },
            // the same ghost with 1024 px pictures (11 MB, not 20): the whole one froze the phone while loading
-           ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5-phone.glb" } } },
+           ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost3-phone.glb" } } },
   // the wall rectangles (render-three-city/wall-rects.js): a block is a stone plinth with houses on it,
   // a block on the map's edge a park, a one-cell-thin rectangle a low quay with a parapet
   plinths: {
@@ -76,8 +76,10 @@ export const CITY_3D = Object.freeze({
   // opacity at its middle, color; the model flies after it as the boat does (chase: boat-chase.js, flight: flight.js)
   ghost: { radiusM: 15, hoverM: 36, colors: [0xff4d4d, 0xff9be0, 0x4de1ff, 0xffb347], glow: 0.25,
            eyes: { eyeShare: 0.3, pupilShare: 0.15, aheadShare: 0.78, upShare: 0.25, apartShare: 0.4 },
-           model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5.glb", lengthM: 70, offDeg: 90,
-                    accent: { sat: 0.35, minV: 0.25, hueFrom: 12, hueTo: 65, soft: 0.15 }, glow: 0.03, shade: 0.25 },  // shade: the model's colour times this (owner 2026-12-12: darker ghosts)
+           model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost3.glb", lengthM: 70, offDeg: 90,
+                    accent: { sat: 0.35, minV: 0.25, hueFrom: 12, hueTo: 65, soft: 0.15 }, glow: 5, shade: 0.2, metal: 0.1, glowOwn: true },
+                    // shade: the model's colour times this; metal: its metalness times this; glowOwn: it glows in the
+                    // ghost's own colour (owner 2026-12-13: ghost3 is grey and metal, dark on the night map)
            eatenFadeS: 0.25,                  // eaten: the model fades out where it was hit this fast, then only the eyes fly home
            shadow: { radiusCells: 0.45, liftM: 0.1, opacity: 0.55, color: 0x0a1020 },
            chase: { perS: 8, snapCells: 1.5, minSpeed: 0.8, maxStepS: 0.05 },

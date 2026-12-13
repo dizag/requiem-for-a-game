@@ -52,7 +52,7 @@ server {
     # its login API; blob:/data: in connect-src: GLTFLoader fetches the
     # models' embedded textures through blob: URLs
     include /srv/site/conf/csp.conf;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' $csp_inline https://cdn.jsdelivr.net https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: wss://${PAC_DOMAIN} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' $csp_inline https://cdn.jsdelivr.net https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: wss://${PAC_DOMAIN} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     charset utf-8;
     # the page's ~300 files and the 3D models go packed (owner 2026-12-12: slow on a phone)
     gzip on;

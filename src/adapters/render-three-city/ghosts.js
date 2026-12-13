@@ -44,11 +44,12 @@ export class Ghosts {
   // a ghost gets its own copy of the model, with materials of its own (its own colour map)
   #dress(g) {
     if (!this.model || g.ship) return;
-    const ship = this.model.clone(true), { glow, shade } = this.cfg.ghost.model;
+    const ship = this.model.clone(true), { glow, shade, metal = 1 } = this.cfg.ghost.model;
     ship.traverse((o) => {
       if (!o.isMesh) return;
       o.material = o.material.clone();
       o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveIntensity = glow; o.material.color.multiplyScalar(shade);
+      o.material.metalness *= metal;   // a metal model has nothing to mirror in the night city: it goes black
     });
     g.ship = ship; g.tilt.add(ship); g.body.visible = false; g.tint = null;
   }
@@ -57,7 +58,8 @@ export class Ghosts {
   #tint(g, color) {
     if (!g.ship || !this.paint || g.tint === color) return;
     const map = this.paint.map(color);
-    g.ship.traverse((o) => { if (o.isMesh) { o.material.map = map; o.material.emissiveMap = map; o.material.needsUpdate = true; } });
+    const own = this.cfg.ghost.model.glowOwn;   // a model with no accent parts glows in the ghost's colour
+    g.ship.traverse((o) => { if (o.isMesh) { o.material.map = map; o.material.emissiveMap = map; if (own) o.material.emissive.set(color); o.material.needsUpdate = true; } });
     g.tint = color;
   }
 
