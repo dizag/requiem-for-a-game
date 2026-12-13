@@ -429,3 +429,25 @@ test("clans trial: \"delivered\" names the owner of the destination maze", () =>
   report(w, d, { k: "atGoal", seat: 0 });
   assert.deepEqual(got, [{ cid: "p1", id: "m1", owner: "p9" }]);
 });
+
+// owner 2026-12-14: a reload loses the page's mission window; the home ask
+// (every socket's first word) brings it back, carried or in hand
+test("remind: a carrier's window again; nobody else told", () => {
+  const w = make();
+  const a = room(w, "A", { x: 0, y: 0 }, ["p1"]);
+  floor(w, "m1", "A", { x: 4, y: 5 });
+  report(w, a, { k: "pkgTaken", seat: 0, x: 4, y: 5, drop: null });
+  w.sent.length = 0;
+  w.carry.remind("p1");
+  assert.deepEqual(w.sent, [{ cid: "p1", msg: { t: "mission", id: "m1", dest: { x: 3, y: 0, label: "L30" },
+                                                 reward: 300, left: 600000 - 1000 } }]);
+  w.carry.remind("p2");
+  w.carry.remind(null);
+  assert.equal(w.sent.length, 1);
+  // in hand (out of a room alive): still reminded
+  a.players[0] = null;
+  w.events.emit("seatOut", { r: a, seat: 0, cid: "p1", dead: false });
+  w.carry.remind("p1");
+  assert.equal(w.sent.length, 2);
+  assert.equal(w.sent[1].msg.id, "m1");
+});

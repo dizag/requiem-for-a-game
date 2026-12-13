@@ -314,7 +314,8 @@ const mapPick = (code) => {
 };
 const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap") },
   cellPx: DEFAULTS.WORLDMAP_CELL_PX, palette: loadAssets().get("worldmap"),
-  goal: () => mission.goal()?.dest ?? null,
+  // owner 2026-12-14: the destination pulses whenever a package is carried
+  goal: () => mission.model.dest,
   marks: () => command.marks(), onPick: mapPick, book: command.book, startOpen: true });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);

@@ -156,6 +156,12 @@ class MissionCarry {
     this.send(cid, { t: "mission", id: m.id, dest: { x: m.dest.x, y: m.dest.y, label },
                      reward: m.reward, left: Math.max(0, m.until - this.clock.now()) });
   }
+  // owner 2026-12-14: a reload loses the page's window; the home ask
+  // brings it back to a carrier (carried or in hand)
+  remind(cid) {
+    const m = cid && this.book.loaded ? this.book.carriedBy(cid) : null;
+    if (m) this.tell(cid, m);
+  }
   // one mission per player, the first stays: the second lies on its cell
   // again (its pkgPlaced settles the cell; no stamp: lost, placed on the
   // room's next join). No mission on that cell: nothing to put back.

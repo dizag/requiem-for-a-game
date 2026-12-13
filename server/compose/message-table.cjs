@@ -8,10 +8,11 @@
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
-                        missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk, missionSale, courier, clanSide = { table: {} } }) {
+                        missionReports, missionCarry = null, shop, ownerFees, ownerTempo, ownerBait, marketDesk, missionSale, courier, clanSide = { table: {} } }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
-    before: { home: (ws) => worldQueries.onHome(ws) },
+    // owner 2026-12-14: then a carrier's mission window again (a reload lost it)
+    before: { home: (ws) => { worldQueries.onHome(ws); if (missionCarry) missionCarry.remind(ws.cid); } },
     // Siege Task 18 fix round 1: the old lock's frames after siegeNow
     guard: (ws, m) => snapJudge.swapDrops(ws, m),
     table: {
