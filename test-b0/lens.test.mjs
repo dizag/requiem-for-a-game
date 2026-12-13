@@ -102,7 +102,7 @@ test("the page: the two layers over the map, the Settings rows, the 3D map in th
   assert.match(HTML, /body\[data-view="desktop"\]\[data-render="city"\]\[data-lens-dim\] \.lens-dim\{display:block/);
   assert.match(HTML, /at var\(--lens-x\) var\(--lens-y\)/);
   const main = fs.readFileSync(new URL("../src/app/main.js", import.meta.url), "utf8");
-  assert.match(main, /extras: \[\(dlg\) => createLensRows\(/);
+  assert.match(main, /extras: \[[\s\S]*?\(dlg\) => createLensRows\(/);
   assert.match(main, /onFocus: lensLayers\.focus/);
   const city = fs.readFileSync(new URL("../src/adapters/render-three-city/render.js", import.meta.url), "utf8");
   assert.match(city, /opts\.onFocus\?\.\(boatFocus\(view\)\)/);

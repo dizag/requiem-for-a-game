@@ -66,6 +66,10 @@ import { LENS } from "../config/lens.js";
 import { createLensStore, effectsForLook } from "./lens/store.js";
 import { mountLensLayers } from "../adapters/hud-dom/lens-layers.js";
 import { createLensRows } from "../adapters/hud-dom/settings-lens.js";
+import { LOOK_CHOICE } from "../config/look-choice.js";
+import { chooseLook } from "./look/choice.js";
+import { createLookPick } from "./look/pick.js";
+import { createLookRows } from "../adapters/hud-dom/settings-look.js";
 import { keyLabel } from "../adapters/hud-dom/key-label.js";
 import { KEY_ACTIONS, KEY_SLOTS, DEFAULT_BINDINGS } from "../config/keys.js";
 import { SOUND_GROUPS, VOLUME_DEFAULTS, VOLUME_CURVE } from "../config/audio.js";
@@ -160,10 +164,15 @@ const seatTints = createSeatTints();   // the other players' map colours
 // the delivery guide (owner 2026-12-06): the door to leave by, while I carry a package
 // desktop mode Task 7: the desktop canvas is CSS px x DPR, so the fit's px numbers are too (desk-scale.js)
 // ?render=city (docs/city-3d-plan.md): the 3D city instead of the 2D canvas; it loads only when asked
-const cityWanted = new URLSearchParams(location.search).get(CITY_3D.query.key) === CITY_3D.query.value;
-// ?look= which version of the city (src/config/city-looks.js; owner 2026-12-12: to compare them)
-// a phone gets the lighter city (CITY_3D.phone: its graphics memory is small)
-const look = cityLook(CITY_3D, CITY_LOOKS, new URLSearchParams(location.search).get(CITY_LOOKS.key), { phone: !isDesktopBrowser(navigator) });
+// owner 2026-12-14: the look is picked in Settings (kept in the browser); the address still wins
+// (?render=city&look=<name>, ?render=classic); none: the day city (src/app/look/choice.js)
+const lookPick = createLookPick({ storage: storeOf("localStorage"), key: LOOK_CHOICE.storageKey, href: () => location.href,
+                                  go: (url) => location.replace(url), drop: [CITY_3D.query.key, CITY_LOOKS.key] });
+const pageAsks = new URLSearchParams(location.search);
+const chosen = chooseLook((k) => pageAsks.get(k), lookPick.saved(), { query: CITY_3D.query, looks: CITY_LOOKS, choice: LOOK_CHOICE });
+const cityWanted = chosen !== LOOK_CHOICE.classic;
+// the city's look (src/config/city-looks.js); a phone gets the lighter city (CITY_3D.phone: its graphics memory is small)
+const look = cityLook(CITY_3D, CITY_LOOKS, chosen, { phone: !isDesktopBrowser(navigator) });
 // the canvas's sharpness: the screen's, no more than the city's maxDpr
 const dprOf = () => Math.min(window.devicePixelRatio || 1, cityWanted ? look.config.gpu.maxDpr : Infinity);
 const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, dprOf), sprites: DRAW, reload: () => location.reload(),
@@ -200,7 +209,9 @@ bindVolumes(settings, sound.setVolume, VOLUME_CURVE);
 const settingsPanel = createSettingsPanel({ doc: document, button: $("settingsBtn"), t, store: settings,
   actions: KEY_ACTIONS, groups: SOUND_GROUPS, label: keyLabel,
   tpl: { panel: "settingsTpl", volume: "settingsVolTpl", key: "settingsKeyTpl" },
-  extras: [(dlg) => createLensRows({ host: dlg.querySelector('[data-rows="lens"]'), tpl: $("settingsLensTpl"), t, store: lens })] });
+  extras: [(dlg) => createLookRows({ host: dlg.querySelector('[data-rows="look"]'), tpl: $("settingsLookTpl"), t,
+                                     names: LOOK_CHOICE.order, current: chosen, pick: lookPick.pick }),
+           (dlg) => createLensRows({ host: dlg.querySelector('[data-rows="lens"]'), tpl: $("settingsLensTpl"), t, store: lens })] });
 // owner 2026-12-09: what the page waits on spins until the answer (wait.maxMs at most)
 const newWaitBook = () => new WaitBook({ now: () => performance.now(), maxMs: DEFAULTS.WAIT_MAX,
   after: (ms, f) => { setTimeout(f, ms); } });

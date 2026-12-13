@@ -1,6 +1,6 @@
-// src/config/city-looks.js — the 3D city's looks, picked in the address: ?render=city&look=<name>
-// (owner 2026-12-12: "a parameter in the address to switch between all the versions"; with no
-// render=city the game is the 2D canvas). Each look is only what it changes in CITY_3D
+// src/config/city-looks.js — the 3D city's looks, picked in Settings or in the address:
+// ?render=city&look=<name> (owner 2026-12-12; owner 2026-12-14: the day city, buildings, is the default,
+// the others and the classic 2D a button away; src/app/look/choice.js). Each look is only what it changes in CITY_3D
 // (city-3d.js, the neon look); src/app/city-look.js lays it over. null switches a part off.
 // the ready-made buildings, landmarks and trees (kit-quarters.js), shared by both building looks
 const KITS = {
@@ -85,7 +85,7 @@ const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.1
   phone: { ghost: { model: { url: "docs/research/city-maze/assets/models/vehicles/veh-ghost5-phone.glb" } } } };
 
 export const CITY_LOOKS = Object.freeze({
-  key: "look", fallback: "neon",
+  key: "look", fallback: "buildings",   // owner 2026-12-14: the day city is the default
   list: {
     // the neon towers in the maze, no city round it (the newest)
     neon: {},
