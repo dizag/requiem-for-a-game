@@ -49,6 +49,8 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.relay
     image: pacman-relay:dev
+    # owner 2026-12-13: the admin page's restart / world wipe exit the relay; Docker starts it again
+    restart: unless-stopped
     depends_on:
       emulators:
         condition: service_healthy

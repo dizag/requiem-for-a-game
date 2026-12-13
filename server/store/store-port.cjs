@@ -36,6 +36,7 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
     square: (sq) => { data.squares[cellKey(sq)] = { ...sq, fee: sq.fee === undefined ? null : sq.fee }; },
     record: (rec) => { data.records[rec.code] = rec; },
     dropRecord: (code) => { delete data.records[code]; },
+    dropSquare: (x, y) => { delete data.squares[x + "," + y]; },
     known: (pid, cells) => { data.known[pid] = cells.slice(); },
     // the caller has checked that the balance stays >= 0
     points: (pid, delta, why, ref) => {
@@ -70,6 +71,7 @@ function tableWrites(data, { ledgerKeep, historyKeep, achievementsKeep }) {
     square: (op) => w.square(op.sq),
     record: (op) => w.record(op.rec),
     dropRecord: (op) => w.dropRecord(op.code),
+    dropSquare: (op) => w.dropSquare(op.x, op.y),
     known: (op) => w.known(op.pid, op.cells),
     points: (op) => w.points(op.pid, op.delta, op.why, op.ref),
     dropPlayer: (op) => w.dropPlayer(op.pid),

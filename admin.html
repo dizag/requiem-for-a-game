@@ -29,7 +29,9 @@
   table{border-collapse:collapse;width:100%}
   th,td{text-align:left;padding:4px 8px;border-bottom:1px solid rgba(77,242,255,.12);vertical-align:top}
   #numbers table{table-layout:fixed}
-  #numbers th:nth-child(1){width:26%}#numbers th:nth-child(2){width:12%}#numbers th:nth-child(3){width:11%}#numbers th:nth-child(4){width:14%}
+  #numbers th:nth-child(1){width:24%}#numbers th:nth-child(2){width:15%}#numbers th:nth-child(3){width:11%}#numbers th:nth-child(4){width:14%}
+  /* owner 2026-12-13: a long value ("110 % of base speed") wraps in its column instead of running over the next one */
+  #numbers td.num{white-space:normal;overflow-wrap:anywhere}
   .legend{margin:0 0 6px;color:#9fb0e8;font-size:11px;line-height:1.4}
   th{color:#9fb0e8;font-weight:400;font-size:11px}
   td.num{color:#4df2ff;white-space:nowrap}
@@ -70,6 +72,13 @@
   .watchbox{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
   #squareCard{flex:1 1 220px;min-width:200px}
   #squareCard h3:first-child{margin-top:0}
+  /* owner 2026-12-13: the relay's stop buttons and their confirm dialog */
+  #power .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+  dialog.adm-confirm:modal{max-width:min(92vw,440px);color:#cfe0ff;background:rgba(7,11,30,.98);
+    border:1px solid rgba(255,94,200,.6);border-radius:14px;padding:14px;overscroll-behavior:contain}
+  dialog.adm-confirm::backdrop{background:rgba(2,4,14,.6)}
+  dialog.adm-confirm h2{margin:0 0 8px;color:#ffd27a}
+  dialog.adm-confirm .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
   /* UI audit (accessibility guide): visible keyboard focus, 44px touch targets, forced-colors */
   :where(button,input,[tabindex]):focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
   @media (pointer:coarse){button{min-height:44px}}
@@ -108,6 +117,16 @@
   <div id="login"></div>
   <div id="main" hidden>
     <div class="top"><span></span><button type="button" class="alt" data-x="logout" data-t="admin.logout"></button></div>
+    <!-- owner 2026-12-13: the relay's stop buttons (src/app/admin/main.js cmd.ask -> the dialog -> cmd.yes) -->
+    <section id="power" class="panel"><h2 data-t="admin.power.title"></h2>
+      <p class="legend" data-t="admin.power.legend"></p>
+      <div class="row"><button type="button" data-x="askRestart" data-t="admin.power.restart"></button>
+        <button type="button" class="alt" data-x="askWipe" data-t="admin.power.wipe"></button></div>
+      <div class="err" data-f="note"></div></section>
+    <dialog id="admConfirm" class="adm-confirm" aria-labelledby="admConfirmAsk"><h2 id="admConfirmAsk" data-f="ask"></h2>
+      <p class="legend" data-f="detail"></p>
+      <div class="row"><button type="button" class="alt" data-x="yes" data-f="yes"></button>
+        <button type="button" data-x="no" data-t="admin.power.no" autofocus></button></div></dialog>
     <section id="world" class="panel"><h2 data-t="admin.world.title"></h2>
       <p class="legend" data-t="admin.world.legend"></p>
       <div class="duo"><div id="worldMap"></div>

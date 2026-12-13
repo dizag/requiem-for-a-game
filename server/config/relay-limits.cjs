@@ -102,6 +102,10 @@ const ADMIN_TRIES = 5;
 /* Task 3: a logged-in admin socket outside a room hears {t:"adminRooms"}
    right after login and every ADMIN_LIST_MS. */
 const ADMIN_LIST_MS = 1000;
+/* owner 2026-12-13: the admin's restart / world wipe: the answer goes out,
+   then the relay waits ADMIN_DOWN_MS (the answer leaves) and exits; Docker
+   starts it again (restart: unless-stopped) */
+const ADMIN_DOWN_MS = 300;
 const HOLD_MS = 60000;        // lockstep.js HOLD_MS: the longest common pause
 const PEER_PAUSE_MS = 4000;   // lockstep.js: one `p` holds the peers this long
 /* ---------- КЪДЕ Е ВСЕКОЕ ТАБЛО: релето СМЯТА, вместо да гадае ----------
@@ -148,6 +152,6 @@ const ID_MAX = 40;
 module.exports = Object.freeze({
   PROTO, WORLD_OPTS_MAX, CMD_MAX, X_HORIZON, X_PER_TICK, TOP_JUMP, SNAP_MAX, XC_TTL, O_WAIT,
   SWAP_MS, O_LAG, O_AHEAD, O_POLL, HREC_MAX, SLEEP_MAX, MIME, STATIC_GZIP, STATIC_STAMP, PAUSE_KEEP_MS, ADMIN_WAIT_MS,
-  ADMIN_TRIES, ADMIN_LIST_MS, HOLD_MS, PEER_PAUSE_MS, TICK_MS, DLY, TAIL, RELAY_ONLY, NOT_ATTACK,
+  ADMIN_TRIES, ADMIN_LIST_MS, ADMIN_DOWN_MS, HOLD_MS, PEER_PAUSE_MS, TICK_MS, DLY, TAIL, RELAY_ONLY, NOT_ATTACK,
   ID_MAX,
 });

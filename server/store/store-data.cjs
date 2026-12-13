@@ -86,6 +86,8 @@ const OP_CHECKS = {
   square: (op) => isSquare(op.sq) ? null : "a square needs integer x and y",
   record: (op) => isRecord(op.rec) ? null : "a record needs a string code",
   dropRecord: (op) => typeof op.code === "string" ? null : "a code must be a string",
+  // owner 2026-12-13: the admin's world wipe frees every square
+  dropSquare: (op) => Number.isInteger(op.x) && Number.isInteger(op.y) ? null : "dropSquare needs integer x and y",
   known: (op) => isPid(op.pid) && isCells(op.cells) ? null : "known needs a pid and \"x,y\" strings",
   points: (op) => isPid(op.pid) && Number.isInteger(op.delta) && typeof op.why === "string"
     ? null : "points needs a pid, an integer delta and a why",

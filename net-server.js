@@ -246,7 +246,8 @@ function startServer(port) {
                                   randomSeed: () => crypto.randomBytes(4).readUInt32BE(0) });
   const adminFeed = buildAdminSide({ pass: ADMIN_PASS, L, std: PLUGINS.stdRulesHex, registry, records, homes,
     relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
-    knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events });   // admin socket: login, rooms, world map, watch
+    knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events,
+    store, exit: (code) => process.exit(code) });   // owner 2026-12-13: the restart / world wipe buttons   // admin socket: login, rooms, world map, watch
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
   seats.start(); adminFeed.start(); vacancy.start(); eco.start();

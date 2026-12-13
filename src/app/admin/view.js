@@ -23,6 +23,7 @@ const WHY = {
   busy:   () => t("admin.why.busy"),
   net:    () => t("admin.why.net"),
   closed: () => t("admin.why.closed"),
+  down:   () => t("admin.why.down"),
 };
 
 const field = (el, f) => el.querySelector('[data-f="' + f + '"]');
@@ -177,6 +178,20 @@ function createView(doc, cmd){
     rooms(rows){
       setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length }));
       $("roomList").replaceChildren(...(rows.length ? rows.map(roomEl) : [clone("admNoRoomsTpl")]));
+    },
+    // owner 2026-12-13: the stop buttons' confirm dialog; kind = restart | wipe
+    confirm(kind){
+      const d = $("admConfirm");
+      setF(d, "ask", t("admin.power.ask." + kind));
+      setF(d, "detail", t("admin.power.detail." + kind));
+      setF(d, "yes", t("admin.power.yes." + kind));
+      if (!d.open) d.showModal();
+    },
+    confirmClose(){ const d = $("admConfirm"); if (d.open) d.close(); },
+    // the power section's line: a text key and its values ("" = none); off = the buttons wait
+    powerNote(key, params, off){
+      setF($("power"), "note", key ? t(key, params) : "");
+      for (const b of $("power").querySelectorAll("button")) b.disabled = !!off;
     },
     // the canvas the watched room is drawn on
     watchCanvas(){ return $("watchCv"); },

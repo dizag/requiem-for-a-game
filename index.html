@@ -442,6 +442,15 @@
     body[data-view="desktop"] .side .btns{gap:4px}
     body[data-view="desktop"] #cmd button{padding-inline:6px}
   }
+  /* owner 2026-12-13: the clans window over the game (both views) */
+  dialog.clans-modal:modal{box-sizing:border-box;width:min(1020px,96vw);height:min(860px,92vh);padding:0;display:flex;flex-direction:column;
+    overscroll-behavior:contain;color:#cfe9ff;background:rgba(4,6,13,.98);border:1px solid rgba(255,217,74,.6);border-radius:12px;overflow:hidden}
+  dialog.clans-modal::backdrop{background:rgba(2,4,14,.6)}
+  .clans-modal-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,217,74,.3)}
+  .clans-modal-top h1{margin:0;font-size:15px;letter-spacing:1px;color:#ffd94a}
+  .clans-modal-top button{font:inherit;font-size:13px;font-weight:700;padding:8px 14px;min-height:36px;color:#ffeaf9;
+    background:linear-gradient(180deg,#ff5ec8,#9d1f8e);border:0;border-radius:10px;cursor:pointer}
+  .clans-modal iframe{flex:1;width:100%;border:0;background:#04060d}
   /* desktop mode Task 6: the leave dialog (native modal: top layer, Esc, focus) */
   body[data-view="desktop"] dialog.exit-confirm:modal{overscroll-behavior:contain;font-size:14px;color:#cfe9ff;
     background:rgba(7,11,30,.96);border:1px solid rgba(77,242,255,.5);border-radius:12px;padding:14px;width:min(360px,92vw)}
@@ -494,6 +503,8 @@
 <template id="settingsTpl"><dialog class="settings" tabindex="-1" aria-labelledby="settingsTitle"><h1 id="settingsTitle" data-t="settings.title"></h1><section class="settings-vol"><h2 data-t="settings.volume"></h2><div data-rows="volume"></div><div class="settings-r"><button type="button" class="alt" data-act="resetVolumes" data-t="settings.resetVolumes"></button></div></section><section class="settings-keys"><h2 data-t="settings.keys"></h2><p class="settings-note" data-t="settings.keysHint"></p><div data-rows="keys"></div><div class="settings-conflict" data-conflict hidden data-t="settings.conflict"></div><div class="settings-r"><button type="button" class="alt" data-act="resetKeys" data-t="settings.resetKeys"></button></div></section><p class="settings-mobile" data-t="settings.keysMobile"></p><div class="settings-r"><button type="button" data-act="close" data-t="settings.close"></button></div></dialog></template>
 <template id="settingsVolTpl"><div class="settings-vol-row"><label><span class="settings-name" data-name></span><input type="range" min="0" max="100" step="1" data-vol></label><span class="settings-val" data-val></span><button type="button" class="settings-mute" data-mute aria-pressed="false"></button></div></template>
 <template id="settingsKeyTpl"><div class="settings-key-row"><span class="settings-name" data-name></span><button type="button" class="settings-slot" data-slot="0"></button><button type="button" class="settings-slot" data-slot="1"></button></div></template>
+<!-- owner 2026-12-13: the clans page in a window over the game (src/app/view-mode/clans-modal.js clones it, loads the frame on the first open) -->
+<template id="clansModalTpl"><dialog class="clans-modal" aria-labelledby="clansModalTitle"><div class="clans-modal-top"><h1 id="clansModalTitle" data-t="hud.clansTitle"></h1><button type="button" data-act="close" data-t="hud.clansClose"></button></div><iframe data-t-title="hud.clansTitle"></iframe></dialog></template>
 <template id="exitConfirmTpl"><dialog class="exit-confirm" aria-labelledby="exitAsk"><h1 id="exitAsk" data-t="exit.ask"></h1><div class="exit-r"><button type="button" data-act="yes" data-t="exit.yes"></button><button type="button" data-act="no" class="alt" autofocus data-t="exit.no"></button></div></dialog></template>
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
 <template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></div></template>

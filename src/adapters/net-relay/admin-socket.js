@@ -7,6 +7,9 @@
 //            (off | bad | wait | busy)
 //   admin world map: every {t:"adminMap"} after the login goes to
 //            onMap(msg) when given (optional)
+//   owner 2026-12-13: send(o) sends one admin message ({t:"adminRestart"},
+//            {t:"adminWipe", sure:true}); every {t:"adminDown"} answer goes to
+//            onDown(msg) when given (optional)
 //   a socket that fails or closes before the answer rejects with "net".
 // The password is only in this call's closure until it is sent, then the
 // copy is dropped; nothing is stored. No closure here holds `o` itself (its
@@ -14,14 +17,15 @@
 // it, is not kept alive by the socket. close() is the page's own close: it does not call onClose.
 
 /**
- * @param {{url:string, pass:string, onRooms:function(Object[]), onClose:function(string), onMap?:function(Object),
+ * @param {{url:string, pass:string, onRooms:function(Object[]), onClose:function(string), onMap?:function(Object), onDown?:function(Object),
  *   WebSocket?:Function}} o
- * @returns {Promise<{relay:Object, close:function()}>}
+ * @returns {Promise<{relay:Object, close:function(), send:function(Object)}>}
  */
 function openAdmin(o){
   const WS = o.WebSocket || globalThis.WebSocket;
   const { url, onRooms, onClose } = o;
   const onMap = o.onMap || (() => {});
+  const onDown = o.onDown || (() => {});
   let pass = o.pass;
   o = null;
   return new Promise((resolve, reject) => {
@@ -35,7 +39,8 @@ function openAdmin(o){
         if (state !== "wait") return;
         if (m.ok === true){
           state = "in";
-          resolve({ relay: m.relay, close: out });
+          const send = (msg) => { if (state === "in") ws.send(JSON.stringify(msg)); };
+          resolve({ relay: m.relay, close: out, send });
           return;
         }
         out();
@@ -43,6 +48,7 @@ function openAdmin(o){
       },
       adminRooms(m){ if (state === "in") onRooms(Array.isArray(m.rooms) ? m.rooms : []); },
       adminMap(m){ if (state === "in") onMap(m); },
+      adminDown(m){ if (state === "in") onDown(m); },
     };
     ws.onopen = () => { ws.send(JSON.stringify({ t: "admin", pass })); pass = ""; };
     ws.onmessage = (ev) => {

@@ -85,6 +85,7 @@ import { scaledDesk } from "./view-mode/desk-scale.js";
 import { hotkeyCalls, escClosers } from "./view-mode/desktop-calls.js";
 import { escChain } from "./view-mode/esc-chain.js";
 import { createExitConfirm } from "./view-mode/exit-confirm.js";
+import { createClansModal } from "./view-mode/clans-modal.js";
 import { WaitBook } from "./wait/wait-book.js";
 import { LoadingScreen } from "./wait/loading-screen.js";
 import { startPage, marketAsking } from "./start-page.js";
@@ -397,10 +398,12 @@ document.addEventListener("visibilitychange", () => {
 // event log in the side column. "Leave the game?" (Esc with nothing open, EXIT in
 // desktop) leaves as EXIT does in mobile.
 const exitConfirm = createExitConfirm({ doc: document, tpl: "exitConfirmTpl", t, onYes: () => exitRoom() });
+const clansModal = createClansModal({ doc: document, tpl: "clansModalTpl", t, src: CLANS_PAGE });
 const onEscape = escChain(escClosers({ exit: exitConfirm, shop, portal, mission }),
   () => exitConfirm.ask());
 // keys sleep under the lobby, the exit dialog and the Settings panel (its own Esc / Enter / Space work there)
 const keysOn = () => !(state.lobby && state.lobby.isOpen()) && !exitConfirm.isOpen() && !settingsPanel.isOpen()
+  && !clansModal.isOpen()
   && !market.isOpen();   // Market T8: no maze keys on the market page
 const onAlertJump = () => command.target.jumpAlert(command.book);
 const INPUT_SETS = {
@@ -423,9 +426,9 @@ const viewMode = createViewMode({
   parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
                           dpr: dprOf, fillMobile: cityWanted })],
 });
-// owner 2026-12-12: the clans page in its own tab, so the game keeps running
+// owner 2026-12-13: the clans page in a window over the game (it was its own tab), the game runs on under it
 $("clans").textContent = t("hud.clans");
-$("clans").addEventListener("click", () => window.open(CLANS_PAGE, "_blank", "noopener"));
+$("clans").addEventListener("click", () => clansModal.open());
 $("exit").addEventListener("click", byView(() => viewMode.view(), { mobile: () => exitRoom(), desktop: () => exitConfirm.ask() }));
 // a tab close / reload / navigation: my owned maze sends its last snapshot
 // on the still-open socket ("one send on close"; best effort)

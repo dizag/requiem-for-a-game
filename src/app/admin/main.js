@@ -210,7 +210,8 @@ const cmd = {
       url: URL_ROOM, pass: pass0,
       onRooms: (list) => { rows = list; showRooms(); },
       onMap: onWorld,
-      onClose: (why) => { stopAll(); view.showLogin(why); },
+      onClose: (why) => { stopAll(); view.showLogin(downing ? "down" : why); downing = false; },
+      onDown,
     }).then((a) => {
       pending = false;
       admin = a;
@@ -218,6 +219,7 @@ const cmd = {
       view.showMain(numberGroups(CONFIG, NUMBERS), relayRows(a.relay),
                     { tickMs: Core.TICK_MS, listMs: a.relay && a.relay.listMs });
       showMaps(a);
+      view.powerNote("");
     }, (why) => {
       pending = false;
       view.showLogin(why);
@@ -237,6 +239,18 @@ const cmd = {
     watchSt = next;
     openWatch(next, row);
   },
+  // owner 2026-12-13: the relay's stop buttons: ask first (the dialog), then send
+  askRestart(){ asking = "restart"; view.confirm(asking); },
+  askWipe(){ asking = "wipe"; view.confirm(asking); },
+  no(){ asking = ""; view.confirmClose(); },
+  yes(){
+    const kind = asking;
+    asking = "";
+    view.confirmClose();
+    if (!admin || !Object.hasOwn(POWER_MSG, kind)) return;
+    view.powerNote("admin.power.going." + kind, { squares: "…", records: "…" }, true);
+    admin.send(POWER_MSG[kind]);
+  },
   stopWatch(){
     closeWatch();
     watchSt = watchStep(watchSt, { k: "stop" });
@@ -244,6 +258,19 @@ const cmd = {
     showRooms();
   },
 };
+
+// owner 2026-12-13: what each stop button sends, and the relay's answer
+const POWER_MSG = Object.freeze({ restart: { t: "adminRestart" }, wipe: { t: "adminWipe", sure: true } });
+let asking = "";                  // the dialog's question: "" | restart | wipe
+let downing = false;              // the relay said it goes down: its drop reads "restarting"
+function onDown(m){
+  if (m.ok === true){
+    downing = true;
+    view.powerNote("admin.power.going." + m.what, { squares: m.squares, records: m.records }, true);
+    return;
+  }
+  view.powerNote("admin.power.why." + (m.why || "store"), undefined, false);
+}
 
 // logged out (the page's logout or the list socket's drop): the watch, the
 // list socket and the password go

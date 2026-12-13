@@ -23,7 +23,14 @@ const ADMIN_MSG = Object.freeze({
   create: (feed, ws) => feed.refuseC(ws, "refused.admin"),
   resume: (feed, ws) => feed.refuseC(ws, "refused.admin"),
   start: () => {}, leave: () => {}, X: () => {}, XC: () => {}, O: () => {}, snap: () => {},
+  // owner 2026-12-13: the relay's stop buttons (AdminPower); only a logged-in
+  // admin socket reaches this table (MessageRouter step 3)
+  adminRestart: (feed, ws) => feed.restart(ws),
+  adminWipe: (feed, ws, m) => feed.wipe(ws, m),
 });
+
+// no power: the stop buttons answer "off" (a relay built without AdminPower)
+const NO_POWER = Object.freeze({ restart: () => false, wipe: () => Promise.resolve(null) });
 
 // no map: the admin map message is not sent (out() -> null)
 const NO_MAP = Object.freeze({ out: () => null });
@@ -33,7 +40,7 @@ const NO_GUARD = Object.freeze({ blocked: () => false, fail: () => {}, ok: () =>
 
 class AdminFeed {
   constructor({ pass, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
-                refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP }) {
+                refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP, power = NO_POWER }) {
     this.pass = pass;               // ADMIN_PASS ("" = the login is off)
     this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong password
     this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
@@ -47,6 +54,7 @@ class AdminFeed {
     this.clock = clock;             // { now, setInterval, clearInterval, ... }
     this.guard = guard;             // final fix I3: AdminGuard (per client address, all clients)
     this.map = map;                 // admin world map: AdminMap (out: the {t:"adminMap"} JSON)
+    this.power = power;             // AdminPower (restart, wipe)
     this.iv = 0;
     // what Admin.adminRow takes: the standard rules hex, live seats, the owned label
     this.h = { std,
@@ -138,6 +146,22 @@ class AdminFeed {
     if (!to.length) return;
     const out = this.namesOut(r);
     for (const wt of to) wt.send(out);
+  }
+
+  /* {t:"adminRestart"} -> {t:"adminDown", what:"restart"} (or why:"busy"
+     while a stop is going), then the relay exits. {t:"adminWipe", sure:true}
+     -> {t:"adminDown", what:"wipe", squares, records}; without sure:true, or
+     when the store refuses, why says so and the relay stays up. */
+  restart(ws) {
+    const say = (o) => ws.send(JSON.stringify({ t: "adminDown", what: "restart", ...o }));
+    say(this.power.restart() ? { ok: true } : { ok: false, why: "busy" });
+  }
+  wipe(ws, m) {
+    const say = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "adminDown", what: "wipe", ...o })); };
+    if (m.sure !== true) { say({ ok: false, why: "sure" }); return Promise.resolve(); }
+    return this.power.wipe().then(
+      (n) => say(n ? { ok: true, ...n } : { ok: false, why: "busy" }),
+      () => say({ ok: false, why: "store" }));
   }
 
   handles(t) { return Object.hasOwn(ADMIN_MSG, t); }

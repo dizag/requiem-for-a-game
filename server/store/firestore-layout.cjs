@@ -114,6 +114,7 @@ const OP_REFS = {
   square: (op) => [squareRef(op.sq)],
   record: (op) => [recordRef(op.rec.code)],
   dropRecord: (op) => [recordRef(op.code)],
+  dropSquare: (op) => [squareRef(op)],
   known: (op) => [playerRef(op.pid)],
   points: (op) => [playerRef(op.pid)],
   dropPlayer: (op) => [playerRef(op.pid)],
