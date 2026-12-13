@@ -27,10 +27,17 @@ const ADMIN_MSG = Object.freeze({
   // admin socket reaches this table (MessageRouter step 3)
   adminRestart: (feed, ws) => feed.restart(ws),
   adminWipe: (feed, ws, m) => feed.wipe(ws, m),
+  // owner 2026-12-13: save the relay numbers (then restart); add free squares
+  adminNums: (feed, ws, m) => feed.saveNums(ws, m),
+  adminAdd: (feed, ws, m) => feed.addSquares(ws, m),
 });
 
 // no power: the stop buttons answer "off" (a relay built without AdminPower)
 const NO_POWER = Object.freeze({ restart: () => false, wipe: () => Promise.resolve(null) });
+
+// no tune / no grow: the numbers are read-only, no squares are added
+const NO_TUNE = Object.freeze({ info: () => ({ on: false, bounds: {}, saved: {} }), save: () => "off" });
+const NO_GROW = Object.freeze({ info: () => ({ forms: [], max: 0 }), add: () => ({ why: "off" }) });
 
 // no map: the admin map message is not sent (out() -> null)
 const NO_MAP = Object.freeze({ out: () => null });
@@ -40,7 +47,8 @@ const NO_GUARD = Object.freeze({ blocked: () => false, fail: () => {}, ok: () =>
 
 class AdminFeed {
   constructor({ pass, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
-                refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP, power = NO_POWER }) {
+                refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP, power = NO_POWER,
+                tune = NO_TUNE, grow = NO_GROW }) {
     this.pass = pass;               // ADMIN_PASS ("" = the login is off)
     this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong password
     this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
@@ -55,6 +63,8 @@ class AdminFeed {
     this.guard = guard;             // final fix I3: AdminGuard (per client address, all clients)
     this.map = map;                 // admin world map: AdminMap (out: the {t:"adminMap"} JSON)
     this.power = power;             // AdminPower (restart, wipe)
+    this.tune = tune;               // RelayTune (the relay numbers' edit)
+    this.grow = grow;               // AdminGrow (free squares by hand)
     this.iv = 0;
     // what Admin.adminRow takes: the standard rules hex, live seats, the owned label
     this.h = { std,
@@ -78,7 +88,7 @@ class AdminFeed {
     if (!no) {
       ws.admin = true; ws.cid = ""; ws.adminBad = 0;
       this.guard.ok(ws.addr || "");
-      say({ ok: true, relay: Admin.relayNumbers(this.relayNums) });
+      say({ ok: true, relay: Admin.relayNumbers(this.relayNums), tune: this.tune.info(), grow: this.grow.info() });
       this.adminSend(ws);           // Task 3: the list right after login
       return;
     }
@@ -162,6 +172,23 @@ class AdminFeed {
     return this.power.wipe().then(
       (n) => say(n ? { ok: true, ...n } : { ok: false, why: "busy" }),
       () => say({ ok: false, why: "store" }));
+  }
+
+  /* owner 2026-12-13: {t:"adminNums", nums:{field: value|null}} -> saved,
+     then {t:"adminDown", what:"nums", ok:true} and the restart; else
+     {ok:false, why} and nothing changes */
+  saveNums(ws, m) {
+    const why = this.tune.save(m.nums);
+    const say = (o) => ws.send(JSON.stringify({ t: "adminDown", what: "nums", ...o }));
+    if (why) { say({ ok: false, why }); return; }
+    say(this.power.restart() ? { ok: true } : { ok: false, why: "busy" });
+  }
+  /* {t:"adminAdd", n, form} -> {t:"adminAdded", ok, n} (or why); the world
+     map goes to every listening admin */
+  addSquares(ws, m) {
+    const r = this.grow.add({ n: m.n, form: m.form });
+    ws.send(JSON.stringify(r.squares ? { t: "adminAdded", ok: true, n: r.squares.length } : { t: "adminAdded", ok: false, why: r.why }));
+    if (r.squares) this.sendMapAll();
   }
 
   handles(t) { return Object.hasOwn(ADMIN_MSG, t); }

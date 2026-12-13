@@ -82,9 +82,28 @@ const relayUnit = (u) => RELAY_UNIT[u]();
  * @param {{attackCoolMs:number, resumeMs:number, awayMs:number, lagCut:number, xcHoldMs:number}} relay
  * @returns {{key:string, value:number, unit:string}[]}
  */
-function relayRows(relay){
-  return RELAY.map(([f, u]) => ({ key: "admin.relay." + f, value: relay[f], unit: relayUnit(u) }));
+function relayRows(relay, tune = { on: false, bounds: {}, saved: {} }){
+  return RELAY.map(([f, u]) => ({ key: "admin.relay." + f, field: f, value: relay[f], unit: relayUnit(u),
+    on: !!tune.on && Object.hasOwn(tune.bounds, f), bounds: tune.bounds[f] || null,
+    saved: Object.hasOwn(tune.saved, f) }));
 }
+
+/* owner 2026-12-13: the typed boxes -> {nums} | {bad: row}. boxes =
+   [{field, text}], rows = relayRows; an empty box is no change, a box that is
+   not a whole number in its bounds is the row that is bad */
+function numsEdit(boxes, rows){
+  const nums = {};
+  for (const { field, text } of boxes){
+    if (String(text).trim() === "") continue;
+    const r = rows.find((x) => x.field === field);
+    const v = Number(text);
+    if (!r || !r.bounds || !Number.isInteger(v) || v < r.bounds[0] || v > r.bounds[1]) return { bad: r || { field } };
+    nums[field] = v;
+  }
+  return { nums };
+}
+// every relay number back to its env / default (null each)
+const numsReset = (rows) => Object.fromEntries(rows.filter((r) => r.on).map((r) => [r.field, null]));
 
 // ---- Task 7: the rooms list and watching one room ----
 // The controller's watch state: view "list" (the rooms table only) or
@@ -188,4 +207,4 @@ function roomRow(r, state){
   };
 }
 
-export { numberGroups, relayRows, WATCH0, pickRoom, watchStep, roomRow };
+export { numberGroups, relayRows, numsEdit, numsReset, WATCH0, pickRoom, watchStep, roomRow };

@@ -21,7 +21,7 @@
 // or an unwatchable one: a note under the map); the watch carries the square
 // card (watch-card.js, card-view.js): the square, the maze, live rows.
 import { NUMBERS, CONFIG, DEFAULTS } from "../../config/numbers.js";
-import { numberGroups, relayRows, WATCH0, watchStep, roomRow } from "./model.js";
+import { numberGroups, relayRows, numsEdit, numsReset, WATCH0, watchStep, roomRow } from "./model.js";
 import { createView } from "./view.js";
 import { openAdmin } from "../../adapters/net-relay/admin-socket.js";
 import * as Core from "../../core/index.js";
@@ -212,14 +212,20 @@ const cmd = {
       onMap: onWorld,
       onClose: (why) => { stopAll(); view.showLogin(downing ? "down" : why); downing = false; },
       onDown,
+      onAdded,
     }).then((a) => {
       pending = false;
       admin = a;
       pass = String(pass0 || "");
-      view.showMain(numberGroups(CONFIG, NUMBERS), relayRows(a.relay),
+      relayList = relayRows(a.relay, a.tune);
+      grow = a.grow || { forms: [], max: 0 };
+      view.showMain(numberGroups(CONFIG, NUMBERS), relayList,
                     { tickMs: Core.TICK_MS, listMs: a.relay && a.relay.listMs });
       showMaps(a);
       view.powerNote("");
+      view.relayNote(a.tune && a.tune.on ? "" : "admin.relay.off", undefined, !!(a.tune && a.tune.on));
+      view.growInit(grow);
+      view.growNote("");
     }, (why) => {
       pending = false;
       view.showLogin(why);
@@ -242,14 +248,29 @@ const cmd = {
   // owner 2026-12-13: the relay's stop buttons: ask first (the dialog), then send
   askRestart(){ asking = "restart"; view.confirm(asking); },
   askWipe(){ asking = "wipe"; view.confirm(asking); },
+  // owner 2026-12-13: the relay numbers: the typed boxes, checked here first
+  askNums(){
+    const e = numsEdit(view.numsBoxes(), relayList);
+    if (e.bad){ view.relayNote("admin.relay.bad", { name: t("admin.relay." + e.bad.field), min: e.bad.bounds && e.bad.bounds[0], max: e.bad.bounds && e.bad.bounds[1] }); return; }
+    if (!Object.keys(e.nums).length){ view.relayNote("admin.relay.nothing"); return; }
+    view.relayNote("");
+    edit = e.nums; asking = "nums"; view.confirm(asking);
+  },
+  askReset(){ edit = numsReset(relayList); asking = "reset"; view.confirm(asking); },
+  // free squares by hand (no restart): the relay answers adminAdded
+  addSquares(){
+    if (!admin) return;
+    const g = view.growInput();
+    admin.send({ t: "adminAdd", n: g.n, form: g.form });
+  },
   no(){ asking = ""; view.confirmClose(); },
   yes(){
     const kind = asking;
     asking = "";
     view.confirmClose();
     if (!admin || !Object.hasOwn(POWER_MSG, kind)) return;
-    view.powerNote("admin.power.going." + kind, { squares: "…", records: "…" }, true);
-    admin.send(POWER_MSG[kind]);
+    noteOf(kind)("admin.power.going." + kind, { squares: "…", records: "…" }, true);
+    admin.send(POWER_MSG[kind]());
   },
   stopWatch(){
     closeWatch();
@@ -260,16 +281,32 @@ const cmd = {
 };
 
 // owner 2026-12-13: what each stop button sends, and the relay's answer
-const POWER_MSG = Object.freeze({ restart: { t: "adminRestart" }, wipe: { t: "adminWipe", sure: true } });
-let asking = "";                  // the dialog's question: "" | restart | wipe
+const POWER_MSG = Object.freeze({
+  restart: () => ({ t: "adminRestart" }),
+  wipe: () => ({ t: "adminWipe", sure: true }),
+  nums: () => ({ t: "adminNums", nums: edit }),
+  reset: () => ({ t: "adminNums", nums: edit }),
+});
+// which section's line tells the answer: the numbers' own (busy: buttons wait), else the power line
+const NOTE_OF = { nums: () => numsLine, reset: () => numsLine };
+const numsLine = (key, params, off) => view.relayNote(key, params, !off);
+const noteOf = (what) => (Object.hasOwn(NOTE_OF, what) ? NOTE_OF[what]() : view.powerNote);
+let asking = "";                  // the dialog's question: "" | restart | wipe | nums | reset
+let edit = {};                    // the relay numbers' edit the dialog asks about
+let relayList = [];               // relayRows of this login
+let grow = { forms: [], max: 0 }; // the add-squares form's choices
 let downing = false;              // the relay said it goes down: its drop reads "restarting"
 function onDown(m){
   if (m.ok === true){
     downing = true;
-    view.powerNote("admin.power.going." + m.what, { squares: m.squares, records: m.records }, true);
+    noteOf(m.what)("admin.power.going." + m.what, { squares: m.squares, records: m.records }, true);
     return;
   }
-  view.powerNote("admin.power.why." + (m.why || "store"), undefined, false);
+  noteOf(m.what)("admin.power.why." + (m.why || "store"), undefined, false);
+}
+// owner 2026-12-13: free squares added (the map itself comes as adminMap)
+function onAdded(m){
+  view.growNote(m.ok ? "admin.grow.done" : "admin.grow.why." + (m.why || "off"), { n: m.n, max: grow.max });
 }
 
 // logged out (the page's logout or the list socket's drop): the watch, the

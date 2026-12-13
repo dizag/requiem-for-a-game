@@ -78,10 +78,19 @@ function createView(doc, cmd){
     field(el, "rows").replaceChildren(...g.rows.map(numberRow));
     return el;
   }
+  // owner 2026-12-13: the edit box (off when the relay does not take edits)
+  // and the bounds; a value the admin saved says so
   function relayRow(r){
     const el = clone("admRelayTpl");
     setF(el, "label", t(r.key));
-    setF(el, "value", amount(r.value, r.unit));
+    setF(el, "value", amount(r.value, r.unit) + (r.saved ? " " + t("admin.relay.saved") : ""));
+    const box = field(el, "edit");
+    box.setAttribute("data-field", r.field);
+    box.setAttribute("aria-label", t(r.key));
+    box.disabled = !r.on;
+    box.placeholder = String(r.value);
+    if (r.bounds){ box.min = String(r.bounds[0]); box.max = String(r.bounds[1]); }
+    setF(el, "range", r.bounds ? t("admin.numbers.between", { min: r.bounds[0], max: r.bounds[1], unit: r.unit }) : "");
     return el;
   }
 
@@ -179,7 +188,27 @@ function createView(doc, cmd){
       setF($("rooms"), "count", t("admin.rooms.count", { n: rows.length }));
       $("roomList").replaceChildren(...(rows.length ? rows.map(roomEl) : [clone("admNoRoomsTpl")]));
     },
-    // owner 2026-12-13: the stop buttons' confirm dialog; kind = restart | wipe
+    // owner 2026-12-13: the relay numbers' boxes as typed: [{field, text}]
+    numsBoxes(){
+      return [...$("relay").querySelectorAll("input[data-field]")].map((b) => ({ field: b.getAttribute("data-field"), text: b.value }));
+    },
+    // the relay section's line (a text key and its values, "" = none); on =
+    // the relay takes edits (else its buttons wait)
+    relayNote(key, params, on = true){
+      setF($("relay"), "note", key ? t(key, params) : "");
+      for (const b of $("relay").querySelectorAll("button")) b.disabled = !on;
+    },
+    // the add-squares form: the forms to pick from and the most per press
+    growInit({ forms, max }){
+      const sel = field($("world"), "form");
+      sel.replaceChildren(...forms.map((name) => { const o = clone("admFormTpl"); o.value = name; o.textContent = name; return o; }));
+      const n = field($("world"), "n");
+      n.max = String(max);
+      for (const el of $("world").querySelectorAll(".grow input, .grow select, .grow button")) el.disabled = !forms.length;
+    },
+    growInput(){ return { n: Number(field($("world"), "n").value), form: field($("world"), "form").value }; },
+    growNote(key, params){ setF($("world"), "growNote", key ? t(key, params) : ""); },
+    // owner 2026-12-13: the stop buttons' confirm dialog; kind = restart | wipe | nums | reset
     confirm(kind){
       const d = $("admConfirm");
       setF(d, "ask", t("admin.power.ask." + kind));

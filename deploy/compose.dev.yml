@@ -69,8 +69,12 @@ services:
       # owner 2026-12-06: the admin page's password, a git-ignored file the
       # owner writes (deploy/secrets/admin_pass); never in the repo
       PAC_ADMIN_PASS_FILE: /run/secrets/admin_pass
+      # owner 2026-12-13: the relay numbers the admin page saved (read at start)
+      PAC_SETTINGS: /data/relay-settings.json
     secrets:
       - admin_pass
+    volumes:
+      - relay-data:/data
     # this machine's guest-id key, so guests keep their ids across restarts:
     # a git-ignored file deploy/dev-up.sh makes once (without it, a new key
     # every start)
@@ -95,3 +99,4 @@ secrets:
 
 volumes:
   emulator-data:
+  relay-data:

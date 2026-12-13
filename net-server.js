@@ -77,16 +77,22 @@ const PLUGINS = readPlugins(process.env, __dirname);
 /* The relay's numbers come from src/config/numbers.js DEFAULTS; the PAC_*
    env vars below still win (the tests use them). */
 const { DEFAULTS } = require("./src/config/numbers.js");
+/* owner 2026-12-13: five of them the admin page may change; its saved values
+   (PAC_SETTINGS, a JSON file read once here) win over env and DEFAULTS */
+const { TABLE: NUM_TABLE } = require("./src/config/numbers-table.js");
+const RelaySettings = require("./server/config/relay-settings.cjs");
+const { RelayTune } = require("./server/admin/relay-tune.cjs");
+const SETTINGS_PATH = String(process.env.PAC_SETTINGS || "");
+const SAVED_NUMS = RelaySettings.readSaved(fs, SETTINGS_PATH, NUM_TABLE, console.log);
+const RN = RelaySettings.relayNumbersOf({ env: process.env, saved: SAVED_NUMS, defaults: DEFAULTS });
 // Siege Task 18: a seat that left an owned maze is refused there ATTACK_COOL ms
-const ATTACK_COOL_MS = Number(process.env.PAC_ATTACK_COOL == null ? DEFAULTS.ATTACK_COOL
-                              : process.env.PAC_ATTACK_COOL);
+const ATTACK_COOL_MS = RN.attackCoolMs;
 /* Siege answers В4: {t:"leave", dead} is cut to DEAD_MAX_MS — the page's
    DEATH_EXIT_MS (8000, src/app/loop.js) plus 2000 slack (deadCut, lockstep.cjs).
    A protocol limit, not a balance number: not in numbers.js. */
 const DEAD_MAX_MS = 10000;
 // Siege answers В7: an XC a live carrier holds XC_HOLD ms unstamped is dropped
-const XC_HOLD_MS = Number(process.env.PAC_XC_HOLD == null ? DEFAULTS.XC_HOLD
-                          : process.env.PAC_XC_HOLD);
+const XC_HOLD_MS = RN.xcHoldMs;
 // World-map Task 8 (R12): the transit fee's default (clamped in relay-wallet.cjs)
 const TRANSIT_FEE = Number(process.env.PAC_TRANSIT_FEE == null ? DEFAULTS.TRANSIT_FEE
                            : process.env.PAC_TRANSIT_FEE);
@@ -98,8 +104,7 @@ const ARCH_MAX = Number(process.env.PAC_ARCH || 100);
 const ARCH_BYTES = Number(process.env.PAC_ARCH_BYTES || 4000000);
 const MAXN = Number(process.env.PAC_N || 16);  // макс. места на карта (транспортен таван)
 // P2 resume: the window for a vanished player's return (0 = instant hole)
-const RESUME_MS = Number(process.env.PAC_RESUME_MS == null ? DEFAULTS.RESUME_MS
-                              : process.env.PAC_RESUME_MS);
+const RESUME_MS = RN.resumeMs;
 // a square's wait for its away owner before it is freed (0 = never)
 const VACATE_MS = Number(process.env.PAC_VACATE_MS == null ? DEFAULTS.VACATE_MS
                               : process.env.PAC_VACATE_MS);
@@ -108,11 +113,11 @@ const DATA_PATH = String(process.env.PAC_DATA || "");
 const WORLD_FLUSH_MS = Number(process.env.PAC_WORLD_FLUSH_MS == null ? DEFAULTS.WORLD_FLUSH_MS
                                    : process.env.PAC_WORLD_FLUSH_MS);
 // Net §6.7 (siege Task 10): the clock deadline (0 = off) and the away window
-const LAG_CUT = Number(process.env.PAC_LAG_CUT == null ? DEFAULTS.LAG_CUT : process.env.PAC_LAG_CUT);
+const LAG_CUT = RN.lagCut;
 // owner 2026-12-05: a hidden tab holds the others at most PAUSE_HOLD, well under the
 // clients' own 60 s give-up (lockstep-consts HOLD_MS), so the relay cuts it first
 const PAUSE_HOLD = Number(process.env.PAC_PAUSE_HOLD == null ? DEFAULTS.PAUSE_HOLD : process.env.PAC_PAUSE_HOLD);
-const AWAY_MS = Number(process.env.PAC_AWAY_MS == null ? RESUME_MS : process.env.PAC_AWAY_MS);
+const AWAY_MS = RN.awayMs;
 // Admin page Task 1: the admin password, read once here; empty = login off
 const ADMIN_PASS = secretOf(process.env, "PAC_ADMIN_PASS", fs) || "";   // Task 13: or _FILE
 // containers-login Task 2: the id-ticket key (secret, never logged; secrets.cjs
@@ -247,7 +252,8 @@ function startServer(port) {
   const adminFeed = buildAdminSide({ pass: ADMIN_PASS, L, std: PLUGINS.stdRulesHex, registry, records, homes,
     relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
     knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events,
-    store, exit: (code) => process.exit(code) });   // owner 2026-12-13: the restart / world wipe buttons   // admin socket: login, rooms, world map, watch
+    store, exit: (code) => process.exit(code), world: WORLD,
+    tune: new RelayTune({ fs, path: SETTINGS_PATH, table: NUM_TABLE, saved: SAVED_NUMS }) });   // owner 2026-12-13: the restart / world wipe buttons   // admin socket: login, rooms, world map, watch
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
   seats.start(); adminFeed.start(); vacancy.start(); eco.start();

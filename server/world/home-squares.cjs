@@ -37,6 +37,12 @@ class HomeSquares {
     for (const sq of this.grid.changed())
       this.store.putSquare(sq).catch(this.onStoreErr("квадрат " + cellOf(sq.x, sq.y)));
   }
+  // owner 2026-12-13: n free squares in a form, added by the admin; saved
+  addFree(n, form) {
+    const made = this.grid.addFree(n, form);
+    this.saveGrid();
+    return made;
+  }
   // the CID's home square (placed now when it has none), saved and known
   placeHome(cid) {
     const sq = this.grid.place(cid);

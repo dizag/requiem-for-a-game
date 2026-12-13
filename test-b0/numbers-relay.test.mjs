@@ -83,17 +83,16 @@ test("net-server.js takes its numbers from src/config/numbers.js (no literal def
   assert.match(src, /require\("\.\/src\/config\/numbers\.js"\)/, "net-server.js requires the numbers file");
   assert.doesNotMatch(src, /\b30000\b/, "no literal ATTACK_COOL 30000");
   assert.doesNotMatch(src, /\b15000\b/, "no literal RESUME_MS 15000");
-  const lagLine = src.split("\n").find((l) => /^const LAG_CUT\s*=/.test(l));
-  assert.ok(lagLine, "the LAG_CUT line is there");
-  assert.doesNotMatch(lagLine, /\b1000\b/, "no literal LAG_CUT 1000: " + lagLine);
-  assert.match(lagLine, /DEFAULTS\.LAG_CUT/, "LAG_CUT default is DEFAULTS.LAG_CUT");
-  assert.match(src, /PAC_ATTACK_COOL[^\n]*\n?[^\n]*DEFAULTS\.ATTACK_COOL|DEFAULTS\.ATTACK_COOL[^\n]*\n?[^\n]*PAC_ATTACK_COOL/,
-               "ATTACK_COOL default is DEFAULTS.ATTACK_COOL, PAC_ATTACK_COOL still wins");
-  assert.match(src, /PAC_RESUME_MS[^\n]*\n?[^\n]*DEFAULTS\.RESUME_MS|DEFAULTS\.RESUME_MS[^\n]*\n?[^\n]*PAC_RESUME_MS/,
-               "RESUME_MS default is DEFAULTS.RESUME_MS, PAC_RESUME_MS still wins");
-  assert.match(src, /PAC_AWAY_MS/, "PAC_AWAY_MS still read");
-  assert.match(src, /PAC_XC_HOLD[^\n]*\n?[^\n]*DEFAULTS\.XC_HOLD|DEFAULTS\.XC_HOLD[^\n]*\n?[^\n]*PAC_XC_HOLD/,
-               "XC_HOLD default is DEFAULTS.XC_HOLD, PAC_XC_HOLD wins (siege answers Q7)");
+  /* owner 2026-12-13: the five admin-editable numbers go through
+     relay-settings.cjs (saved > env > DEFAULTS); each still has its env var
+     and its DEFAULTS row, and net-server.js hands it DEFAULTS */
+  assert.match(src, /relayNumbersOf\(\{ env: process\.env, saved: SAVED_NUMS, defaults: DEFAULTS \}\)/);
+  for (const name of ["ATTACK_COOL_MS", "RESUME_MS", "LAG_CUT", "AWAY_MS", "XC_HOLD_MS"])
+    assert.match(src, new RegExp("^const " + name + " = RN\\.", "m"), name + " comes from relayNumbersOf");
+  const { TUNE } = createRequire(import.meta.url)("../server/config/relay-settings.cjs");
+  assert.deepEqual(Object.fromEntries(Object.entries(TUNE).map(([f, e]) => [f, [e.row, e.env]])), {
+    attackCoolMs: ["ATTACK_COOL", "PAC_ATTACK_COOL"], resumeMs: ["RESUME_MS", "PAC_RESUME_MS"],
+    awayMs: ["RESUME_MS", "PAC_AWAY_MS"], lagCut: ["LAG_CUT", "PAC_LAG_CUT"], xcHoldMs: ["XC_HOLD", "PAC_XC_HOLD"] });
   // the table still has the relay's three numbers
   assert.equal(DEFAULTS.ATTACK_COOL, 0, "the wait is off by default (owner 2026-11-29)");
   assert.equal(DEFAULTS.LAG_CUT, 1000);

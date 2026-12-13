@@ -204,6 +204,19 @@ function createGrid({ world, squares = [], rnd }) {
     return out(sq);
   }
 
+  /* owner 2026-12-13: the admin adds n free squares by hand, at the next
+     spiral cells, in the given form (the caller checks it is a world form) */
+  function addFree(n, form) {
+    const made = [];
+    for (let i = 0; i < n; i++) {
+      const sq = fresh();
+      sq.form = form;
+      touch(sq);
+      made.push(copy(sq));
+    }
+    return made;
+  }
+
   const vacate = (pid) => owned(pid).map(free);
 
   function vacateAt(x, y) {
@@ -248,6 +261,7 @@ function createGrid({ world, squares = [], rnd }) {
     setFee,
     setTempo,
     ensureMarket,
+    addFree,
     markets: () => markets().map(copy),
     changed,
     all: () => [...byCell.values()].sort((a, b) => a.idx - b.idx).map(copy),

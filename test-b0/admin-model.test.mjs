@@ -83,12 +83,14 @@ test("numberGroups: pure — a different config gives its own values", () => {
 
 test("relayRows: five rows in a fixed order, keys admin.relay.<field>, units admin.unit.ms", () => {
   const rows = relayRows({ xcHoldMs: 5, lagCut: 4, awayMs: 3, resumeMs: 2, attackCoolMs: 30000 });
+  // owner 2026-12-13: with no tune the rows are read-only (on false, no bounds, not saved)
+  const ro = { on: false, bounds: null, saved: false };
   assert.deepEqual(rows, [
-    { key: "admin.relay.attackCoolMs", value: 30000, unit: "ms" },
-    { key: "admin.relay.resumeMs", value: 2, unit: "ms" },
-    { key: "admin.relay.awayMs", value: 3, unit: "ms" },
-    { key: "admin.relay.lagCut", value: 4, unit: "ms" },
-    { key: "admin.relay.xcHoldMs", value: 5, unit: "ms" },
+    { key: "admin.relay.attackCoolMs", field: "attackCoolMs", value: 30000, unit: "ms", ...ro },
+    { key: "admin.relay.resumeMs", field: "resumeMs", value: 2, unit: "ms", ...ro },
+    { key: "admin.relay.awayMs", field: "awayMs", value: 3, unit: "ms", ...ro },
+    { key: "admin.relay.lagCut", field: "lagCut", value: 4, unit: "ms", ...ro },
+    { key: "admin.relay.xcHoldMs", field: "xcHoldMs", value: 5, unit: "ms", ...ro },
   ]);
 });
 

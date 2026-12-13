@@ -73,6 +73,9 @@
   #squareCard{flex:1 1 220px;min-width:200px}
   #squareCard h3:first-child{margin-top:0}
   /* owner 2026-12-13: the relay's stop buttons and their confirm dialog */
+  #relay .row,#world .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+  input.edit{width:9em;font-size:13px;padding:4px 6px}
+  select{font:inherit;font-size:13px;padding:4px 6px;background:#030614;color:#dfe6ff;border:1px solid rgba(77,242,255,.35);border-radius:6px}
   #power .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
   dialog.adm-confirm:modal{max-width:min(92vw,440px);color:#cfe0ff;background:rgba(7,11,30,.98);
     border:1px solid rgba(255,94,200,.6);border-radius:14px;padding:14px;overscroll-behavior:contain}
@@ -95,7 +98,9 @@
 <template id="admLoginTpl"><form class="panel login" autocomplete="off"><h2 data-t="admin.login.title"></h2><input type="password" name="pass" autocomplete="off" data-t-placeholder="admin.login.hint"><button type="submit" data-t="admin.login.go"></button><div class="err" data-f="why"></div></form></template>
 <template id="admGroupTpl"><div><h3 data-f="group"></h3><table><thead><tr><th data-t="admin.numbers.name"></th><th data-t="admin.numbers.value"></th><th data-t="admin.numbers.internal"></th><th data-t="admin.numbers.range"></th><th data-t="admin.numbers.note"></th></tr></thead><tbody data-f="rows"></tbody></table></div></template>
 <template id="admNumberTpl"><tr><td><div data-f="name"></div><div class="path" data-f="path"></div></td><td class="num" data-f="value"></td><td class="num" data-f="internal"></td><td class="num" data-f="range"></td><td class="note" data-f="note"></td></tr></template>
-<template id="admRelayTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td></tr></template>
+<!-- owner 2026-12-13: a relay number with its edit box (empty = no change) and its bounds -->
+<template id="admRelayTpl"><tr><td data-f="label"></td><td class="num" data-f="value"></td><td><input type="number" inputmode="numeric" step="1" class="edit" data-f="edit"></td><td class="note" data-f="range"></td></tr></template>
+<template id="admFormTpl"><option data-f="name"></option></template>
 <!-- #maps: one admMapTpl card per map (src/app/admin/maps.js), its facts
      as admFactTpl rows; the canvas is drawn once (render-canvas2d/whole.js).
      #roomList: one admRoomTpl row per room (src/app/admin/model.js roomRow);
@@ -135,7 +140,12 @@
         <div class="note" data-f="status"></div>
         <div class="watchbox"><canvas id="watchCv" width="720" height="900"></canvas><div id="squareCard"></div></div>
       </div></div>
-      <div class="err" data-f="note"></div></section>
+      <div class="err" data-f="note"></div>
+      <!-- owner 2026-12-13: free squares added by hand (cmd.addSquares) -->
+      <div class="row grow"><label><span data-t="admin.grow.n"></span> <input type="number" inputmode="numeric" step="1" min="1" value="1" class="edit" data-f="n"></label>
+        <label><span data-t="admin.grow.form"></span> <select data-f="form"></select></label>
+        <button type="button" data-x="addSquares" data-t="admin.grow.add"></button></div>
+      <div class="err" data-f="growNote"></div></section>
     <section id="rooms" class="panel"><h2 data-t="admin.rooms.title"></h2>
       <p class="legend" data-t="admin.rooms.legend"></p>
       <div class="note" data-f="count"></div>
@@ -143,7 +153,12 @@
       <div class="err" data-f="ended"></div>
       </section>
     <section id="numbers" class="panel"><h2 data-t="admin.numbers.title"></h2><p class="legend" data-t="admin.numbers.legend"></p><div data-f="groups"></div></section>
-    <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2><table><tbody data-f="rows"></tbody></table></section>
+    <section id="relay" class="panel"><h2 data-t="admin.relay.title"></h2>
+      <p class="legend" data-t="admin.relay.legend"></p>
+      <table><thead><tr><th data-t="admin.relay.colName"></th><th data-t="admin.relay.colNow"></th><th data-t="admin.relay.colNew"></th><th data-t="admin.relay.colRange"></th></tr></thead><tbody data-f="rows"></tbody></table>
+      <div class="row"><button type="button" data-x="askNums" data-t="admin.relay.save"></button>
+        <button type="button" class="alt" data-x="askReset" data-t="admin.relay.reset"></button></div>
+      <div class="err" data-f="note"></div></section>
     <section id="maps" class="panel"><h2 data-t="admin.maps.title"></h2>
       <p class="legend" data-t="admin.maps.legend"></p>
       <!-- the map cards' legend: [data-swatch] = the theme colour (asset.path)
