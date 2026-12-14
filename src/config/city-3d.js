@@ -269,7 +269,8 @@ export const CITY_3D = Object.freeze({
     goal: { scale: 1.3 },   // the beacon on my delivery's spot (or the door to leave by), in the guide's colour
   },
   // the interface layer (hud-layer.js): emblems and P labels this high over a boat
-  hud: { labelUpM: 34, minimapScale: 1.8, minimapAlpha: 0.82, uiBaseWidthPx: 460 },   // minimapAlpha: 1 solid .. 0 unseen
+  // guideUpM: the delivery ring's height, on the ship as drawn, apart from its ground circle (owner 2026-12-14)
+  hud: { labelUpM: 34, guideUpM: 48, minimapScale: 1.8, minimapAlpha: 0.82, uiBaseWidthPx: 460 },   // minimapAlpha: 1 solid .. 0 unseen
   // the cameras (camera-rig.js): follow — behind my boat, turning with it, looking aheadM past it;
   // On a screen narrower than wideAspect (a phone held upright) follow stands farther, by
   // wideAspect / aspect, at most maxScale times, so as much width of the city shows (owner

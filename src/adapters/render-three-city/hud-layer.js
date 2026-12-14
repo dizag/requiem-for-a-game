@@ -10,7 +10,8 @@
 import { drawBanner, drawMinimap, drawWaiting, drawHints } from "../render-canvas2d/overlays.js";
 import { heroEmblem } from "../render-canvas2d/emblems.js";
 import { guideCell } from "../render-canvas2d/guide.js";
-import { ringAt, cellSpan, ringRadius, drawRing } from "../render-canvas2d/guide-ring.js";
+import { cellSpan, ringRadius, drawRing } from "../render-canvas2d/guide-ring.js";
+import { sightOf } from "./guide-sight.js";
 import { inUi, atUi } from "../render-canvas2d/ui-scale.js";
 import { themeOf, heroCol as colOf, font } from "../render-canvas2d/draw.js";
 import { heroDown } from "../render-canvas2d/down.js";
@@ -60,7 +61,7 @@ export class HudLayer {
     const over = (i, h, upM) => (s.overBoat && s.overBoat(i, upM)) || s.project(h.x, h.y, upM);
     this.#labels(v, u, over, down);
     if (s.mode === "follow-rotate") this.#marker(W);
-    this.project = s.project; this.#guide(v, over(v.me, hero, 0));
+    this.project = s.project; this.#guide(v, over(v.me, hero, 0), over(v.me, hero, this.cfg.guideUpM));
     inUi(ctx, u, () => drawHints(ctx, T, v, hero, HINTS[s.mode], this.t, W / u, H / u, !!(ex && ex.calm), (ex && ex.lift) || 0));
     const { txt, sub, tone } = bannerOf(v, down, this.t);
     if (s.surface.dataset) s.surface.dataset.msg = txt || "";        // what the banner shows (gates)
@@ -100,12 +101,13 @@ export class HudLayer {
     ctx.beginPath(); ctx.moveTo(W / 2, 16); ctx.lineTo(W / 2 - 8, 32); ctx.lineTo(W / 2 + 8, 32); ctx.closePath(); ctx.fill();
   }
 
-  // the delivery guide: the big thin ring round my boat, its arrow toward the door (guide-ring.js)
-  #guide(v, me) {
+  // the delivery guide: the big thin ring on my boat (hud.guideUpM up), its arrow toward the door
+  // (guide-ring.js; the direction from the ground point, guide-sight.js)
+  #guide(v, me, up) {
     if (!this.G || !me) return;
     const dc = guideCell(v, this.o.goal(), this.o.portal);
     const flat = (x, y) => this.project(x, y, 0);
-    const ring = dc && ringAt(me, flat(dc.x, dc.y), ringRadius(this.G.ring, cellSpan(flat, dc)));
+    const ring = dc && sightOf(me, up, flat(dc.x, dc.y), ringRadius(this.G.ring, cellSpan(flat, dc)));
     if (ring) drawRing(this.ctx, this.G, ring, v.simMs);
   }
 }
