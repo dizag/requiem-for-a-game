@@ -116,7 +116,7 @@ export function createThreeCity(opts) {
       warm = true;
     }
     parts.dots.update(view); parts.skyline?.step(dt);
-    parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt);
+    parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt, extras);
     parts.decal.update(view, dt, (i) => parts.heroes.spot(i));
     parts.rings.update(view, (i) => parts.heroes.spot(i));
     parts.props.update(view, dt, stage.camera);

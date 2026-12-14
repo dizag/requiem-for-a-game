@@ -89,10 +89,10 @@ export class Ghosts {
     return made;
   }
 
-  /** @param {Object} view  @param {number} [dt] seconds since the last frame */
-  update(view, dt = 0) {
+  /** @param {Object} view  @param {number} [dt] seconds since the last frame  @param {{calm?:boolean}} [ex] the frame's extras */
+  update(view, dt = 0, ex) {
     const { cellM, ghost } = this.cfg, off = ghost.model.offDeg * Math.PI / 180, shown = view.ghosts.filter((g) => !g.see || g.see.maze);
-    const scared = frightFor(view, view.me);
+    const scared = frightFor(view, view.me, !!(ex && ex.calm));
     this.drawn = shown.map((g) => String(g.ci));
     while (this.list.length < shown.length) this.list.push(this.#make());
     this.list.forEach((m, i) => {

@@ -44,12 +44,14 @@ const pluginTheme = (T, tints = {}) => Object.freeze({ cell: CELL,
 
 // the "frightened ghost" look for the viewer at `seat` (siege Task 15, spec
 // §7.1): outside owned, any alive hero on power (the core's w.frt); in owned
-// the ghosts never panic, so only a powered attacker (not the owner) sees
-// them frightened, as they are the ones it can eat
-function frightFor(v, seat){
+// the ghosts never panic, so each viewer on power sees them frightened unless
+// they are its own (calm: the frame's extras, app/ghosts-mine.js): an attacker,
+// and the owner once a flag is lost, can eat them (siege eatGhost; owner's
+// report 2026-12-14: power in its own maze with a flag lost, the ghosts not blue)
+function frightFor(v, seat, calm = false){
   if (v.mode !== "owned") return v.heroes.some(h => h.alive && h.pow > 0);
   const h = v.heroes[seat];
-  return !!(h && h.alive && h.pow > 0 && v.conquest && seat !== v.conquest.ownerSeat);
+  return !!(h && h.alive && h.pow > 0) && !calm;
 }
 
 // an owned maze's 8 seats need 8 colours; elsewhere the player palette

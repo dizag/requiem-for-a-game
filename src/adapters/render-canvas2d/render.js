@@ -167,7 +167,7 @@ function createCanvas2D(opts){
 
     // 3. actors (screen space)
     const off = p => p[0] < -30 || p[0] > W + 30 || p[1] < -30 || p[1] > H + 30;
-    const anyPow = frightFor(v, v.me);
+    const anyPow = frightFor(v, v.me, !!(ex && ex.calm));
     // a shielded hero (view.js heroes[i].shield: siege entry, safe time or
     // spawn shield) is see-through and blinks every 64 ms (owner 2026-11-29)
     const blink = i => (v.heroes[i] && v.heroes[i].shield ? SHIELD_ALPHA[(v.simMs >> 6) & 1] : 1);

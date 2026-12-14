@@ -239,12 +239,23 @@ test("ghostsObey / ghostFriend", async () => {
   assert.equal(ghostsObey(cq), true);
 });
 
+// owner's report 2026-12-14: power taken, the ghosts not blue, then later blue. In my own maze
+// with a flag lost the ghosts hunt me (ghostFoeSide) and my power eats them (eatGhost): they look
+// frightened to me too; only while they are mine (the frame's calm, app/ghosts-mine.js) they do not
+test("view hint: the owner with a flag lost sees its ghosts frightened while it has power", async () => {
+  const { frightFor } = await import("../src/adapters/render-canvas2d/render.js");
+  const v = (pow) => ({ mode: "owned", me: 0, conquest: { ownerSeat: 0 }, heroes: [{ alive: true, pow }] });
+  assert.equal(frightFor(v(4000), 0, false), true, "a flag lost: they are foes, edible");
+  assert.equal(frightFor(v(4000), 0, true), false, "every flag mine: my ghosts");
+  assert.equal(frightFor(v(0), 0, false), false, "no power: no fright look");
+});
+
 test("view hint: frightened ghosts only for a powered attacker in owned", async () => {
   const { frightFor } = await import("../src/adapters/render-canvas2d/render.js");
   const hero = (pow, alive = true) => ({ alive, pow });
   const v = (mode, heroes) => ({ mode, heroes, conquest: mode === "classic" ? null : { ownerSeat: 0 } });
   const owned = v("owned", [hero(4000), hero(0), hero(3000), hero(3000, false)]);
-  assert.equal(frightFor(owned, 0), false, "the owner's power: no fright look");
+  assert.equal(frightFor(owned, 0, true), false, "the owner's power, its ghosts (calm): no fright look");
   assert.equal(frightFor(owned, 1), false, "a plain attacker sees no fright");
   assert.equal(frightFor(owned, 2), true, "a powered attacker sees fright");
   assert.equal(frightFor(owned, 3), false, "a dead attacker sees no fright");

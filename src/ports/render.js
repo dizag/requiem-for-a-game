@@ -66,7 +66,8 @@
  *           optional extras: away = my hero is parked at a portal (alive
  *           false, but no death: no dead glyph, no death banner; world-map
  *           Task 10); calm = the ghosts are mine (app/ghosts-mine.js): no
- *           near-ghost frame (owner 2026-12-09)
+ *           near-ghost frame (owner 2026-12-09), and no frightened look on
+ *           them while I have power (owner 2026-12-14)
  * @property {function(): void} dispose     drop the surface; later frames
  *           draw nothing
  * @property {function(View, number, number): (number[]|null)} [toScreen]

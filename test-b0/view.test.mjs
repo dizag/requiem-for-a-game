@@ -3,6 +3,7 @@
 // The View is a plain frozen data snapshot (no functions, nothing shared with
 // the world); plugin entries come from each plugin's pure viewData hook; the
 // canvas adapter never reads the world, the net or globals.
+import { ghostsMine } from "../src/app/ghosts-mine.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -314,19 +315,22 @@ test("render-canvas2d: owned heroes in seat colours; a shielded hero blinks", ()
   assert.equal(new Set(alphas).size, 2, JSON.stringify(alphas));
 });
 
-test("render-canvas2d: owned — the owner's power never paints the ghosts frightened", () => {
+// the frame's calm as the loop gives it (app/loop-frame.js: ghostsMine of the drawn View)
+test("render-canvas2d: owned — the owner's power paints its ghosts frightened only once a flag is lost", () => {
   const w = ownedSeats();
   for (let i = 1; i < 8; i++) w.heroes[i].alive = false;
   w.heroes[0].pow = 5000;                              // the owner at its own tower
   const frightened = me => {
-    const log = [];
+    const log = [], v = buildView(w, me, {});
     const r = createCanvas2D({ assets: loadAssets(PIXEL_NIGHT) });
     r.mount({ width: 4000, height: 4000, dataset: {}, getContext: () => stubCtx(log) });
-    r.frame(buildView(w, me, {}), 0);
+    r.frame(v, 0, { calm: ghostsMine(v) });
     return log.some(e => e[0] === "=fillStyle" &&
       (e[1] === PIXEL_NIGHT.ghost.frightA || e[1] === PIXEL_NIGHT.ghost.frightB));
   };
-  assert.equal(frightened(0), false, "the owner's view");
+  assert.equal(frightened(0), false, "the owner's view, every flag its own");
   w.heroes[2].alive = true; w.heroes[2].pow = 5000;
   assert.equal(frightened(2), true, "a powered attacker's view");
+  w.layerState.siege.flags[0] = -1;                    // a flag gone neutral: the ghosts hunt the owner
+  assert.equal(frightened(0), true, "the owner's view, a flag lost");
 });
