@@ -32,7 +32,8 @@ export function installBundles(R) {
     for (const e of (Array.isArray(m.cmds) ? m.cmds : []))
       if (Array.isArray(e) && Number.isInteger(e[0])) R.addPending(e[0], e[1], e[2]);
     S.topSure = true;            // a fresh room: the relay's top starts at -1
-    S.ls = createLock({ me: m.role, N: m.N, send: R.netSend, now: R.now });
+    S.ls = createLock({ me: m.role, N: m.N, send: R.netSend, now: R.now, ackTop: R.ackTop });
+    R.linkReseat(-1);            // the relay's top of my seat starts at -1
     S.ls.preload();
     R.note("net.playing", { role: m.role, n: m.N, seed: S.seed });
     // the room is the authority on its rules (pac-net.js netRoomRules): its
@@ -49,6 +50,7 @@ export function installBundles(R) {
       S.ls.reviveAt.set(m.role, 0);
     }
     R.resolveOpen(res);
+    R.linkStart();               // a seated page offers its frame channel
   }
   // a {t:"C"} bundle with `seat`: resume or taker (pac-net.js:262-349, the
   // lock half; the world half is replayBundle in the app)
@@ -62,7 +64,8 @@ export function installBundles(R) {
     S.carry = [];             // I1: a reseat starts with no carry
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = m.seat;
     const RA = (m.resumeAt != null) ? m.resumeAt : m.C;
-    const ls = createLock({ me: m.seat, N: m.N, send: R.netSend, startTick: m.C, now: R.now });
+    const ls = createLock({ me: m.seat, N: m.N, send: R.netSend, startTick: m.C, now: R.now, ackTop: R.ackTop });
+    R.linkReseat(Math.max(m.C - 1, RA - 1));   // the relay's seed of my top
     for (const pr of (m.out || [])) {
       if (pr[0] === m.seat) continue;
       ls.out.set(pr[0], pr[1]);
@@ -118,6 +121,7 @@ export function installBundles(R) {
       R.tryCarry();
     }
     ls.resumeAt(m.C);
+    R.linkStart();               // (once per socket; a resume's new socket offers anew)
     R.note("net.back", { seat: m.seat, c: m.C });
     const res = { seat: m.seat, N: m.N, seed: S.seed, bundle: sb.bundle };
     if (first) { R.resolveOpen(res); return; }
@@ -129,6 +133,7 @@ export function installBundles(R) {
   function onWatchBundle(m) {
     const sb = splitBundle(m);
     S.N = m.N; S.seed = m.seed >>> 0; S.seat = -1; S.watch = true; S.ls = null;
+    R.linkClose("watcher");     // a watcher's frames are the socket's only
     S.feed = createRowFeed({ N: m.N, start: m.C, out: m.out, tl: m.tl });
     R.takeLater(sb.later);
     R.note("net.watcher", { c: m.C });

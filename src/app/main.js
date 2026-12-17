@@ -243,8 +243,11 @@ const panel = sound.tapPanel(createCommandPanel({
 // the network log's page side: the frame meter, ?netlog=1, __netlog.download()
 const netlogPage = new NetlogPage({ win: window, search: location.search,
                                     current: () => (state.cur && state.cur.net) || null }).expose();
+// UDP plan: the frames by a WebRTC DataChannel when the relay has one
+// (it answers rtc-off when not); ?udp=0 keeps them on the socket
+const RTC_CLASS = pageAsks.get("udp") === "0" ? null : (globalThis.RTCPeerConnection || null);
 const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS,
-                telemetry: netlogPage.options() };
+                telemetry: netlogPage.options(), udp: RTC_CLASS };
 const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globalThis), relay: RELAY,
   createRelayNet, core: Core, createLoop, worldMaker, registry: PLUGIN_REG, replay: replayBundle,
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });

@@ -72,6 +72,7 @@ import { installBack } from "./relay-back.js";
 import { installPump } from "./relay-pump.js";
 import { installApi } from "./relay-api.js";
 import { installTelemetry } from "./relay-telemetry.js";
+import { installLink } from "./relay-link.js";
 import { openPresence } from "./relay-presence.js";
 
 export { RELAY_ONLY, relayOnly, TRANSIT_T, ECON_T } from "./relay-protocol.js";
@@ -79,6 +80,7 @@ export { RELAY_ONLY, relayOnly, TRANSIT_T, ECON_T } from "./relay-protocol.js";
 export function createRelayNet(o) {
   o = o || {};
   const R = createRelayState(o);
+  installLink(R);            // the frame's way out and in (UDP plan)
   installCmds(R);
   installBundles(R);
   installInbox(R);

@@ -9,12 +9,14 @@ export function installSocket(R) {
   const { S, net, WS, url, id, idh, rulesHex, plugins, isAdmin, isLive } = R;
   function attach(ws, onOpen) {
     ws.onopen = onOpen;
-    ws.onmessage = (e) => R.onMessage(ws, e.data);
+    R.countSocket(ws);        // the frame link's fence counts (relay-link.js)
+    ws.onmessage = (e) => { R.noteSocketRx(ws); R.onMessage(ws, e.data); R.linkDrain(ws); };
     ws.onerror = () => R.note("net.connRefused", { url: url });
     ws.onclose = () => onClose(ws);
   }
   function onClose(ws) {
     if (S.ws !== ws) return;
+    R.linkClose("socket closed");
     if (S.dead) return;
     S.carry = [];             // I1: the relay re-hands what I held
     // a seated player comes back (relay-back.js), with no limit of tries

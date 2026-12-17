@@ -144,6 +144,7 @@ export function installPump(R) {
       refusedState: S.refusedState, refusedArgs: S.refusedArgs,
       xcDropped: S.xcDropped, carrying: S.carry.length,
       steward: S.steward, stewardLive: S.stewardLive,
+      link: net.link ? net.link() : { kind: "ws" },   // the frame link (relay-link.js)
     };
   };
 

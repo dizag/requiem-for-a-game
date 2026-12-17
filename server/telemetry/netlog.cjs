@@ -25,7 +25,7 @@ const SERVED_ROOT = path.resolve(__dirname, "..", "..");
 // lagWatch is left out: Seats keeps its own no-op watcher
 const OFF = Object.freeze({
   on: false, sink: NO_TELEMETRY,
-  table: (t) => t, tapped: (mt) => mt, onConnection() {}, onClose() {}, start() {}, stop() { return Promise.resolve(); },
+  table: (t) => t, tapped: (mt) => mt, onConnection() {}, onClose() {}, transport() {}, start() {}, stop() { return Promise.resolve(); },
 });
 
 function settingsOf(env) {
@@ -96,6 +96,17 @@ function buildNetlog({ env, fs, clock, timeline, events, tickMs, relayNums = {},
       out.emit("sock.open", { sock: c.id, tr: transport, ...c.addr });
       // registered first, so it sees the seat before the relay's own close handling
       ws.on("close", quiet((code, reason) => this.onClose(ws, code, reason)));
+    },
+    // the frames of a connection changed their way ("udp": a DataChannel
+    // opened, "ws": back on the socket); the seat's later lines say it
+    transport(ws, tr) {
+      const c = conns.get(ws);
+      if (!c || c.tr === tr) return;
+      const from = c.tr;
+      c.tr = tr;
+      const room = ws.room ? ws.room.code : null;
+      if (ws.idx >= 0 && offered.has(ws)) lagProbe.noteSeat(room, ws.idx, tr);
+      out.emit("seat.tr", { room, seat: ws.idx, sock: c.id, tr, from });
     },
     onClose(ws, code, reason) {
       const c = connOf(ws);

@@ -8,7 +8,8 @@
 
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
-                        missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk, missionSale, courier, clanSide = { table: {} } }) {
+                        missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk, missionSale, courier, clanSide = { table: {} },
+                        linkSide = { table: {} } }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -67,6 +68,8 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       F: (ws, m) => frameRelay.onF(ws, m),
       H: (ws, m) => frameRelay.onH(ws, m),
       p: (ws, m) => frameRelay.onP(ws, m),
+      // UDP plan: the frame channel's signalling, rtc-offer / rtc-ice / rtc-close (link-side.cjs)
+      ...linkSide.table,
     },
   };
 }

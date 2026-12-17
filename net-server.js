@@ -218,9 +218,10 @@ function startServer(port) {
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),
                                   deadOf: deadCut(DEAD_MAX_MS), relayOnlyKinds: L.RELAY_ONLY, lobbyMs: LOBBY_MS });
+  const linkSide = require("./server/link/link-side.cjs").buildLinkSide({ env: process.env, clock, timeline, netlog, deliver: (ws, t) => router.onMessage(ws, t) });   // UDP plan: frame channels (PAC_UDP_PORT; off: the socket)
   const frameRelay = new FrameRelay({ timeline, clock, queries: seatQueries, lockstep, outcomes, reports, seats,
                                       snapJudge, ownerCommands, sendX, cmdMax: L.CMD_MAX, xHorizon: L.X_HORIZON,
-                                      xPerTick: L.X_PER_TICK, topJump: L.TOP_JUMP, peerPauseMs: L.PEER_PAUSE_MS });
+                                      xPerTick: L.X_PER_TICK, topJump: L.TOP_JUMP, peerPauseMs: L.PEER_PAUSE_MS, frameOut: linkSide.frameOut });
   const handover = new SeatHandover({ snapJudge, roomMaps, timeline, ownerCommands, outcomes, seats,
                                       queries: seatQueries, lockstep, clock, refuseC, sendX });
   events.on("seatClose", (ws) => resumeWindow.onClose(ws));   // an evicted tab: now
@@ -250,7 +251,7 @@ function startServer(port) {
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
   seats.start(); adminFeed.start(); vacancy.start(); eco.start(); netlog.start();
-  srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); netlog.stop(); });
+  srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); linkSide.stop(); netlog.stop(); });
   // the HTTP side: /rooms, /room-map, /debug, /drop, /export and the static files
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
@@ -264,14 +265,13 @@ function startServer(port) {
                                      ...netlog.tapped(messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
-                                                       accountDesk, clanSide: clanSide.side, ...eco })) });   // economy: K, shop, fee
+                                                       accountDesk, clanSide: clanSide.side, linkSide, ...eco })) });   // economy: K, shop, fee
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
     ws.room = null; ws.idx = -1; ws.addr = clientKey(req); netlog.onConnection(ws, req);   // the log's close comes first
-    ws.on("message", (buf) => router.onMessage(ws, buf));
+    linkSide.attach(ws, (buf) => router.onMessage(ws, buf));   // its messages (UDP plan: counted for the fence)
     ws.on("close", () => { vacancy.cidMaybeGone(ws.cid); events.emit("socketClosed", ws); });   // vacating; a market tab left
-    // the swap guard ends, then the seat's resume window
-    ws.on("close", () => resumeWindow.onClose(ws));
+    ws.on("close", () => resumeWindow.onClose(ws));   // the swap guard ends, then the seat's resume window
     ws.on("close", () => account.onClose(ws));   // containers-login Task 3/5: session, lastSeen
   });
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
