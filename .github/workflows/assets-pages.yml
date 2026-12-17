@@ -1,0 +1,35 @@
+# The heavy files of the page (media/city, the 3D city) on GitHub Pages, so the game server only
+# sends the page and the game (owner 2026-12-18). The server names them there when deploy/.env has
+# PAC_ASSET_BASE=https://<user>.github.io/<repo> (tools/export-site.cjs, server/http/asset-origin.cjs).
+name: assets-pages
+on:
+  push:
+    branches: [main]
+    paths: ["media/city/**", ".github/workflows/assets-pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: only media/city
+        run: |
+          mkdir -p _pages/media
+          cp -r media/city _pages/media/
+          touch _pages/.nojekyll
+          printf 'User-agent: *\nDisallow: /\n' > _pages/robots.txt
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _pages
+      - id: deploy
+        uses: actions/deploy-pages@v4

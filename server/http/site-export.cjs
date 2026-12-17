@@ -15,18 +15,19 @@ function inlineHashes(html) {
   return [...html.matchAll(INLINE)].map((m) => "'sha256-" + crypto.createHash("sha256").update(m[1], "utf8").digest("base64") + "'");
 }
 
-/** root: the copied site; pages: its .html files (relative); cfg: STATIC_STAMP. Returns the CSP sources. */
-function exportSite({ fs, root, pages, cfg }) {
+/** root: the copied site; pages: its .html files (relative); cfg: STATIC_STAMP; mapEntries: what the
+ *  pages' import maps name for each [plain, stamped] (asset-origin.cjs: some at another host). Returns the CSP sources. */
+function exportSite({ fs, root, pages, cfg, mapEntries = (e) => e }) {
   const stamps = new SiteStamps({ fs, root, cfg });
   for (const [plain, stamped] of stamps.entries()) {
     const to = path.join(root, stamped);
     if (!fs.existsSync(to)) fs.linkSync(path.join(root, plain), to);
   }
-  const sources = new Set();
+  const sources = new Set(), named = new Map(mapEntries(stamps.entries()));
   for (const page of pages) {
     const file = path.join(root, page);
     if (!fs.existsSync(file)) continue;
-    const html = stampPage(fs.readFileSync(file, "utf8"), new Map(stamps.entries()));
+    const html = stampPage(fs.readFileSync(file, "utf8"), named);
     fs.writeFileSync(file, html);
     for (const s of inlineHashes(html)) sources.add(s);
   }
