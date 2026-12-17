@@ -32,8 +32,10 @@ function settingsOf(env) {
   return { path: String(env.PAC_NETLOG || ""),
            level: env.PAC_NETLOG_LEVEL === "frames" ? "frames" : "summary",
            ip: ["full", "off"].includes(env.PAC_NETLOG_IP) ? env.PAC_NETLOG_IP : "masked",
-           // a tunnel (cloudflared) sets CF-Connecting-IP: read only when trusted
-           trust: env.PAC_TRUST_PROXY === "1" || env.PAC_NETLOG_TRUST === "1" };
+           // XFF behind a proxy that overwrites it (nginx: PAC_TRUST_PROXY); CF-* only
+           // behind a Cloudflare tunnel (PAC_NETLOG_TRUST), nginx passes them as sent
+           trust: { xff: env.PAC_TRUST_PROXY === "1" || env.PAC_NETLOG_TRUST === "1",
+                    cf: env.PAC_NETLOG_TRUST === "1" } };
 }
 
 // is file inside root (the served tree)?

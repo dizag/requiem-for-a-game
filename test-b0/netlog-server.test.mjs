@@ -48,6 +48,12 @@ test("realAddrOf: CF-Connecting-IP, then XFF, then the socket — headers only w
   const x = { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": "8.8.4.4, 10.0.0.1" } };
   assert.equal(realAddrOf(x, { trust: true }).via, "xff");
   assert.equal(realAddrOf(x, { trust: true, mode: "off" }).ip, "");
+  // behind nginx (xff only): a CF-Connecting-IP the player sent is not believed
+  const both = { socket: { remoteAddress: "172.18.0.3" }, headers: { "cf-connecting-ip": "1.2.3.4", "x-forwarded-for": "93.123.45.67" } };
+  assert.deepEqual(realAddrOf(both, { trust: { xff: true } }), { ip: "93.123.45.x", via: "xff" });
+  const { settingsOf } = require("../server/telemetry/netlog.cjs");
+  assert.deepEqual(settingsOf({ PAC_TRUST_PROXY: "1" }).trust, { xff: true, cf: false });
+  assert.deepEqual(settingsOf({ PAC_NETLOG_TRUST: "1" }).trust, { xff: true, cf: true });
   assert.equal(maskIp("2a01:5a8:1234:5678::1"), "2a01:5a8:1234::/48");
 });
 

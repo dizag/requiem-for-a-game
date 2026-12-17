@@ -238,6 +238,32 @@ with one, Firestore wins. So:
   ok, 1 a bad file or a failed write, 2 no `PAC_FIREBASE_PROJECT`, 3 over
   the budget.
 
+## Network log (for one test game)
+
+Off by default. To find out why a player falls behind (network, their
+machine, or LAG_CUT / D too strict), turn it on for one game in
+`deploy/.env`:
+
+```
+PAC_NETLOG=/data/netlog.jsonl
+PAC_NETLOG_LEVEL=frames
+```
+
+then `up -d` as in section 6 (the relay restarts: play no game meanwhile).
+The file lands in the `data` volume, outside the served files (a path under
+the repository is refused). Addresses are masked (IPv4 /24) unless
+`PAC_NETLOG_IP=full`; they come from nginx's X-Forwarded-For. After the
+game, copy it out and read the verdict:
+
+```
+docker compose -f deploy/compose.prod.yml --env-file deploy/.env cp relay:/data/netlog.jsonl ./netlog.jsonl
+node tools/netlog/analyze.cjs netlog.jsonl
+```
+
+Then remove the two lines and `up -d` again. `frames` writes a line per
+input (about 20 a second a seat): keep it to one game. The file never goes
+into git (`.gitignore`) nor into chat (it holds the players' addresses).
+
 ## 8. Exporting the accounts
 
 The game data is in the backups; the login accounts are in Firebase

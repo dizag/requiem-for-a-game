@@ -74,7 +74,7 @@ services:
       PAC_GAME_NUMBERS: /data/game-numbers.json
       # the diagnostic network log, off unless set (e.g. PAC_NETLOG=/data/netlog.jsonl
       # ./deploy/dev-up.sh); tools/netlog/analyze.cjs reads it. LEVEL summary|frames,
-      # IP masked|full|off, TRUST=1 reads the tunnel's CF-Connecting-IP for the log only
+      # IP masked|full|off, TRUST=1 also believes CF-Connecting-IP (a Cloudflare tunnel only)
       PAC_NETLOG: ${PAC_NETLOG:-}
       PAC_NETLOG_LEVEL: ${PAC_NETLOG_LEVEL:-summary}
       PAC_NETLOG_IP: ${PAC_NETLOG_IP:-masked}

@@ -23,17 +23,22 @@ function header(req, name) {
   return Array.isArray(v) ? v[0] : v;
 }
 
+// trust: true (both), false, or {cf, xff}. CF-* only behind Cloudflare: nginx
+// overwrites X-Forwarded-For but passes a CF-Connecting-IP the player sent.
+function trustOf(t) {
+  return t && typeof t === "object" ? { cf: !!t.cf, xff: !!t.xff } : { cf: !!t, xff: !!t };
+}
+
 // -> {ip, via, cc} for the log; ip "" in mode "off"
 function realAddrOf(req, { trust = false, mode = "masked" } = {}) {
   const sock = String((req && req.socket && req.socket.remoteAddress) || "");
+  const t = trustOf(trust);
   let ip = sock, via = "socket";
-  if (trust) {
-    const cf = header(req, "cf-connecting-ip");
-    const xff = header(req, "x-forwarded-for");
-    if (cf) { ip = String(cf).trim(); via = "cf"; }
-    else if (xff) { ip = String(xff).split(",")[0].trim(); via = "xff"; }
-  }
-  const cc = trust ? String(header(req, "cf-ipcountry") || "") : "";
+  const cf = t.cf ? header(req, "cf-connecting-ip") : "";
+  const xff = t.xff ? header(req, "x-forwarded-for") : "";
+  if (cf) { ip = String(cf).trim(); via = "cf"; }
+  else if (xff) { ip = String(xff).split(",")[0].trim(); via = "xff"; }
+  const cc = t.cf ? String(header(req, "cf-ipcountry") || "") : "";
   const out = mode === "off" ? "" : mode === "full" ? ip.replace(/^::ffff:/, "") : maskIp(ip);
   return cc ? { ip: out, via, cc } : { ip: out, via };
 }

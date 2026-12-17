@@ -33,6 +33,12 @@ services:
       PAC_TRUST_PROXY: "1"
       # the public server never trusts a raw player id from the browser
       PAC_RAW_IDS: "0"
+      # the diagnostic network log, off unless set in deploy/.env (PAC_NETLOG=/data/netlog.jsonl,
+      # in the data volume, not served); tools/netlog/analyze.cjs reads it. LEVEL summary|frames,
+      # IP masked|full|off. The address comes from nginx's X-Forwarded-For (PAC_TRUST_PROXY)
+      PAC_NETLOG: ${PAC_NETLOG:-}
+      PAC_NETLOG_LEVEL: ${PAC_NETLOG_LEVEL:-summary}
+      PAC_NETLOG_IP: ${PAC_NETLOG_IP:-masked}
     secrets:
       - admin_pass
       - firebase_sa
