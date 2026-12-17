@@ -86,7 +86,7 @@ class ResumeWindow {
           if (registry.get(r.code) !== r || r.pending.get(seat) !== pd) return;
           r.pending.delete(seat);
           clock.clearTimeout(pd.timer);
-          seats.cutSeat(r, seat);
+          seats.cutSeat(r, seat, { why: "closed" });   // the network log tells it from a lag cut
         };
         pd.timer = clock.setTimeout(pd.release, this.lagCut);
         r.pending.set(seat, pd);

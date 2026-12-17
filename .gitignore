@@ -27,3 +27,7 @@ deploy/dev.env
 .claude/settings.local.json
 # browser-gate screenshots (PAC_SHOTS default)
 shots/
+
+# the diagnostic network log (PAC_NETLOG): real addresses, never in git
+netlog*.jsonl
+netlog*.json

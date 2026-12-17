@@ -21,6 +21,7 @@ import { createKeys } from "../adapters/input-keys/keys.js";
 import { createDesktopKeys } from "../adapters/input-keys/keys-desktop.js";
 import { createTouch } from "../adapters/input-touch/touch.js";
 import { createRelayNet, openPresence } from "../adapters/net-relay/relay-net.js";
+import { NetlogPage } from "./netlog-page.js";
 import { createCommandPanel } from "../adapters/hud-dom/command-panel.js";
 import { createBot } from "../adapters/input-bot/bot.js";
 import { createVisitPolicy } from "./dev-visit.js";
@@ -239,7 +240,11 @@ const panel = sound.tapPanel(createCommandPanel({
   pack: () => bait.pack(), onBait: (i) => bait.send(i),
 }));
 // the panel's View and orders: my own loop or a maze picked on the world map
-const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS };
+// the network log's page side: the frame meter, ?netlog=1, __netlog.download()
+const netlogPage = new NetlogPage({ win: window, search: location.search,
+                                    current: () => (state.cur && state.cur.net) || null }).expose();
+const RELAY = { url: ROOM_URL, rulesHex: RULES_HEX, plugins: PLUGIN_IDS, ...ID_HOOKS,
+                telemetry: netlogPage.options() };
 const command = new CommandWiring({ panel, state, shell, fetch: fetch.bind(globalThis), relay: RELAY,
   createRelayNet, core: Core, createLoop, worldMaker, registry: PLUGIN_REG, replay: replayBundle,
   onView: () => { worldMap.redraw(); showCommanding(); }, book: attackBook });

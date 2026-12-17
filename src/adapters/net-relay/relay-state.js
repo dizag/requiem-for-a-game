@@ -166,6 +166,7 @@ export function createRelayState(o) {
   function resolveOpen(v) {
     if (R.openRes) { const r = R.openRes; R.openRes = R.openRej = null; r(v); }
   }
+  R.telemetry = o.telemetry || null;   // the network log's page options (relay-telemetry.js)
   Object.assign(R, { WS, url, id, idh, rulesHex, mapId, plugins, wireMax, tickMs, isLive, onStatus, now,
                      keepMs, lineKeep, backFirst, backMax, setTimer, clearTimer, isAdmin, onNames, S, onSignal, onMap, onTransit });
   R.takeWarm = takeWarm;

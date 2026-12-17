@@ -71,6 +71,7 @@ import { installSocket } from "./relay-socket.js";
 import { installBack } from "./relay-back.js";
 import { installPump } from "./relay-pump.js";
 import { installApi } from "./relay-api.js";
+import { installTelemetry } from "./relay-telemetry.js";
 import { openPresence } from "./relay-presence.js";
 
 export { RELAY_ONLY, relayOnly, TRANSIT_T, ECON_T } from "./relay-protocol.js";
@@ -85,6 +86,7 @@ export function createRelayNet(o) {
   installBack(R);
   installApi(R);
   installPump(R);
+  installTelemetry(R);       // last: it wraps advance, setHidden, onMessage
   return R.net;
 }
 

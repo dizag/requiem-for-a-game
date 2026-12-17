@@ -72,6 +72,13 @@ services:
       # owner 2026-12-13: the relay numbers the admin page saved (read at start)
       PAC_SETTINGS: /data/relay-settings.json
       PAC_GAME_NUMBERS: /data/game-numbers.json
+      # the diagnostic network log, off unless set (e.g. PAC_NETLOG=/data/netlog.jsonl
+      # ./deploy/dev-up.sh); tools/netlog/analyze.cjs reads it. LEVEL summary|frames,
+      # IP masked|full|off, TRUST=1 reads the tunnel's CF-Connecting-IP for the log only
+      PAC_NETLOG: ${PAC_NETLOG:-}
+      PAC_NETLOG_LEVEL: ${PAC_NETLOG_LEVEL:-summary}
+      PAC_NETLOG_IP: ${PAC_NETLOG_IP:-masked}
+      PAC_NETLOG_TRUST: ${PAC_NETLOG_TRUST:-1}
     secrets:
       - admin_pass
     volumes:

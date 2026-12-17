@@ -173,14 +173,14 @@ function startServer(port) {
                                              relayOnly: L.RELAY_ONLY, xcTtl: L.XC_TTL,
                                              cmdMax: L.CMD_MAX, xcHoldMs: XC_HOLD_MS,
                                              coolMs: ATTACK_COOL_MS, feeOf } });
-  // the seat lifecycle; the admin labels go out as "sendNames", the last
-  // seat gone as "roomEmpty"
+  const netlog = require("./server/telemetry/netlog.cjs").buildNetlog({ env: process.env, fs, clock, timeline, events, tickMs: L.TICK_MS, relayNums: { lagCutMs: LAG_CUT, dly: L.DLY, holdMs: PAUSE_HOLD, awayMs: AWAY_MS } });   // PAC_NETLOG: the network log (off: no-ops, today's protocol)
+  // the seat lifecycle; labels go out as "sendNames", the last seat gone as "roomEmpty"; netlog watches its lag
   const seats = new Seats({ registry, timeline, clock, queries: seatQueries, ownerCommands, transits,
                             cooldowns, conquests, events,
                             sendNames: (r) => events.emit("sendNames", r),
                             restRoom: (r) => events.emit("roomEmpty", r), allGone,
                             awayMs: AWAY_MS, lagCut: LAG_CUT, dly: L.DLY, tail: L.TAIL,
-                            holdMs: PAUSE_HOLD });
+                            holdMs: PAUSE_HOLD, lagWatch: netlog.lagWatch });
   // a room's end: sleep, wipe, kill, drop, the owned maze's sleeping room
   const roomSleep = new RoomSleep({ registry, timeline, clock, records, homes, roomMaps, archive,
                                     transits, seats, events, createWorld: NewCore.createWorld,
@@ -249,8 +249,8 @@ function startServer(port) {
     tune: ADMIN_NUMS.tune, game: ADMIN_NUMS.game });   // owner 2026-12-13: the restart / world wipe buttons   // admin socket: login, rooms, world map, watch
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
-  seats.start(); adminFeed.start(); vacancy.start(); eco.start();
-  srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); });
+  seats.start(); adminFeed.start(); vacancy.start(); eco.start(); netlog.start();
+  srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); netlog.stop(); });
   // the HTTP side: /rooms, /room-map, /debug, /drop, /export and the static files
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
@@ -261,13 +261,13 @@ function startServer(port) {
   // the socket messages, one handler each (MessageRouter: the order)
   const worldQueries = new WorldQueries({ homes, records, knowledge, wallets });
   const router = new MessageRouter({ admin: adminFeed, idMax: L.ID_MAX, identity: account.identity,
-                                     ...messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
+                                     ...netlog.tapped(messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
-                                                       accountDesk, clanSide: clanSide.side, ...eco }) });   // economy: K, shop, fee
+                                                       accountDesk, clanSide: clanSide.side, ...eco })) });   // economy: K, shop, fee
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
-    ws.room = null; ws.idx = -1; ws.addr = clientKey(req);
+    ws.room = null; ws.idx = -1; ws.addr = clientKey(req); netlog.onConnection(ws, req);   // the log's close comes first
     ws.on("message", (buf) => router.onMessage(ws, buf));
     ws.on("close", () => { vacancy.cidMaybeGone(ws.cid); events.emit("socketClosed", ws); });   // vacating; a market tab left
     // the swap guard ends, then the seat's resume window

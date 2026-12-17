@@ -15,10 +15,13 @@
    to keep this file small; it takes this class. */
 "use strict";
 const { NO_EVENTS } = require("../events.cjs");
+// the lag watcher port (netlog's LagProbe): told what the sweep saw, never asked
+const NO_LAG_WATCH = Object.freeze({ hold() {}, free() {}, cut() {} });
 
 class Seats {
   constructor({ registry, timeline, clock, queries, ownerCommands, transits, cooldowns, conquests,
-                sendNames, restRoom, allGone, awayMs, lagCut, dly, tail, holdMs, events = NO_EVENTS }) {
+                sendNames, restRoom, allGone, awayMs, lagCut, dly, tail, holdMs, events = NO_EVENTS,
+                lagWatch = NO_LAG_WATCH }) {
     this.registry = registry;       // RoomRegistry (get, values)
     this.timeline = timeline;       // RoomTimeline
     this.clock = clock;             // { now, setTimeout, clearTimeout, setInterval, clearInterval }
@@ -36,6 +39,7 @@ class Seats {
     this.tail = tail;               // TAIL: the codes of a full frame
     this.holdMs = holdMs;           // HOLD_MS: the longest common pause
     this.events = events;           // RelayEvents (containers-login Task 6: "seatOut")
+    this.lagWatch = lagWatch;       // hold / free / cut: the network log's view of the sweep
     this.lagIv = 0;
   }
 
@@ -134,11 +138,14 @@ class Seats {
      there (V kind "away"); the seat hears {t:"cut", from} on its own socket,
      which stays open: its late codes are forwarded as 0 (zeroInHole), and it
      may come back with resume (BACK kind "back"). After AWAY_MS the away
-     becomes out. */
-  cutSeat(r, s) {
+     becomes out. info: lagSweep's {why: "lag", heldMs, behind, top, lead,
+     paused, sinceMs}, the resume window's {why: "closed"}; the lag
+     watcher is told it (the network log), the cut is the same. */
+  cutSeat(r, s, info = null) {
     const ws = r.players[s];
     r.pending = r.pending || new Map();
     const old = r.pending.get(s);
+    const why = (info && info.why) || "other";
     if (old) { this.clock.clearInterval(old.iv); this.clock.clearTimeout(old.timer); r.pending.delete(s); }
     const from = this.releaseSeat(r, s, "away");
     if (ws) { ws.pausedUntil = 0; ws.pauseSince = 0; }   // the cut ends its pause hold
@@ -150,8 +157,12 @@ class Seats {
     r.pending.set(s, pd);
     this.seatsChanged(r);
     this.timeline.pushLog(r, { q: ++r.seq, t: "CUT", seat: s, from: from, ms: this.awayMs });
-    console.log("[stая " + r.code + "] седалка " + s + " изостана — cut от тик " +
+    const how = why === "lag" ? " изостана " + info.behind + " тика, задържа " + Math.round(info.heldMs) + " ms" +
+                                (info.paused ? " (пауза)" : "")
+              : why === "closed" ? " изостана (сокетът затворен)" : " изостана";
+    console.log("[stая " + r.code + "] седалка " + s + how + " — cut от тик " +
                 from + " (away " + (this.awayMs / 1000) + " s)");
+    this.lagWatch.cut(r, s, { ...(info || {}), why, from, now: this.clock.now() });
   }
 
   // Net §6.7: an away seat that did not come back is out at a common tick
@@ -221,17 +232,23 @@ class Seats {
     const start = r.lead === undefined || r.lead > lead ? Math.max(low, lead) : r.lead + 1;
     for (let t = Math.max(start, low); t <= lead; t++) if (!r.leadAt.has(t)) r.leadAt.set(t, now);
     r.lead = lead;
+    let maxTop = -Infinity;
+    for (const x of S) maxTop = Math.max(maxTop, timeline.topOf(r, x));
     for (const s of S) {
       const p = r.players[s];
-      if (!p || p.readyState !== 1 || (r.pending && r.pending.has(s))) continue;
-      const at = r.leadAt.get(timeline.topOf(r, s) + DLY);
-      if (at === undefined) continue;
+      if (!p || p.readyState !== 1 || (r.pending && r.pending.has(s))) { this.lagWatch.free(r, s, now, "gone"); continue; }
+      const top = timeline.topOf(r, s);
+      const at = r.leadAt.get(top + DLY);
+      if (at === undefined) { this.lagWatch.free(r, s, now, "caught"); continue; }
       const held = (p.pausedUntil || 0) > now;
-      if (held && now - (p.pauseSince || now) < this.holdMs) continue;
       // past the hold the keepalive no longer counts: the others play on
       // (owner 2026-12-05: a locked phone killed the visitor's game)
       const last = held ? Math.max(at, p.seatAt || 0) : Math.max(at, p.seatAt || 0, p.pausedUntil || 0);
-      if (now - last >= this.lagCut) this.cutSeat(r, s);
+      this.lagWatch.hold(r, s, { now, at, last, behind: maxTop - top, top, lead, paused: held });
+      if (held && now - (p.pauseSince || now) < this.holdMs) continue;
+      if (now - last >= this.lagCut)
+        this.cutSeat(r, s, { why: "lag", heldMs: now - last, behind: maxTop - top, top, lead, paused: held,
+                             sinceMs: now - at });
     }
   }
   // the LAG_CUT sweep over every room, every 10 ms (never cleared, as before)
