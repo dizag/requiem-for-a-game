@@ -53,6 +53,8 @@ services:
     build: *relay-build
     image: pacman-relay:prod
     restart: "no"
+    environment:
+      PAC_ASSET_BASE: ${PAC_ASSET_BASE:-}   # https://<user>.github.io/<repo>: media/city from GitHub Pages
     command: ["sh", "-c", "set -e; rm -rf /site/* && mkdir -p /site/www/media /site/conf && cp -r /app/index.html /app/admin.html /app/clans.html /app/src /app/mazes /site/www/ && cp -r /app/media/city /site/www/media/ && node /app/tools/export-site.cjs /site/www /site/conf/csp.conf"]
     volumes:
       - site:/site
