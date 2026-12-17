@@ -50,8 +50,10 @@ services:
   # tools/export-site.cjs adds the content-stamped names, the pages' import
   # maps and the CSP hash include (conf/, not served) that nginx reads
   site:
-    build: *relay-build
-    image: pacman-relay:prod
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.site   # the relay's code + esbuild (minifies src)
+    image: pacman-site:prod
     restart: "no"
     environment:
       PAC_ASSET_BASE: ${PAC_ASSET_BASE:-}   # https://<user>.github.io/<repo>: media/city from GitHub Pages

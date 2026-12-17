@@ -1,0 +1,11 @@
+# deploy/Dockerfile.site — the image of the "site" service (deploy/compose.prod.yml): the relay's code
+# plus the build tools (devDependencies: esbuild), which the relay image leaves out. It only prepares the
+# page files once (tools/export-site.cjs); nothing of it runs while the game is played.
+FROM node:24-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+# --ignore-scripts: no install script runs; esbuild finds its binary in its platform package
+RUN npm ci --include=dev --ignore-scripts && npm cache clean --force
+COPY . .
+RUN mkdir -p /site && chown node:node /site
+USER node
