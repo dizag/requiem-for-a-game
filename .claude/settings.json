@@ -1,23 +1,33 @@
 {
   "permissions": {
-    "defaultMode": "acceptEdits",
+    "defaultMode": "default",
     "allow": [
-      "Bash(git *)",
-      "Bash(npm *)",
-      "Bash(npx *)",
-      "Bash(python *)",
-      "Bash(pip *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git worktree *)",
+      "Bash(node --test *)",
+      "Bash(npm test*)",
+      "Bash(npm ci)",
       "Bash(ls *)",
       "Bash(cat *)",
       "Bash(grep *)",
-      "Bash(find *)",
-      "Bash(mkdir *)",
-      "Bash(cd *)"
+      "Bash(find *)"
     ],
     "deny": [
-      "Bash(rm -rf *)",
+      "Bash(git push*)",
+      "Bash(npx *)",
+      "Bash(pip *)",
+      "Bash(pip3 *)",
+      "Bash(npm install*)",
+      "Bash(npm i *)",
+      "Bash(curl *)",
+      "Bash(wget *)",
       "Bash(sudo *)",
-      "Bash(curl * | *)"
+      "Bash(rm -rf *)"
     ]
   }
 }
