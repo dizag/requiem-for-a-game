@@ -9,6 +9,8 @@ import { TIMER } from "../machine/timers.js";
 import { cellOf } from "../machine/util.js";
 import { lateTurn } from "../controllers/late-turn.js";
 import { earlyTurn } from "../controllers/early-turn.js";
+import { seenTurn } from "../controllers/seen-turn.js";
+import { intentOf, seenOf } from "../input-code.js";
 
 // c: {w, MACH, HK}; f: {hitWall, HERO_MAZE, GHOST_MAZE, heroAtCenter,
 // aimGhost, killCheck, setPowAtTick} -> {tick}
@@ -133,16 +135,24 @@ function installStep(c, f){
       const h = w.heroes[i];
       if (!h.alive) continue;
       // the seat's input code through the intent layer (final review:
-      // turn left / right, turn back; machine/intent.js), by its name
+      // turn left / right, turn back; machine/intent.js), by its name;
+      // the code's intent is its low bits (input-code.js)
       const code = frame ? ((frame[i] | 0) || 0) : 0;
-      MACH.value("intent", "hero", INTENT[code] ?? INTENT[0], w, h);
+      MACH.value("intent", "hero", INTENT[intentOf(code)] ?? INTENT[0], w, h);
     }
-    // the late turn (controllers/late-turn.js): a side want that came just
+    // the seen turn (controllers/seen-turn.js): a turn code that carries
+    // the junction the player saw turns there, if the hero ran past it;
+    // else the late turn (controllers/late-turn.js): a side want that came just
     // after the hero passed a centre open that way turns there after all
     // and its mirror (controllers/early-turn.js): a side want just before a centre open that way
     // walks on to it and turns now, not "QUEUED"
-    for (const h of w.heroes) lateTurn(h, w.numbers.LATE_TURN_MC, enterHero, walkHero) ||
-                              earlyTurn(h, w.numbers.EARLY_TURN_MC, enterHero, walkHero);
+    for (let i = 0; i < w.heroes.length; i++){
+      const h = w.heroes[i];
+      const seen = frame ? seenOf((frame[i] | 0) || 0, w.COLS, w.ROWS) : null;
+      seenTurn(h, seen, w.numbers.SEEN_TURN_MC, enterHero, walkHero) ||
+        lateTurn(h, w.numbers.LATE_TURN_MC, enterHero, walkHero) ||
+        earlyTurn(h, w.numbers.EARLY_TURN_MC, enterHero, walkHero);
+    }
     setPowAtTick(w.heroes.map(h => h.pow > 0));   // hero x hero, owned (heroPowState)
     for (let s = 0; s < TICK_MS / SUB_MS && w.state === "play"; s++){
       substep();

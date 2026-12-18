@@ -9,6 +9,8 @@
 //    code is worked out when it is sent, against the hero's heading THEN and
 //    the want the codes already stamped will give (dir-codes.js); a [2, 2]
 //    sends one 2 and stays at the front for the next tick;
+//    A side turn (1 / 2) carries the junction the player saw, it.seen
+//    (loop-seen.js), packed into the code (src/core/input-code.js);
 //  * {code}: a raw code (a touch turn 1..3, use 4, next 5), sent as it is.
 //
 // netWant = the want after my stamped codes (null = the hero's own want is
@@ -21,6 +23,9 @@
 // (a test's fake) sends at once; its prediction lasts until the next tick.
 import { dirCodes } from "./dir-codes.js";
 import { NET_Q_MAX } from "./loop-rules.js";
+import { intentOf, withSeen } from "../core/input-code.js";
+
+const SIDE_CODES = new Set([1, 2]);     // the turns that may carry the seen junction
 
 const NEXT_WANT = { 1: (w) => (w + 3) % 4, 2: (w) => (w + 1) % 4 };
 
@@ -42,7 +47,8 @@ export function createNetSteer(S, net){
       if (!h){ S.netQ.shift(); return 0; }
       const codes = dirCodes({ h: h.h, want: want(h) }, it.d);
       if (codes.length <= 1) S.netQ.shift();
-      return codes.length ? codes[0] : 0;
+      if (!codes.length) return 0;
+      return SIDE_CODES.has(codes[0]) ? withSeen(codes[0], it.seen, S.world.COLS) : codes[0];
     },
     code(it){ S.netQ.shift(); return it.code; },
   };
@@ -62,7 +68,7 @@ export function createNetSteer(S, net){
       if (!code) continue;
       if (!net.sendCode(code)){ S.netQ = []; return; }   // dead / watch / cut: nothing in flight
       if (at !== null) S.netUntil = at;
-      predict(code);
+      predict(intentOf(code));
     }
   }
   function push(it){

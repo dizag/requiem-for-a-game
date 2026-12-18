@@ -35,7 +35,8 @@
 // exports): loop-rules (numbers, otherWin, ownerFell, exitPick,
 // easeCam), loop-input (intents, solo), loop-net (net tick, snaps),
 // loop-open (open, runNet), loop-frame (one frame), loop-clock (rAF),
-// loop-win (my conquest win becomes the owned maze, no button).
+// loop-win (my conquest win becomes the owned maze, no button),
+// loop-seen (the junction the player saw, for the turn codes).
 // They share one context L; its S holds the loop's state.
 import { stepFollow, clampFollow } from "./follow.js";
 import { otherWin, ownerFell, exitPick, easeCam } from "./loop-rules.js";
@@ -45,6 +46,7 @@ import { installOpen } from "./loop-open.js";
 import { installFrame } from "./loop-frame.js";
 import { installClock } from "./loop-clock.js";
 import { installWin } from "./loop-win.js";
+import { installSeen } from "./loop-seen.js";
 
 export { otherWin, ownerFell, exitPick, easeCam };
 
@@ -121,7 +123,7 @@ export function createLoop(o){
   const watching = () => !!S.world && !S.world.heroes[S.seat];
   const look = (s) => { S.follow = stepFollow(S.world.heroes, clampFollow(S.world.heroes, S.follow), s); };
   Object.assign(L, { steps, playing, netSeat, netDead, reviving, watching, look });
-  installInput(L); installNet(L); installOpen(L); installWin(L); installFrame(L); installClock(L);
+  installSeen(L); installInput(L); installNet(L); installOpen(L); installWin(L); installFrame(L); installClock(L);
 
   return { start: L.start, stop: L.stop, frame: L.frame, live: L.live, world: () => S.world, seat: () => S.seat,
            opened: () => S.opened, tap: L.tap, step: L.step, cmd: L.cmd, begin: L.begin, cam: () => S.camA,

@@ -101,6 +101,7 @@ export function installFrame(L) {
       });
       S.lastView = v;
       const drawn = smooth.frame(v, v.tick);
+      L.seenDrawn(drawn.at);           // loop-seen.js: the tick the screen shows
       render.frame(drawn.view, drawn.alpha, { away: L.notDead(), calm: ghostsMine(drawn.view), at: frameMs(),
                                               lift: hooks.logCover ? hooks.logCover() : 0 });   // the log's share: the hints go above it
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;

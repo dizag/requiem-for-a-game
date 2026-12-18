@@ -1,0 +1,57 @@
+// seen-turn.js — the turn where the player SAW the hero (owner 2026-12-18:
+// on a slow machine a press made while the hero was drawn at a junction
+// never turned). The drawing runs behind the world and the press lands
+// D + 1 ticks after it is sent, so the hero may be up to a few cells past
+// that junction when the code runs — far beyond the late turn's window
+// (late-turn.js). The code carries the junction's cell (input-code.js);
+// here, on the tick of that code, after the input: a side want of a hero
+// moving (or stopped at a wall after it) that is on that cell's line, past
+// its centre by at most `window` mc along its heading, with every cell
+// between open and the centre open toward the want, turns there after all — back to the centre, the camera
+// turned, the same mc on into the side passage (it loses no ground), as
+// the late turn does. Pure geometry on the hero and the shared code: the
+// same on every machine. The view, the frame time or the lag never reach it.
+"use strict";
+
+import { SCALE, DIRS } from "../units.js";
+import { rotateCamTo } from "../machine/lifecycle.js";
+
+// a want across the heading: an odd difference (left or right, not ahead or back)
+const isSide = (h) => h.want !== h.h && (h.want - h.h + DIRS.length) % 2 === 1;
+
+// mc the hero is past centre (cx, cy) along its heading on that centre's
+// line; <= 0 = not past it, NaN = not on its line
+function pastOf(h, cx, cy){
+  const [dx, dy] = DIRS[h.h];
+  const ex = cx * SCALE, ey = cy * SCALE;
+  if (dx === 0 ? h.x !== ex : h.y !== ey) return NaN;
+  return dx === 0 ? (h.y - ey) * dy : (h.x - ex) * dx;
+}
+
+// a hero that ran on past the junction into a wall stands at that wall's centre
+const atCentre = (h) => h.x % SCALE === 0 && h.y % SCALE === 0;
+
+// every cell from the centre (cx, cy) up to the hero's, along its heading, is open
+function openRun(h, cx, cy, past, canEnter){
+  const [dx, dy] = DIRS[h.h];
+  const n = Math.ceil(past / SCALE);
+  for (let i = 0; i <= n; i++) if (!canEnter(cx + dx * i, cy + dy * i)) return false;
+  return true;
+}
+
+// h: a hero (its code's intent already applied); cell: [cx, cy] the player
+// saw, or null; window: mc (0 = off); canEnter(cx, cy): the hero's open
+// cells; walk(h, mc): moves it along its heading the usual way -> true = turned
+export function seenTurn(h, cell, window, canEnter, walk){
+  if (!cell || !(window > 0) || !h.alive || !(h.moving || atCentre(h)) || !isSide(h) || !(h.h >= 0 && h.h < DIRS.length)) return false;
+  const [cx, cy] = cell;
+  const past = pastOf(h, cx, cy);
+  if (!(past > 0) || past > window) return false;
+  const d = DIRS[h.want];
+  if (!openRun(h, cx, cy, past, canEnter) || !canEnter(cx + d[0], cy + d[1])) return false;
+  h.x = cx * SCALE; h.y = cy * SCALE;
+  rotateCamTo(h, h.want);
+  h.moving = true;                       // it may have run on into a wall and stopped there
+  walk(h, past);
+  return true;
+}

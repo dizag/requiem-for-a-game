@@ -38,25 +38,26 @@ export function createSmoother({ tickMs, maxStep, now, cfg = SMOOTH }){
     else pull = clampTo(err * cfg.gain, -cfg.maxAdj, cfg.maxAdj);
   }
 
-  /** v: this frame's View of the world at tick t -> {view, alpha} to draw */
+  /** v: this frame's View of the world at tick t -> {view, alpha, at} to draw; at: the drawn tick
+      (fractional), so a press knows what the screen showed (loop-seen.js) */
   function frame(v, t){
     const ms = now(), last = kept.length ? kept[kept.length - 1] : null;
     // the start, back in time, or far ahead (another maze, a stalled tab): as is, the lateness read afresh;
     // the old maze's ticks kept it at maxLag until they left its window
     if (!last || t < last.t || t - last.t > cfg.snapTicks){
       kept = [{ t, v }]; late.reset(t, ms); clock = t - cfg.minLag; wall = ms; pull = 0;
-      return { view: v, alpha: 1 };
+      return { view: v, alpha: 1, at: t };
     }
     clock += (ms - wall) / tickMs * (1 + pull); wall = ms;
     if (t > last.t) arrive(v, t, ms); else last.v = v;
     clock = Math.min(clock, t);                   // never past the newest tick
-    if (kept.length < 2) return { view: v, alpha: 1 };
+    if (kept.length < 2) return { view: v, alpha: 1, at: clock };
     let i = 0;
     while (i < kept.length - 2 && kept[i + 1].t <= clock) i++;
     const a = kept[i], b = kept[i + 1], k = clampTo((clock - a.t) / (b.t - a.t), 0, 1);
     return { view: Object.assign({}, v, { heroes: along(a.v.heroes, b.v.heroes, v.heroes, k),
                                           ghosts: along(a.v.ghosts, b.v.ghosts, v.ghosts, k) }),
-             alpha: k };
+             alpha: k, at: clock };
   }
   return { frame };
 }

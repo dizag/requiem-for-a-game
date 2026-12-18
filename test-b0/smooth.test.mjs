@@ -100,6 +100,19 @@ test("how late ticks come sets how far behind the drawing runs (smooth-late.js)"
   assert.ok(l.goal(5000) <= 10);                  // never past the newest tick
 });
 
+test("one hitch (a burst of late ticks) raises the lag for about 3 s, not 20 (SMOOTH.windowTicks)", () => {
+  const l = createLateness(50, SMOOTH);
+  l.reset(0, 0);
+  let t = 0;
+  for (; t < 100; t++) l.seen(t, t * 50);              // even
+  assert.equal(l.lag(), SMOOTH.minLag);
+  l.seen(t, t * 50 + 200); t++;                       // one slow frame: a tick 4 ticks late
+  assert.ok(l.lag() > 4, "the hitch raises the lag");
+  for (let n = 0; n < SMOOTH.windowTicks; n++, t++) l.seen(t, t * 50);   // 3 s even again
+  assert.equal(l.lag(), SMOOTH.minLag, "forgotten after the window");
+  assert.ok(SMOOTH.windowTicks * 50 <= 3000, "the window is about 3 s at most");
+});
+
 test("after a pause (no ticks for a while) the maze slides again, not in tick steps", () => {
   const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now });
   let t = 0, due = 50;
