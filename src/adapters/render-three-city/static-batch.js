@@ -1,19 +1,18 @@
 // render-three-city/static-batch.js — draws the still meshes of a group as few (static-plan.js says which
-// go together): each batch becomes one mesh with the points already moved to their places, and the meshes
-// it stands for leave the group. Only for things that never move again; whoever builds the group calls it
+// go together, static-look.js which are drawn alike and which are drawn at all): each batch becomes one mesh
+// with the points already moved to their places, and the meshes it stands for leave the group. Only for things that never move again; whoever builds the group calls it
 // last, and calls the returned dispose() before building anew (a batch owns its geometry, the copies it
 // replaced shared theirs).
 //   batchStatic(group, {tileM, maxTriangles}) -> {calls: saved draw calls, dispose()}
 import * as THREE from "three";
 import { planBatches } from "./static-plan.js";
+import { lookOf, shown, kindsOf } from "./static-look.js";
 
 const plain = (o) => o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material)
   && o.geometry.attributes.position && !Object.keys(o.geometry.morphAttributes).length;
-const names = (g) => Object.keys(g.attributes).filter((n) => ["position", "normal", "uv", "color"].includes(n)).sort();
-const lookOf = (o) => `${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${names(o.geometry).join()}|${o.geometry.attributes.color?.itemSize ?? 0}`;
 
 function merge(meshes) {
-  const first = meshes[0], kinds = names(first.geometry), sizes = kinds.map((n) => first.geometry.attributes[n].itemSize);
+  const first = meshes[0], kinds = kindsOf(first.geometry), sizes = kinds.map((n) => first.geometry.attributes[n].itemSize);
   const count = (o) => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count);
   const total = meshes.reduce((n, o) => n + count(o), 0), out = kinds.map((n, k) => new Float32Array(total * sizes[k]));
   const v = new THREE.Vector3(), nm = new THREE.Matrix3(), get = ["getX", "getY", "getZ", "getW"];
@@ -35,6 +34,7 @@ function merge(meshes) {
   kinds.forEach((name, k) => geo.setAttribute(name, new THREE.BufferAttribute(out[k], sizes[k])));
   const mesh = new THREE.Mesh(geo, first.material);
   mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow;
+  mesh.renderOrder = first.renderOrder; mesh.layers.mask = first.layers.mask;
   mesh.matrixAutoUpdate = false;
   return mesh;
 }
@@ -42,7 +42,7 @@ function merge(meshes) {
 export function batchStatic(group, { tileM, maxTriangles }) {
   group.updateMatrixWorld(true);
   const back = group.matrixWorld.clone().invert(), still = [], p = new THREE.Vector3();
-  group.traverse((o) => { if (plain(o) && o.visible) still.push(o); });
+  group.traverse((o) => { if (plain(o) && shown(o, group)) still.push(o); });
   const items = still.map((o) => {
     p.setFromMatrixPosition(o.matrixWorld);
     return { look: lookOf(o), x: p.x, z: p.z, triangles: (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 };

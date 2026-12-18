@@ -8,6 +8,12 @@
 // their cube. With a cell about a screen pixel wide the outline moves by less than a pixel.
 // Pure: plain arrays in and out, no Three.js (model-thin.js lays it on a model).
 //   thinMesh({pos, uv?, index?}, cell) -> {pos, uv, normal, triangles} (no index: three corners a triangle)
+//   keptWhole(names) -> boolean: a mesh with these numbers per point loses nothing but detail (one with a
+//     colour on every point would lose its colours: the lighter shape carries places and the picture only)
+
+const LOST = ["color"];
+/** @param {string[]} names the mesh's attributes */
+export const keptWhole = (names) => !names.some((n) => LOST.includes(n));
 
 /** @param {{pos: ArrayLike<number>, uv?: ArrayLike<number>|null, index?: ArrayLike<number>|null}} mesh  @param {number} cell */
 export function thinMesh({ pos, uv = null, index = null }, cell) {

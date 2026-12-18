@@ -136,7 +136,7 @@ export function createThreeCity(opts) {
     hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project, overBoat });
   }
 
-  function dispose() { unwatch?.(); unwatch = null; parts?.look.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
+  function dispose() { unwatch?.(); unwatch = null; parts?.look.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.heroes.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
 
   /** Cells -> surface pixels, as the last frame's camera sees them (the ground). */
   function toScreen(view, wx, wy) { return project(wx, wy, 0); }

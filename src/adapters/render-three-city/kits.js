@@ -3,6 +3,7 @@
 // steady number; it gets a copy that shares geometry, with the palette's materials.
 import * as THREE from "three";
 import { repaint, weighted } from "./palette-math.js";
+import { materialKey } from "./material-key.js";
 
 export class Kits {
   /** models: model-loads.js; prepare(model): centres it and softens it (Quarters'); done(): called once all loaded. */
@@ -35,9 +36,10 @@ export class Kits {
 
   // One material for every model of a kit that is painted alike: each model file brings its own copy of
   // the kit's material, and houses that share one can be drawn together (static-batch.js). Alike: same
-  // name, colour, shine and palette, and a colour map or none (a kit's models share the same map).
+  // kit and palette, and the same look (material-key.js: name, colour, shine, glow, cut-out, point colours
+  // and the same pictures — a kit's models all name the kit's one colour map).
   #paint(kit, mat, name, p) {
-    const key = [kit, name, mat.name, mat.type, mat.color?.getHex(), mat.roughness, mat.metalness, !!mat.map, mat.transparent, mat.opacity, mat.side].join("|");
+    const key = [kit, name, materialKey(mat)].join("|");
     if (!this.mats.has(key)) {
       const m = p ? mat.clone() : mat;
       if (!p) { /* as made: the first model's own material stands for all */ }

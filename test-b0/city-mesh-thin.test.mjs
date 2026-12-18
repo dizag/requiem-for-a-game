@@ -64,3 +64,9 @@ test("thin: the cell for a model is detailM on the drawn model, in the model's o
   assert.equal(cellFor(null, 80, 2), null);
   assert.equal(cellFor(0.8, 0, 2), null);
 });
+
+test("a mesh with a colour on every point is not thinned (the lighter shape would lose the colours)", async () => {
+  const { keptWhole } = await import("../src/adapters/render-three-city/mesh-thin.js");
+  assert.equal(keptWhole(["position", "normal", "uv"]), true);
+  assert.equal(keptWhole(["position", "color"]), false);
+});

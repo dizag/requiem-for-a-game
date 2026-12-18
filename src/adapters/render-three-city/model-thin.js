@@ -2,11 +2,12 @@
 // shape, with the same material and picture. Asked for by the quality level (QualitySettings.detailM,
 // src/config/quality.js): level 0 asks for none, so the model is drawn as it was made. It is done once,
 // as the model comes in (the start screen is still waiting on the models), before the shape ever reaches
-// the video card, so the card holds only the lighter one. A mesh that would lose little is left alone.
+// the video card, so the card holds only the lighter one. A mesh that would lose little is left alone, and so is one
+// with a colour on every point (mesh-thin.js keptWhole: its colours would be lost).
 //   modelThinner({detailM, minTriangles, keepShare}) -> thin(model, lengthM) -> triangles saved
 //     lengthM: how long the model's longest side is drawn, in metres (detailM is measured on that)
 import * as THREE from "three";
-import { thinMesh, cellFor } from "./mesh-thin.js";
+import { thinMesh, cellFor, keptWhole } from "./mesh-thin.js";
 
 const numbers = (attr, size) => {   // a packed attribute (whole numbers, scaled, interleaved) as plain floats
   const out = new Float32Array(attr.count * size), get = ["getX", "getY", "getZ"];
@@ -25,7 +26,7 @@ export function modelThinner({ detailM = null, minTriangles = Infinity, keepShar
     let saved = 0;
     model.traverse((o) => {
       const g = o.isMesh && !o.isSkinnedMesh && o.geometry, pos = g && g.attributes.position;
-      if (!pos || Object.keys(g.morphAttributes).length) return;
+      if (!pos || !keptWhole(Object.keys(g.attributes)) || Object.keys(g.morphAttributes).length) return;
       const before = (g.index ? g.index.count : pos.count) / 3;
       if (before < minTriangles) return;
       const t = thinMesh({ pos: numbers(pos, 3), uv: g.attributes.uv ? numbers(g.attributes.uv, 2) : null, index: g.index ? g.index.array : null },

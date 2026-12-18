@@ -22,7 +22,7 @@ import { warmShelf } from "./gpu-warm.js";
 export class Heroes {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
   constructor(scene, cfg, T, models) {
-    this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null;
+    this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null; this.batch = null;
     this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg);
     this.shadow = new GhostShadow(cfg, cfg.hero.shadow);
     this.shelf = warmShelf(scene);   // one spare boat, hidden: its shaders are built before a hero first shows (gpu-warm.js)
@@ -32,7 +32,8 @@ export class Heroes {
 
   /** Scales a loaded boat to the hero length and centres it on its own origin. */
   #fit(model) {
-    batchStatic(model, this.cfg.hero.batch);   // its parts never move against each other: one mesh per material (static-batch.js)
+    this.batch?.dispose();
+    this.batch = batchStatic(model, this.cfg.hero.batch);   // its parts never move against each other: one mesh per material (static-batch.js); the batch owns its shape: dispose()
     const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3()), s = this.cfg.hero.lengthM / Math.max(size.x, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
@@ -120,6 +121,14 @@ export class Heroes {
         m.opacity = own.opacity * a; m.transparent = own.transparent || a < 1; m.depthWrite = a === 1 && own.depthWrite;
       }
     });
+  }
+
+  /** The heroes leave the scene; what was made here for them is freed (the boat's batched shape, the shadow, the shelf). */
+  dispose() {
+    for (const h of this.byId.values()) { this.scene.remove(h.pivot, h.shade); this.pool.drop(h.halo); }
+    this.byId.clear(); this.spots = [];
+    this.shelf.dispose(); this.shadow.dispose();
+    this.batch?.dispose(); this.batch = null; this.boat = null;
   }
 
   /** Where hero seat i is drawn this frame (cells; a jump in flight too), or null. */
