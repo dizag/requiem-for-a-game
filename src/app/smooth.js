@@ -14,10 +14,12 @@
 // than maxStep cells (a portal, a respawn, a hop) is drawn at once, and so is
 // anything after the world went back in time (a reset, a hydrate) or far ahead (another maze).
 //   o.tickMs: a tick in ms; o.maxStep: cells (|dx| + |dy|); o.now(): ms; o.cfg: SMOOTH
+//   o.bend(hero, i, t, clock): optional, hero i's place at tick t as it should be drawn at the
+//     drawing's clock (my hero's turn taken at the press: own-turn.js); none = as the world has it
 import { SMOOTH } from "../config/smooth.js";
 import { createLateness } from "./smooth-late.js";
 
-export function createSmoother({ tickMs, maxStep, now, cfg = SMOOTH }){
+export function createSmoother({ tickMs, maxStep, now, cfg = SMOOTH, bend = null }){
   let kept = [], clock = null, wall = 0, pull = 0;  // kept: [{t, v}] oldest first; clock: in ticks
   const late = createLateness(tickMs, cfg);
   const near = (p, c) => !!p && !!c && Math.abs(c.x - p.x) + Math.abs(c.y - p.y) <= maxStep;
@@ -28,6 +30,8 @@ export function createSmoother({ tickMs, maxStep, now, cfg = SMOOTH }){
                                                                   y: p.y + (q.y - p.y) * k }) : c);
   const along = (a, b, cur, k) => (a && b ? cur.map((c, i) => mix(a[i], b[i], c, k)) : cur);
   const clampTo = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // the heroes of a kept tick, each where it should be drawn (o.bend)
+  const heroesAt = (hs, t) => (bend && hs ? hs.map((h, i) => bend(h, i, t, clock)) : hs);
 
   // a new tick, seen at ms: kept; the clock's error read here (where it should stand: smooth-late.js)
   function arrive(v, t, ms){
@@ -55,7 +59,7 @@ export function createSmoother({ tickMs, maxStep, now, cfg = SMOOTH }){
     let i = 0;
     while (i < kept.length - 2 && kept[i + 1].t <= clock) i++;
     const a = kept[i], b = kept[i + 1], k = clampTo((clock - a.t) / (b.t - a.t), 0, 1);
-    return { view: Object.assign({}, v, { heroes: along(a.v.heroes, b.v.heroes, v.heroes, k),
+    return { view: Object.assign({}, v, { heroes: along(heroesAt(a.v.heroes, a.t), heroesAt(b.v.heroes, b.t), heroesAt(v.heroes, t), k),
                                           ghosts: along(a.v.ghosts, b.v.ghosts, v.ghosts, k) }),
              alpha: k, at: clock };
   }

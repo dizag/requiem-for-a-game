@@ -14,7 +14,9 @@ export function installFrame(L) {
   // the maze scrolls at the screen's rate, not in 20 Hz steps (smooth.js)
   // its clock: the frame's own time (loop-clock.js), so the drawing moves by the screen's frames
   const frameMs = () => S.frameMs ?? (typeof performance !== "undefined" ? performance.now() : now());
-  const smooth = createSmoother({ tickMs: TICK, maxStep: SMOOTH_MAX_STEP, now: frameMs });
+  // my hero's turn is drawn from the press, not from the tick its code lands (loop-seen.js, own-turn.js)
+  const bend = (h, i, t, clock) => (L.seenBend ? L.seenBend(h, i, t, clock) : h);
+  const smooth = createSmoother({ tickMs: TICK, maxStep: SMOOTH_MAX_STEP, now: frameMs, bend });
   // ---- one frame ----
   // the banner names the killer through the language file; the core's
   // marker (h.deadTo) is a key with its arguments ({key: "by.ghost"} or

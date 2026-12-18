@@ -4,8 +4,9 @@
 // cells and the turn windows in; the cell to put in the code out
 // (src/core/input-code.js; the core turns there: controllers/seen-turn.js).
 // The same windows as the world's own early and late turns: a press drawn
-// up to `late` mc past an open centre means that centre; else one drawn up
-// to `early` mc before the next centre open that way means that one.
+// up to `late` mc past an open centre means that centre; one drawn up
+// to `early` mc before the next centre open that way means that one; with
+// both in reach, the nearer of the two.
 // Anything else: null, the press goes as it always did.
 //   drawn: {x, y, h} in mc (seen-track.js); d: the pressed compass direction
 //   open(cx, cy): the hero's open cells; early, late: mc
@@ -26,7 +27,11 @@ export function seenCell(drawn, d, open, early, late){
   if (!drawn || !(drawn.h >= 0 && drawn.h < DIRS.length) || !isSide(drawn.h, d)) return null;
   const opens = (cx, cy) => open(cx, cy) && open(cx + DIRS[d][0], cy + DIRS[d][1]);
   const { behind, ahead } = around(drawn);
-  if (behind[2] <= late && opens(behind[0], behind[1])) return [behind[0], behind[1]];
-  if (ahead[2] <= early && opens(ahead[0], ahead[1])) return [ahead[0], ahead[1]];
-  return null;
+  const back = behind[2] <= late && opens(behind[0], behind[1]);
+  const fore = ahead[2] <= early && opens(ahead[0], ahead[1]);
+  // both in reach: the nearer one (a press made just before a junction means that junction, not
+  // the one the hero left most of a cell ago: the world would pull the hero back to it)
+  if (back && fore) return behind[2] <= ahead[2] ? [behind[0], behind[1]] : [ahead[0], ahead[1]];
+  if (back) return [behind[0], behind[1]];
+  return fore ? [ahead[0], ahead[1]] : null;
 }

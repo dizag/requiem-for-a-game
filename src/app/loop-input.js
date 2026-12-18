@@ -22,7 +22,8 @@ export function installInput(L) {
   }
   // net: every code goes through one queue, at most one per stamped tick
   // (the lockstep keeps one code of mine per tick; net-steer.js)
-  const steer = net ? createNetSteer(S, net) : null;
+  // a sent turn code that carries a junction: the drawing takes the turn at once (loop-seen.js)
+  const steer = net ? createNetSteer(S, net, (cell, d) => { if (L.seenSent) L.seenSent(cell, d); }) : null;
   // the junction the player saw for a pressed direction (loop-seen.js); none = null
   const seenOf = (d) => (L.seenCellFor ? L.seenCellFor(d) : null);
   function turn(s){

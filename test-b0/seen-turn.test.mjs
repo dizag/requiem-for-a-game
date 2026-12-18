@@ -185,3 +185,13 @@ test("a hero that ran on into a wall and stopped still turns at the junction it 
   assert.equal(w.heroes[0].x, cx * SCALE);
   assert.ok(w.heroes[0].moving);
 });
+
+test("two junctions in reach: the press means the nearer one, not the one left behind", () => {
+  const all = () => true, early = 600, late = 750;
+  // drawn 600 mc past (5, 5) and 400 mc before (6, 5), both open north
+  assert.deepEqual(seenCell({ x: 5600, y: 5000, h: E }, N, all, early, late), [6, 5]);
+  assert.deepEqual(seenCell({ x: 5300, y: 5000, h: E }, N, all, early, late), [5, 5]);
+  // only the one behind is open north: it is the one, as before
+  const onlyFive = (x, y) => y === 5 || x === 5;
+  assert.deepEqual(seenCell({ x: 5600, y: 5000, h: E }, N, onlyFive, early, late), [5, 5]);
+});

@@ -29,8 +29,10 @@ const SIDE_CODES = new Set([1, 2]);     // the turns that may carry the seen jun
 
 const NEXT_WANT = { 1: (w) => (w + 3) % 4, 2: (w) => (w + 1) % 4 };
 
-/** S: the loop's state (world, seat, netQ, netWant, netUntil); net: a Net */
-export function createNetSteer(S, net){
+/** S: the loop's state (world, seat, netQ, netWant, netUntil); net: a Net;
+    onSeen(cell, d): optional, a turn code carrying the junction `cell` went out for direction d */
+export function createNetSteer(S, net, onSeen = null){
+  let seenNow = null;                   // the junction in the code FRONT just made
   const hero = () => S.world.heroes[S.seat];
   const want = (h) => S.netWant ?? h.want;
   // the tick a press now would be stamped for; null = unknown
@@ -48,7 +50,10 @@ export function createNetSteer(S, net){
       const codes = dirCodes({ h: h.h, want: want(h) }, it.d);
       if (codes.length <= 1) S.netQ.shift();
       if (!codes.length) return 0;
-      return SIDE_CODES.has(codes[0]) ? withSeen(codes[0], it.seen, S.world.COLS) : codes[0];
+      if (!SIDE_CODES.has(codes[0])) return codes[0];
+      const code = withSeen(codes[0], it.seen, S.world.COLS);
+      if (code !== codes[0]) seenNow = { cell: it.seen, d: it.d };
+      return code;
     },
     code(it){ S.netQ.shift(); return it.code; },
   };
@@ -64,9 +69,11 @@ export function createNetSteer(S, net){
     while (S.netQ.length){
       const at = stampNow();
       if (at !== null && at <= S.netUntil) return;
+      seenNow = null;
       const code = FRONT[kindOf(S.netQ[0])](S.netQ[0]);
       if (!code) continue;
       if (!net.sendCode(code)){ S.netQ = []; return; }   // dead / watch / cut: nothing in flight
+      if (seenNow && onSeen) onSeen(seenNow.cell, seenNow.d);
       if (at !== null) S.netUntil = at;
       predict(intentOf(code));
     }
