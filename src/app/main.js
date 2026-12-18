@@ -67,6 +67,11 @@ import { LENS } from "../config/lens.js";
 import { createLensStore, effectsForLook } from "./lens/store.js";
 import { mountLensLayers } from "../adapters/hud-dom/lens-layers.js";
 import { createLensRows } from "../adapters/hud-dom/settings-lens.js";
+import { QUALITY } from "../config/quality.js";
+import { settingsOf, gpuOf } from "./quality/levels.js";
+import { createQualityStore } from "./quality/store.js";
+import { createQualityMonitor } from "./quality/monitor.js";
+import { wireQuality } from "./quality/wiring.js";
 import { LOOK_CHOICE } from "../config/look-choice.js";
 import { chooseLook } from "./look/choice.js";
 import { createLookPick } from "./look/pick.js";
@@ -174,18 +179,31 @@ const chosen = chooseLook((k) => pageAsks.get(k), lookPick.saved(), { query: CIT
 const cityWanted = chosen !== LOOK_CHOICE.classic;
 // the city's look (src/config/city-looks.js); a phone gets the lighter city (CITY_3D.phone: its graphics memory is small)
 const look = cityLook(CITY_3D, CITY_LOOKS, chosen, { phone: !isDesktopBrowser(navigator) });
-// the canvas's sharpness: the screen's, no more than the city's maxDpr
-const dprOf = () => Math.min(window.devicePixelRatio || 1, cityWanted ? look.config.gpu.maxDpr : Infinity);
+// owner 2026-12-18: the city's quality level (src/config/quality.js): kept per browser, ?quality= forces one;
+// the monitor steps it while the game draws (wireQuality below), qualityNow() is the level's settings
+const qualityStore = createQualityStore({ storage: storeOf("localStorage"), key: QUALITY.storageKey, levels: QUALITY.levels,
+                                          asked: pageAsks.get(QUALITY.query) });
+let quality = null;
+const qualityNow = () => (quality ? quality.settings() : settingsOf(QUALITY.levels, qualityStore.level));
+// the canvas's sharpness: the screen's, no more than the city's maxDpr and the quality level's cap
+const dprOf = () => Math.min(window.devicePixelRatio || 1, cityWanted ? Math.min(look.config.gpu.maxDpr, qualityNow().dprCap) : Infinity);
 const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, dprOf), sprites: DRAW, reload: () => location.reload(),
                      seatTint: seatTints.of, seatEmblem: seatTints.emblem, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                      goal: () => mission.goal()?.side ?? null };
 // owner 2026-12-13: the map's photo lens (dim / blur the edges), the 3D map's desktop view only, on / off
 // in Settings; its clear middle follows the boat (the city renderer's onFocus)
 const lens = createLensStore({ storage: storeOf("localStorage"), key: LENS.storageKey, effects: effectsForLook(LENS.effects, LENS.onByLook, cityWanted ? look.name : null) });
-const lensLayers = mountLensLayers({ root: document.documentElement, body: document.body, cfg: LENS, store: lens });
-const render = cityWanted
-  ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, config: look.config, onFocus: lensLayers.focus })
+const lensLayers = mountLensLayers({ root: document.documentElement, body: document.body, cfg: LENS, store: lens,
+                                    allow: (name) => name !== "blur" || qualityNow().lensBlur });
+const drawer = cityWanted
+  ? (await import("../adapters/render-three-city/render.js")).createThreeCity({ ...renderOpts, onFocus: lensLayers.focus,
+      config: { ...look.config, gpu: gpuOf(look.config.gpu, qualityNow()) }, quality: qualityNow() })
   : createCanvas2D(renderOpts);
+// the city's frames feed the quality monitor; a step goes to the renderer (shadows), the canvas (sharpness), the lens (blur)
+quality = cityWanted ? wireQuality({ render: drawer, levels: QUALITY.levels, store: qualityStore, now: () => performance.now(),
+  monitor: qualityStore.forced ? null : createQualityMonitor({ cfg: QUALITY.monitor, levels: QUALITY.levels.length, level: qualityStore.level }),
+  apply: (s, level) => { drawer.quality?.(s); surface.refit(); lensLayers.paint(); clientLog.say("quality " + level); } }) : null;
+const render = quality ? quality.render : drawer;
 render.mount($("cv"), $("miniCv"));   // the minimap over every HUD text
 if (cityWanted) { document.body.dataset.render = "city"; document.body.dataset.look = look.name; }   // index.html: the city's window as wide as the buttons
 const hud = createHud($("stage"), { sprites: DRAW, art: loadAssets().get("art"), parcel: loadAssets().get("parcel"), log: (k, a) => eventLog.say(k, a) });
@@ -449,14 +467,14 @@ const resizeWatch = (el, f) => {
   ro.observe(el);
   return () => ro.disconnect();
 };
+const surface = createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch, dpr: dprOf, fillMobile: cityWanted });
 const viewToggle = createViewToggle(document, { t, onToggle: () => viewMode.toggle(),
   hints: [["eventLogBtn", "hint.log"], ["exit", "hint.exit"],
           ["siegeAlert", "hint.jump", '[data-x="jump"]']] });   // the alert bar is in the page (createAlertBar)
 const viewMode = createViewMode({
   model: new ViewModel({ desktopBrowser: isDesktopBrowser(navigator), store: storeOf("localStorage") }),
   body: document.body, sets: INPUT_SETS, render, view: viewToggle,
-  parts: [createSurface({ canvas: $("cv"), box: $("cv").parentElement, observe: resizeWatch,
-                          dpr: dprOf, fillMobile: cityWanted })],
+  parts: [surface],
 });
 // owner 2026-12-13: the clans page in a window over the game (it was its own tab), the game runs on under it
 $("clans").textContent = t("hud.clans");

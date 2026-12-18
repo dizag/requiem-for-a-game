@@ -78,6 +78,10 @@
  *           my hero) or "fixed-north" (north up, the maze fitted to the
  *           surface); an unknown mode keeps the current one
  * @property {function(): string} [camera]  the current camera mode
+ * @property {function(import("./quality.js").QualitySettings): void} [quality]
+ *           owner 2026-12-18: the drawing's quality level's settings (the
+ *           shadows; the page applies the canvas's sharpness itself); a
+ *           renderer without it draws as it does
  */
 
 /**

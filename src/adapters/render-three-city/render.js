@@ -50,11 +50,13 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
 export function createThreeCity(opts) {
   const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(stampedLoader(), { ...cfg.load, urlOf: pageStamp });
   let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false;
+  let qualityNow = opts.quality ?? null;   // the quality level's settings (quality())
   models.watch((p) => { if (p.all && p.done === p.all) warm = true; });   // all in: to the video card next frame
 
   /** layer: the see-through canvas over the surface, for the interface (the 2D canvas's top layer). */
   function mount(surface, layer) {
     stage = new Stage(surface, cfg); hud.mount(layer);
+    if (qualityNow) stage.quality(qualityNow);
     unwatch = watchContextLoss(surface, cfg.gpu.lostReloadS, opts.reload ?? (() => {}));
     parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg, models), dots: new DotsMesh(stage.scene, cfg),
               heroes: new Heroes(stage.scene, cfg, T, models), ghosts: new Ghosts(stage.scene, cfg, T, models),
@@ -140,5 +142,8 @@ export function createThreeCity(opts) {
 
   /** f({done, all, mb}) as the 3D models come in (the menu's ENTER waits for them); returns stop */
   const watchModels = (f) => models.watch(f);
-  return { mount, frame, dispose, toScreen, setCamera, camera: () => mode, watchModels };
+  /** owner 2026-12-18: the quality level's settings (src/ports/quality.js); kept for a later mount */
+  function quality(s) { qualityNow = s; if (stage && s) stage.quality(s); }
+
+  return { mount, frame, dispose, toScreen, setCamera, camera: () => mode, watchModels, quality };
 }

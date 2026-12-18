@@ -1,6 +1,7 @@
 // render-three-city/stage.js — the WebGL drawing surface: renderer, scene, camera and the daylight.
 // It follows the canvas's pixel size (the page sets canvas.width/height, view-mode/surface.js).
 import * as THREE from "three";
+import { shadowOf } from "./shadow-quality.js";
 
 export class Stage {
   constructor(canvas, cfg) {
@@ -25,11 +26,25 @@ export class Stage {
     sun.castShadow = true;
     sun.shadow.mapSize.set(l.shadowMapPx, l.shadowMapPx);
     sun.shadow.bias = l.shadowBias;
-    this.sun = sun; this.sunDir = new THREE.Vector3(...l.sunDir).normalize();
+    this.sun = sun; this.shadowPx = l.shadowMapPx; this.sunDir = new THREE.Vector3(...l.sunDir).normalize();
     this.scene.add(sun, sun.target);
     const fill = new THREE.DirectionalLight(l.fill.color, l.fill.power);   // no shadow: it only lifts the shade
     fill.position.set(...l.fill.dir);
     this.scene.add(fill);
+  }
+
+  /** owner 2026-12-18: the quality level's shadows (src/ports/quality.js QualitySettings): on / off,
+   *  the map's side (never above the look's own), soft or plain. A change rebuilds the shadow map, and
+   *  a new filter rebuilds the materials' programs: a short hitch, once, on a level step. */
+  quality(s) {
+    const r = this.renderer, sun = this.sun, { on, px, soft } = shadowOf(s, this.shadowPx);
+    const type = soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (sun.castShadow === on && r.shadowMap.enabled === on && r.shadowMap.type === type && sun.shadow.mapSize.x === px) return;
+    const refilter = r.shadowMap.type !== type;
+    r.shadowMap.enabled = on; sun.castShadow = on; r.shadowMap.type = type;   // castShadow: the lights' state, the programs follow
+    if (sun.shadow.mapSize.x !== px) { sun.shadow.mapSize.set(px, px); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    r.shadowMap.needsUpdate = true;
+    if (refilter) this.scene.traverse((o) => { for (const m of [].concat(o.material ?? [])) m.needsUpdate = true; });
   }
 
   /** Matches the canvas's own pixel size; the renderer never restyles the canvas. */
