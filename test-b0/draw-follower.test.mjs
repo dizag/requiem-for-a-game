@@ -99,6 +99,26 @@ test("follower: an actor that stood still does not run on when points are late",
   assert.ok(frames.every((d) => d.x === 3000));
 });
 
+test("follower: an actor that stood at a wall leaves when the world is seen to walk again — not a lag later (owner: under a slow machine it stood a frame more)", () => {
+  // it stands at 4000 from tick 10 to tick 16, then walks west 240 a tick; the clock is 2 ticks behind
+  const place = (t) => ({ x: t <= 16 ? 4000 : 4000 - 240 * (t - 16), y: 5000, h: W });
+  const f = createFollower({ open, cfg: DRAW });
+  const frames = drive(f, { from: 10, to: 24, lag: 2, points: place });
+  const seen = frames.findIndex((d) => d.clock >= 15 - 1e-9);                // the frame tick 17 (the first walk) is pushed at
+  for (const d of frames.slice(0, seen)) assert.equal(d.x, 4000, "it stands while the world stands");
+  const s = steps(frames);
+  for (let i = seen; i < s.length; i++) assert.ok(s[i] > 0, "frame " + i + " stood though the world walks");
+  for (let i = seen - 1; i < s.length; i++) assert.ok(s[i] <= 240 / 6 + 1e-6 && !frames[i + 1].snapped, "it leaves no faster than it walks");
+  const on = frames.find((d) => Math.abs(d.clock - 17) < 1e-9);
+  assert.ok(Math.abs(on.x - 3760) < 1e-6, "and is on the world's place when that tick's time comes");
+  // a stand shorter than the lead: the step out starts no earlier than the stand did
+  const g = createFollower({ open, cfg: DRAW });
+  const short = (t) => ({ x: t <= 12 ? 1000 + 240 * (t - 8) : t <= 13 ? 1960 : 1960 + 240 * (t - 13), y: 5000, h: E });
+  const fr = drive(g, { from: 8, to: 20, lag: 2, points: short });
+  let x = -1; for (const d of fr){ assert.ok(d.x >= x - 1e-6, "never back"); x = d.x; }
+  for (const st of steps(fr)) assert.ok(st <= 240 / 6 * DRAW.dash + 1e-6);
+});
+
 test("follower: points that come after a stall and say it went slower — the actor never steps back", () => {
   const f = createFollower({ open });
   const truth = (t) => ({ x: 3000 + (t <= 10 ? 200 * t : 2000 + 80 * (t - 10)), y: 5000, h: E });   // from tick 10 on it went slower

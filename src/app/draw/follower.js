@@ -3,7 +3,8 @@
 // animation should go"). It keeps the actor's last control points and answers, for the drawing's
 // clock, where the actor is drawn:
 //  * its PLACE at the clock: on the way between the two points round it — along the corridor and
-//    round the corner (corridor.js), never across a wall; a turn the world took at a junction
+//    round the corner (corridor.js), never across a wall; a stand ends as soon as the world is
+//    seen to walk again (lead); a turn the world took at a junction
 //    already passed is read as taken there (fold.js), and so is my own pressed turn (hint);
 //  * when the clock is past the newest point (ticks are late) the place runs ON along the
 //    corridor at the pace of the last tick, as far as the corridor goes: the actor does not stop;
@@ -76,6 +77,18 @@ export function createFollower({ open, cfg = DRAW }){
     const [dx, dy] = DIRS[last.h] || [0, 0];
     return { t: last.t + c, x: last.x + dx * d, y: last.y + dy * d, h: last.h, gen: last.gen };
   }
+  // ticks of the stand before point j+1 that its first step out is drawn over as well (0: the
+  // step from j to j+1 is not a first step out of a stand). An actor that stood (a wall, a dead
+  // end) and walks again is seen to walk only when that tick comes — a whole lag after the world
+  // moved; its stand is over, so the step out starts in the stand's last ticks (cfg.leadTicks at
+  // most, never more than it really stood) and still ends on its tick: it leaves at once, slower
+  function lead(j){
+    const a = knots[j], b = knots[j + 1];
+    if (j < 1 || b.jump || l1(a, b) === 0) return 0;
+    let k = j;
+    while (k > 0 && !knots[k].jump && l1(knots[k - 1], a) === 0) k--;
+    return Math.min(cfg.leadTicks, a.t - knots[k].t);
+  }
   // the place at the clock: {x, y, h, gen}
   function placeAt(clock){
     const first = knots[0], last = knots[knots.length - 1];
@@ -83,10 +96,15 @@ export function createFollower({ open, cfg = DRAW }){
     if (clock >= last.t) return bent(coast(clock - last.t));
     let i = knots.length - 2;
     while (i > 0 && knots[i].t > clock) i--;
+    let from = knots[i].t;
+    for (let j = knots.length - 2; j >= i; j--){            // a step out of a stand that has begun by this clock
+      const l = lead(j);
+      if (l > 0 && clock >= knots[j].t - l){ i = j; from = knots[j].t - l; break; }
+    }
     const a = bent(knots[i]), b = bent(knots[i + 1]);
     const way = knots[i + 1].jump ? null : route(a, b, open, { h: a.h });
     if (!way) return Object.assign({}, a, { gen: knots[i].gen });           // a jump: there when its tick comes
-    const p = pointAt(way, lengthOf(way) * (clock - a.t) / (b.t - a.t));
+    const p = pointAt(way, lengthOf(way) * (clock - from) / (b.t - from));
     return { x: p.x, y: p.y, h: way.length > 2 && p.leg === 0 ? a.h : b.h, gen: b.gen };
   }
   // mc the drawn actor is ahead of a place that comes up behind it on the place's own line (0: it is not)

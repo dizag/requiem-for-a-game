@@ -24,6 +24,8 @@
 //   dash: the most a drawn actor moves in a frame, in frame's walks at its pace. Whatever the
 //     place did (a story that changed, a turn given back) the drawn actor walks; what it cannot
 //     walk to (snapMc) is drawn at once and flagged
+//   leadTicks: an actor that stood and walks again: its first step is drawn over the last ticks
+//     of the stand too (this many at most), so it leaves when the world is seen to, not a lag later
 //   paceMc: the pace (mc a tick) of an actor not seen walking yet
 //   paceUp: a tick's step up to this many times the pace so far is the new pace; a longer one is
 //     a leap of the world (walked to by the dash), and the pace rises only this much for it
@@ -43,7 +45,7 @@
 export const DRAW = Object.freeze({
   gain: 0.1, maxAdj: 0.2, snapTicks: 8,
   minLag: 1, maxLag: 5, windowTicks: 60, marginTicks: 0.5, coastTicks: 6,
-  keep: 12, catchUp: 0.3, farMc: 1000, bodyMc: 300, holdMc: 1500, meet: 0.5, dash: 3, paceMc: 150, paceUp: 2, snapMc: 3000,
+  keep: 12, catchUp: 0.3, farMc: 1000, bodyMc: 300, holdMc: 1500, meet: 0.5, dash: 3, paceMc: 150, paceUp: 2, leadTicks: 3, snapMc: 3000,
   jumpMc: 1000, feedKeep: 16,
   foldKeep: 4,
   camEaseMs: 105, camSnapRad: 0.003,
