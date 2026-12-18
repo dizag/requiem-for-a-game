@@ -2,9 +2,11 @@
 // and starts the matching effects from a table (event kind -> makers); keeps the speed trails of
 // the heroes as they move and the electric aura of the heroes on power. Every effect is { update(dt) -> alive, dispose() } (one-shot, in metres),
 // a trail { follow(motion|null, dt) -> alive, dispose() }. cfg: CITY_3D (its fx block).
+// On the first frame one of each is made ahead, hidden, so its shaders are built early (fx-warm.js).
 import { FxKit } from "./fx-kit.js";
 import { FxWatch } from "./fx-watch.js";
 import { MAKERS, makeTrail, makeAura } from "./fx-table.js";
+import { warmFx } from "./fx-warm.js";
 
 export class Fx {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D */
@@ -17,6 +19,7 @@ export class Fx {
    */
   update(view, dt, camera, heightPx, at) {
     this.kit.frame(camera, heightPx); this.kit.step(dt);
+    this.warm ??= warmFx(this.kit, this.cfg.fx, { makers: MAKERS, lasting: [makeTrail, makeAura] });   // first frame: one of each, hidden (fx-warm.js)
     for (const ev of this.watch.step(view)) this.#start(this.#inMetres(ev, at));
     this.live = this.live.filter((e) => e.update(dt) || (e.dispose(), false));
     this.#trails(view, dt, at);
@@ -60,6 +63,7 @@ export class Fx {
   dispose() {
     for (const e of this.live) e.dispose();
     for (const t of [...this.trails.values(), ...this.auras.values()]) t.dispose();
+    this.warm?.dispose(); this.warm = null;
     this.live = []; this.trails.clear(); this.auras.clear(); this.kit.dispose();
   }
 }

@@ -6,6 +6,7 @@
 // The hero itself is the ring under the boat (hero-rings.js); the boat chases it (boat-chase.js).
 // Its shadow is a soft disc on the water under it (ghost-shadow.js; owner 2026-12-18): a moving boat
 // casts none in the sun's map, which is drawn only when the city changes (stage.js).
+// A spare boat waits hidden on a shelf (gpu-warm.js warmShelf), so a hero who joins late shows at once.
 import * as THREE from "three";
 import { yawOf, yawOfWay } from "./coords.js";
 import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
@@ -15,6 +16,7 @@ import { heroPose } from "./hero-pose.js";
 
 import { glowPoolOf } from "./glow-pool.js";
 import { GhostShadow } from "./ghost-shadow.js";
+import { warmShelf } from "./gpu-warm.js";
 
 export class Heroes {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
@@ -22,7 +24,8 @@ export class Heroes {
     this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null;
     this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg);
     this.shadow = new GhostShadow(cfg, cfg.hero.shadow);
-    models.load(cfg.hero.boatUrl, "load.hero").then((g) => { this.boat = this.#fit(g.scene); this.#reskin(); },
+    this.shelf = warmShelf(scene);   // one spare boat, hidden: its shaders are built before a hero first shows (gpu-warm.js)
+    models.load(cfg.hero.boatUrl, "load.hero").then((g) => { this.boat = this.#fit(g.scene); this.shelf.add(this.#body()); this.#reskin(); },
       (e) => console.warn("city-3d: boat did not load", e?.message ?? e));
   }
 
