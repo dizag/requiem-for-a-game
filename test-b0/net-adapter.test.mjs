@@ -750,8 +750,13 @@ test("desync still dies", async () => {
   a.onTick((tick, codes, cmds, stage, needHash) => (needHash ? 7 : undefined));
   const T = a.status().exec + 10 - ((a.status().exec + 10) % 5) + 4;   // a hashed tick ahead
   st.last.onmessage({ data: JSON.stringify({ t: "H", tick: T, h: 8, src: 1 }) });
-  for (let i = 0; i < 40 && !a.status().dead; i++) a.pump(8);
+  // the relay tells the free seat 1 in a frame of its own ({t:"V"}, after
+  // the welcome that resolved open()): until it lands tick 0 waits for seat
+  // 1. So the pump runs across the event loop, as the app's clock does — a
+  // pump loop in one turn could never hear the V and never reach tick T.
+  await until(() => { a.pump(8); return a.status().dead; }, 3000, "the hashed tick " + T + " (exec " + a.status().exec + ")");
   assert.equal(a.status().dead, true, "a different H kills the net");
+  assert.match(a.status().msg, new RegExp("DESYNC @tick " + T + " "), "died of the desync at T: " + a.status().msg);
   assert.equal(st.sent.filter((m) => m.t === "resume").length, 0, "no resume after a desync");
   assert.equal(clk.pending().length, 0, "no back timer");
 });
