@@ -20,12 +20,23 @@ export function createLateness(tickMs, cfg){
     reset(t, ms){ offs = [ms - t * tickMs]; },
     /** tick t seen at ms -> the goal now */
     seen(t, ms){
+      const spread = offs.length ? Math.max(...offs) - base() : 0;   // how unevenly they came before this one
       offs.push(ms - t * tickMs);
       if (offs.length > cfg.windowTicks) offs.shift();
       // the ticks lost time for good (a pause between attempts, a stalled tab): the old on-time line
       // would put the clock past the newest tick, so it drew only the ticks, in steps, until that
       // line left the window (owner 2026-12-13: the ring under the boat chops). This tick is on time now
-      if (goal(ms) > t) offs = [ms - t * tickMs];
+      // The same when that line leaves the clock less than minLag behind this tick (it lost 3.5 to 5
+      // ticks: the lag is at maxLag and cannot cover it): the clock ran into the newest tick every
+      // frame and the maze moved in steps for the whole window (measured 2026-12-18: after a death's
+      // 283 ms pause, 13-26 stopped frames a second for 3 s; 20 s with the old window)
+      // The ticks before came `spread` apart and still will: kept, so the lag covers it from the first
+      // tick on (with nothing kept the clock stood minLag behind and every tick seen a little late
+      // stopped the maze until the window had seen one)
+      if (goal(ms) > t - cfg.minLag){
+        const on = ms - t * tickMs;
+        offs = spread > 0 && spread < cfg.maxLag * tickMs ? [on + spread, on] : [on];
+      }
       return goal(ms);
     },
     /** ticks behind the on-time line now (for the tests) */

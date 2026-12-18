@@ -144,3 +144,26 @@ test("a jump far ahead (another maze) starts the drawing afresh: no lag left fro
   const xs = steady(s, c, 5000, 60, 0.3);
   assert.equal(jerky(xs.slice(3), 0.3), 0);
 });
+
+// measured 2026-12-18 (main 20185d7 and before): after a hero's death the ticks stop for
+// 175-250 ms and go on that much later for good. The lag is then at maxLag and still short of
+// it: the clock stands under a tick behind the newest one, and every tick that is seen a few
+// ms late (the pump's and the frames' beat) stops the maze for a frame, for the whole window
+for (const lostMs of [210, 225]){
+  test(`ticks ${lostMs} ms later for good (a death's pause): the maze does not stop on the next ticks`, () => {
+    const c = clock(), s = createSmoother({ tickMs: 50, maxStep: 1, now: c.now });
+    let r = 7;
+    const rnd = () => (r = (r * 1103515245 + 12345) >>> 0) / 4294967296;
+    let t = 10, x = 1, due = 50;
+    s.frame(view(x), t);
+    // 120 Hz frames; a tick is seen up to 9 ms early or late
+    const frame = () => { c.go(50 / 6); if (c.now() >= due + (rnd() - 0.5) * 18){ due += 50; t++; x += 0.15; } return s.frame(view(x), t).view.heroes[0].x; };
+    for (let f = 0; f < 600; f++) frame();
+    due += lostMs;                                 // the pause: every later tick is this late
+    for (let f = 0; f < 60; f++) frame();          // the pause itself
+    const seen = [];
+    for (let f = 0; f < 360; f++) seen.push(frame());
+    const stops = seen.filter((v, i) => i && v === seen[i - 1]).length;
+    assert.ok(stops <= 1, `${stops} stopped frames of 360 after the pause`);
+  });
+}
