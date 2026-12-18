@@ -32,7 +32,7 @@ export function installNet(L) {
     for (const [s, k] of stage) w.applySys(s, { k });
     for (const [s, c] of cmds) w.applyCmd(s, c);
     w.stepTick(codes);
-    L.seenNote();                    // loop-seen.js: where my hero stood at this tick
+    L.ticked();                      // loop-draw.js: the control points of this tick
     // net-steer.js: my codes stamped up to here are in; the next queued one goes out
     L.steerTick(tick);
     // net §6.5: every result of this tick, with the world's wireHash. O for

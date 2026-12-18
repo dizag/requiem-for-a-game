@@ -22,10 +22,14 @@ export function installInput(L) {
   }
   // net: every code goes through one queue, at most one per stamped tick
   // (the lockstep keeps one code of mine per tick; net-steer.js)
-  // a sent turn code that carries a junction: the drawing takes the turn at once (loop-seen.js)
-  const steer = net ? createNetSteer(S, net, (cell, d) => { if (L.seenSent) L.seenSent(cell, d); }) : null;
-  // the junction the player saw for a pressed direction (loop-seen.js); none = null
-  const seenOf = (d) => (L.seenCellFor ? L.seenCellFor(d) : null);
+  const steer = net ? createNetSteer(S, net) : null;
+  // a net press to compass direction d: queued with the junction the player saw (loop-draw.js;
+  // none = null), and the drawing is told of the turn at once
+  function pressDir(d){
+    const seen = L.sawCell ? L.sawCell(d) : null;
+    steer.push({ d, seen });
+    if (seen) L.turnHint(seen, d);
+  }
   function turn(s){
     if (!L.playing()){ L.startOrNext(); return; }
     const gap = S.world.simMs - S.tapT;
@@ -41,7 +45,7 @@ export function installInput(L) {
     const h = S.world.heroes[S.seat];
     if (!h) return;
     const d = (h.h + s + 4) % 4;
-    if (net){ steer.push({ d, seen: seenOf(d) }); return; }
+    if (net){ pressDir(d); return; }
     const kept = S.pending.filter((c) => !TURN_CODES.has(c));
     const codes = dirCodes({ h: h.h, want: h.want }, d);
     S.pending = [...kept, ...codes].slice(0, 8);
@@ -52,7 +56,7 @@ export function installInput(L) {
     if (!net){ S.wantQ.push([s >= 0 ? s | 0 : S.seat, d | 0]); return; }
     // the net carries codes only: net-steer.js works them out when each is
     // sent, against the hero's heading then and the codes already stamped
-    steer.push({ d: d | 0, seen: seenOf(d | 0) });
+    pressDir(d | 0);
   }
   // bombs Task 6 (Ruling 15): use outside play = start / next, like a
   // turn; in play the net sends code 4, solo it replaces the unconsumed
@@ -121,6 +125,7 @@ export function installInput(L) {
       S.wantQ = []; S.cmdQ = [];
       codes[S.seat] = S.pending.length ? S.pending.shift() : 0;
       S.world.stepTick(codes);
+      L.ticked(S.acc);              // loop-draw.js: the control points of this tick
     }
     if (!L.steps()){ S.pending = []; S.wantQ = []; S.acc = 0; }
   }

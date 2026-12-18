@@ -11,7 +11,6 @@ export const DBL_MS = 350;               // pac-io.js: double tap window (sim ms
 export const WIN_MENU_MS = 2500;         // pac-loop.js: conquest win -> menu
 export const SNAP_TICKS = 600;           // Task 9 (net §6.6): the steward's snapshot period
 export const SNAP_MAX = 65536;            // snap data: at most 64 KiB of JSON
-export const SMOOTH_MAX_STEP = 1;        // smooth.js: a tick's move longer than this (cells) is drawn at once
 
 /**
  * Siege Task 19: someone else's win. An attacker that came into a won maze
@@ -41,10 +40,4 @@ export function ownerFell(w, seat){
  *  back to the list. */
 export function exitPick(net, w, seat, code){
   return net && w && code && ownerFell(w, seat) ? { kind: "watch", code, mode: "conquest" } : null;
-}
-
-/** pac-render.js camera: ease camA toward target, snapping when close. */
-export function easeCam(camA, target, dt){
-  if (Math.abs(target - camA) < 0.003) return target;
-  return camA + (target - camA) * (1 - Math.exp(-(dt || 16) / 105));
 }

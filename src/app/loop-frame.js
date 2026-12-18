@@ -3,20 +3,15 @@
 import { buildView } from "../core/view.js";
 import { clampFollow } from "./follow.js";
 import { t } from "../lang/index.js";
-import { WIN_MENU_MS, TICK, SMOOTH_MAX_STEP, otherWin, easeCam } from "./loop-rules.js";
-import { createSmoother } from "./smooth.js";
+import { WIN_MENU_MS, otherWin } from "./loop-rules.js";
 import { ordersOf } from "./audio/orders-of.js";
 import { ghostsMine } from "./ghosts-mine.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installFrame(L) {
   const { S, net, render, hud, hooks, now, DEATH_EXIT_MS } = L;
-  // the maze scrolls at the screen's rate, not in 20 Hz steps (smooth.js)
-  // its clock: the frame's own time (loop-clock.js), so the drawing moves by the screen's frames
+  // the frame's own time (loop-clock.js): the drawing moves by the screen's frames (loop-draw.js)
   const frameMs = () => S.frameMs ?? (typeof performance !== "undefined" ? performance.now() : now());
-  // my hero's turn is drawn from the press, not from the tick its code lands (loop-seen.js, own-turn.js)
-  const bend = (h, i, t, clock) => (L.seenBend ? L.seenBend(h, i, t, clock) : h);
-  const smooth = createSmoother({ tickMs: TICK, maxStep: SMOOTH_MAX_STEP, now: frameMs, bend });
   // ---- one frame ----
   // the banner names the killer through the language file; the core's
   // marker (h.deadTo) is a key with its arguments ({key: "by.ghost"} or
@@ -84,11 +79,11 @@ export function installFrame(L) {
       if (hooks.frame) hooks.frame();     // before afterStep: away() is this frame's
       L.afterStep();
       const st = net ? net.status() : null;
-      const me = S.world.heroes[S.seat] || S.world.heroes[clampFollow(S.world.heroes, S.follow)];
       // desktop Task 4: a fixed-north camera never turns (S.camA stays as it is)
       const north = !!render.camera && render.camera() === "fixed-north";
-      // my own hero's camera turns from the press, with the drawn turn (loop-seen.js, own-cam.js)
-      if (me && !north) S.camA = easeCam(S.camA, L.seenCam ? L.seenCam(me) : me.camTarget, dt);
+      // the drawn actors move, and the camera turns behind the DRAWN hero it follows (loop-draw.js)
+      const followed = S.world.heroes[S.seat] ? S.seat : clampFollow(S.world.heroes, S.follow);
+      S.camA = L.drawStep(frameMs(), dt, followed, north);
       // Task 19: the commander = a watcher of a maze this tab owns (the app
       // knows which: hooks.commander); its commands go out as XC. The View
       // shows it the ghosts as it does the owner's seat (a STEALTH one on
@@ -104,9 +99,8 @@ export function installFrame(L) {
         follow: clampFollow(S.world.heroes, S.follow),
       });
       S.lastView = v;
-      const drawn = smooth.frame(v, v.tick);
-      L.seenDrawn(drawn.at);           // loop-seen.js: the tick the screen shows
-      render.frame(drawn.view, drawn.alpha, { away: L.notDead(), calm: ghostsMine(drawn.view), at: frameMs(),
+      const drawn = L.drawView(v, S.camA);
+      render.frame(drawn, 1, { away: L.notDead(), calm: ghostsMine(drawn), at: frameMs(),
                                               lift: hooks.logCover ? hooks.logCover() : 0 });   // the log's share: the hints go above it
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),

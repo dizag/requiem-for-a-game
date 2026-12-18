@@ -1,7 +1,7 @@
 // seen-turn.test.mjs — the turn where the player saw the hero (owner
 // 2026-12-18: on a slow Mac a press made while the hero was drawn at a
 // junction never turned). The press goes out with the junction it saw
-// (src/app/seen-cell.js from src/app/seen-track.js, packed by
+// (src/app/draw/seen-cell.js from the drawn hero of src/app/draw/follower.js, packed by
 // src/core/input-code.js); the core turns there (controllers/seen-turn.js)
 // if the hero ran past it by at most hero.seenTurn. Here the whole path:
 // the hero drawn `lag` ticks behind the newest tick, the code landing
@@ -10,8 +10,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as Core from "./fixtures/core.mjs";
 import { intentOf, seenOf, withSeen, SEEN_BASE } from "../src/core/input-code.js";
-import { seenCell } from "../src/app/seen-cell.js";
-import { createSeenTrack } from "../src/app/seen-track.js";
+import { seenCell } from "../src/app/draw/seen-cell.js";
+import { createFollower } from "../src/app/draw/follower.js";
 import { D } from "../src/adapters/net-relay/lockstep-consts.js";
 
 const SCALE = 1000, N = 0, E = 1, LEFT = 1;
@@ -44,7 +44,8 @@ function play({ pace, lag, drawnOff = 0, seen = true, side = LEFT, junction }){
   const w = world(pace ? { HERO_PACE: pace } : undefined);
   const [cx, cy] = junction || findJunction(w, side !== LEFT);
   w.setPos(0, cx - 3, cy, E);
-  const track = createSeenTrack();
+  const follow = createFollower({ open: open(w) });
+  const track = { note: (t, h) => follow.push(t, { x: h.x, y: h.y, h: h.h }), at: (t) => follow.frame(t) };
   const step = (code) => { w.beginTick(); w.stepTick([code]); track.note(w.tick, w.heroes[0]); };
   track.note(w.tick, w.heroes[0]);
   // the drawn tick: the first whose hero is at or past cx + drawnOff
@@ -151,18 +152,6 @@ test("input-code: old codes read as before, the seen cell round-trips", () => {
   assert.equal(seenOf(withSeen(1, [5, 40], 28), 28, 31), null, "off the map: no cell");
   assert.equal(withSeen(1, null, 28), 1);
   assert.equal(intentOf(-3), 0); assert.equal(intentOf(1.5), 0);
-});
-
-test("seen-track: between two ticks on one heading it reads the drawn place; time back clears it", () => {
-  const t = createSeenTrack();
-  t.note(10, { x: 1000, y: 2000, h: E }); t.note(11, { x: 1150, y: 2000, h: E });
-  assert.deepEqual(t.at(10.5), { x: 1075, y: 2000, h: E });
-  assert.deepEqual(t.at(9), { x: 1000, y: 2000, h: E }, "before the first: the first");
-  t.note(12, { x: 1150, y: 1850, h: N });
-  assert.deepEqual(t.at(11.5), { x: 1150, y: 2000, h: E }, "a turn between: no blend across it");
-  t.note(3, { x: 0, y: 0, h: E });                    // a new world
-  assert.deepEqual(t.at(11), { x: 0, y: 0, h: E });
-  assert.equal(createSeenTrack().at(1), null);
 });
 
 test("seen-cell: the centre behind (late) or ahead (early) that opens toward the side, else none", () => {

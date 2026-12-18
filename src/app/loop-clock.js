@@ -17,7 +17,7 @@ export function installClock(L) {
           if (!S.running) return;
           lastWall = performance.now();
           const dt = Math.min(100, Math.max(0, t - prev)); prev = t;
-          S.frameMs = t;                  // the screen's own time of this frame (smooth.js, the camera)
+          S.frameMs = t;                  // the screen's own time of this frame (loop-draw.js)
           L.frame(dt);
           raf();
         });
