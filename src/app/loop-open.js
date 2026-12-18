@@ -2,6 +2,8 @@
 // the owned maze's snap), the room's rules, and runNet (the pump per frame).
 import { SIEGE_SEATS } from "../plugins/siege/index.js";
 
+const MISMATCH = "owned.snapMismatch";   // the banner key (src/lang)
+
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installOpen(L) {
   const { S, net, hooks, room, makeWorld, o } = L;
@@ -21,6 +23,11 @@ export function installOpen(L) {
       h = w.wireHash() >>> 0;
       if (h !== (snap.hash >>> 0)) throw new Error("hash " + h + " ≠ " + (snap.hash >>> 0));
       if (w.mode !== "owned") throw new Error("not owned");
+      // the mismatch banner belongs to the session that hit it, not to the
+      // maze: a snap taken under it (the clean maze sent to the relay)
+      // carries it, and it would come back on every MY MAZE (owner
+      // 2026-12-18). It is outside the wire hash, so clearing it is safe.
+      if (w.msg === MISMATCH){ w.msg = ""; w.msgArgs = null; }
       S.restoredInfo = { ok: true, hash: h, dots: w.dots.size, tpl0: JSON.stringify(w.tpl[0] ?? null),
                        tpl: JSON.stringify(w.tpl) };
       w.rebase();
@@ -28,7 +35,7 @@ export function installOpen(L) {
       return w;
     } catch (e){
       const w = makeWorld(op.seed, SIEGE_SEATS, { ...r, mode: "conquest", owned: true });
-      w.msg = "owned.snapMismatch"; w.msgArgs = null;   // the banner: t(key)
+      w.msg = MISMATCH; w.msgArgs = null;   // the banner: t(key)
       S.restoredInfo = { ok: false, hash: h, why: String((e && e.message) || e), tick: w.tick };
       return w;
     }

@@ -262,3 +262,21 @@ test("pagehide: one snap from the steward, none otherwise", async () => {
   off();
   l2.stop();
 });
+
+// owner 2026-12-18: "the snapshot did not fit" stayed on screen through every
+// reload — the clean maze's banner went into the snap the steward sent, so
+// the next MY MAZE restored it with the banner. A notice is not the maze:
+// a snap that fits never brings the mismatch banner back.
+test("net: a snap that fits does not bring back the mismatch banner it carried", async () => {
+  const { w: src, snap } = ownedSnap(9);
+  src.msg = MISMATCH;
+  const carried = { tick: src.tick, hash: src.wireHash() >>> 0, data: JSON.parse(src.serialize()) };
+  assert.equal(carried.hash, snap.hash, "the banner is not in the wire hash");
+  const N = fakeNet({ seat: 0, N: 1, seed: 9, mode: "conquest", worldOpts: { mode: "conquest" }, snap: carried });
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+    room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
+  await loop.start({ frames: false });
+  assert.equal(loop.restored().ok, true);
+  assert.notEqual(loop.world().msg, MISMATCH);
+  loop.stop();
+});
