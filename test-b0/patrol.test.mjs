@@ -385,7 +385,7 @@ test("restore refuses bad stored templates and leaves the world unchanged", () =
     for (let x = 0; x < src.COLS && !wallCell; x++) if (!src.cell(x, y)) wallCell = [x, y];
 
   const bad = [
-    ["unknown kind", d => { own(d).tpl[0].kind = "ghost.nope"; }, /шаблон на дух 0: bad kind/],
+    ["unknown kind", d => { own(d).tpl[0].kind = "ghost.nope"; }, /шаблон на страж 0: bad kind/],
     ["missing center", d => { delete own(d).tpl[0].center; }, /bad center/],
     ["non-array center", d => { own(d).tpl[0].center = "1,2"; }, /bad center/],
     ["center out of the maze", d => { own(d).tpl[0].center = [999, 1]; }, /bad center/],

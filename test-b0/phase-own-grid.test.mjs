@@ -53,5 +53,5 @@ test("a hero on a cell only the hero may enter is not a phase error", () => {
 
 test("a ghost on that cell still is", () => {
   const w = sitOnWall({ ghosts: 1 }, (w) => w.ghosts[0]);
-  assert.match(String(w.loopErr), /ФАЗА: точка в стена .* дух/);
+  assert.match(String(w.loopErr), /ФАЗА: точка в стена .* страж/);
 });
