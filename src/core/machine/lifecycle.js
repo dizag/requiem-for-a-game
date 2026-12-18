@@ -43,20 +43,14 @@
 //   applyCmd()            the command's apply; the answer true.
 "use strict";
 
-import { SCALE, DIRS, HALF_TURN } from "../units.js";
+import { SCALE, DIRS } from "../units.js";
 import { AHEAD } from "../controllers/move.js";
+import { camTurn } from "../cam-turn.js";
 import { own, cellOf as cellAt } from "./util.js";
 
-// the camera turn by heading delta (the old sim.js rotateCamTo)
-const QUARTER = Math.PI / HALF_TURN;     // one heading step
-const CAM = [
-  () => undefined,
-  (m) => { m.camTarget -= QUARTER; },
-  (m) => { m.camTarget += (m.lastTurnDir < 0 ? Math.PI : -Math.PI); },
-  (m) => { m.camTarget += QUARTER; },
-];
+// the camera turn by heading delta (the rule: ../cam-turn.js)
 export function rotateCamTo(m, newH) {
-  CAM[(newH - m.h + DIRS.length) % DIRS.length](m);
+  m.camTarget += camTurn(m.h, newH, m.lastTurnDir);
   m.h = newH;
 }
 

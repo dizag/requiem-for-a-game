@@ -3,11 +3,13 @@
 // (seen-track.js), takes the drawing's clock from each frame (smooth.js) and
 // answers, for a pressed direction, the junction cell to put in the code
 // (seen-cell.js, with the world's own early / late turn windows); once that
-// code is sent, my hero is drawn turning there at once (own-turn.js). Net only:
+// code is sent, my hero is drawn turning there at once (own-turn.js) and the camera
+// behind it with it (own-cam.js). Net only:
 // solo draws one tick behind with no input delay, its codes stay as they were.
 import { createSeenTrack } from "./seen-track.js";
 import { seenCell } from "./seen-cell.js";
 import { createOwnTurn } from "./own-turn.js";
+import { ownCamTarget } from "./own-cam.js";
 import { SCALE } from "../core/units.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
@@ -43,5 +45,7 @@ export function installSeen(L) {
   }
   /** hero i of a kept tick t (a View's hero, in cells) -> as the frame at `clock` draws it */
   const seenBend = (h, i, t, clock) => (net && i === S.seat ? own.bend(h, t, clock, SCALE) : h);
-  Object.assign(L, { seenNote, seenDrawn, seenCellFor, seenSent, seenBend });
+  /** the angle to ease the camera behind hero `me` to: my own hero's turns count from the press (own-cam.js) */
+  const seenCam = (me) => (net && me === S.world.heroes[S.seat] ? ownCamTarget(me, own.heads(me, S.world.tick)) : me.camTarget);
+  Object.assign(L, { seenNote, seenDrawn, seenCellFor, seenSent, seenBend, seenCam });
 }

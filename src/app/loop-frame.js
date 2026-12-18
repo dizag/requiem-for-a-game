@@ -87,7 +87,8 @@ export function installFrame(L) {
       const me = S.world.heroes[S.seat] || S.world.heroes[clampFollow(S.world.heroes, S.follow)];
       // desktop Task 4: a fixed-north camera never turns (S.camA stays as it is)
       const north = !!render.camera && render.camera() === "fixed-north";
-      if (me && !north) S.camA = easeCam(S.camA, me.camTarget, dt);
+      // my own hero's camera turns from the press, with the drawn turn (loop-seen.js, own-cam.js)
+      if (me && !north) S.camA = easeCam(S.camA, L.seenCam ? L.seenCam(me) : me.camTarget, dt);
       // Task 19: the commander = a watcher of a maze this tab owns (the app
       // knows which: hooks.commander); its commands go out as XC. The View
       // shows it the ghosts as it does the owner's seat (a STEALTH one on

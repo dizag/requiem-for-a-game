@@ -54,19 +54,34 @@ export function createOwnTurn({ cfg = OWN_TURN } = {}){
     const k = cfg.easeTicks > 0 ? clamp01((clock - u.at) / cfg.easeTicks) : 1;
     return Object.assign({}, m, { x: m.x + (u.ex + dx * s - m.x) * k, y: m.y + (u.ey + dy * s - m.y) * k, h: u.to });
   }
+  // the pressed turns laid one after another on a place in mc at tick t; took(u): a turn that bent it
+  function walk(m, t, clock, took){
+    let out = m;
+    for (const u of turns){
+      if (t > u.until) continue;
+      const f = fold(out, u, clock);
+      if (f !== out) took(u);
+      out = f;
+    }
+    return out;
+  }
   /** m: my hero's place {x, y, h} at tick t, in `unit` mc (1: mc, SCALE: cells); clock: the
       drawing's clock -> the place to draw (m itself when no turn waits for it) */
   function bend(m, t, clock, unit = 1){
     if (!m || !turns.length) return m;
-    let out = unit === 1 ? m : Object.assign({}, m, { x: m.x * unit, y: m.y * unit }), bent = false;
-    for (const u of turns){
-      if (t > u.until) continue;
-      const f = fold(out, u, clock);
-      bent = bent || f !== out; out = f;
-    }
+    let bent = false;
+    const out = walk(unit === 1 ? m : Object.assign({}, m, { x: m.x * unit, y: m.y * unit }), t, clock, () => { bent = true; });
     if (!bent) return m;
     return unit === 1 ? out : Object.assign(out, { x: out.x / unit, y: out.y / unit });
   }
+  /** the headings my hero at place m (mc) of tick t is drawn through before the world turns it:
+      the pressed turns that bend it, in their order ([] when none) — for what turns with the
+      hero (the camera: own-cam.js) */
+  function heads(m, t){
+    const hs = [];
+    if (m && turns.length) walk(m, t, Infinity, (u) => hs.push(u.to));
+    return hs;
+  }
   const reset = () => { turns = []; };
-  return { expect, bend, reset };
+  return { expect, bend, heads, reset };
 }
