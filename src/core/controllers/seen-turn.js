@@ -41,14 +41,25 @@ function openRun(h, cx, cy, past, canEnter){
 
 // h: a hero (its code's intent already applied); cell: [cx, cy] the player
 // saw, or null; window: mc (0 = off); canEnter(cx, cy): the hero's open
-// cells; walk(h, mc): moves it along its heading the usual way -> true = turned
-export function seenTurn(h, cell, window, canEnter, walk){
-  if (!cell || !(window > 0) || !h.alive || !(h.moving || atCentre(h)) || !isSide(h) || !(h.h >= 0 && h.h < DIRS.length)) return false;
+// cells -> the mc past that junction the turn takes the hero back from; 0 =
+// no turn there. The ONE answer to "does it turn at the junction it saw":
+// the step below and the drawing's own reading of a pressed turn
+// (src/app/draw/fold.js) both ask it, so they cannot disagree
+export function seenPast(h, cell, window, canEnter){
+  if (!cell || !(window > 0) || !h.alive || !(h.moving || atCentre(h)) || !isSide(h) || !(h.h >= 0 && h.h < DIRS.length)) return 0;
   const [cx, cy] = cell;
   const past = pastOf(h, cx, cy);
-  if (!(past > 0) || past > window) return false;
+  if (!(past > 0) || past > window) return 0;
   const d = DIRS[h.want];
-  if (!openRun(h, cx, cy, past, canEnter) || !canEnter(cx + d[0], cy + d[1])) return false;
+  if (!openRun(h, cx, cy, past, canEnter) || !canEnter(cx + d[0], cy + d[1])) return 0;
+  return past;
+}
+
+// walk(h, mc): moves it along its heading the usual way -> true = turned
+export function seenTurn(h, cell, window, canEnter, walk){
+  const past = seenPast(h, cell, window, canEnter);
+  if (!past) return false;
+  const [cx, cy] = cell;
   h.x = cx * SCALE; h.y = cy * SCALE;
   rotateCamTo(h, h.want);
   h.moving = true;                       // it may have run on into a wall and stopped there

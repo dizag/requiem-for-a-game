@@ -2,8 +2,8 @@
 // from h to newH (the old sim.js rotateCamTo's table): a quarter turn left or right, a half
 // turn round the side of the last turn (lastTurnDir), nothing for the same heading. Pure: one
 // rule for the world (machine/lifecycle.js rotateCamTo adds it to the hero's camTarget) and
-// for the drawing, which asks the camera for a pressed turn before the world takes it
-// (src/app/own-cam.js) — so the two can never disagree about the way round.
+// for the camera behind the DRAWN hero, which turns when the drawn heading does
+// (src/app/draw/camera.js) — so the two can never disagree about the way round.
 "use strict";
 
 import { DIRS, HALF_TURN } from "./units.js";
