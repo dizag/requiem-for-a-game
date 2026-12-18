@@ -1,5 +1,7 @@
 // src/app/loop-clock.js — the loop's clock (pac-loop.js): rAF plus the
 // 40 ms watchdog, stop, and live (the round still runs for this seat).
+// With frames on, the net runs on its own clock (loop-pump.js), started and
+// stopped with the frames.
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installClock(L) {
@@ -29,6 +31,7 @@ export function installClock(L) {
           L.frame(dt);
         }
       }, 40);
+      L.pumpStart();                    // the net on its own clock, apart from the drawing (loop-pump.js)
     }
     return net ? L.open() : Promise.resolve({ seat: 0, N: 1, seed: o.seed >>> 0 });
   }
@@ -37,6 +40,7 @@ export function installClock(L) {
     if (S.rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(S.rafId);
     if (S.dogId) clearInterval(S.dogId);
     S.rafId = S.dogId = 0;
+    L.pumpStop();
   }
   // live = the round still runs for this seat (the adapter's reconnect test,
   // pac-net.js onclose live())

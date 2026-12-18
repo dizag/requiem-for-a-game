@@ -47,6 +47,7 @@ import { installFrame } from "./loop-frame.js";
 import { installClock } from "./loop-clock.js";
 import { installWin } from "./loop-win.js";
 import { installSeen } from "./loop-seen.js";
+import { installPump } from "./loop-pump.js";
 
 export { otherWin, ownerFell, exitPick, easeCam };
 
@@ -66,6 +67,8 @@ const DEATH_EXIT_MS = 8000;       // pac-loop.js: net seat leaves 8 s after deat
  *        (seed, nHeroes, {...worldOpts, plugins?, owned?}) -> world
  * @param {function(Object, Object): {ok:boolean, why?:string}} [o.replay]
  * @param {function(): number} [o.now]   wall clock ms (death/win timers)
+ * @param {{every:Function, now:Function}} [o.pump]  the net's own clock
+ *        (loop-pump.js; default setInterval and performance.now)
  * @param {{onEnd?:Function, onExit?:Function, onDead?:Function,
  *          owned?:Function, hidden?:Function, away?:Function,
  *          frame?:Function, onConquered?:Function}} [o.hooks]
@@ -123,7 +126,7 @@ export function createLoop(o){
   const watching = () => !!S.world && !S.world.heroes[S.seat];
   const look = (s) => { S.follow = stepFollow(S.world.heroes, clampFollow(S.world.heroes, S.follow), s); };
   Object.assign(L, { steps, playing, netSeat, netDead, reviving, watching, look });
-  installSeen(L); installInput(L); installNet(L); installOpen(L); installWin(L); installFrame(L); installClock(L);
+  installSeen(L); installInput(L); installNet(L); installOpen(L); installWin(L); installFrame(L); installPump(L); installClock(L);
 
   return { start: L.start, stop: L.stop, frame: L.frame, live: L.live, world: () => S.world, seat: () => S.seat,
            opened: () => S.opened, tap: L.tap, step: L.step, cmd: L.cmd, begin: L.begin, cam: () => S.camA,

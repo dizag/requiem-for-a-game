@@ -77,7 +77,8 @@ export function installFrame(L) {
   function frame(dt){
     dt = Math.min(250, Math.max(0, dt));
     try {
-      if (net) L.runNet(dt); else L.runSolo(dt);
+      if (!net) L.runSolo(dt);
+      else if (!L.pumping()) L.runNet(dt);   // a page pumps the net on its own clock (loop-pump.js)
       if (hooks.frame) hooks.frame();     // before afterStep: away() is this frame's
       L.afterStep();
       const st = net ? net.status() : null;
