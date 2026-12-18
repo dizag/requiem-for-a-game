@@ -13,6 +13,7 @@ import { DIRS, yawOf, yawOfWay } from "./coords.js";
 import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { GhostShadow } from "./ghost-shadow.js";
+import { freeMaterials, freeShapes } from "./free-own.js";
 import { glowPoolOf } from "./glow-pool.js";
 import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
 import { GhostPaint } from "./ghost-paint.js";
@@ -140,7 +141,15 @@ export class Ghosts {
     });
   }
 
-  dispose() { this.paint?.dispose(); this.shadow.dispose(); this.list.forEach((m) => this.pool.drop(m.halo)); this.pool.dispose(); }
+  /** The ghosts leave the scene; what was made here for them is freed (each ghost's own materials, the
+   *  shared shapes and eyes, the colour maps, the shadow, the pools of light). */
+  dispose() {
+    for (const m of this.list) { this.scene.remove(m.g, m.shade); this.pool.drop(m.halo); freeMaterials(m.body); if (m.ship) freeMaterials(m.ship); }
+    this.list = []; this.drawn = [];
+    Object.values(this.geo).forEach((g) => g.dispose()); Object.values(this.mat).forEach((m) => m.dispose());
+    if (this.trim) { freeShapes(this.trim); freeMaterials(this.trim); this.trim = null; }   // the bands' shared shape (each ghost's copy had its own material)
+    this.paint?.dispose(); this.shadow.dispose(); this.pool.dispose();
+  }
 
   /** The ghosts drawn last frame, by ci (as strings). */
   shown() { return this.drawn; }

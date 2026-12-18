@@ -18,15 +18,16 @@ import { heroPose } from "./hero-pose.js";
 import { glowPoolOf } from "./glow-pool.js";
 import { GhostShadow } from "./ghost-shadow.js";
 import { warmShelf } from "./gpu-warm.js";
+import { freeMaterials, freeShapes } from "./free-own.js";
 
 export class Heroes {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
   constructor(scene, cfg, T, models) {
     this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null; this.batch = null;
-    this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg);
+    this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg); this.spare = null;
     this.shadow = new GhostShadow(cfg, cfg.hero.shadow);
     this.shelf = warmShelf(scene);   // one spare boat, hidden: its shaders are built before a hero first shows (gpu-warm.js)
-    models.load(cfg.hero.boatUrl, "load.hero").then((g) => { this.boat = this.#fit(g.scene); this.shelf.add(this.#body()); this.#reskin(); },
+    models.load(cfg.hero.boatUrl, "load.hero").then((g) => { this.boat = this.#fit(g.scene); this.spare = this.#body(); this.shelf.add(this.spare); this.#reskin(); },
       (e) => console.warn("city-3d: boat did not load", e?.message ?? e));
   }
 
@@ -75,8 +76,15 @@ export class Heroes {
 
   /** The boat arrived after some heroes got markers: swap their bodies. */
   #reskin() {
-    for (const h of this.byId.values()) { h.tilt.remove(h.body); h.body = this.#body(); h.tilt.add(h.body); h.boat = true; h.fly = null; h.alpha = 1; }
+    for (const h of this.byId.values()) { h.tilt.remove(h.body); this.#free(h); h.body = this.#body(); h.tilt.add(h.body); h.boat = true; h.fly = null; h.alpha = 1; }
   }
+
+  // a body that leaves: its materials are its own copies; its shape too when it is a marker (a boat's
+  // shape is the loaded model's, shared by every boat: the batch frees it, #fit / dispose)
+  #free(h) { freeMaterials(h.body); if (!h.boat) freeShapes(h.body); }
+
+  // a hero leaves the scene: its boat, its shadow and its pool of light
+  #leave(h) { this.scene.remove(h.pivot, h.shade); this.pool.drop(h.halo); this.#free(h); }
 
   /** @param {Object} view  @param {number} dt seconds  @param {Object} [ex] the frame's extras ({away}: parked, not down) */
   update(view, dt, ex) {
@@ -106,7 +114,7 @@ export class Heroes {
       this.shadow.place(h.shade, h.chase.x * cellM, h.chase.y * cellM);
       this.#see(h, p.alpha);
     });
-    for (const [id, h] of this.byId) if (!seen.has(id)) { this.scene.remove(h.pivot, h.shade); this.pool.drop(h.halo); this.byId.delete(id); }
+    for (const [id, h] of this.byId) if (!seen.has(id)) { this.#leave(h); this.byId.delete(id); }
   }
 
   // how see-through a boat is (1: as made); its materials change only when it does. A part that is
@@ -123,11 +131,13 @@ export class Heroes {
     });
   }
 
-  /** The heroes leave the scene; what was made here for them is freed (the boat's batched shape, the shadow, the shelf). */
+  /** The heroes leave the scene; what was made here for them is freed (each boat's own materials, the
+   *  boat's batched shape, the shadow, the pools of light and their shared disc, the shelf and its spare). */
   dispose() {
-    for (const h of this.byId.values()) { this.scene.remove(h.pivot, h.shade); this.pool.drop(h.halo); }
+    for (const h of this.byId.values()) this.#leave(h);
     this.byId.clear(); this.spots = [];
-    this.shelf.dispose(); this.shadow.dispose();
+    if (this.spare) { freeMaterials(this.spare); this.spare = null; }
+    this.shelf.dispose(); this.shadow.dispose(); this.pool.dispose();
     this.batch?.dispose(); this.batch = null; this.boat = null;
   }
 
