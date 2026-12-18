@@ -71,7 +71,7 @@ export class SkylineTowers {
     g.setAttribute("aSize", new THREE.InstancedBufferAttribute(size, 3));
     g.setAttribute("aNeon", new THREE.InstancedBufferAttribute(neon, 3));
     g.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seed, 1));
-    this.mesh.frustumCulled = false;
+    this.mesh.computeBoundingSphere();   // its towers' sphere (the shader only places the box): off camera, not drawn
     this.scene = scene; scene.add(this.mesh);
   }
 

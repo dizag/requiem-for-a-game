@@ -66,7 +66,10 @@ export const CITY_3D = Object.freeze({
           boatUrl: "media/city/models/vehicles/own-hero-main.glb",   // our own (Sculta), nose to -X
           // as the 2D canvas: a jump lifts the boat up to jumpLiftM at its middle; a shield blinks between
           // these see-throughs (every 64 ms); my hero, down: lies hoverM over the water, rolled, dim
-          jumpLiftM: 60, shieldAlpha: [0.5, 0.2], down: { hoverM: 6, rollDeg: 35, alpha: 0.45 } },
+          jumpLiftM: 60, shieldAlpha: [0.5, 0.2], down: { hoverM: 6, rollDeg: 35, alpha: 0.45 },
+          // owner 2026-12-18: the boat's shadow, a soft disc on the water under it (as the ghosts', ghost-shadow.js):
+          // the sun's shadow map is drawn only when the city changes, so nothing that moves casts into it
+          shadow: { radiusCells: 0.35, liftM: 0.1, opacity: 0.5, color: 0x0a1020 } },
   // glow: how much a ghost shines by itself; eyes: sizes and places as shares of its radius
   // (frightened and eaten looks: the 2D theme's, ghosts.js)
   // model: the ghost drawn as a vehicle (ghosts.js; a ball until it loads): lengthM its size, offDeg turns

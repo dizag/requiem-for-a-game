@@ -51,7 +51,7 @@ export function createThreeCity(opts) {
   const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(stampedLoader(), { ...cfg.load, urlOf: pageStamp });
   let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false;
   let qualityNow = opts.quality ?? null;   // the quality level's settings (quality())
-  models.watch((p) => { if (p.all && p.done === p.all) warm = true; });   // all in: to the video card next frame
+  models.watch((p) => { stage?.reshade(); if (p.all && p.done === p.all) warm = true; });   // a model in: its shadow; all in: to the video card next frame
 
   /** layer: the see-through canvas over the surface, for the interface (the 2D canvas's top layer). */
   function mount(surface, layer) {
@@ -115,6 +115,7 @@ export function createThreeCity(opts) {
       parts.quarters.build(parts.maze.rects, view.cols, view.rows);
       parts.skyline?.build(view.cols, view.rows); parts.streets?.build(view);
       stage.shadeArea({ minX: -cfg.cellM, maxX: view.cols * cfg.cellM, minZ: -cfg.cellM, maxZ: view.rows * cfg.cellM });
+      stage.reshade();
       warm = true;
     }
     parts.dots.update(view); parts.skyline?.step(dt);

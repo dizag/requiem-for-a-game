@@ -1,6 +1,8 @@
 // render-three-city/ghost-shadow.js — the soft round shadow on the water under a ghost: it marks the
 // ghost's own place (the 2D point), while its model flies after it (ghosts.js). One disc geometry and
-// one material shared by all ghosts; cfg: CITY_3D.ghost.shadow.
+// one material shared by all ghosts; cfg: CITY_3D.ghost.shadow. owner 2026-12-18: the boats get one
+// too (actors.js, CITY_3D.hero.shadow): what moves casts no sun shadow (the sun's map is drawn only
+// when the city changes, stage.js), a disc each is nearly free.
 import * as THREE from "three";
 
 // a white disc fading out to its rim (the material's colour and opacity make it a shadow)
@@ -13,9 +15,9 @@ function fadeTexture(px = 64) {
 }
 
 export class GhostShadow {
-  /** @param {Object} cfg CITY_3D */
-  constructor(cfg) {
-    const s = cfg.ghost.shadow, r = s.radiusCells * cfg.cellM;
+  /** @param {Object} cfg CITY_3D  @param {Object} [s] its numbers {radiusCells, liftM, opacity, color}: the ghosts' by default */
+  constructor(cfg, s = cfg.ghost.shadow) {
+    const r = s.radiusCells * cfg.cellM;
     this.y = cfg.decal.liftM + s.liftM;
     this.geo = new THREE.PlaneGeometry(2 * r, 2 * r).rotateX(-Math.PI / 2);
     this.tex = fadeTexture();

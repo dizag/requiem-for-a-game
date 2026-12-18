@@ -1,5 +1,8 @@
 // render-three-city/stage.js — the WebGL drawing surface: renderer, scene, camera and the daylight.
 // It follows the canvas's pixel size (the page sets canvas.width/height, view-mode/surface.js).
+// The sun's shadow map is drawn only when the city changes (owner 2026-12-18: heavy on older machines):
+// only the city casts shadows (the boats and ghosts have soft discs, ghost-shadow.js), so redrawing it
+// every frame drew the whole city twice for nothing. Whoever changes the city calls reshade().
 import * as THREE from "three";
 import { shadowOf } from "./shadow-quality.js";
 
@@ -10,6 +13,7 @@ export class Stage {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;   // the city stands still: its shadows are drawn when it changes (reshade)
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = cfg.light.exposure;
     this.scene = new THREE.Scene();
@@ -46,6 +50,9 @@ export class Stage {
     r.shadowMap.needsUpdate = true;
     if (refilter) this.scene.traverse((o) => { for (const m of [].concat(o.material ?? [])) m.needsUpdate = true; });
   }
+
+  /** The city changed (built, a model came in): its shadows are drawn again on the next frame. */
+  reshade() { this.renderer.shadowMap.needsUpdate = true; }
 
   /** Matches the canvas's own pixel size; the renderer never restyles the canvas. */
   fit() {

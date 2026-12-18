@@ -14,7 +14,8 @@ export class Trees {
     this.cfg = t; this.m = new THREE.Matrix4(); this.c = new THREE.Color();
   }
 
-  clear() { this.trunks.count = 0; this.crowns.count = 0; }
+  // a new maze: three.js culls them by their copies' sphere, so it is made again (not the old maze's)
+  clear() { for (const m of [this.trunks, this.crowns]) { m.count = 0; m.boundingSphere = null; } }
 
   /**
    * Trees on a grid of spacingM inside {minX, maxX, minZ, maxZ} at height y, each nudged and

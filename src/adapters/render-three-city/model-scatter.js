@@ -16,7 +16,7 @@ export class ModelScatter {
       .then((kinds) => { this.kinds = kinds.filter(Boolean); this.spots.forEach((s) => this.#draw(s)); });
   }
 
-  clear() { this.spots = []; for (const k of this.kinds ?? []) for (const p of k) p.mesh.count = 0; }
+  clear() { this.spots = []; for (const k of this.kinds ?? []) for (const p of k) { p.mesh.count = 0; p.mesh.boundingSphere = null; } }
 
   /** One copy: pick in [0, 1) chooses the model; size metres (as fit says); turn in [0, 1) of a full turn; tall stretches it up. */
   put(pick, x, y, z, size, turn, tall = 1) {
@@ -34,7 +34,7 @@ export class ModelScatter {
     model.traverse((o) => {
       if (!o.isMesh) return;
       const mesh = new THREE.InstancedMesh(o.geometry, Array.isArray(o.material) ? o.material.map((m) => this.#paint(m)) : this.#paint(o.material), this.o.capacity);
-      mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.frustumCulled = false;
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0;   // culled by its copies' sphere, made again when they change (boundingSphere = null)
       this.scene.add(mesh);
       parts.push({ mesh, local: base.clone().multiply(o.matrixWorld) });
     });
@@ -64,7 +64,7 @@ export class ModelScatter {
     for (const p of parts) {
       if (p.mesh.count >= this.o.capacity) continue;
       p.mesh.setMatrixAt(p.mesh.count++, place.clone().multiply(p.local));
-      p.mesh.instanceMatrix.needsUpdate = true;
+      p.mesh.instanceMatrix.needsUpdate = true; p.mesh.boundingSphere = null;   // three.js makes it again before it culls
     }
   }
 }

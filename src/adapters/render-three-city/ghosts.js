@@ -1,5 +1,6 @@
 // render-three-city/ghosts.js — the ghosts: a soft shadow on the water marks each ghost's own place
-// (the 2D point, ghost-shadow.js); over it a vehicle model (CITY_3D.ghost.model), whose orange parts
+// (the 2D point, ghost-shadow.js; owner 2026-12-18: their only shadow, they cast none in the sun's
+// map, which is drawn only when the city changes); over it a vehicle model (CITY_3D.ghost.model), whose orange parts
 // take the ghost's own colour (ghost-paint.js), flies after it as the boat flies after its ring
 // (boat-chase.js: the spring; flight.js: the smooth turn, the lean, the bob); a glowing ball with two
 // eyes until the model has loaded (or when it does not).
@@ -35,7 +36,7 @@ export class Ghosts {
     const m = this.cfg.ghost.model, box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3()), s = m.lengthM / Math.max(size.x, size.y, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
-    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; this.paint ??= o.material.map ? new GhostPaint(o.material.map, m.accent) : null; } });
+    model.traverse((o) => { if (o.isMesh) { this.paint ??= o.material.map ? new GhostPaint(o.material.map, m.accent) : null; } });
     this.model = model; this.trim = m.neon ? buildNeonTrim(model, m.neon) : null;   // neon bands round it (neon-trim.js)
     // every colour a ghost can take, painted now (in the menu), not the first time it shows in the game
     [...this.T.pal.ghost, this.T.ghost.frightA, this.T.ghost.frightB].forEach((c) => this.paint?.map(c));
@@ -75,7 +76,6 @@ export class Ghosts {
   #make() {
     const r = this.cfg.ghost.radiusM, e = this.cfg.ghost.eyes, g = new THREE.Group(), look = new THREE.Group();
     const body = new THREE.Mesh(this.geo.body, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
-    body.castShadow = true;
     for (const side of [-1, 1]) {
       const eye = new THREE.Mesh(this.geo.eye, this.mat.eye), pupil = new THREE.Mesh(this.geo.pupil, this.mat.pupil);
       eye.position.set(r * e.aheadShare, r * e.upShare, side * r * e.apartShare);
