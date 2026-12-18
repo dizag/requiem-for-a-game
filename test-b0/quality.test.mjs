@@ -16,10 +16,10 @@ import { mountLensLayers } from "../src/adapters/hud-dom/lens-layers.js";
 const L = QUALITY.levels, M = QUALITY.monitor;
 
 test("levels: 0 is today, each level lays its keys over the one before", () => {
-  assert.deepEqual({ ...settingsOf(L, 0) }, { dprCap: Infinity, shadows: true, shadowPx: null, shadowSoft: true, antialias: null, lensBlur: true });
-  assert.deepEqual({ ...settingsOf(L, 1) }, { dprCap: 1.5, shadows: true, shadowPx: 2048, shadowSoft: false, antialias: null, lensBlur: true });
-  assert.deepEqual({ ...settingsOf(L, 2) }, { dprCap: 1.25, shadows: true, shadowPx: 2048, shadowSoft: false, antialias: false, lensBlur: false });
-  assert.deepEqual({ ...settingsOf(L, 3) }, { dprCap: 1, shadows: false, shadowPx: 2048, shadowSoft: false, antialias: false, lensBlur: false });
+  assert.deepEqual({ ...settingsOf(L, 0) }, { dprCap: Infinity, shadows: true, shadowPx: null, shadowSoft: true, antialias: null, lensBlur: true, detailM: null });
+  assert.deepEqual({ ...settingsOf(L, 1) }, { dprCap: 1.5, shadows: true, shadowPx: 2048, shadowSoft: false, antialias: null, lensBlur: true, detailM: 0.5 });
+  assert.deepEqual({ ...settingsOf(L, 2) }, { dprCap: 1.25, shadows: true, shadowPx: 2048, shadowSoft: false, antialias: false, lensBlur: false, detailM: 0.8 });
+  assert.deepEqual({ ...settingsOf(L, 3) }, { dprCap: 1, shadows: false, shadowPx: 2048, shadowSoft: false, antialias: false, lensBlur: false, detailM: 1 });
   assert.equal(settingsOf(L, 9).dprCap, 1, "past the top: the top");
   assert.equal(settingsOf(L, "x").dprCap, Infinity, "nonsense: today");
 });
@@ -160,4 +160,14 @@ test("the city's shadows by level: never sharper than the look's own map", async
   assert.deepEqual(shadowOf(settingsOf(L, 1), 4096), { on: true, px: 2048, soft: false });
   assert.deepEqual(shadowOf(settingsOf(L, 1), 1024), { on: true, px: 1024, soft: false }, "a phone's 1024 stays");
   assert.equal(shadowOf(settingsOf(L, 3), 4096).on, false);
+});
+
+test("monitor: a 60 Hz screen that misses one frame in three steps down; a steady 50 Hz one holds", () => {
+  const a = createQualityMonitor({ cfg: M, levels: L.length, level: 0 }), b = createQualityMonitor({ cfg: M, levels: L.length, level: 0 });
+  const downs = [], holds = [];
+  for (let i = 0; i < 900; i++) {   // mean gap 22.2 ms
+    const got = a.frame(i % 3 === 0 ? 100 / 3 : 50 / 3); if (got !== null) downs.push(got);
+    const held = b.frame(20); if (held !== null) holds.push(held);
+  }
+  assert.equal(downs[0], 1); assert.deepEqual(holds, []);
 });

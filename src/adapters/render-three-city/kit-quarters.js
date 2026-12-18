@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { kindOf, rectInMetres } from "./wall-rects.js";
 import { terraceSlots, landmarkFit, landmarkBlocks } from "./house-layout.js";
+import { batchStatic } from "./static-batch.js";
 import { stripGround } from "./model-strip.js";
 import { Trees } from "./trees.js";
 import { ModelTrees } from "./model-trees.js";
@@ -14,19 +15,19 @@ import { Kits, hash } from "./kits.js";
 import { zoneOf } from "./palette-math.js";
 
 export class KitQuarters {
-  constructor(scene, cfg, models) {
+  constructor(scene, cfg, models, thin = () => 0) {
     this.scene = scene; this.cfg = cfg; this.group = null; this.plan = null;
     this.loaded = false; this.landmarks = null; this.trees = cfg.trees.models ? new ModelTrees(scene, cfg, models) : new Trees(scene, cfg);
     this.rocks = cfg.rocks ? new RockFences(scene, cfg, models) : null;
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.lawn = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.yard.color }) };
     this.plaza = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.landmarks.plazaColor }) };
-    const load = (url, strip, name) => models.load(url, name).then((g) => this.#prepare(g.scene, strip),
-      (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; });
+    const load = (l) => models.load(l.url, l.name ?? "load.landmark").then((g) => { const m = this.#prepare(g.scene, true); thin(m, l.sizeM); return m; },
+      (e) => { console.warn("city-3d: model did not load", l.url, e?.message ?? e); return null; });
     let waiting = 2;
     const ready = () => { if (--waiting === 0) { this.loaded = true; this.#draw(); } };
     this.kits = new Kits(cfg.quarter, models, (m) => this.#prepare(m, false), ready);
-    Promise.all(cfg.landmarks.list.map((l) => load(l.url, true, l.name ?? "load.landmark"))).then((landmarks) => { this.landmarks = landmarks; ready(); });
+    Promise.all(cfg.landmarks.list.map(load)).then((landmarks) => { this.landmarks = landmarks; ready(); });
   }
 
   /** New maze: rects from MazeMesh, the board size for the edge test. */
@@ -52,13 +53,15 @@ export class KitQuarters {
 
   #draw() {
     if (!this.plan) return;
-    if (this.group) this.scene.remove(this.group);       // copies share geometry: nothing to dispose
+    this.batch?.dispose();                               // the batches own their geometry; the copies share theirs
+    if (this.group) this.scene.remove(this.group);
     this.group = new THREE.Group(); this.trees.clear(); this.rocks?.clear();
     const { rects, cols, rows } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
     const lm = this.cfg.landmarks, needs = ready.map((m) => this.#spec(m).sizeM * lm.footShare + 2 * lm.plazaM);
     const chosen = landmarkBlocks(rects, cols, rows, needs, (r) => this.#free(r));
     const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, this.trees.one ? this.trees : null), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
+    this.batch = batchStatic(this.group, this.cfg.batch);   // houses and lawns never move: few draw calls (static-batch.js)
     this.scene.add(this.group);
   }
 
@@ -139,5 +142,5 @@ export class KitQuarters {
     this.group.add(box);
   }
 
-  dispose() { if (this.group) this.scene.remove(this.group); this.group = null; this.plan = null; this.trees.clear(); this.rocks?.clear(); }
+  dispose() { this.batch?.dispose(); this.batch = null; if (this.group) this.scene.remove(this.group); this.group = null; this.plan = null; this.trees.clear(); this.rocks?.clear(); }
 }

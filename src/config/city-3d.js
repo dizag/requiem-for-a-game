@@ -10,6 +10,15 @@ export const CITY_3D = Object.freeze({
   // the models' downloads (model-loads.js): the game starts only when all are in, so one that gets no
   // byte for stallMs is asked for again, up to tries asks in all (owner 2026-12-12: a phone got stuck)
   load: { stallMs: 15000, tries: 3 },
+  // the heavy models' lighter shapes on a lower quality level (owner 2026-12-18: the map burdens weaker
+  // machines; render-three-city/model-thin.js, the level's detailM in src/config/quality.js): only a mesh of
+  // minTriangles or more is made lighter (the landmarks, the ghost: 55 000 - 440 000 each; a house has a few
+  // hundred), and only when it keeps no more than keepShare of its triangles
+  thin: { minTriangles: 20000, keepShare: 0.8 },
+  // the houses and lawns of a quarter never move, so those that share a material and stand in the same
+  // tileM square of the ground are drawn as one (render-three-city/static-batch.js); the square keeps a batch
+  // small enough to be skipped when it is out of sight. A mesh over maxTriangles stays on its own (a landmark)
+  batch: { tileM: 640, maxTriangles: 20000 },
   // on a phone (owner 2026-12-12: iPhone 17 + Chrome went black — the phone ran out of graphics
   // memory: a 3x screen, 4096 px shadows): laid over the look (app/city-look.js), lighter
   phone: { gpu: { antialias: false, maxDpr: 2 }, light: { shadowMapPx: 1024 }, decal: { anisotropy: 2 },
@@ -64,6 +73,9 @@ export const CITY_3D = Object.freeze({
           // hero's heading; a long frame is cut to maxStepS
           chase: { perS: 9, snapCells: 1.5, minSpeed: 0.8, maxStepS: 0.05 },
           boatUrl: "media/city/models/vehicles/own-hero-main.glb",   // our own (Sculta), nose to -X
+          // the boat comes as 43 parts of 7 materials, and none moves against another: drawn as one mesh per
+          // material, whole (static-batch.js; no squares of ground and no size limit for one small model)
+          batch: { tileM: Infinity, maxTriangles: Infinity },
           // as the 2D canvas: a jump lifts the boat up to jumpLiftM at its middle; a shield blinks between
           // these see-throughs (every 64 ms); my hero, down: lies hoverM over the water, rolled, dim
           jumpLiftM: 60, shieldAlpha: [0.5, 0.2], down: { hoverM: 6, rollDeg: 35, alpha: 0.45 },

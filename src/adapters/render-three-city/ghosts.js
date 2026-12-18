@@ -20,8 +20,9 @@ import { buildNeonTrim, neonOf } from "./neon-trim.js";
 
 export class Ghosts {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
-  constructor(scene, cfg, T, models) {
+  constructor(scene, cfg, T, models, thin = () => 0) {
     this.scene = scene; this.cfg = cfg; this.T = T; this.list = []; this.drawn = [];
+    this.thin = thin;   // thin(model, lengthM): the model as light as the quality level asks (model-thin.js)
     const r = cfg.ghost.radiusM, e = cfg.ghost.eyes;
     this.geo = { body: new THREE.SphereGeometry(r, 20, 14), eye: new THREE.SphereGeometry(r * e.eyeShare, 12, 8),
                  pupil: new THREE.SphereGeometry(r * e.pupilShare, 10, 6) };
@@ -33,6 +34,7 @@ export class Ghosts {
 
   // the loaded model: sized to lengthM, centred on its origin; its colour map to repaint per ghost
   #take(model) {
+    this.thin(model, this.cfg.ghost.model.lengthM);
     const m = this.cfg.ghost.model, box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3()), s = m.lengthM / Math.max(size.x, size.y, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);

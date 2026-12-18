@@ -14,6 +14,7 @@
  * @property {boolean} shadowSoft   PCF soft (true) or plain PCF
  * @property {boolean|null} antialias false: none (the next page load); null: the look's own
  * @property {boolean} lensBlur     the map lens's blur may show
+ * @property {number|null} detailM  the heavy models keep no detail finer than this, metres (the next page load); null: as made
  */
 
 /**

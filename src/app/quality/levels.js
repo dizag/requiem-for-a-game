@@ -2,7 +2,7 @@
 // (src/config/quality.js). Each level lays its keys over the one before it,
 // so a new level or a new key is one config line. Pure: the renderer and the
 // page read the settings, this knows nothing of them.
-//   settingsOf(levels, n) -> {dprCap, shadows, shadowPx, shadowSoft, antialias, lensBlur}
+//   settingsOf(levels, n) -> {dprCap, shadows, shadowPx, shadowSoft, antialias, lensBlur, detailM}
 //   clampLevel(levels, n) -> an integer level in range (a bad n: 0)
 //   parseLevel(levels, s) -> the level a string names, or null
 //   gpuOf(gpu, settings) -> the look's gpu numbers with the level's antialias

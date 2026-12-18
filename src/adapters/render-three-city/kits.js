@@ -29,15 +29,19 @@ export class Kits {
   /** A copy of pick.model painted with pick.palette. */
   copy({ kit, model, palette }) {
     const c = model.clone(true), p = this.cfg.palettes.list[palette];
-    if (p) c.traverse((o) => { if (o.isMesh) o.material = this.#paint(kit, o.material, palette, p); });
+    c.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) o.material = this.#paint(kit, o.material, palette, p); });
     return c;
   }
 
+  // One material for every model of a kit that is painted alike: each model file brings its own copy of
+  // the kit's material, and houses that share one can be drawn together (static-batch.js). Alike: same
+  // name, colour, shine and palette, and a colour map or none (a kit's models share the same map).
   #paint(kit, mat, name, p) {
-    const key = mat.uuid + "|" + name;
+    const key = [kit, name, mat.name, mat.type, mat.color?.getHex(), mat.roughness, mat.metalness, !!mat.map, mat.transparent, mat.opacity, mat.side].join("|");
     if (!this.mats.has(key)) {
-      const m = mat.clone();
-      if (mat.map) m.map = this.#map(kit, mat.map, name, p);
+      const m = p ? mat.clone() : mat;
+      if (!p) { /* as made: the first model's own material stands for all */ }
+      else if (mat.map) m.map = this.#map(kit, mat.map, name, p);
       else m.color = new THREE.Color(...repaint(mat.color.r * 255, mat.color.g * 255, mat.color.b * 255, p).map((v) => v / 255));
       this.mats.set(key, m);
     }

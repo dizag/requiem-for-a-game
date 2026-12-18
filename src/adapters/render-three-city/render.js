@@ -29,6 +29,7 @@ import { watchContextLoss } from "./gpu-loss.js";
 import { warmScene } from "./gpu-warm.js";
 import { createModelLoads } from "./model-loads.js";
 import { pageStamp } from "./stamped-url.js";
+import { modelThinner } from "./model-thin.js";
 
 // the models' own files too (a building's Textures/colormap.png) under their stamped names; a model
 // whose shape is packed (EXT_meshopt_compression, owner 2026-12-13: the ghost 14 -> 5 MB) is unpacked here
@@ -58,8 +59,10 @@ export function createThreeCity(opts) {
     stage = new Stage(surface, cfg); hud.mount(layer);
     if (qualityNow) stage.quality(qualityNow);
     unwatch = watchContextLoss(surface, cfg.gpu.lostReloadS, opts.reload ?? (() => {}));
-    parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg, models), dots: new DotsMesh(stage.scene, cfg),
-              heroes: new Heroes(stage.scene, cfg, T, models), ghosts: new Ghosts(stage.scene, cfg, T, models),
+    // the heavy models (landmarks, ghosts) as light as the quality level asks, once, as they come in (model-thin.js)
+    const thin = modelThinner({ ...cfg.thin, detailM: qualityNow?.detailM ?? null });
+    parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg, models, thin), dots: new DotsMesh(stage.scene, cfg),
+              heroes: new Heroes(stage.scene, cfg, T, models), ghosts: new Ghosts(stage.scene, cfg, T, models, thin),
               decal: new GroundDecal(stage.scene, cfg, opts, T),
               rings: new HeroRings(stage.scene, cfg, T, (i) => (opts.seatTint ? opts.seatTint(i) : null)),
               cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: cfg.skyline ? new Skyline(stage.scene, cfg) : null, streets: cfg.mazeStreets ? new MazeStreets(stage.scene, cfg) : null };

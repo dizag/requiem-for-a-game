@@ -8,6 +8,7 @@
 // casts none in the sun's map, which is drawn only when the city changes (stage.js).
 // A spare boat waits hidden on a shelf (gpu-warm.js warmShelf), so a hero who joins late shows at once.
 import * as THREE from "three";
+import { batchStatic } from "./static-batch.js";
 import { yawOf, yawOfWay } from "./coords.js";
 import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
@@ -31,6 +32,7 @@ export class Heroes {
 
   /** Scales a loaded boat to the hero length and centres it on its own origin. */
   #fit(model) {
+    batchStatic(model, this.cfg.hero.batch);   // its parts never move against each other: one mesh per material (static-batch.js)
     const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3()), s = this.cfg.hero.lengthM / Math.max(size.x, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
