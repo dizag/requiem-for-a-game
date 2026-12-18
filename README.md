@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/readme/hero.jpg" alt="A small ship in a neon city at night, ringed by four ghost ships, with beams of light over items in the streets" width="100%">
+  <img src="media/readme/hero.jpg" alt="The player's ship flying down a street of the day city, between a park, low buildings and a corner flag" width="100%">
 </p>
 
 <h1 align="center">Requiem for a Game</h1>
@@ -32,7 +32,7 @@
   <a href="#how-to-play">How to play</a> ·
   <a href="#the-world-map">World map</a> ·
   <a href="#conquest-and-siege">Conquest</a> ·
-  <a href="#your-ghosts">Ghosts</a> ·
+  <a href="#your-guardians">Guardians</a> ·
   <a href="#points-shop-market-and-deliveries">Market</a> ·
   <a href="#clans">Clans</a> ·
   <a href="#whats-next">What's next</a> ·
@@ -46,14 +46,14 @@
 
 Every maze is one square on a shared world map. A free maze has flags on its
 towers. **Hold every flag and the maze is yours.** Then the real game begins:
-you command its ghosts, lay bait for ambushes, set the toll for anyone passing
+you command its guardians, lay bait for ambushes, set the toll for anyone passing
 through, and set its tempo. Then you look at the next square. Other players
 are looking at yours.
 
 <p align="center">
-  <img src="media/readme/gameplay.gif" alt="Gameplay: the ship races through the neon streets, eating dots, while ghost ships close in" width="720">
+  <img src="media/readme/gameplay.gif" alt="Gameplay in the day city: the ship flies down the streets eating dots while the guardian ships close in" width="720">
   <br>
-  <sub>Real gameplay, captured in the browser with the 3D city turned on. <a href="media/readme/gameplay.mp4">Watch it as MP4</a>.</sub>
+  <sub>Real gameplay in the day city, captured in the browser. <a href="media/readme/gameplay.mp4">Watch it as MP4</a>.</sub>
 </p>
 
 ## In the game now
@@ -70,9 +70,9 @@ Everything on this page is playable in the current build. Plans live in
       hunt around. The more of the maze is eaten, the faster everyone moves.
     </td>
     <td width="50%" valign="top">
-      <img src="media/readme/ghosts.jpg" alt="Four ghost ships closing in on the player's ship near a flag">
-      <h3>Ghosts that work for someone</h3>
-      In a maze someone owns, the ghosts follow that player's orders:
+      <img src="media/readme/guardians.jpg" alt="Four guardian ships closing in on the player's ship near a flag">
+      <h3>Guardians that work for someone</h3>
+      In a maze someone owns, the guardians follow that player's orders:
       <b>POSITION</b>, <b>PATROL</b> or <b>AMBUSH</b>, with bait from the pack.
     </td>
   </tr>
@@ -86,9 +86,9 @@ Everything on this page is playable in the current build. Plans live in
     </td>
     <td width="50%" valign="top">
       <img src="media/readme/city.jpg" alt="Close-up of glowing neon towers lining the maze streets">
-      <h3>A 2D maze, or a 3D neon city</h3>
-      The game draws the maze in 2D by default. Add <code>?render=city</code>
-      to the address and the walls become lit city blocks in live 3D.
+      <h3>A day city and a night city</h3>
+      The maze is a live 3D city. By day it has parks, trees and low
+      buildings; by night the walls become neon towers over glowing streets.
     </td>
   </tr>
 </table>
@@ -134,7 +134,7 @@ too.
   &nbsp;&nbsp;&nbsp;
   <img src="media/readme/menu.jpg" alt="The game menu: player ID, display name, ENTER, Shop, Close menu" width="360">
   <br>
-  <sub>Left: a phone in the mobile view, with the 3D city on. Right: the menu. ENTER puts you in your own maze on the world map.</sub>
+  <sub>Left: a phone in the mobile view. Right: the menu. ENTER puts you in your own maze on the world map.</sub>
 </p>
 
 ## The world map
@@ -177,18 +177,18 @@ too.
   **Maze tempo** (80–150%). A tempo change starts after a 5-second countdown,
   so nobody is caught out.
 
-## Your ghosts
+## Your guardians
 
 The command panel is always open. It commands the maze you are in, or any
 maze you own: pick it on the world map, and the panel says *Commanding: maze
 N*. **ALERT (F)** jumps the panel to the maze attacked last.
 
-- **Pick ghosts:** GHOST 1 to 4, or **ALL** (which then becomes
+- **Pick guardians:** one of the four, or **ALL** (which then becomes
   **DESELECT ALL**).
 - **Give an order:** **POSITION**, **PATROL** or **AMBUSH**, then *tap the
   plan*. The plan is a small map of the maze with icons for the owner, the
   ones in transit and the attackers. Flags show in their holder's colour.
-- **Bait.** Put one item from your pack on the floor. Ambush ghosts spring
+- **Bait.** Put one item from your pack on the floor. Ambush guardians spring
   on the hero who comes for it. **CLEAR** takes the bait back.
 
 ## Points, shop, market and deliveries
@@ -197,8 +197,8 @@ N*. **ALERT (F)** jumps the panel to the maze attacked last.
   transit fees.
 - **Shop.** It sells two things: a **Bomb** pack (50 points) and a
   **Rescue** (200 points), which spares you from one death.
-- **Bombs.** A bomb burns for 3 seconds and blasts 3 cells. A ghost it hits
-  turns into eyes and goes home.
+- **Bombs.** A bomb burns for 3 seconds and blasts 3 cells. A guardian it
+  hits turns into eyes and goes home.
 - **Market.** One square on the map is a market. There you can:
   - **SWAP** one artifact for another, for a fee;
   - buy or take **Deliveries**, or **SELL MY PACKAGE**;
@@ -248,18 +248,16 @@ The **CLANS** button opens the clan page in a new tab, signed in as you.
 
 <table>
   <tr>
-    <td width="62%" valign="top">
-      <img src="media/readme/hero.jpg" alt="Wide view of the 3D neon city">
-      <b>3D city</b> (<code>?render=city</code>). Neon towers on the blocks,
-      glowing streets, beams over loot, light pillars over packages, standing
-      flags and animated ship models. Add <code>&amp;look=neon-city</code> for
-      a skyline, or <code>&amp;look=buildings</code> for a day city with
-      landmark buildings. Phones get a lighter version.
+    <td width="50%" valign="top">
+      <img src="media/readme/play-day.jpg" alt="The day city: parks, trees, low buildings and the player's ship on a street">
+      <b>Day city</b> (the default). Parks, trees and landmark buildings on
+      the blocks, beams over loot, standing flags and animated ship models.
     </td>
-    <td width="38%" valign="top">
-      <img src="media/readme/view-2d.jpg" alt="The same maze drawn in the 2D view">
-      <b>2D view</b> (the default). The same maze and the same rules, drawn
-      flat. It is light and fast.
+    <td width="50%" valign="top">
+      <img src="media/readme/play-night.jpg" alt="The night city: neon towers and glowing streets around the player's ship">
+      <b>Night city</b>. Neon towers and a skyline over glowing streets. Pick
+      it in the settings, or add <code>?look=neon-city</code> to the address.
+      Phones get a lighter version of both.
     </td>
   </tr>
 </table>
@@ -276,10 +274,10 @@ None of this is in the game yet. Each line names where it comes from.
 
 **Planned**
 
-- [ ] Clans: hand control of your ghosts to clanmates, from viewer to co-owner (*design-clans.md, "waiting" column; GDD:270-276*)
+- [ ] Clans: hand control of your guardians to clanmates, from viewer to co-owner (*design-clans.md, "waiting" column; GDD:270-276*)
 - [ ] Clans: sieges led by a clan (*design-clans.md*)
 - [ ] Pacts between clans (*design-clans.md; GDD:200-228*)
-- [ ] Smarter ghosts: alert and link modifiers, and if/then orders (*old README TODO; design-gdd-vs-code.md*)
+- [ ] Smarter guardians: alert and link modifiers, and if/then orders (*old README TODO; design-gdd-vs-code.md*)
 - [ ] A wait after a failed attack before the next one; today there is none (*design-gdd-vs-code.md, "attackCool = 0"*)
 - [ ] A market in the style of HoMM3, starting with artifacts and their stats (*old README TODO*)
 - [ ] Cargo and trade between squares (*old README TODO; design-gdd-vs-code.md "Cargo"*)
@@ -290,7 +288,7 @@ None of this is in the game yet. Each line names where it comes from.
 - [ ] Isometric 3D city with a post-punk hero ship and Meshy models (*old README TODO; design-visual.md*)
 - [ ] Moving mazes and maze styles (*old README TODO; GDD:97-114*)
 - [ ] Bombs with a remote detonator (*design-gdd-vs-code.md; GDD:118-146*)
-- [ ] Diplomacy: escrow and lending ghosts (*old README TODO; GDD:200-228*)
+- [ ] Diplomacy: escrow and lending guardians (*old README TODO; GDD:200-228*)
 - [ ] Game modes: declared war, capture the flag, king of the hill, free for all (*old README TODO; GDD:232-259*)
 - [ ] Features revealed step by step as you play (*design-gdd-vs-code.md; GDD:322*)
 
@@ -305,8 +303,7 @@ sh deploy/dev-up.sh
 ```
 
 Then open <http://127.0.0.1:8787>. The script also prints an address for other
-devices on your home network, so you can play from a phone. Add
-`?render=city` to the address for the 3D city.
+devices on your home network, so you can play from a phone.
 
 The dev setup uses the Firebase emulators, so sign-up works offline and needs
 no real Firebase project or secret. For the details, and for production, see
@@ -335,4 +332,4 @@ described in [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Server:** Node.js with [`ws`](https://github.com/websockets/ws) and
   `firebase-admin`.
 
-<p align="center"><sub>Requiem for a Game is an original game, made by one developer. Screenshots and the clip are real captures from the current build, with the 3D city turned on.</sub></p>
+<p align="center"><sub>Requiem for a Game is an original game, made by one developer. Screenshots and the clip are real captures from the current build.</sub></p>
