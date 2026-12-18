@@ -22,6 +22,13 @@
 </p>
 
 <p align="center">
+  <a href="https://play.zagwww.eu"><img alt="Play now at play.zagwww.eu" src="https://img.shields.io/badge/%E2%96%B6%20play%20now-play.zagwww.eu-ff4fd8?style=for-the-badge"></a>
+  <br>
+  <b><a href="https://play.zagwww.eu">Play now at play.zagwww.eu</a></b>
+</p>
+
+<p align="center">
+  <a href="#play-online">Play online</a> ·
   <a href="#how-to-play">How to play</a> ·
   <a href="#the-world-map">World map</a> ·
   <a href="#conquest-and-siege">Conquest</a> ·
@@ -85,6 +92,21 @@ Everything on this page is playable in the current build. Plans live in
     </td>
   </tr>
 </table>
+
+## Play online
+
+The game is live at **<https://play.zagwww.eu>**. Open it in a browser on a
+computer or a phone: there is nothing to install, and it is free. The game is a
+work in progress, so the world may be reset now and then. The first visit
+downloads the 3D city once; after that, your browser keeps it and later visits
+start faster.
+
+The city comes in two looks: a day city and a night city. You can switch
+between them in the menu.
+
+| Day city | Night city |
+|---|---|
+| <img src="media/readme/play-day.jpg" alt="The day city on the live server: low buildings, trees and the player's ship on a lit street" width="420"> | <img src="media/readme/play-night.jpg" alt="The night city on the live server: neon towers and glowing streets around the player's ship" width="420"> |
 
 ## How to play
 
