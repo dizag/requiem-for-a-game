@@ -598,10 +598,17 @@ and `loop-*.js`):
 - builds one immutable **View** per frame ([src/core/view.js](src/core/view.js)) for renderer, HUD
   and audio.
 
-**Presentation smoothing** is outside the simulation. [smooth.js](src/app/smooth.js) and
-[smooth-late.js](src/app/smooth-late.js) interpolate actors between kept ticks. They use an adaptive
-playout delay derived from observed tick lateness (jitter buffer), configured in
-[src/config/smooth.js](src/config/smooth.js), which is not part of the rules hash.
+**The drawing is separate from the simulation**, joined by one port:
+[ports/track.js](src/ports/track.js). The world's side ([track/feed.js](src/app/track/feed.js))
+writes, after every tick, a control point per actor (place, heading, alive, jump) — read-only
+copies. The drawing's side ([src/app/draw](src/app/draw)) owns the drawn actors: a clock that runs
+behind the newest tick and on past it when ticks are late ([clock.js](src/app/draw/clock.js),
+[lateness.js](src/app/draw/lateness.js)), one follower per actor that leads it along the corridors
+towards its control points ([follower.js](src/app/draw/follower.js),
+[corridor.js](src/app/draw/corridor.js), [fold.js](src/app/draw/fold.js)) and a camera that turns
+behind the drawn hero only ([camera.js](src/app/draw/camera.js)). The loop joins the two in
+[loop-draw.js](src/app/loop-draw.js). Its numbers are in
+[src/config/draw.js](src/config/draw.js), which is not part of the rules hash.
 
 ## III.7 Screens and flows
 
@@ -878,7 +885,7 @@ flowchart LR
   are kept out deliberately:
   - [desktop.js](src/config/desktop.js), [audio.js](src/config/audio.js) and [keys.js](src/config/keys.js)
     read `config.json` sections that are not in the numbers table;
-  - [smooth.js](src/config/smooth.js), [city-3d.js](src/config/city-3d.js) and
+  - [draw.js](src/config/draw.js), [city-3d.js](src/config/city-3d.js) and
     [city-looks.js](src/config/city-looks.js) are standalone modules.
 - **Protocol limits** are kept outside game config: [server/config/relay-limits.cjs](server/config/relay-limits.cjs),
   [src/config/relay-numbers.cjs](src/config/relay-numbers.cjs). Process settings are `PAC_*`
@@ -924,7 +931,7 @@ flowchart LR
 | Ports and adapters (hexagonal) | [src/ports](src/ports), [src/adapters](src/adapters) |
 | Composition root / dependency injection | [src/app/main.js](src/app/main.js), [net-server.js](net-server.js), [server/compose](server/compose) |
 | Deterministic lockstep | [src/adapters/net-relay](src/adapters/net-relay), [server/rooms](server/rooms) |
-| Fixed timestep with interpolation | [src/app/loop.js](src/app/loop.js), [smooth.js](src/app/smooth.js) |
+| Fixed timestep with interpolation | [src/app/loop.js](src/app/loop.js), [src/app/draw](src/app/draw) |
 | Table-driven state machine | [src/core/machine](src/core/machine), [src/config/layers](src/config/layers) |
 | Plugin / microkernel | [src/core/plugins.js](src/core/plugins.js), [src/plugins](src/plugins) |
 | Command (stamped, validated `{check, apply}`) | plugin `cmds`, `X` / `XC` |

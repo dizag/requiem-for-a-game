@@ -7,7 +7,7 @@
 2. Сам: намерението влиза в опашка (`pending`, `wantQ`, `cmdQ`). В мрежа: `net.sendCode(code)` или `net.sendCmd(c)`.
 3. `frame(dt)` (`src/app/loop-frame.js:74-107`) пуска мрежовата или самостоятелната стъпка.
 4. `buildView(world, me, extras)` прави замразен изглед (`src/core/view.js:127-203`).
-5. Изглаждане (`src/app/smooth.js`), после `render.frame(view, alpha, {away})` и `hud.update(view, info)` (`loop-frame.js:98-105`).
+5. Рисуване по контролни точки (`src/app/loop-draw.js` → `src/app/draw/`, порт `src/ports/track.js`), после `render.frame(view, alpha, {away})` и `hud.update(view, info)` (`loop-frame.js:98-105`).
 
 ## Един ход в мрежа
 ```mermaid
