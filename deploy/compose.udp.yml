@@ -1,0 +1,15 @@
+# compose.udp.yml — the UDP frame channel (UDP plan), an override of
+# compose.prod.yml; opt-in, nothing else changes:
+#   docker compose -f deploy/compose.prod.yml -f deploy/compose.udp.yml up -d relay
+# The relay takes the game's input frames over WebRTC DataChannels on one
+# UDP port, straight from the browsers (nginx carries only TCP). Set
+# PAC_UDP_PUBLIC_IP (the host's public IPv4) in deploy/.env, and let UDP
+# 8790 in at the cloud firewall and on the host: docs/server.md,
+# "UDP frame channel".
+services:
+  relay:
+    environment:
+      PAC_UDP_PORT: "8790"
+      PAC_UDP_PUBLIC_IP: ${PAC_UDP_PUBLIC_IP:?set PAC_UDP_PUBLIC_IP in deploy/.env}
+    ports:
+      - "8790:8790/udp"

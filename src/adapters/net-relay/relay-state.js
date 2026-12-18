@@ -75,6 +75,18 @@ export function createRelayState(o) {
     jump: false, jumpSent: false, acc: 0,
   };
   R.tickCb = null; R.resumeCb = null; R.carryCb = null;
+  // the frame link (relay-link.js installs the real ones): the socket only
+  R.sendFrame = (str) => { try { S.ws.send(str); return true; } catch (e) { return false; } };
+  R.ackTop = () => -1;
+  R.xRoomOk = () => true;
+  // the rest of the link port, no-ops until installLink (relay-link.js)
+  // fills them: a state built alone (tests) behaves as today's socket
+  R.countSocket = R.noteSocketRx = R.linkDrain = () => {};
+  R.linkReseat = R.linkStart = R.linkClose = () => {};
+  R.isRtcSignal = () => false;
+  R.onRtcSignal = () => {};
+  R.udp = o.udp === true;
+  R.RTC = o.RTCPeerConnection || null;
   // Siege Task 19: the relay's word on mazes this identity owns or lost
   // ({t:"home"}, {t:"owned", code}, {t:"lost", code}, {t:"alert", code, n})
   // goes to the app as it is (an owned without code gets this room's)
@@ -129,7 +141,8 @@ export function createRelayState(o) {
       S.dropN++; return false;
     }
     log({ d: "tx", t: m.t, tk: m.tick, src: m.src, hi: hi });
-    try { S.ws.send(JSON.stringify(m)); } catch (e) { return false; }
+    // the frame's way out (relay-link.js: a DataChannel or the socket)
+    if (!R.sendFrame(JSON.stringify(m))) return false;
     if ((m.t === "I" || m.t === "F") && Number.isInteger(m.tick) && m.tick >= 0) {
       if (hi > S.relTop && hi <= S.relTop + TOP_JUMP) S.relTop = hi;
       // see onSeatBundle: an I/F that reached the relay with hi >= C+D-1,

@@ -12,7 +12,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d
 
 | Service   | What it does |
 |-----------|--------------|
-| `relay`   | The game relay (`net-server.js`). No published port: only nginx and the backup reach it, as `relay:8766`. |
+| `relay`   | The game relay (`net-server.js`). No published port: only nginx and the backup reach it, as `relay:8766`. The opt-in `compose.udp.yml` adds UDP 8790 for the frame channel (below). |
 | `site`    | Starts, copies the page files out of the relay image into the `site` volume, and stops. |
 | `nginx`   | Port 80: only the Let's Encrypt challenge and a 301 to https. Port 443: the page files and an allow-list of relay paths (below). Everything else, `/export`, `/drop` and `/debug` included, is a 404. |
 | `certbot` | Gets the first certificate, then runs `certbot renew` every 12 h. |
@@ -177,6 +177,59 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env logs -f certbot
 ```
 
 Update to new code: `git pull`, then the same `up -d` command with `--build`.
+
+## UDP frame channel
+
+The game's input frames (I, F, N, p, H) can go over a WebRTC DataChannel
+(unordered, no retransmits) instead of the WebSocket. Over TCP one lost
+packet holds back every frame after it, so a seat behind a lossy link
+falls behind and gets cut (LAG_CUT). The lockstep already re-sends every
+code in each batch's tail, so a lost datagram costs nothing.
+
+- **The browser and the relay talk directly.** There is no TURN server and no
+  STUN server. The relay has a public address, and it learns the
+  browser's address from the browser's own checks.
+- **The WebSocket still does everything else.** It carries the sign-in, the
+  lobby, every control message, and the offer/answer/candidates for the
+  channel (`rtc-offer`, `rtc-answer`, `rtc-ice` on `/room`).
+- **nginx does not change.**
+- **The WebSocket is also the fallback.** A browser that cannot reach the UDP
+  port, or a relay without `PAC_UDP_PORT`, plays on the WebSocket as before.
+  If the channel dies mid-game, the page goes back to the WebSocket and
+  re-sends its codes from the relay's last ack.
+- **A page can opt out.** `?udp=0` keeps that page on the WebSocket.
+
+It is opt-in, as the override `deploy/compose.udp.yml`. Without it the
+relay runs as before. Settings:
+
+| Variable | Value |
+|---|---|
+| `PAC_UDP_PORT` | `8790`, set by the override. All channels share this one UDP port (ICE mux). Empty means off. |
+| `PAC_UDP_PUBLIC_IP` | The server's public IPv4, in `deploy/.env` (local only). The relay announces it to the browsers. The override refuses to start without it. |
+| `PAC_UDP_BIND` | Optional bind address. The default is all addresses. |
+| `PAC_UDP_LOSS` | Tests only: the share (0..1) of datagrams dropped both ways. Never set it on a live server; the relay warns in its log. |
+
+The override publishes `8790:8790/udp`. The server's firewall must let
+that port in, and on OCI that takes two steps:
+
+1. In the VCN's Security List, add an ingress rule: source `0.0.0.0/0`,
+   protocol UDP, destination port `8790`. This stays in Always Free.
+2. On the instance itself (Ubuntu images on OCI reject by default):
+
+   ```
+   sudo iptables -I INPUT -p udp --dport 8790 -j ACCEPT
+   sudo netfilter-persistent save
+   ```
+
+Then set `PAC_UDP_PUBLIC_IP=<public IPv4>` in `deploy/.env` and run
+`docker compose -f deploy/compose.prod.yml -f deploy/compose.udp.yml up -d relay`.
+Every later `docker compose` command for the stack must name both files.
+To turn the channel off, run the same command without the override.
+The relay logs `[udp] канал за кадрите: UDP 8790 · публичен …` at start. In
+the game, `net.status().link.kind` is `"rtc"` for a page on the channel, and
+the network log (PAC_NETLOG) records each switch as `seat.tr`.
+
+Behind Cloudflare Tunnel there is no UDP path, so leave the override out.
 
 ## 7. Backups
 

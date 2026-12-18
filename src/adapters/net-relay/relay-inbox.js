@@ -14,6 +14,8 @@ export function installInbox(R) {
     // Task 10: a newer tab of this id took over: no reconnect from here
     // (final review I3: told on a socket this net already left — my own
     // stale one, handed over — it is not about this tab)
+    // the frame link's signalling (relay-link.js), before anything else
+    if (R.isRtcSignal(m.t)) { R.onRtcSignal(ws, m); return; }
     if (m.t === "ident") { idh.reply(ws, m); if (m.k === "elsewhere" && ws === S.ws) R.die("net.elsewhere"); return; }
     const ent = { d: "rx", t: m.t, tk: m.tick, src: m.t === "X" ? m.seat : m.src };
     if (m.t === "I" && Array.isArray(m.codes)) ent.hi = m.tick + m.codes.length - 1;

@@ -48,6 +48,17 @@ export function installStream(ls, now, send) {
       for (const k of fin.keys()) { if (k < T - 64) fin.delete(k); else break; }
     }
     let start = T - B + 1;
+    // UDP plan §3: the relay's proven frontier k of my seat (-1: none, the
+    // socket's in-order path — the tail of B is enough there). The tail
+    // reaches back to k+1, so a run of lost datagrams leaves no hole in
+    // the relay's archive; when its top may be more than TOP_JUMP behind
+    // my batch, the range k+1 .. k+TOP_JUMP goes first (the relay moves
+    // its top by at most TOP_JUMP per frame).
+    const k = ls.ackTop();
+    if (k >= 0 && k + 1 < start) {
+      if (T + D > k + ls.topJump) sendRange(k + 1, k + ls.topJump);
+      start = Math.max(k + 1, T + D - ls.topJump + 1);
+    }
     while (start <= T && !finalCode(start).ok) start++;
     const codes = [];
     for (let t = start; t <= T + D; t++) {
@@ -55,6 +66,35 @@ export function installStream(ls, now, send) {
     }
     send({ t: "I", tick: start, codes: codes, src: ls.me });
     ls.sentThrough = T + D;
+  };
+
+  // my codes from..to as one I (only codes I really have; false: none)
+  function sendRange(from, to) {
+    const codes = [];
+    for (let t = from; t <= to; t++) {
+      const c = finalCode(t);
+      if (c.ok) codes.push(c.code);
+      else if (t >= ls.execTick) codes.push(ls.own.get(t) || 0);
+      else break;
+    }
+    if (codes.length === 0) return false;
+    send({ t: "I", tick: from, codes: codes, src: ls.me });
+    return true;
+  }
+  /* UDP plan §4 (relay-link.js): the channel died; my codes from..
+     sentThrough again, in order, in steps of at most `step` (the relay's
+     TOP_JUMP), on the socket. true: all of them went (from on was mine to
+     send); false: a code in the range is no longer here. */
+  ls.resendFrom = function (from, step) {
+    if (from > ls.sentThrough) return true;
+    if (!finalCode(from).ok && from < ls.execTick) return false;
+    for (let a = from; a <= ls.sentThrough; a += step) {
+      const b = Math.min(a + step - 1, ls.sentThrough);
+      for (let t = a; t <= b; t++)
+        if (!finalCode(t).ok && t < ls.execTick) return false;
+      if (!sendRange(a, b)) return false;
+    }
+    return true;
   };
 
   ls.onMsg = function (m) {

@@ -25,6 +25,8 @@ export class RelayDialer {
       // Task 10: the ident hooks only when the page has them (none: today's options)
       ...(relay.ident ? { ident: relay.ident, onIdent: relay.onIdent, waitReply: relay.waitReply } : {}),
       ...(relay.telemetry ? { telemetry: relay.telemetry } : {}),   // the network log (netlog-page.js)
+      // UDP plan: a seated page offers a DataChannel for its frames (?udp=0: never)
+      ...(relay.udp ? { udp: true, RTCPeerConnection: relay.udp } : {}),
       isLive,
       onSignal: (m) => this.#onSignal(m),
       onTransit: (m) => this.#onTransit(m),

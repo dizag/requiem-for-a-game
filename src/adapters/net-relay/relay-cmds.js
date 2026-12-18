@@ -73,6 +73,9 @@ export function installCmds(R) {
   function stamp(seat, c, body) {
     if (!S.ls || S.seat < 0 || relayOnly(c)) return false;
     if (S.backPending || !S.topSure) return false;
+    // frames by UDP: the mirror may run ahead of the relay's top; the
+    // relay's ack must leave the X window room (relay-link.js)
+    if (!R.xRoomOk()) return false;
     const tick = S.relTop + 1;
     if (tick < S.ls.execTick) return false;
     if (!(tick > S.relTop && tick <= S.relTop + X_HORIZON)) return false;

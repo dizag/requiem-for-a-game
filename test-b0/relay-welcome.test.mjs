@@ -21,6 +21,7 @@ function ctx(S) {
   R.rulesDiffer = () => false;
   R.addPending = () => {};
   R.netSend = () => {};
+  R.linkReseat = R.linkStart = () => {};   // the frame link port (relay-link.js)
   R.note = () => {};
   R.resolveOpen = (v) => { R.res = v; };
   installBundles(R);

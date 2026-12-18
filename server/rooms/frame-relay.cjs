@@ -11,7 +11,8 @@
 
 class FrameRelay {
   constructor({ timeline, clock, queries, lockstep, outcomes, reports, seats, snapJudge, ownerCommands,
-                sendX, cmdMax, xHorizon, xPerTick, topJump, peerPauseMs }) {
+                sendX, cmdMax, xHorizon, xPerTick, topJump, peerPauseMs,
+                frameOut = { send: (p, str) => p.send(str) } }) {
     this.timeline = timeline;       // RoomTimeline
     this.clock = clock;             // { now, ... }
     this.queries = queries;         // SeatQueries (seatLive)
@@ -27,6 +28,7 @@ class FrameRelay {
     this.xPerTick = xPerTick;       // X_PER_TICK
     this.topJump = topJump;         // TOP_JUMP
     this.peerPauseMs = peerPauseMs; // PEER_PAUSE_MS
+    this.frameOut = frameOut;       // FrameOut (server/link): a seat's frame channel or its socket
   }
 
   /* B0 T11: {t:"X", tick, c} — команда (ruling R1: X, защото {t:"C"} е
@@ -67,6 +69,7 @@ class FrameRelay {
     if (xe) this.ownerCommands.xcLanded(r, xe, m.tick);
     const out = JSON.stringify({ t: "X", tick: m.tick, seat: xs, c: xcmd });
     const to = [];
+    const str = JSON.stringify(m);
     for (const p of r.players) {
       if (p === ws || !p || p.readyState !== 1) continue;
       if (r.free && r.free.has(p.__idx) &&
@@ -123,6 +126,7 @@ class FrameRelay {
     if (m.t === "I" || m.t === "F") this.timeline.zeroInHole(r, ws.idx, m);
     if ((m.t === "I" || m.t === "F") && r.arch && !zomb) this.archive(r, ws, m);
     const to = [];
+    const str = JSON.stringify(m);
     for (const p of r.players) {
       if (p === ws || !p || p.readyState !== 1) continue;
       if (r.free && r.free.has(p.__idx) &&
@@ -136,7 +140,7 @@ class FrameRelay {
                                    tk: m.tick, м: m.t });
         continue;
       }
-      p.send(JSON.stringify(m));
+      this.frameOut.send(p, str);
       p.tx = (p.tx || 0) + 1;
       to.push(p.__idx);
     }
@@ -144,7 +148,7 @@ class FrameRelay {
     // дублиращата проверка на играта, не състезатели.
     for (const wt of (r.watch || [])) {
       if (wt === ws || wt.readyState !== 1) continue;
-      wt.send(JSON.stringify(m));
+      wt.send(str);
       wt.tx = (wt.tx || 0) + 1;
     }
     this.timeline.pushLog(r, { q: ++r.seq, t: m.t, от: ws.idx, към: to, tk: m.tick });

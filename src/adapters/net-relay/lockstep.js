@@ -53,6 +53,10 @@ export function createLock(opts) {
     answered: new Map(),              // NACK key -> кога отговорих (анти-спам, НЕ отказ)
     hIn: new Map(),                    // tick -> вражески tickHash (5-та)
     desync: false,
+    // UDP plan §3: the relay's proven frontier of my seat (-1: unknown,
+    // today's batch) and its TOP_JUMP (lockstep-stream.js)
+    ackTop: opts.ackTop || (() => -1),
+    topJump: opts.topJump || 40,
   };
 
   // commit на MY вход за бъдещ tick; по-късен от прозореца = отхвърлен
