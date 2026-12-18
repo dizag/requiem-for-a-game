@@ -93,7 +93,7 @@ function installStep(c, f){
       if (heroInOpen(m)) m.inWall = 0;
       else if ((m.inWall = (m.inWall || 0) + 1) >= PHASE_STEPS && !w.loopErr){
         w.loopErr = "ФАЗА: точка в стена " + m.x + "," + m.y +
-                    " h=" + m.h + (m.side === 0 ? " ПАКМАН" : " страж");
+                    " h=" + m.h + (m.side === 0 ? " ИГРАЧ" : " страж");
       }
     }
     for (const g of w.ghosts){
