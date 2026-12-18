@@ -8,15 +8,25 @@ import * as THREE from "three";
 export class ModelScatter {
   /** o: {urls, name (the start screen's lang key), capacity (copies of each model), fit: "height" | "foot", paint?, soften?} */
   constructor(scene, models, o) {
-    this.scene = scene; this.o = o; this.kinds = null; this.spots = [];
+    this.scene = scene; this.o = o; this.kinds = null; this.spots = []; this.gone = false;
     this.mats = new Map();
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = new THREE.Vector3(0, 1, 0);
     Promise.all(o.urls.map((url) => models.load(url, o.name).then((g) => this.#kind(g.scene),
       (e) => { console.warn("city-3d: model did not load", url, e?.message ?? e); return null; })))
-      .then((kinds) => { this.kinds = kinds.filter(Boolean); this.spots.forEach((s) => this.#draw(s)); });
+      .then((kinds) => { if (this.gone) return; this.kinds = kinds.filter(Boolean); this.spots.forEach((s) => this.#draw(s)); });
   }
 
   clear() { this.spots = []; for (const k of this.kinds ?? []) for (const p of k) { p.mesh.count = 0; p.mesh.boundingSphere = null; } }
+
+  /** The copies leave the scene for good: the instanced meshes and the materials made here are freed. The
+   *  shapes are the loaded models' own (the loader keeps them), so they stay; models still on their way are not drawn. */
+  dispose() {
+    this.gone = true; this.spots = [];
+    for (const k of this.kinds ?? []) for (const p of k) { this.scene.remove(p.mesh); p.mesh.dispose(); }
+    this.kinds = [];
+    for (const m of this.mats.values()) m.dispose();
+    this.mats.clear();
+  }
 
   /** One copy: pick in [0, 1) chooses the model; size metres (as fit says); turn in [0, 1) of a full turn; tall stretches it up. */
   put(pick, x, y, z, size, turn, tall = 1) {
@@ -26,6 +36,7 @@ export class ModelScatter {
   }
 
   #kind(model) {
+    if (this.gone) return [];                           // it came after dispose(): nothing is made for it
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
     const unit = 1 / (this.o.fit === "height" ? size.y : Math.max(size.x, size.z));

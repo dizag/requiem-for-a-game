@@ -92,6 +92,9 @@ export class MazeMesh {
     }), n));
   }
 
+  /** The maze leaves the scene; its shapes and materials are freed. */
+  dispose() { this.#clear(); }
+
   #clear() {
     if (!this.group) return;
     this.scene.remove(this.group);

@@ -12,6 +12,8 @@ export class ModelTrees {
 
   clear() { this.scatter.clear(); }
 
+  dispose() { this.scatter.dispose(); }
+
   /** Trees on a grid of models.spacingM inside the area at height y, each heightM ± jitter tall; with rocks
    *  (one(p, y, sizeM, jitter)), a fixed random share models.rockShare of the spots holds a rock instead. */
   fill(area, y, rocks) {

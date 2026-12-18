@@ -10,9 +10,15 @@ class Balls {
     this.cellM = cellM; this.spec = spec; this.scene = scene; this.mesh = null; this.m = new THREE.Matrix4();
   }
 
+  /** The balls leave the scene; their shape and material are freed. */
+  dispose() {
+    if (!this.mesh) return;
+    this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.dispose(); this.mesh = null;
+  }
+
   #grow(n) {
     if (this.mesh && this.mesh.instanceMatrix.count >= n) return;
-    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+    this.dispose();
     const { radiusM, color, glow } = this.spec;
     const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: glow });
     this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(radiusM, 16, 12), mat, Math.max(64, n * 2));
@@ -40,4 +46,6 @@ export class DotsMesh {
     this.dots.show(view.dots);
     this.energ.show(view.energ, 1 + p.share * Math.sin((view.simMs || 0) / p.periodMs));
   }
+
+  dispose() { this.dots.dispose(); this.energ.dispose(); }
 }

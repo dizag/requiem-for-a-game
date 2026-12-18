@@ -142,5 +142,5 @@ export class KitQuarters {
     this.group.add(box);
   }
 
-  dispose() { this.batch?.dispose(); this.batch = null; if (this.group) this.scene.remove(this.group); this.group = null; this.plan = null; this.trees.clear(); this.rocks?.clear(); }
+  dispose() { this.batch?.dispose(); this.batch = null; if (this.group) this.scene.remove(this.group); this.group = null; this.plan = null; this.trees.dispose(); this.rocks?.dispose(); }
 }

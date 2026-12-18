@@ -13,6 +13,8 @@ export class RockFences {
 
   clear() { this.scatter.clear(); }
 
+  dispose() { this.scatter.dispose(); }
+
   /** The rocks down the middle of wall rectangle r (in cells), on the fence plinth; with trees (one(p, y)),
    *  a fixed random share rocks.treeShare of the spots holds a tree instead (owner 2026-12-13). */
   line(r, trees) {

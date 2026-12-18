@@ -17,6 +17,9 @@ export class Trees {
   // a new maze: three.js culls them by their copies' sphere, so it is made again (not the old maze's)
   clear() { for (const m of [this.trunks, this.crowns]) { m.count = 0; m.boundingSphere = null; } }
 
+  /** The trees leave the scene for good; their shapes and materials are freed. */
+  dispose() { for (const m of [this.trunks, this.crowns]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose(); } }
+
   /**
    * Trees on a grid of spacingM inside {minX, maxX, minZ, maxZ} at height y, each nudged and
    * sized a little by a fixed hash of its spot (the same maze always grows the same trees).
