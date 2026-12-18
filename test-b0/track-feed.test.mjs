@@ -11,7 +11,7 @@ import { buildView } from "../src/core/view.js";
 import { createTrackFeed } from "../src/app/track/feed.js";
 import { createDrawing } from "../src/app/draw/drawing.js";
 import { createDrawCam } from "../src/app/draw/camera.js";
-import { seenCell } from "../src/app/draw/seen-cell.js";
+import { seenCell } from "../src/app/seen-cell.js";
 import { DRAW } from "../src/config/draw.js";
 
 const TICKS = 600, FRAME = 50 / 6;
@@ -71,8 +71,8 @@ test("a tick's control points are copies: the world's actors as plain numbers, a
 
 test("jump: the first point, a respawn or a far step — not a walk, and not the world's own turn back to a junction", () => {
   const actor = (x, y, h, alive = true) => ({ x, y, h, alive });
-  const world = { tick: 0, heroes: [actor(5000, 5000, 1)], ghosts: [], numbers: { SEEN_TURN_MC: 3000 }, canEnter: () => true };
-  const track = createTrackFeed({ now: () => 0 });
+  const world = { tick: 0, heroes: [actor(5000, 5000, 1)], ghosts: [], COLS: 20, ROWS: 20, canEnter: () => true };
+  const track = createTrackFeed({ now: () => 0, turnMc: () => 3000 });
   const next = (x, y, h, alive) => { world.tick++; world.heroes = [actor(x, y, h, alive)]; track.publish(world); return track.take().pop().heroes[0]; };
   track.publish(world);
   assert.equal(track.take()[0].heroes[0].jump, true, "the first");
@@ -103,4 +103,69 @@ test("live and open are the world's word, read only", () => {
   let any = false;
   for (let y = 0; y < w.ROWS; y++) for (let x = 0; x < w.COLS; x++){ assert.equal(track.open("hero", x, y), !!w.canEnter("hero", x, y)); any = any || track.open("hero", x, y); }
   assert.ok(any);
+});
+
+// ---- review 2026-12-18: what a tick is to the feed, and what "afresh" means ----
+const still = (tick, x = 5000) => ({ tick, heroes: [{ x, y: 5000, h: 1, alive: true }], ghosts: [], COLS: 12, ROWS: 12, canEnter: () => true });
+
+test("a world that did not step is not published again; afresh only back in time or over a gap", () => {
+  const track = createTrackFeed({ now: () => 0 });
+  const w = still(4);
+  track.publish(w); track.publish(w); track.sync(w); track.sync(w, false);
+  let got = track.take();
+  assert.deepEqual(got.map((t) => [t.tick, t.fresh]), [[4, true]], "one point for one tick, the first is afresh");
+  w.tick = 5; w.heroes = [{ x: 5200, y: 5000, h: 1, alive: true }]; track.publish(w); track.sync(w);
+  w.tick = 6; track.sync(w); track.publish(w);
+  got = track.take();
+  assert.deepEqual(got.map((t) => [t.tick, t.fresh, t.heroes[0].jump]), [[5, false, false], [6, false, false]], "the next ticks follow on");
+  w.tick = 8; track.publish(w);
+  assert.deepEqual(track.take().map((t) => [t.tick, t.fresh]), [[8, true]], "a tick skipped: afresh");
+  w.tick = 3; track.publish(w);
+  assert.deepEqual(track.take().map((t) => [t.tick, t.fresh]), [[3, true]], "back in time: afresh");
+  const other = still(4); track.publish(other);
+  assert.deepEqual(track.take().map((t) => [t.tick, t.fresh]), [[4, true]], "another world at the next tick number is another world");
+});
+
+test("ticks that pile up untaken are trimmed, but a world that began among them still reads afresh", () => {
+  const track = createTrackFeed({ now: () => 0 });
+  const a = still(0); track.publish(a);
+  assert.equal(track.take().length, 1);
+  const b = still(100);                                    // another world; nobody takes for a while (a hidden tab)
+  for (let i = 0; i < DRAW.feedKeep + 9; i++){ b.tick = 100 + i; track.publish(b); }
+  const got = track.take();
+  assert.equal(got.length, DRAW.feedKeep);
+  assert.equal(got[0].tick, 100 + 9);
+  assert.equal(got[0].fresh, true, "the oldest kept carries the mark of the world's start that was trimmed away");
+  assert.ok(got.slice(1).every((t) => !t.fresh));
+});
+
+test("the open cells are a copy made once per world: the drawing's questions never reach the world", () => {
+  let asked = 0;
+  const w = still(0); w.canEnter = (kind, x, y) => { asked++; return kind === "hero" ? x !== 3 : y !== 2; };
+  const track = createTrackFeed({ now: () => 0 });
+  track.publish(w);
+  const once = asked;
+  assert.equal(once, 2 * 12 * 12, "each kind's cells read once");
+  for (let i = 1; i < 50; i++){ w.tick = i; track.publish(w); track.sync(w); }
+  assert.equal(track.open("hero", 3, 4), false); assert.equal(track.open("hero", 4, 4), true);
+  assert.equal(track.open("ghost", 3, 2), false); assert.equal(track.open("ghost", 3, 3), true);
+  assert.equal(track.open("hero", -1, 0), false); assert.equal(track.open("hero", 12, 0), false, "off the map is closed");
+  assert.equal(track.open("bird", 1, 1), false, "a kind nobody copied");
+  assert.equal(asked, once, "the world was not asked again");
+  w.canEnter = () => { throw new Error("the world was asked"); };
+  assert.equal(track.open("hero", 4, 4), true);
+  const next = still(0); next.canEnter = () => false; track.publish(next);
+  assert.equal(track.open("hero", 4, 4), false, "another world: its own copy");
+});
+
+test("how far a turn puts a hero back is the caller's number, not read from the world", () => {
+  const far = (turnMc) => {
+    const track = createTrackFeed({ now: () => 0, ...(turnMc === undefined ? {} : { turnMc: () => turnMc }) });
+    const w = still(0); track.publish(w);
+    w.tick = 1; w.heroes = [{ x: 3000, y: 4500, h: 0, alive: true }]; track.publish(w);      // 2000 back, 500 into the side
+    return track.take()[1].heroes[0].jump;
+  };
+  assert.equal(far(3000), false, "within the rule's reach: a turn, not a jump");
+  assert.equal(far(undefined), true, "no such rule told: a jump");
+  assert.equal(far(0), true);
 });

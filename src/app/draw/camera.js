@@ -1,6 +1,6 @@
 // src/app/draw/camera.js — the angle of the camera behind a hero AS IT IS DRAWN. It reads the
 // drawn hero's heading only (never the world: the world's own camTarget turns when a tick lands,
-// the drawn hero up to a few ticks later or, for my own pressed turn, earlier — a camera on the
+// the drawn hero up to a few ticks later or, for my own sent turn (ports/steer.js), earlier — a camera on the
 // world's angle swung away from the boat it follows). Each change of the drawn heading turns the
 // goal by the one rule (core/cam-turn.js: a quarter left or right, a half turn round the side of
 // the last quarter); the angle eases to it. A hero drawn at once somewhere else (respawn, portal,

@@ -6,6 +6,7 @@
 // The ONE place the drawing meets the world is the port: it never reads a world, and nothing of
 // it goes back (the HUD, the wire and the rules never see a drawn place).
 //   o.track: a Track (take, open, live); o.tickMs; o.cfg: DRAW (src/config/draw.js)
+// What it gives out: hero(i), the drawn hero (ports/steer.js DrawnHero), and draw(view).
 import { DRAW } from "../../config/draw.js";
 import { SCALE } from "../../core/units.js";
 import { createDrawClock } from "./clock.js";
@@ -39,14 +40,14 @@ export function createDrawing({ track, tickMs, cfg = DRAW }){
   }
   /** hero i as drawn: {x, y, h, snapped} in mc, or null */
   const hero = (i) => places.heroes[i] || null;
-  /** hero i pressed a turn to `to` at the junction `cell` it saw (seen-cell.js): until the world
-      answers (DRAW.landTicks + slackTicks) its places past that junction are drawn in the side
-      passage. most: cells the world may put a hero back */
-  function hint(i, { cell, to, most }){
+  /** hero i's own turn code went out (ports/steer.js SentTurn, in the world's ticks): the turn to
+      `to` at the junction `cell`, run by the world after tick `lands`. Until the tick after it
+      answers, the hero's places past that junction are drawn in the side passage — where the
+      world's rule turns them (fold.js); window: mc past the junction that rule still turns from */
+  function hint(i, { cell, to, window, lands }){
     const f = followers.heroes[i];
-    if (!f || clock.newest() === null) return;
-    f.hint(makeFold({ cell, to, most, open: (cx, cy) => track.open(KINDS.heroes, cx, cy),
-                      until: clock.newest() + cfg.landTicks + cfg.slackTicks }));
+    if (!f || !cell || !Number.isFinite(lands)) return;
+    f.hint(makeFold({ cell, to, window, lands, open: (cx, cy) => track.open(KINDS.heroes, cx, cy) }));
   }
   const dress = (list, drawn) => list.map((m, i) => (drawn[i] ? Object.assign({}, m, { x: drawn[i].x / SCALE, y: drawn[i].y / SCALE, h: drawn[i].h }) : m));
   /** view: the world's View; o.angle: the camera's angle (camera.js) -> the View to render */

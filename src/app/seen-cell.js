@@ -1,4 +1,4 @@
-// src/app/draw/seen-cell.js — which junction the player meant, from what the
+// src/app/seen-cell.js — which junction the player meant, from what the
 // screen showed (owner 2026-12-18: "on the slow Mac I cannot turn where I
 // see the hero"). Pure: the drawn hero, the pressed side, the hero's open
 // cells and the turn windows in; the cell to put in the code out
@@ -8,9 +8,9 @@
 // to `early` mc before the next centre open that way means that one; with
 // both in reach, the nearer of the two.
 // Anything else: null, the press goes as it always did.
-//   drawn: {x, y, h} in mc (the drawn hero: drawing.js); d: the pressed compass direction
+//   drawn: {x, y, h} in mc (the drawn hero: ports/steer.js DrawnHero); d: the pressed compass direction
 //   open(cx, cy): the hero's open cells; early, late: mc
-import { SCALE, DIRS } from "../../core/units.js";
+import { SCALE, DIRS } from "../core/units.js";
 
 const isSide = (h, d) => d !== h && (d - h + DIRS.length) % 2 === 1;
 

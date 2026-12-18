@@ -34,6 +34,7 @@
  * @property {function(): boolean} live   the world runs now (false: a pause, the round's end —
  *           no tick is late, the actors stand where the last one put them)
  * @property {function(string, number, number): boolean} open   (kind "hero" | "ghost", cx, cy):
- *           may an actor of that kind stand on the cell (the corridors the drawing keeps to)
+ *           may an actor of that kind stand on the cell (the corridors the drawing keeps to);
+ *           answered from a copy made once per world (track/cells.js) — the world is not asked
  */
 export {};

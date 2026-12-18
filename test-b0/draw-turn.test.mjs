@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as Core from "./fixtures/core.mjs";
 import { withSeen } from "../src/core/input-code.js";
-import { seenCell } from "../src/app/draw/seen-cell.js";
+import { seenCell } from "../src/app/seen-cell.js";
 import { createTrackFeed } from "../src/app/track/feed.js";
 import { createDrawing } from "../src/app/draw/drawing.js";
 import { createDrawCam } from "../src/app/draw/camera.js";
@@ -37,7 +37,7 @@ function run({ lag = 2, hinted = true, drawnOff = 0, lands = true, pace = 212 })
   const [cx, cy] = junction(w);
   w.setPos(0, cx - 3, cy, E);
   let ms = 0, pressed = -1, landAt = -1, code = 0;
-  const track = createTrackFeed({ now: () => ms });
+  const track = createTrackFeed({ now: () => ms, turnMc: () => w.numbers.SEEN_TURN_MC });
   const drawing = createDrawing({ track, tickMs: TICK, cfg: { ...DRAW, minLag: lag, maxLag: lag } });
   const cam = createDrawCam();
   const open = (x, y) => w.canEnter("hero", x, y);
@@ -57,7 +57,7 @@ function run({ lag = 2, hinted = true, drawnOff = 0, lands = true, pace = 212 })
       const cell = seenCell({ x: Math.round(me.x), y: Math.round(me.y), h: me.h }, N, open, w.numbers.EARLY_TURN_MC, w.numbers.LATE_TURN_MC);
       assert.deepEqual(cell, [cx, cy], "the press carries the junction");
       code = withSeen(1, cell, w.COLS); landAt = w.tick + D;
-      if (hinted) drawing.hint(0, { cell, to: N, most: 3 });
+      if (hinted) drawing.hint(0, { cell, to: N, window: w.numbers.SEEN_TURN_MC, lands: landAt });
     }
     frames.push({ x: me.x, y: me.y, h: me.h, goal: cam.goal(), world: w.heroes[0].camTarget });
   }
@@ -65,10 +65,6 @@ function run({ lag = 2, hinted = true, drawnOff = 0, lands = true, pace = 212 })
 }
 const jumps = (frames) => frames.slice(1).map((b, i) => Math.hypot(b.x - frames[i].x, b.y - frames[i].y));
 const WALK = 230 * FRAME / TICK;                  // a frame's walk at the pace the world gives this hero (230 mc a tick)
-
-test("landTicks is the lockstep's input delay and the step", () => {
-  assert.equal(DRAW.landTicks, D + 1);
-});
 
 for (const lag of [1, 2, 3, 5])
   test(`drawn ${lag} ticks behind, not told of the press: the world's turn is still drawn along the corridors`, () => {

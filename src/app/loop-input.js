@@ -5,6 +5,7 @@ import { createNetSteer } from "./net-steer.js";
 import { TICK, USE, NEXT, DBL_MS, otherWin } from "./loop-rules.js";
 import { nextsTo } from "./pick-slot.js";
 import { dirCodes } from "./dir-codes.js";
+import { seenCell } from "./seen-cell.js";
 
 // the turn codes on the wire (1 left, 2 right, 3 back); a new turn tap replaces them
 const TURN_CODES = new Set([1, 2, 3]);
@@ -22,14 +23,20 @@ export function installInput(L) {
   }
   // net: every code goes through one queue, at most one per stamped tick
   // (the lockstep keeps one code of mine per tick; net-steer.js)
-  const steer = net ? createNetSteer(S, net) : null;
-  // a net press to compass direction d: queued with the junction the player saw (loop-draw.js;
-  // none = null), and the drawing is told of the turn at once
-  function pressDir(d){
-    const seen = L.sawCell ? L.sawCell(d) : null;
-    steer.push({ d, seen });
-    if (seen) L.turnHint(seen, d);
+  // a side turn that really went out is told to the drawing (ports/steer.js SentTurn)
+  const steer = net ? createNetSteer(S, net, { onSent: (sent) => { if (L.turnSent) L.turnSent(sent); } }) : null;
+  /** the pressed compass direction d -> [cx, cy] the junction the player SAW, or null: where my
+      hero is DRAWN (ports/steer.js DrawnHero), with the world's own turn windows (seen-cell.js).
+      Net only: solo has no input delay, its codes stay as they were */
+  function sawCell(d){
+    const w = S.world, me = L.drawnHero ? L.drawnHero(S.seat) : null;
+    if (!me) return null;
+    return seenCell({ x: Math.round(me.x), y: Math.round(me.y), h: me.h }, d, (cx, cy) => w.canEnter("hero", cx, cy),
+                    w.numbers.EARLY_TURN_MC, w.numbers.LATE_TURN_MC);
   }
+  // a net press to compass direction d: queued with the junction the player saw (none = null);
+  // the code is worked out when it is sent (net-steer.js)
+  const pressDir = (d) => steer.push({ d, seen: L.sawCell(d) });
   function turn(s){
     if (!L.playing()){ L.startOrNext(); return; }
     const gap = S.world.simMs - S.tapT;
@@ -157,6 +164,6 @@ export function installInput(L) {
     // the net tick ran: free the next code; the reset on a new world
   const steerTick = (t) => { if (steer) steer.tick(t); };
   const steerReset = () => { if (steer) steer.reset(); };
-  Object.assign(L, { steerTick, steerReset, startOrNext, turn, dir, use, next, pick, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs, selfDeath });
+  Object.assign(L, { steerTick, steerReset, sawCell, startOrNext, turn, dir, use, next, pick, onIntent, poll, runSolo, tap, step, cmd, begin, deadMs, selfDeath });
   for (const inp of inputs) inp.onIntent(L.onIntent);
 }

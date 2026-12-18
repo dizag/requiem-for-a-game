@@ -1,7 +1,7 @@
 // seen-turn.test.mjs — the turn where the player saw the hero (owner
 // 2026-12-18: on a slow Mac a press made while the hero was drawn at a
 // junction never turned). The press goes out with the junction it saw
-// (src/app/draw/seen-cell.js from the drawn hero of src/app/draw/follower.js, packed by
+// (src/app/seen-cell.js from the drawn hero of src/app/draw/follower.js, packed by
 // src/core/input-code.js); the core turns there (controllers/seen-turn.js)
 // if the hero ran past it by at most hero.seenTurn. Here the whole path:
 // the hero drawn `lag` ticks behind the newest tick, the code landing
@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as Core from "./fixtures/core.mjs";
 import { intentOf, seenOf, withSeen, SEEN_BASE } from "../src/core/input-code.js";
-import { seenCell } from "../src/app/draw/seen-cell.js";
+import { seenCell } from "../src/app/seen-cell.js";
 import { createFollower } from "../src/app/draw/follower.js";
 import { D } from "../src/adapters/net-relay/lockstep-consts.js";
 

@@ -18,17 +18,24 @@
 //     (farMc: and as many times faster as it is farMc away — a hero the world put back at a turn)
 //   bodyMc: half the width a drawn actor needs for a straight cut across a junction: three tenths
 //     of a cell keep it off the wall's corner
-//   holdMc: a drawn actor that ran this little ahead of its place waits for it (no step back)
+//   holdMc, meet: a drawn actor that ran up to holdMc ahead of its place on the same line does
+//     not step back and does not wait: it goes on at `meet` of the place's speed until the place
+//     is up with it (further ahead than that it walks back)
+//   dash: the most a drawn actor moves in a frame, in frame's walks at its pace. Whatever the
+//     place did (a story that changed, a turn given back) the drawn actor walks; what it cannot
+//     walk to (snapMc) is drawn at once and flagged
+//   paceMc: the pace (mc a tick) of an actor not seen walking yet
+//   paceUp: a tick's step up to this many times the pace so far is the new pace; a longer one is
+//     a leap of the world (walked to by the dash), and the pace rises only this much for it
 //   snapMc: further off than this (or with no way along the corridors), it is drawn there at once
 // The world's side (track/feed.js):
 //   jumpMc: an actor further than this from its place a tick ago did not walk there (a portal, a
 //     respawn, a hop): a jump (one cell: no actor walks a cell in a tick)
 //   feedKeep: ticks kept for the drawing between two frames (a catch-up replays thousands)
-// My own turn, drawn from the press (draw/fold.js, loop-draw.js):
-//   landTicks: ticks from a sent turn code to the world's tick that shows it: the lockstep's
-//     input delay D and the step itself (D + 1; test-b0/draw-turn.test.mjs holds it to D)
-//   slackTicks: ticks more the drawing keeps the turn before it gives the world's answer back
-//     (a code that was lost, a hero that died)
+//   feedKeep: also where a world that was replaced, or that skipped ticks, stays marked (fresh)
+//     until the drawing has taken it
+// My own turn, drawn from the moment its code is sent (draw/fold.js, loop-draw.js): the steer
+// says which tick the code runs at (ports/steer.js), so nothing here counts the input delay
 //   foldKeep: turns kept at once (a quick second turn inside the side passage)
 // The camera behind the drawn hero (draw/camera.js):
 //   camEaseMs: the time constant its angle eases to the drawn hero's heading with
@@ -36,8 +43,8 @@
 export const DRAW = Object.freeze({
   gain: 0.1, maxAdj: 0.2, snapTicks: 8,
   minLag: 1, maxLag: 5, windowTicks: 60, marginTicks: 0.5, coastTicks: 6,
-  keep: 12, catchUp: 0.3, farMc: 1000, bodyMc: 300, holdMc: 1500, snapMc: 3000,
+  keep: 12, catchUp: 0.3, farMc: 1000, bodyMc: 300, holdMc: 1500, meet: 0.5, dash: 3, paceMc: 150, paceUp: 2, snapMc: 3000,
   jumpMc: 1000, feedKeep: 16,
-  landTicks: 4, slackTicks: 1, foldKeep: 4,
+  foldKeep: 4,
   camEaseMs: 105, camSnapRad: 0.003,
 });

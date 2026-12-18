@@ -8,16 +8,18 @@
 //  * when the clock is past the newest point (ticks are late) the place runs ON along the
 //    corridor at the pace of the last tick, as far as the corridor goes: the actor does not stop;
 //  * the DRAWN actor sits on that place. When the place moved away under it (points that came
-//    after a stall and tell another story, a turn hinted or given back) it does not jump: it goes
-//    to the place along the corridor a little faster (catchUp), or waits for a place that is
-//    coming up behind it; only a jump of the world (respawn, portal), no way to the place or one
-//    longer than snapMc is drawn at once (snapped).
+//    after a stall and tell another story, a turn sent and not taken by the world) it does not
+//    jump and it does not stand: it WALKS to the place along the corridor, a little faster
+//    (catchUp), never more than dash times its pace in a frame — whatever the place did; a place
+//    coming up behind it on its own line is met at a slower walk (meet), not waited for. Only a
+//    jump of the world (respawn, portal), no way to the place or one longer than snapMc is drawn
+//    at once, and says so (snapped).
 // Pure: no world, no clock of its own, no DOM. One actor per follower.
 //   o.open(cx, cy): the actor's open cells; o.cfg: DRAW (src/config/draw.js)
 import { DRAW } from "../../config/draw.js";
 import { DIRS } from "../../core/units.js";
 import { route, lengthOf, pointAt, runAhead } from "./corridor.js";
-import { folded, seenFold } from "./fold.js";
+import { folded, foldPast, seenFold } from "./fold.js";
 
 const EPS = 1e-3;
 const l1 = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -28,7 +30,7 @@ export function createFollower({ open, cfg = DRAW }){
   let drawn = null, prev = null;      // the drawn actor {x, y, h}; the clock of the last frame
   let gen = 0, shown = -1, pace = 0;  // jumps so far / drawn; mc per tick it walks at
 
-  const bent = (k) => folded(k, k.t, folds);
+  const bent = (k) => folded(k, k.t, folds, open);
   const keepFold = (f) => { if (f){ folds = folds.filter((u) => !(u.ex === f.ex && u.ey === f.ey && u.to === f.to)); folds.push(f); if (folds.length > cfg.foldKeep) folds.shift(); } };
 
   /** a control point of tick t: {x, y, h, jump} */
@@ -44,14 +46,27 @@ export function createFollower({ open, cfg = DRAW }){
     const k = { t, x: p.x, y: p.y, h: p.h, jump, gen };
     if (!jump){
       keepFold(back);
-      if (!back && step > 0) pace = step;
+      // its pace: a plain walk's step — and a step far over the pace so far is a leap, not a new pace
+      if (!back && step > 0 && p.h === last.h && (p.x === last.x || p.y === last.y)) pace = pace > 0 ? Math.min(step, cfg.paceUp * pace) : Math.min(step, cfg.jumpMc);
     }
     knots.push(k);
     if (knots.length > cfg.keep) knots.shift();
-    folds = folds.filter((f) => f.until >= knots[0].t);
+    // my sent turn the world has answered by now (its fold came above, or it never turned) is over
+    folds = folds.filter((f) => f.until >= knots[0].t && (f.lands === null || f.lands >= t));
   }
-  /** my own pressed turn (fold.js makeFold): the places past its junction are drawn in its side passage */
-  const hint = (f) => keepFold(f);
+  /** my own sent turn (fold.js makeFold, with lands): the places past its junction are drawn in
+      its side passage until the world answers. Not taken when the world will not turn there:
+      where the actor stands when the code lands is further past the junction than the window */
+  function hint(f){
+    if (!f || !knots.length) return;
+    const last = knots[knots.length - 1];
+    if (f.lands !== null && f.lands >= last.t){
+      const then = bent(coast(f.lands - last.t)), [dx, dy] = DIRS[then.h] || [0, 0];
+      const past = dx === 0 ? (then.y - f.ey) * dy : (then.x - f.ex) * dx;
+      if (past > 0 && !(foldPast(then, f, open) > 0)) return;
+    }
+    keepFold(f);
+  }
 
   // the newest point, run on c ticks along its heading (the corridor's end holds it)
   function coast(c){
@@ -74,12 +89,12 @@ export function createFollower({ open, cfg = DRAW }){
     const p = pointAt(way, lengthOf(way) * (clock - a.t) / (b.t - a.t));
     return { x: p.x, y: p.y, h: way.length > 2 && p.leg === 0 ? a.h : b.h, gen: b.gen };
   }
-  // the place is coming up behind the drawn actor along its line: wait for it
-  function comingUp(place, moved){
-    if (!(moved > EPS)) return false;
+  // mc the drawn actor is ahead of a place that comes up behind it on the place's own line (0: it is not)
+  function aheadOf(place, moved){
+    if (!(moved > EPS)) return 0;
     const [dx, dy] = DIRS[place.h] || [0, 0];
     const ahead = (drawn.x - place.x) * dx + (drawn.y - place.y) * dy, off = Math.abs((drawn.x - place.x) * dy) + Math.abs((drawn.y - place.y) * dx);
-    return off < EPS && ahead > 0 && ahead <= cfg.holdMc;
+    return off < EPS && ahead > 0 && ahead <= cfg.holdMc ? ahead : 0;
   }
 
   /** the frame at the drawing's clock -> {x, y, h, snapped} in mc, or null (no point yet) */
@@ -94,11 +109,18 @@ export function createFollower({ open, cfg = DRAW }){
     const len = way ? lengthOf(way) : Infinity;
     if (len > cfg.snapMc) return snap();
     prev = clock;
-    if (comingUp(place, moved)) drawn = Object.assign({}, drawn, { h: place.h });
-    else if (len <= moved + EPS) drawn = { x: place.x, y: place.y, h: place.h };  // on its place
-    else {
-      const step = Math.max(moved + cfg.catchUp * Math.max(1, len / cfg.farMc) * pace * ticks, Math.min(len, pace * ticks));
-      const p = pointAt(way, Math.min(len, step));
+    const walk = (pace || cfg.paceMc) * ticks;            // a frame's walk at its own pace
+    const ahead = aheadOf(place, moved);
+    if (ahead > 0){
+      // the place comes up behind: go on, slower, so it meets the actor (never a stand, never a step back)
+      const go = Math.min(cfg.meet * Math.min(moved, walk), runAhead(drawn, place.h, open));
+      const [dx, dy] = DIRS[place.h];
+      drawn = { x: drawn.x + dx * go, y: drawn.y + dy * go, h: place.h };
+    } else {
+      // on its place when the place only walked; else towards it, faster the further off; never
+      // more than a dash in one frame — a place that leapt is walked to, not leapt to
+      const want = len <= moved + EPS ? len : Math.max(moved + cfg.catchUp * Math.max(1, len / cfg.farMc) * walk, Math.min(len, walk));
+      const p = pointAt(way, Math.min(len, want, cfg.dash * walk));
       drawn = { x: p.x, y: p.y, h: place.h };
     }
     return Object.assign({ snapped: false }, drawn);

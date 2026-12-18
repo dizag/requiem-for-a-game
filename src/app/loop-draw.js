@@ -4,22 +4,21 @@
 //   the world's side: after every tick the feed writes the actors' control points (track/feed.js);
 //   the drawing's side: each frame the drawing takes them and moves its own, drawn actors
 //     (draw/drawing.js), and the camera turns behind the DRAWN hero (draw/camera.js);
-//   the press: a turn names the junction the player SAW — where the hero is drawn
-//     (draw/seen-cell.js, with the world's own turn windows) — and the drawing is told of it at
-//     once (a hint of my next corridor), so the drawn hero turns at the press.
-// The loop's other parts know three calls: ticked (a tick ran), drawStep / drawView (a frame).
+//   my own turn: the input side asks where my hero is DRAWN (drawnHero: the junction the player
+//     saw is its business, loop-input.js) and says which turn code really went out (turnSent:
+//     ports/steer.js); the drawing then shows that turn before the world's tick does.
+// The loop's other parts know these calls: ticked (a tick ran), drawStep / drawView (a frame),
+// drawnHero, turnSent.
 import { createTrackFeed } from "./track/feed.js";
 import { createDrawing } from "./draw/drawing.js";
 import { createDrawCam } from "./draw/camera.js";
-import { seenCell } from "./draw/seen-cell.js";
 import { TICK } from "./loop-rules.js";
-import { SCALE } from "../core/units.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installDraw(L) {
   const { S, net } = L;
   const wallMs = () => (typeof performance !== "undefined" ? performance.now() : L.now());
-  const track = createTrackFeed({ now: wallMs });
+  const track = createTrackFeed({ now: wallMs, turnMc: () => S.world.numbers.SEEN_TURN_MC });
   const drawing = createDrawing({ track, tickMs: TICK });
   const cam = createDrawCam();
   /** the world stepped a tick, `ago` ms before now (solo: the time already gone into the next one) */
@@ -33,16 +32,14 @@ export function installDraw(L) {
   }
   /** the world's View -> the View to render: the actors where they are drawn */
   const drawView = (view, angle) => drawing.draw(view, { angle });
-  /** the pressed compass direction d -> [cx, cy] the junction the player saw, or null. Net only:
-      solo has no input delay, its codes stay as they were */
-  function sawCell(d){
-    const w = S.world, me = net ? drawing.hero(S.seat) : null;
-    if (!me) return null;
-    const n = w.numbers;
-    return seenCell({ x: Math.round(me.x), y: Math.round(me.y), h: me.h }, d, (cx, cy) => track.open("hero", cx, cy),
-                    n.EARLY_TURN_MC, n.LATE_TURN_MC);
+  /** hero i as it is drawn now (ports/steer.js DrawnHero), or null. Net only: solo draws no turn early */
+  const drawnHero = (i) => (net ? drawing.hero(i) : null);
+  /** my turn code went out (ports/steer.js SentTurn): one that carries a junction and a known
+      tick is drawn from now on. The steer counts the lockstep's ticks, the drawing the world's:
+      both step together while the world plays, so the code runs after the world's tick now + wait */
+  function turnSent({ cell, to, wait }){
+    if (!cell || wait === null) return;
+    drawing.hint(S.seat, { cell, to, window: S.world.numbers.SEEN_TURN_MC, lands: S.world.tick + wait });
   }
-  /** my turn to d at the junction `cell` was pressed: the drawing takes it at once */
-  const turnHint = (cell, d) => drawing.hint(S.seat, { cell, to: d, most: Math.ceil(S.world.numbers.SEEN_TURN_MC / SCALE) });
-  Object.assign(L, { ticked, drawStep, drawView, sawCell, turnHint, drawnAt: drawing.at });
+  Object.assign(L, { ticked, drawStep, drawView, drawnHero, turnSent, drawnAt: drawing.at });
 }

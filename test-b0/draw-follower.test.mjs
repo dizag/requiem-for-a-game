@@ -11,6 +11,7 @@ import { route, sight, lengthOf, pointAt, runAhead } from "../src/app/draw/corri
 import { createFollower } from "../src/app/draw/follower.js";
 import { createDrawClock } from "../src/app/draw/clock.js";
 import { DRAW } from "../src/config/draw.js";
+import { makeFold } from "../src/app/draw/fold.js";
 
 const N = 0, E = 1, S = 2, W = 3, C = 1000;
 // a corridor along y = 5 (x 0..10) and a side passage north at x = 5 (y 1..5); the rest is wall
@@ -98,7 +99,7 @@ test("follower: an actor that stood still does not run on when points are late",
   assert.ok(frames.every((d) => d.x === 3000));
 });
 
-test("follower: points that come after a stall and say it went slower — the actor waits, it never steps back", () => {
+test("follower: points that come after a stall and say it went slower — the actor never steps back", () => {
   const f = createFollower({ open });
   const truth = (t) => ({ x: 3000 + (t <= 10 ? 200 * t : 2000 + 80 * (t - 10)), y: 5000, h: E });   // from tick 10 on it went slower
   // ticks 11..14 come together at now = 15: until then the drawing ran on
@@ -134,6 +135,111 @@ test("follower: points that say it is further on — the actor catches up a litt
   assert.ok(frames.every((d, i) => i === 0 || !d.snapped));
   const last = frames[frames.length - 1];
   assert.ok(Math.abs(last.x - (truth(24).x - 300)) < 1, "and it is back on its place");
+});
+
+test("follower: a place that comes up behind the actor is met at a walk — never a stand (review: it stood up to 300 ms)", () => {
+  const f = createFollower({ open });
+  // 200 mc a tick to tick 10; the points 11..16 come together and say it went at 60 from there:
+  // the actor, run on meanwhile, is up to ~1000 mc ahead of its place on the same line
+  const truth = (t) => ({ x: 1000 + (t <= 10 ? 200 * t : 2000 + 60 * (t - 10)), y: 5000, h: E });
+  const frames = [];
+  for (let fr = 0; fr <= 40 * 6; fr++){
+    const now = fr / 6, t = Math.floor(now);
+    if (fr % 6 === 0 && t <= 10) f.push(t, truth(t));
+    if (fr === 16 * 6) for (let k = 11; k <= 16; k++) f.push(k, truth(k));
+    if (fr % 6 === 0 && t > 16) f.push(t, truth(t));
+    frames.push(f.frame(Math.min(now - 1, (now < 16 ? 10 : t) + DRAW.coastTicks)));
+  }
+  const st = steps(frames), after = st.slice(16 * 6);
+  assert.ok(frames[16 * 6 - 1].x - truth(15).x > 500, "it was well ahead of its place");
+  assert.ok(Math.min(...after) > 0, `it stood for a frame (least step ${Math.min(...after)})`);
+  assert.ok(Math.max(...after) <= 60 / 6 + 1e-6, "and went no faster than its place");
+  for (let i = 1; i < frames.length; i++) assert.ok(frames[i].x >= frames[i - 1].x - 1e-9, "never a step back");
+  const last = frames[frames.length - 1];
+  assert.ok(Math.abs(last.x - truth(39).x) < 1, "the place met it");
+  assert.ok(frames.every((d, i) => i === 0 || !d.snapped));
+});
+
+test("follower: no frame moves the actor more than dash times its walk unflagged — a place that leapt is walked to; further than snapMc is a flagged snap", () => {
+  const cap = (pace, ticks) => DRAW.dash * pace * ticks + 1e-6;
+  for (const leap of [300, 600, 840, 1800]){
+    const f = createFollower({ open });
+    // 150 mc a tick along y = 5; at tick 8 the points say it is `leap` further on (not a jump the
+    // feed named, under jumpMc a tick apart is not needed: the points 8.. come late, together)
+    const truth = (t) => ({ x: 500 + 150 * t + (t >= 8 ? leap : 0), y: 5000, h: E });
+    const frames = [];
+    for (let fr = 0; fr <= 30 * 6; fr++){
+      const now = fr / 6, t = Math.floor(now);
+      if (fr % 6 === 0 && t < 8) f.push(t, truth(t));
+      if (fr % 6 === 0 && t >= 8) f.push(t, { ...truth(t), jump: false });
+      frames.push({ ...f.frame(now - 1), clock: now - 1 });
+    }
+    for (let i = 1; i < frames.length; i++){
+      const d = Math.hypot(frames[i].x - frames[i - 1].x, frames[i].y - frames[i - 1].y);
+      const pace = 150 * (i >= 8 * 6 && i <= 9 * 6 ? DRAW.paceUp : 1);      // the tick after the leap: the pace may have risen paceUp times
+      if (!frames[i].snapped) assert.ok(d <= cap(pace, 1 / 6), `leap ${leap}: an unflagged step of ${d.toFixed(1)} mc at frame ${i} (cap ${cap(pace, 1 / 6).toFixed(1)})`);
+    }
+    const last = frames[frames.length - 1];
+    assert.ok(Math.abs(last.x - truth(29).x) < 1, `leap ${leap}: it is on its place in the end`);
+  }
+  // further than snapMc along the corridor: drawn there at once, and it says so
+  const f = createFollower({ open: (x, y) => y === 5 && x >= 0 && x <= 40 });
+  f.push(0, { x: 1000, y: 5000, h: E }); f.push(1, { x: 1150, y: 5000, h: E });
+  assert.equal(f.frame(1).snapped, true, "the first frame");
+  assert.equal(f.frame(1.1).snapped, false);
+  for (let t = 2; t <= 4; t++) f.push(t, { x: 1000 + 150 * t + (t >= 3 ? DRAW.snapMc + 2000 : 0), y: 5000, h: E, jump: false });
+  const far = f.frame(4);
+  assert.equal(far.snapped, true, "a step no walk covers is flagged");
+  assert.equal(far.x, 1600 + DRAW.snapMc + 2000);
+});
+
+test("follower: a long frame (a slow machine) may step far — its walk is by the clock, and the cap with it", () => {
+  const f = createFollower({ open });
+  for (let t = 0; t <= 10; t++) f.push(t, { x: 1000 + 150 * t, y: 5000, h: E });
+  f.frame(2);
+  const a = f.frame(3), b = f.frame(6.5);                              // a frame 3.5 ticks long
+  assert.ok(Math.abs(b.x - a.x - 150 * 3.5) < 1e-6 && !b.snapped, "on its place after the long frame, not flagged, not held back");
+});
+
+test("follower: my sent turn is drawn from the junction on; it is dropped when the world answers — turned or not", () => {
+  const fold = (lands, window = 3000) => makeFold({ cell: [5, 5], to: N, open, window, lands });
+  const east = (t) => ({ x: 4000 + 200 * t, y: 5000, h: E });
+  {  // the world turns when the code lands: nothing jumps
+    const f = createFollower({ open });
+    for (let t = 0; t <= 6; t++) f.push(t, east(t));                    // at 5200 by tick 6: past the junction
+    f.frame(5);
+    f.hint(fold(8));
+    const d = f.frame(5.5);
+    assert.equal(d.h, N, "drawn into the side passage at once");
+    f.push(7, east(7)); f.push(8, east(8));                             // the world runs on: the code is not in yet
+    assert.equal(f.frame(7).h, N, "still folded while the code is on its way");
+    f.push(9, { x: 5000, y: 5000 - 800 - 200, h: N });                  // put back and on: 800 past at tick 8, a tick's walk
+    const frames = [];
+    for (let c = 7.2; c <= 9; c += 0.2) frames.push(f.frame(c));
+    assert.ok(frames.every((p) => !p.snapped && p.h === N && p.x === 5000), "no jump when the world's turn arrives");
+  }
+  {  // the world never turned (the code was lost): the drawing goes back to the world's place, at a walk
+    const f = createFollower({ open });
+    for (let t = 0; t <= 6; t++) f.push(t, east(t));
+    f.frame(5); f.hint(fold(8));
+    assert.equal(f.frame(5.5).h, N);
+    for (let t = 7; t <= 20; t++) f.push(t, east(t));
+    let prev = f.frame(8.5);
+    for (let c = 8.7; c <= 19; c += 1 / 6){
+      const d = f.frame(c);
+      assert.ok(!d.snapped && inOpen(d), "walked back, in the corridors");
+      assert.ok(Math.hypot(d.x - prev.x, d.y - prev.y) <= DRAW.dash * 200 / 6 + 1e-6, "no leap");
+      prev = d;
+    }
+    assert.deepEqual([prev.h, prev.y], [E, 5000], "back on the world's passage");
+    assert.ok(Math.abs(prev.x - (4000 + 200 * 19)) < 200 * 0.2);
+  }
+  {  // a hint the world will refuse (where the hero stands when the code lands is past the window): not drawn
+    const f = createFollower({ open });
+    for (let t = 0; t <= 6; t++) f.push(t, east(t));
+    f.frame(5); f.hint(fold(9, 400));                                    // at tick 9 it is 800 past; the window is 400
+    for (let c = 5.2; c <= 6; c += 0.2) assert.equal(f.frame(c).h, E, "it goes on as the world will");
+  }
 });
 
 test("follower: a respawn or a portal (jump) is drawn at once, when its tick comes; so is a place with no way to it", () => {

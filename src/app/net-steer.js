@@ -10,7 +10,7 @@
 //    the want the codes already stamped will give (dir-codes.js); a [2, 2]
 //    sends one 2 and stays at the front for the next tick;
 //    A side turn (1 / 2) carries the junction the player saw, it.seen
-//    (loop-draw.js), packed into the code (src/core/input-code.js);
+//    (loop-input.js sawCell), packed into the code (src/core/input-code.js);
 //  * {code}: a raw code (a touch turn 1..3, use 4, next 5), sent as it is.
 //
 // netWant = the want after my stamped codes (null = the hero's own want is
@@ -21,16 +21,23 @@
 // status: the lock stamps a press for sent + 1 (the batch after step T
 // covers T + D; a press stamps exec + D). A status without these numbers
 // (a test's fake) sends at once; its prediction lasts until the next tick.
+//
+// onSent (optional): told of every side turn that really went out, as it went
+// (ports/steer.js SentTurn: the junction IN the code, the want after it, the
+// ticks until the world runs it). The steer knows no drawing: it only says
+// what it sent.
 import { dirCodes } from "./dir-codes.js";
 import { NET_Q_MAX } from "./loop-rules.js";
-import { intentOf, withSeen } from "../core/input-code.js";
+import { intentOf, seenOf, withSeen } from "../core/input-code.js";
 
 const SIDE_CODES = new Set([1, 2]);     // the turns that may carry the seen junction
 
 const NEXT_WANT = { 1: (w) => (w + 3) % 4, 2: (w) => (w + 1) % 4 };
 
-/** S: the loop's state (world, seat, netQ, netWant, netUntil); net: a Net */
-export function createNetSteer(S, net){
+/** S: the loop's state (world, seat, netQ, netWant, netUntil); net: a Net;
+    o.onSent(SentTurn): ports/steer.js */
+export function createNetSteer(S, net, { onSent = null } = {}){
+  let ran = null;                       // the last net tick that ran (tick()); null: none since the reset
   const hero = () => S.world.heroes[S.seat];
   const want = (h) => S.netWant ?? h.want;
   // the tick a press now would be stamped for; null = unknown
@@ -60,6 +67,18 @@ export function createNetSteer(S, net){
     if (code === 3) S.netWant = (h.h + 2) % 4;
     else if (NEXT_WANT[code]) S.netWant = NEXT_WANT[code](want(h));
   }
+  // the next net tick to run; null = unknown
+  function nextTick(){
+    if (ran !== null) return ran + 1;
+    const st = net.status ? net.status() : null;
+    return st && typeof st.exec === "number" && st.exec >= 0 ? st.exec : null;
+  }
+  // a side turn that went out, stamped for tick `at` -> ports/steer.js SentTurn
+  function sentOf(code, at){
+    const next = nextTick();
+    return { intent: intentOf(code), cell: seenOf(code, S.world.COLS, S.world.ROWS), to: S.netWant,
+             wait: at !== null && next !== null && at >= next ? at - next : null };
+  }
   // send what the free tick takes: at most one code per stamped tick
   function drain(){
     while (S.netQ.length){
@@ -70,6 +89,7 @@ export function createNetSteer(S, net){
       if (!net.sendCode(code)){ S.netQ = []; return; }   // dead / watch / cut: nothing in flight
       if (at !== null) S.netUntil = at;
       predict(intentOf(code));
+      if (onSent && SIDE_CODES.has(intentOf(code))) onSent(sentOf(code, at));
     }
   }
   function push(it){
@@ -78,9 +98,10 @@ export function createNetSteer(S, net){
   }
   // the net tick `tick` ran (after stepTick): my codes up to netUntil are in
   function tick(t){
+    ran = t;
     if (t >= S.netUntil) S.netWant = null;
     drain();
   }
-  function reset(){ S.netQ = []; S.netWant = null; S.netUntil = -1; }
+  function reset(){ S.netQ = []; S.netWant = null; S.netUntil = -1; ran = null; }
   return { push, tick, reset };
 }
