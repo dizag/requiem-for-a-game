@@ -32,7 +32,7 @@
   <a href="#how-to-play">How to play</a> ·
   <a href="#the-world-map">World map</a> ·
   <a href="#conquest-and-siege">Conquest</a> ·
-  <a href="#your-guardians">Guardians</a> ·
+  <a href="#your-guards">Guards</a> ·
   <a href="#points-shop-market-and-deliveries">Market</a> ·
   <a href="#clans">Clans</a> ·
   <a href="#whats-next">What's next</a> ·
@@ -46,12 +46,12 @@
 
 Every maze is one square on a shared world map. A free maze has flags on its
 towers. **Hold every flag and the maze is yours.** Then the real game begins:
-you command its guardians, lay bait for ambushes, set the toll for anyone passing
+you command its guards, lay bait for ambushes, set the toll for anyone passing
 through, and set its tempo. Then you look at the next square. Other players
 are looking at yours.
 
 <p align="center">
-  <img src="media/readme/gameplay.gif" alt="Gameplay in the day city: the ship flies down the streets eating dots while the guardian ships close in" width="720">
+  <img src="media/readme/gameplay.gif" alt="Gameplay in the day city: the ship flies down the streets eating dots while the guard ships close in" width="720">
   <br>
   <sub>Real gameplay in the day city, captured in the browser. <a href="media/readme/gameplay.mp4">Watch it as MP4</a>.</sub>
 </p>
@@ -70,9 +70,9 @@ Everything on this page is playable in the current build. Plans live in
       hunt around. The more of the maze is eaten, the faster everyone moves.
     </td>
     <td width="50%" valign="top">
-      <img src="media/readme/guardians.jpg" alt="Four guardian ships closing in on the player's ship near a flag">
-      <h3>Guardians that work for someone</h3>
-      In a maze someone owns, the guardians follow that player's orders:
+      <img src="media/readme/guardians.jpg" alt="Four guard ships closing in on the player's ship near a flag">
+      <h3>Guards that work for someone</h3>
+      In a maze someone owns, the guards follow that player's orders:
       <b>POSITION</b>, <b>PATROL</b> or <b>AMBUSH</b>, with bait from the pack.
     </td>
   </tr>
@@ -177,18 +177,18 @@ too.
   **Maze tempo** (80–150%). A tempo change starts after a 5-second countdown,
   so nobody is caught out.
 
-## Your guardians
+## Your guards
 
 The command panel is always open. It commands the maze you are in, or any
 maze you own: pick it on the world map, and the panel says *Commanding: maze
 N*. **ALERT (F)** jumps the panel to the maze attacked last.
 
-- **Pick guardians:** one of the four, or **ALL** (which then becomes
+- **Pick guards:** one of the four, or **ALL** (which then becomes
   **DESELECT ALL**).
 - **Give an order:** **POSITION**, **PATROL** or **AMBUSH**, then *tap the
   plan*. The plan is a small map of the maze with icons for the owner, the
   ones in transit and the attackers. Flags show in their holder's colour.
-- **Bait.** Put one item from your pack on the floor. Ambush guardians spring
+- **Bait.** Put one item from your pack on the floor. Ambush guards spring
   on the hero who comes for it. **CLEAR** takes the bait back.
 
 ## Points, shop, market and deliveries
@@ -197,7 +197,7 @@ N*. **ALERT (F)** jumps the panel to the maze attacked last.
   transit fees.
 - **Shop.** It sells two things: a **Bomb** pack (50 points) and a
   **Rescue** (200 points), which spares you from one death.
-- **Bombs.** A bomb burns for 3 seconds and blasts 3 cells. A guardian it
+- **Bombs.** A bomb burns for 3 seconds and blasts 3 cells. A guard it
   hits turns into eyes and goes home.
 - **Market.** One square on the map is a market. There you can:
   - **SWAP** one artifact for another, for a fee;
@@ -274,10 +274,10 @@ None of this is in the game yet. Each line names where it comes from.
 
 **Planned**
 
-- [ ] Clans: hand control of your guardians to clanmates, from viewer to co-owner (*design-clans.md, "waiting" column; GDD:270-276*)
+- [ ] Clans: hand control of your guards to clanmates, from viewer to co-owner (*design-clans.md, "waiting" column; GDD:270-276*)
 - [ ] Clans: sieges led by a clan (*design-clans.md*)
 - [ ] Pacts between clans (*design-clans.md; GDD:200-228*)
-- [ ] Smarter guardians: alert and link modifiers, and if/then orders (*old README TODO; design-gdd-vs-code.md*)
+- [ ] Smarter guards: alert and link modifiers, and if/then orders (*old README TODO; design-gdd-vs-code.md*)
 - [ ] A wait after a failed attack before the next one; today there is none (*design-gdd-vs-code.md, "attackCool = 0"*)
 - [ ] A market in the style of HoMM3, starting with artifacts and their stats (*old README TODO*)
 - [ ] Cargo and trade between squares (*old README TODO; design-gdd-vs-code.md "Cargo"*)
@@ -288,7 +288,7 @@ None of this is in the game yet. Each line names where it comes from.
 - [ ] Isometric 3D city with a post-punk hero ship and Meshy models (*old README TODO; design-visual.md*)
 - [ ] Moving mazes and maze styles (*old README TODO; GDD:97-114*)
 - [ ] Bombs with a remote detonator (*design-gdd-vs-code.md; GDD:118-146*)
-- [ ] Diplomacy: escrow and lending guardians (*old README TODO; GDD:200-228*)
+- [ ] Diplomacy: escrow and lending guards (*old README TODO; GDD:200-228*)
 - [ ] Game modes: declared war, capture the flag, king of the hill, free for all (*old README TODO; GDD:232-259*)
 - [ ] Features revealed step by step as you play (*design-gdd-vs-code.md; GDD:322*)
 

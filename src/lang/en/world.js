@@ -16,13 +16,13 @@ export default {
   "portal.stats.def": "Attacks defended: {n}",
   "portal.stats.held": "Mazes held: {n}",
   "transit.note": "{name} is passing through your maze",
-  "transit.unleash": "GHOSTS ATTACK",
+  "transit.unleash": "GUARDS ATTACK",
   // world-map Task 11: the page's world map
   "map.title": "World map",
   "map.here": "You are here",
   "map.toggle": "MAP",
   // owner 2026-12-13: my picked maze is empty (no ghost control there)
-  "map.noOne": "No one is in this maze — ghost control opens when someone comes in.",
+  "map.noOne": "No one is in this maze — guard control opens when someone comes in.",
   // economy Task 14: the shop window and the owner's fee field
   "shop.title": "Shop",
   "shop.bomb": "Bomb",

@@ -140,10 +140,10 @@ test("mapModel carries marks.note (a lang key) or null", () => {
 
 test("map.noOne: the owner's en and bg text", () => {
   setLang("en");
-  assert.equal(t("map.noOne"), "No one is in this maze — ghost control opens when someone comes in.");
+  assert.equal(t("map.noOne"), "No one is in this maze — guard control opens when someone comes in.");
   setLang("bg");
   try {
-    assert.equal(t("map.noOne"), "В този лабиринт няма никой — управлението на духовете се включва, щом някой влезе.");
+    assert.equal(t("map.noOne"), "В този лабиринт няма никой — управлението на стражите се включва, щом някой влезе.");
   } finally { setLang("en"); }
 });
 

@@ -433,8 +433,8 @@ def run(b):
     check(bool(sb) and aseat_b in (sb["transit"] or []) and sb["shield"][aseat_b] == -7,
           "W4g B's world: A's seat is a transit, its truce held open", sb)
     nb = wait(lambda: (lambda n: n if n and "alpha" in n[0]["text"] and n[0]["shown"] else None)(B.evaluate(NOTES)), 5)
-    check(bool(nb) and nb[0]["seat"] == aseat_b and "GHOSTS ATTACK" in nb[0]["text"],
-          "W4h B sees the transit notice (alpha, GHOSTS ATTACK)", B.evaluate(NOTES))
+    check(bool(nb) and nb[0]["seat"] == aseat_b and "GUARDS ATTACK" in nb[0]["text"],
+          "W4h B sees the transit notice (alpha, GUARDS ATTACK)", B.evaluate(NOTES))
     w1 = wait(lambda: (lambda v: v if v == pts - FEE else None)(wallet(A)), 4, 0.3)
     check(w1 == pts - FEE, "W4i A's wallet drops by the fee: %s -> %s" % (pts, wallet(A)), wallet(A))
     mp = wait(lambda: A.evaluate(RX, "map"), 5)

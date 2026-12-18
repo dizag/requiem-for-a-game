@@ -30,12 +30,12 @@ export default {
   "attempt.n": "ATTEMPT {n}",
   "banner.newGame": "button / Space = new game",
   "banner.menu": "button / Space = menu",
-  "banner.command": "COMMAND button = control the ghosts",
+  "banner.command": "COMMAND button = control the guards",
   // death banner (loop): "YOU DIED · by … · leaving in … s"
   "death.by": "by {by}",
   "death.leaving": "leaving in {s} s",
   "by.heroPowered": "P{n} on an energizer",
-  "by.ghost": "a ghost",
+  "by.ghost": "a guard",
   "by.bomb": "P{n}'s bomb",
   "by.ownBomb": "your own bomb",
   // overlays of the fixed-north camera (desktop): a compass direction

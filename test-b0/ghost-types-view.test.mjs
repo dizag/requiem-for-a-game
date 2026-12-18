@@ -160,13 +160,13 @@ test("texts: the four types and the panel's texts exist in en and bg", () => {
     assert.equal(typeof en[k], "string", "en " + k);
     assert.equal(typeof bg[k], "string", "bg " + k);
   }
-  assert.equal(en["cmd.type.guard"], "GUARD");
+  assert.equal(en["cmd.type.guard"], "DEFEND");
   assert.equal(en["cmd.type.patrol"], "PATROL");
   assert.equal(en["cmd.type.hunt"], "HUNT");
   assert.equal(en["cmd.type.ambush"], "AMBUSH");
-  assert.equal(en["cmd.ghostN"], "GHOST {n}");
+  assert.equal(en["cmd.ghostN"], "GUARD {n}");
   assert.equal(en["cmd.hintPlan"], "tap the plan");
-  assert.equal(bg["cmd.ghostN"], "ДУХ {n}");
+  assert.equal(bg["cmd.ghostN"], "СТРАЖ {n}");
   assert.equal(bg["cmd.key.attack"], "нападател");
   // the old panel's texts are gone (no APPLY, no drag, no labels)
   for (const k of ["cmd.apply", "cmd.range", "cmd.clearRoute", "cmd.hint", "cmd.hintRoute",

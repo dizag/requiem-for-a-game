@@ -9,10 +9,11 @@ export default {
   "cmd.clear": "CLEAR",
   "cmd.jump": "ALERT (F)",
   "cmd.commanding": "Commanding: maze {n}",
-  "cmd.ghostN": "GHOST {n}",
+  "cmd.ghostN": "GUARD {n}",
   "cmd.hintPlan": "tap the plan",
-  // command panel: the ghost types (GUARD = the area patrol)
-  "cmd.type.guard": "GUARD",
+  // command panel: the guard types (DEFEND = the area patrol; the word
+  // GUARD names the ships themselves, "GUARD {n}")
+  "cmd.type.guard": "DEFEND",
   "cmd.type.position": "POSITION",
   "cmd.type.patrol": "PATROL",
   "cmd.type.hunt": "HUNT",

@@ -6,7 +6,7 @@ export default {
   "load.code": "game code",
   "load.amount": "{done}/{all} · {mb} MB",
   "load.hero": "your ship",
-  "load.ghost": "the ghost ships",
+  "load.ghost": "the guard ships",
   "load.buildings": "the city's buildings",
   "load.nature": "the trees and rocks",
   "load.landmark": "a landmark",
