@@ -1,13 +1,12 @@
 // input-code.js — one input code on the wire: the intent (units.js INTENT,
-// 0..7) in its low 3 bits and, for a turn, the junction the player SAW
-// (owner 2026-12-18: "on the slow Mac I cannot turn where I see the hero").
-// The drawing runs 1..5 ticks behind the world and a press lands D + 1
-// ticks after it is sent, so on a slow machine the hero has run up to two
-// cells past the junction the player pressed at. The client puts that
-// junction's cell in the code; every client steps the same code, so the
+// 0..7) in its low 3 bits and, for a turn, the junction the press was made
+// at (owner 2026-12-18). A press lands D + 1 ticks after it is sent, so the
+// hero has run on past the junction it was at when the key went down. The
+// client puts that junction's cell in the code (from the WORLD's hero at
+// the press: src/app/seen-cell.js); every client steps the same code, so the
 // core turns there the same way everywhere (controllers/seen-turn.js).
 //   code = intent                                   (no cell: as before)
-//   code = intent + SEEN_BASE * (1 + cy * cols + cx)  (the cell it saw)
+//   code = intent + SEEN_BASE * (1 + cy * cols + cx)  (the cell of the press)
 // Old codes (0..5) read the same. Pure: no state, no time.
 "use strict";
 

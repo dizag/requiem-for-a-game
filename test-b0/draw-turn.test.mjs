@@ -13,6 +13,7 @@ import { createTrackFeed } from "../src/app/track/feed.js";
 import { createDrawing } from "../src/app/draw/drawing.js";
 import { createDrawCam } from "../src/app/draw/camera.js";
 import { DRAW } from "../src/config/draw.js";
+import { STEER } from "../src/config/steer.js";
 import { D } from "../src/adapters/net-relay/lockstep-consts.js";
 
 const SCALE = 1000, N = 0, E = 1, TICK = 50, FRAME = 50 / 6, Q = Math.PI / 2;
@@ -28,10 +29,11 @@ function junction(w){
   throw new Error("no long junction on the map");
 }
 
-// the hero runs east past a junction open north; the key goes down when the hero is DRAWN
-// `drawnOff` mc from its centre; hinted: the drawing is told of the press; lands: false = the
+// the hero runs east past a junction open north; the key goes down when the WORLD's hero is
+// `off` mc from its centre (the press is judged against the world: app/seen-cell.js; the drawing
+// is `lag` ticks behind it and has no say); hinted: the drawing is told of the press; lands: false = the
 // code is lost on the way. -> per frame: the drawn hero (mc), the camera's goal, the world's angle
-function run({ lag = 2, hinted = true, drawnOff = 0, lands = true, pace = 212 }){
+function run({ lag = 2, hinted = true, off = 0, lands = true, pace = 212 }){
   const w = Core.createWorld({ seed: 7, ghosts: 0, numbers: { HERO_PACE: pace } });
   w.start();
   const [cx, cy] = junction(w);
@@ -52,9 +54,9 @@ function run({ lag = 2, hinted = true, drawnOff = 0, lands = true, pace = 212 })
     drawing.advance(ms);
     const me = drawing.hero(0);
     cam.frame(me, FRAME);
-    if (pressed < 0 && me.x >= cx * SCALE + drawnOff){
+    if (pressed < 0 && w.heroes[0].x >= cx * SCALE + off){
       pressed = f;
-      const cell = seenCell({ x: Math.round(me.x), y: Math.round(me.y), h: me.h }, N, open, w.numbers.EARLY_TURN_MC, w.numbers.LATE_TURN_MC);
+      const cell = seenCell(w.heroes[0], N, open, STEER.earlyMc, STEER.lateMc);
       assert.deepEqual(cell, [cx, cy], "the press carries the junction");
       code = withSeen(1, cell, w.COLS); landAt = w.tick + D;
       if (hinted) drawing.hint(0, { cell, to: N, window: w.numbers.SEEN_TURN_MC, lands: landAt });
@@ -78,19 +80,21 @@ for (const lag of [1, 2, 3, 5])
   });
 
 for (const lag of [1, 2, 3, 5])
-  for (const drawnOff of [-40, 0, 200, 600])
-    test(`drawn ${lag} ticks behind, pressed ${drawnOff} mc from the junction: drawn from the press, no jump, no wall`, () => {
-      const { frames, h, cx, cy, open, pressed } = run({ lag, drawnOff });
+  for (const off of [-40, 0, 100, 150])        // a tick's step on from it stays inside STEER.lateMc
+    test(`drawn ${lag} ticks behind, pressed with the world's hero ${off} mc from the junction: the turn is drawn at the junction, no jump, no wall`, () => {
+      const { frames, h, cx, cy, open, pressed } = run({ lag, off });
       assert.equal(h.h, N, "the world turned");
       const most = Math.max(...jumps(frames));
       assert.ok(most <= WALK * (1 + 2 * DRAW.catchUp), `a frame moved the hero ${most.toFixed(1)} mc (a frame's walk: ${WALK.toFixed(1)})`);
       for (const f of frames) assert.ok(open(Math.round(f.x / SCALE), Math.round(f.y / SCALE)), `drawn in a wall at ${f.x}, ${f.y}`);
-      // it turns at the press: within a few frames it is on its way north, long before the code lands
+      // it turns as soon as it is drawn at the junction: at the press if it is drawn there already,
+      // else when its own walk brings it there (the drawing is behind the world, it follows it)
+      const toGo = Math.max(0, cx * SCALE - frames[pressed].x);
       const north = frames.findIndex((f, i) => i > pressed && f.y < cy * SCALE - 1);
-      assert.ok(north >= 0 && north - pressed <= 6 * 2, `north ${north - pressed} frames after the press`);
-      // and it never walks back along the passage it came by
+      assert.ok(north >= 0 && north - pressed <= 6 * 2 + toGo / WALK, `north ${north - pressed} frames after the press (${toGo.toFixed(0)} mc to walk first)`);
+      // and it never runs on past the junction after the press
       const xs = frames.slice(pressed).map((f) => f.x);
-      assert.ok(xs.every((x, i) => i === 0 || x <= xs[i - 1] + 1e-6 || x <= cx * SCALE + 1e-6) || drawnOff <= 0, "it never runs on east after the press");
+      assert.ok(xs.every((x, i) => i === 0 || x <= xs[i - 1] + 1e-6 || x <= cx * SCALE + 1e-6), "it never runs on east past the junction after the press");
       const last = frames[frames.length - 1];
       assert.ok(Math.abs(last.x - cx * SCALE) < 1 && last.y < cy * SCALE, "it ends in the side passage");
     });
@@ -106,14 +110,15 @@ test("a code that never turned the hero: the drawing gives the world's place bac
 
 for (const lag of [1, 2, 3, 5])
   test(`drawn ${lag} ticks behind: the camera turns with the DRAWN hero, by the world's own rule, once`, () => {
-    const { frames, h, pressed } = run({ lag, drawnOff: 0 });
+    const { frames, h, pressed, cx } = run({ lag, off: 0 });
     const g0 = frames[0].goal;                    // behind the hero heading east (setPos turned it, not a walk)
     assert.equal(g0, -Q);
     const turn = frames.findIndex((f) => f.goal !== g0), worldTurn = frames.findIndex((f) => f.world !== 0);
     const drawnTurn = frames.findIndex((f) => f.h === N);
     assert.equal(turn, drawnTurn, "the camera's goal turns in the frame the drawn hero does");
-    assert.ok(turn - pressed <= 2, "at the press");
-    assert.ok(worldTurn - turn >= 6 * 2, `the world's angle turned ${worldTurn - turn} frames later`);
+    const toGo = Math.max(0, cx * SCALE - frames[pressed].x);
+    assert.ok(turn - pressed <= 2 + toGo / WALK, `when the drawn hero is at the junction (${turn - pressed} frames after the press)`);
+    if (lag <= 2) assert.ok(worldTurn - turn >= 6, `the world's angle turned ${worldTurn - turn} frames later`);
     assert.deepEqual([...new Set(frames.map((f) => f.goal))], [g0, g0 + h.camTarget], "one quarter turn, the very turn the world makes");
     assert.equal(h.camTarget, Q);
   });

@@ -12,6 +12,7 @@ import { createTrackFeed } from "../src/app/track/feed.js";
 import { createDrawing } from "../src/app/draw/drawing.js";
 import { createDrawCam } from "../src/app/draw/camera.js";
 import { seenCell } from "../src/app/seen-cell.js";
+import { STEER } from "../src/config/steer.js";
 import { DRAW } from "../src/config/draw.js";
 
 const TICKS = 600, FRAME = 50 / 6;
@@ -43,7 +44,7 @@ test("a world that is published, drawn and followed is the same world: state and
       cam.frame(me, FRAME);
       if (me){
         drawnFrames++;
-        const cell = seenCell({ x: Math.round(me.x), y: Math.round(me.y), h: me.h }, (me.h + 1) % 4, open, watched.numbers.EARLY_TURN_MC, watched.numbers.LATE_TURN_MC);
+        const cell = seenCell(watched.heroes[0], (me.h + 1) % 4, open, STEER.earlyMc, STEER.lateMc);
         if (cell && f === 0) drawing.hint(0, { cell, to: (me.h + 1) % 4, most: 3 });
         drawing.draw(buildView(watched, 0, {}), { angle: 0 });
       }

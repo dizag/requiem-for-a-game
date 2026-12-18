@@ -6,7 +6,7 @@
 // The ONE place the drawing meets the world is the port: it never reads a world, and nothing of
 // it goes back (the HUD, the wire and the rules never see a drawn place).
 //   o.track: a Track (take, open, live); o.tickMs; o.cfg: DRAW (src/config/draw.js)
-// What it gives out: hero(i), the drawn hero (ports/steer.js DrawnHero), and draw(view).
+// What it gives out: hero(i), the drawn hero (for the camera), and draw(view).
 import { DRAW } from "../../config/draw.js";
 import { SCALE } from "../../core/units.js";
 import { createDrawClock } from "./clock.js";

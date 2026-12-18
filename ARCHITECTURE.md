@@ -610,6 +610,16 @@ behind the drawn hero only ([camera.js](src/app/draw/camera.js)). The loop joins
 [loop-draw.js](src/app/loop-draw.js). Its numbers are in
 [src/config/draw.js](src/config/draw.js), which is not part of the rules hash.
 
+**A press is judged against the world, never against the drawing.** The flow is one way: the input
+reads the world, the world steps, the drawing follows the world. A side press online names the
+junction it means from the world's hero at the latest tick run on this page
+([seen-cell.js](src/app/seen-cell.js), windows in [src/config/steer.js](src/config/steer.js), not
+part of the rules hash); the code carries that cell and the core turns there
+(`hero.seenTurn` covers the hero's run during the input delay only). The input tells the drawing
+which code really went out ([ports/steer.js](src/ports/steer.js) `SentTurn`); nothing goes back.
+A drawing that lags the world is the drawing's own problem and is not compensated in the input or
+the core.
+
 ## III.7 Screens and flows
 
 | Screen / flow | Templates ([index.html](index.html)) | Controller |
@@ -885,7 +895,7 @@ flowchart LR
   are kept out deliberately:
   - [desktop.js](src/config/desktop.js), [audio.js](src/config/audio.js) and [keys.js](src/config/keys.js)
     read `config.json` sections that are not in the numbers table;
-  - [draw.js](src/config/draw.js), [city-3d.js](src/config/city-3d.js) and
+  - [draw.js](src/config/draw.js), [steer.js](src/config/steer.js), [city-3d.js](src/config/city-3d.js) and
     [city-looks.js](src/config/city-looks.js) are standalone modules.
 - **Protocol limits** are kept outside game config: [server/config/relay-limits.cjs](server/config/relay-limits.cjs),
   [src/config/relay-numbers.cjs](src/config/relay-numbers.cjs). Process settings are `PAC_*`

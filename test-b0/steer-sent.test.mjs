@@ -92,24 +92,24 @@ test("a press while the tick is taken goes out later — the report comes then, 
   assert.deepEqual(sent.map((s) => [s.intent, s.to, s.wait, s.worldTick]), [[1, 0, D - 1, 102]], "a tick after the use: the world runs it after its tick 100 + D + 1");
 });
 
-test("the loop's wiring: the junction is the one the DRAWN hero stands at, and only the sent code is told to the drawing", () => {
-  const hero = { h: 1, want: 1, x: 9000, y: 5000 };          // the world's hero is four cells on
+test("the loop's wiring: the junction is the one the WORLD's hero is at, the drawing is never asked, and only the sent code is told to it", () => {
+  const hero = { h: 1, want: 1, x: 5100, y: 5000 };          // the world's hero, just past (5, 5)
   const lock = { exec: 0, own: new Map() };
   const net = { sendCode: (c) => { lock.own.set(lock.exec + D, c); return true; }, status: () => ({ exec: lock.exec, sent: lock.exec + D - 1 }) };
-  const world = { heroes: [hero], simMs: 0, COLS, ROWS, tick: 40, numbers: { EARLY_TURN_MC: 400, LATE_TURN_MC: 400 },
+  const world = { heroes: [hero], simMs: 0, COLS, ROWS, tick: 40, numbers: {},
     canEnter: (kind, x, y) => y === 5 || x === 5 };
   const S = { world, seat: 0, tapT: -9e9, tapDir: 0, netQ: [], netWant: null, netUntil: -1 };
   const told = [], asked = [];
   const L = { S, net, inputs: [], hooks: {}, now: () => 0, playing: () => true,
-    drawnHero: (i) => { asked.push(i); return { x: 5100.4, y: 5000, h: 1 }; }, turnSent: (s) => told.push(s) };
+    drawnHero: (i) => { asked.push(i); return { x: 2100, y: 5000, h: 1 }; }, turnSent: (s) => told.push(s) };
   installInput(L);
-  L.dir(0);                                                  // north, with the hero drawn just past (5, 5)
-  assert.deepEqual(asked, [0], "the input side asked where my hero is drawn");
+  L.dir(0);                                                  // north; a drawing three cells behind changes nothing
+  assert.deepEqual(asked, [], "the input side never asks where my hero is drawn");
   assert.deepEqual(told, [{ intent: 1, cell: [5, 5], to: 0, wait: D }]);
   assert.deepEqual(seenOf(lock.own.get(D), COLS, ROWS), [5, 5]);
   L.dir(2);                                                  // back south: heading E, want N -> [3, 1]... whatever goes out, only side codes are told
   for (const s of told) assert.ok(s.intent === 1 || s.intent === 2);
   const L2 = { S: { ...S, netQ: [], netWant: null, netUntil: -1 }, net, inputs: [], hooks: {}, now: () => 0, playing: () => true };
   installInput(L2);
-  assert.doesNotThrow(() => L2.dir(0), "a loop with no drawing: the turn goes out with no junction");
+  assert.doesNotThrow(() => L2.dir(0), "a loop with no drawing steers the same");
 });

@@ -6,6 +6,7 @@ import { TICK, USE, NEXT, DBL_MS, otherWin } from "./loop-rules.js";
 import { nextsTo } from "./pick-slot.js";
 import { dirCodes } from "./dir-codes.js";
 import { seenCell } from "./seen-cell.js";
+import { STEER } from "../config/steer.js";
 
 // the turn codes on the wire (1 left, 2 right, 3 back); a new turn tap replaces them
 const TURN_CODES = new Set([1, 2, 3]);
@@ -25,16 +26,16 @@ export function installInput(L) {
   // (the lockstep keeps one code of mine per tick; net-steer.js)
   // a side turn that really went out is told to the drawing (ports/steer.js SentTurn)
   const steer = net ? createNetSteer(S, net, { onSent: (sent) => { if (L.turnSent) L.turnSent(sent); } }) : null;
-  /** the pressed compass direction d -> [cx, cy] the junction the player SAW, or null: where my
-      hero is DRAWN (ports/steer.js DrawnHero), with the world's own turn windows (seen-cell.js).
-      Net only: solo has no input delay, its codes stay as they were */
+  /** the pressed compass direction d -> [cx, cy] the junction the press means, or null: where my
+      hero is in the WORLD at the latest tick run here, with the input side's own windows
+      (seen-cell.js, config/steer.js). The drawing is never asked: no lag of the graphics changes
+      what a key does. Net only (pressDir): solo has no input delay, its codes stay as they were */
   function sawCell(d){
-    const w = S.world, me = L.drawnHero ? L.drawnHero(S.seat) : null;
-    if (!me) return null;
-    return seenCell({ x: Math.round(me.x), y: Math.round(me.y), h: me.h }, d, (cx, cy) => w.canEnter("hero", cx, cy),
-                    w.numbers.EARLY_TURN_MC, w.numbers.LATE_TURN_MC);
+    const w = S.world, h = w.heroes[S.seat];
+    if (!h) return null;
+    return seenCell({ x: h.x, y: h.y, h: h.h }, d, (cx, cy) => w.canEnter("hero", cx, cy), STEER.earlyMc, STEER.lateMc);
   }
-  // a net press to compass direction d: queued with the junction the player saw (none = null);
+  // a net press to compass direction d: queued with the junction it means (none = null);
   // the code is worked out when it is sent (net-steer.js)
   const pressDir = (d) => steer.push({ d, seen: L.sawCell(d) });
   function turn(s){

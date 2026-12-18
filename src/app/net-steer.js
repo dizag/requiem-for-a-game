@@ -9,7 +9,7 @@
 //    code is worked out when it is sent, against the hero's heading THEN and
 //    the want the codes already stamped will give (dir-codes.js); a [2, 2]
 //    sends one 2 and stays at the front for the next tick;
-//    A side turn (1 / 2) carries the junction the player saw, it.seen
+//    A side turn (1 / 2) carries the junction the press means, it.seen
 //    (loop-input.js sawCell), packed into the code (src/core/input-code.js);
 //  * {code}: a raw code (a touch turn 1..3, use 4, next 5), sent as it is.
 //

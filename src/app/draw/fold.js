@@ -1,7 +1,7 @@
 // src/app/draw/fold.js — a turn taken at a junction the body is already past (owner 2026-12-18:
 // "at a turn it puts the hero back and turns along the diagonal"). A turn code carries the
-// junction the player saw (app/seen-cell.js) and the world turns there when the code lands, D + 1
-// ticks later (core/controllers/seen-turn.js): the hero, by then up to a few cells past the
+// junction the press was made at (app/seen-cell.js) and the world turns there when the code lands, D + 1
+// ticks later (core/controllers/seen-turn.js): the hero, by then up to two cells past the
 // junction, is put back on it and the same distance into the side passage. Drawn as the world
 // has it, the hero ran on and then jumped back and sideways. A fold is that turn as the drawing
 // reads it: a place past the junction on the old line IS the same distance into the side passage

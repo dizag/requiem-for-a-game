@@ -141,7 +141,7 @@ function installStep(c, f){
       MACH.value("intent", "hero", INTENT[intentOf(code)] ?? INTENT[0], w, h);
     }
     // the seen turn (controllers/seen-turn.js): a turn code that carries
-    // the junction the player saw turns there, if the hero ran past it;
+    // the junction its press was made at turns there, if the hero ran past it;
     // else the late turn (controllers/late-turn.js): a side want that came just
     // after the hero passed a centre open that way turns there after all
     // and its mirror (controllers/early-turn.js): a side want just before a centre open that way

@@ -1,12 +1,13 @@
-// seen-turn.js — the turn where the player SAW the hero (owner 2026-12-18:
-// on a slow machine a press made while the hero was drawn at a junction
-// never turned). The drawing runs behind the world and the press lands
-// D + 1 ticks after it is sent, so the hero may be up to a few cells past
-// that junction when the code runs — far beyond the late turn's window
-// (late-turn.js). The code carries the junction's cell (input-code.js);
-// here, on the tick of that code, after the input: a side want of a hero
-// moving (or stopped at a wall after it) that is on that cell's line, past
-// its centre by at most `window` mc along its heading, with every cell
+// seen-turn.js — the turn at the junction a press was made at (owner
+// 2026-12-18). A press lands D + 1 ticks after it is sent and the hero runs
+// on meanwhile: by the tick the code runs it is up to two cells past the
+// junction it was at when the key went down — beyond the late turn's window
+// (late-turn.js) at the faster paces. The code carries that junction's cell
+// (input-code.js; the client names it from the WORLD's hero at the press,
+// src/app/seen-cell.js — never from the drawing); here, on the tick of that
+// code, after the input: a side want of a hero moving (or stopped at a wall
+// after it) that is on that cell's line, past its centre by at most
+// `window` mc along its heading, with every cell
 // between open and the centre open toward the want, turns there after all — back to the centre, the camera
 // turned, the same mc on into the side passage (it loses no ground), as
 // the late turn does. Pure geometry on the hero and the shared code: the
@@ -39,10 +40,10 @@ function openRun(h, cx, cy, past, canEnter){
   return true;
 }
 
-// h: a hero (its code's intent already applied); cell: [cx, cy] the player
-// saw, or null; window: mc (0 = off); canEnter(cx, cy): the hero's open
+// h: a hero (its code's intent already applied); cell: [cx, cy] the junction
+// in the code, or null; window: mc (0 = off); canEnter(cx, cy): the hero's open
 // cells -> the mc past that junction the turn takes the hero back from; 0 =
-// no turn there. The ONE answer to "does it turn at the junction it saw":
+// no turn there. The ONE answer to "does it turn at the junction in its code":
 // the step below and the drawing's own reading of a pressed turn
 // (src/app/draw/fold.js) both ask it, so they cannot disagree
 export function seenPast(h, cell, window, canEnter){

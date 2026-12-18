@@ -37,7 +37,7 @@
 // loop-open (open, runNet), loop-frame (one frame), loop-clock (rAF),
 // loop-win (my conquest win becomes the owned maze, no button),
 // loop-draw (the world's control points -> the drawn actors and camera,
-// through the Track port; the junction the player saw, for the turn codes).
+// through the Track port; my sent turn drawn early).
 // They share one context L; its S holds the loop's state.
 import { stepFollow, clampFollow } from "./follow.js";
 import { otherWin, ownerFell, exitPick } from "./loop-rules.js";
