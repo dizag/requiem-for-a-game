@@ -1,0 +1,11 @@
+{
+  "//": "The owner's balance targets, read by tools/balance.mjs. ok: where the number should be; limit: outside it the number is broken; null = open end. example: true = proposed, not confirmed by the owner. A measure with no row here is reported as 'no target', never as good. Measures: tools/balance/economy.mjs, speed.mjs.",
+  "targets": [
+    { "id": "mazeBuys",       "ok": [3, 5],     "limit": [1, 20],    "example": true },
+    { "id": "missionVsMaze",  "ok": [25, 100],  "limit": [10, 200],  "example": true },
+    { "id": "feeVsMaze",      "ok": [1, 10],    "limit": [0.5, 25],  "example": true },
+    { "id": "feeEatsMission", "ok": [null, 50], "limit": [null, 99], "example": true },
+    { "id": "shopVsMarket",   "ok": [1, 1.5],   "limit": [0.9, 2],   "example": true },
+    { "id": "swapGain",       "ok": [null, 0],  "limit": [null, 0],  "example": true }
+  ]
+}
