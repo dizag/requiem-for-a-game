@@ -33,8 +33,9 @@ export const TRANSIT_T = new Set(["transit", "transitEnd", "transitOff"]);
    fee} — or null for a bad argument. Maze tempo Task 8: the owner's tempo
    slider, {t:"tempo", code} (a read) and {t:"tempo", code, v} (a set);
    the relay's {t:"tempo"} answer goes the same way. Market part 2 T6: the
-   poster's {t:"courier", id, why} (a courier job ended) goes the same way. */
-export const ECON_T = new Set(["shop", "fee", "mission", "tempo", "bait", "market", "courier"]);
+   poster's {t:"courier", id, why} (a courier job ended) goes the same way.
+   Owner 2026-12-19: so does my balance, {t:"wallet", points}. */
+export const ECON_T = new Set(["shop", "fee", "mission", "tempo", "bait", "market", "courier", "wallet"]);
 const isCode = (code) => typeof code === "string" && !!code;
 const atLeast = (v, lo) => Number.isSafeInteger(v) && v >= lo;
 // maze tempo Task 8: by "a value came along" — the owner's set, or a read

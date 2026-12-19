@@ -49,6 +49,9 @@ export default {
   "hud.score": "SCORE {score} · DOTS {pct}%",
   // owner 2026-12-08: the only line on top of the maze
   "hud.points": "SCORE {score}",
+  // owner 2026-12-19: all my points, and what this maze has brought so far
+  "wallet.hud": "MY POINTS {points}",
+  "wallet.hudGain": "MY POINTS {points} +{gained}",
   "hud.hp": "HP {hp}/{max}",
   "hud.carry": "PACKAGE · take it to the goal",
   "hud.pack": "PACK · E / tap = next",

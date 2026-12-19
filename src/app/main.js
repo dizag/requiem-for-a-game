@@ -39,6 +39,7 @@ import { createAccount } from "./account/wire.js";
 import { createFirebaseAuth } from "../adapters/auth-firebase/firebase-auth.js";
 import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
+import { WalletWiring } from "./wallet/wiring.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
 import { mapPickWatch } from "./worldmap/map-pick.js";
@@ -276,7 +277,7 @@ const eventLog = sound.tapLog(createEventLogWiring($("eventLog"), { numbers: DEF
 createLogToggle($("eventLogBtn"), { label: t("log.toggle"), onChange: (on) => eventLog.setOpen(on) });   // the corner icon: show / hide the log
 // the HUD the loop sees: the text HUD, the panel and my pack, one View per frame
 const huds = {
-  update(v, info){ loading.on("shown"); hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); eventLog.view(v, info); sound.view(v, info); },
+  update(v, info){ loading.on("shown"); hud.update(v, info); bait.view(v); command.target.mainUpdate(v, info); tempoHud.update(v); wallet.refresh(); eventLog.view(v, info); sound.view(v, info); },
   dispose(){},
 };
 const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
@@ -357,6 +358,8 @@ const tempo = new TempoWiring({ state, doc: document, net: econNet, nums: DEFAUL
 const bait = new BaitWiring({ net: econNet, code: () => command.target.viewing(), say: (k) => panel.say(k),
   inRoom: () => !!state.cur, kit: () => shop.model.state.kit.pack });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
+// owner 2026-12-19: my points, on top of the maze and of the world map
+const wallet = new WalletWiring({ places: { hud: $("walletHud"), map: slotIn($("worldMap"), "wallet") }, gained: portal.gained, t });
 fee.mount("map", slotIn($("worldMap"), "fee")); tempo.mount("map", slotIn($("worldMap"), "tempo"));
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee")); tempo.mount("hud", $("hudTempo"));
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches
@@ -414,7 +417,7 @@ const signals = new SignalRouter({ state, alertBar, portal, lobby, book: command
   onLost: (c) => command.target.gone(c), log: eventLog, onMap: (m) => onMyMap(m),
   econ: { shop: (m) => shop.onMsg(m), fee: (m) => fee.onMsg(m), mission: (m) => { mission.onMsg(m); worldMap.redraw(); },
           tempo: (m) => tempo.onMsg(m), bait: (m) => bait.onMsg(m), market: (m) => marketReplies.onMsg(m),
-          courier: (m) => market.onCourier(m), changed: () => { fee.refresh(); tempo.refresh(); } },
+          courier: (m) => market.onCourier(m), wallet: (m) => wallet.onMsg(m), changed: () => { fee.refresh(); tempo.refresh(); } },
   // Market T8: a new lobby line asks where I am, so a reload at the market reopens its page
   openPresence: marketAsking((onMsg, opt) => openPresence({ url: ROOM_URL, id: shell.cid, onMsg, ...ID_HOOKS, ...opt })) });
 // (the main maze draws its orders only while the panel shows it, not a side maze)

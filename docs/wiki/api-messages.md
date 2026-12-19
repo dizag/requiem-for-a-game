@@ -25,7 +25,7 @@
 |---|---|---|---|
 | home | К↔Р | отговор: квадратът-дом на id-то (seed, owned, snap) | `message-table.cjs:14`, `server/compose/world-side.cjs:42` |
 | map | К↔Р | отговор: here, squares, fog, seats. Всеки квадрат има x, y, whose, label, home, tempo. Само **моите** квадрати (`whose: "mine"`) носят още `code` (кода на лабиринта) и `attackers` (колко нападатели има в него сега; 0 за заспал лабиринт) | `message-table.cjs:33`, `server/world/map-knowledge.cjs:110-147`, `:149-156` (`mineExtra`) |
-| wallet | К↔Р | отговор: points, ledger | `message-table.cjs:36`, `server/world/world-queries.cjs:34` |
+| wallet | К↔Р | points. Релето го праща само̀ при разпознаване на играча и при всяка промяна на точките му | `server/world/wallet-teller.cjs`, `server/world/world-queries.cjs` |
 | beyond | К↔Р | какво има зад портал | `message-table.cjs:32`, `server/portal/portal-entry.cjs:65` |
 | earned | К→Р | точки от престой | `message-table.cjs:35`, `server/transit/transits.cjs:95` |
 | shop | К↔Р | състояние на магазина | `message-table.cjs:25`, `server/mission/shop.cjs:1` |
@@ -117,7 +117,7 @@
 
 Неясно:
 - Точните полета на отговорите `home`, `map`, `wallet`, `beyond`, `shop`. Описах ги по смисъл. Виж посочените функции.
-- Кой изпраща `wallet` от клиента. Не намерих извикване в `src/app`.
+- Въпросът `wallet` от клиента: страницата не го праща, релето съобщава точките само̀.
 - Кой изпраща `peer`. Не намерих изпращач в `server/`.
 - Полетата на `c` във X и XC зависят от плъгина. Виж `check` на командата.
 

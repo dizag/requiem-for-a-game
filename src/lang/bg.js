@@ -25,6 +25,9 @@ export default {
   "by.ownBomb": "собствената ти бомба",
   "hud.score": "ТОЧКИ {score} · ОБРАНИ {pct}%",
   "hud.points": "ТОЧКИ {score}",
+  // owner 2026-12-19: всичките ми точки и събраното дотук в този лабиринт
+  "wallet.hud": "МОИТЕ ТОЧКИ {points}",
+  "wallet.hudGain": "МОИТЕ ТОЧКИ {points} +{gained}",
   "hud.hp": "ЖИВОТ {hp}/{max}",
   "hud.carry": "ПРАТКА · занеси я до целта",
   "hud.pack": "РАНИЦА · E / докосни = следващо",
@@ -158,6 +161,8 @@ export default {
   "transit.unleash": "СТРАЖИ, АТАКА",
   // world-map Task 11: общата карта на страницата
   "map.title": "Карта на света",
+  "wallet.map": "Моите точки: {points}",
+  "wallet.mapGain": "Моите точки: {points} · +{gained}, като излезеш от лабиринта",
   "map.here": "Тук си",
   "map.toggle": "КАРТА",
   // owner 2026-12-13: избраният ми лабиринт е празен

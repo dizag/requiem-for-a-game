@@ -155,7 +155,7 @@ function startServer(port) {
   const fb = firebaseOf({ ...FIREBASE, fs });
   const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS,
                             db: fb && fb.db, documentId: fb && fb.documentId });
-  const wallets = Wallet.createWallets(store, walletErr);
+  const wallets = Wallet.createWallets(store, walletErr, (cid) => events.emit("walletMoved", cid));
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,

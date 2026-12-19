@@ -57,9 +57,13 @@ function createPortalController(o){
   }
   function stayEnd(){
     if (!stay || stay.done) return;
+    const brought = gained();
     stay.done = true;
-    stay.net.earned(stay.code, Math.max(0, stay.score - stay.base));
+    stay.net.earned(stay.code, brought);
   }
+
+  // owner 2026-12-19: what the running stay has brought so far (the points line)
+  const gained = () => (stay && !stay.done ? Math.max(0, stay.score - stay.base) : 0);
 
   // ---- commands that must go out (the lock may refuse one for a tick) ----
   function send(c){ want = { c, sent: false }; flush(); }
@@ -214,7 +218,7 @@ function createPortalController(o){
   const isOpen = () => phase === "choice" || phase === "pay";
   const close = () => pick("cancel");
 
-  return { frame, pick, stayEnd, onTransit, unleash, died, away, notice, isOpen, close };
+  return { frame, pick, stayEnd, gained, onTransit, unleash, died, away, notice, isOpen, close };
 }
 
 export { createPortalController };

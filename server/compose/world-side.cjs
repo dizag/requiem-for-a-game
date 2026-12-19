@@ -23,6 +23,7 @@ const { Conquest } = require("../world/conquest.cjs");
 const { HueBook } = require("../world/hue-book.cjs");
 const { MapKnowledge } = require("../world/map-knowledge.cjs");
 const { OwnerAlerts } = require("../world/owner-alerts.cjs");
+const { WalletTeller } = require("../world/wallet-teller.cjs");
 const { Cooldowns } = require("../transit/cooldowns.cjs");
 const { Transits } = require("../transit/transits.cjs");
 const { PortalEntry } = require("../portal/portal-entry.cjs");
@@ -82,6 +83,8 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                   attackersIn: (r) => conquests.attackersIn(r), tagOf: cidTag,
                                   clients });
   events.on("tellCid", (cid, msg) => transits.toCid(cid, msg));
+  // owner 2026-12-19: a player's page hears its balance, on every move
+  new WalletTeller({ events, wallets, toCid: (cid, msg) => transits.toCid(cid, msg) });
   // the end of a siege: the owner hears alert n 0 and gets a fresh map
   new OwnerAlerts({ events, toCid: (cid, msg) => transits.toCid(cid, msg),
                     pushMap: (cid) => knowledge.pushMap(cid) });

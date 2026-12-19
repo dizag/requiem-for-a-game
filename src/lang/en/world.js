@@ -19,6 +19,9 @@ export default {
   "transit.unleash": "GUARDS ATTACK",
   // world-map Task 11: the page's world map
   "map.title": "World map",
+  // owner 2026-12-19: the points line on top of the map
+  "wallet.map": "My points: {points}",
+  "wallet.mapGain": "My points: {points} · +{gained} when you leave this maze",
   "map.here": "You are here",
   "map.toggle": "MAP",
   // owner 2026-12-13: my picked maze is empty (no ghost control there)

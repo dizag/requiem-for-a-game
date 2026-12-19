@@ -33,8 +33,9 @@ function earnOf(score, n = DEFAULTS) {
   return Math.min(score, max);
 }
 
-// store = the storage controller; onErr(pid) -> the catch for its addPoints
-function createWallets(store, onErr) {
+// store = the storage controller; onErr(pid) -> the catch for its addPoints;
+// onMove(pid), optional: a balance moved (owner 2026-12-19: its player is told)
+function createWallets(store, onErr, onMove = () => {}) {
   const pts = new Map();          // pid -> points (a Map: any pid is a plain key)
   const points = (pid) => pts.get(pid) || 0;
   // true when the balance moved; never below 0 (as the store's own rule)
@@ -44,6 +45,7 @@ function createWallets(store, onErr) {
     if (have + delta < 0 || !Number.isSafeInteger(have + delta)) return false;
     pts.set(pid, have + delta);
     store.addPoints(pid, delta, why, ref).catch(onErr(pid));
+    onMove(pid);
     return true;
   }
   return {
