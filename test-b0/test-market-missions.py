@@ -9,7 +9,7 @@
 #               target owner and the package's seller
 #   C "charlie" home (1,1): the courier's taker and deliverer
 # Seeded before the run (the relay is started once to make the grid, then
-# again on the patched file): A's wallet 1000 and 3 bombs; C's wallet 60; one
+# again on the patched file): A's wallet 1600 and 3 bombs; C's wallet 60; one
 # GAME mission in B's hand (where "hand", the record a carrier has after
 # leaving a maze alive with a picked-up package; dest (0,1), reward 150).
 # In play a player gets one only so: a package spawns (every 60 s) on a floor
@@ -22,10 +22,10 @@
 #       its own maze: each page is the market, with the missions list (empty
 #       note), the sell box (hidden for A/C, shown for B with its package)
 #       and the send-an-artifact form.
-#   M2  A's courier form: (1,0) bravo, bombs, the min line 100 (dist 1);
+#   M2  A's courier form: (1,0) bravo, bombs, the min line 700 (dist 1);
 #       a reward of 50 disables SEND with the reason (M4a) and a raw
 #       postCourier of 50 is refused.courierReward on the page's alert (M4b);
-#       reward 100 SEND: A's points -100, bombs 3 -> 2; the row on every
+#       reward 700 SEND: A's points -700, bombs 3 -> 2; the row on every
 #       page; on A's own page TAKE is off (missionOwn); on B's off
 #       (missionOwnDest) and B's raw takeCourier -> refused.missionOwnDest.
 #   M3  B sells its package: the sell box's after-fee line (price - ceil(
@@ -35,7 +35,7 @@
 #       carries it (A's sell box shows).
 #   M2' C takes the courier (free): C's sell box shows it (carrying); C
 #       exits the market W (transit into B's maze), walks to the goal cell
-#       the relay stamped: C's wallet +100, B's pack gets the bomb, A's page
+#       the relay stamped: C's wallet +700, B's pack gets the bomb, A's page
 #       says "Your delivery arrived."
 # Screenshots: PAC_SHOTS (default <repo>/shots/market-live/).
 # Pass: exit 0 and the line MARKET MISSIONS OK.
@@ -54,9 +54,9 @@ SIEGE_SEATS = 8
 ID_KEY = "test-market-missions-key"
 COLS = 28                      # every new square is pacman-28x31-portals
 E_PORT, N_PORT, S_PORT = (27, 15), (14, 0), (14, 30)
-PER_SQUARE = 100               # config mission.perSquare: min reward = 100 * dist
+PER_SQUARE = 700               # config mission.perSquare: min reward = 700 * dist
 A_ID, B_ID, C_ID = "acct-alpha", "acct-bravo", "acct-charlie"
-A_PTS, C_PTS, A_BOMBS = 1000, 60, 3
+A_PTS, C_PTS, A_BOMBS = 1600, 60, 3
 GAME_REWARD = 150
 
 def free_port():
@@ -514,9 +514,9 @@ def run(b, grid):
     check("1,0" in to and "bravo" in to["1,0"] and "1 square" in to["1,0"] and "bombs" in [v for v, _ in co["what"]],
           "M2c A's form offers bravo (1,0), 1 square away, and bombs (%s)" % co["what"], co)
     A.select_option("#market-courier-to", "1,0"); A.select_option("#market-courier-what", "bombs")
-    co = wait(lambda: (lambda c: c if "100" in c["min"] else None)(mk(A)["courier"]), 3)
+    co = wait(lambda: (lambda c: c if str(PER_SQUARE) in c["min"] else None)(mk(A)["courier"]), 3)
     check(bool(co) and co["reward"] == str(PER_SQUARE) and not co["off"],
-          "M2c' bravo picked: the min line 100, the reward follows the min, SEND on", mk(A)["courier"])
+          "M2c' bravo picked: the min line, the reward follows the min, SEND on", mk(A)["courier"])
     A.fill("#market-courier-n", "1")
     A.fill("#market-courier-reward", "50")
     A.locator("#market-courier-n").focus()            # the view writes no field that has focus
@@ -543,8 +543,8 @@ def run(b, grid):
     cid_ = crs[0]["id"]
     ra = wait(lambda: row(A, cid_), 4)
     check(bool(ra) and ra["off"] and ra["act"] == "TAKE" and "yours" in ra["why"] and "bravo" in ra["to"]
-          and "bombs" in ra["cargo"].lower() and "100" in ra["reward"],
-          "M2g A's own row: to bravo, 1 bomb, reward 100, TAKE off (That one is yours)", ra)
+          and "bombs" in ra["cargo"].lower() and str(PER_SQUARE) in ra["reward"],
+          "M2g A's own row: to bravo, 1 bomb, reward 700, TAKE off (That one is yours)", ra)
     rb = wait(lambda: row(B, cid_), 6)
     check(bool(rb) and rb["off"] and "own maze" in rb["why"],
           "M2h B (the target's owner) sees the row, TAKE off: addressed to your own maze", rb)

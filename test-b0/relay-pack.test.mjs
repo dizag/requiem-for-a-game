@@ -128,9 +128,9 @@ test("shop sells priced types only", () => {
   w.shop.onBuy(ws, { t: "buy", item: "bombs", n: 1 });
   assert.equal(last(ws).refused, undefined);
   // the state names every ware the catalog prices, plus rescue
-  assert.deepEqual(last(ws).prices, { bombs: CATALOG.types.bombs.price, rescue: SHOP_NUMS.SHOP_RESCUE_PRICE });
+  assert.deepEqual(last(ws).prices, { bombs: CATALOG.types.bombs.shopPrice, rescue: SHOP_NUMS.SHOP_RESCUE_PRICE });
   assert.deepEqual(last(ws).max, { bombs: CATALOG.types.bombs.max, rescue: SHOP_NUMS.SHOP_RESCUE_MAX });
-  assert.equal(last(ws).points, 500 - CATALOG.types.bombs.price);
+  assert.equal(last(ws).points, 500 - CATALOG.types.bombs.shopPrice);
   // the cap is the row's max
   w.kits.add("A", { type: "bombs", count: CATALOG.types.bombs.max - 1 });
   w.shop.onBuy(ws, { t: "buy", item: "bombs", n: 1 });
@@ -138,7 +138,7 @@ test("shop sells priced types only", () => {
 });
 
 test("shop bomb goes to pack", async () => {
-  const w = make({ A: 500 });
+  const w = make({ A: 5000 });
   const a = sock("A"), b = sock("B");
   const r = running(w, [a, b]);
   w.shop.onBuy(a, { t: "buy", item: "bombs", n: 2 });

@@ -80,7 +80,10 @@ const FIELDS = Object.freeze({
   spawnChance: [(v) => isNum(v) && v >= 0,                          "must be a number >= 0"],
   price:       [(v) => isInt(v) && v >= 0,                          "must be an integer >= 0"],
   // Market T1: opt-in flag; only `shop: true` types are shop wares
-  shop:        [(v) => typeof v === "boolean",                      "must be true or false"],
+  shop:        [(v, r) => v === false || (v === true && own.call(r, "shopPrice")),
+                                                                    "must be true (with a shopPrice) or false"],
+  // the shop's price of ONE piece (price is the market's, for a whole count)
+  shopPrice:   [(v) => isInt(v) && v >= 0,                          "must be an integer >= 0"],
 });
 
 // every row has these; its effect adds the rest (price is never required)

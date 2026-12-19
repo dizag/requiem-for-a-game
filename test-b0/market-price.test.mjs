@@ -13,16 +13,20 @@ test("market numbers", () => {
 });
 
 test("every type has its price; only bombs is shop:true", () => {
-  const want = { bombs: 50, shield: 80, speed: 60, dash: 40, jump: 40, life: 70 };
+  const want = { bombs: 1000, shield: 1600, speed: 1200, dash: 800, jump: 800, life: 1400 };
   for (const [n, p] of Object.entries(want)) assert.equal(CATALOG.types[n].price, p, n);
   assert.deepEqual(CATALOG.names.filter((n) => CATALOG.types[n].shop === true), ["bombs"]);
 });
 
-test("catalog accepts shop only as a boolean", () => {
+test("catalog accepts shop only as a boolean, and true only with a shopPrice", () => {
   const j = JSON.parse(JSON.stringify(ART));
   j.types.shield.shop = "yes";
   assert.throws(() => loadCatalog(j), /shield\.shop/);
   j.types.shield.shop = true;
+  assert.throws(() => loadCatalog(j), /shield\.shop must be true \(with a shopPrice\)/);
+  j.types.shield.shopPrice = 1.5;
+  assert.throws(() => loadCatalog(j), /shield\.shopPrice/);
+  j.types.shield.shopPrice = 2000;
   assert.equal(loadCatalog(j).types.shield.shop, true);
 });
 
@@ -34,8 +38,8 @@ const kitOf = (...pack) => ({ pack, hp: 3, rescue: 0 });
 const total = (k) => k.pack.reduce((a, s) => a + s.count, 0);
 
 test("unitPrice and feePctOf", () => {
-  assert.equal(unitPrice("shield"), 80);
-  assert.ok(Math.abs(unitPrice("bombs") - 50 / 3) < 1e-9);
+  assert.equal(unitPrice("shield"), 1600);
+  assert.ok(Math.abs(unitPrice("bombs") - 1000 / 3) < 1e-9);
   assert.equal(unitPrice("nope"), null);
   assert.equal(feePctOf(0, NUMS), 10);
   assert.equal(feePctOf(4, NUMS), 6);
@@ -44,12 +48,12 @@ test("unitPrice and feePctOf", () => {
 
 test("quote: worked examples", () => {
   const q = (k, g, t, h = 0) => quote(k, g, t, h, NUMS);
-  assert.deepEqual(q(kitOf(slot("bombs", 3)), "bombs", "shield"), { cost: 38, gives: 3, takes: 1 });
-  assert.deepEqual(q(kitOf(slot("shield", 1, CATALOG.types.shield.durTicks, 5)), "shield", "bombs"), { cost: 5, gives: 1, takes: 3 });
-  assert.equal(q(kitOf(slot("bombs", 1)), "bombs", "dash").cost, 28);
+  assert.deepEqual(q(kitOf(slot("bombs", 3)), "bombs", "shield"), { cost: 760, gives: 3, takes: 1 });
+  assert.deepEqual(q(kitOf(slot("shield", 1, CATALOG.types.shield.durTicks, 5)), "shield", "bombs"), { cost: 100, gives: 1, takes: 3 });
+  assert.equal(q(kitOf(slot("bombs", 1)), "bombs", "dash").cost, 547);
   const sh = CATALOG.types.shield.durTicks;
-  assert.equal(q(kitOf(slot("shield", 1, sh, 2)), "shield", "speed").cost, 34);
-  assert.equal(q(kitOf(slot("bombs", 3)), "bombs", "shield", 20).cost, 33);
+  assert.equal(q(kitOf(slot("shield", 1, sh, 2)), "shield", "speed").cost, 680);
+  assert.equal(q(kitOf(slot("bombs", 3)), "bombs", "shield", 20).cost, 648);
 });
 
 test("quote: refusals in order", () => {
@@ -74,9 +78,9 @@ test("swapKit: 4 bombs -> shield, and a repeat is refused", () => {
 
 test("quote: wear by left, no wear on a partial give, table order", () => {
   const sp = CATALOG.types.speed.durTicks;
-  assert.equal(quote(kitOf(slot("speed", 1, sp / 2)), "speed", "dash", 0, NUMS).cost, 14);
+  assert.equal(quote(kitOf(slot("speed", 1, sp / 2)), "speed", "dash", 0, NUMS).cost, 280);
   const sh = CATALOG.types.shield.durTicks;
-  assert.equal(quote(kitOf(slot("shield", 2, sh, 2)), "shield", "speed", 0, NUMS).cost, 6);
+  assert.equal(quote(kitOf(slot("shield", 2, sh, 2)), "shield", "speed", 0, NUMS).cost, 120);
   assert.equal(quote(kitOf(slot("shield", 1, sh, 5)), "bomb", "bomb", 0, NUMS).refused, "refused.marketItem");
 });
 
@@ -91,10 +95,10 @@ test("numbers-table: the market fee rows say taken / maze held, the rescue pair 
   assert.equal(keys.indexOf("SHOP_RESCUE_MAX"), keys.indexOf("SHOP_RESCUE_PRICE") + 1);
 });
 
-test("worthOf: whole points, rounded up (bombs: price 50 per 3)", async () => {
+test("worthOf: whole points, rounded up (bombs: price 1000 per 3)", async () => {
   const { worthOf } = await import("../src/plugins/market/price.js");
-  assert.equal(worthOf("bombs", 1), 17);
-  assert.equal(worthOf("bombs", 2), 34);
-  assert.equal(worthOf("bombs", 3), 50);
+  assert.equal(worthOf("bombs", 1), 334);
+  assert.equal(worthOf("bombs", 2), 667);
+  assert.equal(worthOf("bombs", 3), 1000);
   assert.equal(worthOf("nothing", 1), null);
 });

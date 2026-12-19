@@ -84,7 +84,7 @@ function make({ points = {} } = {}) {
 }
 
 test("marketIn from a square that is not that side's neighbour: refused, no stay", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   const ws = sock("A");
   const [s1, s2] = w.open;
   w.desk.onMarketIn(ws, { t: "marketIn", code: w.mk.code, from: w.nbOf(s2).code, side: s1 });
@@ -97,7 +97,7 @@ test("marketIn from a square that is not that side's neighbour: refused, no stay
 });
 
 test("marketIn: the state with all 4 exits (a closed side null), the package in hand stays", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   w.kits.save("A", bombs(3));
   w.book.add({ id: "m1", from: { x: 0, y: 0 }, dest: { x: 3, y: 0 }, dist: 3, reward: 300, until: 600000,
                where: "hand", code: "Q", cell: null, hint: null, cid: "A", seat: 0, handUntil: 1000 + HAND });
@@ -108,39 +108,39 @@ test("marketIn: the state with all 4 exits (a closed side null), the package in 
   assert.deepEqual(Object.keys(st.exits).sort(), ["E", "N", "S", "W"]);
   for (const s of Object.keys(WORLD.sides))
     assert.deepEqual(st.exits[s], w.open.includes(s) ? w.portal.toOf(w.nbOf(s), "A") : null, s);
-  assert.deepEqual(st, { t: "market", code: w.mk.code, exits: st.exits, kit: bombs(3), points: 100,
-                         prices: { bombs: 50, dash: 40, jump: 40, life: 70, shield: 80, speed: 60 },
+  assert.deepEqual(st, { t: "market", code: w.mk.code, exits: st.exits, kit: bombs(3), points: 2000,
+                         prices: { bombs: 1000, dash: 800, jump: 800, life: 1400, shield: 1600, speed: 1200 },
                          counts: { bombs: 3, dash: 1, jump: 1, life: 1, shield: 1, speed: 1 }, feePct: 10 });
   assert.equal(w.book.get("m1").handUntil, null);
   w.sweep.sweep(1000 + HAND * 2);
   assert.equal(w.book.get("m1").where, "hand");
 });
 
-test("swap bombs -> shield with 100 points: 62 left, the new kit", () => {
-  const w = make({ points: { A: 100 } });
+test("swap bombs -> shield with 2000 points: 1240 left, the new kit", () => {
+  const w = make({ points: { A: 2000 } });
   w.kits.save("A", bombs(3));
   const ws = sock("A");
   w.enter(ws);
-  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 38 });
-  assert.equal(w.wallets.points("A"), 62);
+  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 760 });
+  assert.equal(w.wallets.points("A"), 1240);
   const kit = { pack: [{ type: "shield", count: 1, ...fresh(CATALOG, "shield") }], hp: HP, rescue: 0 };
   assert.deepEqual(w.kits.kitOf("A"), kit);
   const st = last(ws);
   assert.equal(st.refused, undefined);
-  assert.equal(st.points, 62);
+  assert.equal(st.points, 1240);
   assert.deepEqual(st.kit, kit);
 });
 
 test("swap with a stale cost: refused.marketPrice, nothing moves", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   w.kits.save("A", bombs(3));
   const ws = sock("A");
   w.enter(ws);
   w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 30 });
   assert.equal(last(ws).refused, "refused.marketPrice");
-  assert.equal(w.wallets.points("A"), 100);
+  assert.equal(w.wallets.points("A"), 2000);
   assert.deepEqual(w.kits.kitOf("A"), bombs(3));
-  assert.equal(last(ws).points, 100);
+  assert.equal(last(ws).points, 2000);
 });
 
 test("swap with 10 points: refused.marketFunds, nothing moves", () => {
@@ -148,33 +148,33 @@ test("swap with 10 points: refused.marketFunds, nothing moves", () => {
   w.kits.save("A", bombs(3));
   const ws = sock("A");
   w.enter(ws);
-  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 38 });
+  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 760 });
   assert.equal(last(ws).refused, "refused.marketFunds");
   assert.equal(w.wallets.points("A"), 10);
   assert.deepEqual(w.kits.kitOf("A"), bombs(3));
 });
 
 test("a double swap: the second is refused.marketGive, charged once", async () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   w.kits.save("A", bombs(3));
   const ws = sock("A");
   w.enter(ws);
-  const m = { t: "swap", give: "bombs", take: "shield", cost: 38 };
+  const m = { t: "swap", give: "bombs", take: "shield", cost: 760 };
   w.desk.onSwap(ws, m);
   w.desk.onSwap(ws, m);
   assert.equal(last(ws).refused, "refused.marketGive");
-  assert.equal(w.wallets.points("A"), 62);
+  assert.equal(w.wallets.points("A"), 1240);
   const ledger = (await w.store.getLedger("A")).filter((e) => e.why === "market");
-  assert.deepEqual(ledger.map((e) => [e.delta, e.ref]), [[-38, "bombs>shield"]]);
+  assert.deepEqual(ledger.map((e) => [e.delta, e.ref]), [[-760, "bombs>shield"]]);
 });
 
 test("swap without marketIn: refused.marketAway", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   w.kits.save("A", bombs(3));
   const ws = sock("A");
-  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 38 });
+  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 760 });
   assert.equal(last(ws).refused, "refused.marketAway");
-  assert.equal(w.wallets.points("A"), 100);
+  assert.equal(w.wallets.points("A"), 2000);
   assert.deepEqual(w.kits.kitOf("A"), bombs(3));
 });
 
@@ -182,19 +182,19 @@ test("swap without marketIn: refused.marketAway", () => {
 // cannot swap (the room's hero keeps the old kit: a bait + a pack report
 // would copy artifacts), and a marketIn does not freeze the hand clock then
 test("swap while a live seat holds the hero: refused.marketAway, nothing moves", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   w.kits.save("A", bombs(3));
   const ws = sock("A");
   w.enter(ws);
   w.kits.seatOf = (pid) => (pid === "A" ? { r: { code: "R1" }, seat: 0 } : null);
-  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 38 });
+  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 760 });
   assert.equal(last(ws).refused, "refused.marketAway");
-  assert.equal(w.wallets.points("A"), 100);
+  assert.equal(w.wallets.points("A"), 2000);
   assert.deepEqual(w.kits.kitOf("A"), bombs(3));
 });
 
 test("marketIn while a live seat holds the hero: the package in hand keeps its clock", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   w.book.add({ id: "m1", from: { x: 0, y: 0 }, dest: { x: 3, y: 0 }, dist: 3, reward: 300, until: 600000,
                where: "hand", code: "Q", cell: null, hint: null, cid: "A", seat: 0, handUntil: 1000 + HAND });
   w.kits.seatOf = (pid) => (pid === "A" ? { r: { code: "R1" }, seat: 0 } : null);
@@ -203,7 +203,7 @@ test("marketIn while a live seat holds the hero: the package in hand keeps its c
 });
 
 test("a join leaves the market: no stay, {t:market} answers code null", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   const ws = sock("A");
   w.enter(ws);
   w.desk.onMarket(ws);
@@ -249,12 +249,12 @@ test("the market's refusal keys are in en and bg", () => {
 
 // ---- final review fixes ----
 test("final fix 2: a swap's answer carries ack swap; marketIn and the reload answer do not", () => {
-  const w = make({ points: { A: 100 } });
+  const w = make({ points: { A: 2000 } });
   w.kits.save("A", bombs(3));
   const ws = sock("A");
   w.enter(ws);
   assert.equal(last(ws).ack, undefined);
-  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 38 });
+  w.desk.onSwap(ws, { t: "swap", give: "bombs", take: "shield", cost: 760 });
   assert.equal(last(ws).ack, "swap");
   w.desk.onMarket(ws);
   assert.equal(last(ws).ack, undefined);

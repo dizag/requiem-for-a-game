@@ -155,11 +155,11 @@ test("receiver over the cap: surplus to poster; poster over the cap: price x lef
   w2.deliver(id2);
   assert.equal(countOf(w2.kits, "B", "bombs"), 10);
   assert.equal(countOf(w2.kits, "P", "bombs"), 10);
-  assert.equal(w2.wallets.points("P"), 50);              // 3 bombs: price 50 per 3
+  assert.equal(w2.wallets.points("P"), 1000);             // 3 bombs: price 1000 per 3
 });
 
-test("poster full, 1 or 2 bombs left over: whole points rounded up (17, 34)", () => {
-  for (const [count, points] of [[1, 17], [2, 34]]) {
+test("poster full, 1 or 2 bombs left over: whole points rounded up (334, 667)", () => {
+  for (const [count, points] of [[1, 334], [2, 667]]) {
     const w = make({ points: { P: 0, T: 0 }, kits: { B: { bombs: 10 }, P: { bombs: 10 } } });
     const B = w.maze("B");
     w.deliver(w.courier(B, { type: "bombs", count, where: "carried" }));

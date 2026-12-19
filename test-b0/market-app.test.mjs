@@ -21,8 +21,8 @@ import WORLD from "../src/config/world.json" with { type: "json" };
 const KIT = { pack: [{ type: "bombs", count: 3, left: null, hp: null }, { type: "dash", count: 1, left: null, hp: null }],
               hp: 5, rescue: 0 };
 const FOREIGN = { code: "EEE", map: "m2", x: 3, y: 0, whose: "foreign", label: "Ann", fee: 30 };
-const STATE = { t: "market", code: "MKT", points: 100, feePct: 10, kit: KIT,
-  prices: { bombs: 50, shield: 80, speed: 60, dash: 40, jump: 40, life: 70 },
+const STATE = { t: "market", code: "MKT", points: 2000, feePct: 10, kit: KIT,
+  prices: { bombs: 1000, shield: 1600, speed: 1200, dash: 800, jump: 800, life: 1400 },
   counts: { bombs: 3, shield: 1, speed: 1, dash: 1, jump: 1, life: 1 },
   exits: { N: null, E: FOREIGN, S: { code: "SSS", map: "m1", whose: "mine", label: "me" },
            W: { code: "WWW", map: "m3", whose: "empty", label: "" } } };
@@ -57,7 +57,7 @@ test("model: a reply without a code keeps the page and shows its refusal", () =>
 
 test("model: points, fee and the kit as lang keys", () => {
   const p = opened().panel();
-  assert.deepEqual(p.points, { key: "market.points", args: { points: 100 } });
+  assert.deepEqual(p.points, { key: "market.points", args: { points: 2000 } });
   assert.deepEqual(p.fee, { key: "market.fee", args: { pct: 10 } });
   assert.deepEqual(p.kit.map((r) => [r.type, r.name.key, r.count, r.given]),
                    [["bombs", "art.bombs", 3, true], ["dash", "art.dash", 1, false]]);
@@ -72,7 +72,7 @@ test("model: a ware's cost is price.js quote() for the give/take pair", () => {
     const q = quote(KIT, "bombs", w.take, 0, NUMS(10));
     assert.deepEqual(w.cost, { key: "market.cost", args: { cost: q.cost } }, w.take);
     assert.equal(w.name.key, "art." + w.take);
-    assert.equal(w.can, q.cost <= 100, w.take);
+    assert.equal(w.can, q.cost <= STATE.points, w.take);
   }
   m.selectGive("dash");
   const p2 = m.panel();
@@ -165,7 +165,7 @@ test("commands: a second swap while one waits sends nothing", () => {
   assert.equal(r.c.swap("jump"), false, "any swap waits for the answer");
   assert.deepEqual(r.log, [["swap", "bombs", "dash", cost]]);
   assert.deepEqual(r.c.busy(), ["dash"]);
-  r.c.onMsg({ ...STATE, points: 100 - cost, ack: "swap" });
+  r.c.onMsg({ ...STATE, points: STATE.points - cost, ack: "swap" });
   assert.deepEqual(r.c.busy(), [], "the answer ends the wait");
   assert.equal(r.c.swap("jump"), true, "then a new swap goes");
   assert.equal(r.log.length, 2);
@@ -376,7 +376,7 @@ test("view: renders points, pack, wares and exits from lang keys", () => {
   v.render({ ...m.panel(), busy: [] });
   assert.equal(host.hidden, false);
   const win = host.children[0];
-  assert.equal(part(win, "data-market-points").textContent, t("market.points", { points: 100 }));
+  assert.equal(part(win, "data-market-points").textContent, t("market.points", { points: 2000 }));
   const gives = win.querySelectorAll('[data-market-x="give"]');
   assert.deepEqual(gives.map((g) => [g.getAttribute("value"), g.checked]), [["bombs", true], ["dash", false]]);
   const wares = win.querySelectorAll('[data-market-x="swap"]');
@@ -414,7 +414,9 @@ test("view: clicks and the give choice call the commands; a disabled button does
   const calls = [];
   const v = createMarketView(doc, { give: (x) => calls.push(["give", x]), swap: (x) => calls.push(["swap", x]),
     exit: (s, h) => calls.push(["exit", s, h]), home: () => calls.push(["home"]) });
-  v.render({ ...opened({ ...STATE, points: 29 }).panel(), busy: [] });
+  const rich = opened(STATE).panel(), poor = opened({ ...STATE, points: 29 }).panel();
+  // the dash is payable, the shield and the transit are not
+  v.render({ ...rich, exits: poor.exits, wares: rich.wares.map((w) => (w.take === "dash" ? w : { ...w, can: false })), busy: [] });
   const win = host.children[0];
   const btn = (sel) => win.querySelector(sel);
   btn('[data-take="dash"]').fire("click");

@@ -33,6 +33,7 @@ const sock = (cid) => {
 const lastOf = (ws, t) => ws.sent.filter((m) => m.t === t).at(-1);
 const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
+const PER_SQ = SHOP_NUMS.MISSION_PER_SQUARE;   // the least reward for one square
 function make({ points = {}, kits: kitsOf = {} } = {}) {
   let now = 1000;
   const clock = { now: () => now };
@@ -102,14 +103,14 @@ const countOf = (w, pid, type) => {
 };
 
 test("post: reward and full pieces leave the poster, record waits at the market", () => {
-  const w = make({ points: { P: 1000 }, kits: { P: { shield: 3 } } });
+  const w = make({ points: { P: 10000 }, kits: { P: { shield: 3 } } });
   const B = w.maze("B", "P");
   const dist = manhattan(w.mk, B);
   const poster = w.person("P");
-  w.courier.onPost(poster, { dest: B, type: "shield", n: 2, reward: 100 * dist + 50 });
+  w.courier.onPost(poster, { dest: B, type: "shield", n: 2, reward: PER_SQ * dist + 50 });
   const m = w.book.find((o) => o.poster === "P")[0];
   assert.equal(m.where, "market");
-  assert.equal(m.reward, 100 * dist + 50);
+  assert.equal(m.reward, PER_SQ * dist + 50);
   assert.deepEqual(m.cargo, { type: "shield", count: 2 });
   assert.deepEqual(m.from, { x: w.mk.x, y: w.mk.y });
   assert.deepEqual(m.dest, B);
@@ -117,13 +118,13 @@ test("post: reward and full pieces leave the poster, record waits at the market"
   assert.equal(m.code, w.mk.code);
   assert.equal(m.until, 1000 + SHOP_NUMS.MISSION_DEADLINE_MS);
   assert.equal(m.cid, null);
-  assert.equal(w.wallets.points("P"), 1000 - (100 * dist + 50));
+  assert.equal(w.wallets.points("P"), 10000 - (PER_SQ * dist + 50));
   assert.equal(countOf(w, "P", "shield"), 1);
   assert.equal(lastOf(poster, "market").code, w.mk.code);
 });
 
 test("kit-gift: worn current piece is never sent: sendable = count - 1", () => {
-  const w = make({ points: { P: 1000 }, kits: { P: { shield: 3 } } });
+  const w = make({ points: { P: 10000 }, kits: { P: { shield: 3 } } });
   assert.equal(sendable(w.kits.kitOf("P"), "shield"), 3);
   wearShield(w, "P");
   assert.equal(sendable(w.kits.kitOf("P"), "shield"), 2);
@@ -156,13 +157,13 @@ test("kit-gift: giftTo adds up to the cap and stamps a live seat", () => {
 });
 
 test("a worn current piece is never sent through post: n over sendable is refused.courierCargo", () => {
-  const w = make({ points: { P: 1000 }, kits: { P: { shield: 3 } } });
+  const w = make({ points: { P: 10000 }, kits: { P: { shield: 3 } } });
   const B = w.maze("B", "P");
   wearShield(w, "P");
   const poster = w.person("P");
-  w.courier.onPost(poster, { dest: B, type: "shield", n: 3, reward: 500 });
+  w.courier.onPost(poster, { dest: B, type: "shield", n: 3, reward: PER_SQ * 5 });
   assert.equal(lastOf(poster, "market").refused, "refused.courierCargo");
-  w.courier.onPost(poster, { dest: B, type: "shield", n: 2, reward: 500 });
+  w.courier.onPost(poster, { dest: B, type: "shield", n: 2, reward: PER_SQ * 5 });
   assert.equal(w.book.find((o) => o.poster === "P").length, 1);
   assert.equal(countOf(w, "P", "shield"), 1);
 });
@@ -171,16 +172,16 @@ test("reward below the minimum: refused.courierReward; guest: refused.marketGues
   const w = make({ points: { P: 100000, "g-1": 5000 }, kits: { P: { shield: 9 }, "g-1": { shield: 3 } } });
   const B = w.maze("B", "P"); w.knowledge.addKnown("g-1", B.x, B.y);
   const dist = manhattan(w.mk, B), poster = w.person("P"), guest = w.person("g-1");
-  for (const reward of [100 * dist - 1, 1.5, "300", undefined]) {
+  for (const reward of [PER_SQ * dist - 1, 1.5, "300", undefined]) {
     w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward });
     assert.equal(lastOf(poster, "market").refused, "refused.courierReward", String(reward));
   }
   assert.equal(w.wallets.points("P"), 100000);
-  w.courier.onPost(guest, { dest: B, type: "shield", n: 1, reward: 100 * dist });
+  w.courier.onPost(guest, { dest: B, type: "shield", n: 1, reward: PER_SQ * dist });
   assert.equal(lastOf(guest, "market").refused, "refused.marketGuest");
-  for (let i = 0; i < 3; i++) w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward: 100 * dist });
+  for (let i = 0; i < 3; i++) w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward: PER_SQ * dist });
   assert.equal(w.book.find((o) => o.poster === "P").length, 3);
-  w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward: 100 * dist });
+  w.courier.onPost(poster, { dest: B, type: "shield", n: 1, reward: PER_SQ * dist });
   assert.equal(lastOf(poster, "market").refused, "refused.courierMax");
   assert.equal(w.book.find((o) => o.poster === "P").length, 3);
   const ids = new Set(w.book.find((o) => o.poster === "P").map((o) => o.id));

@@ -156,7 +156,7 @@ test("reward is perSquare times dist", () => {
   room(w, ["A"]);
   const m = w.spawn.tick();
   assert.equal(m.dist, 3);
-  assert.equal(m.reward, 300);
+  assert.equal(m.reward, 3 * DEFAULTS.MISSION_PER_SQUARE);
   assert.equal(m.until, NOW + DEFAULTS.MISSION_DEADLINE_MS);
   assert.equal(m.where, "floor");
   assert.equal(m.cell, null);
