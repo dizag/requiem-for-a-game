@@ -19,7 +19,7 @@ const { createWallets } = require("../relay-wallet.cjs");
 const { openStore } = require("../relay-store.cjs");
 const { PlayerMove } = require("../server/identity/player-move.cjs");
 const { buildEconomy } = require("../server/compose/economy.cjs");
-// artifacts T1: the bomb's shop price (420) and cap (10) are the artifacts catalog's
+// artifacts T1: the bomb's shop price (480) and cap (10) are the artifacts catalog's
 const { SHOP_NUMS } = require("../server/mission/shop-nums.cjs");
 const { CATALOG } = await import("../src/plugins/artifacts/catalog.js");
 // artifacts T10: a kit is {pack, hp, rescue}; the ware "bombs" goes into the pack
@@ -68,18 +68,18 @@ const running = (w, players, code = "SH1") => {
 };
 const stamped = (r) => [...r.cmds.values()].flat().map(([, c]) => c);
 
-test("buy a bomb outside a maze: charged 420, kit +1, no stamp", async () => {
+test("buy a bomb outside a maze: charged 480, kit +1, no stamp", async () => {
   const w = make({ points: { A: 490 } });
   const ws = sock("A");
   w.shop.onBuy(ws, { t: "buy", item: "bombs", n: 1 });
-  assert.equal(w.wallets.points("A"), 70);
+  assert.equal(w.wallets.points("A"), 10);
   assert.deepEqual(w.kits.kitOf("A"), KIT(1, 0));
   assert.deepEqual(xs(ws), []);
-  assert.deepEqual(last(ws), { t: "shop", points: 70, kit: KIT(1, 0),
-                               prices: { bombs: 420, rescue: 4000 }, max: { bombs: 10, rescue: 1 } });
+  assert.deepEqual(last(ws), { t: "shop", points: 10, kit: KIT(1, 0),
+                               prices: { bombs: 480, rescue: 4000 }, max: { bombs: 10, rescue: 1 } });
   await flush();
   assert.deepEqual(await w.store.loadKits(), { A: KIT(1, 0) });
-  assert.deepEqual((await w.store.getLedger("A")).filter((e) => e.why === "shop").map((e) => [e.delta, e.why, e.ref]), [[-420, "shop", "bombs"]]);
+  assert.deepEqual((await w.store.getLedger("A")).filter((e) => e.why === "shop").map((e) => [e.delta, e.why, e.ref]), [[-480, "shop", "bombs"]]);
 });
 
 test("an old page's \"bomb\" is the ware \"bombs\" (one alias map)", () => {
@@ -101,7 +101,7 @@ test("onShop answers the shop state", () => {
   const ws = sock("A");
   w.shop.onShop(ws);
   assert.deepEqual(last(ws), { t: "shop", points: 30, kit: KIT(0, 0),
-                               prices: { bombs: 420, rescue: 4000 }, max: { bombs: 10, rescue: 1 } });
+                               prices: { bombs: 480, rescue: 4000 }, max: { bombs: 10, rescue: 1 } });
   const anon = sock(undefined);
   w.shop.onShop(anon);
   w.shop.onBuy(anon, { item: "bombs", n: 1 });
@@ -180,14 +180,14 @@ test("seat leaves at the same moment: stamp null, charged once, item kept in the
   w.shop.onBuy(b, { item: "bombs", n: 1 });
   assert.deepEqual(results, [null]);
   assert.deepEqual(stamped(r), []);
-  assert.equal(w.wallets.points("B"), 4580);
+  assert.equal(w.wallets.points("B"), 4520);
   assert.deepEqual(w.kits.kitOf("B"), KIT(1, 0));
   // the next join's kit stamp gives it
   w.stamps.stamp = realStamp;
   b.readyState = 1;
   emitJoined(w.events, r, 1, b);
   assert.deepEqual(stamped(r), [{ k: "kit", seat: 1, ...KIT(1, 0) }]);
-  assert.equal(w.wallets.points("B"), 4580);
+  assert.equal(w.wallets.points("B"), 4520);
 });
 
 test("capped report keeps the kit, no refund", async () => {

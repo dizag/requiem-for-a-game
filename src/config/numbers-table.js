@@ -124,6 +124,8 @@ export const TABLE = {
   WORLD_FLUSH_MS: N("world.flush",                     "secMs",         100,   60000,  "ms",    "How often the relay writes the world to its data file."),
   WALLET_LEDGER_KEEP: N("wallet.ledgerKeep",           "plain",         1,     10000,  "entries", "Wallet ledger entries kept per player."),
   WALLET_EARN_MAX: N("wallet.earnMax",                 "plain",         1,     1000000000, "points", "The most points one stay in a maze may add to a wallet (a page reports its own score)."),
+  WALLET_RATE_MAZE: N("wallet.rate.maze-28x31-portals",  "plain",      1,     200,    "%",     "What the score made in a maze on the classic 28x31 map is worth in the wallet, in % of the score."),
+  WALLET_RATE_WEAVE: N("wallet.rate.weave-50x70-portals", "plain",     1,     200,    "%",     "What the score made in a maze on the big 50x70 map is worth in the wallet, in % of the score (it has 3.6 times the dots)."),
   TRANSIT_FEE:    N("transit.fee",                     "plain",         0,     100000, "points", "Default points a transit pays to enter another player's maze."),
   TRANSIT_FEE_MIN: N("transit.feeMin",                 "plain",         0,     100000, "points", "The lowest transit fee a maze may ask."),
   TRANSIT_FEE_MAX: N("transit.feeMax",                 "plain",         0,     100000, "points", "The highest transit fee a maze may ask."),

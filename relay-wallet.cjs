@@ -9,6 +9,7 @@
 // goes on to the store's addPoints without waiting (its ledger and file).
 "use strict";
 const { DEFAULTS } = require("./src/config/numbers.js");
+const { bankedOf } = require("./src/config/wallet-rate.js");
 
 // a finite number as an integer, else null
 const num = (v) => (typeof v === "number" && Number.isFinite(v)) ? Math.round(v) : null;
@@ -24,13 +25,14 @@ function feeOf(slot, n = DEFAULTS) {
   return Math.min(Math.max(a, b), Math.max(Math.min(a, b), want));
 }
 
-/* final review: earnOf(score, n) -> the points one stay may add: an
-   integer score >= 0 (a page reports its own), cut to n.WALLET_EARN_MAX;
+/* final review: earnOf(score, map, n) -> the points one stay may add:
+   an integer score >= 0 (a page reports its own), at the map's rate (owner
+   2026-12-20, src/config/wallet-rate.js), cut to n.WALLET_EARN_MAX;
    null for anything else (no gain). */
-function earnOf(score, n = DEFAULTS) {
+function earnOf(score, map, n = DEFAULTS) {
   if (!Number.isSafeInteger(score) || score < 0) return null;
   const max = num(n.WALLET_EARN_MAX) ?? DEFAULTS.WALLET_EARN_MAX;
-  return Math.min(score, max);
+  return Math.min(bankedOf(score, map, n), max);
 }
 
 // store = the storage controller; onErr(pid) -> the catch for its addPoints;

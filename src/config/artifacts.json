@@ -5,7 +5,7 @@
   "view":  { "jumpKeep": 1 },
   "types": {
     "bombs":  { "effect": "bombs",  "count": 3, "max": 10,
-                "icon": "bomb",   "sprite": "bombBox", "spawnChance": 4, "price": 1000, "shop": true, "shopPrice": 420 },
+                "icon": "bomb",   "sprite": "bombBox", "spawnChance": 4, "price": 1000, "shop": true, "shopPrice": 480 },
     "shield": { "effect": "shield", "hp": 5, "duration": 30, "blocks": ["bomb", "shot"],
                 "icon": "shield", "sprite": "shield",  "spawnChance": 2, "price": 1600 },
     "speed":  { "effect": "speed",  "speed": 130, "duration": 20,

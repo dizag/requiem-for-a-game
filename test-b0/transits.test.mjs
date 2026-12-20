@@ -10,6 +10,7 @@ const { Transits } = require("../server/transit/transits.cjs");
 const { RelayEvents } = require("../server/events.cjs");
 const Wallet = require("../relay-wallet.cjs");
 const { DEFAULTS } = require("../src/config/numbers.js");
+const { bankedOf } = require("../src/config/wallet-rate.js");
 
 const sock = (cid, extra = {}) => {
   const s = { cid, readyState: 1, sent: [], room: null, idx: -1, ...extra };
@@ -92,6 +93,16 @@ test("earned is capped by WALLET_EARN_MAX", () => {
   assert.equal(t.wallets.points("cid-A"), DEFAULTS.WALLET_EARN_MAX);
   t.transits.onEarned(ws, { code: "R2", score: -1 });      // no gain: the stay stays
   assert.equal(ws.stays.has("R2"), true);
+});
+
+test("a stay in a big maze brings its map's share of the score to the wallet", () => {
+  const t = make(), big = "weave-50x70-portals";
+  t.transits.homes = { grid: { byCode: (code) => (code === "BIG" ? { form: big } : null) } };
+  const ws = { cid: "big-pid", stays: new Set(["BIG", "R1"]), send() {} };
+  t.transits.onEarned(ws, { code: "BIG", score: 1000 });
+  assert.equal(t.wallets.points("big-pid"), bankedOf(1000, big));
+  t.transits.onEarned(ws, { code: "R1", score: 1000 });   // no square: the whole score
+  assert.equal(t.wallets.points("big-pid"), bankedOf(1000, big) + 1000);
 });
 
 test("going back within the resume window pays no new fee", () => {

@@ -40,6 +40,7 @@ import { createFirebaseAuth } from "../adapters/auth-firebase/firebase-auth.js";
 import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
 import { WalletWiring } from "./wallet/wiring.js";
+import { bankedOf } from "../config/wallet-rate.js";
 import { PortalWiring } from "./portal/wiring.js";
 import { WorldMapWiring } from "./worldmap/wiring.js";
 import { mapPickWatch } from "./worldmap/map-pick.js";
@@ -359,7 +360,8 @@ const bait = new BaitWiring({ net: econNet, code: () => command.target.viewing()
   inRoom: () => !!state.cur, kit: () => shop.model.state.kit.pack });
 const slotIn = (root, name) => root.querySelector('[data-slot="' + name + '"]');
 // owner 2026-12-19: my points, on top of the maze and of the world map
-const wallet = new WalletWiring({ places: { hud: $("walletHud"), map: slotIn($("worldMap"), "wallet") }, gained: portal.gained, t });
+const wallet = new WalletWiring({ places: { hud: $("walletHud"), map: slotIn($("worldMap"), "wallet") }, 
+  gained: () => bankedOf(portal.gained(), shell.mapName()), t });
 fee.mount("map", slotIn($("worldMap"), "fee")); tempo.mount("map", slotIn($("worldMap"), "tempo"));
 shop.mount($("hudShop")); fee.mount("hud", $("hudFee")); tempo.mount("hud", $("hudTempo"));
 // economy Task 15: the delivery window; the relay's {t:"mission"} reaches

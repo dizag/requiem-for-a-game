@@ -91,9 +91,9 @@ const TODAY = {
   ART_SPAWN_EVERY: 900, ART_ON_MAP: 3, HERO_HP: 5, HERO_HP_MAX: 10,
   BOMB_SHIELD_DAMAGE: 2, BOMB_KILLS: 1,
   // world-map Task 4 (new numbers): the store writes every 2 s, keeps 100
-  // ledger entries per player; transit fee 10 (owner 2026-12-08), a slider 10..100 step 1
+  // ledger entries per player; transit fee 100, a slider 50..350 step 10 (owner 2026-12-20)
   WORLD_FLUSH_MS: 2000, WALLET_LEDGER_KEEP: 100,
-  TRANSIT_FEE: 10, TRANSIT_FEE_MIN: 10, TRANSIT_FEE_MAX: 100, TRANSIT_FEE_STEP: 1,
+  TRANSIT_FEE: 100, TRANSIT_FEE_MIN: 50, TRANSIT_FEE_MAX: 350, TRANSIT_FEE_STEP: 10,
   // world-map Task 11 (a new number): the page's world map, 24 px per square
   WORLDMAP_CELL_PX: 40, WORLDMAP_PULSE_MS: 900, WORLDMAP_PING_MS: 1400, WORLDMAP_GOAL_MS: 1600, WORLDMAP_FRAME_PX: 2, WAIT_MAX: 8000, MARKET_WAIT_MS: 8000, WAIT_SPIN: 900, PLAN_WAIT_RING: 90, PLAN_WAIT_MIN: 6,
   EVENT_LOG_SHOW_MS: 4500, EVENT_LOG_FADE_MS: 600, EVENT_LOG_MAX: 5, EVENT_LOG_DOTS_STEP: 25,
@@ -101,7 +101,7 @@ const TODAY = {
   TEMPO_BASE_MAZE: 160, TEMPO_BASE_WEAVE: 160, TEMPO_MIN: 80, TEMPO_MAX: 150,
   TEMPO_STEP: 5, TEMPO_COUNTDOWN: 100, TEMPO_COOLDOWN: 20000,
   // world-map final review (a new number): one stay adds at most 100000 points
-  WALLET_EARN_MAX: 100000,
+  WALLET_EARN_MAX: 100000, WALLET_RATE_MAZE: 100, WALLET_RATE_WEAVE: 28,
   // economy T1 (new numbers, economy spec 2026-11-21): a package every 60 s,
   // at most 3 open, 2..4 squares away, 100 points per square, 10 min life;
   // shop: rescue 4000, at most 1 rescue held

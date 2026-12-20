@@ -49,7 +49,7 @@ node tools/dev-smoke.cjs --url ws://127.0.0.1:8787/room
 | `PAC_N` | 16 | най-много места в стая | `net-server.js:99` |
 | `PAC_ATTACK_COOL` | 0 | изчакване между атаки | `net-server.js:81` |
 | `PAC_XC_HOLD` | 60 s | колко релето пази команда на собственика | `net-server.js:88` |
-| `PAC_TRANSIT_FEE` | 10 | такса за транзит по подразбиране | `net-server.js:91` |
+| `PAC_TRANSIT_FEE` | 100 | такса за транзит по подразбиране | `net-server.js:91` |
 | `PAC_LOG` | 400 | дължина на лога | `net-server.js:95` |
 | `PAC_ARCH`, `PAC_ARCH_BYTES` | 100, 4 MB | архив на стаите | `net-server.js:97-98` |
 | `PAC_RESUME_MS` | 15 s | прозорец за връщане на място | `net-server.js:101` |

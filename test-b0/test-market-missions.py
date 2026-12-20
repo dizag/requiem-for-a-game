@@ -1,6 +1,6 @@
 # test-b0/test-market-missions.py — Market part 2 (missions at the market,
 # 98d3f2c): the browser gate on a real relay (its own free port,
-# PAC_DEBUG_OPEN=1, PAC_DATA=<tmp file>, PAC_TRANSIT_FEE=10, a fixed
+# PAC_DEBUG_OPEN=1, PAC_DATA=<tmp file>, PAC_TRANSIT_FEE=50, a fixed
 # PAC_ID_KEY). Three tabs, each its own browser context and its own ACCOUNT
 # (postCourier refuses guests): the gate signs their tickets with the fixed
 # key (server/identity/id-tickets.cjs) and puts them in pac.ids / pac.me.
@@ -48,7 +48,7 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.environ.get("PAC_PAGE", "index.html")
 SHOTS = os.environ.get("PAC_SHOTS") or os.path.join(HERE, "shots", "market-live")
-FEE = 10                       # PAC_TRANSIT_FEE (transit.feeMin)
+FEE = 50                       # PAC_TRANSIT_FEE (transit.feeMin)
 RESUME_MS = 2000
 SIEGE_SEATS = 8
 ID_KEY = "test-market-missions-key"

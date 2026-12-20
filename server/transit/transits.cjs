@@ -92,11 +92,16 @@ class Transits {
   endTransits(r) {
     if (r.transits) for (const seat of Array.from(r.transits.keys())) this.endTransit(r, seat);
   }
+  // the map of the square `code`; undefined for a room with no square
+  mapOf(code) {
+    const grid = this.homes.grid, sq = grid ? grid.byCode(code) : null;
+    return sq ? sq.form : undefined;
+  }
   /* {t:"earned", code, score}: the points of a stay in room `code` (a room
      this socket sat in, once per stay) go to its CID's wallet — at most
      WALLET_EARN_MAX (final review: the score is the page's own word) */
   onEarned(ws, m) {
-    const code = String(m.code), gain = Wallet.earnOf(m.score);
+    const code = String(m.code), gain = Wallet.earnOf(m.score, this.mapOf(code));
     if (!ws.cid || !ws.stays || !ws.stays.has(code) || gain === null) return;
     ws.stays.delete(code);
     this.wallets.add(ws.cid, gain, "earned", code);

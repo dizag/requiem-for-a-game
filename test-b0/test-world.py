@@ -1,6 +1,6 @@
 # test-b0/test-world.py — world-map Task 12: the browser gate of the world
 # map on a real relay (its own port, PAC_DEBUG_OPEN=1, PAC_DATA=<tmp file>,
-# PAC_RESUME_MS=2000, PAC_TRANSIT_FEE=10). Two tabs, each its own browser
+# PAC_RESUME_MS=2000, PAC_TRANSIT_FEE=50). Two tabs, each its own browser
 # context (its own CID, nick set in the lobby): A "alpha", B "bravo".
 #   W1  A opens MY MAZE first: square (0,0) (maze-28x31-portals); B
 #       second: (1,0) (classic too: new squares take the classic form,
@@ -43,7 +43,7 @@ from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.environ.get("PAC_PAGE", "index.html")
-FEE = 10                       # PAC_TRANSIT_FEE (the clamp's minimum, transit.feeMin)
+FEE = 50                       # PAC_TRANSIT_FEE (the clamp's minimum, transit.feeMin)
 RESUME_MS = 2000
 SIEGE_SEATS = 8
 # src/config/world.json: (0,0) is idx 0 -> forms[0], (1,0) idx 1 -> forms[1]

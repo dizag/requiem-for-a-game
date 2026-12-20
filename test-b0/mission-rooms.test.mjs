@@ -87,7 +87,7 @@ test("a buy while seated in a room without the mission plugin stays in the kit",
   const r = running(w, [a], ["terrain", "dots"]);
   w.shop.onBuy(a, { item: "bombs", n: 1 });
   assert.deepEqual(stamped(r), []);
-  assert.equal(w.shop.wallets.points("A"), 500 - 420);
+  assert.equal(w.shop.wallets.points("A"), 500 - 480);
   assert.deepEqual(w.kits.kitOf("A"), KIT(1, 0));
   const last = a.sent.filter((m) => m.t === "shop").at(-1);
   assert.equal(last.refused, undefined);

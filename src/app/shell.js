@@ -123,6 +123,8 @@ function createShell(opts){
     } catch (e){ return { text: null, err: "\"" + file + "\" not loaded" }; }
   }
   const mapFile = () => curFile;
+  // the map's name, as world.json and the numbers know it (no extension)
+  const mapName = () => curFile.replace(NAMES.hasExt, "");
   // the world options the URL asks for (the same link for everyone): the
   // map's text (none loaded = none: createWorld then refuses the world)
   function mapOpts(){
@@ -158,7 +160,7 @@ function createShell(opts){
   // entry, or a new one the relay gave); cid / myId / conquestCode follow
   const useId = (id) => { if (typeof id === "string" && id) CID = id; };
   return { params: P, get cid(){ return CID; }, useId, myId, myNick, setNick, conquestCode,
-           loadMap, mapFile, mapOpts, mapErr: () => mapErr, fetchRooms, fetchRoomMap, layoutOf };
+           loadMap, mapFile, mapName, mapOpts, mapErr: () => mapErr, fetchRooms, fetchRoomMap, layoutOf };
 }
 
 export { createShell, readParams, stripBom, byCode, roomMapOf };

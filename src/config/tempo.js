@@ -9,22 +9,13 @@
 "use strict";
 
 import { DEFAULTS } from "./numbers.js";
-import { TABLE } from "./numbers-table.js";
+import { perMap } from "./per-map.js";
 
 // the neutral percent: a maze at 100 runs at the normal speed
 export const TEMPO_PCT = 100;
 
-const BASE_AT = "tempo.base.";
-// {map name: the number's key}, from the table's own paths
-const BASE_KEY = Object.freeze(Object.fromEntries(Object.entries(TABLE)
-  .filter(([, e]) => e.at.startsWith(BASE_AT))
-  .map(([k, e]) => [e.at.slice(BASE_AT.length), k])));
-const own = Object.prototype.hasOwnProperty;
-
 // The base percent of a map; TEMPO_PCT for a map with no row.
-export function tempoBase(form, nums = DEFAULTS) {
-  return own.call(BASE_KEY, form) ? nums[BASE_KEY[form]] : TEMPO_PCT;
-}
+export const tempoBase = perMap("tempo.base.", TEMPO_PCT);
 
 // The final percent of a maze on map `form` whose owner's slider is
 // `slider` (null / undefined = no slider = TEMPO_PCT), rounded.

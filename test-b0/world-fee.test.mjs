@@ -438,14 +438,14 @@ test("feeOf clamps, also for inverted or broken numbers", () => {
 test("earnOf caps one stay at WALLET_EARN_MAX", () => {
   const n = DEFAULTS, max = n.WALLET_EARN_MAX;
   assert.ok(Number.isSafeInteger(max) && max > 0, "WALLET_EARN_MAX is a positive integer");
-  assert.equal(earnOf(150, n), 150);
-  assert.equal(earnOf(0, n), 0);
-  assert.equal(earnOf(max, n), max);
-  assert.equal(earnOf(max + 1, n), max);
-  assert.equal(earnOf(Number.MAX_SAFE_INTEGER, n), max);
+  assert.equal(earnOf(150, undefined, n), 150);
+  assert.equal(earnOf(0, undefined, n), 0);
+  assert.equal(earnOf(max, undefined, n), max);
+  assert.equal(earnOf(max + 1, undefined, n), max);
+  assert.equal(earnOf(Number.MAX_SAFE_INTEGER, undefined, n), max);
   for (const bad of [-5, 1.5, "150", NaN, Infinity, null, undefined, 2 ** 60])
-    assert.equal(earnOf(bad, n), null, "a bad score " + String(bad) + " is no gain");
-  assert.equal(earnOf(500, { ...n, WALLET_EARN_MAX: 200 }), 200, "the cap comes from the numbers");
+    assert.equal(earnOf(bad, undefined, n), null, "a bad score " + String(bad) + " is no gain");
+  assert.equal(earnOf(500, undefined, { ...n, WALLET_EARN_MAX: 200 }), 200, "the cap comes from the numbers");
 });
 
 test("wallet add refuses a balance past the safe integers", () => {

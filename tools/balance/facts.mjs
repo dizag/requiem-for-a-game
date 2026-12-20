@@ -2,6 +2,7 @@
 // keeps its numbers. It returns plain facts; the measures know no game file.
 import { createRequire } from "node:module";
 import { DEFAULTS } from "../../src/config/numbers.js";
+import { bankedOf } from "../../src/config/wallet-rate.js";
 import { parseLayout } from "../../src/core/index.js";
 import { CATALOG } from "../../src/plugins/artifacts/catalog.js";
 import { fresh } from "../../src/plugins/artifacts/pack.js";
@@ -15,8 +16,9 @@ const { ITEMS, priceOf } = require("../../server/mission/shop-items.cjs");
 const MANY_MAZES = 1000;          // enough held mazes for the lowest market fee
 const START_HP = DEFAULTS.HERO_HP;
 
-const mapsOf = () => [...new Set(WORLD.forms.map((f) => f.map))]
-  .map((name) => ({ name, dots: parseLayout(loadMap(name)).dots.length }));
+const mapsOf = (nums) => [...new Set(WORLD.forms.map((f) => f.map))]
+  .map((name) => ({ name, dots: parseLayout(loadMap(name)).dots.length }))
+  .map((m) => ({ ...m, income: bankedOf(m.dots * nums.SCORE_DOT, m.name, nums) }));
 
 const waresOf = (nums) => Object.entries(ITEMS).map(([name, it]) => ({
   name, price: priceOf(it, nums), marketPrice: it.field === "pack" ? unitPrice(it.type) : null,
@@ -38,8 +40,7 @@ const pace = (n, who) => ({ base: n[who + "_PACE"], every: n[who + "_EVERY"], by
 
 export function readFacts(nums = DEFAULTS) {
   return {
-    scoreDot: nums.SCORE_DOT,
-    maps: mapsOf(),
+    maps: mapsOf(nums),
     wares: waresOf(nums),
     fee: { base: nums.TRANSIT_FEE, max: nums.TRANSIT_FEE_MAX },
     mission: { perSquare: nums.MISSION_PER_SQUARE, distMin: nums.MISSION_DIST_MIN, distMax: nums.MISSION_DIST_MAX },

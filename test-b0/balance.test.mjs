@@ -11,8 +11,7 @@ import TARGETS from "../tools/balance/targets.json" with { type: "json" };
 import TEXTS from "../tools/balance/texts.bg.json" with { type: "json" };
 
 const FACTS = {
-  scoreDot: 10,
-  maps: [{ name: "small", dots: 200 }, { name: "big", dots: 800 }],
+  maps: [{ name: "small", dots: 200, income: 2000 }, { name: "big", dots: 800, income: 8000 }],
   wares: [{ name: "bombs", price: 50, marketPrice: 25 }, { name: "rescue", price: 200, marketPrice: null }],
   fee: { base: 10, max: 100 },
   mission: { perSquare: 100, distMin: 2, distMax: 4 },

@@ -153,7 +153,7 @@ function fakeDom(){
   return { doc, slot: () => node() };
 }
 
-test("owner 2026-12-08: the fee is a slider 10..100, at 10 until the relay says, read once", () => {
+test("owner 2026-12-08: the fee is a slider 50..350, at 100 until the relay says, read once", () => {
   setLang("en");
   const log = [], d = fakeDom();
   const state = stateOf({ homeCode: "MAZE-H", mine: new Set(["MAZE-H"]) });
@@ -163,7 +163,7 @@ test("owner 2026-12-08: the fee is a slider 10..100, at 10 until the relay says,
   w.mount("lobby", host);
   const el = host.children[0];
   assert.deepEqual([el.input.min, el.input.max, el.input.step, el.input.value, el.val.textContent],
-                   ["10", "100", "1", "10", "10"]);
+                   ["50", "350", "10", "100", "100"]);
   assert.deepEqual(log.reads, ["MAZE-H"], "the slider asks the relay once");
   w.refresh();
   assert.deepEqual(log.reads, ["MAZE-H"], "only once");

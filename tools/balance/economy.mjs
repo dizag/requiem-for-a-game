@@ -4,7 +4,7 @@ const PCT = 100;
 const pct = (part, whole) => (part / whole) * PCT;
 
 const perMap = (id, f) => (facts) =>
-  facts.maps.map((m) => ({ id, of: m.name, value: f(facts, m.dots * facts.scoreDot) }));
+  facts.maps.map((m) => ({ id, of: m.name, value: f(facts, m.income) }));
 
 const cheapest = (facts) => Math.min(...facts.wares.map((w) => w.price));
 const middleMission = ({ mission: m }) => (m.perSquare * (m.distMin + m.distMax)) / 2;
