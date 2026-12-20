@@ -2,6 +2,7 @@
 // cmds -> stepTick, the results (O) and reports (K) to the relay, the
 // re-sent win, and the steward's snaps (Task 9) including saveOwned.
 import { SNAP_TICKS, SNAP_MAX } from "./loop-rules.js";
+import { dropMismatch } from "./snap-banner.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installNet(L) {
@@ -65,7 +66,7 @@ export function installNet(L) {
     const w = S.world;
     const json = w.serialize();
     if (json.length > SNAP_MAX) return false;     // the relay's cap: it would refuse it
-    const s = { tick: tick, h: w.wireHash() >>> 0, data: JSON.parse(json) };
+    const s = { tick: tick, h: w.wireHash() >>> 0, data: dropMismatch(JSON.parse(json)) };
     if (!net.sendSnap || !net.sendSnap(s)) return false;
     S.snapsSent++; S.lastSnap = { tick: s.tick, hash: s.h };
     return true;

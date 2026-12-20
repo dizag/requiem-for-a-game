@@ -86,6 +86,7 @@ import { PageState } from "./session/page-state.js";
 import { SignalRouter } from "./signals.js";
 import { SessionHooks } from "./session/session-hooks.js";
 import { SessionOpener } from "./session/session-opener.js";
+import { StalePage } from "./session/stale-page.js";
 import { LoopMaker } from "./session/loop-maker.js";
 import { RoomExit } from "./session/room-exit.js";
 import { HeroBack } from "./session/hero-back.js";
@@ -298,11 +299,13 @@ loading.watch((s) => { if (s.modelsIn) modelsGate.open(); });
 const clientLog = new ClientLog({ id: shell.cid, now: () => performance.now(),
   post: (u, b) => (navigator.sendBeacon ? navigator.sendBeacon(u, b) : fetch(u, { method: "POST", body: b })) });
 clientLog.watch(window, $("cv"));
+// a snap that did not fit tells why (its banner alone left no trace: owner 2026-12-20)
+const snapStory = () => { const i = state.cur?.loop.restored?.(); return i && !i.ok ? "; snap did not fit: " + i.why : ""; };
 const play = (pick) => { market.leave(); signals.releaseEcon(); heroBack.note(pick); loading.on("pick");
   const t0 = performance.now(), what = pick.kind + " " + (pick.code || "");
   clientLog.say("pick " + what + (modelsGate.ready ? "" : " (held: models loading)"));
   return modelsGate.pass(() => opener.play(pick))
-    .then((r) => { clientLog.say("pick " + what + " open in " + Math.round(performance.now() - t0) + " ms"); return r; })
+    .then((r) => { clientLog.say("pick " + what + " open in " + Math.round(performance.now() - t0) + " ms" + snapStory()); return r; })
     .catch((e) => { clientLog.say("pick " + what + " failed: " + (e && e.message)); loading.on("stopped"); throw e; }); };
 // owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by
 const heroBack = new HeroBack({ button: $("heroBack"), label: t("hud.heroBack"), play });
@@ -434,6 +437,8 @@ const opener = new SessionOpener({
   ...loopParts, state, shell, lobby: loading.guard(lobby), alertBar, fetch: fetch.bind(globalThis),
   stayEnd: () => portal.stayEnd(),
   say: (key) => portal.notice(key),
+  stale: new StalePage({ storage: storeOf("sessionStorage"),
+    reload: (key) => { clientLog.say("stale page (" + key + "): reload"); location.reload(); } }),
   relay: RELAY, createRelayNet,
   onSignal: (m) => signals.onSignal(m), onTransit: (m) => portal.onTransit(m),
   onMap: (m) => onMyMap(m),

@@ -15,7 +15,8 @@
 //              hooksFor(net) (SessionHooks.for);
 //   RelayDialer: relay {url, rulesHex, plugins}, createRelayNet,
 //              onSignal(m) / onTransit(m) / onMap(m) (the room socket's pushes).
-// Optional: say(key) (a line over the page, the portal's notice).
+// Optional: say(key) (a line over the page, the portal's notice); stale
+//   (StalePage: a page older than the server's numbers reloads itself).
 import { byCode, roomMapOf } from "../shell.js";
 import { requireDeps } from "./require-deps.js";
 import { LoopMaker } from "./loop-maker.js";
@@ -44,7 +45,7 @@ function soloSeed(){
 const conquestOpts = (cool) => ({ mode: "conquest", ...(cool ? { coolTicks: cool } : {}) });
 
 export class SessionOpener {
-  #state; #shell; #lobby; #alertBar; #fetch; #stayEnd; #loops; #dialer; #say;
+  #state; #shell; #lobby; #alertBar; #fetch; #stayEnd; #loops; #dialer; #say; #stale;
   #gen = 0;   // owner 2026-12-12: the newest pick wins; an older one still on its way gives up
 
   constructor(deps){
@@ -55,6 +56,7 @@ export class SessionOpener {
     this.#loops = new LoopMaker(deps);
     this.#dialer = new RelayDialer(deps);
     this.#say = deps.say || (() => {});
+    this.#stale = deps.stale || { refused: () => false, opened(){} };
   }
 
   // seat states Task 4: a refused return — a BACK link (?room=&seat=, a
@@ -159,9 +161,13 @@ export class SessionOpener {
 
     loop = this.#loops.room(net, room);
     s.cur = { loop, net, myMaze: pick.kind === "maze" };   // lost-room.js
-    try { await loop.start(); if (s.cur && s.cur.loop === loop) s.cur.started = true; }
+    try {
+      await loop.start();
+      if (s.cur && s.cur.loop === loop){ s.cur.started = true; this.#stale.opened(); }
+    }
     catch (e){
       if (!(s.cur && s.cur.net === net)) return;
+      if (this.#stale.refused(net.status().refused)) return;
       if (await this.#afterRefusal(pick, net)) return;
       lobby.setRefused(String(e.message || e)); lobby.open();
     }

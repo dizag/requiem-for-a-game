@@ -55,6 +55,7 @@ function rig(o){
     stayEnd: () => { log.push("stayEnd"); },
     onSignal(){}, onTransit(){}, onMap(){},
     say: (k) => { log.push("say:" + k); },
+    ...(o && o.stale ? { stale: o.stale(log) } : {}),
   });
   return { log, state, opener, nets, loops };
 }
@@ -155,6 +156,27 @@ test("a lost foreign room joined by code shows the refusal", async () => {
   await opener.play({ kind: "join", code: "MAZE-OTHER" });
   assert.equal(nets.length, 1);
   assert.deepEqual(log.slice(-2), ["refused:gone", "open"]);
+});
+
+// owner 2026-12-20: a page older than the server's numbers, passing to another maze
+const staleSays = (yes) => (log) => ({ refused: (k) => { log.push("stale:" + k); return yes; },
+                                       opened: () => { log.push("opened"); } });
+test("a stale page's refusal: the page reloads, no refusal line", async () => {
+  const { log, opener } = rig({ refused: { refused: "refused.rules" }, stale: staleSays(true) });
+  await opener.play({ kind: "join", code: "MAZE-B", via: {} });
+  assert.equal(log[log.length - 1], "stale:refused.rules");
+});
+
+test("a stale page that may not reload again shows the refusal", async () => {
+  const { log, opener } = rig({ refused: { refused: "refused.rules" }, stale: staleSays(false) });
+  await opener.play({ kind: "join", code: "MAZE-B" });
+  assert.deepEqual(log.slice(-3), ["stale:refused.rules", "refused:gone", "open"]);
+});
+
+test("a maze that opened tells the stale page guard", async () => {
+  const { log, opener } = rig({ stale: staleSays(true) });
+  await opener.play({ kind: "join", code: "MAZE-B" });
+  assert.deepEqual(log.slice(-2), ["start", "opened"]);
 });
 
 // owner 2026-12-12: "concurrent events, one hangs on the phone" — two overlapping picks

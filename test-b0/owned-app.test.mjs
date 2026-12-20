@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { createLoop } from "../src/app/loop.js";
 import { buildView } from "../src/core/view.js";
 import { createBot } from "../src/adapters/input-bot/bot.js";
+import { replayBundle } from "../src/adapters/net-relay/catchup-replay.js";
 
 const Core = (await import("./fixtures/core.mjs")).onMap("weave"); // size matters: the 50x70 map
 // maps are data: an owned world on a map starts 1 ghost (the generated
@@ -278,5 +279,36 @@ test("net: a snap that fits does not bring back the mismatch banner it carried",
   await loop.start({ frames: false });
   assert.equal(loop.restored().ok, true);
   assert.notEqual(loop.world().msg, MISMATCH);
+  loop.stop();
+});
+
+// owner 2026-12-20: the same banner by the other way in — a portal into a
+// sleeping maze gets a catch-up bundle, not the welcome's snap
+test("net: a bundle whose base carries the mismatch banner does not show it", async () => {
+  const { w: src } = ownedSnap(10);
+  src.msg = MISMATCH;
+  const bundle = { seed: 10, N: src.nHeroes, T0: src.tick, C: src.tick, snap: JSON.parse(src.serialize()),
+                   worldOpts: { mode: "conquest" } };
+  assert.equal(bundle.snap.msg, MISMATCH, "the base carries the banner");
+  const N = fakeNet({ seat: 0, N: src.nHeroes, seed: 10, bundle });
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(), replay: replayBundle,
+    room: { code: "MAZE-X", opts: {} } });
+  await loop.start({ frames: false });
+  assert.equal(loop.world().mode, "owned");
+  assert.equal(loop.world().msg, "");
+  loop.stop();
+});
+
+test("net: the snap sent after a mismatch does not carry the banner; the screen keeps it", async () => {
+  const { snap } = ownedSnap(8);
+  const bad = { ...snap, hash: (snap.hash + 1) >>> 0 };
+  const N = fakeNet({ seat: 0, N: 1, seed: 8, mode: "conquest", worldOpts: { mode: "conquest" }, snap: bad });
+  const loop = createLoop({ core: Core, net: N.net, render: fakeRender(), hud: fakeHud(),
+    room: { code: "MAZE-X", opts: { create: true, mode: "conquest" } } });
+  await loop.start({ frames: false });
+  N.tick();
+  assert.equal(N.snaps.length, 1);
+  assert.equal(N.snaps[0].data.msg, "");
+  assert.equal(loop.world().msg, MISMATCH, "the session that hit it still says so");
   loop.stop();
 });
