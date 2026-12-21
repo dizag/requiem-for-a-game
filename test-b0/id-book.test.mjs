@@ -393,7 +393,7 @@ test("players-admin T8 fix 1: banned ends the room's net (net.banned), the lobby
 });
 
 test("players-admin T8 fix 1: IDENT_END is the one list of line-ending replies", async () => {
-  const { IDENT_END, endsLine } = await import("../src/adapters/net-relay/relay-protocol.js");
+  const { IDENT_END, endsLine } = await import("../src/ports/ident-end.js");
   assert.deepEqual(Object.keys(IDENT_END), ["elsewhere", "banned"]);
   assert.ok(Object.isFrozen(IDENT_END));
   for (const k of ["elsewhere", "banned"]) assert.equal(endsLine({ t: "ident", k }), true);

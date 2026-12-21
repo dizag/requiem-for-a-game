@@ -1,7 +1,8 @@
 // src/adapters/net-relay/relay-presence.js — the lobby's line to the relay
 // (openPresence): a socket that says home and passes the owner's signals.
 "use strict";
-import { relayOnly, TRANSIT_T, ECON_T, ECON_OUT, ID_OUT, endsLine } from "./relay-protocol.js";
+import { relayOnly, TRANSIT_T, ECON_T, ECON_OUT, ID_OUT } from "./relay-protocol.js";
+import { endsLine } from "../../ports/ident-end.js";
 import { identHook } from "./relay-ident.js";
 
 /**

@@ -14,7 +14,7 @@
 // panel never hangs (a relay restart, a network blip).
 //   hooks: IdClient.relayHooks() — {ident(), onIdent(m)}; {} = an old relay
 // players-admin T8 fix round 1: "banned" ends the line as "elsewhere" does (IDENT_END)
-import { endsLine } from "../../adapters/net-relay/relay-protocol.js";
+import { endsLine } from "../../ports/ident-end.js";
 
 const PASS = new Set(["auth", "profile"]);
 

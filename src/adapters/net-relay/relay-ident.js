@@ -1,7 +1,7 @@
 // src/adapters/net-relay/relay-ident.js — the socket's identity hook
 // (containers-login Task 10): {t:"ident"} first on open, the reply handling.
 "use strict";
-import { endsLine } from "./relay-protocol.js";
+import { endsLine } from "../../ports/ident-end.js";
 
 // containers-login Task 10 (D1): with o.ident() -> the page's {id, key,
 // tab}, every socket says {t:"ident", ...} first on open (sent straight,
@@ -9,7 +9,8 @@ import { endsLine } from "./relay-protocol.js";
 // o.onIdent(m), and a true return says ident again on that socket. When
 // o.waitReply() is true (an account, whose ticket may have expired) the
 // socket's next messages wait for the settled answer (fix round 1);
-// a reply that ends the line (IDENT_END: "elsewhere", "banned") drops them. Without o.ident nothing is sent and nothing waits
+// a reply that ends the line (IDENT_END: "elsewhere", "banned") drops
+// them. Without o.ident nothing is sent and nothing waits
 // (today's way). The logic is src/app/identity/.
 export function identHook(o) {
   const ident = typeof o.ident === "function" ? o.ident : null;

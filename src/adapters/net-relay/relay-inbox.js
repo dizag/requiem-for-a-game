@@ -2,7 +2,8 @@
 // a room's socket, routed by its t (onMessage), and the H compare.
 "use strict";
 import { t } from "../../lang/index.js";
-import { TRANSIT_T, ECON_T, IDENT_END, endsLine } from "./relay-protocol.js";
+import { TRANSIT_T, ECON_T } from "./relay-protocol.js";
+import { IDENT_END, endsLine } from "../../ports/ident-end.js";
 
 // R: createRelayState's context; adds this part's functions to R
 export function installInbox(R) {

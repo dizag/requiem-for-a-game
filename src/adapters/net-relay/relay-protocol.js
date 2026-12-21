@@ -82,11 +82,3 @@ export const ECON_OUT = {
   postCourier: (dest, type, n, reward) => (dest && atLeast(dest.x, 0) && atLeast(dest.y, 0) && isCode(type) && atLeast(n, 1) && atLeast(reward, 0)
     ? { t: "postCourier", dest: { x: dest.x, y: dest.y }, type: type, n: n, reward: reward } : null),
 };
-
-// players-admin T8 fix round 1: the relay's {t:"ident", k} replies that end a
-// line for good (no reconnect, nothing held is sent), each with the text key
-// the room's net dies with: a newer tab of this id took over, or the owner
-// banned this id or connection. The ONE list: relay-presence, relay-inbox,
-// relay-ident and the account line all read it.
-export const IDENT_END = Object.freeze({ elsewhere: "net.elsewhere", banned: "net.banned" });
-export const endsLine = (m) => !!m && typeof m.k === "string" && Object.hasOwn(IDENT_END, m.k);
