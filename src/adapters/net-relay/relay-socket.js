@@ -81,8 +81,8 @@ export function installSocket(R) {
         if (isAdmin) {
           R.adminJoin = { t: "join", room: p.room, N: p.n, proto: PROTO, watch: true,
                         ...(rulesHex ? { rules: rulesHex } : {}), ...(S.map ? { map: S.map } : {}) };
-          R.sendRaw({ t: "admin", pass: R.adminPass });
-          R.adminPass = null;
+          R.sendRaw({ t: "admin", token: R.adminToken });
+          R.adminToken = null;
           return;
         }
         if (conquest) R.sendRaw({ t: "home", id: id });

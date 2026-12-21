@@ -40,11 +40,11 @@ export function createRelayState(o) {
   const backMax = o.backMax || DEFAULTS.BACK_MAX;
   const setTimer = o.setTimeout || ((f, ms) => setTimeout(f, ms));
   const clearTimer = o.clearTimeout || ((h) => clearTimeout(h));
-  // Task 7: the admin password (kept until open() sends it, then dropped)
+  // Task 7: the admin Google token (kept until open() sends it, then dropped)
   // and the names sink. No closure here holds `o` itself, so the caller's
   // options object (and its o.admin) is not kept alive by this net.
-  R.adminPass = typeof o.admin === "string" && o.admin ? o.admin : null;
-  const isAdmin = R.adminPass !== null;
+  R.adminToken = typeof o.admin === "string" && o.admin ? o.admin : null;
+  const isAdmin = R.adminToken !== null;
   const onNames = o.onNames || null;
   R.adminJoin = null;                  // the join to send after the admin ok
 

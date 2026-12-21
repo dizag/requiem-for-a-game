@@ -179,14 +179,10 @@ async function soloRoom(port, code, nick) {
   await sleep(150);
   return p;
 }
-// the ws WebSocket, recording every frame the adapter sends. Until
-// players-admin Task 3 moves relay-socket.js to {t:"admin", token}, the
-// adapter's {t:"admin", pass} goes on the wire as {t:"admin", token}: the
-// relay (Task 2) reads only the token.
+// the ws WebSocket, recording every frame the adapter sends
 const sent = [];
-const asToken = (m) => (m.t === "admin" && Object.hasOwn(m, "pass") ? { t: "admin", token: m.pass } : m);
 class RecWS extends WebSocket {
-  send(s) { const m = asToken(JSON.parse(s)); sent.push(m); super.send(JSON.stringify(m)); }
+  send(s) { sent.push(JSON.parse(s)); super.send(s); }
 }
 const adminNet = (port, o) => createRelayNet({ url: "ws://127.0.0.1:" + port + "/room", id: "",
   admin: TOKEN, rulesHex: RULES_HEX, plugins: STD_IDS, WebSocket: RecWS, ...(o || {}) });

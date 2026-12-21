@@ -97,7 +97,7 @@
 <body>
 <!-- the admin page's markup (src/app/admin/view.js clones these; [data-t] =
      the text key it fills, [data-f] = a field it fills from the model) -->
-<template id="admLoginTpl"><form class="panel login" autocomplete="off"><h2 data-t="admin.login.title"></h2><input type="password" name="pass" autocomplete="off" data-t-placeholder="admin.login.hint"><button type="submit" data-t="admin.login.go"></button><div class="err" data-f="why"></div></form></template>
+<template id="admLoginTpl"><div class="panel login"><h2 data-t="admin.login.title"></h2><p class="note" data-t="admin.login.hint"></p><button type="button" data-act="google" data-t="admin.login.go"></button><div class="err" data-f="why" role="status" aria-live="polite"></div></div></template>
 <template id="admGroupTpl"><div><h3 data-f="group"></h3><table><thead><tr><th data-t="admin.numbers.name"></th><th data-t="admin.numbers.value"></th><th data-t="admin.numbers.new"></th><th data-t="admin.numbers.internal"></th><th data-t="admin.numbers.range"></th><th data-t="admin.numbers.note"></th></tr></thead><tbody data-f="rows"></tbody></table></div></template>
 <template id="admNumberTpl"><tr><td><div data-f="name"></div><div class="path" data-f="path"></div></td><td class="num" data-f="value"></td><td><input class="edit nbox" type="number" step="any" min="0" data-f="edit"><div class="path" data-f="saved"></div></td><td class="num" data-f="internal"></td><td class="num" data-f="range"></td><td class="note" data-f="note"></td></tr></template>
 <!-- owner 2026-12-13: a relay number with its edit box (empty = no change) and its bounds -->

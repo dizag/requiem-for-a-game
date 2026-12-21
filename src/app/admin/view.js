@@ -1,9 +1,9 @@
 // src/app/admin/view.js — admin page Task 5: the admin page's only DOM
 // code. The markup is in admin.html's <template>s; this clones them and
 // fills [data-t] (a text key, through t), [data-t-placeholder] and
-// [data-f] (a field from the model's rows). The login form's submit reads
-// the password field once, clears it and calls cmd.login({pass}); a click
-// on [data-x] calls cmd[x](). Nothing here keeps the password.
+// [data-f] (a field from the model's rows). A click on the login's
+// [data-act="google"] button calls cmd.login(); a click on [data-x] calls
+// cmd[x](). The view never sees a credential.
 // The maps section (Task 6): one admMapTpl card per map, its canvas drawn
 // by the card's paint(canvas) (the controller's whole-map renderer), and
 // the legend's [data-swatch] swatches painted with the theme colour the
@@ -24,6 +24,7 @@ const WHY = {
   net:    () => t("admin.why.net"),
   closed: () => t("admin.why.closed"),
   down:   () => t("admin.why.down"),
+  popup:  () => t("admin.why.popup"),
 };
 
 const field = (el, f) => el.querySelector('[data-f="' + f + '"]');
@@ -137,12 +138,9 @@ function createView(doc, cmd){
     return el;
   }
 
-  function submit(e){
-    e.preventDefault();
-    const input = e.target.elements.pass;
-    const pass = input.value;
-    input.value = "";
-    cmd.login({ pass });
+  function loginClick(e){
+    const b = e.target && e.target.closest ? e.target.closest('[data-act="google"]') : null;
+    if (b) cmd.login();
   }
   function click(e){
     const b = e.target && e.target.closest ? e.target.closest("[data-x]") : null;
@@ -151,7 +149,7 @@ function createView(doc, cmd){
     if (Object.hasOwn(cmd, x)) cmd[x]({ code: b.getAttribute("data-code") || "" });
   }
   const login = $("login"), main = $("main");
-  login.addEventListener("submit", submit);
+  login.addEventListener("click", loginClick);
   main.addEventListener("click", click);
   texts(doc.body);
 
@@ -163,7 +161,7 @@ function createView(doc, cmd){
       login.replaceChildren(f);
       main.hidden = true;
       login.hidden = false;
-      f.elements.pass.focus();
+      f.querySelector('[data-act="google"]').focus();
     },
     // the login is in flight: the button says so and waits
     busy(){

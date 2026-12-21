@@ -1,10 +1,12 @@
 // src/adapters/net-relay/admin-socket.js — admin page Task 5: the admin
 // login over the relay's WebSocket. openAdmin opens a socket, sends
-// {t:"admin", pass} once it is open and waits for the answer:
+// {t:"admin", token} (the owner's Google ID token) once it is open and waits for the answer:
 //   ok    -> resolves {relay, close()}; every {t:"adminRooms"} after that
 //            goes to onRooms(rows); a later drop calls onClose("closed")
 //   no    -> closes the socket and rejects with the relay's why
 //            (off | bad | wait | busy)
+//   players-admin Task 3: onMsg(msg) (optional) gets the Players messages
+//            (a hook; Task 11 fills the table below)
 //   admin world map: every {t:"adminMap"} after the login goes to
 //            onMap(msg) when given (optional)
 //   owner 2026-12-13: send(o) sends one admin message ({t:"adminRestart"},
@@ -13,13 +15,13 @@
 //            added by hand) to onAdded(msg); {t:"adminGame"} (the game
 //            numbers saved, owner 2026-12-13) to onGame(msg)
 //   a socket that fails or closes before the answer rejects with "net".
-// The password is only in this call's closure until it is sent, then the
+// The token is only in this call's closure until it is sent, then the
 // copy is dropped; nothing is stored. No closure here holds `o` itself (its
-// fields are copied out first), so the caller's options object, o.pass with
+// fields are copied out first), so the caller's options object, o.token with
 // it, is not kept alive by the socket. close() is the page's own close: it does not call onClose.
 
 /**
- * @param {{url:string, pass:string, onRooms:function(Object[]), onClose:function(string), onMap?:function(Object), onDown?:function(Object), onAdded?:function(Object), onGame?:function(Object),
+ * @param {{url:string, token:string, onRooms:function(Object[]), onClose:function(string), onMap?:function(Object), onDown?:function(Object), onAdded?:function(Object), onGame?:function(Object), onMsg?:function(Object),
  *   WebSocket?:Function}} o
  * @returns {Promise<{relay:Object, close:function(), send:function(Object)}>}
  */
@@ -30,11 +32,12 @@ function openAdmin(o){
   const onDown = o.onDown || (() => {});
   const onAdded = o.onAdded || (() => {});
   const onGame = o.onGame || (() => {});
-  let pass = o.pass;
+  let token = o.token;
+  const onMsg = o.onMsg || (() => {});
   o = null;
   return new Promise((resolve, reject) => {
     let ws;
-    try { ws = new WS(url); } catch (e){ pass = ""; reject("net"); return; }
+    try { ws = new WS(url); } catch (e){ token = ""; reject("net"); return; }
     let state = "wait";               // wait -> in | out
     const out = () => { state = "out"; try { ws.close(); } catch (e){} };
     // the answers by message type, then (for admin) by ok
@@ -55,8 +58,9 @@ function openAdmin(o){
       adminDown(m){ if (state === "in") onDown(m); },
       adminAdded(m){ if (state === "in") onAdded(m); },
       adminGame(m){ if (state === "in") onGame(m); },
+      // Task 11 adds the four Players types here, each forwarding to onMsg
     };
-    ws.onopen = () => { ws.send(JSON.stringify({ t: "admin", pass })); pass = ""; };
+    ws.onopen = () => { ws.send(JSON.stringify({ t: "admin", token })); token = ""; };
     ws.onmessage = (ev) => {
       let m;
       try { m = JSON.parse(ev.data); } catch (e){ return; }
@@ -64,7 +68,7 @@ function openAdmin(o){
     };
     ws.onerror = () => {};
     ws.onclose = () => {
-      pass = "";                      // closed before it opened: never sent
+      token = "";                     // closed before it opened: never sent
       const was = state;
       state = "out";
       if (was === "wait") reject("net");

@@ -109,13 +109,13 @@ function fakeWS(){
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-test("openAdmin: sends {t:'admin', pass} once open; ok -> relay numbers; rooms -> onRooms", async () => {
+test("openAdmin: sends {t:'admin', token} once open; ok -> relay numbers; rooms -> onRooms", async () => {
   const { WS, made } = fakeWS();
   const seen = [];
-  const p = openAdmin({ url: "ws://x/room", pass: "x", WebSocket: WS, onRooms: (r) => seen.push(r), onClose(){} });
+  const p = openAdmin({ url: "ws://x/room", token: "x", WebSocket: WS, onRooms: (r) => seen.push(r), onClose(){} });
   await tick();
   assert.equal(made[0].url, "ws://x/room");
-  assert.deepEqual(made[0].sent, [{ t: "admin", pass: "x" }]);
+  assert.deepEqual(made[0].sent, [{ t: "admin", token: "x" }]);
   const relay = { attackCoolMs: 1, resumeMs: 2, awayMs: 3, lagCut: 4, xcHoldMs: 5 };
   made[0].hear({ t: "admin", ok: true, relay });
   const a = await p;
@@ -127,7 +127,7 @@ test("openAdmin: sends {t:'admin', pass} once open; ok -> relay numbers; rooms -
 test("openAdmin: a refusal rejects with its why and closes the socket", async () => {
   for (const why of ["off", "bad", "wait", "busy"]){
     const { WS, made } = fakeWS();
-    const p = openAdmin({ url: "ws://x/room", pass: "no", WebSocket: WS, onRooms(){}, onClose(){} });
+    const p = openAdmin({ url: "ws://x/room", token: "no", WebSocket: WS, onRooms(){}, onClose(){} });
     await tick();
     made[0].hear({ t: "admin", ok: false, why });
     await assert.rejects(p, (e) => e === why);
@@ -137,7 +137,7 @@ test("openAdmin: a refusal rejects with its why and closes the socket", async ()
 
 test("openAdmin: a socket that closes before the answer rejects with net", async () => {
   const { WS, made } = fakeWS();
-  const p = openAdmin({ url: "ws://x/room", pass: "x", WebSocket: WS, onRooms(){}, onClose(){} });
+  const p = openAdmin({ url: "ws://x/room", token: "x", WebSocket: WS, onRooms(){}, onClose(){} });
   await tick();
   made[0].close();
   await assert.rejects(p, (e) => e === "net");
@@ -146,7 +146,7 @@ test("openAdmin: a socket that closes before the answer rejects with net", async
 test("openAdmin: after login a drop calls onClose; close() is quiet", async () => {
   const { WS, made } = fakeWS();
   const closes = [];
-  const p = openAdmin({ url: "u", pass: "x", WebSocket: WS, onRooms(){}, onClose: (w) => closes.push(w) });
+  const p = openAdmin({ url: "u", token: "x", WebSocket: WS, onRooms(){}, onClose: (w) => closes.push(w) });
   await tick();
   made[0].hear({ t: "admin", ok: true, relay: {} });
   await p;
@@ -154,7 +154,7 @@ test("openAdmin: after login a drop calls onClose; close() is quiet", async () =
   assert.deepEqual(closes, ["closed"]);
 
   const two = fakeWS();
-  const p2 = openAdmin({ url: "u", pass: "x", WebSocket: two.WS, onRooms(){}, onClose: (w) => closes.push(w) });
+  const p2 = openAdmin({ url: "u", token: "x", WebSocket: two.WS, onRooms(){}, onClose: (w) => closes.push(w) });
   await tick();
   two.made[0].hear({ t: "admin", ok: true, relay: {} });
   (await p2).close();
@@ -167,7 +167,7 @@ test("openAdmin: adminMap -> onMap; without onMap it is ignored", async () => {
   for (const withMap of [true, false]){
     const { WS, made } = fakeWS();
     const maps = [];
-    const p = openAdmin({ url: "ws://x/room", pass: "x", WebSocket: WS, onRooms(){}, onClose(){},
+    const p = openAdmin({ url: "ws://x/room", token: "x", WebSocket: WS, onRooms(){}, onClose(){},
                           ...(withMap ? { onMap: (m) => maps.push(m) } : {}) });
     await tick();
     made[0].hear({ t: "adminMap", squares: [] });          // before the login: dropped

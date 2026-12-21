@@ -1,7 +1,7 @@
 // src/app/admin/main.js — admin page Task 5: the controller. Wires the
 // model (numberGroups, relayRows), the view (admin.html's templates) and
-// the admin socket (openAdmin). Commands: login({pass}) opens a socket and
-// logs in (a refusal goes back to the login screen with admin.why.<why>);
+// the admin socket (openAdmin). Commands: login() signs in with Google (admin-auth.js) and
+// opens a socket that logs in (a refusal goes back to the login screen with admin.why.<why>);
 // logout() closes it. Nothing goes to storage, the URL or the DOM.
 // Task 6: after a login the maps section loads every map (maps.js
 // loadMaps) and draws each one once at its start (a commander View of the
@@ -13,8 +13,8 @@
 // watcher with no id) driving the game's loop (no inputs, the commander
 // View = every ghost) on the whole-map renderer, the seats' names from
 // {t:"names"}. The transitions are model.js watchStep (pick / gone / fail
-// / stop). The password stays in this module's memory (`pass`) while
-// logged in, for those watch sockets; logout drops it.
+// / stop). Each watch socket gets a fresh Google token
+// (admin-auth.js freshToken); no token is kept here.
 // Admin world map: the world map on top (world-map.js on the players' map
 // view, every square, no fog; the relay pushes {t:"adminMap"}); a click on a
 // taken or busy square watches its room as a rooms-row click does (no room
@@ -39,12 +39,13 @@ import { createWorldMapView } from "../worldmap/view.js";
 import { createAdminWorldMap } from "./world-map.js";
 import { createWatchCard } from "./watch-card.js";
 import { createCardView } from "./card-view.js";
+import { pickAdminAuth, freshToken } from "./admin-auth.js";
 
 const URL_ROOM = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
 
 let admin = null;                 // the open admin socket {relay, close}
 let pending = false;
-let pass = "";                    // the admin password, in memory while logged in
+let auth = null;                  // the Google sign-in (admin-auth.js), kept for the watch's fresh tokens
 let rows = [];                    // the relay's last room list (adminRows)
 let watchSt = WATCH0;             // model.js watchStep state
 let cur = null;                   // the watch now: {loop, net, render}
@@ -183,7 +184,10 @@ async function openWatch(st, row){
   world.watched(st.code);
   c.render = createWholeMap({ assets, views, t, portal: TERRAIN.PORTAL, sprites: DRAW });
   c.render.mount(view.watchCanvas());
-  c.net = createRelayNet({ url: URL_ROOM, id: "", admin: pass, rulesHex: RULES_HEX, plugins: STD_IDS,
+  let token;
+  try { token = await freshToken(auth); } catch (e){ endWatch(c, { k: "fail", note: "admin.watch.broken" }); return; }
+  if (cur !== c) return;
+  c.net = createRelayNet({ url: URL_ROOM, id: "", admin: token, rulesHex: RULES_HEX, plugins: STD_IDS,
                            onNames: (names) => { c.names = names; c.render.setNames(names); } });
   const hud = { update: (v, info) => { view.watchStatus(info.net); watchCard.live(v, c.names, stateOf(st.code)); },
                 dispose(){} };
@@ -202,12 +206,23 @@ async function openWatch(st, row){
 }
 
 const cmd = {
-  login({ pass: pass0 } = {}){
+  async login(){
     if (pending || admin) return;
     pending = true;
     view.busy();
+    let token;
+    try {
+      auth ??= await pickAdminAuth();
+      if (!auth){ pending = false; view.showLogin("off"); return; }
+      await auth.signInGoogle();
+      token = await freshToken(auth);
+    } catch (e){
+      pending = false;
+      view.showLogin("popup");
+      return;
+    }
     openAdmin({
-      url: URL_ROOM, pass: pass0,
+      url: URL_ROOM, token,
       onRooms: (list) => { rows = list; showRooms(); },
       onMap: onWorld,
       onClose: (why) => { stopAll(); view.showLogin(downing ? "down" : why); downing = false; },
@@ -217,7 +232,6 @@ const cmd = {
     }).then((a) => {
       pending = false;
       admin = a;
-      pass = String(pass0 || "");
       relayList = relayRows(a.relay, a.tune);
       grow = a.grow || { forms: [], max: 0 };
       game = a.game || { on: false, editable: [], saved: {} };
@@ -340,12 +354,11 @@ function onAdded(m){
 }
 
 // logged out (the page's logout or the list socket's drop): the watch, the
-// list socket and the password go
+// list socket go (the Google sign-in stays; it holds no credential here)
 function stopAll(){
   closeWatch();
   watchSt = WATCH0;
   rows = [];
-  pass = "";
   mapsP = null;
   pickNote = { key: "", params: undefined };
   world.onMap({ t: "adminMap", squares: [] });       // the pulse stops with the map
