@@ -26,7 +26,7 @@ const RelayNumbers = require("./src/config/relay-numbers.cjs");
 const { VERSION, OPTIONAL, checkData, table, emptyData } = require("./server/store/store-data.cjs");
 const { makeStore } = require("./server/store/store-port.cjs");
 const { openFirestoreStore } = require("./server/store/firestore-store.cjs");
-const { WriteBudget } = require("./server/store/write-budget.cjs");
+const { dailyBudget } = require("./server/store/daily-budget.cjs");
 
 const realClock = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms),
                     clearTimeout: (t) => clearTimeout(t) };
@@ -134,10 +134,9 @@ function fileStore(path, flushMs, keeps, fs) {
 }
 
 // containers-login Task 9: Firestore (server/store/firestore-store.cjs) with
-// its daily WriteBudget; the FS_* numbers are the config's
-function firestoreStore({ db, documentId, flushMs, keeps, clock, log }) {
-  const budget = new WriteBudget({ max: RelayNumbers.FS_DAILY_WRITES, warnPct: RelayNumbers.FS_WARN_PCT,
-                                   reservePct: RelayNumbers.FS_ACCOUNT_RESERVE_PCT, clock, log });
+// its daily WriteBudget; players-admin Task 4: the caller may pass the shared
+// one (server/store/daily-budget.cjs), else the store makes its own
+function firestoreStore({ db, documentId, flushMs, keeps, clock, log, budget = dailyBudget({ clock, log }) }) {
   return openFirestoreStore({ db, documentId, flushMs, ...keeps, clock, log, budget,
                               pageSize: RelayNumbers.FS_PAGE, batchMax: RelayNumbers.FS_BATCH_MAX });
 }
@@ -146,14 +145,14 @@ function firestoreStore({ db, documentId, flushMs, keeps, clock, log }) {
 // the data file (PAC_DATA); none = the memory adapter. fs and clock are
 // injectable for the tests; the memory adapter never touches them. The keeps
 // (ledger, profile history, achievements) and the export page cap default to
-// the config.
-function openStore({ path, db, documentId, flushMs = DEFAULTS.WORLD_FLUSH_MS,
+// the config. budget: the shared daily WriteBudget (Firestore only).
+function openStore({ path, db, documentId, budget, flushMs = DEFAULTS.WORLD_FLUSH_MS,
                      ledgerKeep = DEFAULTS.WALLET_LEDGER_KEEP,
                      historyKeep = RelayNumbers.HISTORY_KEEP, achievementsKeep = RelayNumbers.ACHIEVEMENTS_KEEP,
                      exportMax = RelayNumbers.EXPORT_PAGE_MAX, fs = nodeFs, clock = realClock,
                      log = (m) => console.log(m) } = {}) {
   const keeps = { ledgerKeep, historyKeep, achievementsKeep, exportMax };
-  if (db) return firestoreStore({ db, documentId, flushMs, keeps, clock, log });
+  if (db) return firestoreStore({ db, documentId, flushMs, keeps, clock, log, budget });
   return path ? fileStore(path, flushMs, keeps, fs) : memoryStore(keeps);
 }
 

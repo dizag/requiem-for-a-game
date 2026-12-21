@@ -1,0 +1,27 @@
+// visit-keys.cjs — the names of a stored visit:
+//   visitId(v)   = pid + "~" + start in base 36 (9 wide) + "~" + tabTag(v.tab),
+//                  so one pid's ids sort by start;
+//   tabTag(tab)  = the first 6 [A-Za-z0-9] characters of the tab token;
+//   storedVisit(v) = the visit's stored fields only (the tab token itself is
+//                  not kept, only its tag in the id);
+//   sinceCursor(end, id) = "<end>|<id>", the composite cursor of since();
+//   parseCursor(c) -> {end, id} | null.
+/* players-admin Task 4 (rulings F5, F7). */
+"use strict";
+
+const START_WIDTH = 9;
+const TAG_LEN = 6;
+const FIELDS = Object.freeze(["pid", "kind", "nick", "ip", "country", "city", "start", "end", "ms"]);
+
+const tabTag = (tab) => (String(tab ?? "").match(/[A-Za-z0-9]/g) || []).slice(0, TAG_LEN).join("");
+const visitId = (v) => v.pid + "~" + v.start.toString(36).padStart(START_WIDTH, "0") + "~" + tabTag(v.tab);
+const storedVisit = (v) => Object.fromEntries(FIELDS.map((k) => [k, v[k]]));
+
+const sinceCursor = (end, id) => end + "|" + id;
+function parseCursor(c) {
+  if (c == null) return null;
+  const at = String(c).indexOf("|");
+  return { end: Number(String(c).slice(0, at)), id: String(c).slice(at + 1) };
+}
+
+module.exports = { visitId, tabTag, storedVisit, sinceCursor, parseCursor };
