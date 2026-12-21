@@ -26,16 +26,14 @@ const Catchup = require("./net-catchup.js");
 const NewCore = require("./src/core/index.js");
 // maps-are-data: the node map loader (the default map's name is in src/config/maps.json)
 const Maps = require("./tools/maps.cjs");
-const { openStore } = require("./relay-store.cjs");
-const Wallet = require("./relay-wallet.cjs");
 const Admin = require("./relay-admin.cjs");
 const WORLD = require("./src/config/world.json");
 /* Siege Task 12: an owned maze (MY MAZE with the owner's snap, new core)
    has SIEGE_SEATS seats; the unseated ones are holes from tick 0. */
 const { SIEGE_SEATS } = require("./src/plugins/siege/index.js");
 const L = require("./server/config/relay-limits.cjs");
-const { readPlugins, rulesHexOf } = require("./server/config/plugins.cjs");
-const { cidTag, walletErr, feeFor, storeErr } = require("./server/util.cjs");
+const { readPlugins } = require("./server/config/plugins.cjs");
+const { cidTag, feeFor, storeErr } = require("./server/util.cjs");
 const { RelayEvents } = require("./server/events.cjs");
 const { RoomRegistry } = require("./server/rooms/room-registry.cjs");
 const { ArchiveRing } = require("./server/rooms/archive-ring.cjs");
@@ -56,16 +54,14 @@ const { buildAdminSide } = require("./server/compose/admin-side.cjs");
 const { HttpRoutes } = require("./server/http/routes.cjs");
 const { refuse, refuseC, sendX } = require("./server/protocol/wire.cjs");
 const { MessageRouter } = require("./server/protocol/message-router.cjs");
-const { JoinFlow } = require("./server/join/join-flow.cjs");
-const { STEPS } = require("./server/join/steps.cjs");
+const { buildJoinFlow } = require("./server/compose/join-side.cjs");
 const { Vacancy } = require("./server/world/vacancy.cjs");
 const { WorldQueries } = require("./server/world/world-queries.cjs");
-const { VIA_HOWS } = require("./server/portal/portal-entry.cjs");
 const { trimRecords } = require("./server/world/maze-records.cjs");
 const { buildWorldSide } = require("./server/compose/world-side.cjs");
 const { messageTable } = require("./server/compose/message-table.cjs");
 const { buildAccountSide } = require("./server/compose/account-side.cjs");
-const { buildPlayersSide } = require("./server/compose/players-side.cjs"), { dailyBudget } = require("./server/store/daily-budget.cjs");
+const { buildDataSide } = require("./server/compose/data-side.cjs");   // players-admin: budget, store, directory, wallets
 const { firebaseOf, buildLoginSide } = require("./server/compose/login-side.cjs");
 const { loadWorld, storeLabelOf } = require("./server/compose/world-load.cjs");
 const { secretOf, idKeyOf, rawIdsOf } = require("./server/config/secrets.cjs");
@@ -157,11 +153,7 @@ function startServer(port) {
   // World-map Task 6 / Task 9: the store (Firestore with a project, else PAC_DATA, else
   // memory); the balances in memory, each move to the store without waiting
   const fb = firebaseOf({ ...FIREBASE, fs });
-  const budget = dailyBudget({ clock, log: console.log });   // players-admin T4: the ONE daily write budget
-  const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS,
-                            db: fb && fb.db, documentId: fb && fb.documentId, budget });
-  const players = buildPlayersSide({ db: fb && fb.db, documentId: fb && fb.documentId, dataPath: DATA_PATH, fs, clock, budget, events });   // T5: directory, nick
-  const wallets = Wallet.createWallets(store, walletErr, (cid) => events.emit("walletMoved", cid));
+  const { store, players, wallets } = buildDataSide({ fb, dataPath: DATA_PATH, flushMs: WORLD_FLUSH_MS, fs, clock, events });
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,
@@ -237,18 +229,11 @@ function startServer(port) {
                                   timeline, outcomes, seats, refuseC, xcHoldMs: XC_HOLD_MS, events });
   events.on("wakeRoom", (r, ws, nick) => roomWake.wakeRoom(r, ws, nick));
   // join and create as a chain of steps; PAC_HOT and the random seed stay here
-  const joinFlow = new JoinFlow({ steps: STEPS, registry, records, homes, portal, cooldowns, wallets,
-                                  transits, roomSleep, roomWake, vacancy, conquests, seats,
-                                  queries: seatQueries, handover, ownerCommands, outcomes, lockstep,
-                                  timeline, clock, refuse, refuseC, viaHows: VIA_HOWS,
-                                  notAttack: L.NOT_ATTACK, proto: L.PROTO, stdIds: PLUGINS.stdIds,
-                                  pluginsOf: PLUGINS.pluginsOf,
-                                  rulesHexOf, createWorld: NewCore.createWorld, roomMaps, maps: Maps,
-                                  worldOptsMax: L.WORLD_OPTS_MAX, siegeSeats: SIEGE_SEATS, maxN: MAXN,
-                                  hotDefault: () => (process.env.PAC_HOT === undefined ? true
-                                                     : Number(process.env.PAC_HOT) !== 0),
-                                  randomSeed: () => crypto.randomBytes(4).readUInt32BE(0),
-                                  gameNums: () => ADMIN_NUMS.game.current() });
+  const joinFlow = buildJoinFlow({ registry, records, homes, portal, cooldowns, wallets, transits, roomSleep, roomWake,
+                                   vacancy, conquests, seats, queries: seatQueries, handover, ownerCommands, outcomes,
+                                   lockstep, timeline, clock, roomMaps },
+                                 { plugins: PLUGINS, createWorld: NewCore.createWorld, maps: Maps, maxN: MAXN,
+                                   gameNums: () => ADMIN_NUMS.game.current(), env: process.env });
   const adminFeed = buildAdminSide({ auth: fb && fb.auth, adminEmail: ADMIN_EMAIL, L, std: PLUGINS.stdRulesHex, registry, records, homes,
     relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
     knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events,

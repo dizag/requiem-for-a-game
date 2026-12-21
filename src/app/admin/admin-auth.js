@@ -33,23 +33,23 @@ function freshToken(auth){
 
 // one token holder per auth object: a single onToken listener, however many
 // calls ask. It keeps the latest token (the SDK pushes each refresh) and
-// the callers waiting for the first one.
+// the callers pending on the first one.
 const HOLDERS = new WeakMap();
 function listen(auth){
   let token = null;
   let failed = false;
-  let waiting = [];
+  let pending = [];
   auth.onToken((tok) => {
     token = tok || null;
     if (token) failed = false;
-    if (token){ const w = waiting; waiting = []; w.forEach((p) => p.resolve(token)); }
+    if (token){ const w = pending; pending = []; w.forEach((p) => p.resolve(token)); }
   }, () => {
     token = null;
     failed = true;
-    const w = waiting; waiting = [];
+    const w = pending; pending = [];
     w.forEach((p) => p.reject("popup"));
   });
-  return { next: () => (token ? Promise.resolve(token) : failed ? Promise.reject("popup") : new Promise((resolve, reject) => waiting.push({ resolve, reject }))) };
+  return { next: () => (token ? Promise.resolve(token) : failed ? Promise.reject("popup") : new Promise((resolve, reject) => pending.push({ resolve, reject }))) };
 }
 
 export { pickAdminAuth, freshToken };

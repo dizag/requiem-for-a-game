@@ -35,6 +35,7 @@ import { ClientLog } from "./client-log.js";
 import { createShell } from "./shell.js";
 import { IdBook } from "./identity/id-book.js";
 import { IdClient, makeCid } from "./identity/id-client.js";
+import { syncNick } from "./identity/nick-sync.js";
 import { createAccount } from "./account/wire.js";
 import { createFirebaseAuth } from "../adapters/auth-firebase/firebase-auth.js";
 import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
@@ -132,7 +133,9 @@ const book = new IdBook({ local: storeOf("localStorage"), session: storeOf("sess
 const ids = new IdClient({ fetch: fetch.bind(globalThis), url: "/ident", book });
 ids.on("id", (id) => { shell.useId(id); if (state.lobby) state.lobby.retitle(); });
 // players-admin T5: the relay keeps the nick; its ident / auth answer brings it
-const takeNick = (n) => { shell.setNick(n); if (state.lobby) state.lobby.showNick(n); };
+// (nick-sync.js: an empty one never wipes the local nick; that one goes to the relay)
+const takeNick = (n) => syncNick(n, { local: () => shell.myNick(), send: (v) => lobbyLine().nick(v),
+  take: (v) => { shell.setNick(v); if (state.lobby) state.lobby.showNick(v); } });
 ids.on("nick", takeNick);
 shell.useId((await ids.ensure()).id);
 const ID_HOOKS = ids.relayHooks();

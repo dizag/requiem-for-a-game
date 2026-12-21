@@ -140,3 +140,28 @@ test("presence: an account's nick waits for the ident answer", () => {
   assert.deepEqual(s.sent.filter((m) => m.t === "nick"), [{ t: "nick", value: "Bo" }]);
   p.close();
 });
+
+// ---- players-admin T5 pre-review: an empty server nick never wipes the local one ----
+import { syncNick } from "../src/app/identity/nick-sync.js";
+
+test("syncNick: a non-empty server nick replaces the local one, nothing is sent", () => {
+  const took = [], sent = [];
+  syncNick("Bo", { local: () => "Zed", take: (n) => took.push(n), send: (n) => sent.push(n) });
+  assert.deepEqual(took, ["Bo"]);
+  assert.deepEqual(sent, []);
+});
+
+test("syncNick: an empty server nick is ignored; a local nick is sent once to the server", () => {
+  const took = [], sent = [];
+  syncNick("", { local: () => "Zed", take: (n) => took.push(n), send: (n) => sent.push(n) });
+  assert.deepEqual(took, []);
+  assert.deepEqual(sent, ["Zed"]);
+});
+
+test("syncNick: an empty server nick and no local nick — nothing taken, nothing sent", () => {
+  const took = [], sent = [];
+  syncNick("", { local: () => "", take: (n) => took.push(n), send: (n) => sent.push(n) });
+  syncNick(undefined, { local: () => "", take: (n) => took.push(n), send: (n) => sent.push(n) });
+  assert.deepEqual(took, []);
+  assert.deepEqual(sent, []);
+});
