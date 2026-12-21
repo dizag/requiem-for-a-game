@@ -27,6 +27,7 @@ export default {
   "net.resuming": "RESUMING · tick {tick}",
   "net.connRefused": "connection to {url} refused",
   "net.comingBack": "Coming back…",
+  "net.banned": "You can't play right now: this account or connection was stopped by the game's owner.",
   "net.cut": "too far behind — seat {seat} rejoins from tick {from}…",
   "net.connClosed": "the connection closed — R for a new game",
   "net.roomGoneHome": "That room is gone — you are back in your own maze",

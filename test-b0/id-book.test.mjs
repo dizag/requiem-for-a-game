@@ -326,3 +326,12 @@ test("clans part 1: ensure() on a tab that already plays as someone marks them l
   assert.equal(one.book.last(), "g-1");
   assert.equal(srv.calls, 1);
 });
+
+test("players-admin T8: k:banned emits \"banned\" and asks for no new ident", () => {
+  const book = new IdBook({ local: new MemStore(), session: new MemStore(), makeTab });
+  const ids = new IdClient({ book, fetch: identServer().fetch });
+  const got = [];
+  ids.on("banned", () => got.push("banned"));
+  assert.equal(ids.onIdent({ t: "ident", k: "banned" }), false);
+  assert.deepEqual(got, ["banned"]);
+});

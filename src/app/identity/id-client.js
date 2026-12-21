@@ -6,7 +6,9 @@
 // table; its true return means "send ident again on this socket".
 // Events: "id" (this tab plays as another id now), "evicted" (a newer tab
 // of this id took over; nothing reconnects — the notice is the page's),
-// "nick" (players-admin T5: the relay's ok reply carried this id's nick).
+// "nick" (players-admin T5: the relay's ok reply carried this id's nick),
+// "banned" (players-admin T8: this id or connection was stopped by the
+// game's owner; nothing is sent again — the notice is the page's).
 // The key is never logged and never put in a URL.
 
 /** A random CID / tab token (randomUUID, else a time + random string). */
@@ -35,6 +37,7 @@ export class IdClient {
       expired: () => this.#expired(),
       elsewhere: () => { this.#emit("evicted"); return false; },
       bad: () => this.#bad(),
+      banned: () => { this.#emit("banned"); return false; },
     };
   }
 

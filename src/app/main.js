@@ -382,6 +382,8 @@ const timers = { after: (ms, f) => { const h = setTimeout(f, ms); return () => c
                  every: (ms, f) => { const h = setInterval(f, ms); return () => clearInterval(h); } };
 // owner 2026-12-06: a conquest win is a fading line, not a stop (conquest.wonNotice)
 const toast = new Toast({ doc: document, host: $("toasts"), ms: DEFAULTS.WON_NOTICE_MS, timers });
+// players-admin T8: the relay said this id or connection is banned
+ids.on("banned", () => toast.show("net.banned"));
 const mission = new MissionWiring({ doc: document, host: $("missionWin"), storage: window.localStorage, now: () => Date.now(),
   here: () => (myMap && myMap.here) || null, map: () => myMap, canLeave: () => !!state.owned,
   timers, noticeMs: loadAssets().get("notice").missionMs,

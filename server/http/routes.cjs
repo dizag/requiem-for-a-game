@@ -24,7 +24,7 @@ const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-con
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
                 mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false, stamp = false,
-                sections = {} }) {
+                sections = {}, banned = () => false }) {
     this.root = root;               // the directory of the static files
     this.home = home;               // the page `/` serves (PAC_HOME_PAGE)
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
@@ -40,6 +40,7 @@ class HttpRoutes {
     this.fs = fs;                   // node:fs (existsSync, statSync, createReadStream)
     this.clock = clock;             // { now, ... }
     this.authWeb = authWeb || "";   // PAC_FIREBASE_WEB: the page's public Firebase config (JSON)
+    this.banned = banned;           // players-admin Task 8: client address -> true: banned (BanGate.refusesAddr)
     this.clientKey = clientKeyOf(trustProxy);   // PAC_TRUST_PROXY=1: behind nginx (client-key.cjs)
     // owner 2026-12-12: the files go out under names stamped with their content (stamps.cjs)
     this.stamps = stamp ? new SiteStamps({ fs, root, cfg: STATIC_STAMP }) : null;
@@ -125,9 +126,11 @@ class HttpRoutes {
     return ({ after, limit }) => this.store.exportPage(section, after, ...(limit === undefined ? [] : [limit]));
   }
 
-  // POST /ident: a new guest {id, key}, IDENT_PER_MIN per client (clientKey)
+  // POST /ident: a new guest {id, key}, IDENT_PER_MIN per client (clientKey);
+  // players-admin Task 8: a banned client address is a 403, before the limiter counts it
   ident(req, res) {
     if (req.method !== "POST") { res.writeHead(405, JSON_HEAD); res.end('{"error":"post"}'); return; }
+    if (this.banned(this.clientKey(req))) { res.writeHead(403, JSON_HEAD); res.end('{"error":"banned"}'); return; }
     if (!this.idents.limiter.allow(this.clientKey(req))) {
       res.writeHead(429, JSON_HEAD); res.end('{"error":"later"}'); return;
     }

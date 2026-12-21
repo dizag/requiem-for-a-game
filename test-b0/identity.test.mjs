@@ -193,6 +193,68 @@ test("players-admin T5: the ok reply carries the player's own nick, also when al
   assert.deepEqual(sent[1], { t: "ident", k: "ok", id: "u1", nick: "Bo" });
 });
 
+// players-admin Task 8: banned(ws, id) is asked before the verdict table
+function bannedGate(isBanned) {
+  const asked = [];
+  const gate = new IdentityGate({ tickets: t, rawIds: true, idMax: 40,
+                                  banned: (ws, id) => { asked.push(id); return isBanned(ws, id); } });
+  return { gate, asked };
+}
+const closable = () => { const s = sock(); s.ws.closed = 0; s.ws.close = () => { s.ws.closed++; }; return s; };
+
+test("players-admin T8: a banned guest pid's ident gets k:banned, no cid, and the socket closes", () => {
+  const g = t.issueGuest();
+  const { gate, asked } = bannedGate((ws, id) => id === g.id);
+  const { ws, sent } = closable();
+  gate.onIdent(ws, { t: "ident", id: g.id, key: g.key, tab: "t1" });
+  assert.deepEqual(sent, [{ t: "ident", k: "banned" }]);
+  assert.equal(ws.cid, undefined); assert.equal(ws.closed, 1);
+  assert.deepEqual(asked, [g.id]);
+});
+
+test("players-admin T8: a banned account pid's ident gets k:banned (onAccount never runs)", () => {
+  const seen = [];
+  const gate = new IdentityGate({ tickets: t, rawIds: false, idMax: 40, banned: (ws, id) => id === "u9",
+                                  onAccount: (id) => seen.push(id) });
+  const a = t.forAccount("u9"); const { ws, sent } = closable();
+  gate.onIdent(ws, { t: "ident", id: "u9", key: a.key, tab: "t1" });
+  assert.deepEqual(sent, [{ t: "ident", k: "banned" }]);
+  assert.equal(ws.cid, undefined); assert.deepEqual(seen, []);
+});
+
+test("players-admin T8: a banned address gets k:banned even with no key (no new guest)", () => {
+  const { gate } = bannedGate((ws) => ws.addr === "1.2.3.4");
+  const { ws, sent } = closable(); ws.addr = "1.2.3.4";
+  gate.onIdent(ws, { t: "ident", tab: "t1" });
+  assert.deepEqual(sent, [{ t: "ident", k: "banned" }]); assert.equal(ws.cid, undefined);
+});
+
+test("players-admin T8: an identified socket is asked by its own cid; a side ident is refused too", () => {
+  const g = t.issueGuest();
+  const { gate, asked } = bannedGate((ws, id) => id === "c1" || id === g.id);
+  const a = closable(); a.ws.cid = "c1";
+  gate.onIdent(a.ws, { t: "ident", id: "other", key: "k", tab: "t1" });
+  assert.deepEqual(a.sent, [{ t: "ident", k: "banned" }]);
+  assert.equal(asked[0], "c1");
+  const s = closable();
+  gate.onIdent(s.ws, { t: "ident", id: g.id, key: g.key, tab: "t1", side: true });
+  assert.deepEqual(s.sent, [{ t: "ident", k: "banned" }]); assert.equal(s.ws.side, undefined);
+});
+
+test("players-admin T8: not banned (and the default banned) changes nothing; admin is never asked", () => {
+  const g = t.issueGuest();
+  const { gate, asked } = bannedGate(() => false);
+  const { ws, sent } = closable();
+  gate.onIdent(ws, { t: "ident", id: g.id, key: g.key, tab: "t1" });
+  assert.equal(sent[0].k, "ok"); assert.equal(ws.closed, 0);
+  const ad = closable(); ad.ws.admin = true;
+  gate.onIdent(ad.ws, { t: "ident", id: g.id, key: g.key, tab: "t1" });
+  assert.equal(asked.length, 1);
+  const d = sock();
+  gateOf().onIdent(d.ws, { t: "ident", id: g.id, key: g.key, tab: "t1" });
+  assert.equal(d.sent[0].k, "ok");
+});
+
 test("RateLimiter: perMin per key per minute, then a new minute", () => {
   const c = { now: 0 }; const lim = new RateLimiter({ clock: { now: () => c.now }, perMin: 2 });
   assert.equal(lim.allow("a"), true); assert.equal(lim.allow("a"), true);
@@ -228,6 +290,26 @@ test("POST /ident gives a new guest, limited per remote address", () => {
   const get = fakeRes();
   routes.handle({ method: "GET", url: "/ident", headers: {}, socket: { remoteAddress: "9.9.9.9" } }, get);
   assert.equal(get.code, 405);
+});
+
+test("players-admin T8: POST /ident from a banned address is 403 {error:banned}, no guest made", () => {
+  const side = buildAccountSide({ idKey: "k", rawIds: true, clock: fakeClock, idMax: 40 });
+  const asked = [];
+  const routes = new HttpRoutes({ root: "/nowhere", fs: { existsSync: () => false }, mime: {}, clock: fakeClock,
+                                  idents: side.idents, banned: (addr) => { asked.push(addr); return addr === "1.2.3.4"; } });
+  const post = (addr) => {
+    const res = fakeRes();
+    routes.handle({ method: "POST", url: "/ident", headers: {}, socket: { remoteAddress: addr } }, res);
+    return res;
+  };
+  const r = post("1.2.3.4");
+  assert.equal(r.code, 403); assert.deepEqual(JSON.parse(r.body), { error: "banned" });
+  assert.equal(post("5.6.7.8").code, 200);
+  assert.deepEqual(asked, ["1.2.3.4", "5.6.7.8"]);
+  // the default (no banned) lets everyone through
+  const open = fakeRes();
+  routesOf(side.idents).handle({ method: "POST", url: "/ident", headers: {}, socket: { remoteAddress: "1.2.3.4" } }, open);
+  assert.equal(open.code, 200);
 });
 
 test("without idents, /ident is a plain static path (404)", () => {

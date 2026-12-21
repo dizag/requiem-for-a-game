@@ -47,6 +47,8 @@ const N = Object.freeze({
   GEO_FETCH_MS: 120000,        // players-admin Task 6: the most ms the geo database download may take
   GEO_MAX_BYTES: 268435456,    // players-admin Task 6: the most bytes the geo database may inflate to (256 MiB)
   VISITS_REREAD_MS: 93600000,  // players-admin Task 7 (fix round 1 ruling): tools/export-visits.cjs re-reads this many ms (26 h) before its cursor: a visit whose write waited for the next day's budget is still caught
+  BAN_DAYS: Object.freeze([1, 7, 0]), // players-admin Task 8: the ban lengths the owner may pick, in days; 0 = forever
+  BAN_DAY_MS: 86400000,        // players-admin Task 8: ms in one ban day
   MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });
 

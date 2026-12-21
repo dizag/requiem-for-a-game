@@ -210,6 +210,7 @@ export default {
   "mission.paid": "Доставено! +{reward} точки",
   "mission.gone": "Пратката изчезна.",
   "pickup.package": "Пратка",
+  "net.banned": "Не можеш да играеш в момента: този профил или връзка е спрян от собственика на играта.",
   "net.refused": "{why} — избери друга стая или отвори своя лабиринт",
   "net.refusedStale": "{why}",
   "net.diffRules": "РАЗЛИЧНИ ПРАВИЛА: стаята играе „{room}“, ти имаш „{mine}“",
