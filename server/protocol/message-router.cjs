@@ -3,7 +3,9 @@
 /* SOLID split Task 14 (was the "message" listener of startServer). The order:
    1. bad JSON is dropped;
    2. the admin login {t:"admin"} (admin.onAdmin) — before the id line, so
-      an admin message's id never becomes a CID;
+      an admin message's id never becomes a CID; players-admin Task 2: the
+      login is async (the token is checked) and not awaited — a rejection
+      is caught and logged (no token, no e-mail), never unhandled;
    3. an admin socket's own room messages (admin.handles / admin.handle;
       its Object.hasOwn lookup is the admin's, as before);
    4. the identity: a non-empty string m.id becomes ws.cid, cut to idMax,
@@ -23,18 +25,19 @@
 const owns = (table, t) => typeof t === "string" && Object.hasOwn(table, t);
 
 class MessageRouter {
-  constructor({ admin, idMax, before, guard, table, identity }) {
+  constructor({ admin, idMax, before, guard, table, identity, log = console.error }) {
     this.admin = admin;             // AdminFeed (onAdmin, handles, handle)
     this.idMax = idMax;             // the longest CID (characters of m.id)
     this.before = before;           // t -> (ws, m, buf): before the swap guard
     this.guard = guard;             // (ws, m) -> true when the message is dropped
     this.table = table;             // t -> (ws, m, buf): after the swap guard
     this.identity = identity;       // IdentityGate (onIdent, rawId), optional
+    this.log = log;                 // (...words): a failed admin login check
   }
 
   onMessage(ws, buf) {
     let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
-    if (m.t === "admin") { this.admin.onAdmin(ws, m); return; }
+    if (m.t === "admin") { this.adminLogin(ws, m); return; }
     if (ws.admin && this.admin.handles(m.t)) { this.admin.handle(ws, m); return; }
     if (this.identity) {
       if (m.t === "ident") { this.identity.onIdent(ws, m); return; }
@@ -45,6 +48,12 @@ class MessageRouter {
     if (owns(this.before, m.t)) { this.before[m.t](ws, m, buf); return; }
     if (this.guard(ws, m)) return;
     if (owns(this.table, m.t)) this.table[m.t](ws, m, buf);
+  }
+
+  // step 2: the admin login runs on; its failure is only logged (its name)
+  adminLogin(ws, m) {
+    Promise.resolve(this.admin.onAdmin(ws, m))
+      .catch((e) => this.log("admin login check failed:", (e && e.name) || "error"));
   }
 }
 

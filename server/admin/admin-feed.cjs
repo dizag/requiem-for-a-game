@@ -1,15 +1,18 @@
 // admin-feed.cjs — AdminFeed: the relay's admin socket. The login
-// ({t:"admin", pass}: onAdmin), the room list ({t:"adminRooms"}: adminSend,
+// ({t:"admin", token}: onAdmin), the room list ({t:"adminRooms"}: adminSend,
 // right after login and every listMs: start/stop), the watch of a room
 // (adminWatch), the seat labels of the admin watchers ({t:"names"}:
 // sendNames) and the room messages of an admin socket (handles/handle).
 /* SOLID split Task 12. Built after RoomWake (watchAsleep, watchRunning).
    Seats (lower, built before it) asks for the seat labels through the
    "sendNames" event on RelayEvents; the composition root hands it to
-   this.sendNames. The password comes in through the constructor (the
-   module constant ADMIN_PASS of net-server.js); it is never logged. */
+   this.sendNames. players-admin Task 2: the login is the owner's verified
+   Google token — the auth port (`auth`, AuthPort.verify) checks it, the
+   AdminIdentity (`identity`) says whether the result is the owner. The
+   token, the e-mail and the name are never logged. */
 "use strict";
 const Admin = require("../../relay-admin.cjs");
+const N = require("../../src/config/relay-numbers.cjs");
 
 /* Admin page Task 4: an admin socket's room messages. join goes to
    adminWatch (a second join while watching is dropped, as for any socket
@@ -33,6 +36,14 @@ const ADMIN_MSG = Object.freeze({
   adminGame: (feed, ws, m) => feed.saveGame(ws, m),
 });
 
+// the login's token: a non-empty string of at most ADMIN_TOKEN_MAX characters
+const tokenOk = (t) => typeof t === "string" && t !== "" && t.length <= N.ADMIN_TOKEN_MAX;
+
+// a verify that throws (an expired, revoked or broken token) is no login
+const verifyOf = async (auth, token) => {
+  try { return await auth.verify(token); } catch { return null; }
+};
+
 // no power: the stop buttons answer "off" (a relay built without AdminPower)
 const NO_POWER = Object.freeze({ restart: () => false, wipe: () => Promise.resolve(null) });
 
@@ -48,11 +59,13 @@ const NO_MAP = Object.freeze({ out: () => null });
 const NO_GUARD = Object.freeze({ blocked: () => false, fail: () => {}, ok: () => {} });
 
 class AdminFeed {
-  constructor({ pass, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
+  constructor({ auth, identity, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
                 refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP, power = NO_POWER,
-                tune = NO_TUNE, grow = NO_GROW, game = NO_GAME }) {
-    this.pass = pass;               // ADMIN_PASS ("" = the login is off)
-    this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong password
+                tune = NO_TUNE, grow = NO_GROW, game = NO_GAME, more = {} }) {
+    this.auth = auth;               // AuthPort (verify); none = the login is off
+    this.identity = identity;       // AdminIdentity (on, isAdmin): the owner's e-mail
+    this.more = more;               // more admin messages: { type: (ws, m) => void }
+    this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong token
     this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
     this.listMs = listMs;           // ADMIN_LIST_MS: the room list period
     this.relayNums = relayNums;     // the constants Admin.relayNumbers shows
@@ -75,32 +88,58 @@ class AdminFeed {
                ownedLabel: (r) => (r.sieged && records.ownedRec(r) ? records.ownedRec(r).label : null) };
   }
 
-  // {t:"admin", pass} -> the answer; an admin socket never has a CID. A list
-  // of refusals, the first that holds answers. A socket already in a room
-  // (a player or a watcher) is "busy": it stays as it was, CID and seat.
-  onAdmin(ws, m) {
+  /* {t:"admin", token} -> the answer; an admin socket never has a CID. A
+     list of refusals, the first that holds answers; then the auth port
+     checks the token and AdminIdentity says whether it is the owner's. A
+     socket already in a room (a player or a watcher) is "busy": it stays as
+     it was, CID and seat — also when it took one while its token was
+     checked. One check at a time per socket ("wait"). A socket closed
+     while its token was checked is never made admin and hears nothing; a
+     wrong token still counts against its address. */
+  async onAdmin(ws, m) {
     const now = this.clock.now();
-    const say = (o) => ws.send(JSON.stringify({ t: "admin", ...o }));
     const no = [
-      [() => !this.pass, "off"],
+      [() => !this.identity.on || !this.auth, "off"],
       [() => !!ws.room || ws.idx >= 0, "busy"],
+      [() => ws.adminBusy === true, "wait"],
       [() => now - (ws.adminAt || 0) < this.waitMs, "wait"],
       [() => this.guard.blocked(ws.addr || ""), "wait"],
-      [() => !Admin.passOk(m.pass, this.pass), "bad"],
+      [() => !tokenOk(m.token), "bad"],
     ].find(([hit]) => hit());
-    if (!no) {
-      ws.admin = true; ws.cid = ""; ws.adminBad = 0;
-      this.guard.ok(ws.addr || "");
-      say({ ok: true, relay: Admin.relayNumbers(this.relayNums), tune: this.tune.info(), grow: this.grow.info(), game: this.game.info() });
-      this.adminSend(ws);           // Task 3: the list right after login
-      return;
-    }
-    say({ ok: false, why: no[1] });
-    if (no[1] !== "bad") return;
-    this.guard.fail(ws.addr || "");
-    ws.adminAt = now;
+    if (no) { this.refuse(ws, no[1]); return; }
+    ws.adminBusy = true;
+    const r = await verifyOf(this.auth, m.token);
+    ws.adminBusy = false;
+    // after the check, the first that holds answers: not the owner, the
+    // socket gone, the socket took a seat or a watch meanwhile, the owner
+    const end = [
+      [() => !this.identity.isAdmin(r), () => this.refuse(ws, "bad")],
+      [() => ws.readyState !== 1, () => {}],
+      [() => !!ws.room || ws.idx >= 0, () => this.refuse(ws, "busy")],
+      [() => true, () => this.admit(ws)],
+    ].find(([hit]) => hit());
+    end[1]();
+  }
+
+  // the refusal {t:"admin", ok:false, why}; a "bad" one counts (the guard
+  // per address, the wait and the close per socket)
+  refuse(ws, why) {
+    if (why === "bad") this.guard.fail(ws.addr || "");
+    if (ws.readyState !== 1) return;
+    ws.send(JSON.stringify({ t: "admin", ok: false, why }));
+    if (why !== "bad") return;
+    ws.adminAt = this.clock.now();
     ws.adminBad = (ws.adminBad || 0) + 1;
     if (ws.adminBad >= this.tries) ws.close();
+  }
+
+  // the owner: an admin socket, the numbers, then the list (Task 3)
+  admit(ws) {
+    ws.admin = true; ws.cid = ""; ws.adminBad = 0;
+    this.guard.ok(ws.addr || "");
+    ws.send(JSON.stringify({ t: "admin", ok: true, relay: Admin.relayNumbers(this.relayNums), tune: this.tune.info(),
+                             grow: this.grow.info(), game: this.game.info() }));
+    this.adminSend(ws);
   }
 
   /* Task 3: a logged-in admin socket outside a room hears {t:"adminRooms"}
@@ -201,8 +240,13 @@ class AdminFeed {
     ws.send(JSON.stringify(why ? { t: "adminGame", ok: false, why } : { t: "adminGame", ok: true, saved: this.game.info().saved }));
   }
 
-  handles(t) { return Object.hasOwn(ADMIN_MSG, t); }
-  handle(ws, m) { ADMIN_MSG[m.t](this, ws, m); }
+  /* the admin messages: the fixed table (ADMIN_MSG, handler (feed, ws, m))
+     and the `more` table (handler (ws, m)); own keys only */
+  handles(t) { return Object.hasOwn(ADMIN_MSG, t) || Object.hasOwn(this.more, t); }
+  handle(ws, m) {
+    if (Object.hasOwn(ADMIN_MSG, m.t)) ADMIN_MSG[m.t](this, ws, m);
+    else this.more[m.t](ws, m);
+  }
 
   // one timer per relay over the admin sockets that have not joined a room
   start() {

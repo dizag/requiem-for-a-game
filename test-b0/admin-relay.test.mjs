@@ -1,10 +1,12 @@
 // admin-relay.test.mjs — Admin page Task 1: admin login on the relay.
 //  1. relay-admin.cjs: passOk (constant-time compare, off when the real
 //     password is empty) and basicPass (the password of a Basic header).
-//  2. {t:"admin", pass} on a relay with PAC_ADMIN_PASS: the right password
-//     -> {ok:true, relay: the relay's own numbers}; a wrong one -> why:"bad",
-//     then why:"wait" for 2 s; 5 wrong -> the socket is closed.
-//  3. No PAC_ADMIN_PASS -> why:"off".
+//  2. {t:"admin", token} on a relay with PAC_ADMIN_EMAIL (players-admin
+//     Task 2: the owner's verified Google token; the child relay gets a
+//     FakeAuth through test-b0/fixtures/fake-auth-relay.cjs): the owner's
+//     token -> {ok:true, relay: the relay's own numbers}; a wrong one ->
+//     why:"bad", then why:"wait" for 2 s; 5 wrong -> the socket is closed.
+//  3. No PAC_ADMIN_EMAIL -> why:"off".
 //  4. An admin socket never has a CID, even when its admin message carried id.
 //  6. Task 2: /debug and /drop need Basic auth with the admin password unless
 //     PAC_DEBUG_OPEN=1; /rooms stays open.
@@ -25,7 +27,9 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const { DEFAULTS } = await import("../src/config/numbers.js");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PASS = "s3cret";
+const PASS = "s3cret";                 // /export, /debug and /drop keep the password
+const TOKEN = "tok-owner";             // fake-auth-relay.cjs: the owner's token
+const PRELOAD = path.join(ROOT, "test-b0", "fixtures", "fake-auth-relay.cjs");
 const Core = await import("./fixtures/core.mjs");
 const { SIEGE_SEATS } = await import("../src/plugins/siege/index.js");   // world-map R4
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -37,9 +41,9 @@ after(() => { for (const r of relays) r.stop(); });
 // a relay child on `port` with the number overrides removed, plus `env`
 function startRelay(port, env) {
   const e = { ...process.env, PAC_PORT: String(port) };
-  for (const k of ["PAC_ADMIN_PASS", "PAC_DEBUG_OPEN", "PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT",
+  for (const k of ["PAC_ADMIN_PASS", "PAC_ADMIN_EMAIL", "PAC_FIREBASE_PROJECT", "PAC_DEBUG_OPEN", "PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT",
                    "PAC_AWAY_MS", "PAC_XC_HOLD"]) delete e[k];
-  const proc = spawn(process.execPath, ["net-server.js"], {
+  const proc = spawn(process.execPath, ["--require", PRELOAD, "net-server.js"], {
     cwd: ROOT, env: { ...e, ...(env || {}) }, stdio: ["ignore", "pipe", "pipe"] });
   const r = { proc, stop() { proc.removeAllListeners("exit"); proc.kill("SIGKILL"); } };
   relays.push(r);
@@ -111,10 +115,10 @@ test("relayNumbers maps the relay constants", () => {
 
 /* ---------- 2. relay with a password ---------- */
 test("right password -> ok with the relay's default numbers", async () => {
-  const r = startRelay(8790, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(8790, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const c = await client(8790);
-  const a = await admin(c, { pass: PASS });
+  const a = await admin(c, { token: TOKEN });
   assert.equal(a.ok, true);
   assert.equal(a.relay.attackCoolMs, DEFAULTS.ATTACK_COOL);
   assert.equal(a.relay.resumeMs, DEFAULTS.RESUME_MS);
@@ -127,36 +131,36 @@ test("right password -> ok with the relay's default numbers", async () => {
 });
 
 test("env override shows in the numbers (PAC_ATTACK_COOL=1234)", async () => {
-  const r = startRelay(8791, { PAC_ADMIN_PASS: PASS, PAC_ATTACK_COOL: "1234" });
+  const r = startRelay(8791, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test", PAC_ATTACK_COOL: "1234" });
   await r.ready;
   const c = await client(8791);
-  const a = await admin(c, { pass: PASS });
+  const a = await admin(c, { token: TOKEN });
   assert.equal(a.ok, true);
   assert.equal(a.relay.attackCoolMs, 1234);
   c.ws.terminate(); r.stop();
 });
 
 test("wrong -> bad; right at once -> wait; right after 2.1 s -> ok", async () => {
-  const r = startRelay(8792, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(8792, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const c = await client(8792);
-  assert.deepEqual(await admin(c, { pass: "nope" }), { t: "admin", ok: false, why: "bad" });
-  assert.deepEqual(await admin(c, { pass: PASS }), { t: "admin", ok: false, why: "wait" });
+  assert.deepEqual(await admin(c, { token: "nope" }), { t: "admin", ok: false, why: "bad" });
+  assert.deepEqual(await admin(c, { token: TOKEN }), { t: "admin", ok: false, why: "wait" });
   await sleep(2100);
-  assert.equal((await admin(c, { pass: PASS })).ok, true);
+  assert.equal((await admin(c, { token: TOKEN })).ok, true);
   c.ws.terminate(); r.stop();
 });
 
 test("5 wrong attempts -> the socket is closed after the 5th", async () => {
-  const r = startRelay(8793, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(8793, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const c = await client(8793);
   for (let i = 1; i <= 4; i++) {
-    assert.equal((await admin(c, { pass: "nope" + i })).why, "bad");
+    assert.equal((await admin(c, { token: "nope" + i })).why, "bad");
     await sleep(2100);
     assert.equal(c.closed, false, "closed after " + i);
   }
-  assert.equal((await admin(c, { pass: "nope5" })).why, "bad");
+  assert.equal((await admin(c, { token: "nope5" })).why, "bad");
   const t0 = Date.now();
   while (!c.closed && Date.now() - t0 < 3000) await sleep(15);
   assert.equal(c.closed, true, "not closed after the 5th wrong");
@@ -165,10 +169,10 @@ test("5 wrong attempts -> the socket is closed after the 5th", async () => {
 
 /* ---------- 4. an admin socket never has a CID ---------- */
 test("admin message with id:CID1 -> the socket has no CID (home refused.noId)", async () => {
-  const r = startRelay(8794, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(8794, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const c = await client(8794);
-  assert.equal((await admin(c, { pass: PASS, id: "CID1" })).ok, true);
+  assert.equal((await admin(c, { token: TOKEN, id: "CID1" })).ok, true);
   c.send({ t: "home" });
   const a = await waitFor(c, (m) => m.t === "refused" || m.t === "home");
   assert.deepEqual(a, { t: "refused", key: "refused.noId" });
@@ -183,7 +187,7 @@ test("admin message with id:CID1 -> the socket has no CID (home refused.noId)", 
 /* ---------- 5. a socket in a room is busy ---------- */
 test("a seated player's admin login -> busy; seat and CID stay", async () => {
   const PORT = 8796;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test", PAC_DEBUG_OPEN: "1" });
   await r.ready;
   const c = await client(PORT);
   c.send({ id: "CIDP", t: "create", room: "ADMB", N: 2, proto: 1, rules: RULES_HEX });
@@ -194,7 +198,7 @@ test("a seated player's admin login -> busy; seat and CID stay", async () => {
   const t0 = Date.now();
   while (await seats() !== 1 && Date.now() - t0 < 3000) await sleep(30);
   assert.equal(await seats(), 1, "the player is not seated");
-  assert.deepEqual(await admin(c, { pass: PASS }), { t: "admin", ok: false, why: "busy" });
+  assert.deepEqual(await admin(c, { token: TOKEN }), { t: "admin", ok: false, why: "busy" });
   assert.equal(await seats(), 1, "the seat is gone");
   c.send({ t: "home" });
   const h = await waitFor(c, (m) => m.t === "home" || (m.t === "refused" && m.key === "refused.noId"));
@@ -202,13 +206,13 @@ test("a seated player's admin login -> busy; seat and CID stay", async () => {
   c.ws.terminate(); r.stop();
 });
 
-/* ---------- 3. relay without a password ---------- */
-test("no PAC_ADMIN_PASS -> off", async () => {
+/* ---------- 3. relay without an owner e-mail ---------- */
+test("no PAC_ADMIN_EMAIL -> off", async () => {
   const r = startRelay(8795, {});
   await r.ready;
   const c = await client(8795);
-  assert.deepEqual(await admin(c, { pass: "" }), { t: "admin", ok: false, why: "off" });
-  assert.deepEqual(await admin(c, { pass: PASS }), { t: "admin", ok: false, why: "off" });
+  assert.deepEqual(await admin(c, { token: "" }), { t: "admin", ok: false, why: "off" });
+  assert.deepEqual(await admin(c, { token: TOKEN }), { t: "admin", ok: false, why: "off" });
   c.ws.terminate(); r.stop();
 });
 
@@ -226,7 +230,7 @@ test("debugOpen(env) is true only for PAC_DEBUG_OPEN === \"1\"", () => {
 
 test("PAC_ADMIN_PASS set, no PAC_DEBUG_OPEN: /debug and /drop need the password", async () => {
   const PORT = 8891;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   for (const p of ["/debug", "/drop?room=NOPE&to=1&n=8"]) {
     const a = await get(PORT, p);
@@ -336,10 +340,10 @@ async function rowFor(c, code, pred, ms) {
 
 test("admin list: right after login; classic room waiting -> running; no CID", async () => {
   const PORT = 8800;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const a = await client(PORT);
-  assert.equal((await admin(a, { pass: PASS })).ok, true);
+  assert.equal((await admin(a, { token: TOKEN })).ok, true);
   const first = await waitFor(a, (m) => m.t === "adminRooms", 300);
   assert.ok(first, "no list right after login");
   assert.deepEqual(first.rooms, []);
@@ -371,10 +375,10 @@ test("admin list: right after login; classic room waiting -> running; no CID", a
 
 test("admin list: private conquest maze (kind maze, not in /rooms); oldPage; testRules", async () => {
   const PORT = 8801;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const a = await client(PORT);
-  assert.equal((await admin(a, { pass: PASS })).ok, true);
+  assert.equal((await admin(a, { token: TOKEN })).ok, true);
   const m = await client(PORT);
   m.send({ id: "CID-ADMLIST-M", t: "create", room: "ADLM", conquest: true, proto: 1,
            rules: RULES_HEX, worldOpts: { mode: "conquest" } });
@@ -409,7 +413,7 @@ test("admin list: private conquest maze (kind maze, not in /rooms); oldPage; tes
 // the players.
 async function adminSock(port) {
   const a = await client(port);
-  assert.equal((await admin(a, { pass: PASS })).ok, true);
+  assert.equal((await admin(a, { token: TOKEN })).ok, true);
   return a;
 }
 const lastNames = (c) => {
@@ -448,7 +452,7 @@ const feed = (p, from, to) => {
 
 test("admin watches a running classic room: bundle, then names; /rooms players unchanged", async () => {
   const PORT = 8810;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const p = await soloRoom(PORT, "AW1", "CID-AW1-P", "ann", 77);
   feed(p, 0, 29);
@@ -481,7 +485,7 @@ test("admin watches a running classic room: bundle, then names; /rooms players u
 
 test("admin watches a private 1-seat conquest maze by its MAZE- code; a stranger is still refused", async () => {
   const PORT = 8811;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const p = await client(PORT);
   p.send({ id: "CID-AW2-P", t: "home" });
@@ -536,7 +540,7 @@ async function asleepRoom(port, code) {
 
 test("admin watches an asleep room: the frozen snap; the room stays asleep", async () => {
   const PORT = 8812;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test", PAC_DEBUG_OPEN: "1" });
   await r.ready;
   await asleepRoom(PORT, "AW3");
   const d0 = await debugRoomAt(PORT, "AW3");
@@ -561,7 +565,7 @@ test("admin watches an asleep room: the frozen snap; the room stays asleep", asy
 
 test("admin join without watch, admin create, admin to a waiting room -> refused.admin; no room made", async () => {
   const PORT = 8813;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test", PAC_DEBUG_OPEN: "1" });
   await r.ready;
   const p = await client(PORT);
   p.send({ id: "CID-AW4-P", t: "create", room: "AW4W", N: 2, proto: 1, rules: RULES_HEX });
@@ -590,7 +594,7 @@ test("admin join without watch, admin create, admin to a waiting room -> refused
 
 test("admin's start / resume / leave / X / XC do nothing to the room", async () => {
   const PORT = 8814;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test", PAC_DEBUG_OPEN: "1" });
   await r.ready;
   const p = await soloRoom(PORT, "AW5", "CID-AW5-P", "ann", 5);
   feed(p, 0, 19);
@@ -619,7 +623,7 @@ test("admin's start / resume / leave / X / XC do nothing to the room", async () 
 // the messages a lone player hears in one scripted run; with `watch` an
 // admin joins as a watcher after tick 19 was sent
 async function scriptedRun(port, watch) {
-  const r = startRelay(port, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(port, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const p = await soloRoom(port, "AWS", "CID-AWS-P", "ann", 4242);
   feed(p, 0, 19);
@@ -648,7 +652,7 @@ test("players see nothing: the same run with and without an admin watcher", asyn
 
 test("a second player joining changes the admin's names", async () => {
   const PORT = 8817;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const p = await soloRoom(PORT, "AW6", "CID-AW6-P", "ann", 6);
   feed(p, 0, 19);
@@ -679,7 +683,7 @@ test("a second player joining changes the admin's names", async () => {
 // joins as a watcher after tick 19; after tick 39 a third player joins the
 // free seat (no inputs from it). -> the full message lists of the three
 async function duoRun(port, watch) {
-  const r = startRelay(port, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(port, { PAC_ADMIN_PASS: PASS, PAC_ADMIN_EMAIL: "owner@example.test" });
   await r.ready;
   const A = await client(port), B = await client(port);
   A.send({ id: "CID-AWD-A", t: "create", room: "AWD", N: 3, nick: "ann", seed: 9191, proto: 1, rules: RULES_HEX });

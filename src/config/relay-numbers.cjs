@@ -38,6 +38,7 @@ const N = Object.freeze({
   REPORT_OPEN_MAX: 256,        // economy Task 6: the most open mission reports {t:"K"} a room keeps
   SHOP_BUY_MAX: 9,             // economy Task 9: the most of one ware one {t:"buy"} may ask for
   MISSION_HAND_MS: 10000,      // economy Task 11 (pre-flight F6): a carrier who left a maze alive keeps the package this long for the next maze (a portal hop), then it drops where they stood
+  ADMIN_TOKEN_MAX: 4096,       // players-admin Task 2: the longest admin login token (the same as TOKEN_MAX, tuned apart)
   NICK_MAX: 20,                // players-admin Task 1: the longest nickname (and the Google first-name seed)
   MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });

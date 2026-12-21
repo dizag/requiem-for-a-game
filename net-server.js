@@ -112,6 +112,9 @@ const PAUSE_HOLD = Number(process.env.PAC_PAUSE_HOLD == null ? DEFAULTS.PAUSE_HO
 const AWAY_MS = RN.awayMs;
 // Admin page Task 1: the admin password, read once here; empty = login off
 const ADMIN_PASS = secretOf(process.env, "PAC_ADMIN_PASS", fs) || "";   // Task 13: or _FILE
+// players-admin Task 2: the owner's e-mail — the admin socket's login is their verified Google token
+// (the password stays for /export, /debug and /drop); empty = the admin login is off. Never logged.
+const ADMIN_EMAIL = String(process.env.PAC_ADMIN_EMAIL || "").trim().toLowerCase();
 // containers-login Task 2: the id-ticket key (secret, never logged; secrets.cjs
 // idKeyOf) and raw m.id CIDs while there is no Firebase project
 const ID_KEY = idKeyOf(process.env, fs, !!process.env.PAC_FIREBASE_PROJECT);
@@ -243,7 +246,7 @@ function startServer(port) {
                                                      : Number(process.env.PAC_HOT) !== 0),
                                   randomSeed: () => crypto.randomBytes(4).readUInt32BE(0),
                                   gameNums: () => ADMIN_NUMS.game.current() });
-  const adminFeed = buildAdminSide({ pass: ADMIN_PASS, L, std: PLUGINS.stdRulesHex, registry, records, homes,
+  const adminFeed = buildAdminSide({ auth: fb && fb.auth, adminEmail: ADMIN_EMAIL, L, std: PLUGINS.stdRulesHex, registry, records, homes,
     relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
     knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events,
     store, exit: (code) => process.exit(code), world: WORLD,

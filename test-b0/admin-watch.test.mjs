@@ -6,11 +6,15 @@
 //     stop) as a dispatch table; a closed watch -> {view:"list",
 //     note:"admin.roomGone"}, a refusal -> admin.refused.<key>.
 //  3. relay-net with the admin option against a real relay: {t:"admin",
-//     pass} first, a join with watch:true and no id (no start, no home); the
+//     token} first (players-admin Task 2: the owner's verified Google token;
+//     the child relay gets a FakeAuth through test-b0/fixtures/
+//     fake-auth-relay.cjs and PAC_ADMIN_EMAIL=owner@example.test), a join with watch:true and no id (no start, no home); the
 //     watch bundle, {t:"names"} -> onNames; the admin takes no seat; the room
 //     wiped (its last player leaves) -> the net reports closed -> roomGone.
 //  4. A page with other rules -> refused.rules (admin.refused.rules says
-//     reload the page); a wrong password -> the watch is refused, no hang.
+//     reload the page); a wrong token -> the watch is refused, no hang.
+//  5. buildAdminSide in-process with a FakeAuth: only the owner's verified
+//     token logs in; no owner e-mail -> off.
 // Relays on ports 8820..8823, each its own child process, killed at the end.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +31,10 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { WebSocket } = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PASS = "w4tch";
+const TOKEN = "tok-owner";             // fake-auth-relay.cjs: the owner's token
+const OWNER = "owner@example.test";
+const ADMIN_ENV = { PAC_ADMIN_EMAIL: OWNER };
+const PRELOAD = path.join(ROOT, "test-b0", "fixtures", "fake-auth-relay.cjs");
 const Core = await import("./fixtures/core.mjs");
 const STD_IDS = Core.STD_PLUGINS.map((p) => p.id);
 const RULES_HEX = (Core.sessionHash(Core.loadPlugins(Core.STD_PLUGINS)) >>> 0)
@@ -132,9 +139,9 @@ after(() => { for (const r of relays) r.stop(); });
 // test-b0/admin-relay.test.mjs's startRelay: a child relay on `port`
 function startRelay(port, env) {
   const e = { ...process.env, PAC_PORT: String(port) };
-  for (const k of ["PAC_ADMIN_PASS", "PAC_DEBUG_OPEN", "PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT",
+  for (const k of ["PAC_ADMIN_PASS", "PAC_ADMIN_EMAIL", "PAC_FIREBASE_PROJECT", "PAC_DEBUG_OPEN", "PAC_ATTACK_COOL", "PAC_RESUME_MS", "PAC_LAG_CUT",
                    "PAC_AWAY_MS", "PAC_XC_HOLD"]) delete e[k];
-  const proc = spawn(process.execPath, ["net-server.js"], {
+  const proc = spawn(process.execPath, ["--require", PRELOAD, "net-server.js"], {
     cwd: ROOT, env: { ...e, ...(env || {}) }, stdio: ["ignore", "pipe", "pipe"] });
   const r = { proc, stop() { proc.removeAllListeners("exit"); proc.kill("SIGKILL"); } };
   relays.push(r);
@@ -172,17 +179,21 @@ async function soloRoom(port, code, nick) {
   await sleep(150);
   return p;
 }
-// the ws WebSocket, recording every frame the adapter sends
+// the ws WebSocket, recording every frame the adapter sends. Until
+// players-admin Task 3 moves relay-socket.js to {t:"admin", token}, the
+// adapter's {t:"admin", pass} goes on the wire as {t:"admin", token}: the
+// relay (Task 2) reads only the token.
 const sent = [];
+const asToken = (m) => (m.t === "admin" && Object.hasOwn(m, "pass") ? { t: "admin", token: m.pass } : m);
 class RecWS extends WebSocket {
-  send(s) { sent.push(JSON.parse(s)); super.send(s); }
+  send(s) { const m = asToken(JSON.parse(s)); sent.push(m); super.send(JSON.stringify(m)); }
 }
 const adminNet = (port, o) => createRelayNet({ url: "ws://127.0.0.1:" + port + "/room", id: "",
-  admin: PASS, rulesHex: RULES_HEX, plugins: STD_IDS, WebSocket: RecWS, ...(o || {}) });
+  admin: TOKEN, rulesHex: RULES_HEX, plugins: STD_IDS, WebSocket: RecWS, ...(o || {}) });
 
 test("relay-net admin: admin first, a watch join with no id, the bundle and names; no seat; wiped room -> roomGone", async () => {
   const PORT = 8820;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  const r = startRelay(PORT, { ...ADMIN_ENV, PAC_DEBUG_OPEN: "1" });
   await r.ready;
   const p = await soloRoom(PORT, "AWN1", "ann");
   sent.length = 0;
@@ -192,7 +203,7 @@ test("relay-net admin: admin first, a watch join with no id, the bundle and name
   const op = await net.open("AWN1", { watch: true, nick: "" });
   assert.equal(op.seat, -1);
   assert.ok(op.bundle, "no watch bundle");
-  assert.deepEqual(sent[0], { t: "admin", pass: PASS });
+  assert.deepEqual(sent[0], { t: "admin", token: TOKEN });
   const join = sent.find((m) => m.t === "join");
   assert.ok(join, "no join: " + JSON.stringify(sent));
   assert.equal(join.watch, true);
@@ -219,7 +230,7 @@ test("relay-net admin: admin first, a watch join with no id, the bundle and name
 
 test("relay-net admin: a page with other rules is refused.rules; no seat", async () => {
   const PORT = 8821;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  const r = startRelay(PORT, { ...ADMIN_ENV, PAC_DEBUG_OPEN: "1" });
   await r.ready;
   const p = await soloRoom(PORT, "AWN2", "bob");
   const net = adminNet(PORT, { rulesHex: "0badc0de" });
@@ -232,9 +243,9 @@ test("relay-net admin: a page with other rules is refused.rules; no seat", async
   p.ws.terminate(); r.stop();
 });
 
-test("relay-net admin: a wrong password is a refusal, not a hang", async () => {
+test("relay-net admin: a wrong token is a refusal, not a hang", async () => {
   const PORT = 8822;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS });
+  const r = startRelay(PORT, ADMIN_ENV);
   await r.ready;
   const p = await soloRoom(PORT, "AWN3", "cy");
   const net = adminNet(PORT, { admin: "nope" });
@@ -247,7 +258,7 @@ test("relay-net admin: a wrong password is a refusal, not a hang", async () => {
 
 test("relay-net admin: a player who takes a seat later reaches the watcher in a fresh names", async () => {
   const PORT = 8825;
-  const r = startRelay(PORT, { PAC_ADMIN_PASS: PASS, PAC_DEBUG_OPEN: "1" });
+  const r = startRelay(PORT, { ...ADMIN_ENV, PAC_DEBUG_OPEN: "1" });
   await r.ready;
   const p = await soloRoom(PORT, "AWN5", "ann");
   const names = [];
@@ -284,4 +295,43 @@ test("relay-net without admin: the player's join is unchanged (id, start)", asyn
   assert.equal(sent.some((m) => m.t === "admin"), false);
   await net.close();
   r.stop();
+});
+
+/* ---------- 5. buildAdminSide in-process: the owner's verified token ---------- */
+
+const { buildAdminSide } = require("../server/compose/admin-side.cjs");
+const { FakeAuth } = require("../server/auth/fake-auth.cjs");
+const { RoomRegistry } = require("../server/rooms/room-registry.cjs");
+const { SeatQueries } = require("../server/rooms/seat-queries.cjs");
+const L = require("../server/config/relay-limits.cjs");
+const sideOf = (adminEmail) => {
+  const clock = { now: () => 100000, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
+                  clearInterval: () => {} };
+  return buildAdminSide({
+    auth: new FakeAuth({
+      "tok-owner": { uid: "u1", verified: true, email: OWNER, emailVerified: true },
+      "tok-other": { uid: "u2", verified: true, email: "other@example.test", emailVerified: true },
+    }),
+    adminEmail, L, relayNums: {}, std: RULES_HEX, registry: new RoomRegistry({ endedMs: 0, clock }),
+    records: { ownedRec: () => null }, homes: {}, knowledge: { onPushAll: () => {} }, queries: new SeatQueries(),
+    roomWake: {}, refuseC: () => {}, clients: () => [], clock, events: { on: () => {} }, store: {},
+    exit: () => {}, world: { forms: [] } });
+};
+const wsock = () => {
+  const s = { room: null, idx: -1, readyState: 1, sent: [], close() { this.readyState = 3; } };
+  s.send = (m) => s.sent.push(JSON.parse(m));
+  return s;
+};
+
+test("buildAdminSide: only the owner's verified token logs in; no owner e-mail is off", async () => {
+  const feed = sideOf(OWNER);
+  const owner = wsock(), other = wsock(), off = wsock();
+  await feed.onAdmin(owner, { t: "admin", token: "tok-owner" });
+  assert.equal(owner.admin, true);
+  assert.equal(owner.sent[0].ok, true);
+  await feed.onAdmin(other, { t: "admin", token: "tok-other" });
+  assert.deepEqual(other.sent, [{ t: "admin", ok: false, why: "bad" }]);
+  assert.ok(!other.admin);
+  await sideOf("").onAdmin(off, { t: "admin", token: "tok-owner" });
+  assert.deepEqual(off.sent, [{ t: "admin", ok: false, why: "off" }]);
 });

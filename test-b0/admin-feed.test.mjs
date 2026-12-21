@@ -1,19 +1,40 @@
 // admin-feed.test.mjs — SOLID split Task 12: AdminFeed (the admin login,
 // the room list, the watch, the seat labels, an admin socket's room
-// messages). Unit tests with fake sockets, clock and RoomWake; one
-// in-process relay (port 0) for the router's "admin socket only" check.
-// The password here is a throwaway test value, set before the relay loads.
-import { test, after } from "node:test";
+// messages). Unit tests with fake sockets, clock and RoomWake, and the real
+// MessageRouter for the "admin socket only" checks.
+// players-admin Task 2: the login is the owner's verified Google token
+// through the auth port (a FakeAuth table here); the owner's e-mail is a
+// throwaway test value.
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { AdminFeed } = require("../server/admin/admin-feed.cjs");
+const { AdminIdentity } = require("../server/admin/admin-identity.cjs");
+const { FakeAuth } = require("../server/auth/fake-auth.cjs");
+const { MessageRouter } = require("../server/protocol/message-router.cjs");
 const { RoomRegistry } = require("../server/rooms/room-registry.cjs");
 const { SeatQueries } = require("../server/rooms/seat-queries.cjs");
-const { WebSocket } = require("ws");
-const PASS = "t12-throwaway";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const N = require("../src/config/relay-numbers.cjs");
+const OWNER = "owner@example.test";
+const TOKENS = {
+  "tok-owner": { uid: "u1", verified: true, email: OWNER, emailVerified: true },
+  "tok-other": { uid: "u2", verified: true, email: "other@example.test", emailVerified: true },
+  "tok-unver": { uid: "u3", verified: true, email: OWNER, emailVerified: false },
+};
+// FakeAuth that counts its verify calls (and can hold one until released)
+const authOf = () => {
+  const fake = new FakeAuth(TOKENS);
+  const a = { calls: 0, hold: null };
+  a.verify = (token) => {
+    a.calls++;
+    if (!a.hold) return fake.verify(token);
+    return new Promise((res) => { a.release = () => res(fake.verify(token)); });
+  };
+  return a;
+};
+const login = (token) => ({ t: "admin", token });
 
 const sock = (extra = {}) => {
   const s = { room: null, idx: -1, readyState: 1, sent: [], closed: 0, ...extra };
@@ -21,7 +42,7 @@ const sock = (extra = {}) => {
   s.close = () => { s.closed++; s.readyState = 3; };
   return s;
 };
-const make = ({ pass = PASS, clients = [], map } = {}) => {
+const make = ({ email = OWNER, auth = authOf(), clients = [], map, guard, more } = {}) => {
   let t = 100000;
   const ivs = [];
   const clock = { now: () => t, set: (v) => { t = v; }, setTimeout: () => 0, clearTimeout: () => {},
@@ -31,47 +52,177 @@ const make = ({ pass = PASS, clients = [], map } = {}) => {
   const refused = [];
   const watched = [];
   const feed = new AdminFeed({
-    pass, waitMs: 2000, tries: 5, listMs: 1000,
+    auth, identity: new AdminIdentity({ email }), waitMs: 2000, tries: 5, listMs: 1000,
     relayNums: { ATTACK_COOL_MS: 1, RESUME_MS: 2, AWAY_MS: 3, LAG_CUT: 4, XC_HOLD_MS: 5, ADMIN_LIST_MS: 1000 },
     std: "abcd1234", registry, records: { ownedRec: () => null }, queries: new SeatQueries(),
     roomWake: { watchAsleep: (r, ws) => { watched.push(["asleep", r.code]); return true; },
                 watchRunning: (r, ws) => { watched.push(["running", r.code]); ws.room = r; return true; } },
-    refuseC: (ws, key) => refused.push(key), clients: () => clients, clock, ...(map ? { map } : {}) });
-  return { feed, registry, refused, watched, clock, ivs };
+    refuseC: (ws, key) => refused.push(key), clients: () => clients, clock,
+    ...(map ? { map } : {}), ...(guard ? { guard } : {}), ...(more ? { more } : {}) });
+  return { feed, registry, refused, watched, clock, ivs, auth };
 };
 const room = (code, extra = {}) => ({ code, N: 2, players: [null, null], watch: [], rules: "abcd1234",
                                       kind: "room", started: true, ...extra });
+// a guard that records its calls (AdminGuard's interface)
+const spyGuard = () => {
+  const g = { fails: [], oks: [], blocked: () => false };
+  g.fail = (k) => g.fails.push(k);
+  g.ok = (k) => g.oks.push(k);
+  return g;
+};
 
-test("a wrong password is refused and the socket stays non-admin", () => {
-  const { feed, clock } = make();
+test("the owner's verified token logs in", async () => {
+  const guard = spyGuard();
+  const { feed } = make({ guard });
+  const ws = sock({ addr: "1.2.3.4" });
+  await feed.onAdmin(ws, login("tok-owner"));
+  assert.equal(ws.admin, true);
+  assert.equal(ws.sent[0].ok, true);
+  assert.deepEqual(guard.oks, ["1.2.3.4"]);
+  assert.deepEqual(guard.fails, []);
+  assert.equal(ws.adminBusy, false);
+});
+
+test("another e-mail, an unverified e-mail, an unknown (expired) token: bad, and the guard counts it", async () => {
+  for (const token of ["tok-other", "tok-unver", "tok-expired"]) {
+    const guard = spyGuard();
+    const { feed } = make({ guard });
+    const ws = sock({ addr: "9.9.9.9" });
+    await feed.onAdmin(ws, login(token));
+    assert.deepEqual(ws.sent, [{ t: "admin", ok: false, why: "bad" }], token);
+    assert.ok(!ws.admin, token);
+    assert.deepEqual(guard.fails, ["9.9.9.9"], token);
+    assert.equal(ws.adminBad, 1, token);
+  }
+});
+
+test("a verify that throws is bad too, counted, and the socket is not left busy", async () => {
+  const guard = spyGuard();
+  const { feed } = make({ guard, auth: { verify: () => Promise.reject(new Error("expired")) } });
   const ws = sock();
-  feed.onAdmin(ws, { t: "admin", pass: "nope" });
+  await feed.onAdmin(ws, login("tok-owner"));
   assert.deepEqual(ws.sent, [{ t: "admin", ok: false, why: "bad" }]);
   assert.ok(!ws.admin);
-  feed.onAdmin(ws, { t: "admin", pass: PASS });          // within the wait
+  assert.equal(guard.fails.length, 1);
+  assert.equal(ws.adminBusy, false);
+});
+
+test("a wrong token waits, and the fifth wrong one closes the socket", async () => {
+  const { feed, clock } = make();
+  const ws = sock();
+  await feed.onAdmin(ws, login("nope"));
+  assert.deepEqual(ws.sent, [{ t: "admin", ok: false, why: "bad" }]);
+  await feed.onAdmin(ws, login("tok-owner"));            // within the wait
   assert.deepEqual(ws.sent[1], { t: "admin", ok: false, why: "wait" });
   assert.ok(!ws.admin);
-  for (let i = 1; i < 5; i++) { clock.set(100000 + i * 3000); feed.onAdmin(ws, { t: "admin", pass: "x" }); }
+  for (let i = 1; i < 5; i++) { clock.set(100000 + i * 3000); await feed.onAdmin(ws, login("x")); }
   assert.equal(ws.closed, 1, "the 5th wrong one closes it");
   assert.ok(!ws.admin);
 });
 
-test("no password = the login is off; a socket in a room is busy", () => {
-  const off = make({ pass: "" });
-  const a = sock();
-  off.feed.onAdmin(a, { t: "admin", pass: "" });
-  assert.deepEqual(a.sent, [{ t: "admin", ok: false, why: "off" }]);
+test("a missing, empty, non-string or too long token is bad without asking the auth port", async () => {
+  const long = "t".repeat(N.ADMIN_TOKEN_MAX + 1);
+  for (const m of [{ t: "admin" }, login(""), login(42), login(long), { t: "admin", pass: "tok-owner" }]) {
+    const guard = spyGuard();
+    const { feed, auth } = make({ guard });
+    const ws = sock();
+    await feed.onAdmin(ws, m);
+    assert.deepEqual(ws.sent, [{ t: "admin", ok: false, why: "bad" }], JSON.stringify(m).slice(0, 40));
+    assert.equal(auth.calls, 0);
+    assert.equal(guard.fails.length, 1, "the guard counts it");
+  }
+  assert.equal(N.ADMIN_TOKEN_MAX, 4096);
+});
+
+test("no owner e-mail or no auth port: the login is off; a socket in a room is busy", async () => {
+  for (const o of [{ email: "" }, { auth: null }]) {
+    const { feed, auth } = make(o);
+    const a = sock();
+    await feed.onAdmin(a, login("tok-owner"));
+    assert.deepEqual(a.sent, [{ t: "admin", ok: false, why: "off" }]);
+    assert.ok(!a.admin);
+    if (auth) assert.equal(auth.calls, 0);
+  }
   const { feed } = make();
   const b = sock({ idx: 0 });
-  feed.onAdmin(b, { t: "admin", pass: PASS });
+  await feed.onAdmin(b, login("tok-owner"));
   assert.deepEqual(b.sent, [{ t: "admin", ok: false, why: "busy" }]);
 });
 
-test("an admin socket gets the list right after login", () => {
+test("a second login while the first is being verified waits", async () => {
+  const auth = authOf();
+  auth.hold = true;
+  const { feed } = make({ auth });
+  const ws = sock();
+  const first = feed.onAdmin(ws, login("tok-owner"));
+  await feed.onAdmin(ws, login("tok-owner"));
+  assert.deepEqual(ws.sent, [{ t: "admin", ok: false, why: "wait" }]);
+  assert.equal(auth.calls, 1);
+  auth.release();
+  await first;
+  assert.equal(ws.admin, true);
+  assert.equal(ws.sent[1].ok, true);
+});
+
+test("a socket that closes while its token is verified is never made admin", async () => {
+  const auth = authOf();
+  auth.hold = true;
+  const guard = spyGuard();
+  const { feed } = make({ auth, guard });
+  const ws = sock();
+  const p = feed.onAdmin(ws, login("tok-owner"));
+  ws.readyState = 3;
+  auth.release();
+  await p;
+  assert.ok(!ws.admin);
+  assert.deepEqual(ws.sent, []);
+  assert.deepEqual(guard.oks, []);
+});
+
+test("a socket closed during a wrong token's check still counts against its address", async () => {
+  const auth = authOf();
+  auth.hold = true;
+  const guard = spyGuard();
+  const { feed } = make({ auth, guard });
+  const ws = sock({ addr: "8.8.8.8" });
+  const p = feed.onAdmin(ws, login("tok-other"));
+  ws.readyState = 3;
+  auth.release();
+  await p;
+  assert.deepEqual(guard.fails, ["8.8.8.8"]);
+  assert.deepEqual(ws.sent, []);
+});
+
+test("a socket that takes a seat while its token is verified is busy, never admin", async () => {
+  const auth = authOf();
+  auth.hold = true;
+  const guard = spyGuard();
+  const { feed } = make({ auth, guard });
+  const ws = sock();
+  const p = feed.onAdmin(ws, login("tok-owner"));
+  ws.idx = 0;
+  auth.release();
+  await p;
+  assert.ok(!ws.admin);
+  assert.deepEqual(ws.sent, [{ t: "admin", ok: false, why: "busy" }]);
+  assert.deepEqual(guard.oks, []);
+});
+
+test("the more table: its types are handled for an admin socket", () => {
+  const seen = [];
+  const { feed } = make({ more: { adminPlayers: (ws, m) => seen.push(m.t) } });
+  assert.ok(feed.handles("adminPlayers"));
+  feed.handle(sock({ admin: true }), { t: "adminPlayers" });
+  assert.deepEqual(seen, ["adminPlayers"]);
+  assert.ok(!make().feed.handles("adminPlayers"), "without more it is not an admin type");
+  assert.ok(!feed.handles("toString"), "an inherited key is no admin type");
+});
+
+test("an admin socket gets the list right after login", async () => {
   const { feed, registry } = make();
   registry.set("R1", room("R1", { players: [sock({ nick: "a" }), null] }));
   const ws = sock({ cid: "C1" });
-  feed.onAdmin(ws, { t: "admin", pass: PASS, id: "C1" });
+  await feed.onAdmin(ws, { t: "admin", token: "tok-owner", id: "C1" });
   assert.equal(ws.admin, true);
   assert.equal(ws.cid, "");
   assert.deepEqual(ws.sent[0], { t: "admin", ok: true, relay: { attackCoolMs: 1, resumeMs: 2, awayMs: 3,
@@ -103,13 +254,13 @@ test("the list timer sends to listening admin sockets only, and stops", () => {
 // admin world map Task 1: the map goes with the list (after login, the
 // timer) and on sendMapAll, to listening admin sockets only
 const MAP = { out: () => JSON.stringify({ t: "adminMap", squares: [] }) };
-test("with a map: login sends it after the list; the timer and sendMapAll send it", () => {
+test("with a map: login sends it after the list; the timer and sendMapAll send it", async () => {
   const listening = sock({ admin: true });
   const inRoom = sock({ admin: true, room: {} });
   const player = sock();
   const { feed, ivs } = make({ clients: [listening, inRoom, player], map: MAP });
   const ws = sock();
-  feed.onAdmin(ws, { t: "admin", pass: PASS });
+  await feed.onAdmin(ws, login("tok-owner"));
   assert.deepEqual(ws.sent.map((m) => m.t), ["admin", "adminRooms", "adminMap"]);
   feed.start();
   ivs[0].fn();
@@ -156,37 +307,52 @@ test("sendNames reaches the admin watchers only", () => {
   assert.equal(page.sent.length, 0);
 });
 
-// ---- the router on a real relay: the admin table is for admin sockets ----
-const saved = { pass: process.env.PAC_ADMIN_PASS, open: process.env.PAC_DEBUG_OPEN, data: process.env.PAC_DATA };
-process.env.PAC_ADMIN_PASS = PASS;
-delete process.env.PAC_DEBUG_OPEN;
-delete process.env.PAC_DATA;
-const { startServer } = require("../net-server.js");
-const srv = await startServer(0);
-const PORT = srv.address().port;
-after(() => {
-  srv.close();
-  for (const [k, v] of [["PAC_ADMIN_PASS", saved.pass], ["PAC_DEBUG_OPEN", saved.open], ["PAC_DATA", saved.data]])
-    if (v == null) delete process.env[k]; else process.env[k] = v;
-});
-const client = () => new Promise((res, rej) => {
-  const c = { msgs: [], ws: new WebSocket("ws://127.0.0.1:" + PORT + "/room") };
-  c.ws.on("error", rej);
-  c.ws.on("message", (b) => { try { c.msgs.push(JSON.parse(b.toString())); } catch (e) {} });
-  c.send = (m) => c.ws.send(JSON.stringify(m));
-  c.ws.on("open", () => res(c));
+// ---- the real MessageRouter: the admin table is for admin sockets ----
+const routerOf = (feed, log) => {
+  const reached = [];
+  const router = new MessageRouter({ admin: feed, idMax: 32, before: {}, guard: () => false,
+                                     table: { create: (ws, m) => reached.push(["create", m.t]) }, ...(log ? { log } : {}) });
+  return { router, reached };
+};
+const tick = () => new Promise((r) => setImmediate(r));
+const msg = (o) => Buffer.from(JSON.stringify(o));
+
+test("router: an admin message type is ignored on a non-admin socket (adminPlayers is dropped)", async () => {
+  const players = [];
+  const { feed } = make({ more: { adminPlayers: (ws) => players.push(ws) } });
+  const { router, reached } = routerOf(feed);
+  const player = sock(), adm = sock();
+  router.onMessage(adm, msg(login("tok-owner")));
+  await tick();
+  assert.equal(adm.admin, true);
+  router.onMessage(player, msg({ t: "adminPlayers" }));
+  assert.deepEqual(players, [], "a non-admin socket never reaches adminPlayers");
+  assert.deepEqual(player.sent, []);
+  router.onMessage(adm, msg({ t: "adminPlayers" }));
+  assert.deepEqual(players, [adm]);
+  // create: refused.admin for the admin socket, the player's own way for a player
+  const { feed: f2, refused } = make();
+  const r2 = routerOf(f2);
+  const a2 = sock();
+  r2.router.onMessage(a2, msg(login("tok-owner")));
+  await tick();
+  for (const c of [player, a2]) r2.router.onMessage(c, msg({ t: "create", room: "T12X", id: "cid-t12" }));
+  assert.deepEqual(refused, ["refused.admin"]);
+  assert.deepEqual(r2.reached, [["create", "create"]]);
 });
 
-test("an admin message type is ignored on a non-admin socket", async () => {
-  const player = await client();
-  const adm = await client();
-  adm.send({ t: "admin", pass: PASS });
-  await sleep(150);
-  assert.ok(adm.msgs.some((m) => m.t === "admin" && m.ok === true));
-  for (const c of [player, adm]) c.send({ t: "create", room: "T12X", id: "cid-t12" });
-  await sleep(250);
-  const refusedAdmin = (c) => c.msgs.some((m) => m.t === "C" && m.refused && m.key === "refused.admin");
-  assert.ok(refusedAdmin(adm), "an admin socket's create is refused.admin");
-  assert.ok(!refusedAdmin(player), "a player's create goes the player's way");
-  player.ws.close(); adm.ws.close();
+test("router: a login that rejects is caught and logged, never an unhandled rejection", async () => {
+  const logged = [];
+  const feed = { onAdmin: () => Promise.reject(new Error("tok-secret")), handles: () => false };
+  const router = new MessageRouter({ admin: feed, idMax: 32, before: {}, guard: () => false, table: {},
+                                     log: (...a) => logged.push(a.join(" ")) });
+  let unhandled = 0;
+  const onU = () => { unhandled++; };
+  process.on("unhandledRejection", onU);
+  router.onMessage(sock(), msg(login("tok-secret")));
+  await tick(); await tick();
+  process.off("unhandledRejection", onU);
+  assert.equal(unhandled, 0);
+  assert.equal(logged.length, 1);
+  assert.ok(!logged[0].includes("tok-secret"), "the token is never logged");
 });
