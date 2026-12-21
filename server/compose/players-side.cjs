@@ -6,9 +6,11 @@
 // VisitTracker on the bus). The bus's "playerMoved" carries a guest's nick to
 // the account it logged in as. exports: the player sections of GET /export
 // (player-exports.cjs) for HttpRoutes — the live BanBook is their bans.
-//   start()  loads the directory and the bans (before the relay listens), then the queues' timers;
+//   start()  loads the directory and the bans (before the relay listens), then the queues' timers
+//            and the geo's load (not awaited: lookups are "?" until it is done);
 //            it rejects when either read fails
-//   stop()   every open visit ends now, then every queue's last flush (never rejects)
+//   stop()   every open visit ends now, then every queue's last flush, then the geo's timer;
+//            never rejects nor throws: a failed step is logged by its error's name only
 /* players-admin Task 5 (minimal, ruling F6); Task 7: the visit record and
    the exports; Task 9: the BanBook in place of the one-time bans read, the
    VisitTracker, the geo (PAC_GEO_DB: geoPath; a test hands geo in). A
@@ -29,7 +31,11 @@ const { buildVisitSide } = require("./visit-side.cjs");
 // a row's kind -> the budget kind: only an account's row is kept past the guest reserve
 const BOOKED = { account: "account" };
 const directoryKind = (row) => BOOKED[row.kind] || "guest";
-const quiet = (p) => p.catch(() => {});   // a failed flush is logged by its queue
+// final fix wave T4: one shutdown step, its sync throw or rejection caught and
+// logged by the error's name only (never its text: a doc path may carry a pid)
+const nameOf = (e) => (e && typeof e.name === "string" && e.name) || "error";
+const settled = (step, log) => Promise.resolve().then(step)
+  .catch((e) => log("players: stop step failed (" + nameOf(e) + ")"));
 
 function buildPlayersSide({ db, documentId, dataPath, fs, clock, budget, events, log = console.log,
                             geoPath = "", geo = pickGeo({ path: geoPath, fs, clock, log }), ids }) {
@@ -46,10 +52,14 @@ function buildPlayersSide({ db, documentId, dataPath, fs, clock, budget, events,
     directory, nickDesk, visits, tracker, bans: bans.book, gate: bans.gate, door: bans.door,
     exports: playerExports({ directory, bans: bans.book, visits }),
     start: () => Promise.all([directory.load(), bans.load()])
-      .then(() => { queue.start(); bans.start(); visitSide.start(); log("players: directory record: " + record.kind); }),
+      .then(() => {
+        queue.start(); bans.start(); visitSide.start(); log("players: directory record: " + record.kind);
+        settled(() => geo.start(), log);   // final fix wave I2: the .mmdb loads off the start's path
+      }),
     stop: () => {
-      const visitsDone = quiet(visitSide.stop());   // first: the ended visits add to their rows
-      return Promise.all([visitsDone, quiet(bans.stop()), quiet(queue.stop())]).then(() => {});
+      const visitsDone = settled(() => visitSide.stop(), log);   // first: the ended visits add to their rows
+      return Promise.all([visitsDone, settled(() => bans.stop(), log), settled(() => queue.stop(), log),
+                          settled(() => geo.stop(), log)]).then(() => {});
     },
   };
 }

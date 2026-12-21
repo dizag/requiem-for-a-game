@@ -1,7 +1,8 @@
 // message-router.cjs — MessageRouter: one socket message to its handler, in
 // the relay's fixed order (onMessage).
 /* SOLID split Task 14 (was the "message" listener of startServer). The order:
-   1. bad JSON is dropped;
+   1. bad JSON is dropped, and so is JSON that is not a plain object (null,
+      a number, a string, an array: final fix wave C1);
    2. the admin login {t:"admin"} (admin.onAdmin) — before the id line, so
       an admin message's id never becomes a CID; players-admin Task 2: the
       login is async (the token is checked) and not awaited — a rejection
@@ -11,7 +12,9 @@
    4. the identity: a non-empty string m.id becomes ws.cid, cut to idMax,
       once, never on an admin socket (per-tab, kept in page memory);
       containers-login Task 2: with an `identity` (IdentityGate), {t:"ident"}
-      goes to identity.onIdent first, and step 4 is identity.rawId;
+      goes to identity.onIdent first, and step 4 is identity.rawId; a raw
+      id it refuses (rawId -> true: banned, the socket closed) ends the
+      frame there (final fix wave T9);
    5. the types handled before the swap guard (`before`: home);
    6. the swap guard (guard(ws, m) -> true = drop the message);
    7. the table of the other types; a type in no table is dropped.
@@ -22,6 +25,7 @@
    (ws, m, buf): buf is the raw message (O, XC and X use its length). */
 "use strict";
 
+const isPlain = (m) => m !== null && typeof m === "object" && !Array.isArray(m);
 const owns = (table, t) => typeof t === "string" && Object.hasOwn(table, t);
 
 class MessageRouter {
@@ -37,11 +41,12 @@ class MessageRouter {
 
   onMessage(ws, buf) {
     let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
+    if (!isPlain(m)) return;
     if (m.t === "admin") { this.adminLogin(ws, m); return; }
     if (ws.admin && this.admin.handles(m.t)) { this.admin.handle(ws, m); return; }
     if (this.identity) {
       if (m.t === "ident") { this.identity.onIdent(ws, m); return; }
-      this.identity.rawId(ws, m);
+      if (this.identity.rawId(ws, m) === true) return;
     } else if (typeof m.id === "string" && m.id && !ws.cid && !ws.admin)
       ws.cid = m.id.slice(0, this.idMax);
     if (ws.side && !(typeof m.t === "string" && m.t.startsWith("clan"))) return;

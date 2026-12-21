@@ -356,3 +356,40 @@ test("router: a login that rejects is caught and logged, never an unhandled reje
   assert.equal(logged.length, 1);
   assert.ok(!logged[0].includes("tok-secret"), "the token is never logged");
 });
+
+// final fix wave T2: a verify that never settles is given up after
+// ADMIN_VERIFY_MS: the socket is not left busy, the answer is "wait" (not a
+// wrong token: the guard does not count it), a late verdict changes nothing,
+// and the next login goes through
+test("a verify that never settles times out: not busy, 'wait', not counted; the next login works", async () => {
+  const guard = spyGuard();
+  const auth = authOf();
+  auth.hold = true;
+  const { feed, clock } = make({ guard, auth });
+  const timers = [];
+  clock.setTimeout = (fn, ms) => { timers.push({ fn, ms, on: true }); return timers.length; };
+  clock.clearTimeout = (i) => { if (timers[i - 1]) timers[i - 1].on = false; };
+  const ws = sock({ addr: "1.2.3.4" });
+  const p = feed.onAdmin(ws, login("tok-owner"));
+  assert.equal(ws.adminBusy, true);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, N.ADMIN_VERIFY_MS);
+  timers[0].fn();
+  await p;
+  assert.equal(ws.adminBusy, false);
+  assert.deepEqual(ws.sent, [{ t: "admin", ok: false, why: "wait" }]);
+  assert.deepEqual(guard.fails, []);
+  assert.ok(!ws.admin);
+  auth.release();                     // the hung check answers late: nothing happens
+  await new Promise((r) => setImmediate(r));
+  assert.ok(!ws.admin);
+  assert.equal(ws.sent.length, 1);
+  auth.hold = false;
+  await feed.onAdmin(ws, login("tok-owner"));
+  assert.equal(ws.admin, true);
+  assert.equal(timers.filter((t) => t.on).length, 0, "the timer of a settled check is cleared");
+});
+
+test("ADMIN_VERIFY_MS is a positive number in relay-numbers", () => {
+  assert.ok(Number.isInteger(N.ADMIN_VERIFY_MS) && N.ADMIN_VERIFY_MS > 0);
+});

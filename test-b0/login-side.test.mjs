@@ -124,3 +124,19 @@ test("no auth: the desk answers off", async () => {
   await accountDesk.onAuth(ws, { token: "t", tab: "t1" });
   assert.deepEqual(ws.sent, [{ t: "auth", k: "off" }]);
 });
+
+// final fix wave C2: buildLoginSide hands the ban gate to AccountDesk
+test("buildLoginSide: a gate that refuses the uid stops the login", async () => {
+  const w = world();
+  const gate = { refuses: (ws, id) => id === "u1" };
+  const { accountDesk } = buildLoginSide({
+    auth: new FakeAuth({ tokV: { uid: "u1", verified: true } }), account: w.account, clock: w.clock,
+    homes: w.homes, records: w.records, knowledge: w.knowledge, wallets: w.wallets, vacancy: w.vacancy,
+    store: w.store, rooms: w.rooms, clients: () => w.sockets, gate });
+  const ws = { cid: "g-a", kind: "guest", tab: "t1", readyState: 1, sent: [], close() { ws.closed = true; } };
+  ws.send = (m) => ws.sent.push(JSON.parse(m));
+  await accountDesk.onAuth(ws, { token: "tokV", tab: "t1" });
+  assert.equal(ws.sent.at(-1).k, "banned");
+  assert.equal(ws.closed, true);
+  assert.equal(ws.cid, "g-a");
+});

@@ -195,7 +195,9 @@ test("adminBan playerIp: the row's last ip is banned too; its other sockets go",
 });
 
 test("adminBan refusals: bad fields, days outside BAN_DAYS, no player, no ip; nothing is added or resent", () => {
-  const { table, bans } = deskOf({ rows: [dirRow("g-noip"), dirRow("g-ip", { ip: "1.1.1.1" })] });
+  const { table, bans } = deskOf({ rows: [dirRow("g-noip"), dirRow("g-ip", { ip: "1.1.1.1" }),
+                                          dirRow("g-lan", { ip: "172.18.0.1" }), dirRow("g-lo", { ip: "127.0.0.1" }),
+                                          dirRow("g-ll", { ip: "169.254.3.4" }), dirRow("g-v6lo", { ip: "::1" })] });
   const cases = [
     [{ pid: "g-ip", scope: "player", days: 3 }, "bad"],
     [{ pid: "g-ip", scope: "player", days: "1" }, "bad"],
@@ -205,6 +207,11 @@ test("adminBan refusals: bad fields, days outside BAN_DAYS, no player, no ip; no
     [{ pid: "", scope: "player", days: 1 }, "bad"],
     [{ pid: "g-none", scope: "player", days: 1 }, "noPlayer"],
     [{ pid: "g-noip", scope: "playerIp", days: 1 }, "noIp"],
+    // final fix wave I1: a private, loopback or link-local address is no player's own
+    [{ pid: "g-lan", scope: "playerIp", days: 1 }, "noIp"],
+    [{ pid: "g-lo", scope: "playerIp", days: 1 }, "noIp"],
+    [{ pid: "g-ll", scope: "playerIp", days: 1 }, "noIp"],
+    [{ pid: "g-v6lo", scope: "playerIp", days: 1 }, "noIp"],
   ];
   for (const [m, why] of cases) {
     const ws = sock({ admin: true });
@@ -282,7 +289,8 @@ test("players side: a playerIp ban takes the row's ws.addr and BanGate.refusesAd
 // ---- Review Focus 5: the router's admin gate ----
 test("router: a non-admin socket's Players messages are dropped; the admin's are answered", async () => {
   const { desk, bans } = deskOf({ rows: [dirRow("g-a", { ip: "1.1.1.1" })] });
-  const clock = { now: () => NOW, setInterval: () => 1, clearInterval: () => {} };
+  const clock = { now: () => NOW, setInterval: () => 1, clearInterval: () => {},
+                  setTimeout: () => 0, clearTimeout: () => {} };   // final fix wave T2: the login's check timer
   const feed = new AdminFeed({
     auth: new FakeAuth({ tok: { uid: "u", verified: true, email: "owner@example.test", emailVerified: true } }),
     identity: new AdminIdentity({ email: "owner@example.test" }), waitMs: 0, tries: 5, listMs: 1000,

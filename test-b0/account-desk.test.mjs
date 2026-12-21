@@ -364,3 +364,30 @@ test("/auth-config 404 without web config, JSON with it", async () => {
   assert.equal(r.type, "application/json; charset=utf-8");
   assert.deepEqual(JSON.parse(r.text), JSON.parse(web));
 });
+
+// final fix wave C2: a banned account (BanGate.refuses: its uid, or the
+// socket's address) never gets back in through a login: the guest is not
+// moved, nothing is claimed, the socket hears "banned" and is closed
+test("a banned uid logging in from a clean guest socket is refused and closed", async () => {
+  const asked = [];
+  const banned = (ws, uid) => { asked.push(uid); return uid === "u1"; };
+  const { desk, moves, ensured, sessions } = make({ opts: { banned } });
+  const ws = sock("g-clean", "guest");
+  sessions.claim("g-clean", "t1", ws);
+  await desk.onAuth(ws, { token: "tokV", tab: "t1" });
+  assert.deepEqual(asked, ["u1"]);
+  assert.deepEqual(ws.sent, [{ t: "auth", k: "bad" }, { t: "ident", k: "banned" }]);
+  assert.notEqual(ws.closed, null, "the socket is closed");
+  assert.equal(ws.cid, "g-clean");
+  assert.equal(ws.kind, "guest");
+  assert.deepEqual(moves, []);
+  assert.deepEqual(ensured, []);
+  assert.equal(sessions.tabOf("u1"), null);
+});
+
+test("a uid that is not banned logs in as before", async () => {
+  const { desk } = make({ opts: { banned: () => false } });
+  const ws = sock("g-a", "guest");
+  await desk.onAuth(ws, { token: "tokV", tab: "t1" });
+  assert.equal(last(ws).k, "ok");
+});

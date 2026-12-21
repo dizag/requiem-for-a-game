@@ -20,7 +20,13 @@
    (nickSeed) AFTER the move, so a guest's own nick, carried by the move,
    wins; the "ok" reply carries the account's nick (nickOf). onTaken(ws)
    runs for each socket taken under the account, onOut(ws) at a logout
-   before the socket's id is cleared (the visits, Task 9). */
+   before the socket's id is cleared (the visits, Task 9).
+   Final fix wave C2: banned(ws, uid) (BanGate.refuses: the uid, or the
+   socket's address) is asked after the verify and before anything moves.
+   A banned account is refused the way IdentityGate refuses: the panel's
+   pending login ends ({t:"auth", k:"bad"}), then {t:"ident", k:"banned"}
+   (the page's banned path) and the socket is closed — no profile, no move,
+   no claim. Default: nobody is banned. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { RateLimiter } = require("../http/rate-limiter.cjs");
@@ -33,7 +39,8 @@ const isOpen = (ws) => !(ws.readyState > OPEN_MAX);
 class AccountDesk {
   constructor({ auth, tickets, sessions, profiles, mover, clock, tokenMax, perMin, tabMax = N.TAB_MAX,
                 onErr = (e) => console.log("[вход] не мина: " + e.message),
-                nickOf = () => "", nickSeed = () => {}, onTaken = () => {}, onOut = () => {} }) {
+                nickOf = () => "", nickSeed = () => {}, onTaken = () => {}, onOut = () => {},
+                banned = () => false }) {
     this.auth = auth;           // AuthPort (verify) or null: no login on this relay
     this.tickets = tickets;     // IdTickets (forAccount)
     this.sessions = sessions;   // AccountSessions (claim, release, socketsOf)
@@ -46,6 +53,7 @@ class AccountDesk {
     this.nickSeed = nickSeed;   // (uid, firstName) -> a first nick, only when it has none
     this.onTaken = onTaken;     // ws -> a socket was taken under the account
     this.onOut = onOut;         // ws -> the socket logs out (its cid still set)
+    this.banned = banned;       // (ws, uid) -> true: this account or address is banned (BanGate)
     this.limiter = new RateLimiter({ clock, perMin });   // keyed by the socket
     this.inFlight = new WeakSet();
     this.verdicts = {
@@ -76,6 +84,7 @@ class AccountDesk {
   }
 
   async login(ws, uid, tab, firstName) {
+    if (this.banned(ws, uid)) { refuseBanned(ws); return; }
     this.profiles.ensure(uid);
     if (ws.cid !== uid) await this.switchTo(ws, uid, tab);
     else this.take(ws, uid, tab);
@@ -109,6 +118,13 @@ class AccountDesk {
     ws.cid = undefined; ws.kind = undefined; ws.tab = undefined;
     reply(ws, { k: "out" });
   }
+}
+
+// a banned account: the login ends, the page hears banned, the socket goes
+function refuseBanned(ws) {
+  reply(ws, { k: "bad" });
+  ws.send(JSON.stringify({ t: "ident", k: "banned" }));
+  ws.close();
 }
 
 // the auth port's result -> a key of the verdict table

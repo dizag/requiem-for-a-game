@@ -108,3 +108,25 @@ test("bad JSON is ignored", () => {
   assert.deepEqual(calls, []);
   assert.equal(ws.cid, undefined);
 });
+
+// final fix wave C1: a frame that parses to a non-object (null, a number, a
+// string, an array) is dropped before m.t is read — it never throws
+test("null, 1, \"x\" and [] are dropped without a throw", () => {
+  const { calls, send } = setup();
+  const ws = sock();
+  for (const frame of ["null", "1", "\"x\"", "[]"]) assert.doesNotThrow(() => send(ws, frame));
+  assert.deepEqual(calls, []);
+  assert.equal(ws.cid, undefined);
+});
+
+// final fix wave T9: a raw id the identity refuses (banned) stops the router
+test("a refused raw id stops the router: nothing else of the frame runs", () => {
+  const calls = [];
+  const identity = { onIdent: () => calls.push("ident"), rawId: () => true };
+  const router = new MessageRouter({ admin: { onAdmin() {}, handles: () => false }, idMax: 40, identity,
+    before: { home: () => calls.push("home") }, guard: () => { calls.push("guard"); return false; },
+    table: { join: () => calls.push("join") } });
+  router.onMessage(sock(), Buffer.from(JSON.stringify({ t: "join", id: "x" })));
+  router.onMessage(sock(), Buffer.from(JSON.stringify({ t: "home", id: "x" })));
+  assert.deepEqual(calls, []);
+});

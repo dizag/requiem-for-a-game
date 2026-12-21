@@ -19,6 +19,7 @@ const { docSafe } = require("../players/pid-safe.cjs");
 const { kick } = require("../players/ban-kick.cjs");
 const { statsOf } = require("./player-stats.cjs");
 const { mergedRows, matching, capped } = require("./player-rows.cjs");
+const { isPublicAddr } = require("../players/public-addr.cjs");
 
 const OPEN = 1;   // WebSocket.OPEN
 const str = (v) => typeof v === "string";
@@ -33,7 +34,9 @@ const BAN_NO = [
   [(m) => !Object.hasOwn(SCOPE, m.scope), "bad"],
   [(m) => !N.BAN_DAYS.includes(m.days), "bad"],
   [(m, row) => !row, "noPlayer"],
-  [(m, row) => SCOPE[m.scope](row) === "", "noIp"],
+  // final fix wave I1: no address, or one that is not a player's own (private,
+  // loopback, link-local: a proxy's or a tunnel's) -> no IP ban
+  [(m, row) => SCOPE[m.scope](row) !== null && !isPublicAddr(SCOPE[m.scope](row)), "noIp"],
 ];
 const BAN_REFUSED = /^ban: /;   // BanBook.add's refusal (any other error is not the admin's)
 const VISITS_NO = [

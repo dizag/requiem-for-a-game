@@ -28,85 +28,134 @@ test("FakeGeo and NoGeo obey the port", () => {
   assert.equal(NoGeo.lookup("1.2.3.4"), null);
 });
 
-// a fake fs with one file; a fake Reader that records what it was built from
+test("FakeGeo and NoGeo have start/stop (the port's load hooks) that do nothing", async () => {
+  await NoGeo.start(); NoGeo.stop();
+  const f = FakeGeo({}); await f.start(); f.stop();
+});
+
+// final fix wave I2: a fake fs whose reads are async only (no statSync,
+// no readFileSync: a sync read would throw), a fake Reader that records
+// what it was built from, and a clock whose timers the test fires by hand
 function rig({ exists = true, mtime = 1000, recheckMs = 100 } = {}) {
-  const st = { exists, mtime, reads: 0, readers: [], logs: [], now: 0, lookups: [] };
+  const st = { exists, mtime, reads: 0, readers: [], logs: [], lookups: [], timers: [] };
+  const sync = () => { throw new Error("a sync disk read"); };
   const fs = {
-    statSync() { if (!st.exists) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); return { mtimeMs: st.mtime }; },
-    readFileSync() { st.reads++; return Buffer.from("db" + st.mtime); },
+    statSync: sync, readFileSync: sync,
+    promises: {
+      stat: async () => {
+        if (!st.exists) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        return { mtimeMs: st.mtime };
+      },
+      readFile: async () => { st.reads++; return Buffer.from("db" + st.mtime); },
+    },
   };
   class Reader {
     constructor(buf) { this.buf = buf; st.readers.push(this); }
     get(ip) { st.lookups.push(ip); return { country: { iso_code: "BG" }, city: { names: { en: "Sofia" } } }; }
   }
-  const geo = DbipGeo({ path: "/x/geo.mmdb", fs, clock: { now: () => st.now }, Reader, recheckMs, log: (l) => st.logs.push(l) });
-  return { st, geo };
+  const clock = {
+    now: () => 0,
+    setTimeout: (fn, ms) => { const t = { fn, ms, on: true }; st.timers.push(t); return t; },
+    clearTimeout: (t) => { if (t) t.on = false; },
+  };
+  const geo = DbipGeo({ path: "/x/geo.mmdb", fs, clock, Reader, recheckMs, log: (l) => st.logs.push(l) });
+  // the next live recheck timer: fired, then its reload awaited
+  const tick = async () => {
+    const t = st.timers.filter((x) => x.on).at(-1);
+    assert.ok(t, "a recheck timer is set");
+    assert.equal(t.ms, recheckMs);
+    t.on = false;
+    await t.fn();
+    await new Promise((r) => setImmediate(r));
+  };
+  return { st, geo, tick };
 }
 
-test("DbipGeo maps country.iso_code and city.names.en", () => {
-  const { geo } = rig();
+test("DbipGeo: before start (or before its load is done) lookup is null and touches no disk", async () => {
+  const { st, geo } = rig();
+  assert.equal(geo.lookup("1.2.3.4"), null);
+  const p = geo.start();
+  assert.equal(geo.lookup("1.2.3.4"), null, "the load is not done yet");
+  await p;
+  assert.equal(st.reads, 1);
   assert.deepEqual(geo.lookup("1.2.3.4"), { country: "BG", city: "Sofia" });
+  assert.equal(st.reads, 1, "lookup never reads");
+  geo.stop();
 });
 
-test("DbipGeo strips ::ffff: before the lookup", () => {
+test("DbipGeo maps country.iso_code and city.names.en", async () => {
+  const { geo } = rig();
+  await geo.start();
+  assert.deepEqual(geo.lookup("1.2.3.4"), { country: "BG", city: "Sofia" });
+  geo.stop();
+});
+
+test("DbipGeo strips ::ffff: before the lookup", async () => {
   const { st, geo } = rig();
+  await geo.start();
   geo.lookup("::ffff:1.2.3.4");
   assert.deepEqual(st.lookups, ["1.2.3.4"]);
+  geo.stop();
 });
 
-test("DbipGeo: an unknown address (no record) is null; a record with no city keeps the country", () => {
+test("DbipGeo: an unknown address (no record) is null; a record with no city keeps the country", async () => {
   const { st, geo } = rig();
-  st.readers.length = 0;
-  geo.lookup("1.1.1.1");
+  await geo.start();
   st.readers[0].get = () => null;
   assert.equal(geo.lookup("1.1.1.1"), null);
   st.readers[0].get = () => ({ country: { iso_code: "DE" } });
   assert.deepEqual(geo.lookup("1.1.1.1"), { country: "DE", city: "" });
   st.readers[0].get = () => { throw new Error("bad ip"); };
   assert.equal(geo.lookup("nonsense"), null);
+  geo.stop();
 });
 
-test("DbipGeo: a missing file is null with exactly one log line, and no IP in it", () => {
-  const { st, geo } = rig({ exists: false });
+test("DbipGeo: a missing file is null with exactly one log line, and no IP in it", async () => {
+  const { st, geo, tick } = rig({ exists: false });
+  await geo.start();
   assert.equal(geo.lookup("203.0.113.77"), null);
-  st.now += 1000;
+  await tick();
   assert.equal(geo.lookup("203.0.113.77"), null);
   assert.equal(st.logs.length, 1);
   assert.doesNotMatch(st.logs[0], /203|113|77/);
+  geo.stop();
 });
 
-test("DbipGeo: a bad file (Reader throws) is null with one log line", () => {
-  const fs = { statSync: () => ({ mtimeMs: 1 }), readFileSync: () => Buffer.from("x") };
+test("DbipGeo: a bad file (Reader throws) is null with one log line", async () => {
+  const fs = { promises: { stat: async () => ({ mtimeMs: 1 }), readFile: async () => Buffer.from("x") } };
   const logs = [];
-  const geo = DbipGeo({ path: "/p", fs, clock: { now: () => 0 }, Reader: class { constructor() { throw new Error("corrupt"); } }, recheckMs: 10, log: (l) => logs.push(l) });
-  assert.equal(geo.lookup("1.2.3.4"), null);
+  const clock = { now: () => 0, setTimeout: () => ({}), clearTimeout() {} };
+  const geo = DbipGeo({ path: "/p", fs, clock, Reader: class { constructor() { throw new Error("corrupt"); } }, recheckMs: 10, log: (l) => logs.push(l) });
+  await geo.start();
   assert.equal(geo.lookup("1.2.3.4"), null);
   assert.equal(logs.length, 1);
   assert.doesNotMatch(logs[0], /1\.2\.3/);
+  geo.stop();
 });
 
-test("DbipGeo: the mtime is re-checked only after recheckMs, then a changed mtime opens a new Reader", () => {
-  const { st, geo } = rig({ recheckMs: 100 });
-  geo.lookup("1.2.3.4");
+test("DbipGeo: the recheck timer reopens a changed file and swaps the reader; the same mtime is not reread", async () => {
+  const { st, geo, tick } = rig({ recheckMs: 100 });
+  await geo.start();
   assert.equal(st.readers.length, 1);
+  await tick();                      // the same mtime: nothing read
+  assert.equal(st.reads, 1);
   st.mtime = 2000;
-  st.now = 50;                       // too early: no re-check
-  geo.lookup("1.2.3.4");
-  assert.equal(st.readers.length, 1);
-  st.now = 100;                      // due: mtime changed
-  geo.lookup("1.2.3.4");
-  assert.equal(st.readers.length, 2);
-  st.now = 300;                      // due, but the mtime is the same
-  geo.lookup("1.2.3.4");
+  await tick();                      // changed: a new Reader takes over
   assert.equal(st.readers.length, 2);
   assert.equal(st.reads, 2);
+  assert.equal(geo.lookup("1.2.3.4").country, "BG");
+  geo.stop();
+  assert.equal(st.timers.filter((t) => t.on).length, 0, "stop clears the timer");
 });
 
-test("DbipGeo: a file that appears later is picked up at the next re-check", () => {
-  const { st, geo } = rig({ exists: false, recheckMs: 100 });
+test("DbipGeo: a file that appears later is picked up at the next recheck", async () => {
+  const { st, geo, tick } = rig({ exists: false, recheckMs: 100 });
+  await geo.start();
   assert.equal(geo.lookup("1.2.3.4"), null);
-  st.exists = true; st.now = 100;
+  st.exists = true;
+  await tick();
   assert.deepEqual(geo.lookup("1.2.3.4"), { country: "BG", city: "Sofia" });
+  geo.stop();
 });
 
 test("GEO_RECHECK_MS is a number in relay-numbers", () => {
@@ -230,18 +279,20 @@ test("updateGeo: a download that inflates past GEO_MAX_BYTES fails and keeps the
   assert.equal(st.files.get("/o/geo.mmdb").toString(), "old");
 });
 
-test("DbipGeo: when a re-check fails but a reader is loaded, the old reader stays; one log line, no IP", () => {
-  const { st, geo } = rig({ recheckMs: 100 });
+test("DbipGeo: when a recheck fails but a reader is loaded, the old reader stays; one log line, no IP", async () => {
+  const { st, geo, tick } = rig({ recheckMs: 100 });
+  await geo.start();
   assert.deepEqual(geo.lookup("198.51.100.9"), { country: "BG", city: "Sofia" });
-  st.exists = false; st.now = 100;
+  st.exists = false;
+  await tick();
   assert.deepEqual(geo.lookup("198.51.100.9"), { country: "BG", city: "Sofia" });
-  st.now = 300;
-  geo.lookup("198.51.100.9");
+  await tick();
   assert.equal(st.logs.length, 1);
   assert.doesNotMatch(st.logs[0], /198|51|100|9/);
-  st.exists = true; st.mtime = 5000; st.now = 500;   // recovers on the new file
-  geo.lookup("198.51.100.9");
+  st.exists = true; st.mtime = 5000;   // recovers on the new file
+  await tick();
   assert.equal(st.readers.length, 2);
+  geo.stop();
 });
 
 test("updateGeo: the byte limit defaults to GEO_MAX_BYTES and a payload within a given limit passes", async () => {

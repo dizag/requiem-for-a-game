@@ -8,7 +8,8 @@
    are never logged. buildLoginSide runs before the world's load: PlayerMove
    gets no grid and reads homes.grid at move time.
    players-admin Task 5: the nick (directory: nickOf, seedNick) and the bus's
-   "accountTaken" / "loggedOut" (Task 9's visits). */
+   "accountTaken" / "loggedOut" (Task 9's visits). Final fix wave C2: gate
+   (BanGate) refuses a banned account at login; none = nobody is banned. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { openFirebase, loadFirebaseAdmin } = require("../firebase/firebase-app.cjs");
@@ -32,13 +33,14 @@ function authOf(settings) {
 }
 
 function buildLoginSide({ auth, account, clock, homes, records, knowledge, wallets, vacancy, store, rooms,
-                          clients, kits = null, hues = null, events = null, directory = null }) {
+                          clients, kits = null, hues = null, events = null, directory = null, gate = null }) {
   // economy Task 9: kits = KitBook, so a guest's paid kit moves at login
   const mover = new PlayerMove({ records, knowledge, wallets, homes, vacancy, store, rooms, clients,
                                  onStoreErr: storeErr, tagOf: cidTag, kits, hues, events });
   const accountDesk = new AccountDesk({ auth, tickets: account.tickets, sessions: account.sessions,
                                         profiles: account.profiles, mover, clock,
-                                        tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN, ...nickHooks(directory, events) });
+                                        tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN, ...nickHooks(directory, events),
+                                        ...(gate ? { banned: (ws, uid) => gate.refuses(ws, uid) } : {}) });
   return { accountDesk };
 }
 

@@ -359,3 +359,17 @@ test("players-admin T9: buildAccountSide passes banned to the gate", () => {
   side.identity.onIdent(ws, { t: "ident", tab: "t1" });
   assert.deepEqual(sent, [{ t: "ident", k: "banned" }]);
 });
+
+// final fix wave T9: rawId says whether it refused the id, so the router stops
+test("rawId -> true only for a banned raw id (the socket is closed); else false", () => {
+  const gate = new IdentityGate({ tickets: t, rawIds: true, idMax: 40, banned: (ws, id) => id === "bad" });
+  const { ws, sent } = sock(); let closed = false; ws.close = () => { closed = true; };
+  assert.equal(gate.rawId(ws, { id: "bad" }), true);
+  assert.deepEqual(sent, [{ t: "ident", k: "banned" }]);
+  assert.equal(closed, true);
+  assert.equal(ws.cid, undefined);
+  const ok = sock().ws;
+  assert.equal(gate.rawId(ok, { id: "fine" }), false);
+  assert.equal(ok.cid, "fine");
+  assert.equal(gate.rawId(sock().ws, { id: "g-x" }), false);
+});

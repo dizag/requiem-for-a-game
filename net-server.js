@@ -211,7 +211,7 @@ function startServer(port) {
   const clanSide = require("./server/compose/clan-side.cjs").buildClanSide({ events, wallets, clock, db: fb && fb.db, dataPath: DATA_PATH, fs, clients: () => wss.clients, kits });   // clans part 1 (+ kits: the store)
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
-                                           clients: () => wss.clients, kits, hues, events, directory: players.directory });   // + events: clans follow a login; T5: nick
+                                           clients: () => wss.clients, kits, hues, events, directory: players.directory, gate: players.gate });   // + events: clans follow a login; T5: nick; C2: bans
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),

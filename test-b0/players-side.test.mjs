@@ -146,3 +146,43 @@ test("no log line carries an ip", async () => {
   await players.stop();
   for (const l of lines) assert.doesNotMatch(l, /1\.2\.3\.4|\d+\.\d+\.\d+\.\d+/);
 });
+
+// final fix wave T4: stop() never rejects (nor throws) at shutdown — a step
+// that fails is caught and logged by its error's name only
+test("stop() resolves when the tracker throws and a queue's last flush rejects; the log names the error only", async () => {
+  const { players, events, lines } = sideOf();
+  await players.start();
+  events.emit("identified", sock({ cid: "g-secret", tab: "tA", kind: "guest" }));
+  players.tracker.stop = () => { throw new TypeError("tracker g-secret 1.2.3.4"); };
+  const p = players.stop();
+  await assert.doesNotReject(p);
+  const stopLines = lines.filter((l) => l.startsWith("players: stop"));
+  assert.ok(stopLines.some((l) => /TypeError/.test(l)), stopLines.join("|"));
+  for (const l of stopLines) assert.doesNotMatch(l, /secret|1\.2\.3\.4/);
+});
+
+test("stop() resolves when the final flush rejects (the budget throws); the log names the error only", async () => {
+  const { players, events, lines, budget } = sideOf();
+  await players.start();
+  events.emit("identified", sock({ cid: "g-secret", tab: "tA", kind: "guest" }));
+  budget.take = () => { throw new RangeError("budget g-secret"); };
+  await assert.doesNotReject(players.stop());
+  const stopLines = lines.filter((l) => l.startsWith("players: stop"));
+  assert.ok(stopLines.some((l) => /RangeError/.test(l)), stopLines.join("|"));
+  for (const l of stopLines) assert.doesNotMatch(l, /secret/);
+});
+
+// final fix wave I2: the geo's load starts with the side and ends with it
+test("start() starts the geo (not awaited by the relay's start); stop() stops it", async () => {
+  const events = new RelayEvents();
+  const clock = fakeClock();
+  const calls = [];
+  const geo = { lookup: () => null, start: () => { calls.push("start"); return new Promise(() => {}); },
+                stop: () => calls.push("stop") };
+  const players = buildPlayersSide({ db: null, documentId: null, dataPath: "", fs, clock,
+                                     budget: dailyBudget({ clock, log() {} }), events, log() {}, geo });
+  await players.start();   // a geo load that never ends does not hold the start
+  assert.deepEqual(calls, ["start"]);
+  await players.stop();
+  assert.deepEqual(calls, ["start", "stop"]);
+});

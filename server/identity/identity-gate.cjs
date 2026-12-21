@@ -91,12 +91,14 @@ class IdentityGate {
   }
 
   // today's step 4: a non-empty string m.id, cut to idMax, once, never on
-  // an admin socket — and only while rawIds, never a "g-" id
+  // an admin socket — and only while rawIds, never a "g-" id. -> true when
+  // the id is refused (banned): the router stops there (final fix wave T9)
   rawId(ws, m) {
-    if (!this.rawIds || ws.cid || ws.admin) return;
-    if (typeof m.id !== "string" || !m.id || m.id.startsWith("g-")) return;
-    if (this.banned(ws, m.id)) { this.refuse(ws); return; }
+    if (!this.rawIds || ws.cid || ws.admin) return false;
+    if (typeof m.id !== "string" || !m.id || m.id.startsWith("g-")) return false;
+    if (this.banned(ws, m.id)) { this.refuse(ws); return true; }
     ws.cid = m.id.slice(0, this.idMax);
+    return false;
   }
 }
 

@@ -39,6 +39,7 @@ const N = Object.freeze({
   SHOP_BUY_MAX: 9,             // economy Task 9: the most of one ware one {t:"buy"} may ask for
   MISSION_HAND_MS: 10000,      // economy Task 11 (pre-flight F6): a carrier who left a maze alive keeps the package this long for the next maze (a portal hop), then it drops where they stood
   ADMIN_TOKEN_MAX: 4096,       // players-admin Task 2: the longest admin login token (the same as TOKEN_MAX, tuned apart)
+  ADMIN_VERIFY_MS: 15000,      // final fix wave T2: the most ms an admin login's token check may take; past it the socket is freed ("wait")
   NICK_MAX: 20,                // players-admin Task 1: the longest nickname (and the Google first-name seed)
   NICK_PER_MIN: 6,             // players-admin Task 5: the most {t:"nick"} one player may send in a minute (then "busy")
   PLAYERS_FLUSH_MS: 60000,     // players-admin Task 5 (Task 9 shares it): ms between two flushes of the player records' write queue

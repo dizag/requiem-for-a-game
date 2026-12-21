@@ -1,8 +1,11 @@
 // dbip-geo.cjs — the GeoPort over the DB-IP City Lite .mmdb file (offline).
-// The first lookup reads the file; later the mtime is re-checked at most every
-// recheckMs and the file is reopened when it changed (the monthly update renames
-// a new file over it). A missing or bad file gives null (or keeps the reader
-// already loaded) and ONE log line that carries no address. Fs, clock and Reader are injected (mmdb-lib's Reader).
+// final fix wave I2: the file is read asynchronously (fs.promises) at start()
+// and then every recheckMs (a timer on the injected clock); a new mtime opens
+// a new Reader, which takes over only once it is built. lookup() never
+// touches the disk: before the first load it answers null (the "?" place).
+// A missing or bad file keeps the reader already loaded (or null) and gives
+// ONE log line that carries no address. Fs, clock and Reader are injected
+// (mmdb-lib's Reader). stop() clears the timer.
 "use strict";
 const { checkPlace } = require("./geo-port.cjs");
 
@@ -18,7 +21,7 @@ function placeOf(rec) {
 }
 
 function DbipGeo({ path, fs, clock, Reader, recheckMs, log = console.log }) {
-  let reader = null, loadedMtime = null, nextCheck = -Infinity, complained = false;
+  let reader = null, loadedMtime = null, complained = false, timer = null, on = false;
 
   const complain = (why) => {
     if (complained) return;
@@ -26,29 +29,42 @@ function DbipGeo({ path, fs, clock, Reader, recheckMs, log = console.log }) {
     log(`geo: no usable database (${why})`);
   };
 
-  // open the file when its mtime is new; keep the old reader if it is the same
-  function refresh() {
-    const now = clock.now();
-    if (now < nextCheck) return;
-    nextCheck = now + recheckMs;
+  // read the file when its mtime is new, then swap the reader; never rejects
+  async function reload() {
     try {
-      const mtime = fs.statSync(path).mtimeMs;
-      if (reader && mtime === loadedMtime) return;
-      reader = new Reader(fs.readFileSync(path));
-      loadedMtime = mtime;
-      complained = false;
+      const { mtimeMs } = await fs.promises.stat(path);
+      if (reader && mtimeMs === loadedMtime) return;
+      const next = new Reader(await fs.promises.readFile(path));
+      reader = next; loadedMtime = mtimeMs; complained = false;
     } catch (e) {
-      // a reader already loaded stays in use; only a never-loaded one means null
       complain(e && e.code === "ENOENT" ? "file missing" : "file unreadable");
     }
   }
 
+  function schedule() {
+    if (!on) return;
+    timer = clock.setTimeout(() => { timer = null; return reload().then(schedule); }, recheckMs);
+    if (timer && timer.unref) timer.unref();
+  }
+
+  // the first load; the promise settles when it is done (it never rejects)
+  function start() {
+    if (on) return Promise.resolve();
+    on = true;
+    return reload().then(schedule);
+  }
+
+  function stop() {
+    on = false;
+    if (timer) clock.clearTimeout(timer);
+    timer = null;
+  }
+
   function lookup(ip) {
-    refresh();
     if (!reader) return null;
     try { return placeOf(reader.get(stripV4Mapped(ip))); } catch { return null; }
   }
-  return { lookup };
+  return { lookup, start, stop };
 }
 
 module.exports = { DbipGeo };

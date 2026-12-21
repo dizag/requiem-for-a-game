@@ -268,7 +268,7 @@ export default {
   "admin.players.bans.forever": "forever",
   "admin.players.bans.until": "until {until}",
   "admin.players.bans.lifted": "lifted",
-  "admin.players.why.noIp": "This player has no known address — stop the player only.",
+  "admin.players.why.noIp": "This player has no public address (none known, or a private or proxy one) — stop the player only.",
   "admin.players.why.noPlayer": "The relay does not know this player.",
   "admin.players.why.bad": "The relay refused the stop.",
   "admin.players.geo.credit": "Places are approximate. IP geolocation by",

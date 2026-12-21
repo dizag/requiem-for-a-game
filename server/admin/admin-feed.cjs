@@ -44,6 +44,9 @@ const verifyOf = async (auth, token) => {
   try { return await auth.verify(token); } catch { return null; }
 };
 
+// final fix wave T2: a check that did not answer within verifyMs
+const TIMED_OUT = Symbol("timedOut");
+
 // no power: the stop buttons answer "off" (a relay built without AdminPower)
 const NO_POWER = Object.freeze({ restart: () => false, wipe: () => Promise.resolve(null) });
 
@@ -61,13 +64,14 @@ const NO_GUARD = Object.freeze({ blocked: () => false, fail: () => {}, ok: () =>
 class AdminFeed {
   constructor({ auth, identity, waitMs, tries, listMs, relayNums, std, registry, records, queries, roomWake,
                 refuseC, clients, clock, guard = NO_GUARD, map = NO_MAP, power = NO_POWER,
-                tune = NO_TUNE, grow = NO_GROW, game = NO_GAME, more = {} }) {
+                tune = NO_TUNE, grow = NO_GROW, game = NO_GAME, more = {}, verifyMs = N.ADMIN_VERIFY_MS }) {
     this.auth = auth;               // AuthPort (verify); none = the login is off
     this.identity = identity;       // AdminIdentity (on, isAdmin): the owner's e-mail
     this.more = more;               // more admin messages: { type: (ws, m) => void }
     this.waitMs = waitMs;           // ADMIN_WAIT_MS: the wait after a wrong token
     this.tries = tries;             // ADMIN_TRIES: the wrong one that closes the socket
     this.listMs = listMs;           // ADMIN_LIST_MS: the room list period
+    this.verifyMs = verifyMs;       // ADMIN_VERIFY_MS: the longest token check (then "wait")
     this.relayNums = relayNums;     // the constants Admin.relayNumbers shows
     this.registry = registry;       // RoomRegistry (get, values)
     this.queries = queries;         // SeatQueries (seatLive)
@@ -95,7 +99,9 @@ class AdminFeed {
      it was, CID and seat — also when it took one while its token was
      checked. One check at a time per socket ("wait"). A socket closed
      while its token was checked is never made admin and hears nothing; a
-     wrong token still counts against its address. */
+     wrong token still counts against its address. Final fix wave T2: a
+     check that has not answered in verifyMs frees the socket and answers
+     "wait" (not counted as wrong); its late verdict is ignored. */
   async onAdmin(ws, m) {
     const now = this.clock.now();
     const no = [
@@ -108,8 +114,9 @@ class AdminFeed {
     ].find(([hit]) => hit());
     if (no) { this.refuse(ws, no[1]); return; }
     ws.adminBusy = true;
-    const r = await verifyOf(this.auth, m.token);
+    const r = await this.verifyWithin(m.token);
     ws.adminBusy = false;
+    if (r === TIMED_OUT) { this.refuse(ws, "wait"); return; }
     // after the check, the first that holds answers: not the owner, the
     // socket gone, the socket took a seat or a watch meanwhile, the owner
     const end = [
@@ -119,6 +126,13 @@ class AdminFeed {
       [() => true, () => this.admit(ws)],
     ].find(([hit]) => hit());
     end[1]();
+  }
+
+  // the auth port's verdict, or TIMED_OUT after verifyMs (its timer cleared either way)
+  verifyWithin(token) {
+    let timer = null;
+    const late = new Promise((res) => { timer = this.clock.setTimeout(() => res(TIMED_OUT), this.verifyMs); });
+    return Promise.race([verifyOf(this.auth, token), late]).finally(() => this.clock.clearTimeout(timer));
   }
 
   // the refusal {t:"admin", ok:false, why}; a "bad" one counts (the guard

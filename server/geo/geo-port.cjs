@@ -1,5 +1,8 @@
-// geo-port.cjs — the GeoPort contract: lookup(ip) -> {country, city} | null.
-// Synchronous (the database is in memory). country is an ISO code, city may be "".
+// geo-port.cjs — the GeoPort contract:
+//   lookup(ip) -> {country, city} | null   synchronous, never touches the disk
+//   start()    -> Promise                  the first load (never rejects; lookup is null until it is done)
+//   stop()                                 its timers end
+// country is an ISO code, city may be "".
 // Adapters: DbipGeo (the DB-IP City Lite file), FakeGeo (a table), NoGeo (nothing).
 "use strict";
 
@@ -11,4 +14,7 @@ function checkPlace(v) {
   return { country: v.country, city: v.city };
 }
 
-module.exports = { checkPlace };
+// start/stop of an adapter that loads nothing
+const NO_LOAD = Object.freeze({ start: () => Promise.resolve(), stop: () => {} });
+
+module.exports = { checkPlace, NO_LOAD };
