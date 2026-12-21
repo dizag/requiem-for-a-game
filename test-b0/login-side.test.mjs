@@ -51,7 +51,7 @@ test("a Firebase project: FirebaseAuth over that project's app", async () => {
   const auth = authOf({ projectId: "demo-pac", credentialsPath: "", fs: noFile, loadAdmin: () => admin });
   assert.ok(auth instanceof FirebaseAuth);
   assert.deepEqual(seen.init, [[{ projectId: "demo-pac" }, "pac-demo-pac"]]);
-  assert.deepEqual(await auth.verify("tok"), { uid: "u1", verified: true });
+  assert.deepEqual(await auth.verify("tok"), { uid: "u1", verified: true, email: "", emailVerified: true, firstName: "" });
 });
 
 test("a credential file that is not JSON: a generic error, no fragment of the file", () => {

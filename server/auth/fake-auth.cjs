@@ -1,5 +1,5 @@
 // fake-auth.cjs — FakeAuth: the auth port over a table
-// { token: { uid, verified } }. An unknown token gives null. For tests and
+// { token: { uid, verified[, email, emailVerified, name] } }. An unknown token gives null. For tests and
 // local play without Firebase.
 /* containers-login Task 4. */
 "use strict";
