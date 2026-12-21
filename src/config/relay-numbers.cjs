@@ -49,6 +49,7 @@ const N = Object.freeze({
   VISITS_REREAD_MS: 93600000,  // players-admin Task 7 (fix round 1 ruling): tools/export-visits.cjs re-reads this many ms (26 h) before its cursor: a visit whose write waited for the next day's budget is still caught
   BAN_DAYS: Object.freeze([1, 7, 0]), // players-admin Task 8: the ban lengths the owner may pick, in days; 0 = forever
   BAN_DAY_MS: 86400000,        // players-admin Task 8: ms in one ban day
+  VISIT_GRACE_MS: 60000,       // players-admin Task 9: a tab that reconnects within this many ms of its last close stays one visit (the visit then ends at that close)
   MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });
 

@@ -20,7 +20,11 @@
    players-admin Task 8: banned(ws, id) (BanGate.refuses: the asked id,
    else the socket's cid, or ws.addr) is asked before the verdict table;
    a banned socket gets {k:"banned"}, nothing is set and it is closed (so
-   no raw m.id names it later). Default: nobody is banned. */
+   no raw m.id names it later). Default: nobody is banned.
+   players-admin Task 9: onGuest(ws) runs when a new guest is made at ident
+   (the bus's "guestIssued": its visit starts; "identified"'s listeners are
+   left as they were); a banned raw m.id (rawIds, dev only) is refused the
+   same way and never names the socket. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 
@@ -30,7 +34,7 @@ const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <
 class IdentityGate {
   constructor({ tickets, rawIds, idMax, sessions, tabMax = N.TAB_MAX, keyMax = N.KEY_MAX,
                 onAccount = () => {}, onIdentified = () => {}, guests = { allow: () => true },
-                nickOf = () => "", banned = () => false }) {
+                nickOf = () => "", banned = () => false, onGuest = () => {} }) {
     this.tickets = tickets;     // IdTickets (issueGuest, check, expired)
     this.rawIds = rawIds;       // true: a raw m.id (not "g-") is still a CID
     this.idMax = idMax;         // the longest CID
@@ -42,6 +46,7 @@ class IdentityGate {
     this.guests = guests;           // RateLimiter: allow(client address)
     this.nickOf = nickOf;           // id -> the player's own nick ("" for none)
     this.banned = banned;           // (ws, id) -> true: this id or address is banned (BanGate)
+    this.onGuest = onGuest;         // ws -> a new guest was made at ident (players-admin T9)
     this.verdicts = {
       guest: (ws, id, tab) => this.accept(ws, id, "guest", tab),
       account: (ws, id, tab) => { this.accept(ws, id, "account", tab); this.onAccount(id); },
@@ -82,6 +87,7 @@ class IdentityGate {
     ws.cid = g.id; ws.kind = "guest"; ws.tab = tab;
     this.sessions.claim(g.id, tab, ws);
     reply(ws, { k: "new", id: g.id, key: g.key });
+    this.onGuest(ws);
   }
 
   // today's step 4: a non-empty string m.id, cut to idMax, once, never on
@@ -89,6 +95,7 @@ class IdentityGate {
   rawId(ws, m) {
     if (!this.rawIds || ws.cid || ws.admin) return;
     if (typeof m.id !== "string" || !m.id || m.id.startsWith("g-")) return;
+    if (this.banned(ws, m.id)) { this.refuse(ws); return; }
     ws.cid = m.id.slice(0, this.idMax);
   }
 }

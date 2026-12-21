@@ -327,3 +327,35 @@ test("account side: each build has its own limiter; the gate follows rawIds", ()
   // the same key: a guest of one build checks in the other
   const g = a.tickets.issueGuest(); assert.equal(b.tickets.check(g.id, g.key), "guest");
 });
+
+test("players-admin T9: a banned raw m.id is never named (rawIds, dev only): k:banned and closed", () => {
+  const { gate, asked } = bannedGate((ws, id) => id === "u9");
+  const { ws, sent } = closable();
+  gate.rawId(ws, { id: "u9" });
+  assert.equal(ws.cid, undefined); assert.deepEqual(sent, [{ t: "ident", k: "banned" }]);
+  assert.equal(ws.closed, 1); assert.deepEqual(asked, ["u9"]);
+  const ok = closable();
+  gate.rawId(ok.ws, { id: "u1" });
+  assert.equal(ok.ws.cid, "u1"); assert.equal(ok.ws.closed, 0);
+});
+
+test("players-admin T9: a new guest made at ident runs onGuest (the bus's guestIssued), not onIdentified", () => {
+  const { RelayEvents } = require("../server/events.cjs");
+  const events = new RelayEvents();
+  const heard = [];
+  events.on("guestIssued", (ws) => heard.push(["guest", ws.cid]));
+  events.on("identified", (ws) => heard.push(["identified", ws.cid]));
+  const side = buildAccountSide({ idKey: "k", rawIds: false, clock: fakeClock, idMax: 40, events });
+  const { ws, sent } = sock();
+  side.identity.onIdent(ws, { t: "ident", tab: "t1" });
+  assert.equal(sent[0].k, "new");
+  assert.deepEqual(heard, [["guest", ws.cid]]);
+});
+
+test("players-admin T9: buildAccountSide passes banned to the gate", () => {
+  const side = buildAccountSide({ idKey: "k", rawIds: false, clock: fakeClock, idMax: 40,
+                                  banned: (ws) => ws.addr === "6.6.6.6" });
+  const { ws, sent } = closable(); ws.addr = "6.6.6.6";
+  side.identity.onIdent(ws, { t: "ident", tab: "t1" });
+  assert.deepEqual(sent, [{ t: "ident", k: "banned" }]);
+});

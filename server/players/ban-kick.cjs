@@ -24,4 +24,4 @@ function kick({ clients, ban }) {
   return n;
 }
 
-module.exports = { kick };
+module.exports = { kick, BANNED };

@@ -153,12 +153,12 @@ function startServer(port) {
   // World-map Task 6 / Task 9: the store (Firestore with a project, else PAC_DATA, else
   // memory); the balances in memory, each move to the store without waiting
   const fb = firebaseOf({ ...FIREBASE, fs });
-  const { store, players, wallets } = buildDataSide({ fb, dataPath: DATA_PATH, flushMs: WORLD_FLUSH_MS, fs, clock, events });
+  const { store, players, wallets } = buildDataSide({ fb, dataPath: DATA_PATH, flushMs: WORLD_FLUSH_MS, fs, clock, events, geoPath: process.env.PAC_GEO_DB || "" });
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,
                                      clock, idMax: L.ID_MAX,
-                                     onEvicted: (ws) => events.emit("seatClose", ws), store, events, nickOf: (id) => players.directory.nickOf(id) });
+                                     onEvicted: (ws) => events.emit("seatClose", ws), store, events, nickOf: (id) => players.directory.nickOf(id), banned: (ws, id) => players.gate.refuses(ws, id) });
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
   // the world-map side (server/compose/world-side.cjs): homes, records,
@@ -248,7 +248,7 @@ function startServer(port) {
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
                                   trustProxy: process.env.PAC_TRUST_PROXY === "1",   // Task 13: nginx
-                                  idents: account.idents, authWeb: FIREBASE_WEB, store, sections: players.exports, home: process.env.PAC_HOME_PAGE || undefined, clientLogOn: process.env.PAC_CLIENT_LOG === "1", stamp: process.env.PAC_STAMP !== "0" });
+                                  idents: account.idents, authWeb: FIREBASE_WEB, store, sections: players.exports, banned: (addr) => players.gate.refusesAddr(addr), home: process.env.PAC_HOME_PAGE || undefined, clientLogOn: process.env.PAC_CLIENT_LOG === "1", stamp: process.env.PAC_STAMP !== "0" });
   srv.on("request", (req, res) => routes.handle(req, res));
   // the socket messages, one handler each (MessageRouter: the order)
   const worldQueries = new WorldQueries({ homes, records, knowledge, wallets });
@@ -259,7 +259,7 @@ function startServer(port) {
                                                        accountDesk, clanSide: clanSide.side, linkSide, nickDesk: players.nickDesk, ...eco })) });   // economy: K, shop, fee
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
-    ws.room = null; ws.idx = -1; ws.addr = clientKey(req); netlog.onConnection(ws, req);   // the log's close comes first
+    ws.room = null; ws.idx = -1; ws.addr = clientKey(req); if (players.door(ws)) return; netlog.onConnection(ws, req);   // the log's close comes first
     linkSide.attach(ws, (buf) => router.onMessage(ws, buf));   // its messages (UDP plan: counted for the fence)
     ws.on("close", () => { vacancy.cidMaybeGone(ws.cid); events.emit("socketClosed", ws); });   // vacating; a market tab left
     ws.on("close", () => resumeWindow.onClose(ws));   // the swap guard ends, then the seat's resume window
