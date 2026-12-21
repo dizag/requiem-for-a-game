@@ -222,7 +222,8 @@ test("updateGeo: fetch refuses redirects and has a timeout signal; numbers come 
 
 test("updateGeo: a download that inflates past GEO_MAX_BYTES fails and keeps the old file", async () => {
   const { st, args } = upRig({ responses: [200], exists: true, age: MAX_AGE + DAY });
-  const big = zlib.gzipSync(Buffer.alloc(N.GEO_MAX_BYTES + 1));
+  args.maxBytes = 1024;
+  const big = zlib.gzipSync(Buffer.alloc(2048));
   args.fetchFn = async () => ({ ok: true, status: 200, arrayBuffer: async () => big.buffer.slice(big.byteOffset, big.byteOffset + big.length) });
   await assert.rejects(updateGeo(args));
   assert.equal(st.renames.length, 0);
@@ -241,4 +242,12 @@ test("DbipGeo: when a re-check fails but a reader is loaded, the old reader stay
   st.exists = true; st.mtime = 5000; st.now = 500;   // recovers on the new file
   geo.lookup("198.51.100.9");
   assert.equal(st.readers.length, 2);
+});
+
+test("updateGeo: the byte limit defaults to GEO_MAX_BYTES and a payload within a given limit passes", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../tools/geo-update.cjs", import.meta.url), "utf8");
+  assert.match(src, /maxBytes = N\.GEO_MAX_BYTES/);
+  const { args } = upRig({ responses: [200] });
+  args.maxBytes = 1024;
+  assert.equal((await updateGeo(args)).status, "updated");
 });

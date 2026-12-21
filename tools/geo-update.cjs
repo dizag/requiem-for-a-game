@@ -35,10 +35,10 @@ async function download(fetchFn, nowMs) {
 // a usable database knows a country for a well-known address
 const hasCountry = (rec) => !!(rec && rec.country && rec.country.iso_code);
 
-async function updateGeo({ fetchFn, fs, clock, Reader, out }) {
+async function updateGeo({ fetchFn, fs, clock, Reader, out, maxBytes = N.GEO_MAX_BYTES }) {
   const nowMs = clock.now();
   if (isYoung(fs, out, nowMs)) return { status: "fresh" };
-  const buf = zlib.gunzipSync(await download(fetchFn, nowMs), { maxOutputLength: N.GEO_MAX_BYTES });
+  const buf = zlib.gunzipSync(await download(fetchFn, nowMs), { maxOutputLength: maxBytes });
   const tmp = out + ".tmp";
   try {
     fs.writeFileSync(tmp, buf);
