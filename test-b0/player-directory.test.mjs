@@ -105,3 +105,14 @@ test("visitEnded adds the visit to the row and writes once", () => {
   assert.equal(r.country, "BG");
   assert.equal(added.length, 2);
 });
+
+// ---- fix round 1: setNick never relabels an existing row's kind ----
+test("setNick sets kind only on a new row; an account row stays account", async () => {
+  const { dir } = make();
+  dir.setNick("u9", "Ann", "account");
+  dir.setNick("u9", "Bea", "guest");
+  assert.equal(dir.get("u9").kind, "account");
+  assert.equal(dir.get("u9").nick, "Bea");
+  dir.setNick("g-9", "Kim", "guest");
+  assert.equal(dir.get("g-9").kind, "guest");
+});

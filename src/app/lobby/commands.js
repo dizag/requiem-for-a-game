@@ -31,8 +31,13 @@ function createCommands(ctx){
     },
     maze(){ if (store.get().loading) return; cmd.close(); ctx.onPick({ kind: "maze" }); },
     nick({ value } = {}){ shell.setNick(value); },
-    // players-admin T5: a finished edit goes to the relay, which keeps it
-    saveNick({ value } = {}){ shell.setNick(value); line().nick(shell.myNick()); },
+    // players-admin T5: a finished edit goes to the relay, which keeps it;
+    // an emptied field stays local only (the relay's nick is never cleared)
+    saveNick({ value } = {}){
+      shell.setNick(value);
+      const n = shell.myNick();
+      if (n) line().nick(n);
+    },
   };
   return cmd;
 }

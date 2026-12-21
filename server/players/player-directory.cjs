@@ -47,7 +47,7 @@ class PlayerDirectory {
     return row ? row.nick : "";
   }
 
-  setNick(pid, nick, kind) { this.change(pid, kind, { nick, kind }); }
+  setNick(pid, nick, kind) { this.change(pid, kind, { nick }); }   // kind: a new row's only
 
   seedNick(pid, firstName) {
     const nick = cleanNick(firstName);

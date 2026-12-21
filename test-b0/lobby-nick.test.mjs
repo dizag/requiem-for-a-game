@@ -141,27 +141,55 @@ test("presence: an account's nick waits for the ident answer", () => {
   p.close();
 });
 
-// ---- players-admin T5 pre-review: an empty server nick never wipes the local one ----
-import { syncNick } from "../src/app/identity/nick-sync.js";
+// ---- players-admin T5 pre-review + fix round 1: an empty server nick never wipes the local one ----
+import { createNickSync } from "../src/app/identity/nick-sync.js";
 
-test("syncNick: a non-empty server nick replaces the local one, nothing is sent", () => {
+const syncWith = ({ local = "", line = true } = {}) => {
   const took = [], sent = [];
-  syncNick("Bo", { local: () => "Zed", take: (n) => took.push(n), send: (n) => sent.push(n) });
+  const sync = createNickSync({ local: () => local, take: (n) => took.push(n),
+                                line: () => (line ? { nick: (n) => sent.push(n) } : null) });
+  return { sync, took, sent };
+};
+
+test("nick sync: a non-empty server nick replaces the local one, nothing is sent", () => {
+  const { sync, took, sent } = syncWith({ local: "Zed" });
+  sync("Bo");
   assert.deepEqual(took, ["Bo"]);
   assert.deepEqual(sent, []);
 });
 
-test("syncNick: an empty server nick is ignored; a local nick is sent once to the server", () => {
-  const took = [], sent = [];
-  syncNick("", { local: () => "Zed", take: (n) => took.push(n), send: (n) => sent.push(n) });
+test("nick sync: an empty server nick is ignored; the local nick goes once on the lobby line", () => {
+  const { sync, took, sent } = syncWith({ local: "Zed" });
+  sync(""); sync(""); sync(undefined);
   assert.deepEqual(took, []);
+  assert.deepEqual(sent, ["Zed"]);   // once per page life
+});
+
+test("nick sync: no lobby line open (a room socket's reply) — nothing sent, no line opened; the next lobby reply sends it", () => {
+  let open = false;
+  const took = [], sent = [];
+  const sync = createNickSync({ local: () => "Zed", take: (n) => took.push(n),
+                                line: () => (open ? { nick: (n) => sent.push(n) } : null) });
+  sync("");
+  assert.deepEqual(sent, []);
+  open = true;
+  sync(""); sync("");
   assert.deepEqual(sent, ["Zed"]);
 });
 
-test("syncNick: an empty server nick and no local nick — nothing taken, nothing sent", () => {
-  const took = [], sent = [];
-  syncNick("", { local: () => "", take: (n) => took.push(n), send: (n) => sent.push(n) });
-  syncNick(undefined, { local: () => "", take: (n) => took.push(n), send: (n) => sent.push(n) });
+test("nick sync: an empty server nick and no local nick — nothing taken, nothing sent", () => {
+  const { sync, took, sent } = syncWith({ local: "" });
+  sync(""); sync(undefined);
   assert.deepEqual(took, []);
+  assert.deepEqual(sent, []);
+});
+
+test("lobby saveNick: an emptied field is kept locally and never sent (the server nick is never cleared)", () => {
+  let nick = "Zed";
+  const shell = { setNick: (v) => { nick = String(v || "").slice(0, 20); }, myNick: () => nick.trim() };
+  const sent = [];
+  const cmd = createCommands({ store: { get: () => ({}) }, shell, line: () => ({ nick: (v) => sent.push(v) }) });
+  cmd.saveNick({ value: "   " });
+  assert.equal(nick, "   ");
   assert.deepEqual(sent, []);
 });

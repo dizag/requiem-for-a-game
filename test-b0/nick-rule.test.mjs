@@ -39,3 +39,30 @@ test("a non-string or an empty result is null", () => {
   assert.equal(cleanNick("   "), null);
   assert.equal(cleanNick("\u0007\u0008"), null);
 });
+
+// ---- fix round 1: lone surrogates never pass ----
+const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+test("a lone surrogate from the client is stripped", () => {
+  assert.equal(cleanNick("x\ud800y"), "xy");
+  assert.equal(cleanNick("x\udc00y"), "xy");
+  assert.equal(cleanNick("\ud83d"), null);
+  assert.equal(cleanNick("ok😀"), "ok😀");   // a whole pair stays
+});
+
+test("firstNameOf's code-unit cut leaves a dangling high surrogate; cleanNick drops it", () => {
+  const { firstNameOf } = require("../server/auth/auth-port.cjs");
+  const first = firstNameOf("a".repeat(19) + "😀 Smith");
+  assert.ok(LONE.test(first), "the precondition: a dangling half");
+  const nick = cleanNick(first);
+  assert.equal(nick, "a".repeat(19));
+  assert.ok(!LONE.test(nick));
+});
+
+test("the NICK_MAX cut never leaves half a pair", () => {
+  for (const s of ["😀".repeat(25), "a" + "😀".repeat(25), "ab\ud800" + "😀".repeat(25)]) {
+    const nick = cleanNick(s);
+    assert.ok(!LONE.test(nick), JSON.stringify(nick));
+    assert.ok(Array.from(nick).length <= N.NICK_MAX);
+  }
+});
