@@ -111,6 +111,7 @@ const AWAY_MS = RN.awayMs;
 const ADMIN_PASS = secretOf(process.env, "PAC_ADMIN_PASS", fs) || "";   // Task 13: or _FILE
 // players-admin Task 2: the owner's e-mail — the admin socket's login is their verified Google token
 // (the password stays for /export, /debug and /drop); empty = the admin login is off. Never logged.
+// owner 2026-12-21: a comma-separated list (AdminIdentity splits it); an owner's game login gets admin:true.
 const ADMIN_EMAIL = String(process.env.PAC_ADMIN_EMAIL || "").trim().toLowerCase();
 // containers-login Task 2: the id-ticket key (secret, never logged; secrets.cjs
 // idKeyOf) and raw m.id CIDs while there is no Firebase project
@@ -211,7 +212,7 @@ function startServer(port) {
   const clanSide = require("./server/compose/clan-side.cjs").buildClanSide({ events, wallets, clock, db: fb && fb.db, dataPath: DATA_PATH, fs, clients: () => wss.clients, kits });   // clans part 1 (+ kits: the store)
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
-                                           clients: () => wss.clients, kits, hues, events, directory: players.directory, gate: players.gate });   // + events: clans follow a login; T5: nick; C2: bans
+                                           clients: () => wss.clients, kits, hues, events, directory: players.directory, gate: players.gate, adminEmail: ADMIN_EMAIL });   // + events: clans follow a login; T5: nick; C2: bans; owner: admin flag
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),

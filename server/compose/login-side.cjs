@@ -9,13 +9,16 @@
    gets no grid and reads homes.grid at move time.
    players-admin Task 5: the nick (directory: nickOf, seedNick) and the bus's
    "accountTaken" / "loggedOut" (Task 9's visits). Final fix wave C2: gate
-   (BanGate) refuses a banned account at login; none = nobody is banned. */
+   (BanGate) refuses a banned account at login; none = nobody is banned.
+   owner 2026-12-21: adminEmail (PAC_ADMIN_EMAIL, a comma-separated list)
+   becomes an AdminIdentity; an owner's "ok" reply carries admin:true. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { openFirebase, loadFirebaseAdmin } = require("../firebase/firebase-app.cjs");
 const { FirebaseAuth } = require("../auth/firebase-auth.cjs");
 const { PlayerMove } = require("../identity/player-move.cjs");
 const { AccountDesk } = require("../identity/account-desk.cjs");
+const { AdminIdentity } = require("../admin/admin-identity.cjs");
 const { cidTag, storeErr } = require("../util.cjs");
 
 // { projectId, credentialsPath } -> {auth: FirebaseAuth, db, documentId} of
@@ -33,14 +36,16 @@ function authOf(settings) {
 }
 
 function buildLoginSide({ auth, account, clock, homes, records, knowledge, wallets, vacancy, store, rooms,
-                          clients, kits = null, hues = null, events = null, directory = null, gate = null }) {
+                          clients, kits = null, hues = null, events = null, directory = null, gate = null,
+                          adminEmail = "" }) {
   // economy Task 9: kits = KitBook, so a guest's paid kit moves at login
   const mover = new PlayerMove({ records, knowledge, wallets, homes, vacancy, store, rooms, clients,
                                  onStoreErr: storeErr, tagOf: cidTag, kits, hues, events });
   const accountDesk = new AccountDesk({ auth, tickets: account.tickets, sessions: account.sessions,
                                         profiles: account.profiles, mover, clock,
                                         tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN, ...nickHooks(directory, events),
-                                        ...(gate ? { banned: (ws, uid) => gate.refuses(ws, uid) } : {}) });
+                                        ...(gate ? { banned: (ws, uid) => gate.refuses(ws, uid) } : {}),
+                                        ...ownerHook(adminEmail) });
   return { accountDesk };
 }
 
@@ -52,6 +57,12 @@ function nickHooks(directory, events) {
     ...(events ? { onTaken: (ws) => events.emit("accountTaken", ws),
                    onOut: (ws) => events.emit("loggedOut", ws) } : {}),
   };
+}
+
+// owner 2026-12-21: the owners' e-mails -> AccountDesk's isAdmin
+function ownerHook(adminEmail) {
+  const identity = new AdminIdentity({ email: adminEmail });
+  return { isAdmin: (r) => identity.isAdmin(r) };
 }
 
 module.exports = { firebaseOf, authOf, buildLoginSide };

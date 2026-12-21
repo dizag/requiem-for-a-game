@@ -12,6 +12,7 @@ export default {
   "hint.log": "[L]",
   "hint.exit": "[Esc]",
   "hud.clans": "CLANS",
+  "hud.admin": "Admin",
   "hud.clansTitle": "Clans",
   "hud.clansClose": "CLOSE [Esc]",
   "hint.jump": "[F]",

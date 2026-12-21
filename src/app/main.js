@@ -37,6 +37,7 @@ import { IdBook } from "./identity/id-book.js";
 import { IdClient, makeCid } from "./identity/id-client.js";
 import { createNickSync } from "./identity/nick-sync.js";
 import { createAccount } from "./account/wire.js";
+import { createAdminLink } from "../adapters/hud-dom/admin-link.js";
 import { createFirebaseAuth } from "../adapters/auth-firebase/firebase-auth.js";
 import { createNoneAuth } from "../adapters/auth-none/none-auth.js";
 import { setLang, t } from "../lang/index.js";
@@ -398,9 +399,11 @@ const mission = new MissionWiring({ doc: document, host: $("missionWin"), storag
 const resetPresence = () => {
   if (state.presence){ try { state.presence.close(); } catch (e){} state.presence = null; }
 };
+const adminLink = createAdminLink({ el: $("adminLink"), t });   // owner 2026-12-21: the owner's admin icon
 const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, page: {
   useId: (id) => { shell.useId(id); lobby.retitle(); },
   nick: takeNick,
+  admin: (on) => adminLink.show(on),
   toLobby(){ if (state.cur) exitRoom(); else lobby.open(); },
   fresh(){
     resetPresence();

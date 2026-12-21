@@ -36,3 +36,38 @@ test("the owner's e-mail is compared trimmed and lower-cased", () => {
   assert.equal(id.isAdmin({ email: OWNER, emailVerified: true }), true);
   assert.equal(new AdminIdentity({}).on, false);
 });
+
+// owner 2026-12-21: PAC_ADMIN_EMAIL is a comma-separated list (the owner's two accounts)
+test("one e-mail in the list works as before", () => {
+  const id = new AdminIdentity({ email: "a@example.com" });
+  assert.equal(id.on, true);
+  assert.equal(id.isAdmin({ email: "a@example.com", emailVerified: true }), true);
+  assert.equal(id.isAdmin({ email: "b@example.com", emailVerified: true }), false);
+});
+
+test("two e-mails: either one is the admin, verified only", () => {
+  const id = new AdminIdentity({ email: "a@example.com,b@example.com" });
+  assert.equal(id.isAdmin({ email: "a@example.com", emailVerified: true }), true);
+  assert.equal(id.isAdmin({ email: "b@example.com", emailVerified: true }), true);
+  assert.equal(id.isAdmin({ email: "c@example.com", emailVerified: true }), false);
+  assert.equal(id.isAdmin({ email: "b@example.com", emailVerified: false }), false);
+  assert.equal(id.isAdmin({ email: "a@example.com,b@example.com", emailVerified: true }), false, "never the raw list");
+});
+
+test("spaces and upper case in the list are trimmed and lower-cased", () => {
+  const id = new AdminIdentity({ email: "  A@Example.COM ,  b@EXAMPLE.com  " });
+  assert.equal(id.isAdmin({ email: "a@example.com", emailVerified: true }), true);
+  assert.equal(id.isAdmin({ email: " B@example.com ", emailVerified: true }), true);
+});
+
+test("empty entries are dropped; a list of only commas or an empty string is off", () => {
+  const id = new AdminIdentity({ email: ",a@example.com,, ,b@example.com," });
+  assert.equal(id.on, true);
+  assert.equal(id.isAdmin({ email: "", emailVerified: true }), false);
+  assert.equal(id.isAdmin({ email: "b@example.com", emailVerified: true }), true);
+  for (const email of ["", " ", ",", " , ,"]) {
+    const off = new AdminIdentity({ email });
+    assert.equal(off.on, false, JSON.stringify(email));
+    assert.equal(off.isAdmin({ email: "", emailVerified: true }), false);
+  }
+});

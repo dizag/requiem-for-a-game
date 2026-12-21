@@ -26,7 +26,11 @@
    A banned account is refused the way IdentityGate refuses: the panel's
    pending login ends ({t:"auth", k:"bad"}), then {t:"ident", k:"banned"}
    (the page's banned path) and the socket is closed — no profile, no move,
-   no claim. Default: nobody is banned. */
+   no claim. Default: nobody is banned.
+   owner 2026-12-21: isAdmin(r) (AdminIdentity over the auth port's verify
+   result) adds admin:true to the "ok" reply of an owner's login, so the page
+   shows its admin icon; for anyone else the field is absent. Only the flag
+   goes out, never the e-mail. Default: nobody is admin. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { RateLimiter } = require("../http/rate-limiter.cjs");
@@ -35,12 +39,14 @@ const reply = (ws, msg) => ws.send(JSON.stringify({ t: "auth", ...msg }));
 const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max;
 const OPEN_MAX = 1;   // readyState above this: closing or closed
 const isOpen = (ws) => !(ws.readyState > OPEN_MAX);
+// the "ok" reply's admin field: present only for an owner
+const ADMIN_FLAG = { true: { admin: true }, false: {} };
 
 class AccountDesk {
   constructor({ auth, tickets, sessions, profiles, mover, clock, tokenMax, perMin, tabMax = N.TAB_MAX,
                 onErr = (e) => console.log("[вход] не мина: " + e.message),
                 nickOf = () => "", nickSeed = () => {}, onTaken = () => {}, onOut = () => {},
-                banned = () => false }) {
+                banned = () => false, isAdmin = () => false }) {
     this.auth = auth;           // AuthPort (verify) or null: no login on this relay
     this.tickets = tickets;     // IdTickets (forAccount)
     this.sessions = sessions;   // AccountSessions (claim, release, socketsOf)
@@ -54,12 +60,13 @@ class AccountDesk {
     this.onTaken = onTaken;     // ws -> a socket was taken under the account
     this.onOut = onOut;         // ws -> the socket logs out (its cid still set)
     this.banned = banned;       // (ws, uid) -> true: this account or address is banned (BanGate)
+    this.isAdmin = isAdmin;     // the auth port's result -> true: an owner (AdminIdentity)
     this.limiter = new RateLimiter({ clock, perMin });   // keyed by the socket
     this.inFlight = new WeakSet();
     this.verdicts = {
       none: (ws) => reply(ws, { k: "bad" }),
       unverified: (ws) => reply(ws, { k: "unverified" }),
-      verified: (ws, r, tab) => this.login(ws, r.uid, tab, r.firstName),
+      verified: (ws, r, tab) => this.login(ws, r.uid, tab, r.firstName, this.isAdmin(r) === true),
     };
   }
 
@@ -83,7 +90,7 @@ class AccountDesk {
     }
   }
 
-  async login(ws, uid, tab, firstName) {
+  async login(ws, uid, tab, firstName, admin = false) {
     if (this.banned(ws, uid)) { refuseBanned(ws); return; }
     this.profiles.ensure(uid);
     if (ws.cid !== uid) await this.switchTo(ws, uid, tab);
@@ -91,7 +98,7 @@ class AccountDesk {
     this.nickSeed(uid, firstName);   // after the move: a carried guest nick wins
     if (!isOpen(ws)) return;
     const t = this.tickets.forAccount(uid);
-    reply(ws, { k: "ok", id: t.id, key: t.key, nick: this.nickOf(uid) });
+    reply(ws, { k: "ok", id: t.id, key: t.key, nick: this.nickOf(uid), ...ADMIN_FLAG[admin] });
   }
   // the socket and its tab's mates leave their id for uid
   async switchTo(ws, uid, tab) {

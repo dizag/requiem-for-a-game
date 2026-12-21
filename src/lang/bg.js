@@ -1,6 +1,7 @@
 // bg.js — the first translation of en.js. Keys left out fall back to English.
 export default {
   "hud.clans": "КЛАНОВЕ",
+  "hud.admin": "Админ",
   "hud.clansTitle": "Кланове",
   "hud.clansClose": "ЗАТВОРИ [Esc]",
   "conquest.won": "ЛАБИРИНТЪТ Е ТВОЙ",

@@ -116,8 +116,10 @@ Fill in `deploy/.env` (it is git-ignored):
   console, Project settings, Your apps), as one line of JSON in single
   quotes: `PAC_FIREBASE_WEB='{"apiKey":"...","authDomain":"...","projectId":"..."}'`.
   This config is public by design; it is not the service account.
-- `PAC_ADMIN_EMAIL`: your Google account's e-mail. Only this account can
-  open `admin.html` (Sign in with Google). Empty: the admin login is off.
+- `PAC_ADMIN_EMAIL`: your Google account's e-mail, or several separated by
+  commas (spaces and upper case do not matter). Only these accounts can
+  open `admin.html` (Sign in with Google), and only they see the admin icon
+  beside Settings in the game. Empty: the admin login is off.
   It lives only in `deploy/.env`: never in the repo, a commit or chat.
 
 `PAC_GEO_DB` is set by the compose file, not here: `/geo/dbip-city-lite.mmdb`

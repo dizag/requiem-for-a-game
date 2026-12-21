@@ -18,7 +18,9 @@
 //         onDrop(lost) is wired to this.onDrop (wire.js)
 //   book: IdBook; auth: the Auth port (src/ports/auth.js)
 //   page: {useId(id), toLobby(), fresh(), playHere(), nick(n)} — what the page does
-//         (players-admin T5: nick(n), the nick the relay keeps for the account)
+//         (players-admin T5: nick(n), the nick the relay keeps for the account;
+//         owner 2026-12-21: admin(on), true only when the "ok" reply has admin:true —
+//         every "ok" tells it again, so a reply without the flag hides; "out" hides)
 import { errKey } from "./model.js";
 
 const okTicket = (m) => typeof m.id === "string" && m.id !== "" && typeof m.key === "string" && m.key !== "";
@@ -143,6 +145,7 @@ export class AccountCommands {
     this.#set({ state: "account", notice: null, form: false });
     this.#tell("useId", m.id);
     if (typeof m.nick === "string") this.#tell("nick", m.nick);
+    this.#tell("admin", m.admin === true);
   }
   #refused(key){
     const keep = this.#model.get().state === "account";
@@ -158,6 +161,7 @@ export class AccountCommands {
     if (!use) this.#book.useNone();
     this.#net.reident();
     this.#set({ state: "guest", notice: null, form: false, stats: null });
+    this.#tell("admin", false);
     if (use) this.#tell("useId", guest);
     this.#tell("fresh");
     this.#tell("toLobby");
