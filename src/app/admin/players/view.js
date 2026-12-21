@@ -14,7 +14,7 @@
 // sorted(sort), openCard(row), addVisits(items, more), cardNote(key),
 // closeCard(), reset().
 import { t } from "../../../lang/index.js";
-import { texts } from "../view.js";
+import { texts } from "../texts.js";
 import { fmtDuration, placeOf } from "./model.js";
 
 const KIND = Object.freeze({ guest: "admin.players.guest", account: "admin.players.account" });
@@ -166,9 +166,12 @@ function createPlayersView(doc, cmd){
     },
     cardNote(key){ if (dialog) setF(dialog, "why", key ? t(key) : ""); },
     closeCard(){ if (dialog) dialog.close(); },
+    // a logout: nothing of the last login stays on the page
     reset(){
       if (dialog) dialog.close();
       box.value = "";
+      for (const f of ["now", "today", "week", "countries", "count", "sorted"]) setF(root, f, "");
+      field(root, "cut").hidden = true;
       tbody.replaceChildren();
       field(root, "bans").replaceChildren();
     },

@@ -6,12 +6,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PlayersCommands } from "../src/app/admin/players/commands.js";
 
-function setup(){
-  const sent = [], painted = [];
+function setup({ hidden } = {}){
+  const sent = [], painted = [], asks = [];
   const view = new Proxy({}, { get: (_, k) => (...a) => painted.push([k, ...a]) });
-  const p = PlayersCommands({ send: (m) => sent.push(m), now: () => 1000 });
+  // the page's confirm port: what it was asked, and the go to call on yes
+  const confirm = (what, go) => asks.push({ what, go });
+  const p = PlayersCommands({ send: (m) => sent.push(m), now: () => 1000, confirm, hidden });
   p.bind(view);
-  return { p, sent, painted, of: (k) => painted.filter((c) => c[0] === k) };
+  return { p, sent, painted, asks, of: (k) => painted.filter((c) => c[0] === k) };
 }
 const row = (pid, o) => ({ pid, nick: pid, kind: "guest", last: 0, live: false, totalMs: 0, visits: 0, ...o });
 const players = (rows, bans = [], more = false) =>
@@ -84,16 +86,17 @@ test("sort and filter repaint the rows kept; search also asks the relay with q",
   assert.deepEqual(sent.at(-1), { t: "adminPlayers", q: "sofia" });
 });
 
-test("the card: starts empty, More pages with next until null; replies for another pid are dropped", () => {
+test("the card: opening asks the first visits page; More pages with next until null; other pids are dropped", () => {
   const { p, sent, of } = setup();
   p.onMsg(players([row("a"), row("b")]));
   p.open("nobody");
   assert.equal(of("openCard").length, 0);
+  assert.deepEqual(sent, []);
   p.open("a");
   assert.equal(of("openCard")[0][1].pid, "a");
-  assert.deepEqual(sent, []);
+  assert.deepEqual(sent, [{ t: "adminVisits", pid: "a" }], "the first page is asked on open");
   p.more();
-  p.more();                                     // waiting: no second ask
+  p.more();                                     // the first page is still on its way: no second ask
   assert.deepEqual(sent, [{ t: "adminVisits", pid: "a" }]);
   p.onMsg({ t: "adminVisits", pid: "b", items: [{ start: 1 }], next: "x" });
   assert.equal(of("addVisits").length, 0);
@@ -108,19 +111,24 @@ test("the card: starts empty, More pages with next until null; replies for anoth
 });
 
 test("the timer skips while the card is open; a ban answer closes the card or says why", () => {
-  const { p, sent, of } = setup();
+  const { p, sent, asks, of } = setup();
   p.onMsg(players([row("a")]));
   p.tick();
   assert.equal(sent.length, 1);
-  p.open("a");
+  p.open("a");                                   // + its first visits page
   p.tick();
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 2);
   p.stop({ pid: "a", scope: "player", days: 0 });
+  p.stop({ pid: "a", scope: "player", days: 0 });   // waiting on the confirm: asks again, sends nothing
+  assert.equal(sent.length, 2);
+  asks.at(-1).go();
   assert.deepEqual(sent.at(-1), { t: "adminBan", pid: "a", scope: "player", days: 0 });
   for (const [why, key] of [["noIp", "admin.players.why.noIp"], ["noPlayer", "admin.players.why.noPlayer"],
                             ["bad", "admin.players.why.bad"], ["toString", "admin.players.why.bad"], [undefined, "admin.players.why.bad"]]){
     p.onMsg({ t: "adminBan", ok: false, why });
     assert.equal(of("cardNote").at(-1)[1], key);
+    p.stop({ pid: "a", scope: "player", days: 0 });   // the answer frees STOP again
+    asks.at(-1).go();
   }
   p.onMsg({ t: "adminBan", ok: true, ban: {}, kicked: 1 });
   assert.equal(of("closeCard").length, 1);
@@ -140,4 +148,38 @@ test("reset forgets the rows, the q and the card (a logout)", () => {
   p.reset();
   p.tick();
   assert.deepEqual(sent.at(-1), { t: "adminPlayers" });
+});
+
+test("STOP asks the page first (who, scope and length keys); only yes sends, and once", () => {
+  const { p, sent, asks } = setup();
+  p.onMsg(players([row("a", { nick: "<b>Amy</b>" })]));
+  p.open("a");
+  const n = sent.length;
+  p.stop({ pid: "a", scope: "playerIp", days: 7 });
+  assert.equal(sent.length, n, "nothing goes before the yes");
+  assert.deepEqual(asks[0].what, { who: "<b>Amy</b>", scope: "admin.players.stop.playerIp", length: "admin.players.stop.week" });
+  asks[0].go();
+  asks[0].go();                                  // a double yes / double click: one adminBan
+  p.stop({ pid: "a", scope: "playerIp", days: 7 });
+  assert.equal(asks.length, 1, "STOP waits for the relay's answer");
+  assert.deepEqual(sent.slice(n), [{ t: "adminBan", pid: "a", scope: "playerIp", days: 7 }]);
+  p.onMsg({ t: "adminBan", ok: false, why: "noIp" });
+  p.stop({ pid: "a", scope: "player", days: 0 });
+  assert.deepEqual(asks[1].what, { who: "<b>Amy</b>", scope: "admin.players.stop.player", length: "admin.players.stop.forever" });
+  p.closed();
+  asks[1].go();                                  // a yes after the card closed sends nothing
+  assert.equal(sent.length, n + 1);
+  p.open("a");
+  p.stop({ pid: "a", scope: "nobody", days: 3 });  // not a choice of the form: not asked, not sent
+  assert.equal(asks.length, 2);
+});
+
+test("the timer skips while the page is hidden (the hidden port)", () => {
+  let hide = true;
+  const { p, sent } = setup({ hidden: () => hide });
+  p.tick();
+  assert.deepEqual(sent, []);
+  hide = false;
+  p.tick();
+  assert.deepEqual(sent, [{ t: "adminPlayers" }]);
 });

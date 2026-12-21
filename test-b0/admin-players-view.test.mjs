@@ -109,6 +109,8 @@ test("the card: a native modal; Stop sends {pid, scope, days} from the radios; M
   assert.equal(d.querySelector('[data-f="nick"]').textContent, HOSTILE);
   assert.equal(root.querySelectorAll("img").length, 0);
   assert.equal(d.querySelectorAll('[data-f="visitRows"] tr').length, 0, "the visits start empty");
+  assert.equal(d.querySelector('[data-p="more"]').hidden, true, "no More before the first page");
+  assert.equal(d.querySelector('[data-f="noVisits"]').hidden, true, "no 'none' before the first page");
   const form = d.querySelector('form[data-p="stop"]');
   e2eRadio(form, "scope", "playerIp");
   e2eRadio(form, "days", "7");
@@ -190,5 +192,39 @@ test("no HTML strings or innerHTML in the Players tab's code", () => {
   for (const f of ["view.js", "commands.js", "model.js"]){
     const src = read("../src/app/admin/players/" + f);
     assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|<[a-z]+[\s>]/i, f);
+  }
+});
+
+test("the card: 'No ended visits yet.' only after a reply with no items", () => {
+  const { view, root } = setup();
+  view.openCard(row({}));
+  const d = root.querySelector("dialog");
+  view.addVisits([], false);
+  assert.equal(d.querySelector('[data-f="noVisits"]').hidden, false);
+  assert.equal(d.querySelector('[data-p="more"]').hidden, true);
+});
+
+test("reset (a logout) clears the figures, the count, the rows and the bans", () => {
+  const { view, root } = setup();
+  view.paintStats({ now: 3, today: 9, week: 12, countries: [["BG", 4]] });
+  view.paintRows([row({})], SORT0, true);
+  view.sorted(SORT0);
+  view.reset();
+  for (const f of ["now", "today", "week", "countries", "count", "sorted"])
+    assert.equal(root.querySelector('[data-f="' + f + '"]').textContent, "", f);
+  assert.equal(root.querySelector('[data-f="cut"]').hidden, true);
+  assert.equal(root.querySelectorAll('[data-f="rows"] tr').length, 0);
+});
+
+test("texts() lives in src/app/admin/texts.js; both admin views import it from there", async () => {
+  const { texts } = await import("../src/app/admin/texts.js");
+  const doc = parseDocument('<div id="r"><b data-t="admin.players.title"></b><input data-t-placeholder="admin.players.search"></div>');
+  texts(doc.getElementById("r"));
+  assert.equal(doc.querySelector("b").textContent, admin["admin.players.title"]);
+  assert.equal(doc.querySelector("input").getAttribute("placeholder"), admin["admin.players.search"]);
+  for (const f of ["../src/app/admin/view.js", "../src/app/admin/players/view.js"]){
+    const src = read(f);
+    assert.match(src, /import \{ texts \} from "\.\.?\/(\.\.\/)?texts\.js"|import \{ texts \} from "\.\/texts\.js"|import \{ texts \} from "\.\.\/texts\.js"/, f);
+    assert.doesNotMatch(src, /function texts\(/, f);
   }
 });

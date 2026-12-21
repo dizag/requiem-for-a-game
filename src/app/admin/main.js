@@ -55,8 +55,18 @@ let watchSt = WATCH0;             // model.js watchStep state
 let cur = null;                   // the watch now: {loop, net, render}
 let mapsP = null;                 // this login's loadMaps (the watch reads its layouts)
 // players-admin Task 11: the Players tab (players/): its own controller and view;
-// refreshed after login and every listMs (players.tick skips while its card is open)
-const players = PlayersCommands({ send: (m) => { if (admin) admin.send(m); } });
+// refreshed after login and every relay playersMs (ADMIN_PLAYERS_MS; players.tick
+// skips while its card is open or the page is hidden). Its STOP asks through
+// the page's confirm dialog (kind "stop"); stopGo runs on yes.
+let stopGo = null;
+const players = PlayersCommands({
+  send: (m) => { if (admin) admin.send(m); },
+  confirm: ({ who, scope, length }, go) => {
+    stopGo = go; asking = "stop";
+    view.confirm("stop", { who, scope: t(scope), length: t(length) });
+  },
+  hidden: () => document.hidden,
+});
 let playersTimer = 0;
 
 // the rules id, as the game page and the relay compute it (net-server.js
@@ -253,7 +263,7 @@ const cmd = {
       view.growNote("");
       view.gameNote(game.on ? "" : "admin.numbers.off", undefined, game.on);
       players.refresh();
-      if (a.relay && a.relay.listMs > 0) playersTimer = setInterval(players.tick, a.relay.listMs);
+      if (a.relay && a.relay.playersMs > 0) playersTimer = setInterval(players.tick, a.relay.playersMs);
     }, (why) => {
       pending = false;
       view.showLogin(why);
@@ -306,11 +316,12 @@ const cmd = {
     const g = view.growInput();
     admin.send({ t: "adminAdd", n: g.n, form: g.form });
   },
-  no(){ asking = ""; view.confirmClose(); },
+  no(){ asking = ""; stopGo = null; view.confirmClose(); },
   yes(){
     const kind = asking;
     asking = "";
     view.confirmClose();
+    if (Object.hasOwn(PAGE_YES, kind)) return PAGE_YES[kind]();
     if (!admin || !Object.hasOwn(POWER_MSG, kind)) return;
     noteOf(kind)("admin.power.going." + kind, { squares: "…", records: "…" }, true);
     admin.send(POWER_MSG[kind]());
@@ -323,6 +334,11 @@ const cmd = {
   },
 };
 
+// a yes the page itself carries out (not one relay message): a player's stop
+const PAGE_YES = Object.freeze({
+  stop: () => { const go = stopGo; stopGo = null; if (go) go(); },
+});
+
 // owner 2026-12-13: what each stop button sends, and the relay's answer
 const POWER_MSG = Object.freeze({
   restart: () => ({ t: "adminRestart" }),
@@ -334,7 +350,7 @@ const POWER_MSG = Object.freeze({
 const NOTE_OF = { nums: () => numsLine, reset: () => numsLine };
 const numsLine = (key, params, off) => view.relayNote(key, params, !off);
 const noteOf = (what) => (Object.hasOwn(NOTE_OF, what) ? NOTE_OF[what]() : view.powerNote);
-let asking = "";                  // the dialog's question: "" | restart | wipe | nums | reset
+let asking = "";                  // the dialog's question: "" | restart | wipe | nums | reset | stop
 let edit = {};                    // the relay numbers' edit the dialog asks about
 let relayList = [];               // relayRows of this login
 let grow = { forms: [], max: 0 }; // the add-squares form's choices
@@ -374,6 +390,7 @@ function stopAll(){
   pickNote = { key: "", params: undefined };
   world.onMap({ t: "adminMap", squares: [] });       // the pulse stops with the map
   clearInterval(playersTimer);
+  stopGo = null;
   players.reset();
   if (admin) admin.close();
   admin = null;

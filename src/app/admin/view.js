@@ -14,6 +14,7 @@
 // watch area (#watch) shows the watched room's title, the net's status
 // line and its canvas (the controller draws on watchCanvas()).
 import { t } from "../../lang/index.js";
+import { texts } from "./texts.js";
 
 // a refusal's why -> its text (an unknown why reads as no connection)
 const WHY = {
@@ -48,12 +49,12 @@ function paintCards(els, cards){
   });
 }
 
-// fill every [data-t] / [data-t-placeholder] under (and on) root
-function texts(root){
-  const all = (sel) => [...(root.matches && root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
-  for (const el of all("[data-t]")) el.textContent = t(el.getAttribute("data-t"));
-  for (const el of all("[data-t-placeholder]")) el.placeholder = t(el.getAttribute("data-t-placeholder"));
-}
+// a confirm kind -> its three text keys (the relay's stop buttons by their kind)
+const CONFIRM_KEYS = Object.freeze({
+  stop: { ask: "admin.players.confirm.ask", detail: "admin.players.confirm.detail", yes: "admin.players.confirm.yes" },
+});
+const confirmKeys = (kind) => (Object.hasOwn(CONFIRM_KEYS, kind) ? CONFIRM_KEYS[kind]
+  : { ask: "admin.power.ask." + kind, detail: "admin.power.detail." + kind, yes: "admin.power.yes." + kind });
 
 function createView(doc, cmd){
   const $ = (id) => doc.getElementById(id);
@@ -227,11 +228,13 @@ function createView(doc, cmd){
     growInput(){ return { n: Number(field($("world"), "n").value), form: field($("world"), "form").value }; },
     growNote(key, params){ setF($("world"), "growNote", key ? t(key, params) : ""); },
     // owner 2026-12-13: the stop buttons' confirm dialog; kind = restart | wipe | nums | reset
-    confirm(kind){
+    // | stop (players-admin T11: a player's stop; params = {who, scope, length} texts)
+    confirm(kind, params){
       const d = $("admConfirm");
-      setF(d, "ask", t("admin.power.ask." + kind));
-      setF(d, "detail", t("admin.power.detail." + kind));
-      setF(d, "yes", t("admin.power.yes." + kind));
+      const k = confirmKeys(kind);
+      setF(d, "ask", t(k.ask, params));
+      setF(d, "detail", t(k.detail, params));
+      setF(d, "yes", t(k.yes, params));
       if (!d.open) d.showModal();
     },
     confirmClose(){ const d = $("admConfirm"); if (d.open) d.close(); },
@@ -265,4 +268,4 @@ function createView(doc, cmd){
   };
 }
 
-export { createView, paintCards, texts };
+export { createView, paintCards };

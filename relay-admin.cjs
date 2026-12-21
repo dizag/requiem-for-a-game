@@ -24,10 +24,11 @@ function basicPass(authHeader) {
 }
 
 // the relay's own numbers as the admin page shows them; listMs = how often
-// the relay pushes the admin room list (the rooms legend says it)
+// the relay pushes the admin room list (the rooms legend says it);
+// playersMs = how often the page asks the Players list again
 function relayNumbers(c) {
   return { attackCoolMs: c.ATTACK_COOL_MS, resumeMs: c.RESUME_MS, awayMs: c.AWAY_MS,
-           lagCut: c.LAG_CUT, xcHoldMs: c.XC_HOLD_MS, listMs: c.ADMIN_LIST_MS };
+           lagCut: c.LAG_CUT, xcHoldMs: c.XC_HOLD_MS, listMs: c.ADMIN_LIST_MS, playersMs: c.ADMIN_PLAYERS_MS };
 }
 
 // /debug and /drop open without the admin password (tests and local tools
