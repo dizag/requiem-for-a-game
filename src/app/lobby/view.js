@@ -2,8 +2,10 @@
 // in index.html's <template> elements (lobbyPanelTpl, then one per row
 // shape); this clones them and fills text and attributes from the model's plain
 // data. A click finds the closest [data-x] and calls cmd[x](); typing in the
-// nick field calls cmd.nick({value}). Only the list is repainted on a
-// relay update, so the nick field keeps its caret.
+// nick field calls cmd.nick({value}); a finished edit (change) calls
+// cmd.saveNick({value}). Only the list is repainted on a relay update, so
+// the nick field keeps its caret; showNick(n) (the relay's nick) never
+// overwrites a field the player is typing in.
 
 // a row kind -> the template it is cloned from
 const TPL = { error: "lobbyErrTpl", maze: "lobbyPickTpl", wait: "lobbyWaitTpl" };
@@ -63,14 +65,25 @@ function createView(root, cmd){
   function input(e){
     if (e.target && e.target.id === "lobbyNick") cmd.nick({ value: e.target.value });
   }
+  function change(e){
+    if (e.target && e.target.id === "lobbyNick") cmd.saveNick({ value: e.target.value });
+  }
+  function showNick(n){
+    const nick = root.querySelector("#lobbyNick");
+    if (nick && doc.activeElement !== nick) nick.value = n;
+  }
   root.addEventListener("click", click);
   root.addEventListener("input", input);
+  root.addEventListener("change", change);
 
   return {
-    draw, drawList, drawTitle,
+    draw, drawList, drawTitle, showNick,
     show(){ root.classList.add("show"); },
     hide(){ root.classList.remove("show"); },
-    dispose(){ root.removeEventListener("click", click); root.removeEventListener("input", input); },
+    dispose(){
+      root.removeEventListener("click", click); root.removeEventListener("input", input);
+      root.removeEventListener("change", change);
+    },
   };
 }
 

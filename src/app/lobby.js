@@ -24,7 +24,7 @@ function createLobby(o){
   const store = createStore();
   let timer = 0;
   const cmd = createCommands({
-    store, shell, fetch: o.fetch, onPick: o.onPick, onRooms: o.onRooms,
+    store, shell, fetch: o.fetch, onPick: o.onPick, onRooms: o.onRooms, line: o.line,
     onClose(){ clearInterval(timer); timer = 0; view.hide(); },
   });
   const view = createView(o.root, cmd);
@@ -48,6 +48,8 @@ function createLobby(o){
     isOpen: () => store.get().open,
     // the tab plays as another id now: an open panel shows it at once
     retitle(){ if (store.get().open) view.drawTitle(panelOf(shell.myId(), shell.myNick())); },
+    // players-admin T5: the relay's nick for this id, in an open panel
+    showNick(n){ if (store.get().open) view.showNick(n); },
     setRefused(key, args){ store.apply("refused", key, args); },
     setOwned(v){ store.apply("owned", v); },
     setLoading(v){ store.apply("loading", v); },

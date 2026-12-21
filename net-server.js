@@ -65,6 +65,7 @@ const { trimRecords } = require("./server/world/maze-records.cjs");
 const { buildWorldSide } = require("./server/compose/world-side.cjs");
 const { messageTable } = require("./server/compose/message-table.cjs");
 const { buildAccountSide } = require("./server/compose/account-side.cjs");
+const { buildPlayersSide } = require("./server/compose/players-side.cjs"), { dailyBudget } = require("./server/store/daily-budget.cjs");
 const { firebaseOf, buildLoginSide } = require("./server/compose/login-side.cjs");
 const { loadWorld, storeLabelOf } = require("./server/compose/world-load.cjs");
 const { secretOf, idKeyOf, rawIdsOf } = require("./server/config/secrets.cjs");
@@ -156,14 +157,16 @@ function startServer(port) {
   // World-map Task 6 / Task 9: the store (Firestore with a project, else PAC_DATA, else
   // memory); the balances in memory, each move to the store without waiting
   const fb = firebaseOf({ ...FIREBASE, fs });
+  const budget = dailyBudget({ clock, log: console.log });   // players-admin T4: the ONE daily write budget
   const store = openStore({ path: DATA_PATH || undefined, flushMs: WORLD_FLUSH_MS,
-                            db: fb && fb.db, documentId: fb && fb.documentId });
+                            db: fb && fb.db, documentId: fb && fb.documentId, budget });
+  const players = buildPlayersSide({ db: fb && fb.db, documentId: fb && fb.documentId, dataPath: DATA_PATH, fs, clock, budget, events });   // T5: directory, nick
   const wallets = Wallet.createWallets(store, walletErr, (cid) => events.emit("walletMoved", cid));
   // Б4: пръстен с ДВА капачета — брой стаи и общ размер в байове
   const archive = new ArchiveRing({ maxRooms: ARCH_MAX, maxBytes: ARCH_BYTES });
   const account = buildAccountSide({ idKey: ID_KEY || crypto.randomBytes(32), rawIds: RAW_IDS,
                                      clock, idMax: L.ID_MAX,
-                                     onEvicted: (ws) => events.emit("seatClose", ws), store, events });
+                                     onEvicted: (ws) => events.emit("seatClose", ws), store, events, nickOf: (id) => players.directory.nickOf(id) });
   const roomMaps = new RoomMaps({ maps: Maps, mazesDir: __dirname + "/mazes", fs,
                                   catchup: Catchup, coreOf });
   // the world-map side (server/compose/world-side.cjs): homes, records,
@@ -216,7 +219,7 @@ function startServer(port) {
   const clanSide = require("./server/compose/clan-side.cjs").buildClanSide({ events, wallets, clock, db: fb && fb.db, dataPath: DATA_PATH, fs, clients: () => wss.clients, kits });   // clans part 1 (+ kits: the store)
   const { accountDesk } = buildLoginSide({ auth: fb && fb.auth, account, clock, homes, records,
                                            knowledge, wallets, vacancy, store, rooms: registry,
-                                           clients: () => wss.clients, kits, hues, events });   // + events: the clans follow a login
+                                           clients: () => wss.clients, kits, hues, events, directory: players.directory });   // + events: clans follow a login; T5: nick
   const lockstep = new Lockstep({ registry, timeline, clock, queries: seatQueries, portal, records,
                                   cooldowns, transits, seats, snapJudge, refuse, refuseC, events,
                                   giveSeat: (r, ws, seat, pd, back) => events.emit("giveSeat", r, ws, seat, pd, back),
@@ -254,7 +257,7 @@ function startServer(port) {
   // the relay's timers: the LAG_CUT sweep, the admin room list, the vacating sweep, then the
   // missions' spawn and sweep (economy T12); the server's close clears the list and the missions'
   seats.start(); adminFeed.start(); vacancy.start(); eco.start(); netlog.start();
-  srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); linkSide.stop(); netlog.stop(); });
+  srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); linkSide.stop(); netlog.stop(); players.stop(); });
   // the HTTP side: /rooms, /room-map, /debug, /drop, /export and the static files
   const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
@@ -268,7 +271,7 @@ function startServer(port) {
                                      ...netlog.tapped(messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
                                                        portal, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
-                                                       accountDesk, clanSide: clanSide.side, linkSide, ...eco })) });   // economy: K, shop, fee
+                                                       accountDesk, clanSide: clanSide.side, linkSide, nickDesk: players.nickDesk, ...eco })) });   // economy: K, shop, fee
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)
   wss.on("connection", (ws, req) => {
     ws.room = null; ws.idx = -1; ws.addr = clientKey(req); netlog.onConnection(ws, req);   // the log's close comes first
@@ -280,7 +283,7 @@ function startServer(port) {
   // World-map Task 6: load the world before listening (R10: a refused data file rejects)
   return loadWorld({ store, homes, records, knowledge, wallets, profiles: account.profiles, registry,
                      roomSleep, vacancy, clock, pluginsOf: PLUGINS.pluginsOf, std: PLUGINS, kits, hues, missions: missionBook,
-                     storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) }).then(() => clanSide.start())
+                     storeLabel: storeLabelOf({ projectId: FIREBASE.projectId, dataPath: DATA_PATH }) }).then(() => clanSide.start()).then(() => players.start())
     .then(() => new Promise((resolve) => srv.listen(port, "0.0.0.0", () => resolve(srv))));
 }
 

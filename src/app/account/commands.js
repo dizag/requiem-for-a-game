@@ -17,7 +17,8 @@
 //   net:  {open(), send(m), reident()} — the account line (line.js); its
 //         onDrop(lost) is wired to this.onDrop (wire.js)
 //   book: IdBook; auth: the Auth port (src/ports/auth.js)
-//   page: {useId(id), toLobby(), fresh(), playHere()} — what the page does
+//   page: {useId(id), toLobby(), fresh(), playHere(), nick(n)} — what the page does
+//         (players-admin T5: nick(n), the nick the relay keeps for the account)
 import { errKey } from "./model.js";
 
 const okTicket = (m) => typeof m.id === "string" && m.id !== "" && typeof m.key === "string" && m.key !== "";
@@ -141,6 +142,7 @@ export class AccountCommands {
     this.#book.adopt({ id: m.id, key: m.key, kind: "account" });
     this.#set({ state: "account", notice: null, form: false });
     this.#tell("useId", m.id);
+    if (typeof m.nick === "string") this.#tell("nick", m.nick);
   }
   #refused(key){
     const keep = this.#model.get().state === "account";

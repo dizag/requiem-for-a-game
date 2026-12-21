@@ -14,7 +14,9 @@
    set. A valid ticket is never counted. Optional: none = no limit.
    Clans part 1: {side: true} is the clans page beside the game. A valid
    ticket names the socket (ws.side) but claims no tab, so the game's tab
-   is never pushed out; anything else is "bad" — no guest is made. */
+   is never pushed out; anything else is "bad" — no guest is made.
+   players-admin Task 5: the "ok" reply carries the player's own nick
+   (nickOf, PlayerDirectory; "" for none) — never anyone else's. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 
@@ -23,7 +25,8 @@ const okString = (s, max) => typeof s === "string" && s.length > 0 && s.length <
 
 class IdentityGate {
   constructor({ tickets, rawIds, idMax, sessions, tabMax = N.TAB_MAX, keyMax = N.KEY_MAX,
-                onAccount = () => {}, onIdentified = () => {}, guests = { allow: () => true } }) {
+                onAccount = () => {}, onIdentified = () => {}, guests = { allow: () => true },
+                nickOf = () => "" }) {
     this.tickets = tickets;     // IdTickets (issueGuest, check, expired)
     this.rawIds = rawIds;       // true: a raw m.id (not "g-") is still a CID
     this.idMax = idMax;         // the longest CID
@@ -33,6 +36,7 @@ class IdentityGate {
     this.onAccount = onAccount;     // id -> an account was identified
     this.onIdentified = onIdentified; // ws -> a guest or account was accepted (owner 2026-12-14)
     this.guests = guests;           // RateLimiter: allow(client address)
+    this.nickOf = nickOf;           // id -> the player's own nick ("" for none)
     this.verdicts = {
       guest: (ws, id, tab) => this.accept(ws, id, "guest", tab),
       account: (ws, id, tab) => { this.accept(ws, id, "account", tab); this.onAccount(id); },
@@ -43,7 +47,7 @@ class IdentityGate {
 
   onIdent(ws, m) {
     if (ws.admin) return;
-    if (ws.cid) { reply(ws, { k: "ok", id: ws.cid }); return; }
+    if (ws.cid) { this.replyOk(ws, ws.cid); return; }
     if (!okString(m.tab, this.tabMax)) { reply(ws, { k: "bad" }); return; }
     if (m.side === true) { this.sideIdent(ws, m); return; }
     this.verdicts[this.verdictOf(m.id, m.key)](ws, m.id, m.tab);
@@ -55,9 +59,10 @@ class IdentityGate {
   accept(ws, id, kind, tab) {
     ws.cid = id; ws.kind = kind; ws.tab = tab;
     this.sessions.claim(id, tab, ws);
-    reply(ws, { k: "ok", id });
+    this.replyOk(ws, id);
     this.onIdentified(ws);
   }
+  replyOk(ws, id) { reply(ws, { k: "ok", id, nick: this.nickOf(id) }); }
   sideIdent(ws, m) {
     const v = this.verdictOf(m.id, m.key);
     if (v !== "guest" && v !== "account") { reply(ws, { k: v === "expired" ? "expired" : "bad" }); return; }

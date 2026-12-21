@@ -12,7 +12,8 @@
    An account's lastSeen is touched at its ident and at its socket's close
    (onClose, which also releases the session) — never per tick.
    Task 6: ProfileStats counts the game's events (net-server.js's bus;
-   a side built alone has a bus of its own) into the profiles. */
+   a side built alone has a bus of its own) into the profiles.
+   players-admin Task 5: nickOf (PlayerDirectory) gives the ident reply's nick. */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { IdTickets } = require("../identity/id-tickets.cjs");
@@ -26,7 +27,8 @@ const { RelayEvents } = require("../events.cjs");
 
 const sendJson = (ws, msg) => ws.send(JSON.stringify(msg));
 
-function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted, store, events = new RelayEvents() }) {
+function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted, store, events = new RelayEvents(),
+                            nickOf = () => "" }) {
   const profiles = new ProfileBook({ store, clock, seenStepMs: N.SEEN_STEP_MS, historyKeep: N.HISTORY_KEEP });
   const profileQueries = new ProfileQueries({ profiles });
   new ProfileStats({ events, profiles });     // it lives on as the bus's listener
@@ -39,7 +41,7 @@ function buildAccountSide({ idKey, rawIds, clock, idMax, onEvicted, store, event
                                       tabMax: N.TAB_MAX, keyMax: N.KEY_MAX,
                                       onAccount: (id) => profiles.seen(id), guests: limiter,
                                       // owner 2026-12-14: the bus's "identified" (CarrierReminder)
-                                      onIdentified: (ws) => events.emit("identified", ws) });
+                                      onIdentified: (ws) => events.emit("identified", ws), nickOf });
   // a socket's close: its session goes; an account was last seen now
   const onClose = (ws) => {
     sessions.release(ws);

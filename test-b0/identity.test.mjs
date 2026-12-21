@@ -120,13 +120,13 @@ test("ident with a valid key sets cid, kind, tab, claims and answers ok", () => 
   const gate = gateOf({ sessions: { claim: (id, tab, w) => claims.push([id, tab, w]) } });
   const g = t.issueGuest(); const { ws, sent } = sock();
   gate.onIdent(ws, { t: "ident", id: g.id, key: g.key, tab: "t1" });
-  assert.deepEqual(sent, [{ t: "ident", k: "ok", id: g.id }]);
+  assert.deepEqual(sent, [{ t: "ident", k: "ok", id: g.id, nick: "" }]);
   assert.equal(ws.cid, g.id); assert.equal(ws.kind, "guest"); assert.equal(ws.tab, "t1");
   assert.deepEqual(claims, [[g.id, "t1", ws]]);
   const a = t.forAccount("u1"); const s2 = sock();
   gate.onIdent(s2.ws, { t: "ident", id: "u1", key: a.key, tab: "t2" });
   assert.equal(s2.ws.cid, "u1"); assert.equal(s2.ws.kind, "account");
-  assert.deepEqual(s2.sent, [{ t: "ident", k: "ok", id: "u1" }]);
+  assert.deepEqual(s2.sent, [{ t: "ident", k: "ok", id: "u1", nick: "" }]);
 });
 
 test("ident without sessions works (claim is a no-op)", () => {
@@ -177,10 +177,20 @@ test("ident on an identified socket keeps its cid; never on an admin socket", ()
   const gate = gateOf(); const g = t.issueGuest();
   const { ws, sent } = sock(); ws.cid = "c1";
   gate.onIdent(ws, { t: "ident", id: g.id, key: g.key, tab: "t1" });
-  assert.deepEqual(sent, [{ t: "ident", k: "ok", id: "c1" }]); assert.equal(ws.cid, "c1");
+  assert.deepEqual(sent, [{ t: "ident", k: "ok", id: "c1", nick: "" }]); assert.equal(ws.cid, "c1");
   const a = sock(); a.ws.admin = true;
   gate.onIdent(a.ws, { t: "ident", id: g.id, key: g.key, tab: "t1" });
   assert.deepEqual(a.sent, []); assert.equal(a.ws.cid, undefined);
+});
+
+test("players-admin T5: the ok reply carries the player's own nick, also when already identified", () => {
+  const nicks = { u1: "Bo" };
+  const gate = new IdentityGate({ tickets: t, rawIds: false, idMax: 40, nickOf: (id) => nicks[id] || "" });
+  const a = t.forAccount("u1"); const { ws, sent } = sock();
+  gate.onIdent(ws, { t: "ident", id: "u1", key: a.key, tab: "t1" });
+  assert.deepEqual(sent, [{ t: "ident", k: "ok", id: "u1", nick: "Bo" }]);
+  gate.onIdent(ws, { t: "ident", id: "u1", key: a.key, tab: "t1" });
+  assert.deepEqual(sent[1], { t: "ident", k: "ok", id: "u1", nick: "Bo" });
 });
 
 test("RateLimiter: perMin per key per minute, then a new minute", () => {

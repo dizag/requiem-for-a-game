@@ -5,15 +5,17 @@
 // 2026-11-28: the only pick is ENTER (maze); refresh stays because the
 // relay's list feeds onRooms (main.js: the alert bar).
 //
-// ctx: { store, shell, fetch, onPick, onRooms?, onClose } — onClose is the
-// wiring's half of closing (stop the refresh timer, hide the view).
+// ctx: { store, shell, fetch, onPick, onRooms?, onClose, line? } — onClose is the
+// wiring's half of closing (stop the refresh timer, hide the view); line()
+// is the lobby's line to the relay (players-admin T5: saveNick sends the nick).
 
 /**
- * @returns {{refresh:Function, close:Function, maze:Function, nick:Function}}
+ * @returns {{refresh:Function, close:Function, maze:Function, nick:Function, saveNick:Function}}
  */
 function createCommands(ctx){
   const store = ctx.store, shell = ctx.shell;
   const isOpen = () => store.get().open;
+  const line = ctx.line || (() => ({ nick(){} }));
 
   const cmd = {
     async refresh(){
@@ -29,6 +31,8 @@ function createCommands(ctx){
     },
     maze(){ if (store.get().loading) return; cmd.close(); ctx.onPick({ kind: "maze" }); },
     nick({ value } = {}){ shell.setNick(value); },
+    // players-admin T5: a finished edit goes to the relay, which keeps it
+    saveNick({ value } = {}){ shell.setNick(value); line().nick(shell.myNick()); },
   };
   return cmd;
 }

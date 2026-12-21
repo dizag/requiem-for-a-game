@@ -1,7 +1,7 @@
 // src/adapters/net-relay/relay-presence.js — the lobby's line to the relay
 // (openPresence): a socket that says home and passes the owner's signals.
 "use strict";
-import { relayOnly, TRANSIT_T, ECON_T, ECON_OUT } from "./relay-protocol.js";
+import { relayOnly, TRANSIT_T, ECON_T, ECON_OUT, ID_OUT } from "./relay-protocol.js";
 import { identHook } from "./relay-ident.js";
 
 /**
@@ -26,7 +26,8 @@ import { identHook } from "./relay-ident.js";
  * @returns {{home:function(), ownerCmd:function(string, Object):boolean,
  *            shop:function():boolean, buy:function(string, number):boolean,
  *            fee:function(string, number):boolean,
- *            tempo:function(string, number=):boolean, close:function()}}
+ *            tempo:function(string, number=):boolean, nick:function(string):boolean,
+ *            close:function()}}
  */
 export function openPresence(o) {
   const WS = o.WebSocket || globalThis.WebSocket;
@@ -76,6 +77,7 @@ export function openPresence(o) {
       try { ws.send(JSON.stringify({ t: "XC", code: String(code), c: c })); return true; } catch (e) { return false; }
     },
     shop: () => hold(tag(ECON_OUT.shop())),
+    nick: (v) => hold(tag(ID_OUT.nick(v))),   // players-admin T5: waits for the ident, like shop
     buy: (item, n) => { const m = tag(ECON_OUT.buy(item, n)); return !!m && say(m); },
     fee: (code, v) => hold(tag(ECON_OUT.fee(code, v))),
     tempo: (code, v) => hold(tag(ECON_OUT.tempo(code, v))),   // maze tempo Task 8

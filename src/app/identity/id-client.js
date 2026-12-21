@@ -5,7 +5,8 @@
 // (legacy). onIdent(m) answers the relay's {t:"ident", k} replies from a
 // table; its true return means "send ident again on this socket".
 // Events: "id" (this tab plays as another id now), "evicted" (a newer tab
-// of this id took over; nothing reconnects — the notice is the page's).
+// of this id took over; nothing reconnects — the notice is the page's),
+// "nick" (players-admin T5: the relay's ok reply carried this id's nick).
 // The key is never logged and never put in a URL.
 
 /** A random CID / tab token (randomUUID, else a time + random string). */
@@ -29,7 +30,7 @@ export class IdClient {
   constructor({ book, fetch, url = "/ident", makeId = makeCid }){
     this.#book = book; this.#fetch = fetch; this.#url = url; this.#makeId = makeId;
     this.#replies = {
-      ok: () => this.#settled(false),
+      ok: (m) => { this.#nick(m); return this.#settled(false); },
       new: (m) => this.#adoptNew(m),
       expired: () => this.#expired(),
       elsewhere: () => { this.#emit("evicted"); return false; },
@@ -90,6 +91,7 @@ export class IdClient {
     try { const j = await r.json(); return okTicket(j) ? { id: j.id, key: j.key } : null; }
     catch (e){ return null; }
   }
+  #nick(m){ if (typeof m.nick === "string") this.#emit("nick", m.nick); }
   #settled(again){ this.#badOnce = false; return again; }
   #adoptNew(m){
     if (!okTicket(m)) return false;

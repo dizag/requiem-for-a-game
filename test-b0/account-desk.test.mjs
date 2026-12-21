@@ -15,6 +15,8 @@ const { FakeAuth } = require("../server/auth/fake-auth.cjs");
 const { HttpRoutes } = require("../server/http/routes.cjs");
 const { messageTable } = require("../server/compose/message-table.cjs");
 const N = require("../src/config/relay-numbers.cjs");
+const { PlayerDirectory } = require("../server/players/player-directory.cjs");
+const { memoryDirectoryRecord } = require("../server/players/directory-record.cjs");
 
 const sock = (cid, kind, tab = "t1") => {
   const s = { cid, kind, tab, readyState: 1, sent: [], closed: null };
@@ -25,7 +27,8 @@ const sock = (cid, kind, tab = "t1") => {
 const last = (s) => s.sent[s.sent.length - 1];
 
 function make({ auth = new FakeAuth({ tokV: { uid: "u1", verified: true },
-                                      tokU: { uid: "u2", verified: false } }), now = 1000 } = {}) {
+                                      tokU: { uid: "u2", verified: false } }), now = 1000,
+               opts = {} } = {}) {
   const clock = { now: () => now };
   const tickets = new IdTickets({ key: "t8-throwaway", clock, accountTtlMs: N.ACCOUNT_TICKET_MS,
                                   idBytes: N.GUEST_ID_BYTES });
@@ -40,7 +43,7 @@ function make({ auth = new FakeAuth({ tokV: { uid: "u1", verified: true },
     for (const s of sockets) if (s.cid === from) s.cid = to;
   } };
   const desk = new AccountDesk({ auth, tickets, sessions, profiles, mover, clock,
-                                 tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN });
+                                 tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN, ...opts });
   return { desk, tickets, sessions, ensured, moves, sockets, clock, setNow: (t) => { now = t; } };
 }
 
@@ -265,6 +268,76 @@ test("message table: auth and logout go to the desk", async () => {
   table.auth({}, { t: "auth", token: "x" });
   table.logout({}, { t: "logout" });
   assert.deepEqual(seen, [["auth", "x"], ["out"]]);
+});
+
+// players-admin Task 5: the nick on the server, seeded from the Google first name
+const googleAuth = () => new FakeAuth({ tokG: { uid: "u1", verified: true, email: "x@example.test",
+                                                emailVerified: true, name: "Bo Smith" } });
+function withDirectory() {
+  const directory = new PlayerDirectory({ record: memoryDirectoryRecord(), queue: { add() {} },
+                                          clock: { now: () => 0 } });
+  const taken = [], outs = [];
+  const opts = { nickOf: (id) => directory.nickOf(id), nickSeed: (id, f) => directory.seedNick(id, f),
+                 onTaken: (ws) => taken.push(ws), onOut: (ws) => outs.push(ws.cid) };
+  const m = make({ auth: googleAuth(), opts });
+  // the real PlayerMove emits "playerMoved" before its commit
+  const move = m.desk.mover.move;
+  m.desk.mover.move = async (from, to) => { directory.onMoved({ from, to }); return move(from, to); };
+  return { ...m, directory, taken, outs };
+}
+
+test("first Google login with no nick: the reply's nick is the first name", async () => {
+  const { desk, sessions, directory } = withDirectory();
+  const ws = sock("g-a", "guest");
+  sessions.claim("g-a", "t1", ws);
+  await desk.onAuth(ws, { token: "tokG", tab: "t1" });
+  assert.equal(last(ws).k, "ok");
+  assert.equal(last(ws).nick, "Bo");
+  assert.equal(directory.nickOf("u1"), "Bo");
+  assert.ok(!JSON.stringify(ws.sent).includes("example.test"), "no e-mail goes out");
+  assert.ok(!JSON.stringify(ws.sent).includes("Smith"), "no full name goes out");
+});
+
+test("a guest with nick Zed logs in: Zed is carried, not overwritten", async () => {
+  const { desk, sessions, directory } = withDirectory();
+  directory.setNick("g-a", "Zed", "guest");
+  const ws = sock("g-a", "guest");
+  sessions.claim("g-a", "t1", ws);
+  await desk.onAuth(ws, { token: "tokG", tab: "t1" });
+  assert.equal(last(ws).nick, "Zed");
+  assert.equal(directory.nickOf("u1"), "Zed");
+});
+
+test("an account's own nick wins over the guest's and the first name", async () => {
+  const { desk, sessions, directory } = withDirectory();
+  directory.setNick("u1", "Mine", "account");
+  directory.setNick("g-a", "Zed", "guest");
+  const ws = sock("g-a", "guest");
+  sessions.claim("g-a", "t1", ws);
+  await desk.onAuth(ws, { token: "tokG", tab: "t1" });
+  assert.equal(last(ws).nick, "Mine");
+});
+
+test("onTaken is called for each mate; onOut on logout, before the cid is cleared", async () => {
+  const { desk, sessions, sockets, taken, outs } = withDirectory();
+  const ws = sock("g-a", "guest");
+  const mate = sock("g-a", "guest");
+  sockets.push(ws, mate);
+  sessions.claim("g-a", "t1", ws);
+  sessions.claim("g-a", "t1", mate);
+  await desk.onAuth(ws, { token: "tokG", tab: "t1" });
+  assert.equal(taken.length, 2);
+  assert.ok(taken.includes(ws) && taken.includes(mate));
+  desk.onLogout(ws);
+  assert.deepEqual(outs, ["u1"]);
+});
+
+test("without the nick options the reply's nick is empty", async () => {
+  const { desk, sessions } = make();
+  const ws = sock("g-a", "guest");
+  sessions.claim("g-a", "t1", ws);
+  await desk.onAuth(ws, { token: "tokV", tab: "t1" });
+  assert.equal(last(ws).nick, "");
 });
 
 const servers = [];

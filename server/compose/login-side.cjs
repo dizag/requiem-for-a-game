@@ -6,7 +6,9 @@
    values come from net-server.js. Nothing of Firebase loads without a
    project (loadAdmin is called only then); the credential file's contents
    are never logged. buildLoginSide runs before the world's load: PlayerMove
-   gets no grid and reads homes.grid at move time. */
+   gets no grid and reads homes.grid at move time.
+   players-admin Task 5: the nick (directory: nickOf, seedNick) and the bus's
+   "accountTaken" / "loggedOut" (Task 9's visits). */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { openFirebase, loadFirebaseAdmin } = require("../firebase/firebase-app.cjs");
@@ -30,14 +32,24 @@ function authOf(settings) {
 }
 
 function buildLoginSide({ auth, account, clock, homes, records, knowledge, wallets, vacancy, store, rooms,
-                          clients, kits = null, hues = null, events = null }) {
+                          clients, kits = null, hues = null, events = null, directory = null }) {
   // economy Task 9: kits = KitBook, so a guest's paid kit moves at login
   const mover = new PlayerMove({ records, knowledge, wallets, homes, vacancy, store, rooms, clients,
                                  onStoreErr: storeErr, tagOf: cidTag, kits, hues, events });
   const accountDesk = new AccountDesk({ auth, tickets: account.tickets, sessions: account.sessions,
                                         profiles: account.profiles, mover, clock,
-                                        tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN });
+                                        tokenMax: N.TOKEN_MAX, perMin: N.AUTH_PER_MIN, ...nickHooks(directory, events) });
   return { accountDesk };
+}
+
+// players-admin Task 5: AccountDesk's nick and bus hooks (none: its defaults)
+function nickHooks(directory, events) {
+  return {
+    ...(directory ? { nickOf: (id) => directory.nickOf(id),
+                      nickSeed: (id, firstName) => directory.seedNick(id, firstName) } : {}),
+    ...(events ? { onTaken: (ws) => events.emit("accountTaken", ws),
+                   onOut: (ws) => events.emit("loggedOut", ws) } : {}),
+  };
 }
 
 module.exports = { firebaseOf, authOf, buildLoginSide };

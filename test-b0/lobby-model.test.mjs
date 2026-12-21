@@ -86,8 +86,8 @@ function rig(o = {}){
   return { store, cmd, picks, closes, nicks, seenRooms };
 }
 
-test("commands: only refresh/close/maze/nick", () => {
-  assert.deepEqual(Object.keys(rig().cmd).sort(), ["close", "maze", "nick", "refresh"]);
+test("commands: only refresh/close/maze/nick/saveNick", () => {
+  assert.deepEqual(Object.keys(rig().cmd).sort(), ["close", "maze", "nick", "refresh", "saveNick"]);
 });
 
 test("commands: maze closes, then picks", () => {
@@ -123,7 +123,7 @@ test("commands: nick hands the value to the shell", () => {
 test("createLobby exposes the command table and the old API, without setMine", () => {
   const root = { addEventListener(){}, removeEventListener(){}, classList: { add(){}, remove(){} } };
   const L = createLobby({ root, shell: {}, fetch: async () => null, onPick(){} });
-  assert.deepEqual(Object.keys(L.cmd).sort(), ["close", "maze", "nick", "refresh"]);
+  assert.deepEqual(Object.keys(L.cmd).sort(), ["close", "maze", "nick", "refresh", "saveNick"]);
   for (const k of ["open", "close", "refresh", "isOpen", "setRefused", "setOwned", "dispose"])
     assert.equal(typeof L[k], "function", k);
   assert.equal(L.setMine, undefined);

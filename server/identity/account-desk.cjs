@@ -15,7 +15,12 @@
    onLogout: the socket's session goes, the socket is unidentified again
    (no cid, kind, tab), reply "out"; the page re-idents as its guest (C3).
    Only uid ever reaches here (AuthPort): no name, no e-mail is kept or
-   sent. The token is never logged. */
+   sent. The token is never logged.
+   players-admin Task 5: the Google first name seeds the account's nick
+   (nickSeed) AFTER the move, so a guest's own nick, carried by the move,
+   wins; the "ok" reply carries the account's nick (nickOf). onTaken(ws)
+   runs for each socket taken under the account, onOut(ws) at a logout
+   before the socket's id is cleared (the visits, Task 9). */
 "use strict";
 const N = require("../../src/config/relay-numbers.cjs");
 const { RateLimiter } = require("../http/rate-limiter.cjs");
@@ -27,7 +32,8 @@ const isOpen = (ws) => !(ws.readyState > OPEN_MAX);
 
 class AccountDesk {
   constructor({ auth, tickets, sessions, profiles, mover, clock, tokenMax, perMin, tabMax = N.TAB_MAX,
-                onErr = (e) => console.log("[вход] не мина: " + e.message) }) {
+                onErr = (e) => console.log("[вход] не мина: " + e.message),
+                nickOf = () => "", nickSeed = () => {}, onTaken = () => {}, onOut = () => {} }) {
     this.auth = auth;           // AuthPort (verify) or null: no login on this relay
     this.tickets = tickets;     // IdTickets (forAccount)
     this.sessions = sessions;   // AccountSessions (claim, release, socketsOf)
@@ -36,12 +42,16 @@ class AccountDesk {
     this.tokenMax = tokenMax;   // the longest token
     this.tabMax = tabMax;       // the longest tab token
     this.onErr = onErr;         // an unexpected failure (never the token)
+    this.nickOf = nickOf;       // uid -> the account's nick ("" for none)
+    this.nickSeed = nickSeed;   // (uid, firstName) -> a first nick, only when it has none
+    this.onTaken = onTaken;     // ws -> a socket was taken under the account
+    this.onOut = onOut;         // ws -> the socket logs out (its cid still set)
     this.limiter = new RateLimiter({ clock, perMin });   // keyed by the socket
     this.inFlight = new WeakSet();
     this.verdicts = {
       none: (ws) => reply(ws, { k: "bad" }),
       unverified: (ws) => reply(ws, { k: "unverified" }),
-      verified: (ws, uid, tab) => this.login(ws, uid, tab),
+      verified: (ws, r, tab) => this.login(ws, r.uid, tab, r.firstName),
     };
   }
 
@@ -56,7 +66,7 @@ class AccountDesk {
     try {
       const r = await this.auth.verify(m.token);
       if (!isOpen(ws)) return;
-      await this.verdicts[verdictOf(r)](ws, r && r.uid, m.tab);
+      await this.verdicts[verdictOf(r)](ws, r, m.tab);
     } catch (e) {
       this.onErr(e);
       reply(ws, { k: "bad" });
@@ -65,31 +75,37 @@ class AccountDesk {
     }
   }
 
-  async login(ws, uid, tab) {
+  async login(ws, uid, tab, firstName) {
     this.profiles.ensure(uid);
-    if (ws.cid !== uid) {
-      const from = ws.cid;
-      const mates = from ? this.sessions.socketsOf(from) : [];
-      if (!mates.includes(ws)) mates.push(ws);
-      for (const s of mates) this.sessions.release(s);   // before the cid changes
-      if (ws.kind === "guest") await this.mover.move(from, uid);
-      // fix round 1: the move's commit is awaited; a socket that closed
-      // meanwhile (its close released nothing) is never claimed
-      for (const s of mates) if (isOpen(s)) this.take(s, uid, tab);
-      if (!isOpen(ws)) return;
-    } else this.take(ws, uid, tab);
+    if (ws.cid !== uid) await this.switchTo(ws, uid, tab);
+    else this.take(ws, uid, tab);
+    this.nickSeed(uid, firstName);   // after the move: a carried guest nick wins
+    if (!isOpen(ws)) return;
     const t = this.tickets.forAccount(uid);
-    reply(ws, { k: "ok", id: t.id, key: t.key });
+    reply(ws, { k: "ok", id: t.id, key: t.key, nick: this.nickOf(uid) });
+  }
+  // the socket and its tab's mates leave their id for uid
+  async switchTo(ws, uid, tab) {
+    const from = ws.cid;
+    const mates = from ? this.sessions.socketsOf(from) : [];
+    if (!mates.includes(ws)) mates.push(ws);
+    for (const s of mates) this.sessions.release(s);   // before the cid changes
+    if (ws.kind === "guest") await this.mover.move(from, uid);
+    // fix round 1: the move's commit is awaited; a socket that closed
+    // meanwhile (its close released nothing) is never claimed
+    for (const s of mates) if (isOpen(s)) this.take(s, uid, tab);
   }
   take(ws, uid, tab) {
     ws.cid = uid; ws.kind = "account"; ws.tab = tab;
     this.sessions.claim(uid, tab, ws);
+    this.onTaken(ws);
   }
 
   onLogout(ws) {
     if (ws.admin) return;
     this.sessions.release(ws);
     if (ws.kind === "account") this.profiles.seen(ws.cid);
+    this.onOut(ws);
     ws.cid = undefined; ws.kind = undefined; ws.tab = undefined;
     reply(ws, { k: "out" });
   }

@@ -9,7 +9,7 @@
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
                         missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk, missionSale, courier, clanSide = { table: {} },
-                        linkSide = { table: {} } }) {
+                        linkSide = { table: {} }, nickDesk = { onNick: () => {} } }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -54,6 +54,8 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       // containers-login Task 8: login and logout over the socket (AccountDesk)
       auth: (ws, m) => accountDesk.onAuth(ws, m),
       logout: (ws) => accountDesk.onLogout(ws),
+      // players-admin Task 5: the player's own nickname, kept on the relay (NickDesk)
+      nick: (ws, m) => nickDesk.onNick(ws, m),
       // SOLID split Task 13: join and create (JoinFlow, a chain of steps)
       join: (ws, m) => joinFlow.onJoin(ws, m),
       create: (ws, m) => joinFlow.onCreate(ws, m),

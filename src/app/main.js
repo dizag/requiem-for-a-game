@@ -131,6 +131,9 @@ const storeOf = (name) => { try { return window[name]; } catch (e){ return null;
 const book = new IdBook({ local: storeOf("localStorage"), session: storeOf("sessionStorage"), makeTab: makeCid });
 const ids = new IdClient({ fetch: fetch.bind(globalThis), url: "/ident", book });
 ids.on("id", (id) => { shell.useId(id); if (state.lobby) state.lobby.retitle(); });
+// players-admin T5: the relay keeps the nick; its ident / auth answer brings it
+const takeNick = (n) => { shell.setNick(n); if (state.lobby) state.lobby.showNick(n); };
+ids.on("nick", takeNick);
 shell.useId((await ids.ensure()).id);
 const ID_HOOKS = ids.relayHooks();
 
@@ -389,6 +392,7 @@ const resetPresence = () => {
 };
 const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, page: {
   useId: (id) => { shell.useId(id); lobby.retitle(); },
+  nick: takeNick,
   toLobby(){ if (state.cur) exitRoom(); else lobby.open(); },
   fresh(){
     resetPresence();
@@ -405,7 +409,7 @@ const lobbyParts = { mount(host){
   tempo.mount("lobby", slotIn(host, "tempo"));
   viewMode.paint();   // the panel's view toggle (a fresh clone)
 } };
-const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play,
+const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play, line: lobbyLine,
   account: lobbyParts,
   // the list says the alerted maze has no attackers left: the alert is over
   onRooms(l){

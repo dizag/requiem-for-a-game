@@ -1,6 +1,6 @@
 // src/adapters/net-relay/relay-protocol.js — the relay protocol's fixed
-// limits and message sets the page side mirrors (net-server.js), and the
-// economy messages a page sends (ECON_OUT).
+// limits and message sets the page side mirrors (net-server.js), the
+// economy messages a page sends (ECON_OUT) and the player's own ones (ID_OUT).
 "use strict";
 
 export const X_HORIZON = 40;      // net-server.js: X window (top, top+40]
@@ -56,6 +56,12 @@ const BAIT_OUT = {
 const FEE_OUT = {
   true:  (code) => ({ t: "fee", code: code }),
   false: (code, v) => (Number.isFinite(v) ? { t: "fee", code: code, fee: v } : null),
+};
+/* players-admin Task 5: the player's own messages — {t:"nick", value} (the
+   relay cleans and keeps the nick; its answer {t:"nick", k} needs no
+   handling) — or null for a bad argument. */
+export const ID_OUT = {
+  nick: (v) => (typeof v === "string" ? { t: "nick", value: v } : null),
 };
 export const ECON_OUT = {
   shop: () => ({ t: "shop" }),

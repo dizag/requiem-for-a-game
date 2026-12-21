@@ -50,7 +50,7 @@ test("gate: past the limit a keyless ident is answered later, per address", () =
   const g = t.issueGuest();
   const back = fakeWs("1.1.1.1");
   gate.onIdent(back, { t: "ident", tab: "t1", id: g.id, key: g.key });
-  assert.deepEqual(back.sent[0], { t: "ident", k: "ok", id: g.id });
+  assert.deepEqual(back.sent[0], { t: "ident", k: "ok", id: g.id, nick: "" });
 });
 
 test("account side: the socket mint and POST /ident share one limiter", () => {
