@@ -191,10 +191,23 @@ test("login by email calls the port; a Firebase error is a notice", async () => 
   assert.equal(model.get().notice, "account.err.wrong");
   assert.ok(!JSON.stringify(model.get()).includes("secret1"), "the password is never kept");
   auth.fail = "auth/popup-closed-by-user";
-  cmds.run("login", { google: true });
+  cmds.run("google");
   await flush();
   assert.equal(auth.calls[1][0], "signInGoogle");
   assert.equal(model.get().notice, null, "a closed popup is no error");
+});
+
+test("every button the login form shows runs a command (the Google button did nothing)", async () => {
+  const { cmds, auth, model } = setup();
+  cmds.run("open");
+  for (const x of viewOf(model.get()).buttons){
+    const before = auth.calls.length + JSON.stringify(model.get());
+    cmds.run(x, x === "reset" ? { email: "a@b.c" } : { email: "a@b.c", pass: "secret1" });
+    await flush();
+    assert.notEqual(auth.calls.length + JSON.stringify(model.get()), before, "button " + x + " did nothing");
+    cmds.run("open");
+  }
+  assert.ok(auth.calls.some((c) => c[0] === "signInGoogle"), "the Google button signs in with Google");
 });
 
 test("signup, reset and resend call the port", async () => {
@@ -446,7 +459,7 @@ test("a dropped auth while unverified goes back to unverified", () => {
 
 test("the port's token failure after a popup sign-in goes back with account.err.other", async () => {
   const { model, auth, cmds } = stuckSetup();
-  cmds.run("login", { google: true });
+  cmds.run("google");
   await flush();
   assert.equal(model.get().state, "signingIn");
   auth.failed(new Error("network"));

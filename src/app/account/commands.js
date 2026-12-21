@@ -33,8 +33,8 @@ export class AccountCommands {
     this.#commands = {
       open: () => this.#set({ form: true, notice: null }),
       cancel: () => this.#set({ form: false, notice: null }),
-      login: ({ google, email, pass } = {}) =>
-        this.#signIn(() => (google ? auth.signInGoogle() : auth.signInEmail(email, pass))),
+      google: () => this.#signIn(() => auth.signInGoogle()),
+      login: ({ email, pass } = {}) => this.#signIn(() => auth.signInEmail(email, pass)),
       signup: ({ email, pass } = {}) => this.#signIn(() => auth.signUpEmail(email, pass)),
       reset: ({ email } = {}) => this.#ask(() => auth.resetPassword(email), "account.resetSent"),
       resend: () => this.#ask(() => auth.resendConfirm(), "account.confirmSent"),

@@ -13,7 +13,6 @@ import { viewOf } from "./model.js";
 
 // a button -> what the run(x, args) call carries from the form
 const ARGS = {
-  google: () => ({ google: true }),
   login: (el) => creds(el),
   signup: (el) => creds(el),
   reset: (el) => ({ email: field(el, "email") }),
