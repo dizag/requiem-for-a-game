@@ -69,6 +69,11 @@ services:
       # owner 2026-12-06: the admin page's password, a git-ignored file the
       # owner writes (deploy/secrets/admin_pass); never in the repo
       PAC_ADMIN_PASS_FILE: /run/secrets/admin_pass
+      # players-admin: no geo file in dev (the place shows "?"). The Google
+      # account that may open admin.html is PAC_ADMIN_EMAIL=<e-mail> in the
+      # git-ignored deploy/dev.env (env_file below; not listed here, since an
+      # entry here would override it); without it the admin login is off
+      PAC_GEO_DB: ""
       # owner 2026-12-13: the relay numbers the admin page saved (read at start)
       PAC_SETTINGS: /data/relay-settings.json
       PAC_GAME_NUMBERS: /data/game-numbers.json

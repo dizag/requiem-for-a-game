@@ -206,3 +206,18 @@ test("docs/server.md has the one command and firebase auth:export", () => {
     assert.ok(docs.includes(s), s);
   }
 });
+
+test("players-admin T12: admin e-mail from .env only; the geo volume is read-only for the relay", () => {
+  const relay = service("relay"), b = service("backup");
+  assert.match(relay, /PAC_ADMIN_EMAIL: \$\{PAC_ADMIN_EMAIL:-\}/);
+  assert.match(envEx, /^# PAC_ADMIN_EMAIL=$/m, "commented, no value");
+  assert.doesNotMatch(envEx, /^PAC_ADMIN_EMAIL=/m);
+  for (const s of [relay, b]) assert.match(s, /PAC_GEO_DB: \/geo\/dbip-city-lite\.mmdb/);
+  assert.match(relay, /- geo:\/geo:ro/);
+  assert.match(b, /- geo:\/geo\n/);
+  assert.match(b, /- \.\/geo-update\.sh:\/geo-update\.sh:ro/);
+  assert.doesNotMatch(b, /- data:/, "the backup never gets the world's volume");
+  assert.match(y, /\nvolumes:\n[\s\S]*\n  geo:\n/);
+  assert.match(docker, /mkdir -p [^\n]*\/geo && chown node:node [^\n]*\/geo/);
+  assert.match(backup, /sh \/geo-update\.sh \|\| true/);
+});

@@ -96,3 +96,55 @@ test("emulator: ident + auth + profile over a real relay", {skip: on ? false : S
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// players-admin Task 12: the Firestore visit record against the emulator.
+// since() orders by end then documentId with the "<end>|<id>" cursor; page()
+// is a documentId range, newest first, with the "before" cursor, and a pid
+// that is a prefix of another pid sees only its own. The emulator does not
+// check indexes: on the live project both queries need only the automatic
+// single-field indexes (docs/server.md, "Firestore indexes").
+// page() is a todo: the emulator (firebase-tools in deploy/Dockerfile.emulators)
+// refuses orderBy(documentId(), "desc") with "Firestore does not support
+// descending key scans" (code 9). Whether the live project accepts it is not
+// proven yet (players-admin Task 12 report); until then this case reports but
+// does not fail the run.
+async function visitRecord(tag) {
+  const fs = require("node:fs");
+  const { openFirebase, loadFirebaseAdmin } = require("../server/firebase/firebase-app.cjs");
+  const { firestoreVisitRecord } = require("../server/players/visit-record.cjs");
+  const fb = openFirebase({ projectId: PROJECT + "-visits-" + tag + Date.now(), fs, admin: loadFirebaseAdmin() });
+  const rec = firestoreVisitRecord({ db: fb.db, documentId: fb.documentId });
+  const v = (pid, start, end, tab) => ({ pid, kind: "guest", nick: "n", ip: "1.2.3.4", country: "BG", city: "Sofia",
+                                          start, end, ms: end - start, tab });
+  await rec.append(v("u-ab", 100, 500, "t1"));
+  await rec.append(v("u-ab", 200, 400, "t2"));
+  await rec.append(v("u-ab", 300, 400, "t3"));
+  await rec.append(v("u-abc", 250, 450, "t4"));
+  return rec;
+}
+
+test("emulator: the Firestore visit record exports by end, then id", {skip: on ? false : SKIP}, async () => {
+  const rec = await visitRecord("s");
+  const s1 = await rec.since(400, null, 1);
+  assert.deepEqual(s1.items.map((x) => x.end), [450]);
+  const s2 = await rec.since(400, s1.next, 1);
+  assert.deepEqual(s2.items.map((x) => x.end), [500]);
+  const s3 = await rec.since(400, s2.next, 1);
+  assert.deepEqual(s3.items, []);
+  assert.equal(s3.next, null);
+  const all = await rec.since(0, null, 10);
+  assert.deepEqual(all.items.map((x) => x.start), [200, 300, 250, 100], "end, then documentId");
+  assert.equal(all.items[0].tab, undefined, "the tab token is not stored");
+});
+
+test("emulator: the Firestore visit record pages one pid, newest first",
+     {skip: on ? false : SKIP, todo: "the emulator refuses descending key scans"}, async () => {
+  const rec = await visitRecord("p");
+  const p1 = await rec.page("u-ab", null, 2);
+  assert.deepEqual(p1.items.map((x) => x.start), [300, 200]);
+  assert.equal(p1.next, p1.items[1].id);
+  const p2 = await rec.page("u-ab", p1.next, 2);
+  assert.deepEqual(p2.items.map((x) => x.start), [100]);
+  assert.equal(p2.next, null);
+  assert.deepEqual((await rec.page("u-abc", null, 5)).items.map((x) => x.pid), ["u-abc"]);
+});

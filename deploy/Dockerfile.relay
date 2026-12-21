@@ -10,7 +10,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 # the code stays root-owned: the relay cannot change it
 COPY . .
 # the volumes' mount points, owned by the runtime user (a new volume copies it)
-RUN mkdir -p /data /backups /site && chown node:node /data /backups /site
+RUN mkdir -p /data /backups /site /geo && chown node:node /data /backups /site /geo
 USER node
 EXPOSE 8766
 CMD ["node","net-server.js"]

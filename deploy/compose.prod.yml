@@ -23,6 +23,12 @@ services:
       PAC_FIREBASE_CREDENTIALS: /run/secrets/firebase_sa
       PAC_FIREBASE_PROJECT: ${PAC_FIREBASE_PROJECT:-}
       PAC_FIREBASE_WEB: ${PAC_FIREBASE_WEB:-}
+      # players-admin: the one Google account that may open admin.html, set
+      # only in deploy/.env (empty = admin login off); never written here
+      PAC_ADMIN_EMAIL: ${PAC_ADMIN_EMAIL:-}
+      # players-admin: the offline DB-IP City Lite file (the backup service
+      # downloads it into the geo volume; the relay only reads it)
+      PAC_GEO_DB: /geo/dbip-city-lite.mmdb
       # the world's JSON file in the data volume, used only when there is no
       # Firebase project (Firestore wins); a restore copies a backup there
       PAC_DATA: ${PAC_DATA:-/data/world.json}
@@ -45,6 +51,7 @@ services:
       - id_key
     volumes:
       - data:/data
+      - geo:/geo:ro
     expose:
       - "8766"
 
@@ -121,12 +128,17 @@ services:
       - limits.env
     environment:
       PAC_ADMIN_PASS_FILE: /run/secrets/admin_pass
+      # players-admin: /geo-update.sh writes the geo file here once a month
+      PAC_GEO_DB: /geo/dbip-city-lite.mmdb
     secrets:
       - admin_pass
     command: ["sh", "/backup.sh", "loop"]
     volumes:
       - ./backup.sh:/backup.sh:ro
+      - ./geo-update.sh:/geo-update.sh:ro
       - backups:/backups
+      # its own volume (not data): the backup may write the geo file, never the world
+      - geo:/geo
 
 secrets:
   admin_pass:
@@ -140,5 +152,6 @@ volumes:
   data:
   site:
   backups:
+  geo:
   letsencrypt:
   certbot_www:

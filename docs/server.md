@@ -16,7 +16,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d
 | `site`    | Starts, copies the page files out of the relay image into the `site` volume, and stops. |
 | `nginx`   | Port 80: only the Let's Encrypt challenge and a 301 to https. Port 443: the page files and an allow-list of relay paths (below). Everything else, `/export`, `/drop` and `/debug` included, is a 404. |
 | `certbot` | Gets the first certificate, then runs `certbot renew` every 12 h. |
-| `backup`  | Every night exports the whole game database into the `backups` volume and keeps the newest 14 files. |
+| `backup`  | Every night exports the whole game database into the `backups` volume and keeps the newest 14 files, then appends the new visits to a monthly file there. Once a day it also runs `/geo-update.sh` (the geo file, below). |
 
 The numbers (request limits, renew period, backup count and hour) are in
 `deploy/limits.env`. The settings are in `deploy/.env`. The secrets are
@@ -116,9 +116,16 @@ Fill in `deploy/.env` (it is git-ignored):
   console, Project settings, Your apps), as one line of JSON in single
   quotes: `PAC_FIREBASE_WEB='{"apiKey":"...","authDomain":"...","projectId":"..."}'`.
   This config is public by design; it is not the service account.
+- `PAC_ADMIN_EMAIL`: your Google account's e-mail. Only this account can
+  open `admin.html` (Sign in with Google). Empty: the admin login is off.
+  It lives only in `deploy/.env`: never in the repo, a commit or chat.
+
+`PAC_GEO_DB` is set by the compose file, not here: `/geo/dbip-city-lite.mmdb`
+in the `geo` volume (below).
 
 In the Firebase console, Authentication, Settings, Authorized domains: add
-your subdomain.
+your subdomain. Authentication, Sign-in method: turn on Google (the admin
+page signs in with it).
 
 ## 4. The secrets
 
@@ -246,6 +253,62 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env exec backup sh 
 docker compose -f deploy/compose.prod.yml --env-file deploy/.env exec backup ls -l /backups
 docker compose -f deploy/compose.prod.yml --env-file deploy/.env cp backup:/backups/pac-<time>.json .
 ```
+
+### Visits (who played, when, from where)
+
+After a good backup, `tools/export-visits.cjs` appends the visits that ended
+since the last run to `/backups/visits-<YYYY-MM>.jsonl` (UTC month). Its
+cursor is `/backups/visits.since`. These files are never pruned: the visits
+are kept for good. They hold the players' IP addresses and places, so keep
+copies private.
+
+The **first** run has no cursor and reads every visit in Firestore once
+(one read per visit; the free tier allows 50 000 reads a day). Later runs
+read only the new ones. If the visits ever pass about 40 000 before the
+first run, run it on a quiet day, or by hand:
+
+```
+docker compose -f deploy/compose.prod.yml --env-file deploy/.env exec backup sh /backup.sh once
+```
+
+### The geo file (the place of an address)
+
+The relay names a player's country and city from an offline DB-IP City Lite
+file (free, CC-BY 4.0, a new one each month), `PAC_GEO_DB`
+(`/geo/dbip-city-lite.mmdb`). It sits in its own `geo` volume: the backup
+service writes it, the relay mounts it read-only, and the backup never sees
+the `data` volume. Each day the backup loop runs `/geo-update.sh`
+(`deploy/geo-update.sh`), which downloads only when the file is 25 days old
+or more. Without the file the place shows "?". The first file, once, by hand:
+
+```
+docker compose -f deploy/compose.prod.yml --env-file deploy/.env exec backup sh /geo-update.sh
+```
+
+The relay picks up a new file within an hour (`GEO_RECHECK_MS`). Memory: the
+update holds the download and the unpacked file (at most `GEO_MAX_BYTES`,
+256 MiB) at once for a moment, and the relay keeps the unpacked file (about
+130 MB) in memory. Neither container has a memory limit; on a 1 GB AMD
+micro VM, run the first update at a quiet time, or use an Ampere A1 VM.
+
+### Firestore indexes
+
+The new queries need no composite index. On the live project they run on
+Firestore's automatic single-field indexes, which are on unless you exempt
+the fields:
+
+| Collection | Query | Index |
+|------------|-------|-------|
+| `visits` | `end > x`, order by `end`, then `__name__` (the export cursor) | single-field `end` ascending (automatic) |
+| `visits` | one player's visits: `__name__` between `<pid>~` and `<pid>~\uf8ff`, order by `__name__` descending (the admin page's history) | the document key (automatic) |
+| `directory`, `bans` | the whole collection, by `__name__` | the document key (automatic) |
+
+Do not add a single-field exemption for `visits.end`. If Firestore ever
+answers a query with "requires an index", the error carries a link that
+creates it; open it in the Firebase console. Note: the Firestore emulator
+refuses the descending key scan of the history query ("does not support
+descending key scans"), so that one query is proven only on the live
+project: open a player's history on the admin page once after the deploy.
 
 ### Restoring a backup (PAC_DATA, or import-db into Firestore)
 
