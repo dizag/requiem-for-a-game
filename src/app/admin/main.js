@@ -40,6 +40,8 @@ import { createAdminWorldMap } from "./world-map.js";
 import { createWatchCard } from "./watch-card.js";
 import { createCardView } from "./card-view.js";
 import { pickAdminAuth, freshToken } from "./admin-auth.js";
+import { PlayersCommands } from "./players/commands.js";
+import { createPlayersView } from "./players/view.js";
 
 // the Firebase codes of a Google window the owner closed or the browser blocked
 const POPUP_CODES = new Set(["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/popup-blocked"]);
@@ -52,6 +54,10 @@ let rows = [];                    // the relay's last room list (adminRows)
 let watchSt = WATCH0;             // model.js watchStep state
 let cur = null;                   // the watch now: {loop, net, render}
 let mapsP = null;                 // this login's loadMaps (the watch reads its layouts)
+// players-admin Task 11: the Players tab (players/): its own controller and view;
+// refreshed after login and every listMs (players.tick skips while its card is open)
+const players = PlayersCommands({ send: (m) => { if (admin) admin.send(m); } });
+let playersTimer = 0;
 
 // the rules id, as the game page and the relay compute it (net-server.js
 // STD_RULES_HEX): a page with other numbers is refused.rules, not drifting
@@ -231,6 +237,7 @@ const cmd = {
       onDown,
       onAdded,
       onGame,
+      onMsg: players.onMsg,
     }).then((a) => {
       pending = false;
       admin = a;
@@ -245,6 +252,8 @@ const cmd = {
       view.growInit(grow);
       view.growNote("");
       view.gameNote(game.on ? "" : "admin.numbers.off", undefined, game.on);
+      players.refresh();
+      if (a.relay && a.relay.listMs > 0) playersTimer = setInterval(players.tick, a.relay.listMs);
     }, (why) => {
       pending = false;
       view.showLogin(why);
@@ -364,10 +373,13 @@ function stopAll(){
   mapsP = null;
   pickNote = { key: "", params: undefined };
   world.onMap({ t: "adminMap", squares: [] });       // the pulse stops with the map
+  clearInterval(playersTimer);
+  players.reset();
   if (admin) admin.close();
   admin = null;
   view.watchEnded("");
 }
 
 const view = createView(document, cmd);
+players.bind(createPlayersView(document, players));
 view.showLogin("");

@@ -265,4 +265,4 @@ function createView(doc, cmd){
   };
 }
 
-export { createView, paintCards };
+export { createView, paintCards, texts };

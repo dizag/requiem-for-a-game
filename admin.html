@@ -84,6 +84,35 @@
   dialog.adm-confirm::backdrop{background:rgba(2,4,14,.6)}
   dialog.adm-confirm h2{margin:0 0 8px;color:#ffd27a}
   dialog.adm-confirm .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+  /* players-admin: the Players tab (src/app/admin/players/view.js) */
+  .sr-only{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px;margin:-1px;padding:0;border:0;white-space:nowrap}
+  #admPlayers .row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:8px}
+  #admPlayers search form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  #admPlayers input[type="search"]{width:16em;font-size:max(1rem,1em);padding:6px 8px}
+  .tablebox{overflow-x:auto;max-height:70vh;overflow-y:auto}
+  .tablebox table{min-inline-size:640px}
+  caption{text-align:left;color:#9fb0e8;font-size:11px;padding-bottom:4px}
+  th:has(> button){padding:0}
+  th > button.sort{width:100%;min-height:24px;padding:4px 8px;text-align:left;font-weight:400;font-size:11px;
+    color:#9fb0e8;background:none;border-radius:0}
+  th[aria-sort] > button.sort{color:#4df2ff}
+  th[aria-sort="ascending"] > button.sort::after{content:" \25B2"}
+  th[aria-sort="descending"] > button.sort::after{content:" \25BC"}
+  button.pick{padding:2px 4px;font-weight:400;color:#4df2ff;background:none;text-align:left;text-decoration:underline;overflow-wrap:anywhere}
+  .tag.stop{background:#ff5ec8}
+  ul.bans{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+  ul.bans button{padding:2px 10px;margin-left:8px}
+  #admPlayers a{color:#4df2ff}
+  dialog.adm-card:modal{width:min(94vw,760px);max-height:90vh;color:#cfe0ff;background:rgba(7,11,30,.98);
+    border:1px solid rgba(77,242,255,.6);border-radius:14px;padding:14px;overscroll-behavior:contain}
+  dialog.adm-card::backdrop{background:rgba(2,4,14,.6);overflow:hidden;overscroll-behavior:contain}
+  dialog.adm-card h1{margin:0 0 8px;font-size:16px;color:#ffd27a;overflow-wrap:anywhere}
+  dialog.adm-card h2{margin:12px 0 6px}
+  dialog.adm-card td{overflow-wrap:anywhere}
+  dialog.adm-card fieldset{border:1px solid rgba(77,242,255,.25);border-radius:8px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 14px}
+  dialog.adm-card label{display:inline-flex;gap:6px;align-items:center;padding:6px 0}
+  dialog.adm-card input[type="radio"]{accent-color:#ff5ec8}
+  dialog.adm-card .row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
   /* UI audit (accessibility guide): visible keyboard focus, 44px touch targets, forced-colors */
   :where(button,input,[tabindex]):focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
   @media (pointer:coarse){button{min-height:44px}}
@@ -119,6 +148,39 @@
 <template id="admSquareTpl"><div><h3 data-t="admin.card.square"></h3><div class="note" data-f="note"></div><table><tbody data-f="square"></tbody></table><h3 data-t="admin.card.maze"></h3><table><tbody data-f="maze"></tbody></table><h3 data-t="admin.card.live"></h3><table><tbody data-f="live"></tbody></table></div></template>
 <template id="admNoRoomsTpl"><tr><td colspan="7" class="note" data-t="admin.rooms.none"></td></tr></template>
 
+<!-- players-admin: the Players tab (src/app/admin/players/view.js clones these;
+     [data-p] = its own controls, apart from the page's [data-x]) -->
+<template id="admPlayerRowTpl"><tr><th scope="row"><button type="button" class="pick" data-p="open" data-f="nick"></button> <span class="tag" data-f="live" data-t="admin.players.live" hidden></span> <span class="tag stop" data-f="banned" data-t="admin.players.banned" hidden></span></th><td data-f="kind"></td><td data-f="place"></td><td data-f="last"></td><td class="num" data-f="total"></td><td class="num" data-f="visits"></td></tr></template>
+<template id="admPlayerCardTpl"><dialog class="adm-card" aria-labelledby="admCardNick" closedby="any"><h1 id="admCardNick" data-f="nick"></h1>
+  <table><tbody>
+    <tr><th scope="row" data-t="admin.players.card.pid"></th><td data-f="pid"></td></tr>
+    <tr><th scope="row" data-t="admin.players.col.kind"></th><td data-f="kind"></td></tr>
+    <tr><th scope="row" data-t="admin.players.col.place"></th><td data-f="place"></td></tr>
+    <tr><th scope="row" data-t="admin.players.card.ip"></th><td data-f="ip"></td></tr>
+    <tr><th scope="row" data-t="admin.players.card.first"></th><td data-f="first"></td></tr>
+    <tr><th scope="row" data-t="admin.players.col.last"></th><td data-f="last"></td></tr>
+    <tr><th scope="row" data-t="admin.players.col.total"></th><td data-f="total"></td></tr>
+    <tr><th scope="row" data-t="admin.players.col.visits"></th><td data-f="visits"></td></tr>
+  </tbody></table>
+  <h2 id="admCardVisits" data-t="admin.players.card.visits"></h2>
+  <div class="tablebox" role="region" aria-labelledby="admCardVisits" tabindex="0"><table><thead><tr><th scope="col" data-t="admin.players.visit.start"></th><th scope="col" data-t="admin.players.visit.end"></th><th scope="col" data-t="admin.players.visit.length"></th><th scope="col" data-t="admin.players.col.place"></th><th scope="col" data-t="admin.players.card.ip"></th><th scope="col" data-t="admin.players.col.nick"></th><th scope="col" data-t="admin.players.col.kind"></th></tr></thead><tbody data-f="visitRows"></tbody></table></div>
+  <p class="note" data-f="noVisits" data-t="admin.players.card.none" hidden></p>
+  <div class="row"><button type="button" data-p="more" data-f="more" data-t="admin.players.card.more"></button></div>
+  <form data-p="stop" aria-labelledby="admStopTitle"><h2 id="admStopTitle" data-t="admin.players.stop.title"></h2>
+    <fieldset><legend data-t="admin.players.stop.scope"></legend>
+      <label><input type="radio" name="scope" value="player" checked><span data-t="admin.players.stop.player"></span></label>
+      <label><input type="radio" name="scope" value="playerIp"><span data-t="admin.players.stop.playerIp"></span></label></fieldset>
+    <fieldset><legend data-t="admin.players.stop.length"></legend>
+      <label><input type="radio" name="days" value="1" checked><span data-t="admin.players.stop.day"></span></label>
+      <label><input type="radio" name="days" value="7"><span data-t="admin.players.stop.week"></span></label>
+      <label><input type="radio" name="days" value="0"><span data-t="admin.players.stop.forever"></span></label></fieldset>
+    <div class="err" data-f="why" role="status"></div>
+    <div class="row"><button type="submit" class="alt" data-t="admin.players.stop.go"></button></div></form>
+  <form method="dialog" class="row"><button autofocus data-t="admin.players.card.close"></button></form>
+</dialog></template>
+<template id="admVisitRowTpl"><tr><td data-f="start"></td><td data-f="end"></td><td class="num" data-f="ms"></td><td data-f="place"></td><td data-f="ip"></td><td data-f="nick"></td><td data-f="kind"></td></tr></template>
+<template id="admBanRowTpl"><li><span data-f="who"></span> — <span data-f="label"></span><button type="button" class="alt" data-p="lift" data-f="lift" data-t="admin.players.bans.lift"></button></li></template>
+<template id="admNoBansTpl"><li class="note" data-t="admin.players.bans.none"></li></template>
 <main class="wrap">
   <h1 data-t="admin.title"></h1>
   <div id="login"></div>
@@ -134,6 +196,33 @@
       <p class="legend" data-f="detail"></p>
       <div class="row"><button type="button" class="alt" data-x="yes" data-f="yes"></button>
         <button type="button" data-x="no" data-t="admin.power.no" autofocus></button></div></dialog>
+    <!-- players-admin: who plays, from where, for how long; stop a player (src/app/admin/players/) -->
+    <section id="admPlayers" class="panel" aria-labelledby="admPlayersTitle"><h2 id="admPlayersTitle" data-t="admin.players.title"></h2>
+      <div class="row">
+        <span><span data-t="admin.players.now"></span> <b class="num" data-f="now"></b></span>
+        <span><span data-t="admin.players.today"></span> <b class="num" data-f="today"></b></span>
+        <span><span data-t="admin.players.week"></span> <b class="num" data-f="week"></b></span>
+        <span><span data-t="admin.players.byCountry"></span> <b data-f="countries"></b></span></div>
+      <div class="row"><search><form data-p="search"><label for="admPlayersQ" data-t="admin.players.search"></label>
+        <input type="search" id="admPlayersQ" name="q" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+        <button type="submit" data-t="admin.players.searchGo"></button></form></search>
+        <button type="button" data-p="refresh" data-t="admin.players.refresh"></button></div>
+      <div class="note"><span data-f="count"></span> <span data-f="cut" data-t="admin.players.more" hidden></span></div>
+      <div class="tablebox" role="region" aria-labelledby="admPlayersCap" tabindex="0"><table>
+        <caption id="admPlayersCap" data-t="admin.players.caption"></caption>
+        <thead><tr>
+          <th scope="col" data-col="nick"><button type="button" class="sort" data-p="sort" data-key="nick" data-t="admin.players.col.nick"></button></th>
+          <th scope="col" data-col="kind"><button type="button" class="sort" data-p="sort" data-key="kind" data-t="admin.players.col.kind"></button></th>
+          <th scope="col" data-col="place"><button type="button" class="sort" data-p="sort" data-key="place" data-t="admin.players.col.place"></button></th>
+          <th scope="col" data-col="last" aria-sort="descending"><button type="button" class="sort" data-p="sort" data-key="last" data-t="admin.players.col.last"></button></th>
+          <th scope="col" data-col="total"><button type="button" class="sort" data-p="sort" data-key="total" data-t="admin.players.col.total"></button></th>
+          <th scope="col" data-col="visits"><button type="button" class="sort" data-p="sort" data-key="visits" data-t="admin.players.col.visits"></button></th>
+        </tr></thead><tbody data-f="rows"></tbody></table></div>
+      <div class="sr-only" role="status" data-f="sorted"></div>
+      <h3 data-t="admin.players.bans.title"></h3>
+      <ul class="bans" data-f="bans"></ul>
+      <p class="note"><span data-t="admin.players.geo.credit"></span> <a href="https://db-ip.com">DB-IP</a> <span data-t="admin.players.geo.license"></span></p>
+    </section>
     <section id="world" class="panel"><h2 data-t="admin.world.title"></h2>
       <p class="legend" data-t="admin.world.legend"></p>
       <div class="duo"><div id="worldMap"></div>
