@@ -41,11 +41,16 @@ test("openStore: a passed budget is the one the Firestore store books on", async
 
 test("openStore: without a budget the Firestore store still has its own daily one", async () => {
   const db = fakeFirestore();
-  let committed = 0;
-  db.batch = () => ({ set: () => {}, delete: () => {}, commit: async () => { committed++; } });
+  let written = 0;
+  db.batch = () => {
+    let n = 0;
+    return { set: () => { n++; }, delete: () => { n++; }, commit: async () => { written += n; } };
+  };
   const store = openStore({ db, documentId: () => DOC_ID, clock, log: () => {} });
   await store.loadAll();
-  await store.commit([{ k: "known", pid: "uid1", cells: ["1,1"] }]);
-  assert.equal(committed, 1);
-  await store.close();
+  const known = (from, k) => Array.from({ length: k }, (_, i) => ({ k: "known", pid: "uid" + (from + i), cells: ["1,1"] }));
+  await store.commit(known(0, N.FS_DAILY_WRITES));
+  assert.equal(written, N.FS_DAILY_WRITES, "the whole day fits");
+  await assert.rejects(store.commit(known(N.FS_DAILY_WRITES, 1)), /budget/, "one more is refused: a daily cap exists");
+  assert.equal(written, N.FS_DAILY_WRITES);
 });

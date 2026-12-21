@@ -317,7 +317,8 @@ test("firebaseOf: one Firebase app gives the auth port, the db and documentId", 
   assert.ok(fb.auth instanceof FirebaseAuth);
   assert.equal(fb.db.dbOf.name, "pac-demo-pac");
   assert.equal(fb.documentId(), DOC_ID);
-  assert.deepEqual(await fb.auth.verify("tok"), { uid: "u1", verified: true });
+  assert.deepEqual(await fb.auth.verify("tok"),
+                   { uid: "u1", verified: true, email: "", emailVerified: true, firstName: "" });
 });
 
 // containers-login Task 9 fix round 1: a doc Firestore refuses for good

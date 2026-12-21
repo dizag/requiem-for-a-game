@@ -13,7 +13,7 @@ import { fakeFirestore, DOC_ID } from "./helpers/fake-firestore.mjs";
 const require = createRequire(import.meta.url);
 const { pickDirectoryRecord } = require("../server/players/directory-record.cjs");
 const { pickVisitRecord } = require("../server/players/visit-record.cjs");
-const { visitId, sinceCursor } = require("../server/players/visit-keys.cjs");
+const { visitId, sinceCursor, parseCursor } = require("../server/players/visit-keys.cjs");
 const { pickBanRecord } = require("../server/players/ban-record.cjs");
 const { docSafe, pidGate } = require("../server/players/pid-safe.cjs");
 
@@ -153,4 +153,12 @@ test("pidGate: an unsafe pid is refused and logged once, masked", () => {
   assert.equal(safe("bad/other"), false);
   assert.equal(lines.length, 1);
   assert.doesNotMatch(lines[0], /secret-tail/);
+});
+
+test("parseCursor: a broken cursor (no \"|\", an end not finite) is no cursor, never a NaN position", async () => {
+  assert.deepEqual(parseCursor("400|p~x~t"), { end: 400, id: "p~x~t" });
+  for (const bad of [null, undefined, "", "abc", "|x", "NaN|x", "Infinity|x", "x|y"]) assert.equal(parseCursor(bad), null, String(bad));
+  const r = pickVisitRecord({});
+  await r.append(VISIT("p1", 100, 500));
+  assert.equal((await r.since(0, "garbage", 10)).items.length, 1, "read from the start");
 });

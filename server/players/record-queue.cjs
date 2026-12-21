@@ -7,9 +7,11 @@
 //                  taken              -> write(key, doc); a write that rejects
 //                                        is refunded and kept (unless a newer
 //                                        doc of the key came meanwhile);
+//   kindOf         "guest" stays guest; any other answer books as "account";
 //   start()        flushes every flushMs (clock.setTimeout);
 //   stop()         stops the timer, then one last flush.
-// Flushes run one at a time. Logs carry no doc content (no IP, no e-mail).
+// Flushes run one at a time; a flush that throws rejects its own caller only
+// (logged once), the next flush runs as usual. Logs carry no doc content.
 /* players-admin Task 4 (constraints: the guest reserve holds; a refused
    account write is never lost). */
 "use strict";
@@ -19,6 +21,9 @@ const ON_REFUSED = {
   guest: (q, key) => { q.pending.delete(key); q.dropped++; },
 };
 const keep = () => {};
+// kindOf's answer -> the budget kind (only "guest" is capped below the reserve)
+const KIND = { guest: "guest" };
+const kindOfAnswer = (k) => KIND[k] || "account";
 
 class RecordQueue {
   constructor({ write, budget, kindOf, flushMs, clock, log }) {
@@ -39,13 +44,14 @@ class RecordQueue {
   add(key, doc) { this.pending.set(key, doc); }
 
   flush() {
-    this.running = this.running.then(() => this.drain());
-    return this.running;
+    const p = this.running.then(() => this.drain());
+    this.running = p.catch((e) => this.log("players: record flush failed: " + e.message));
+    return p;
   }
 
   async drain() {
     for (const [key, doc] of [...this.pending]) {
-      const kind = this.kindOf(doc);
+      const kind = kindOfAnswer(this.kindOf(doc));
       if (!this.budget.take(1, kind)) { (ON_REFUSED[kind] || keep)(this, key); continue; }
       this.pending.delete(key);
       try {
@@ -67,8 +73,10 @@ class RecordQueue {
 
   schedule() {
     if (!this.started) return;
-    this.timer = this.clock.setTimeout(() => { this.timer = null; this.flush().then(() => this.schedule()); },
-                                       this.flushMs);
+    this.timer = this.clock.setTimeout(() => {
+      this.timer = null;
+      this.flush().catch(() => {}).finally(() => this.schedule());   // logged by flush's chain
+    }, this.flushMs);
     if (this.timer && this.timer.unref) this.timer.unref();
   }
 

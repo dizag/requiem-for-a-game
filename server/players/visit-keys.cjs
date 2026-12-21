@@ -5,7 +5,9 @@
 //   storedVisit(v) = the visit's stored fields only (the tab token itself is
 //                  not kept, only its tag in the id);
 //   sinceCursor(end, id) = "<end>|<id>", the composite cursor of since();
-//   parseCursor(c) -> {end, id} | null.
+//   parseCursor(c) -> {end, id} | null: null for no cursor and for a broken
+//                  one (no "|", an end that is not a finite number), so a
+//                  bad cursor reads as "from the start", never a NaN position.
 /* players-admin Task 4 (rulings F5, F7). */
 "use strict";
 
@@ -19,9 +21,10 @@ const storedVisit = (v) => Object.fromEntries(FIELDS.map((k) => [k, v[k]]));
 
 const sinceCursor = (end, id) => end + "|" + id;
 function parseCursor(c) {
-  if (c == null) return null;
-  const at = String(c).indexOf("|");
-  return { end: Number(String(c).slice(0, at)), id: String(c).slice(at + 1) };
+  const text = String(c ?? "");
+  const at = text.indexOf("|");
+  const end = at > 0 ? Number(text.slice(0, at)) : NaN;
+  return Number.isFinite(end) ? { end, id: text.slice(at + 1) } : null;
 }
 
 module.exports = { visitId, tabTag, storedVisit, sinceCursor, parseCursor };

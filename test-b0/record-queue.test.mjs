@@ -123,3 +123,45 @@ test("start flushes every flushMs; stop flushes once more and stops the timer", 
   assert.deepEqual(written.map(([k]) => k), ["uid1", "uid2"]);
   assert.equal(clock.timers.length, 0);
 });
+
+test("a flush that throws does not poison later flushes nor stop (no unhandled rejection)", async () => {
+  const clock = fakeClock();
+  const budget = budgetOf(10, 0, clock);
+  const written = [], lines = [];
+  let throwOnce = true;
+  const q = new RecordQueue({ budget, clock, flushMs: 1000, log: (m) => lines.push(m),
+    kindOf: (d) => { if (throwOnce) { throwOnce = false; throw new Error("bad doc"); } return d.kind; },
+    write: async (key) => { written.push(key); } });
+  let unhandled = 0;
+  const onUnhandled = () => { unhandled++; };
+  process.on("unhandledRejection", onUnhandled);
+  q.start();
+  q.add("uid1", A(1));
+  clock.timers.shift().fn();                      // the timer's flush throws
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(clock.timers.length, 1, "the timer is scheduled again");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /flush failed: bad doc/);
+  q.add("uid2", A(2));
+  await q.stop();
+  assert.deepEqual(written.sort(), ["uid1", "uid2"], "stop still writes the queued account docs");
+  await new Promise((r) => setImmediate(r));
+  process.off("unhandledRejection", onUnhandled);
+  assert.equal(unhandled, 0);
+});
+
+test("a kind other than guest books as account (never uncapped)", async () => {
+  const clock = fakeClock();
+  const budget = budgetOf(1, 0, clock);
+  const kinds = [];
+  const take = budget.take.bind(budget);
+  budget.take = (n, kind) => { kinds.push(kind); return take(n, kind); };
+  const { q, written } = queueOf({ budget, clock });
+  q.add("x", { kind: "weird" });
+  q.add("y", { kind: undefined });
+  await q.flush();
+  assert.deepEqual(kinds, ["account", "account"]);
+  assert.deepEqual(written.map(([k]) => k), ["x"]);
+  assert.equal(q.dropped, 0, "the refused one waits, as an account doc");
+});
