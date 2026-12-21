@@ -40,10 +40,10 @@ const profile = () => ({ lastSeen: 5, stats: { games: 1, wins: 0, deaths: 0, con
 
 // a relay with debugOpen on and the export route, over `store`; seen = the
 // request urls
-// players-admin T7: + the player sections (exports); rows/bans as given
+// players-admin T7: + the player sections (sections); rows/bans as given
 async function serve(store, { rows = [], bans = [] } = {}) {
-  const exports = playerExports({ directory: { rows: () => rows }, bans: { list: () => bans }, visits: memoryVisitRecord() });
-  const routes = new HttpRoutes({ root: ROOT, debugOpen: true, pass: PASS, store, exports,
+  const sections = playerExports({ directory: { rows: () => rows }, bans: { list: () => bans }, visits: memoryVisitRecord() });
+  const routes = new HttpRoutes({ root: ROOT, debugOpen: true, pass: PASS, store, sections,
                                   rooms: { values: () => [], get: () => null, rooms: new Map() },
                                   records: {}, conquests: {}, lockstep: {}, homes: { grid: null },
                                   archive: { list: () => [] }, tagOf: (c) => c, mime: {}, fs,

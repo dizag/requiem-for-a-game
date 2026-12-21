@@ -45,8 +45,8 @@ async function visitsWith(list) {
 }
 
 // ---- HttpRoutes without a socket: handle(req, res) with fakes
-function routesOver(exportsTable) {
-  return new HttpRoutes({ root: dir, debugOpen: true, pass: PASS, store: openStore(), exports: exportsTable,
+function routesOver(sections) {
+  return new HttpRoutes({ root: dir, debugOpen: true, pass: PASS, store: openStore(), sections,
                           rooms: { values: () => [], get: () => null, rooms: new Map() },
                           records: {}, conquests: {}, lockstep: {}, homes: { grid: null },
                           archive: { list: () => [] }, tagOf: (c) => c, mime: {}, fs, clock: { now: () => 0 } });
@@ -136,7 +136,7 @@ test("export-visits appends the visits and moves the cursor to the largest end; 
   await visits.append(visit("p9", 1, Math.max(late, 250)));
   const again = fakeFetch(routes);
   await runExport(again.fetchFn, cursor, out);
-  const since = Math.max(0, 300 - N.VISITS_REREAD_FLUSHES * N.PLAYERS_FLUSH_MS);
+  const since = Math.max(0, 300 - N.VISITS_REREAD_MS);
   assert.ok(again.seen[0].includes("since=" + since));
   assert.equal(lines(out).length, 4);
   assert.equal(lines(out)[3][1].pid, "p9");
@@ -144,6 +144,25 @@ test("export-visits appends the visits and moves the cursor to the largest end; 
   await runExport(fakeFetch(routes).fetchFn, cursor, out);
   assert.equal(lines(out).length, 4, "a third run adds nothing");
   assert.equal(fs.readFileSync(cursor, "utf8").trim(), "300");
+});
+
+test("export-visits: a visit written up to a day late (end = cursor - 20 h) is still appended, once", async () => {
+  const H = 3600000, T = 100 * 24 * H;
+  const visits = await visitsWith([visit("p1", T - H, T)]);
+  const routes = routesOver(playerExports({ directory: fakeDirectory(), bans: fakeBans(), visits }));
+  const cursor = tmp("visits.since"), out = tmp("visits.jsonl");
+  await runExport(fakeFetch(routes).fetchFn, cursor, out);
+  assert.equal(fs.readFileSync(cursor, "utf8").trim(), String(T));
+  // its account write was refused by a spent budget: it is stored the next day
+  const late = visit("p2", T - 21 * H, T - 20 * H);
+  await visits.append(late);
+  const next = fakeFetch(routes);
+  await runExport(next.fetchFn, cursor, out);
+  assert.ok(next.seen[0].includes("since=" + (T - N.VISITS_REREAD_MS)));
+  assert.deepEqual(lines(out).map(([id]) => id), [visitId(visit("p1", T - H, T)), visitId(late)]);
+  await runExport(fakeFetch(routes).fetchFn, cursor, out);
+  assert.equal(lines(out).length, 2, "appended once");
+  assert.equal(fs.readFileSync(cursor, "utf8").trim(), String(T));
 });
 
 test("export-visits: a failed page leaves the cursor and the file unchanged", async () => {

@@ -212,6 +212,19 @@ test("players-admin T7: a side row refused by the budget stops the import", asyn
   assert.equal(db.docs.has("directory/p2"), false);
 });
 
+test("players-admin T7 fix 1: a side put that fails gives its booked write back (refund), like the store", async () => {
+  let budget;
+  const failing = (d) => { const t = targetOn(d); budget = t.budget;
+                           t.sides.directory = { put: async () => { throw Object.assign(new Error("x"), { code: "UNAVAILABLE" }); } };
+                           return t; };
+  const db = fakeDb();
+  const r = await run(["--in", fileOf("s4.json", { ...BACKUP, directory: { p1: { nick: "a" } } }), "--confirm"],
+                      { db, target: failing });
+  assert.equal(r.code, EXIT.FAIL);
+  assert.match(r.out, /UNAVAILABLE/);
+  assert.equal(budget.used, db.stats.writes, "the failed put is not counted");
+});
+
 // ---- the emulator (gated): the CLI's own Firebase wiring, end to end
 const on = !!process.env.FIRESTORE_EMULATOR_HOST;
 test("emulator: import-db writes a backup a relay store reads back", { skip: on ? false : "set FIRESTORE_EMULATOR_HOST" }, async () => {

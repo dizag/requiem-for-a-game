@@ -4,7 +4,8 @@
 // budget, PlayerDirectory and NickDesk. The bus's "playerMoved" carries a
 // guest's nick to the account it logged in as. exports: the player sections
 // of GET /export (player-exports.cjs) for HttpRoutes.
-//   start()  loads the directory and the bans (before the relay listens), then the queue's timer
+//   start()  loads the directory and the bans (before the relay listens), then the queue's timer;
+//            it rejects when the bans read fails, the same as the directory read
 //   stop()   the queue's last flush (never rejects)
 /* players-admin Task 5 (minimal, ruling F6); Task 9 adds the visits, the
    bans and the exports here. A directory row's write books "account" for

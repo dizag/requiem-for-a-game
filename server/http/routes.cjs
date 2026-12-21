@@ -24,7 +24,7 @@ const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-con
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
                 mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false, stamp = false,
-                exports = {} }) {
+                sections = {} }) {
     this.root = root;               // the directory of the static files
     this.home = home;               // the page `/` serves (PAC_HOME_PAGE)
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
@@ -59,9 +59,9 @@ class HttpRoutes {
       this.table["/ident"] = (req, res) => this.ident(req, res);
     }
     // containers-login Task 12 (C5): store = the storage port (exportPage)
-    // players-admin Task 7: exports = {section: async ({after, limit, since}) => page}
+    // players-admin Task 7: sections = {section: async ({after, limit, since}) => page}
     // (player-exports.cjs), asked before the store's own sections
-    this.exports = exports;
+    this.sections = sections;
     if (store) {
       this.store = store;
       this.table["/export"] = (req, res, u) => this.exportPage(req, res, u);
@@ -95,7 +95,7 @@ class HttpRoutes {
   }
 
   /* GET /export?section=&after=&limit=[&since=]: one page, {items: [[key,
-     value]], next}; a section of `exports` (the players' part) first, else
+     value]], next}; a section of `sections` (the players' part) first, else
      store.exportPage; no after = from the start, no limit = the cap; a
      refused argument (an unknown section) is a 400. Both serve from memory
      (the Firestore adapter's mirror), but visits: visitRecord.since. */
@@ -119,9 +119,9 @@ class HttpRoutes {
     return Object.fromEntries(["limit", "since"].filter((k) => q.has(k)).map((k) => [k, Number(q.get(k))]));
   }
 
-  // section -> its page function: the exports table first, else the store's
+  // section -> its page function: the sections table first, else the store's
   sectionOf(section) {
-    if (Object.hasOwn(this.exports, section)) return this.exports[section];
+    if (Object.hasOwn(this.sections, section)) return this.sections[section];
     return ({ after, limit }) => this.store.exportPage(section, after, ...(limit === undefined ? [] : [limit]));
   }
 

@@ -25,27 +25,12 @@ const nodeFs = require("node:fs");
 const { visitId } = require("../server/players/visit-keys.cjs");
 const { importShare } = require("./import-db.cjs");
 
-const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PROJECT: 2, BUDGET: 3 });
+const { EXIT, ExitError, parseArgs } = require("./cli-args.cjs");
 const WHO = "import-visits";
 const USAGE = "usage: node tools/import-visits.cjs --in <visits.jsonl> [--confirm]";
 
-class ExitError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
-
-// ---- the arguments: a value flag or a switch; anything else is refused (never echoed)
-const VALUE_FLAGS = { "--in": "in" };
-const SWITCHES = { "--confirm": "confirm" };
-function parseArgs(argv) {
-  const opts = { confirm: false };
-  for (let i = 0; i < argv.length; i++) {
-    if (Object.hasOwn(SWITCHES, argv[i])) { opts[SWITCHES[argv[i]]] = true; continue; }
-    if (!Object.hasOwn(VALUE_FLAGS, argv[i]) || i + 1 >= argv.length) throw new ExitError(EXIT.FAIL, USAGE);
-    opts[VALUE_FLAGS[argv[i]]] = argv[++i];
-  }
-  if (!opts.in) throw new ExitError(EXIT.FAIL, USAGE);
-  return opts;
-}
+// ---- the arguments (cli-args.cjs: anything else is refused, never echoed)
+const argsOf = parseArgs({ flags: { "--in": "in" }, switches: { "--confirm": "confirm" }, required: ["in"], usage: USAGE });
 
 // ---- the file: [id, visit] lines -> Map id -> visit (with its tab tag back)
 const parsed = (line) => { try { return JSON.parse(line); } catch (e) { return undefined; } };
@@ -86,7 +71,7 @@ function openFirestoreTarget({ projectId, credentialsPath }, fs) {
 
 async function importVisits({ argv, env, fs = nodeFs, log = (m) => console.log(m),
                               openTarget = (settings) => openFirestoreTarget(settings, fs) }) {
-  const opts = parseArgs(argv);
+  const opts = argsOf(argv);
   const { visits, torn } = readVisits(fs, opts.in);
   const what = visits.size + " visits" + (torn ? " (" + torn + " torn lines skipped)" : "");
   if (visits.size > importShare()) {

@@ -1,6 +1,6 @@
 // tools/export-client.cjs — what the export tools (export-db.cjs,
-// export-visits.cjs) share: the exit codes, the admin password's sources, the
-// Basic auth header and one GET /export page.
+// export-visits.cjs) share: the admin password's sources, the Basic auth
+// header and one GET /export page (exit codes: cli-args.cjs).
 //   passwordOf(env, fs, who)  PAC_ADMIN_PASS, else ~/.pacman-admin-pass, else
 //                             the file named by PAC_ADMIN_PASS_FILE; never an
 //                             argument, never in a URL, never printed
@@ -11,12 +11,7 @@
    needs the same), the messages named by `who`. */
 "use strict";
 const path = require("node:path");
-
-const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PASS: 2, HTTP: 3 });
-
-class ExitError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
+const { EXIT, ExitError } = require("./cli-args.cjs");
 
 // ---- the password: the first source that gives a non-empty one
 const readTrim = (fs, file) => {
@@ -61,4 +56,4 @@ async function getPage(fetchFn, base, auth, params, who) {
   return page;
 }
 
-module.exports = { EXIT, ExitError, passwordOf, basicAuth, getPage };
+module.exports = { passwordOf, basicAuth, getPage };

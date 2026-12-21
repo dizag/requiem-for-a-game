@@ -18,7 +18,8 @@
 "use strict";
 const nodeFs = require("node:fs");
 const { EXPORT_PAGE_MAX } = require("../src/config/relay-numbers.cjs");
-const { EXIT, ExitError, passwordOf, basicAuth, getPage } = require("./export-client.cjs");
+const { EXIT, ExitError, parseArgs } = require("./cli-args.cjs");
+const { passwordOf, basicAuth, getPage } = require("./export-client.cjs");
 
 const VERSION = 1;
 const SECTIONS = Object.freeze(["squares", "records", "known", "wallets"]);
@@ -28,19 +29,8 @@ const OPTIONAL = Object.freeze(["profiles", "kits", "hues", "missions", "directo
 const USAGE = "usage: node tools/export-db.cjs --url <relay url> --out <file.json>";
 const WHO = "export-db";
 
-// ---- the arguments: one table entry per flag; anything else is refused
-// (its value is never echoed: it could be a password typed by mistake)
-const FLAGS = { "--url": "url", "--out": "out" };
-function parseArgs(argv) {
-  const opts = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    const key = FLAGS[argv[i]];
-    if (!Object.hasOwn(FLAGS, argv[i]) || i + 1 >= argv.length) throw new ExitError(EXIT.FAIL, USAGE);
-    opts[key] = argv[i + 1];
-  }
-  if (!opts.url || !opts.out) throw new ExitError(EXIT.FAIL, USAGE);
-  return opts;
-}
+// ---- the arguments (cli-args.cjs: anything else is refused, never echoed)
+const argsOf = parseArgs({ flags: { "--url": "url", "--out": "out" }, required: ["url", "out"], usage: USAGE });
 
 // ---- the pages: GET /export one section at a time, until next is null
 async function readSection(fetchFn, base, auth, section) {
@@ -87,7 +77,7 @@ async function writeAtomic(fs, file, data) {
 }
 
 async function exportDb({ argv, env, fs = nodeFs, fetchFn = fetch, log = (m) => console.log(m) }) {
-  const { url, out } = parseArgs(argv);
+  const { url, out } = argsOf(argv);
   const auth = basicAuth(passwordOf(env, fs, WHO));
   const data = await readAll(fetchFn, url, auth);
   await writeAtomic(fs, out, data);

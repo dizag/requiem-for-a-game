@@ -7,15 +7,19 @@
 //     --cursor /backups/visits.since --out /backups/visits-YYYY-MM.jsonl
 //
 // The cursor file holds the largest visit end (ms) already appended (none =
-// 0). Ruling F7: a visit is written behind (the record queue flushes every
-// PLAYERS_FLUSH_MS), so one that ended before the cursor may be stored after
-// the last run; each run re-reads from cursor − VISITS_REREAD_FLUSHES ×
-// PLAYERS_FLUSH_MS (GET /export?section=visits&since=..., paged by the
+// 0). A visit is written behind (the record queue flushes every
+// PLAYERS_FLUSH_MS, and an account write refused by a spent daily budget
+// waits for the next day), so one that ended before the cursor may be
+// stored up to a day after the last run. Each run re-reads from cursor −
+// VISITS_REREAD_MS (26 h; GET /export?section=visits&since=..., paged by the
 // composite "<end>|<id>" cursor until next is null) and appends only the
-// visit ids not already in the --out file. The dedupe looks at the --out
-// file only: a visit re-read just after a month turns over may stand in two
-// month files; import-visits is idempotent by visit id, so a restore is the
-// same.
+// visit ids not already in the --out file, so history stays complete.
+//
+// The files are named by the export date (backup.sh: visits-<UTC YYYY-MM of
+// the run>.jsonl), not by the visit's end. The dedupe looks at the --out
+// file only, so a visit re-read across a month turn can land again in the
+// new month's file. That is harmless: import-visits is idempotent by visit
+// id, so a restore is the same.
 //
 // All pages are read first; a failed page leaves the file and the cursor as
 // they were. The new cursor is written (tmp + rename) only after the append
@@ -25,25 +29,17 @@
 "use strict";
 const nodeFs = require("node:fs");
 const N = require("../src/config/relay-numbers.cjs");
-const { EXIT, ExitError, passwordOf, basicAuth, getPage } = require("./export-client.cjs");
+const { EXIT, ExitError, parseArgs } = require("./cli-args.cjs");
+const { passwordOf, basicAuth, getPage } = require("./export-client.cjs");
 const { writeAtomic } = require("./export-db.cjs");
 
 const WHO = "export-visits";
 const USAGE = "usage: node tools/export-visits.cjs --url <relay url> --cursor <file> --out <file.jsonl>";
-const REREAD_MS = N.VISITS_REREAD_FLUSHES * N.PLAYERS_FLUSH_MS;
+const REREAD_MS = N.VISITS_REREAD_MS;
 
-// ---- the arguments: one table entry per flag; anything else is refused
-// (its value is never echoed: it could be a password typed by mistake)
-const FLAGS = { "--url": "url", "--cursor": "cursor", "--out": "out" };
-function parseArgs(argv) {
-  const opts = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    if (!Object.hasOwn(FLAGS, argv[i]) || i + 1 >= argv.length) throw new ExitError(EXIT.FAIL, USAGE);
-    opts[FLAGS[argv[i]]] = argv[i + 1];
-  }
-  if (Object.values(FLAGS).some((k) => !opts[k])) throw new ExitError(EXIT.FAIL, USAGE);
-  return opts;
-}
+// ---- the arguments (cli-args.cjs: anything else is refused, never echoed)
+const argsOf = parseArgs({ flags: { "--url": "url", "--cursor": "cursor", "--out": "out" },
+                           required: ["url", "cursor", "out"], usage: USAGE });
 
 // ---- the files: the cursor (a number of ms) and the ids already appended
 const textOf = (fs, file) => {
@@ -88,7 +84,7 @@ async function appendSynced(fs, file, lines, lead) {
 }
 
 async function exportVisits({ argv, env, fs = nodeFs, fetchFn = fetch, log = (m) => console.log(m) }) {
-  const { url, cursor, out } = parseArgs(argv);
+  const { url, cursor, out } = argsOf(argv);
   const auth = basicAuth(passwordOf(env, fs, WHO));
   const end = cursorOf(fs, cursor);
   const items = await readSince(fetchFn, url, auth, Math.max(0, end - REREAD_MS));

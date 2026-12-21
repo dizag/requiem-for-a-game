@@ -38,30 +38,14 @@ const { VERSION, checkData } = require("../server/store/store-data.cjs");
 const { refsOfOps } = require("../server/store/firestore-layout.cjs");
 const { docSafe } = require("../server/players/pid-safe.cjs");
 
-const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PROJECT: 2, BUDGET: 3 });
+const { EXIT, ExitError, parseArgs } = require("./cli-args.cjs");
 const USAGE = "usage: node tools/import-db.cjs --in <backup.json> [--confirm]";
 const PLAYER_SECTIONS = Object.freeze(["known", "wallets", "profiles", "kits", "hues"]);
 // players-admin T7: backup section -> its collection (target.sides[collection].put(key, value))
 const SIDE_SECTIONS = Object.freeze({ directory: "directory", bans: "bans" });
 
-class ExitError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
-
-// ---- the arguments: a value flag or a switch; anything else is refused
-// (never echoed: it could be a secret typed by mistake)
-const VALUE_FLAGS = { "--in": "in" };
-const SWITCHES = { "--confirm": "confirm" };
-function parseArgs(argv) {
-  const opts = { confirm: false };
-  for (let i = 0; i < argv.length; i++) {
-    if (Object.hasOwn(SWITCHES, argv[i])) { opts[SWITCHES[argv[i]]] = true; continue; }
-    if (!Object.hasOwn(VALUE_FLAGS, argv[i]) || i + 1 >= argv.length) throw new ExitError(EXIT.FAIL, USAGE);
-    opts[VALUE_FLAGS[argv[i]]] = argv[++i];
-  }
-  if (!opts.in) throw new ExitError(EXIT.FAIL, USAGE);
-  return opts;
-}
+// ---- the arguments (cli-args.cjs: anything else is refused, never echoed)
+const argsOf = parseArgs({ flags: { "--in": "in" }, switches: { "--confirm": "confirm" }, required: ["in"], usage: USAGE });
 
 // ---- the backup: JSON (a parse error quotes input: never shown) + checkData
 function readBackup(fs, file) {
@@ -90,13 +74,15 @@ function sidesOf(data) {
 }
 const sideCount = (backup) => Object.keys(SIDE_SECTIONS).reduce((n, s) => n + Object.keys(backup[s]).length, 0);
 
-// one put per side row, booked as "account" on the shared budget first;
-// a refused one stops the import (run it again: it writes the same docs)
+// one put per side row, booked as "account" on the shared budget first (a
+// failed put refunds it); a refused or failed one stops the import (run it
+// again: it writes the same docs)
 async function writeSides(target, backup) {
   for (const [section, col] of Object.entries(SIDE_SECTIONS)) {
     for (const [key, value] of Object.entries(backup[section])) {
       if (!target.budget.take(1, "account")) throw new ExitError(EXIT.BUDGET, "import-db: " + col + ": over today's budget; run it again tomorrow");
       await target.sides[col].put(key, value).catch((e) => {
+        target.budget.refund(1);   // not written: the booking goes back (as firestore-store's commit)
         throw new ExitError(EXIT.FAIL, "import-db: " + col + ": a write failed (" + (e.code || e.name) + "); run it again");
       });
     }
@@ -200,7 +186,7 @@ const describe = (c, writes) => c.squares + " squares, " + c.records + " records
 
 async function importDb({ argv, env, fs = nodeFs, log = (m) => console.log(m),
                           openTarget = (settings) => openFirestoreTarget(settings, fs) }) {
-  const opts = parseArgs(argv);
+  const opts = argsOf(argv);
   const backup = readBackup(fs, opts.in);
   const projectId = String(env.PAC_FIREBASE_PROJECT || "");
   if (!projectId) throw new ExitError(EXIT.NO_PROJECT, "import-db: no PAC_FIREBASE_PROJECT");
