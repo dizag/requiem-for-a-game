@@ -20,7 +20,7 @@ test("pickAdminAuth: 404 -> null; 200 -> createAuth got the config", async () =>
 });
 
 test("freshToken: skips a signed-out null, resolves the first token; rejects 'popup' on failed", async () => {
-  const ok = { onToken(cb){ cb(null); cb("T1"); cb("T2"); } };
+  const ok = { onToken(cb){ queueMicrotask(() => { cb(null); cb("T1"); cb("T2"); }); } };
   assert.equal(await freshToken(ok), "T1");
   const bad = { onToken(cb, failed){ failed(new Error("sdk")); } };
   await assert.rejects(freshToken(bad), (e) => e === "popup");
