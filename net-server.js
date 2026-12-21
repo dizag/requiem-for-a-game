@@ -234,7 +234,7 @@ function startServer(port) {
                                    lockstep, timeline, clock, roomMaps },
                                  { plugins: PLUGINS, createWorld: NewCore.createWorld, maps: Maps, maxN: MAXN,
                                    gameNums: () => ADMIN_NUMS.game.current(), env: process.env });
-  const adminFeed = buildAdminSide({ auth: fb && fb.auth, adminEmail: ADMIN_EMAIL, L, std: PLUGINS.stdRulesHex, registry, records, homes,
+  const adminFeed = buildAdminSide({ auth: fb && fb.auth, adminEmail: ADMIN_EMAIL, players, L, std: PLUGINS.stdRulesHex, registry, records, homes,
     relayNums: { ATTACK_COOL_MS, RESUME_MS, AWAY_MS, LAG_CUT, XC_HOLD_MS, ADMIN_LIST_MS: L.ADMIN_LIST_MS },
     knowledge, queries: seatQueries, roomWake, refuseC, clients: () => wss.clients, clock, events,
     store, exit: (code) => process.exit(code), world: WORLD,

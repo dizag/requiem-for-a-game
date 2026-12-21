@@ -50,6 +50,11 @@ const N = Object.freeze({
   BAN_DAYS: Object.freeze([1, 7, 0]), // players-admin Task 8: the ban lengths the owner may pick, in days; 0 = forever
   BAN_DAY_MS: 86400000,        // players-admin Task 8: ms in one ban day
   VISIT_GRACE_MS: 60000,       // players-admin Task 9: a tab that reconnects within this many ms of its last close stays one visit (the visit then ends at that close)
+  ADMIN_PLAYERS_MAX: 2000,     // players-admin Task 10: the most rows one {t:"adminPlayers"} reply carries (newest first; more:true when cut)
+  VISITS_PAGE: 20,             // players-admin Task 10: visits per {t:"adminVisits"} page (newest first)
+  STATS_DAYS: 7,               // players-admin Task 10: the admin Players tab's "week": this many UTC days, today included
+  ADMIN_ID_MAX: 128,           // players-admin Task 10: the longest pid / ban id an admin Players message takes (and echoes back); docSafe's limit
+  UTC_DAY_MS: 86400000,        // players-admin Task 10: ms in one UTC calendar day (the Players tab's today / week)
   MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });
 
