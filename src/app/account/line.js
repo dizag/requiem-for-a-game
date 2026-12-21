@@ -13,6 +13,9 @@
 // tells onDrop(lost) — the messages that will never be answered — so the
 // panel never hangs (a relay restart, a network blip).
 //   hooks: IdClient.relayHooks() — {ident(), onIdent(m)}; {} = an old relay
+// players-admin T8 fix round 1: "banned" ends the line as "elsewhere" does (IDENT_END)
+import { endsLine } from "../../adapters/net-relay/relay-protocol.js";
+
 const PASS = new Set(["auth", "profile"]);
 
 export class AccountLine {
@@ -82,7 +85,7 @@ export class AccountLine {
   #identReply(s, m){
     let again = false;
     try { again = this.#onIdent(m) === true; } catch (e){}
-    if (m.k === "elsewhere"){ this.#drop(); try { s.close(); } catch (e){} return; }
+    if (endsLine(m)){ this.#drop(); try { s.close(); } catch (e){} return; }
     if (again){ this.#say(s); return; }
     this.#settled = true;
     this.#flush();

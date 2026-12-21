@@ -350,6 +350,20 @@ test("AccountLine: reident sends ident again and holds the next sends", () => {
   assert.deepEqual(ws.sent.map((m) => m.t), ["ident", "logout", "ident", "profile"]);
 });
 
+test("players-admin T8 fix 1: AccountLine after banned drops the held messages and never reconnects by itself", () => {
+  const { line, ids } = lineSetup();
+  let banned = 0;
+  ids.on("banned", () => { banned++; });
+  line.send({ t: "auth", token: "tok", tab: "t" });
+  const ws = FakeWS.all[0];
+  ws.opened();
+  ws.hear({ t: "ident", k: "banned" });
+  assert.equal(banned, 1);
+  assert.deepEqual(ws.sent.map((m) => m.t), ["ident"], "the held auth is dropped, not flushed");
+  assert.equal(ws.readyState, 3, "the line closed its socket");
+  assert.equal(FakeWS.all.length, 1, "no new socket");
+});
+
 test("AccountLine: after elsewhere it never reconnects by itself; open() does", () => {
   const { line, ids } = lineSetup();
   let evicted = 0;

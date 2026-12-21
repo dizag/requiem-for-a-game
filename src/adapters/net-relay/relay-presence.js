@@ -1,7 +1,7 @@
 // src/adapters/net-relay/relay-presence.js — the lobby's line to the relay
 // (openPresence): a socket that says home and passes the owner's signals.
 "use strict";
-import { relayOnly, TRANSIT_T, ECON_T, ECON_OUT, ID_OUT } from "./relay-protocol.js";
+import { relayOnly, TRANSIT_T, ECON_T, ECON_OUT, ID_OUT, endsLine } from "./relay-protocol.js";
 import { identHook } from "./relay-ident.js";
 
 /**
@@ -61,8 +61,9 @@ export function openPresence(o) {
     s.onopen = () => idh.open(s, greet);
     s.onmessage = (e) => {
       let m; try { m = JSON.parse(String(e.data)); } catch (err) { return; }
-      // Task 10: ident replies; "elsewhere" (a newer tab of this id) ends the retries
-      if (m && m.t === "ident") { if (m.k === "elsewhere") closed = true; idh.reply(s, m); return; }
+      // Task 10: ident replies; one that ends the line (IDENT_END: "elsewhere",
+      // players-admin T8 "banned") ends the retries
+      if (m && m.t === "ident") { if (endsLine(m)) closed = true; idh.reply(s, m); return; }
       if (m && PASS.has(m.t)) try { o.onMsg(m); } catch (err) {}
     };
     s.onerror = () => {};

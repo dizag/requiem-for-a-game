@@ -335,3 +335,67 @@ test("players-admin T8: k:banned emits \"banned\" and asks for no new ident", ()
   assert.equal(ids.onIdent({ t: "ident", k: "banned" }), false);
   assert.deepEqual(got, ["banned"]);
 });
+
+test("players-admin T8 fix 1: banned is told once per page, whichever line says it", () => {
+  const book = new IdBook({ local: new MemStore(), session: new MemStore(), makeTab });
+  const ids = new IdClient({ book, fetch: identServer().fetch });
+  let n = 0;
+  ids.on("banned", () => { n++; });
+  assert.equal(ids.banned, false);
+  ids.onIdent({ t: "ident", k: "banned" });
+  ids.onIdent({ t: "ident", k: "banned" });
+  assert.equal(n, 1); assert.equal(ids.banned, true);
+});
+
+test("players-admin T8 fix 1: POST /ident 403 marks banned (no legacy), the tab plays on an in-memory id", async () => {
+  const book = new IdBook({ local: new MemStore(), session: new MemStore(), makeTab });
+  const ids = new IdClient({ book, fetch: identServer(403).fetch, makeId: () => "mem-1" });
+  let n = 0;
+  ids.on("banned", () => { n++; });
+  const me = await ids.ensure();
+  assert.equal(me.id, "mem-1");
+  assert.equal(ids.banned, true); assert.equal(ids.legacy, false); assert.equal(n, 1);
+  ids.onIdent({ t: "ident", k: "banned" });           // the socket says it too: no second notice
+  assert.equal(n, 1);
+  // a listener added after the 403 reads the getter (main.js does)
+  const late = new IdClient({ book: new IdBook({ local: new MemStore(), session: new MemStore(), makeTab }),
+                              fetch: identServer(403).fetch });
+  await late.ensure();
+  assert.equal(late.banned, true);
+});
+
+test("players-admin T8 fix 1: banned ends the room's net (net.banned), the lobby line's retries and its held messages", async () => {
+  FakeWS.all = [];
+  const toasts = [];
+  const book = new IdBook({ local: new MemStore(), session: new MemStore(), makeTab });
+  const ids = new IdClient({ book, fetch: identServer().fetch });
+  ids.on("banned", () => toasts.push("net.banned"));
+  const onIdent = (m) => ids.onIdent(m);
+  const net = createRelayNet({ url: "ws://x/room", id: "g-1", WebSocket: FakeWS, ident: IDENT, onIdent });
+  net.open("ROOM@2", {}).catch(() => {});
+  FakeWS.all[0].open();
+  FakeWS.all[0].recv({ t: "ident", k: "banned" });
+  assert.equal(net.status().dead, true);
+  assert.match(net.status().msg, /stopped by the game's owner/);
+  // the lobby line: no retry after banned; an account's held home is dropped
+  FakeWS.all = [];
+  const p = openPresence({ url: "ws://x/room", id: "g-1", WebSocket: FakeWS, onMsg(){}, ident: IDENT,
+                          onIdent, waitReply: () => true, retryMs: 5 });
+  p.shop();
+  FakeWS.all[0].open();
+  FakeWS.all[0].recv({ t: "ident", k: "banned" });
+  assert.deepEqual(FakeWS.all[0].sent.map((m) => m.t), ["ident"], "nothing held goes out");
+  FakeWS.all[0].close(); FakeWS.all[0].onclose();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(FakeWS.all.length, 1, "no reconnect");
+  assert.deepEqual(toasts, ["net.banned"], "one notice for both lines");
+  p.close();
+});
+
+test("players-admin T8 fix 1: IDENT_END is the one list of line-ending replies", async () => {
+  const { IDENT_END, endsLine } = await import("../src/adapters/net-relay/relay-protocol.js");
+  assert.deepEqual(Object.keys(IDENT_END), ["elsewhere", "banned"]);
+  assert.ok(Object.isFrozen(IDENT_END));
+  for (const k of ["elsewhere", "banned"]) assert.equal(endsLine({ t: "ident", k }), true);
+  for (const m of [{ k: "ok" }, { k: "toString" }, {}, null]) assert.equal(endsLine(m), false);
+});

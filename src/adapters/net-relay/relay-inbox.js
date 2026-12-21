@@ -2,7 +2,7 @@
 // a room's socket, routed by its t (onMessage), and the H compare.
 "use strict";
 import { t } from "../../lang/index.js";
-import { TRANSIT_T, ECON_T } from "./relay-protocol.js";
+import { TRANSIT_T, ECON_T, IDENT_END, endsLine } from "./relay-protocol.js";
 
 // R: createRelayState's context; adds this part's functions to R
 export function installInbox(R) {
@@ -16,7 +16,8 @@ export function installInbox(R) {
     // stale one, handed over — it is not about this tab)
     // the frame link's signalling (relay-link.js), before anything else
     if (R.isRtcSignal(m.t)) { R.onRtcSignal(ws, m); return; }
-    if (m.t === "ident") { idh.reply(ws, m); if (m.k === "elsewhere" && ws === S.ws) R.die("net.elsewhere"); return; }
+    // players-admin T8: "banned" ends it the same way (IDENT_END names the text)
+    if (m.t === "ident") { idh.reply(ws, m); if (endsLine(m) && ws === S.ws) R.die(IDENT_END[m.k]); return; }
     const ent = { d: "rx", t: m.t, tk: m.tick, src: m.t === "X" ? m.seat : m.src };
     if (m.t === "I" && Array.isArray(m.codes)) ent.hi = m.tick + m.codes.length - 1;
     R.log(ent);

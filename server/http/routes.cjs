@@ -130,8 +130,9 @@ class HttpRoutes {
   // players-admin Task 8: a banned client address is a 403, before the limiter counts it
   ident(req, res) {
     if (req.method !== "POST") { res.writeHead(405, JSON_HEAD); res.end('{"error":"post"}'); return; }
-    if (this.banned(this.clientKey(req))) { res.writeHead(403, JSON_HEAD); res.end('{"error":"banned"}'); return; }
-    if (!this.idents.limiter.allow(this.clientKey(req))) {
+    const addr = this.clientKey(req);
+    if (this.banned(addr)) { res.writeHead(403, JSON_HEAD); res.end('{"error":"banned"}'); return; }
+    if (!this.idents.limiter.allow(addr)) {
       res.writeHead(429, JSON_HEAD); res.end('{"error":"later"}'); return;
     }
     res.writeHead(200, JSON_HEAD);

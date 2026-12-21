@@ -8,7 +8,9 @@
 // of this id took over; nothing reconnects — the notice is the page's),
 // "nick" (players-admin T5: the relay's ok reply carried this id's nick),
 // "banned" (players-admin T8: this id or connection was stopped by the
-// game's owner; nothing is sent again — the notice is the page's).
+// game's owner; nothing is sent again — the notice is the page's). It is
+// told once per page (an ident reply on each line, or POST /ident's 403,
+// which may come before the page listens: banned reads it then).
 // The key is never logged and never put in a URL.
 
 /** A random CID / tab token (randomUUID, else a time + random string). */
@@ -27,6 +29,8 @@ export class IdClient {
   #badOnce = false;      // a "bad" tab was re-made already (no loop)
   #on = new Map();       // event -> [fn]
   #replies;
+  #status;               // a POST /ident status that is not a ticket -> what it means
+  #banned = false;       // the relay said banned (told once)
 
   /** book: IdBook; fetch: window.fetch; url: "/ident"; makeId: the fallback CID. */
   constructor({ book, fetch, url = "/ident", makeId = makeCid }){
@@ -37,11 +41,17 @@ export class IdClient {
       expired: () => this.#expired(),
       elsewhere: () => { this.#emit("evicted"); return false; },
       bad: () => this.#bad(),
-      banned: () => { this.#emit("banned"); return false; },
+      banned: () => { this.#ban(); return false; },
+    };
+    this.#status = {
+      404: () => { this.#legacy = true; },   // an old relay: no /ident
+      403: () => this.#ban(),                // players-admin T8 fix round 1: a banned address
     };
   }
 
   get legacy(){ return this.#legacy; }
+  /** true: the relay said this id or connection is banned. */
+  get banned(){ return this.#banned; }
 
   /** -> {id, key, tab}: the tab's entry, else a new guest from /ident. */
   async ensure(){
@@ -84,15 +94,20 @@ export class IdClient {
     if (mine) return { id: mine.id, key: mine.key, tab: this.#book.tab() };
     return { id: this.#memId, key: null, tab: this.#book.tab() };
   }
-  // POST /ident -> {id, key} or null (404 = an old relay: legacy)
+  // POST /ident -> {id, key} or null (404 = an old relay: legacy; 403 = banned)
   async #ask(){
     let r;
     try { r = await this.#fetch(this.#url, { method: "POST", cache: "no-store" }); }
     catch (e){ return null; }
-    if (r.status === 404){ this.#legacy = true; return null; }
+    if (Object.hasOwn(this.#status, r.status)){ this.#status[r.status](); return null; }
     if (!r.ok) return null;
     try { const j = await r.json(); return okTicket(j) ? { id: j.id, key: j.key } : null; }
     catch (e){ return null; }
+  }
+  #ban(){
+    if (this.#banned) return;
+    this.#banned = true;
+    this.#emit("banned");
   }
   #nick(m){ if (typeof m.nick === "string") this.#emit("nick", m.nick); }
   #settled(again){ this.#badOnce = false; return again; }
