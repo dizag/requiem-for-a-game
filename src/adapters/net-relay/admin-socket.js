@@ -5,8 +5,8 @@
 //            goes to onRooms(rows); a later drop calls onClose("closed")
 //   no    -> closes the socket and rejects with the relay's why
 //            (off | bad | wait | busy)
-//   players-admin Task 3: onMsg(msg) (optional) gets the Players messages
-//            (a hook; Task 11 fills the table below)
+//   players-admin Task 3: onMsg(msg) (optional) gets the Players replies
+//            (adminPlayers, adminVisits, adminBan, adminUnban)
 //   admin world map: every {t:"adminMap"} after the login goes to
 //            onMap(msg) when given (optional)
 //   owner 2026-12-13: send(o) sends one admin message ({t:"adminRestart"},
@@ -41,6 +41,7 @@ function openAdmin(o){
     let state = "wait";               // wait -> in | out
     const out = () => { state = "out"; try { ws.close(); } catch (e){} };
     // the answers by message type, then (for admin) by ok
+    const forward = (m) => { if (state === "in") onMsg(m); };
     const ON = {
       admin(m){
         if (state !== "wait") return;
@@ -58,7 +59,11 @@ function openAdmin(o){
       adminDown(m){ if (state === "in") onDown(m); },
       adminAdded(m){ if (state === "in") onAdded(m); },
       adminGame(m){ if (state === "in") onGame(m); },
-      // Task 11 adds the four Players types here, each forwarding to onMsg
+      // the Players replies (Task 10 protocol): each goes whole to onMsg
+      adminPlayers: forward,
+      adminVisits: forward,
+      adminBan: forward,
+      adminUnban: forward,
     };
     ws.onopen = () => { ws.send(JSON.stringify({ t: "admin", token })); token = ""; };
     ws.onmessage = (ev) => {

@@ -25,6 +25,7 @@ const WHY = {
   closed: () => t("admin.why.closed"),
   down:   () => t("admin.why.down"),
   popup:  () => t("admin.why.popup"),
+  signin: () => t("admin.why.signin"),
 };
 
 const field = (el, f) => el.querySelector('[data-f="' + f + '"]');

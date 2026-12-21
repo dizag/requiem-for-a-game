@@ -41,6 +41,8 @@ import { createWatchCard } from "./watch-card.js";
 import { createCardView } from "./card-view.js";
 import { pickAdminAuth, freshToken } from "./admin-auth.js";
 
+// the Firebase codes of a Google window the owner closed or the browser blocked
+const POPUP_CODES = new Set(["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/popup-blocked"]);
 const URL_ROOM = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/room";
 
 let admin = null;                 // the open admin socket {relay, close}
@@ -178,15 +180,15 @@ async function openWatch(st, row){
   showRooms();
   const [maps] = await Promise.all([mapsP, viewsReady]);
   if (cur !== c) return;
+  let token;
+  try { token = await freshToken(auth); } catch (e){ endWatch(c, { k: "fail", note: "admin.watch.broken" }); return; }
+  if (cur !== c) return;
   const m = mapOf(maps, st.map);
   if (!m || m.layout === null){ endWatch(c, { k: "fail", note: "admin.watch.noMap", params: { map: st.map } }); return; }
   watchCard.open(st.code, m.layout, world.last());
   world.watched(st.code);
   c.render = createWholeMap({ assets, views, t, portal: TERRAIN.PORTAL, sprites: DRAW });
   c.render.mount(view.watchCanvas());
-  let token;
-  try { token = await freshToken(auth); } catch (e){ endWatch(c, { k: "fail", note: "admin.watch.broken" }); return; }
-  if (cur !== c) return;
   c.net = createRelayNet({ url: URL_ROOM, id: "", admin: token, rulesHex: RULES_HEX, plugins: STD_IDS,
                            onNames: (names) => { c.names = names; c.render.setNames(names); } });
   const hud = { update: (v, info) => { view.watchStatus(info.net); watchCard.live(v, c.names, stateOf(st.code)); },
@@ -218,7 +220,7 @@ const cmd = {
       token = await freshToken(auth);
     } catch (e){
       pending = false;
-      view.showLogin("popup");
+      view.showLogin(POPUP_CODES.has(e && e.code) ? "popup" : "signin");
       return;
     }
     openAdmin({

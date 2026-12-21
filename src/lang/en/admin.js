@@ -10,6 +10,7 @@ export default {
   "admin.why.off": "The admin login is off on this relay (no Firebase project or no PAC_ADMIN_EMAIL).",
   "admin.why.bad": "This Google account is not the owner.",
   "admin.why.popup": "The Google window was closed.",
+  "admin.why.signin": "Google sign-in failed. Try again.",
   "admin.why.wait": "Too fast — wait two seconds and try again.",
   "admin.why.busy": "This connection is already in a room.",
   "admin.why.net": "No connection to the relay.",

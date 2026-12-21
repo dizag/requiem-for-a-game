@@ -62,3 +62,33 @@ test("the admin login texts", () => {
   assert.equal(t("admin.why.popup"), "The Google window was closed.");
   assert.doesNotMatch(t("admin.why.off"), /PAC_ADMIN_PASS/);
 });
+
+test("freshToken: many calls register one onToken listener; a later token is served", async () => {
+  let n = 0, push;
+  const auth = { onToken(cb){ n++; push = cb; } };
+  const ps = [freshToken(auth), freshToken(auth), freshToken(auth)];
+  push("T1");
+  assert.deepEqual(await Promise.all(ps), ["T1", "T1", "T1"]);
+  push("T2");
+  assert.equal(await freshToken(auth), "T2");
+  assert.equal(n, 1);
+});
+
+test("openAdmin: the four Players replies reach onMsg whole; an unknown type does not", async () => {
+  const got = [];
+  let ws;
+  class WS { constructor(){ ws = this; setTimeout(() => this.onopen(), 0); } send(){} close(){} }
+  const p = openAdmin({ url: "u", token: "T", WebSocket: WS, onRooms(){}, onClose(){}, onMsg: (m) => got.push(m) });
+  await new Promise((r) => setTimeout(r, 5));
+  const hear = (m) => ws.onmessage({ data: JSON.stringify(m) });
+  hear({ t: "admin", ok: true, relay: {} });
+  await p;
+  const four = [{ t: "adminPlayers", rows: [1] }, { t: "adminVisits", v: 2 }, { t: "adminBan", ok: true }, { t: "adminUnban", ok: true }];
+  four.forEach(hear);
+  hear({ t: "adminNope" });
+  assert.deepEqual(got, four);
+});
+
+test("signin failure text is a key", () => {
+  assert.equal(t("admin.why.signin"), "Google sign-in failed. Try again.");
+});
