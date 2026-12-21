@@ -8,6 +8,9 @@
 #   sh /backup.sh loop   — every day at BACKUP_HOUR (UTC), for good
 #   sh /backup.sh once   — one backup now
 # Each day it first calls /geo-update.sh (the DB-IP geo file; a monthly download).
+# players-admin T7: after a good backup, tools/export-visits.cjs appends the
+# new visits to /backups/visits-<YYYY-MM>.jsonl (cursor /backups/visits.since).
+# prune matches pac-*.json only: the visit files are kept for good.
 # Numbers: deploy/limits.env.
 set -u
 : "${BACKUP_KEEP:?}" "${BACKUP_HOUR:?}"
@@ -29,10 +32,17 @@ backup_once() {
   out="$DIR/pac-$(date -u +%Y%m%dT%H%M%SZ).json"
   if node /app/tools/export-db.cjs --url http://relay:8766 --out "$out"; then
     prune
+    # a failed visits export is reported; the backup itself stays good
+    visits_once || echo "backup: visits export failed (exit $?)"
   else
     echo "backup: export failed (exit $?); nothing pruned"
     return 1
   fi
+}
+# the visits since the cursor, appended to this month's file (UTC)
+visits_once() {
+  node /app/tools/export-visits.cjs --url http://relay:8766 --cursor "$DIR/visits.since" \
+    --out "$DIR/visits-$(date -u +%Y-%m).jsonl"
 }
 loop() {
   while :; do

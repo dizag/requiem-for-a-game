@@ -23,6 +23,12 @@
 // it runs (its own writes share Firestore's daily quota). The writes go in
 // commits of at most FS_BATCH_MAX docs; one that fails stops the import
 // (run it again: it writes the same docs).
+//
+// players-admin T7: the player directory and the bans (SIDE_SECTIONS) go to
+// their own collections, one put per row, each booked on the same daily
+// WriteBudget as the store's commits and counted in the import share. They
+// are history: rows in Firestore but not in the backup stay. The visits are
+// not in the backup: tools/import-visits.cjs.
 // Exit codes: 0 ok (or nothing to confirm), 1 bad usage / bad file / a
 // failed write, 2 no project, 3 over the budget.
 "use strict";
@@ -30,10 +36,13 @@ const nodeFs = require("node:fs");
 const N = require("../src/config/relay-numbers.cjs");
 const { VERSION, checkData } = require("../server/store/store-data.cjs");
 const { refsOfOps } = require("../server/store/firestore-layout.cjs");
+const { docSafe } = require("../server/players/pid-safe.cjs");
 
 const EXIT = Object.freeze({ OK: 0, FAIL: 1, NO_PROJECT: 2, BUDGET: 3 });
 const USAGE = "usage: node tools/import-db.cjs --in <backup.json> [--confirm]";
 const PLAYER_SECTIONS = Object.freeze(["known", "wallets", "profiles", "kits", "hues"]);
+// players-admin T7: backup section -> its collection (target.sides[collection].put(key, value))
+const SIDE_SECTIONS = Object.freeze({ directory: "directory", bans: "bans" });
 
 class ExitError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -66,7 +75,32 @@ function readBackup(fs, file) {
   }
   const why = checkData(data);
   if (why !== null) throw new ExitError(EXIT.FAIL, "import-db: " + file + ": " + why + " (export-db v" + VERSION + ")");
-  return { ...data, profiles: data.profiles || {}, kits: data.kits || {}, hues: data.hues || {}, missions: data.missions || {} };
+  const sides = sidesOf(data);
+  if (sides === null) throw new ExitError(EXIT.FAIL, "import-db: " + file + ": a directory row or a ban is malformed");
+  return { ...data, profiles: data.profiles || {}, kits: data.kits || {}, hues: data.hues || {}, missions: data.missions || {},
+           ...sides };
+}
+
+// the side sections, absent = empty; null when a key is not a safe doc id or a value not an object
+const isRow = ([k, v]) => docSafe(k) && v !== null && typeof v === "object" && !Array.isArray(v);
+function sidesOf(data) {
+  const sides = Object.fromEntries(Object.keys(SIDE_SECTIONS).map((s) => [s, data[s] || {}]));
+  const ok = Object.values(sides).every((t) => typeof t === "object" && !Array.isArray(t) && Object.entries(t).every(isRow));
+  return ok ? sides : null;
+}
+const sideCount = (backup) => Object.keys(SIDE_SECTIONS).reduce((n, s) => n + Object.keys(backup[s]).length, 0);
+
+// one put per side row, booked as "account" on the shared budget first;
+// a refused one stops the import (run it again: it writes the same docs)
+async function writeSides(target, backup) {
+  for (const [section, col] of Object.entries(SIDE_SECTIONS)) {
+    for (const [key, value] of Object.entries(backup[section])) {
+      if (!target.budget.take(1, "account")) throw new ExitError(EXIT.BUDGET, "import-db: " + col + ": over today's budget; run it again tomorrow");
+      await target.sides[col].put(key, value).catch((e) => {
+        throw new ExitError(EXIT.FAIL, "import-db: " + col + ": a write failed (" + (e.code || e.name) + "); run it again");
+      });
+    }
+  }
 }
 
 // ---- what is in Firestore now: every key of a section (the store's mirror)
@@ -136,17 +170,32 @@ function* chunksOf(groups, batchMax) {
   if (chunk.length) yield [chunk, docs];
 }
 
-// the relay's own Firebase wiring: one app, its Firestore, the store over it
+// the side collections over one Firestore: {collection: {put(key, value)}}
+function firestoreSides({ db, documentId }) {
+  const { firestoreDirectoryRecord } = require("../server/players/directory-record.cjs");
+  const { firestoreBanRecord } = require("../server/players/ban-record.cjs");
+  const directory = firestoreDirectoryRecord({ db, documentId });
+  const bans = firestoreBanRecord({ db, documentId });
+  return { directory: { put: (pid, row) => directory.put(pid, row) },
+           bans: { put: (id, ban) => bans.put({ ...ban, id }) } };
+}
+
+// the relay's own Firebase wiring: one app, its Firestore, ONE daily budget,
+// the store and the side collections over it -> {store, sides, budget}
 function openFirestoreTarget({ projectId, credentialsPath }, fs) {
   const { openFirebase, loadFirebaseAdmin } = require("../server/firebase/firebase-app.cjs");
   const { openStore } = require("../relay-store.cjs");
+  const { dailyBudget } = require("../server/store/daily-budget.cjs");
+  const log = (m) => console.log(m);
   const fb = openFirebase({ projectId, credentialsPath, fs, admin: loadFirebaseAdmin() });
-  return openStore({ db: fb.db, documentId: fb.documentId, log: (m) => console.log(m) });
+  const budget = dailyBudget({ clock: { now: () => Date.now() }, log });
+  return { store: openStore({ db: fb.db, documentId: fb.documentId, budget, log }),
+           sides: firestoreSides({ db: fb.db, documentId: fb.documentId }), budget };
 }
 
 const describe = (c, writes) => c.squares + " squares, " + c.records + " records, " + c.players + " players, "
   + c.missions + " missions; dropped " + c.dropRecords + " records, " + c.dropPlayers + " players, "
-  + c.dropMissions + " missions; " + writes + " writes"
+  + c.dropMissions + " missions; " + c.sides + " directory rows and bans; " + writes + " writes"
   + (c.squaresLeft ? "; " + c.squaresLeft + " squares not in the backup stay" : "");
 
 async function importDb({ argv, env, fs = nodeFs, log = (m) => console.log(m),
@@ -155,13 +204,15 @@ async function importDb({ argv, env, fs = nodeFs, log = (m) => console.log(m),
   const backup = readBackup(fs, opts.in);
   const projectId = String(env.PAC_FIREBASE_PROJECT || "");
   if (!projectId) throw new ExitError(EXIT.NO_PROJECT, "import-db: no PAC_FIREBASE_PROJECT");
-  const store = openTarget({ projectId, credentialsPath: String(env.PAC_FIREBASE_CREDENTIALS || "") });
+  const target = openTarget({ projectId, credentialsPath: String(env.PAC_FIREBASE_CREDENTIALS || "") });
+  const store = target.store;
   try {
     const plan = planOf(backup, await currentOf(store).catch((e) => {
       throw new ExitError(EXIT.FAIL, "import-db: cannot read Firestore (" + (e.code || e.name) + ")");
     }));
-    const what = describe(plan.counts, plan.writes);
-    if (plan.writes > importShare()) {
+    const writes = plan.writes + sideCount(backup);
+    const what = describe({ ...plan.counts, sides: sideCount(backup) }, writes);
+    if (writes > importShare()) {
       throw new ExitError(EXIT.BUDGET, "import-db: " + what + ": over today's import share of "
                                        + importShare() + " writes; nothing written");
     }
@@ -174,6 +225,7 @@ async function importDb({ argv, env, fs = nodeFs, log = (m) => console.log(m),
       });
       done += docs;
     }
+    await writeSides(target, backup);
     log("import-db: wrote " + what);
   } finally {
     await store.close().catch(() => {});
@@ -190,4 +242,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { importDb, EXIT };
+module.exports = { importDb, importShare, firestoreSides, EXIT };

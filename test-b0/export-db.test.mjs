@@ -18,6 +18,8 @@ const http = require("http");
 const fs = require("fs");
 const { HttpRoutes } = require("../server/http/routes.cjs");
 const { openStore } = require("../relay-store.cjs");
+const { playerExports } = require("../server/players/player-exports.cjs");
+const { memoryVisitRecord } = require("../server/players/visit-record.cjs");
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = path.join(ROOT, "tools", "export-db.cjs");
 const PASS = "t12-export-throwaway";
@@ -38,8 +40,10 @@ const profile = () => ({ lastSeen: 5, stats: { games: 1, wins: 0, deaths: 0, con
 
 // a relay with debugOpen on and the export route, over `store`; seen = the
 // request urls
-async function serve(store) {
-  const routes = new HttpRoutes({ root: ROOT, debugOpen: true, pass: PASS, store,
+// players-admin T7: + the player sections (exports); rows/bans as given
+async function serve(store, { rows = [], bans = [] } = {}) {
+  const exports = playerExports({ directory: { rows: () => rows }, bans: { list: () => bans }, visits: memoryVisitRecord() });
+  const routes = new HttpRoutes({ root: ROOT, debugOpen: true, pass: PASS, store, exports,
                                   rooms: { values: () => [], get: () => null, rooms: new Map() },
                                   records: {}, conquests: {}, lockstep: {}, homes: { grid: null },
                                   archive: { list: () => [] }, tagOf: (c) => c, mime: {}, fs,
@@ -129,6 +133,31 @@ test("export-db pages 2500 squares with limit 1000 and writes a file openStore l
   assert.equal(Object.keys(file.squares).length, 2500);
   const loaded = openStore({ path: out });
   assert.deepEqual(await dumpOf(loaded), await dumpOf(store));
+  await loaded.close();
+});
+
+test("players-admin T7: export-db writes directory and bans when not empty, never visits", async () => {
+  const rows = [{ pid: "p2", nick: "B", kind: "guest" }, { pid: "p1", nick: "A", kind: "account" }];
+  const bans = [{ id: "b1", pid: "p2", ip: null, until: null, at: 1 }];
+  const { url, seen } = await serve(await seeded(2), { rows, bans });
+  const out = path.join(tmpDir(), "dump.json");
+  const r = await runTool(["--url", url, "--out", out], { PAC_ADMIN_PASS: PASS });
+  assert.equal(r.code, 0, r.err);
+  const file = JSON.parse(fs.readFileSync(out, "utf8"));
+  assert.deepEqual(file.directory, { p1: { nick: "A", kind: "account" }, p2: { nick: "B", kind: "guest" } });
+  assert.deepEqual(file.bans, { b1: bans[0] });
+  assert.equal(file.visits, undefined);
+  assert.ok(seen.every((u) => !u.includes("section=visits")));
+  // empty: the sections are left out (as profiles, kits, ...)
+  const { url: url2 } = await serve(await seeded(1));
+  const out2 = path.join(tmpDir(), "dump2.json");
+  assert.equal((await runTool(["--url", url2, "--out", out2], { PAC_ADMIN_PASS: PASS })).code, 0);
+  const file2 = JSON.parse(fs.readFileSync(out2, "utf8"));
+  assert.equal(file2.directory, undefined);
+  assert.equal(file2.bans, undefined);
+  // the file still loads as a store (the extra sections are ignored there)
+  const loaded = openStore({ path: out });
+  await loaded.loadAll();
   await loaded.close();
 });
 

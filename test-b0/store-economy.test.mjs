@@ -207,7 +207,7 @@ test("import-db restores kits and missions and drops missions not in the backup"
                                           kits: { u1: KIT(1, 2) }, missions: { "m-1": { kind: "p" } } }));
   const lines = [];
   await importDb({ argv: ["--in", file, "--confirm"], env: { PAC_FIREBASE_PROJECT: "demo-x" }, fs,
-                   log: (m) => lines.push(m), openTarget: () => fsOn(db) });
+                   log: (m) => lines.push(m), openTarget: () => ({ store: fsOn(db) }) });   // T7: the target is {store, sides, budget}
   assert.match(lines.join("\n"), /1 players, 1 missions; dropped 0 records, 0 players, 1 missions/);
   const back = fsOn(db);
   await back.loadAll();

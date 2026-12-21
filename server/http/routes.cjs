@@ -23,7 +23,8 @@ const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-con
 
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
-                mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false, stamp = false }) {
+                mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false, stamp = false,
+                exports = {} }) {
     this.root = root;               // the directory of the static files
     this.home = home;               // the page `/` serves (PAC_HOME_PAGE)
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
@@ -58,6 +59,9 @@ class HttpRoutes {
       this.table["/ident"] = (req, res) => this.ident(req, res);
     }
     // containers-login Task 12 (C5): store = the storage port (exportPage)
+    // players-admin Task 7: exports = {section: async ({after, limit, since}) => page}
+    // (player-exports.cjs), asked before the store's own sections
+    this.exports = exports;
     if (store) {
       this.store = store;
       this.table["/export"] = (req, res, u) => this.exportPage(req, res, u);
@@ -90,24 +94,35 @@ class HttpRoutes {
     res.end('{"error":"unauthorized"}');
   }
 
-  /* GET /export?section=&after=&limit=: one page of store.exportPage,
-     {items: [[key, value]], next}; no after = from the start, no limit =
-     the store's cap; a refused argument (an unknown section) is a 400. The
-     Firestore adapter serves it from its mirror: 0 Firestore reads. */
+  /* GET /export?section=&after=&limit=[&since=]: one page, {items: [[key,
+     value]], next}; a section of `exports` (the players' part) first, else
+     store.exportPage; no after = from the start, no limit = the cap; a
+     refused argument (an unknown section) is a 400. Both serve from memory
+     (the Firestore adapter's mirror), but visits: visitRecord.since. */
   async exportPage(req, res, u) {
     if (req.method !== "GET") { res.writeHead(405, JSON_HEAD); res.end('{"error":"get"}'); return; }
     if (!this.adminOk(req)) { this.unauthorized(res); return; }
     const q = u.searchParams;
-    const args = [q.get("section"), q.get("after")];
-    if (q.has("limit")) args.push(Number(q.get("limit")));
+    const args = { after: q.get("after"), ...this.numbersOf(q) };
     let page;
     try {
-      page = await this.store.exportPage(...args);
+      page = await this.sectionOf(q.get("section"))(args);
     } catch (e) {
       res.writeHead(400, JSON_HEAD); res.end(JSON.stringify({ error: e.message })); return;
     }
     res.writeHead(200, JSON_HEAD);
     res.end(JSON.stringify(page));
+  }
+
+  // limit and since, each only when the query has it (absent = the default)
+  numbersOf(q) {
+    return Object.fromEntries(["limit", "since"].filter((k) => q.has(k)).map((k) => [k, Number(q.get(k))]));
+  }
+
+  // section -> its page function: the exports table first, else the store's
+  sectionOf(section) {
+    if (Object.hasOwn(this.exports, section)) return this.exports[section];
+    return ({ after, limit }) => this.store.exportPage(section, after, ...(limit === undefined ? [] : [limit]));
   }
 
   // POST /ident: a new guest {id, key}, IDENT_PER_MIN per client (clientKey)

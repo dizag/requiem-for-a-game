@@ -46,6 +46,7 @@ const N = Object.freeze({
   GEO_MAX_AGE_MS: 2160000000,  // players-admin Task 6: a geo database file younger than this (25 days) is not downloaded again
   GEO_FETCH_MS: 120000,        // players-admin Task 6: the most ms the geo database download may take
   GEO_MAX_BYTES: 268435456,    // players-admin Task 6: the most bytes the geo database may inflate to (256 MiB)
+  VISITS_REREAD_FLUSHES: 2,    // players-admin Task 7 (ruling F7): tools/export-visits.cjs re-reads this many PLAYERS_FLUSH_MS before its cursor (a visit written late is still caught)
   MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });
 

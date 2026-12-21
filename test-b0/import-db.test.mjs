@@ -16,7 +16,8 @@ import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const { importDb, EXIT } = require("../tools/import-db.cjs");
+const { importDb, firestoreSides, EXIT } = require("../tools/import-db.cjs");
+const { dailyBudget } = require("../server/store/daily-budget.cjs");
 const { openStore } = require("../relay-store.cjs");
 const N = require("../src/config/relay-numbers.cjs");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pac-import-"));
@@ -36,7 +37,9 @@ function fakeDb() {
     },
   });
   const db = { docs, stats,
-    collection: (col) => ({ ...query(col, null, Infinity), doc: (id) => ({ col, id }) }),
+    collection: (col) => ({ ...query(col, null, Infinity),
+                           doc: (id) => ({ col, id,   // T7: a lone set (the side records' put)
+                                           set: async (d) => { stats.writes++; docs.set(col + "/" + id, structuredClone(d)); } }) }),
     batch: () => {
       const ops = [];
       return { set: (r, d) => ops.push([r, structuredClone(d)]), delete: (r) => ops.push([r, null]),
@@ -49,12 +52,16 @@ function fakeDb() {
 }
 const quiet = () => {};
 const storeOn = (db) => openStore({ db, documentId: () => "__name__", log: quiet });
-const run = async (argv, { db = fakeDb(), env = { PAC_FIREBASE_PROJECT: "demo-x" }, opened = [] } = {}) => {
+// players-admin T7: the target is {store, sides, budget}, the store and the sides on one budget
+const targetOn = (db, budget = dailyBudget({ clock: { now: () => 0 }, log: quiet })) =>
+  ({ store: openStore({ db, documentId: () => "__name__", budget, log: quiet }),
+     sides: firestoreSides({ db, documentId: () => "__name__" }), budget });
+const run = async (argv, { db = fakeDb(), env = { PAC_FIREBASE_PROJECT: "demo-x" }, opened = [], target = targetOn } = {}) => {
   const lines = [];
   let code = EXIT.OK;
   try {
     await importDb({ argv, env, fs, log: (m) => lines.push(m),
-                     openTarget: (settings) => { opened.push(settings); return storeOn(db); } });
+                     openTarget: (settings) => { opened.push(settings); return target(db); } });
   } catch (e) {
     code = e.code; lines.push(e.message);
   }
@@ -165,6 +172,44 @@ test("the project and the credential path come from the env, like the relay's; t
   assert.equal(r.code, EXIT.OK);
   assert.deepEqual(opened, [{ projectId: "demo-x", credentialsPath: "/run/secrets/firebase_sa" }]);
   assert.doesNotMatch(r.out, /firebase_sa/);
+});
+
+test("players-admin T7: directory and bans go one put per row to their collections, booked on the budget", async () => {
+  const db = fakeDb();
+  db.docs.set("directory/p-old", { nick: "Old", kind: "guest" });
+  const withSides = { ...BACKUP,
+    directory: { "uid-a": { nick: "Ann", kind: "account", visits: 2 }, "g-b": { nick: "Bo", kind: "guest", visits: 1 } },
+    bans: { b1: { id: "b1", pid: "g-b", ip: null, until: null, at: 3 } } };
+  const look = await run(["--in", fileOf("s0.json", withSides)], { db });
+  assert.equal(look.code, EXIT.OK, look.out);
+  assert.equal(db.docs.has("directory/uid-a"), false, "nothing without --confirm");
+  assert.match(look.out, /3 directory rows and bans/);
+  let budget;
+  const r = await run(["--in", fileOf("s1.json", withSides), "--confirm"],
+                      { db, target: (d) => { const t = targetOn(d); budget = t.budget; return t; } });
+  assert.equal(r.code, EXIT.OK, r.out);
+  assert.deepEqual(db.docs.get("directory/uid-a"), withSides.directory["uid-a"]);
+  assert.deepEqual(db.docs.get("directory/g-b"), withSides.directory["g-b"]);
+  assert.deepEqual(db.docs.get("bans/b1"), withSides.bans.b1);
+  assert.ok(db.docs.has("directory/p-old"), "a directory row not in the backup stays (history)");
+  assert.equal(budget.used, db.stats.writes, "every write, the side puts too, booked on the one budget");
+  // a key unfit for a doc id is refused before anything is opened
+  const opened = [];
+  const bad = await run(["--in", fileOf("s2.json", { ...BACKUP, directory: { "a/b": { nick: "x" } } }), "--confirm"], { opened });
+  assert.equal(bad.code, EXIT.FAIL);
+  assert.deepEqual(opened, []);
+});
+
+test("players-admin T7: a side row refused by the budget stops the import", async () => {
+  const db = fakeDb();
+  const full = (d) => { const t = targetOn(d); const take = t.budget.take.bind(t.budget);
+                        let left = 1; t.budget.take = (n, k) => (k === "account" && n === 1 && left-- <= 0 ? false : take(n, k));
+                        return t; };
+  const r = await run(["--in", fileOf("s3.json", { ...BACKUP, directory: { p1: { nick: "a" }, p2: { nick: "b" } } }), "--confirm"],
+                      { db, target: full });
+  assert.equal(r.code, EXIT.BUDGET);
+  assert.ok(db.docs.has("directory/p1"));
+  assert.equal(db.docs.has("directory/p2"), false);
 });
 
 // ---- the emulator (gated): the CLI's own Firebase wiring, end to end

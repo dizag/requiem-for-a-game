@@ -59,6 +59,14 @@ test("the backup talks to the relay inside, with the secret file, no home pass f
   assert.match(backup, /BACKUP_KEEP/);
 });
 
+test("players-admin T7: after a good backup the visits go to a monthly file; a failure keeps the loop; never pruned", () => {
+  assert.match(backup, /export-visits\.cjs --url http:\/\/relay:8766 --cursor "\$DIR\/visits\.since"/);
+  assert.match(backup, /--out "\$DIR\/visits-\$\(date -u \+%Y-%m\)\.jsonl"/);
+  assert.match(backup, /prune\n\s*# [^\n]*\n\s*visits_once \|\| echo/, "after prune, and a failure does not fail the backup");
+  assert.match(backup, /"\$DIR"\/pac-\*\.json/, "prune matches pac-*.json only");
+  assert.doesNotMatch(backup, /rm [^\n]*visits/);
+});
+
 test("certbot renews every 12 h on the webroot", () => {
   const c = service("certbot");
   assert.match(c, /certbot\/certbot/);
