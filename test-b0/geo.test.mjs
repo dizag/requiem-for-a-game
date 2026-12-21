@@ -76,7 +76,6 @@ test("DbipGeo: a missing file is null with exactly one log line, and no IP in it
 });
 
 test("DbipGeo: a bad file (Reader throws) is null with one log line", () => {
-  const { st } = rig();
   const fs = { statSync: () => ({ mtimeMs: 1 }), readFileSync: () => Buffer.from("x") };
   const logs = [];
   const geo = DbipGeo({ path: "/p", fs, clock: { now: () => 0 }, Reader: class { constructor() { throw new Error("corrupt"); } }, recheckMs: 10, log: (l) => logs.push(l) });
@@ -84,7 +83,6 @@ test("DbipGeo: a bad file (Reader throws) is null with one log line", () => {
   assert.equal(geo.lookup("1.2.3.4"), null);
   assert.equal(logs.length, 1);
   assert.doesNotMatch(logs[0], /1\.2\.3/);
-  assert.equal(st.readers.length, 0);
 });
 
 test("DbipGeo: the mtime is re-checked only after recheckMs, then a changed mtime opens a new Reader", () => {
@@ -117,6 +115,7 @@ test("GEO_RECHECK_MS is a number in relay-numbers", () => {
 
 // ---- updateGeo ----
 const DAY = 86400000;
+const MAX_AGE = N.GEO_MAX_AGE_MS;
 function upRig({ responses, exists = false, age = 0, readerOk = true, now = Date.UTC(2026, 11, 21, 12) } = {}) {
   const st = { urls: [], files: new Map(), renames: [], removed: [], mtime: now - age };
   if (exists) st.files.set("/o/geo.mmdb", Buffer.from("old"));
@@ -126,14 +125,14 @@ function upRig({ responses, exists = false, age = 0, readerOk = true, now = Date
     renameSync(p, q) { st.renames.push([p, q]); st.files.set(q, st.files.get(p)); st.files.delete(p); },
     unlinkSync(p) { st.removed.push(p); st.files.delete(p); },
   };
-  const fetchFn = async (url) => {
-    st.urls.push(url);
+  const fetchFn = async (url, opts) => {
+    st.urls.push(url); st.opts = opts;
     const r = responses.shift();
     return { ok: r === 200, status: r === 200 ? 200 : r, arrayBuffer: async () => { const g = zlib.gzipSync(Buffer.from("MMDB")); return g.buffer.slice(g.byteOffset, g.byteOffset + g.length); } };
   };
   class Reader {
     constructor(buf) { if (!readerOk) throw new Error("not an mmdb"); this.buf = buf; }
-    get() { return null; }
+    get() { return st.rec === undefined ? { country: { iso_code: "AU" } } : st.rec; }
   }
   return { st, args: { fetchFn, fs, clock: { now: () => now }, Reader, out: "/o/geo.mmdb" } };
 }
@@ -162,32 +161,84 @@ test("updateGeo: a 404 for this month tries last month", async () => {
 });
 
 test("updateGeo: 404 twice, or a server error, throws and keeps the old file", async () => {
-  const a = upRig({ responses: [404, 404], exists: true, age: 40 * DAY });
+  const a = upRig({ responses: [404, 404], exists: true, age: MAX_AGE + 15 * DAY });
   await assert.rejects(updateGeo(a.args));
   assert.equal(a.st.files.get("/o/geo.mmdb").toString(), "old");
-  const b = upRig({ responses: [500], exists: true, age: 40 * DAY });
+  const b = upRig({ responses: [500], exists: true, age: MAX_AGE + 15 * DAY });
   await assert.rejects(updateGeo(b.args));
   assert.equal(b.st.urls.length, 1);
   assert.equal(b.st.renames.length, 0);
 });
 
 test("updateGeo: a bad file is not renamed, the old file stays, the tmp goes", async () => {
-  const { st, args } = upRig({ responses: [200], exists: true, age: 40 * DAY, readerOk: false });
+  const { st, args } = upRig({ responses: [200], exists: true, age: MAX_AGE + 15 * DAY, readerOk: false });
   await assert.rejects(updateGeo(args));
   assert.equal(st.renames.length, 0);
   assert.equal(st.files.get("/o/geo.mmdb").toString(), "old");
   assert.equal(st.files.has("/o/geo.mmdb.tmp"), false);
 });
 
-test("updateGeo: a file younger than 25 days means no fetch", async () => {
-  const { st, args } = upRig({ responses: [], exists: true, age: 24 * DAY });
+test("updateGeo: a file younger than GEO_MAX_AGE_MS means no fetch", async () => {
+  const { st, args } = upRig({ responses: [], exists: true, age: MAX_AGE - 1 });
   const r = await updateGeo(args);
   assert.equal(r.status, "fresh");
   assert.equal(st.urls.length, 0);
 });
 
-test("updateGeo: a file 25 days old is replaced", async () => {
-  const { st, args } = upRig({ responses: [200], exists: true, age: 25 * DAY });
+test("updateGeo: a file GEO_MAX_AGE_MS old is replaced", async () => {
+  const { st, args } = upRig({ responses: [200], exists: true, age: MAX_AGE });
   assert.equal((await updateGeo(args)).status, "updated");
   assert.equal(st.urls.length, 1);
+});
+
+test("updateGeo: a Reader that finds no country for 1.1.1.1 is a bad file: no rename, old file stays", async () => {
+  for (const rec of [null, {}, { country: {} }]) {
+    const { st, args } = upRig({ responses: [200], exists: true, age: MAX_AGE + DAY });
+    st.rec = rec;
+    await assert.rejects(updateGeo(args));
+    assert.equal(st.renames.length, 0);
+    assert.equal(st.files.get("/o/geo.mmdb").toString(), "old");
+    assert.equal(st.files.has("/o/geo.mmdb.tmp"), false);
+  }
+});
+
+test("updateGeo: a failed write removes the tmp and keeps the old file", async () => {
+  const { st, args } = upRig({ responses: [200], exists: true, age: MAX_AGE + DAY });
+  args.fs.writeFileSync = () => { throw new Error("ENOSPC"); };
+  await assert.rejects(updateGeo(args));
+  assert.deepEqual(st.removed, ["/o/geo.mmdb.tmp"]);
+  assert.equal(st.files.get("/o/geo.mmdb").toString(), "old");
+});
+
+test("updateGeo: fetch refuses redirects and has a timeout signal; numbers come from config", async () => {
+  const { st, args } = upRig({ responses: [200] });
+  await updateGeo(args);
+  assert.equal(st.opts.redirect, "error");
+  assert.ok(st.opts.signal instanceof AbortSignal);
+  assert.equal(N.GEO_FETCH_MS, 120000);
+  assert.equal(N.GEO_MAX_BYTES, 268435456);
+  assert.equal(N.GEO_MAX_AGE_MS, 2160000000);
+});
+
+test("updateGeo: a download that inflates past GEO_MAX_BYTES fails and keeps the old file", async () => {
+  const { st, args } = upRig({ responses: [200], exists: true, age: MAX_AGE + DAY });
+  const big = zlib.gzipSync(Buffer.alloc(N.GEO_MAX_BYTES + 1));
+  args.fetchFn = async () => ({ ok: true, status: 200, arrayBuffer: async () => big.buffer.slice(big.byteOffset, big.byteOffset + big.length) });
+  await assert.rejects(updateGeo(args));
+  assert.equal(st.renames.length, 0);
+  assert.equal(st.files.get("/o/geo.mmdb").toString(), "old");
+});
+
+test("DbipGeo: when a re-check fails but a reader is loaded, the old reader stays; one log line, no IP", () => {
+  const { st, geo } = rig({ recheckMs: 100 });
+  assert.deepEqual(geo.lookup("198.51.100.9"), { country: "BG", city: "Sofia" });
+  st.exists = false; st.now = 100;
+  assert.deepEqual(geo.lookup("198.51.100.9"), { country: "BG", city: "Sofia" });
+  st.now = 300;
+  geo.lookup("198.51.100.9");
+  assert.equal(st.logs.length, 1);
+  assert.doesNotMatch(st.logs[0], /198|51|100|9/);
+  st.exists = true; st.mtime = 5000; st.now = 500;   // recovers on the new file
+  geo.lookup("198.51.100.9");
+  assert.equal(st.readers.length, 2);
 });

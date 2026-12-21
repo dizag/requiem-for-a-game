@@ -43,6 +43,9 @@ const N = Object.freeze({
   NICK_PER_MIN: 6,             // players-admin Task 5: the most {t:"nick"} one player may send in a minute (then "busy")
   PLAYERS_FLUSH_MS: 60000,     // players-admin Task 5 (Task 9 shares it): ms between two flushes of the player records' write queue
   GEO_RECHECK_MS: 3600000,     // players-admin Task 6: ms between two looks at the geo database file's mtime (a new monthly file is then reopened)
+  GEO_MAX_AGE_MS: 2160000000,  // players-admin Task 6: a geo database file younger than this (25 days) is not downloaded again
+  GEO_FETCH_MS: 120000,        // players-admin Task 6: the most ms the geo database download may take
+  GEO_MAX_BYTES: 268435456,    // players-admin Task 6: the most bytes the geo database may inflate to (256 MiB)
   MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });
 

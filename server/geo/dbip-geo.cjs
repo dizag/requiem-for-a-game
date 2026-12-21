@@ -1,8 +1,8 @@
 // dbip-geo.cjs — the GeoPort over the DB-IP City Lite .mmdb file (offline).
 // The first lookup reads the file; later the mtime is re-checked at most every
 // recheckMs and the file is reopened when it changed (the monthly update renames
-// a new file over it). A missing or bad file gives null and ONE log line that
-// carries no address. Fs, clock and Reader are injected (mmdb-lib's Reader).
+// a new file over it). A missing or bad file gives null (or keeps the reader
+// already loaded) and ONE log line that carries no address. Fs, clock and Reader are injected (mmdb-lib's Reader).
 "use strict";
 const { checkPlace } = require("./geo-port.cjs");
 
@@ -38,7 +38,7 @@ function DbipGeo({ path, fs, clock, Reader, recheckMs, log = console.log }) {
       loadedMtime = mtime;
       complained = false;
     } catch (e) {
-      reader = null; loadedMtime = null;
+      // a reader already loaded stays in use; only a never-loaded one means null
       complain(e && e.code === "ENOENT" ? "file missing" : "file unreadable");
     }
   }
