@@ -4,7 +4,7 @@
 //            (the Task 10 admin messages, on the admin socket's send);
 //   hears:   onMsg(m) — a table by m.t (adminPlayers / adminVisits /
 //            adminBan / adminUnban); any other type is ignored;
-//   serves the view (bind(view) first): sort(key), filter(q), search(q),
+//   serves the view (bind(view) first): sort(key), filter(q), liveOnly(on), search(q),
 //            open(pid) (asks the first visits page), more(), stop({pid, scope,
 //            days}), closed(), and the page's timer tick() (no refresh while
 //            the card is open or the page is hidden) and reset() (a logout).
@@ -14,7 +14,7 @@
 // is not seen (no timer refresh then).
 // It keeps the last rows and bans, the search text, the sort and the open
 // card ({pid, who, next, asking, stopping}); the view only paints what it is given.
-import { sortRows, nextSort, filterRows, banLabel, banActive, SORT0 } from "./model.js";
+import { sortRows, nextSort, filterRows, liveRows, liveCount, banLabel, banActive, SORT0 } from "./model.js";
 
 // a refused ban's why -> its text key (an unknown why reads as bad)
 const WHY = Object.freeze({
@@ -31,10 +31,11 @@ const DAYS_KEY = Object.freeze({ 1: "admin.players.stop.day", 7: "admin.players.
 
 function PlayersCommands({ send, now = Date.now, confirm = (what, go) => go(), hidden = () => false }){
   let view = null;
-  let rows = [], bans = [], more = false, q = "", sort = SORT0, card = null;
+  let rows = [], bans = [], more = false, q = "", sort = SORT0, card = null, liveOnly = false;
   let seen = "";            // the last adminPlayers as received: the same list again paints nothing
 
-  const paint = () => view.paintRows(sortRows(filterRows(rows, q), sort.key, sort.dir), sort, more);
+  const shown = () => sortRows(liveRows(filterRows(rows, q), liveOnly), sort.key, sort.dir);
+  const paint = () => view.paintRows(shown(), sort, more);
   const labelled = (b) => ({ ...b, label: banLabel(b), active: banActive(b, now()) });
 
   const ON = Object.freeze({
@@ -45,6 +46,7 @@ function PlayersCommands({ send, now = Date.now, confirm = (what, go) => go(), h
       rows = list(m.rows); bans = list(m.bans); more = m.more === true;
       view.paintStats(m.stats || {});
       paint();
+      view.paintLive(liveCount(rows));
       view.paintBans(bans.map(labelled));
     },
     adminVisits(m){
@@ -75,6 +77,7 @@ function PlayersCommands({ send, now = Date.now, confirm = (what, go) => go(), h
     tick(){ if (!card && !hidden()) self.refresh(); },
     sort(key){ sort = nextSort(sort, key); paint(); view.sorted(sort); },
     filter(text){ q = String(text ?? "").trim(); paint(); },
+    liveOnly(on){ liveOnly = on === true; paint(); },
     search(text){ self.filter(text); self.refresh(); },
     open(pid){
       const row = rows.find((r) => r.pid === pid);
@@ -101,7 +104,7 @@ function PlayersCommands({ send, now = Date.now, confirm = (what, go) => go(), h
     },
     closed(){ card = null; },
     reset(){
-      rows = []; bans = []; more = false; q = ""; sort = SORT0; card = null; seen = "";
+      rows = []; bans = []; more = false; q = ""; liveOnly = false; sort = SORT0; card = null; seen = "";
       if (view) view.reset();
     },
   };

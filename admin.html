@@ -206,8 +206,9 @@
       <div class="row"><search><form data-p="search"><label for="admPlayersQ" data-t="admin.players.search"></label>
         <input type="search" id="admPlayersQ" name="q" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
         <button type="submit" data-t="admin.players.searchGo"></button></form></search>
-        <button type="button" data-p="refresh" data-t="admin.players.refresh"></button></div>
-      <div class="note"><span data-f="count"></span> <span data-f="cut" data-t="admin.players.more" hidden></span></div>
+        <button type="button" data-p="refresh" data-t="admin.players.refresh"></button>
+        <label><input type="checkbox" data-p="liveOnly"> <span data-t="admin.players.liveOnly"></span></label></div>
+      <div class="note"><span data-f="count"></span> <span data-f="liveCount"></span> <span data-f="cut" data-t="admin.players.more" hidden></span></div>
       <div class="tablebox" role="region" aria-labelledby="admPlayersCap" tabindex="0"><table>
         <caption id="admPlayersCap" data-t="admin.players.caption"></caption>
         <thead><tr>

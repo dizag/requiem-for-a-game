@@ -3,6 +3,8 @@
 //   sortRows(rows, key, dir) -> a sorted copy (key: a SORT_BY name; dir asc|desc)
 //   nextSort(cur, key)        -> the sort after a header click
 //   filterRows(rows, q)       -> the rows whose nick, pid, ip, country or city hold q
+//   liveRows(rows, on)        -> on: only the rows in a room now; off: all
+//   liveCount(rows)           -> how many rows are in a room now
 //   fmtDuration(ms)           -> "1d 2h" | "1h 2m" | "3m" | "4s"
 //   placeOf(row)              -> "BG · Sofia" | "BG" | "Sofia" | "?"
 //   banLabel(ban, now)        -> {key, until}: forever / until a time / lifted
@@ -54,6 +56,10 @@ function filterRows(rows, q){
   return rows.filter((r) => FIELDS.some((f) => String(r[f] ?? "").toLowerCase().includes(needle)));
 }
 
+const isLive = (r) => r.live === true;
+const liveRows = (rows, on) => (on ? rows.filter(isLive) : rows);
+const liveCount = (rows) => rows.filter(isLive).length;
+
 const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN, DAY = 24 * HOUR;
 // the largest unit first, two units at most
 const SPANS = [
@@ -78,4 +84,4 @@ const BAN_LABEL = [
 const banLabel = (ban) => BAN_LABEL.find(([hit]) => hit(ban))[1](ban);
 const banActive = (ban, now) => !lifted(ban) && (forever(ban) || ban.until > now);
 
-export { sortRows, nextSort, filterRows, fmtDuration, placeOf, banLabel, banActive, SORT0, SORT_BY };
+export { sortRows, nextSort, filterRows, liveRows, liveCount, fmtDuration, placeOf, banLabel, banActive, SORT0, SORT_BY };

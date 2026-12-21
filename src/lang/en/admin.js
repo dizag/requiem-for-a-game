@@ -221,6 +221,8 @@ export default {
   "admin.players.refresh": "REFRESH",
   "admin.players.caption": "Every player the relay knows: live ones first by default. Click a name for the visits and the stop form.",
   "admin.players.count": "{n} players shown.",
+  "admin.players.liveOnly": "Only playing now",
+  "admin.players.liveCount": "{n} playing now",
   "admin.players.more": "The relay sent only the first rows — search to narrow the list.",
   "admin.players.sortable": "Sortable",
   "admin.players.sorted": "Sorted by {col}, {dir}.",

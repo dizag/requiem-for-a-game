@@ -9,8 +9,9 @@
 //          more -> cmd.more()       refresh -> cmd.refresh()
 //   submit search -> cmd.search(q)  stop -> cmd.stop({pid, scope, days})
 //   input  the search box -> cmd.filter(q)
+//   change the live-only box -> cmd.liveOnly(checked)
 //   the card closes -> cmd.closed()
-// paint*: paintStats(stats), paintRows(rows, sort, cut), paintBans(bans),
+// paint*: paintStats(stats), paintLive(n), paintRows(rows, sort, cut), paintBans(bans),
 // sorted(sort), openCard(row), addVisits(items, more), cardNote(key),
 // closeCard(), reset().
 import { t } from "../../../lang/index.js";
@@ -41,6 +42,7 @@ function createPlayersView(doc, cmd){
   };
   const search = root.querySelector('form[data-p="search"]');
   const box = search.querySelector('input[name="q"]');
+  const liveBox = root.querySelector('input[data-p="liveOnly"]');
   let dialog = null;
 
   texts(root);
@@ -67,6 +69,7 @@ function createPlayersView(doc, cmd){
   root.addEventListener("click", (e) => act(CLICK, e.target.closest && e.target.closest("button[data-p]"), e));
   root.addEventListener("submit", (e) => act(SUBMIT, e.target.closest && e.target.closest("form[data-p]"), e));
   box.addEventListener("input", () => cmd.filter(box.value));
+  liveBox.addEventListener("change", () => cmd.liveOnly(liveBox.checked));
 
   function rowEl(r){
     const el = clone("admPlayerRowTpl");
@@ -117,6 +120,7 @@ function createPlayersView(doc, cmd){
       const cs = Array.isArray(s.countries) ? s.countries : [];
       setF(root, "countries", cs.length ? cs.map(([cc, n]) => String(cc) + " " + n).join(" · ") : t("admin.players.noCountries"));
     },
+    paintLive(n){ setF(root, "liveCount", t("admin.players.liveCount", { n })); },
     // rows already sorted and filtered; sort marks its th; cut = the relay cut the list
     paintRows(rows, sort, cut){
       const pid = focusedPid();
@@ -170,7 +174,8 @@ function createPlayersView(doc, cmd){
     reset(){
       if (dialog) dialog.close();
       box.value = "";
-      for (const f of ["now", "today", "week", "countries", "count", "sorted"]) setF(root, f, "");
+      liveBox.checked = false;
+      for (const f of ["now", "today", "week", "countries", "count", "liveCount", "sorted"]) setF(root, f, "");
       field(root, "cut").hidden = true;
       tbody.replaceChildren();
       field(root, "bans").replaceChildren();

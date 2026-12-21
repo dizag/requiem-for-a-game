@@ -228,3 +228,18 @@ test("texts() lives in src/app/admin/texts.js; both admin views import it from t
     assert.doesNotMatch(src, /function texts\(/, f);
   }
 });
+
+test("the live-only box: change calls cmd.liveOnly(checked); paintLive shows the count; reset unchecks", () => {
+  const { view, calls, root } = setup();
+  const box = root.querySelector('input[data-p="liveOnly"]');
+  assert.ok(box, "the checkbox is in admin.html");
+  assert.equal(box.type, "checkbox");
+  box.checked = true;
+  box.dispatchEvent({ type: "change" });
+  assert.deepEqual(calls.at(-1), ["liveOnly", true]);
+  view.paintLive(3);
+  assert.equal(root.querySelector('[data-f="liveCount"]').textContent, "3 playing now");
+  view.reset();
+  assert.equal(box.checked, false);
+  assert.equal(root.querySelector('[data-f="liveCount"]').textContent, "");
+});

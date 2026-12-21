@@ -82,3 +82,12 @@ test("banLabel and banActive: forever, until a time, lifted; an expired ban is n
   assert.equal(banActive({ until: 500, lifted: null }, now), false);
   assert.equal(banActive({ until: null, lifted: 900 }, now), false);
 });
+
+import { liveRows, liveCount } from "../src/app/admin/players/model.js";
+test("liveRows: off keeps all, on keeps only live === true; liveCount counts them", () => {
+  const rows = [{ pid: "a", live: true }, { pid: "b", live: false }, { pid: "c" }, { pid: "d", live: "yes" }];
+  assert.deepEqual(liveRows(rows, false), rows);
+  assert.deepEqual(liveRows(rows, true).map((r) => r.pid), ["a"]);
+  assert.equal(liveCount(rows), 1);
+  assert.equal(liveCount([]), 0);
+});

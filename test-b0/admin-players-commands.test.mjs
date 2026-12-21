@@ -183,3 +183,19 @@ test("the timer skips while the page is hidden (the hidden port)", () => {
   p.tick();
   assert.deepEqual(sent, [{ t: "adminPlayers" }]);
 });
+
+test("liveOnly keeps live rows, survives a refresh's new rows, paints the live count; reset clears it", () => {
+  const { p, sent, of } = setup();
+  p.onMsg(players([row("a", { live: true }), row("b")]));
+  assert.deepEqual(of("paintLive").at(-1), ["paintLive", 1]);
+  const n = sent.length;
+  p.liveOnly(true);
+  assert.equal(sent.length, n, "no relay refresh");
+  assert.deepEqual(of("paintRows").at(-1)[1].map((r) => r.pid), ["a"]);
+  p.onMsg(players([row("a", { live: true }), row("b"), row("c", { live: true })]));
+  assert.deepEqual(of("paintRows").at(-1)[1].map((r) => r.pid).sort(), ["a", "c"]);
+  assert.deepEqual(of("paintLive").at(-1), ["paintLive", 2]);
+  p.reset();
+  p.onMsg(players([row("a", { live: true }), row("b")]));
+  assert.equal(of("paintRows").at(-1)[1].length, 2, "reset cleared the flag");
+});
