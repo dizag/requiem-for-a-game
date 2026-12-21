@@ -42,6 +42,7 @@ const N = Object.freeze({
   NICK_MAX: 20,                // players-admin Task 1: the longest nickname (and the Google first-name seed)
   NICK_PER_MIN: 6,             // players-admin Task 5: the most {t:"nick"} one player may send in a minute (then "busy")
   PLAYERS_FLUSH_MS: 60000,     // players-admin Task 5 (Task 9 shares it): ms between two flushes of the player records' write queue
+  GEO_RECHECK_MS: 3600000,     // players-admin Task 6: ms between two looks at the geo database file's mtime (a new monthly file is then reopened)
   MISSION_SWEEP_MS: 1000,      // economy Task 11: ms between two looks at the missions' deadline and hand window
 });
 

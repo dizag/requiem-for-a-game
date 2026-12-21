@@ -7,6 +7,7 @@
 # PAC_ADMIN_PASS_FILE; it is never an argument and never printed.
 #   sh /backup.sh loop   — every day at BACKUP_HOUR (UTC), for good
 #   sh /backup.sh once   — one backup now
+# Each day it first calls /geo-update.sh (the DB-IP geo file; a monthly download).
 # Numbers: deploy/limits.env.
 set -u
 : "${BACKUP_KEEP:?}" "${BACKUP_HOUR:?}"
@@ -36,6 +37,9 @@ backup_once() {
 loop() {
   while :; do
     sleep "$(until_next)"
+    # players-admin T6: daily call, a download only when the file is 25+ days old;
+    # a failure never stops the backup
+    sh /geo-update.sh || true
     backup_once || true
   done
 }
