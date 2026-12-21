@@ -300,7 +300,7 @@ the fields:
 | Collection | Query | Index |
 |------------|-------|-------|
 | `visits` | `end > x`, order by `end`, then `__name__` (the export cursor) | single-field `end` ascending (automatic) |
-| `visits` | one player's visits: `__name__` between `<pid>~` and `<pid>~\uf8ff`, order by `__name__` descending (the admin page's history) | the document key (automatic) |
+| `visits` | one player's visits: `__name__` between `<pid>~` and `<pid>~\uf8ff`, order by `__name__` ascending, newest first as the id inverts the start (the admin page's history) | the document key (automatic) |
 | `directory`, `bans` | the whole collection, by `__name__` | the document key (automatic) |
 
 Do not add a single-field exemption for `visits.end`. If Firestore ever

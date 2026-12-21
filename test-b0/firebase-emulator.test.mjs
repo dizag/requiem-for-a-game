@@ -103,11 +103,9 @@ test("emulator: ident + auth + profile over a real relay", {skip: on ? false : S
 // that is a prefix of another pid sees only its own. The emulator does not
 // check indexes: on the live project both queries need only the automatic
 // single-field indexes (docs/server.md, "Firestore indexes").
-// page() is a todo: the emulator (firebase-tools in deploy/Dockerfile.emulators)
-// refuses orderBy(documentId(), "desc") with "Firestore does not support
-// descending key scans" (code 9). Whether the live project accepts it is not
-// proven yet (players-admin Task 12 report); until then this case reports but
-// does not fail the run.
+// page() scans the ids ascending: the id inverts the start, so ascending is
+// newest first (a descending key scan is refused by the emulator and needs an
+// index on the live project).
 async function visitRecord(tag) {
   const fs = require("node:fs");
   const { openFirebase, loadFirebaseAdmin } = require("../server/firebase/firebase-app.cjs");
@@ -138,7 +136,7 @@ test("emulator: the Firestore visit record exports by end, then id", {skip: on ?
 });
 
 test("emulator: the Firestore visit record pages one pid, newest first",
-     {skip: on ? false : SKIP, todo: "the emulator refuses descending key scans"}, async () => {
+     {skip: on ? false : SKIP}, async () => {
   const rec = await visitRecord("p");
   const p1 = await rec.page("u-ab", null, 2);
   assert.deepEqual(p1.items.map((x) => x.start), [300, 200]);

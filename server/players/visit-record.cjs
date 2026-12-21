@@ -7,7 +7,7 @@
 // cursors). Appending a visit id again replaces it (one visit, one doc).
 // visit = {pid, kind, nick, ip, country, city, start, end, ms} (+ tab, kept
 // only as the tag in its id). Firestore queries need no composite index:
-// page is a documentId range, since orders by the single field end and then
+// page is an ascending documentId range (newest first, the id inverts the start), since orders by the single field end and then
 // documentId.
 /* players-admin Task 4 (rulings F5, F7). The caller books writes. */
 "use strict";
@@ -58,7 +58,7 @@ function firestoreVisitRecord({ db, documentId }) {
     append: (v) => col().doc(visitId(v)).set(storedVisit(v)),
     async page(pid, before, n) {
       const [lo, hi] = pidRange(pid);
-      let q = col().where(documentId(), ">=", lo).where(documentId(), "<=", hi).orderBy(documentId(), "desc");
+      let q = col().where(documentId(), ">=", lo).where(documentId(), "<=", hi).orderBy(documentId());
       if (before != null) q = q.startAfter(before);
       const items = itemsOf(await q.limit(n).get());
       return { items, next: items.length === n && n > 0 ? items[items.length - 1].id : null };

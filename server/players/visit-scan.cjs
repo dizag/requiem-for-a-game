@@ -2,7 +2,7 @@
 // ({id, ...visit}), the same answers the Firestore queries give; used by the
 // memory and file adapters of visit-record.cjs.
 //   pageOf(list, pid, before, n)  -> {items, next}: the pid's visits, newest
-//     id first, ids below before (null = from the newest); next = the last id,
+//     first (ids ascend, the start is inverted in the id), ids after before (null = from the newest); next = the last id,
 //     or null when fewer than n came back;
 //   sinceOf(list, endMs, after, n) -> {items, next}: visits with end > endMs,
 //     by end then id, after the "<end>|<id>" cursor (null = from the start);
@@ -18,8 +18,8 @@ const pidRange = (pid) => [pid + "~", pid + "~\uf8ff"];
 
 function pageOf(list, pid, before, n) {
   const [lo, hi] = pidRange(pid);
-  const items = list.filter((v) => v.id >= lo && v.id <= hi && (before == null || v.id < before))
-    .sort((a, b) => cmp(b.id, a.id)).slice(0, n);
+  const items = list.filter((v) => v.id >= lo && v.id <= hi && (before == null || v.id > before))
+    .sort((a, b) => cmp(a.id, b.id)).slice(0, n);
   return { items, next: items.length === n && n > 0 ? items[items.length - 1].id : null };
 }
 

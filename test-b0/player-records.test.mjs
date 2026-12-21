@@ -13,7 +13,7 @@ import { fakeFirestore, DOC_ID } from "./helpers/fake-firestore.mjs";
 const require = createRequire(import.meta.url);
 const { pickDirectoryRecord } = require("../server/players/directory-record.cjs");
 const { pickVisitRecord } = require("../server/players/visit-record.cjs");
-const { visitId, sinceCursor, parseCursor } = require("../server/players/visit-keys.cjs");
+const { visitId, START_MAX, sinceCursor, parseCursor } = require("../server/players/visit-keys.cjs");
 const { pickBanRecord } = require("../server/players/ban-record.cjs");
 const { docSafe, pidGate } = require("../server/players/pid-safe.cjs");
 
@@ -114,7 +114,7 @@ test("visits (firestore): page and since are single-field / documentId queries",
   await r.page("p1", null, 5);
   const [pq] = db.stats.queries;
   assert.ok(pq.wheres.every(([f]) => f === DOC_ID));
-  assert.deepEqual(pq.orders, [[DOC_ID, "desc"]]);
+  assert.deepEqual(pq.orders, [[DOC_ID, "asc"]]);
   await r.since(10, "150|x", 5);
   const sq = db.stats.queries[1];
   assert.deepEqual(sq.wheres, [["end", ">", 10]]);
@@ -131,13 +131,32 @@ test("directory (firestore): readAll pages through more than one page", async ()
   assert.equal(db.stats.reads, 3);
 });
 
-test("visitId: pid ~ base36 start (9 wide) ~ tab tag; sorts by start within one pid", () => {
+test("visitId: pid ~ inverted base36 start (9 wide) ~ tab tag; ascending ids are newest first", () => {
   const v = VISIT("g-abc", 1700000000000, 1700000001000, "t-a.b/c_d9xyz");
-  assert.equal(visitId(v), "g-abc~" + (1700000000000).toString(36).padStart(9, "0") + "~tabcd9");
+  assert.equal(visitId(v), "g-abc~" + (START_MAX - 1700000000000).toString(36).padStart(9, "0") + "~tabcd9");
+  assert.equal(START_MAX, 36 ** 9 - 1);
   const starts = [5, 40, 1000, 1700000000000, 36 ** 8, 36 ** 8 + 1];
   const ids = starts.map((s) => visitId(VISIT("p", s, s + 1)));
-  assert.deepEqual([...ids].sort(), ids);
+  for (const id of ids) assert.equal(id.split("~")[1].length, 9, "fixed width");
+  assert.deepEqual([...ids].sort(), [...ids].reverse(), "newest start has the smallest id");
 });
+
+for (const name of ["memory", "file"]) {
+  test(`visits (${name}): page is newest first over two pages then next null; u-ab does not see u-abc`, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vis-"));
+    const o = name === "file" ? { dataPath: path.join(dir, "w.json"), fs } : {};
+    const r = pickVisitRecord(o);
+    for (const [pid, s] of [["u-ab", 100], ["u-ab", 300], ["u-ab", 200], ["u-abc", 250]]) await r.append(VISIT(pid, s, s + 10));
+    const p1 = await r.page("u-ab", null, 2);
+    assert.deepEqual(p1.items.map((x) => x.start), [300, 200]);
+    const p2 = await r.page("u-ab", p1.next, 2);
+    assert.deepEqual(p2.items.map((x) => x.start), [100]);
+    assert.equal(p2.next, null);
+    assert.deepEqual((await r.page("u-abc", null, 5)).items.map((x) => x.pid), ["u-abc"]);
+    assert.ok((await r.page("u-ab", null, 9)).items.every((x) => x.pid === "u-ab"));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+}
 
 test("docSafe: letters, digits, _ and -, 1 to 128 long", () => {
   assert.equal(docSafe("g-AbC_09"), true);
