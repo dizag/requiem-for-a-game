@@ -231,6 +231,7 @@ export default {
   "admin.players.col.nick": "NICK",
   "admin.players.col.kind": "KIND",
   "admin.players.col.place": "PLACE",
+  "admin.players.col.ip": "ADDRESS",
   "admin.players.col.last": "LAST SEEN",
   "admin.players.col.total": "TOTAL TIME",
   "admin.players.col.visits": "VISITS",

@@ -27,6 +27,7 @@ const SORT_BY = Object.freeze({
   nick:   { cmp: text((r) => String(r.nick ?? "")), dir: "asc" },
   kind:   { cmp: text((r) => String(r.kind ?? "")), dir: "asc" },
   place:  { cmp: text(placeOf), dir: "asc" },
+  ip:     { cmp: text((r) => String(r.ip ?? "")), dir: "asc" },
   last:   { cmp: (a, b) => { const x = lastSeen(a), y = lastSeen(b); return x === y ? 0 : x < y ? -1 : 1; }, dir: "desc" },
   total:  { cmp: num((r) => Number(r.totalMs) || 0), dir: "desc" },
   visits: { cmp: num((r) => Number(r.visits) || 0), dir: "desc" },

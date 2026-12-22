@@ -150,7 +150,7 @@
 
 <!-- players-admin: the Players tab (src/app/admin/players/view.js clones these;
      [data-p] = its own controls, apart from the page's [data-x]) -->
-<template id="admPlayerRowTpl"><tr><th scope="row"><button type="button" class="pick" data-p="open" data-f="nick"></button> <span class="tag" data-f="live" data-t="admin.players.live" hidden></span> <span class="tag stop" data-f="banned" data-t="admin.players.banned" hidden></span></th><td data-f="kind"></td><td data-f="place"></td><td data-f="last"></td><td class="num" data-f="total"></td><td class="num" data-f="visits"></td></tr></template>
+<template id="admPlayerRowTpl"><tr><th scope="row"><button type="button" class="pick" data-p="open" data-f="nick"></button> <span class="tag" data-f="live" data-t="admin.players.live" hidden></span> <span class="tag stop" data-f="banned" data-t="admin.players.banned" hidden></span></th><td data-f="kind"></td><td data-f="place"></td><td data-f="ip"></td><td data-f="last"></td><td class="num" data-f="total"></td><td class="num" data-f="visits"></td></tr></template>
 <template id="admPlayerCardTpl"><dialog class="adm-card" aria-labelledby="admCardNick" closedby="any"><h1 id="admCardNick" data-f="nick"></h1>
   <table><tbody>
     <tr><th scope="row" data-t="admin.players.card.pid"></th><td data-f="pid"></td></tr>
@@ -215,6 +215,7 @@
           <th scope="col" data-col="nick"><button type="button" class="sort" data-p="sort" data-key="nick" data-t="admin.players.col.nick"></button></th>
           <th scope="col" data-col="kind"><button type="button" class="sort" data-p="sort" data-key="kind" data-t="admin.players.col.kind"></button></th>
           <th scope="col" data-col="place"><button type="button" class="sort" data-p="sort" data-key="place" data-t="admin.players.col.place"></button></th>
+          <th scope="col" data-col="ip"><button type="button" class="sort" data-p="sort" data-key="ip" data-t="admin.players.col.ip"></button></th>
           <th scope="col" data-col="last" aria-sort="descending"><button type="button" class="sort" data-p="sort" data-key="last" data-t="admin.players.col.last"></button></th>
           <th scope="col" data-col="total"><button type="button" class="sort" data-p="sort" data-key="total" data-t="admin.players.col.total"></button></th>
           <th scope="col" data-col="visits"><button type="button" class="sort" data-p="sort" data-key="visits" data-t="admin.players.col.visits"></button></th>

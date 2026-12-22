@@ -28,6 +28,8 @@ test("sortRows: text columns by collation (case aside, numbers in order), number
   assert.equal(pids(sortRows(ROWS, "total", "asc")), "cadb");
   assert.equal(pids(sortRows(ROWS, "kind", "asc")), "adbc");   // stable within a kind
   assert.equal(pids(sortRows(ROWS, "place", "asc")), "cdab");  // "?" first, then BG · Sofia, DE · Berlin
+  const ips = [row({ pid: "x", ip: "10.0.0.20" }), row({ pid: "y", ip: "10.0.0.9" }), row({ pid: "z", ip: "9.1.1.1" })];
+  assert.equal(pids(sortRows(ips, "ip", "asc")), "zyx", "an address sorts by its numbers");
 });
 
 test("sortRows: does not touch its input; an unknown key keeps the order", () => {

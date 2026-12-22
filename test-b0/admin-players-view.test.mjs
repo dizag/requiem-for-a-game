@@ -34,7 +34,7 @@ test("admin.html: the Players section, its templates, a search landmark, a nativ
   assert.equal(sec.querySelector("search input").type, "search");
   assert.equal(doc.getElementById("admPlayerCardTpl").content.firstElementChild.tagName, "DIALOG");
   const heads = sec.querySelectorAll("thead th");
-  assert.equal(heads.length, 6);
+  assert.equal(heads.length, 7);
   for (const th of heads){
     assert.equal(th.getAttribute("scope"), "col");
     assert.equal(th.firstElementChild.tagName, "BUTTON", "a sort header is a button");
@@ -50,6 +50,8 @@ test("paintRows: one row per item from the template, hostile text stays text", (
   assert.equal(trs[0].querySelector('[data-f="nick"]').textContent, HOSTILE);
   assert.equal(trs[0].querySelector('[data-f="place"]').textContent, "BG · " + HOSTILE);
   assert.equal(root.querySelectorAll("img").length, 0, "no element made from player text");
+  assert.equal(trs[0].querySelector('[data-f="ip"]').textContent, "1.2.3.4", "owner 2026-12-22: the address in the list");
+  assert.equal(trs[0].children.length, root.querySelectorAll("thead th").length, "a cell under every header");
   assert.equal(trs[0].querySelector('[data-f="total"]').textContent, "1h 2m");
   assert.equal(trs[0].querySelector('[data-f="kind"]').textContent, admin["admin.players.guest"]);
   assert.equal(trs[0].querySelector('[data-f="live"]').hidden, true);

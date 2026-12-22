@@ -23,6 +23,7 @@ const DIR = Object.freeze({ asc: "ascending", desc: "descending" });
 const DIR_KEY = Object.freeze({ asc: "admin.players.sort.asc", desc: "admin.players.sort.desc" });
 const COL_KEY = Object.freeze({
   nick: "admin.players.col.nick", kind: "admin.players.col.kind", place: "admin.players.col.place",
+  ip: "admin.players.col.ip",
   last: "admin.players.col.last", total: "admin.players.col.total", visits: "admin.players.col.visits",
 });
 
@@ -80,6 +81,7 @@ function createPlayersView(doc, cmd){
     field(el, "banned").hidden = !r.ban;
     setF(el, "kind", kindText(r.kind));
     setF(el, "place", placeOf(r));
+    setF(el, "ip", r.ip);
     setF(el, "last", lastText(r));
     setF(el, "total", fmtDuration(r.totalMs));
     setF(el, "visits", r.visits);
