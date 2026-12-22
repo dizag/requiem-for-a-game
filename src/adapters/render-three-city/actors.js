@@ -19,10 +19,14 @@ import { glowPoolOf } from "./glow-pool.js";
 import { GhostShadow } from "./ghost-shadow.js";
 import { warmShelf } from "./gpu-warm.js";
 import { freeMaterials, freeShapes } from "./free-own.js";
+import { shadeHull, paintBoat } from "./hero-paint.js";
+import { heroCol } from "../render-canvas2d/draw.js";
 
 export class Heroes {
-  /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
-  constructor(scene, cfg, T, models) {
+  /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf)
+   *  @param {(i:number)=>any} tint a seat's own colour (hero-rings.js: the same) */
+  constructor(scene, cfg, T, models, tint) {
+    this.tint = tint;
     this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null; this.batch = null;
     this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg); this.spare = null;
     this.shadow = new GhostShadow(cfg, cfg.hero.shadow);
@@ -50,6 +54,7 @@ export class Heroes {
       });
       if (o.material.length === 1) o.material = o.material[0];
     });
+    shadeHull(model, this.cfg.hero.paint);
     return model;
   }
 
@@ -71,12 +76,12 @@ export class Heroes {
     const pivot = new THREE.Group(), tilt = new THREE.Group(), body = this.#body();
     const halo = this.pool.make(this.cfg.glowPool?.hero), shade = this.shadow.make();
     tilt.add(body); pivot.add(tilt); this.scene.add(pivot, halo, shade);
-    return { pivot, halo, shade, tilt, body, fly: null, chase: null, boat: !!this.boat, alpha: 1 };
+    return { pivot, halo, shade, tilt, body, fly: null, chase: null, boat: !!this.boat, alpha: 1, css: null };
   }
 
   /** The boat arrived after some heroes got markers: swap their bodies. */
   #reskin() {
-    for (const h of this.byId.values()) { h.tilt.remove(h.body); this.#free(h); h.body = this.#body(); h.tilt.add(h.body); h.boat = true; h.fly = null; h.alpha = 1; }
+    for (const h of this.byId.values()) { h.tilt.remove(h.body); this.#free(h); h.body = this.#body(); h.tilt.add(h.body); h.boat = true; h.fly = null; h.alpha = 1; h.css = null; }
   }
 
   // a body that leaves: its materials are its own copies; its shape too when it is a marker (a boat's
@@ -112,9 +117,16 @@ export class Heroes {
       h.pivot.visible = h.halo.visible = h.shade.visible = p.visible;
       this.pool.place(h.halo, h.chase.x, h.chase.y);
       this.shadow.place(h.shade, h.chase.x * cellM, h.chase.y * cellM);
+      this.#paint(h, heroCol(this.T, view, i, this.tint));
       this.#see(h, p.alpha);
     });
     for (const [id, h] of this.byId) if (!seen.has(id)) { this.#leave(h); this.byId.delete(id); }
+  }
+
+  // the boat in its player's colour (hero-paint.js); its materials change only when the colour does
+  #paint(h, css) {
+    if (h.css === css || !h.boat) return;
+    h.css = css; paintBoat(h.body, css, this.cfg.hero.paint, this.cfg.hero.look.shade);
   }
 
   // how see-through a boat is (1: as made); its materials change only when it does. A part that is

@@ -61,10 +61,11 @@ export function createThreeCity(opts) {
     unwatch = watchContextLoss(surface, cfg.gpu.lostReloadS, opts.reload ?? (() => {}));
     // the heavy models (landmarks, ghosts) as light as the quality level asks, once, as they come in (model-thin.js)
     const thin = modelThinner({ ...cfg.thin, detailM: qualityNow?.detailM ?? null });
+    const tint = (i) => (opts.seatTint ? opts.seatTint(i) : null);   // a seat's own colour: its boat and its ring
     parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg, models, thin), dots: new DotsMesh(stage.scene, cfg),
-              heroes: new Heroes(stage.scene, cfg, T, models), ghosts: new Ghosts(stage.scene, cfg, T, models, thin),
+              heroes: new Heroes(stage.scene, cfg, T, models, tint), ghosts: new Ghosts(stage.scene, cfg, T, models, thin),
               decal: new GroundDecal(stage.scene, cfg, opts, T),
-              rings: new HeroRings(stage.scene, cfg, T, (i) => (opts.seatTint ? opts.seatTint(i) : null)),
+              rings: new HeroRings(stage.scene, cfg, T, tint),
               cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: cfg.skyline ? new Skyline(stage.scene, cfg) : null, streets: cfg.mazeStreets ? new MazeStreets(stage.scene, cfg) : null };
     parts.props = new Props3D(stage.scene, cfg, opts, T, parts.decal.theme);   // the flags, bombs and beacons standing up
     parts.cam.set(mode);
