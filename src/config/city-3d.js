@@ -63,8 +63,10 @@ export const CITY_3D = Object.freeze({
           look: { glow: 0.12, metalnessScale: 0.2, shade: 0.8 }, markerColor: 0xffd23f, yawOffsetDeg: 180,   // the .glb bow points to -X; shade: its colour times this (owner 2026-12-12: darker)
           // the boat in its player's colour (hero-paint.js; owner 2026-12-22), by the model's material names: the hull
           // the colour times value, the stripes off-white; fade: how light by height on the hull, bottom under
-          // the share from, top over the share to (more than 1: lighter than the colour)
-          paint: { parts: { body: { value: 0.6 }, stripe: { color: 0xe7e4dd } },
+          // the share from, top over the share to (more than 1: lighter than the colour); the engines hang under the hull, so they have a fade of
+          // their own, over their own height: else all of them is the hull's dark bottom
+          paint: { parts: { body: { value: 0.6 }, stripe: { color: 0xe7e4dd },
+                            engine: { value: 0.6, fade: { bottom: 0.5, top: 1.75, from: 0.1, to: 0.8 } } },
                    fade: { bottom: 0.08, top: 1.75, from: 0.35, to: 0.85 } },
           // how it flies (flight.js): the heading on a spring (stiffness, damping: 2×√stiffness or more: no
           // sway at a turn's end — a sway looked like a crash; lower: more sway); it leans bankPerRate rad per rad/s of turn (at most maxBankDeg) and

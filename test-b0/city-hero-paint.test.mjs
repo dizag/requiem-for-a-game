@@ -1,6 +1,7 @@
 // render-three-city/hero-paint-math.js: which colour a part of the boat takes, and how light it is by its height
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { paintOf, lightAt, shareOf } from "../src/adapters/render-three-city/hero-paint-math.js";
 import { cityLook } from "../src/app/city-look.js";
 import { CITY_3D } from "../src/config/city-3d.js";
@@ -31,4 +32,18 @@ test("every look paints the hull in the player's colour, lighter on top", () => 
     assert.ok(parts.body.value > 0 && parts.body.color === undefined, n);
     assert.ok(f.bottom < f.top && f.from < f.to, n);
   }
+});
+
+test("the engines are lighter than the hull's bottom, in the player's colour, on every look", () => {
+  for (const n of Object.keys(CITY_LOOKS.list)) {
+    const { parts, fade: hull } = cityLook(CITY_3D, CITY_LOOKS, n).config.hero.paint, { value, color, fade: f } = parts.engine;
+    assert.ok(value > 0 && color === undefined, n);
+    assert.ok(f.bottom > hull.bottom && f.bottom < f.top && f.from < f.to, n);
+  }
+});
+
+test("the boat's model has the parts the paint names", () => {
+  const b = readFileSync(new URL("../media/city/models/vehicles/own-hero-main.glb", import.meta.url));
+  const names = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).materials.map((m) => m.name);
+  for (const part of Object.keys(CITY_3D.hero.paint.parts)) assert.ok(names.includes(part), part);
 });
