@@ -118,12 +118,29 @@ test("the flat look: burst over active over rest", () => {
   assert.deepEqual([s({}), s({}, true), s({ on: true }), s({ on: true, burst: true })], ["rest", "active", "active", "burst"]);
 });
 
-test("by day the portals are of light grey stone, not brown, by night of the dark plinths'", () => {
-  const day = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, night = cityLook(CITY_3D, CITY_LOOKS, "neon").config;
-  for (const part of ["stone_base", "stone_maya", "stone_zodiac"]) {
-    const c = day.gates.paint[part], red = c >> 16, blue = c & 255;
-    assert.ok(red - blue <= 4, `${part} is brown`);
+const gatesOf = (look) => cityLook(CITY_3D, CITY_LOOKS, look).config.gates;
+const partsOf = (url) => {
+  const b = readFileSync(new URL(`../${url}`, import.meta.url));
+  const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+  return { nodes: json.nodes.map((n) => n.name).sort(), materials: json.materials };
+};
+test("by day the portals are of light grey stone, not brown", () => {
+  for (const look of ["buildings", "pod"]) {
+    const { paint, url, signs, rings } = gatesOf(look);
+    for (const part of ["stone_base", "stone_maya", "stone_zodiac"]) assert.ok((paint[part] >> 16) - (paint[part] & 255) <= 4, `${part} is brown`);
+    assert.equal(url, "media/city/models/portal.glb");
+    assert.equal(signs.glow, 0x35b6ff);
+    assert.ok(rings.maya.dark < 1 && rings.zodiac.dark < 1);
   }
-  assert.deepEqual(Object.keys(day.gates.paint).sort(), Object.keys(night.gates.paint).sort());
-  assert.notEqual(night.gates.paint.stone_maya, day.gates.paint.stone_maya);
+});
+test("by night the neon portal, in its model's own colours", () => {
+  for (const look of ["neon", "neon-city"]) {
+    const { paint, url, signs } = gatesOf(look);
+    assert.deepEqual([paint, url, signs.glow], [null, "media/city/models/portal-night.glb", null]);
+    for (const m of partsOf(url).materials.filter((x) => x.name.startsWith("signs_"))) assert.ok(Math.max(...m.emissiveFactor) > 0.9, `${m.name} has no light of its own`);
+  }
+});
+test("both portal models have the same parts and materials", () => {
+  const names = (look) => { const { nodes, materials } = partsOf(gatesOf(look).url); return [nodes, materials.map((m) => m.name).sort()]; };
+  assert.deepEqual(names("neon"), names("buildings"));
 });

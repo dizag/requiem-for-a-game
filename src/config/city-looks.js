@@ -26,7 +26,9 @@ const KITS = {
            paint: { dirt: 0xa99c88, grass: 0xcfc6b4, _defaultMat: 0xb8ad9a } },
   // the portals in light grey stone, cooler than the rocks: under the warm sun the rocks' own
   // colour came out brown (owner 2027-01-01); their signs dark, until they light up
-  gates: { paint: { stone_base: 0xb9c4cf, stone_maya: 0xcddbe8, stone_zodiac: 0xc0ccd8,
+  gates: { url: "media/city/models/portal.glb",
+           signs: { glow: 0x35b6ff, rest: 0, active: 1.6 }, rings: { maya: { dark: 0.74 }, zodiac: { dark: 0.74 } },
+           paint: { stone_base: 0xb9c4cf, stone_maya: 0xcddbe8, stone_zodiac: 0xc0ccd8,
                     signs_base: 0x6c7480, signs_maya: 0x545c68, signs_zodiac: 0x545c68 } },
   // a quarter: buildings on square lots along every block's edge, side by side, fronts to the
   // streets, a courtyard inside. The models: Kenney city kits (CC0, media/city/kenney/<kit>/License.txt),

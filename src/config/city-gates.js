@@ -1,10 +1,11 @@
 // src/config/city-gates.js — the portals of the 3D city: every number of
 // their look. Angles in radians, times in seconds. When a portal opens and
-// who comes out of it is the game's (config.json, group "gates").
+// who comes out of it is the game's (config.json, group "gates"). Here the
+// night's portal; the day's stone one is only what it changes (city-looks.js).
 const TURN = 2 * Math.PI;
 
 export const CITY_GATES = Object.freeze({
-  url: "media/city/models/portal.glb",
+  url: "media/city/models/portal-night.glb",
   // scale: metres per unit of the model (the opening is 1.72 units in radius);
   // heightM: the middle of the rings; a ship flies at 40 m, through the
   // middle of an edge one and the lower half of the centre one (whose rings
@@ -13,23 +14,19 @@ export const CITY_GATES = Object.freeze({
     centre: Object.freeze({ scale: 20, heightM: 62 }),
     edge: Object.freeze({ scale: 15, heightM: 40 }),
   }),
-  // the stone's colours by material name, the signs another shade that
-  // stands out: near the maze's own stones, not brown (owner 2027-01-01). Here the night's dark plinths; a
-  // look with other stones gives its own (city-looks.js)
-  paint: Object.freeze({
-    stone_base: 0x2a3150, stone_maya: 0x2a3150, stone_zodiac: 0x242a46,
-    signs_base: 0x5a6690, signs_maya: 0x5a6690, signs_zodiac: 0x5a6690,
-  }),
+  paint: null,            // colours by material name; null: the model's own (dark metal, neon signs)
   stains: Object.freeze([0.84, 1.14]),   // the stone's darkest and lightest stains, times its colour
-  // the signs light up as the rings turn: so the turning is seen from far (owner 2027-01-01)
-  signs: Object.freeze({ glow: 0x35b6ff, rest: 0, active: 1.6 }),
+  // the signs light up as the rings turn: so the turning is seen from far (owner 2027-01-01).
+  // glow: one colour for all; null: each part's own in the model (cyan, magenta, violet);
+  // stronger than about 1 the cyan turns white
+  signs: Object.freeze({ glow: null, rest: 0.45, active: 0.9 }),
   poolRadius: 1.72,
   octaves: 2,             // layers of the plasma's noise: fewer is lighter
   // speed: the full one, its sign is the way; step: at rest a sign stands at the top;
-  // blocks: the stone in so many blocks, every other one times `dark` (a plain ring does not seem to turn)
+  // blocks: the stone in so many blocks, every other one times `dark` (a plain stone ring does not seem to turn)
   rings: Object.freeze({
-    maya: Object.freeze({ speed: 2, step: TURN / 20, blocks: 10, dark: 0.74 }),
-    zodiac: Object.freeze({ speed: -1.5, step: TURN / 12, blocks: 12, dark: 0.74 }),
+    maya: Object.freeze({ speed: 2, step: TURN / 20, blocks: 10, dark: 1 }),
+    zodiac: Object.freeze({ speed: -1.5, step: TURN / 12, blocks: 12, dark: 1 }),
     plasma: Object.freeze({ speed: 3.2, step: TURN }),
   }),
   motion: Object.freeze({

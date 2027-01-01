@@ -24,7 +24,7 @@ export class Portal {
     this.glow = ring.material = createRingMaterial(cfg.octaves);
     this.surface = pool.material = createPoolMaterial(cfg.octaves, cfg.poolRadius);
     this.signs = signs.map((p) => (p.material = p.material.clone()));   // its own: each portal lights its signs itself
-    for (const m of this.signs) m.emissive.setHex(cfg.signs.glow);
+    if (cfg.signs.glow !== null) for (const m of this.signs) m.emissive.setHex(cfg.signs.glow);
     pool.frustumCulled = false;      // the burst leaves the flat shape's own bounds
     this.object = new THREE.Group().add(...Object.values(rings), still);
   }
