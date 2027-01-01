@@ -895,7 +895,7 @@ flowchart LR
   are kept out deliberately:
   - [desktop.js](src/config/desktop.js), [audio.js](src/config/audio.js) and [keys.js](src/config/keys.js)
     read `config.json` sections that are not in the numbers table;
-  - [draw.js](src/config/draw.js), [steer.js](src/config/steer.js), [city-3d.js](src/config/city-3d.js) and
+  - [draw.js](src/config/draw.js), [steer.js](src/config/steer.js), [mobile.js](src/config/mobile.js), [city-3d.js](src/config/city-3d.js) and
     [city-looks.js](src/config/city-looks.js) are standalone modules.
 - **Protocol limits** are kept outside game config: [server/config/relay-limits.cjs](server/config/relay-limits.cjs),
   [src/config/relay-numbers.cjs](src/config/relay-numbers.cjs). Process settings are `PAC_*`

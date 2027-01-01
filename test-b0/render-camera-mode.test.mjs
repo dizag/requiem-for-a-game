@@ -8,6 +8,7 @@ import { createWorld } from "./fixtures/core.mjs";
 import { buildView } from "../src/core/view.js";
 import { loadAssets } from "../src/adapters/assets-pixelnight/theme.js";
 import { createCanvas2D } from "../src/adapters/render-canvas2d/render.js";
+import { MODES } from "../src/adapters/render-canvas2d/camera-modes.js";
 import en from "../src/lang/en.js";
 import { DESKTOP } from "../src/config/desktop.js";
 
@@ -70,6 +71,25 @@ test("follow-rotate toScreen is unchanged (recorded before Task 4)", () => {
   r.frame(v, 0);
   assert.deepEqual([r.toScreen(v, 0, 0), r.toScreen(v, 5, 7)],
     [[627.3269557367837, -548.7727470523014], [604.0263180125764, -257.2232996481857]]);
+});
+
+test("follow-rotate at followZoom: everything that much nearer my hero, who stays put", () => {
+  const [full, half] = [1, 0.5].map((followZoom) => {
+    const { v } = setup(0.7), h = v.heroes[v.me];
+    const r = createCanvas2D({ assets: loadAssets(), t: (k) => k, desktop: DESKTOP, followZoom });
+    r.mount(fakeCanvas(460, 640));
+    r.frame(v, 0);
+    return { me: r.toScreen(v, h.x, h.y), far: r.toScreen(v, h.x + 4, h.y - 6) };
+  });
+  assert.deepEqual(half.me, full.me);
+  for (const i of [0, 1]) assert.ok(Math.abs((half.far[i] - half.me[i]) - (full.far[i] - full.me[i]) / 2) < 1e-9);
+});
+
+test("follow-rotate at followZoom: the drawn window reaches as much farther", () => {
+  const { v } = setup(0), at = v.heroes[v.me];
+  const wide = (zoom) => { const w = MODES["follow-rotate"].frame(v, at, 460, 640, null, null, zoom).window; return w.x1 - w.x0; };
+  assert.equal(wide(1), 28);
+  assert.equal(wide(0.5), 56);
 });
 
 test("the compass texts exist in en", () => {

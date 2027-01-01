@@ -137,7 +137,7 @@ function createCanvas2D(opts){
     }
     const hero = v.heroes[v.me];
     if (!hero) return;
-    cam = MODES[mode].frame(v, hero, W, H, last, opts.desktop);
+    cam = MODES[mode].frame(v, hero, W, H, last, opts.desktop, opts.followZoom);
     last.at = { me: v.me, x: hero.x, y: hero.y }; last.fit = cam.fit;
     const c = cam.c, s = cam.s, toScreen = cam.toScreen;
 
@@ -259,7 +259,7 @@ function createCanvas2D(opts){
   // smoothed, drawn spot); last.fit: that frame's fit (fixed-north).
   const last = { at: null, fit: null };
   function toScreen(v, wx, wy){
-    return MODES[mode].toScreen(v, wx, wy, last, el ? el.width : null, el ? el.height : null);
+    return MODES[mode].toScreen(v, wx, wy, last, el ? el.width : null, el ? el.height : null, opts.followZoom);
   }
 
   return { mount, frame, dispose, toScreen, setCamera, camera };

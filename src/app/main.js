@@ -7,6 +7,7 @@
 import * as Core from "../core/index.js";
 import { TEST_PLUGINS, registryWith } from "../plugins/index.js";
 import { DEFAULTS, DESKTOP, AUDIO } from "../config/numbers.js";
+import { MOBILE } from "../config/mobile.js";
 import { loadAssets } from "../adapters/assets-pixelnight/theme.js";
 import { DRAW } from "../adapters/assets-pixelnight/artifacts.js";
 import { createCanvas2D } from "../adapters/render-canvas2d/render.js";
@@ -197,7 +198,7 @@ let quality = null;
 const qualityNow = () => (quality ? quality.settings() : settingsOf(QUALITY.levels, qualityStore.level));
 // the canvas's sharpness: the screen's, no more than the city's maxDpr and the quality level's cap
 const dprOf = () => Math.min(window.devicePixelRatio || 1, cityWanted ? Math.min(look.config.gpu.maxDpr, qualityNow().dprCap) : Infinity);
-const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, dprOf), sprites: DRAW, reload: () => location.reload(),
+const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, dprOf), followZoom: MOBILE.followZoom, sprites: DRAW, reload: () => location.reload(),
                      seatTint: seatTints.of, seatEmblem: seatTints.emblem, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                      goal: () => mission.goal()?.side ?? null };
 // owner 2026-12-13: the map's photo lens (dim / blur the edges), the 3D map's desktop view only, on / off
