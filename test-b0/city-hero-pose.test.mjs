@@ -28,3 +28,7 @@ test("a jump carries the boat, bigger and higher at its middle", () => {
   assert.ok(Math.abs(p.liftM - (H.hoverM + H.jumpLiftM)) < 1e-9);
 });
 test("a hero that is done is hidden", () => assert.equal(pose({ done: true }).visible, false));
+test("waiting in a portal: not drawn, up or down", () => {
+  assert.equal(pose({}, { inside: true }).visible, false);
+  assert.equal(pose({ alive: false }, { inside: true }).visible, false);
+});

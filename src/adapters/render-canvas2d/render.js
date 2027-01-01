@@ -28,6 +28,8 @@
 
 /** @typedef {import("../../core/view.js").View} View */
 import { heroDown } from "./down.js";
+import { shipInGate, guardInGate } from "./in-gate.js";
+import { drawGates } from "./gates.js";
 import { createFlights } from "./jump.js";
 import { drawBanner, drawMinimap as minimap, drawWaiting, drawHints } from "./overlays.js";
 import { guideCell, drawDoor } from "./guide.js";
@@ -162,6 +164,7 @@ function createCanvas2D(opts){
     drawPlugins(v);
     drawArtifacts(v, false);
     drawSiege(v);
+    const gates = v.plugins?.gates?.gates; if (gates) drawGates(ctx, A.get("gates"), gates, ex?.gates, v.simMs, CELL);
     const dc = door(v); if (dc) drawDoor(ctx, G, dc, v.simMs, CELL);
     ctx.restore();
 
@@ -175,8 +178,8 @@ function createCanvas2D(opts){
     // in the maze (see.maze false) is not drawn. dataset.ghosts notes the
     // ghosts drawn ("ci") for the gates.
     const drawn = [];
-    for (const g of v.ghosts){
-      if (!g.see.maze) continue;
+    for (const [n, g] of v.ghosts.entries()){
+      if (!g.see.maze || guardInGate(v, n)) continue;
       const p = toScreen(g.x, g.y);
       if (off(p)) continue;
       drawn.push(String(g.ci));
@@ -186,7 +189,7 @@ function createCanvas2D(opts){
     if (v.nHeroes > 1){
       for (let i = 0; i < v.heroes.length; i++){
         const h = v.heroes[i];
-        if (i === v.me || !h.alive) continue;
+        if (i === v.me || !h.alive || shipInGate(v, h.id)) continue;
         const f = fly.at(i), p = f ? toScreen(f.x, f.y) : toScreen(h.x, h.y);
         if (off(p)) continue;
         const ang = cam.heroAngle(h, false);
@@ -217,12 +220,13 @@ function createCanvas2D(opts){
     ctx.translate(mp[0], mp[1]); cam.grow(ctx); if (mf) ctx.scale(mf.k, mf.k);
     ctx.rotate(cam.heroAngle(hero, true));
     const down = heroDown(hero, ex);        // parked at a portal: not down
+    const inside = shipInGate(v, hero.id), shown = hero.alive && !inside;   // off the board or still in a portal: not drawn
     if (down){
       ctx.fillStyle = T.hero.dead;
       ctx.beginPath();
       ctx.arc(0, 0, 14, 0.5, Math.PI * 2 - 0.5);
       ctx.closePath(); ctx.fill();
-    } else if (hero.alive){                 // (parked: off the board, not drawn)
+    } else if (shown){
       ctx.globalAlpha = blink(v.me);
       ctx.shadowColor = T.hero.glow; ctx.shadowBlur = 14;
       powerRing(ctx, T, hero.pow, 0, 0, 15); ctx.fillStyle = heroCol(v, v.me);
@@ -238,9 +242,9 @@ function createCanvas2D(opts){
       ctx.closePath(); ctx.stroke();
     }
     ctx.restore();
-    if (hero.alive && !down) emblemAt(u, v.me, mp);
+    if (shown && !down) emblemAt(u, v.me, mp);
     if (cam.marker) drawMarker(W);
-    const ring = dc && ringAt(mp, toScreen(dc.x, dc.y), ringRadius(G.ring, cellSpan(toScreen, dc))); if (ring) drawRing(ctx, G, ring, v.simMs);
+    const ring = dc && !inside && ringAt(mp, toScreen(dc.x, dc.y), ringRadius(G.ring, cellSpan(toScreen, dc))); if (ring) drawRing(ctx, G, ring, v.simMs);
 
     // 4. overlays, in UI units (W, H: the surface / u)
     inUi(ctx, u, () => drawHints(ctx, T, v, hero, cam, t, W / u, H / u, !!(ex && ex.calm), (ex && ex.lift) || 0));

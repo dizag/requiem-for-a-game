@@ -15,6 +15,7 @@ import { sightOf } from "./guide-sight.js";
 import { inUi, atUi } from "../render-canvas2d/ui-scale.js";
 import { themeOf, heroCol as colOf, font } from "../render-canvas2d/draw.js";
 import { heroDown } from "../render-canvas2d/down.js";
+import { shipInGate } from "../render-canvas2d/in-gate.js";
 import { bannerOf, waitingOf } from "../render-canvas2d/banner-text.js";
 import { MODES, HINTS } from "../render-canvas2d/camera-modes.js";
 
@@ -80,7 +81,7 @@ export class HudLayer {
     const ctx = this.ctx, F = this.T.hud.font, up = this.cfg.labelUpM;
     v.heroes.forEach((h, i) => {
       const mine = i === v.me;
-      if (!h.alive || (mine && down) || (!mine && h.done)) return;
+      if (!h.alive || (mine && down) || (!mine && h.done) || shipInGate(v, h.id)) return;
       const p = over(i, h, up);
       if (!p) return;
       inUi(ctx, u, () => heroEmblem(ctx, this.T.emblem, this.o.seatEmblem, i, atUi(p, u)));
@@ -104,7 +105,7 @@ export class HudLayer {
   // the delivery guide: the big thin ring on my boat (hud.guideUpM up), its arrow toward the door
   // (guide-ring.js; the direction from the ground point, guide-sight.js)
   #guide(v, me, up) {
-    if (!this.G || !me) return;
+    if (!this.G || !me || shipInGate(v, v.me)) return;
     const dc = guideCell(v, this.o.goal(), this.o.portal);
     const flat = (x, y) => this.project(x, y, 0);
     const ring = dc && sightOf(me, up, flat(dc.x, dc.y), ringRadius(this.G.ring, cellSpan(flat, dc)));

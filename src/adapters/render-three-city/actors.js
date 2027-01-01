@@ -18,6 +18,7 @@ import { lightFlames } from "./hero-flames.js";
 import { flamesOf } from "./flame-parts.js";
 import { createFlights } from "../render-canvas2d/jump.js";
 import { heroPose } from "./hero-pose.js";
+import { shipInGate } from "../render-canvas2d/in-gate.js";
 
 import { glowPoolOf } from "./glow-pool.js";
 import { GhostShadow } from "./ghost-shadow.js";
@@ -107,7 +108,8 @@ export class Heroes {
       const h = this.byId.get(v.id) ?? this.#make();
       this.byId.set(v.id, h);
       const jump = this.jumps.at(i), o = h.boat ? off : 0;
-      const p = heroPose(v, { mine: i === view.me, simMs: view.simMs, ex, jump, jumpGrow: this.T.art.jumpGrow }, hero);
+      const p = heroPose(v, { mine: i === view.me, simMs: view.simMs, ex, jump, jumpGrow: this.T.art.jumpGrow,
+                              inside: shipInGate(view, v.id) }, hero);
       this.spots[i] = { x: p.x, y: p.y };                    // the ring: the hero's own place (hero-rings.js)
       // the boat flies after it (boat-chase.js); a jump carries it exactly; its nose: its own way
       h.chase = !h.chase || jump || p.down ? startChase(p.x, p.y) : stepChase(h.chase, p.x, p.y, dt, hero.chase);

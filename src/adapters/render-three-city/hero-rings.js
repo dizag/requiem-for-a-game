@@ -4,6 +4,7 @@
 // street sheet, ground-decal.js, it lagged behind the boat in steps and flickered). A sheet is
 // repainted only when its colour or power changes.
 import * as THREE from "three";
+import { shipInGate } from "../render-canvas2d/in-gate.js";
 import { CELL, heroCol, powerRing } from "../render-canvas2d/draw.js";
 
 const PAD = 10;                                  // 2D units round the ring: the power ring and its width
@@ -44,7 +45,7 @@ export class HeroRings {
     const { cellM, decal } = this.cfg;
     v.heroes.forEach((h, i) => {
       const r = this.bySeat[i] ?? (this.bySeat[i] = this.#make()), p = at(i);
-      r.mesh.visible = !!p && h.alive && !h.done;
+      r.mesh.visible = !!p && h.alive && !h.done && !shipInGate(v, h.id);
       if (!r.mesh.visible) return;
       this.#paint(r, heroCol(this.T, v, i, this.tint), h.pow);
       r.mesh.position.set(p.x * cellM, decal.liftM + decal.ringLiftM, p.y * cellM);

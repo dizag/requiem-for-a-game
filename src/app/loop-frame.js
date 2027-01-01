@@ -6,10 +6,12 @@ import { t } from "../lang/index.js";
 import { WIN_MENU_MS, otherWin } from "./loop-rules.js";
 import { ordersOf } from "./audio/orders-of.js";
 import { ghostsMine } from "./ghosts-mine.js";
+import { createGateSight } from "./gates/near.js";
 
 // L: createLoop's context (S = its state); adds this part's functions to L
 export function installFrame(L) {
   const { S, net, render, hud, hooks, now, DEATH_EXIT_MS } = L;
+  const sight = createGateSight();   // the portals with a ship close by (a picture only)
   // the frame's own time (loop-clock.js): the drawing moves by the screen's frames (loop-draw.js)
   const frameMs = () => S.frameMs ?? (typeof performance !== "undefined" ? performance.now() : now());
   // ---- one frame ----
@@ -100,7 +102,7 @@ export function installFrame(L) {
       });
       S.lastView = v;
       const drawn = L.drawView(v, S.camA);
-      render.frame(drawn, 1, { away: L.notDead(), calm: ghostsMine(drawn), at: frameMs(),
+      render.frame(drawn, 1, { away: L.notDead(), calm: ghostsMine(drawn), at: frameMs(), gates: sight.step(drawn, S.world.numbers),
                                               lift: hooks.logCover ? hooks.logCover() : 0 });   // the log's share: the hints go above it
       const sg = S.world.mode === "owned" && S.world.layerState && S.world.layerState.siege;
       hud.update(v, { owned: !!(st && st.owned) || !!(hooks.owned && hooks.owned()),

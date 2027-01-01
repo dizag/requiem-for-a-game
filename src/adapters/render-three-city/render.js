@@ -1,6 +1,6 @@
 // render-three-city/render.js — the Render port (src/ports/render.js) as a 3D city: the maze's
 // walls are city blocks, the corridors streets over a canal, my hero the flying boat.
-// World, quarters of houses, dots, heroes (actors.js), ghosts (ghosts.js), the 2D game's flat drawings
+// World, quarters of houses, dots, heroes (actors.js), ghosts (ghosts.js), the portals (gates/), the 2D game's flat drawings
 // on the streets (ground-decal.js: towers, items, the door, rings), what stands up on them (props/: the flags,
 // the bombs, the beacons over the items), the cameras (camera-rig.js)
 // and the interface layer (hud-layer.js). It reads only the View, its config and the 2D theme.
@@ -15,6 +15,7 @@ import { KitQuarters } from "./kit-quarters.js";
 import { DotsMesh } from "./dots-mesh.js";
 import { Heroes } from "./actors.js";
 import { Ghosts } from "./ghosts.js";
+import { Gates } from "./gates/gates.js";
 import { GroundDecal } from "./ground-decal.js";
 import { themeOf } from "../render-canvas2d/draw.js";
 import { CameraRig } from "./camera-rig.js";
@@ -64,6 +65,7 @@ export function createThreeCity(opts) {
     const tint = (i) => (opts.seatTint ? opts.seatTint(i) : null);   // a seat's own colour: its boat and its ring
     parts = { maze: new MazeMesh(stage.scene, cfg), quarters: new QUARTERS[cfg.quarter.kind](stage.scene, cfg, models, thin), dots: new DotsMesh(stage.scene, cfg),
               heroes: new Heroes(stage.scene, cfg, T, models, tint), ghosts: new Ghosts(stage.scene, cfg, T, models, thin),
+              gates: new Gates(stage.scene, cfg, models),
               decal: new GroundDecal(stage.scene, cfg, opts, T),
               rings: new HeroRings(stage.scene, cfg, T, tint),
               cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: cfg.skyline ? new Skyline(stage.scene, cfg) : null, streets: cfg.mazeStreets ? new MazeStreets(stage.scene, cfg) : null };
@@ -124,6 +126,7 @@ export function createThreeCity(opts) {
     }
     parts.dots.update(view); parts.skyline?.step(dt);
     parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt, extras);
+    if (parts.gates.update(view, dt, extras)) { stage.reshade(); warm = true; }   // portals just built
     parts.decal.update(view, dt, (i) => parts.heroes.spot(i));
     parts.rings.update(view, (i) => parts.heroes.spot(i));
     parts.props.update(view, dt, stage.camera);
@@ -137,7 +140,7 @@ export function createThreeCity(opts) {
     hud.draw(view, extras, { surface: stage.canvas, mode, whole: parts.cam.whole, project, overBoat });
   }
 
-  function dispose() { unwatch?.(); unwatch = null; parts?.look.dispose(); parts?.maze.dispose(); parts?.dots.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.heroes.dispose(); parts?.ghosts.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
+  function dispose() { unwatch?.(); unwatch = null; parts?.look.dispose(); parts?.maze.dispose(); parts?.dots.dispose(); parts?.decal.dispose(); parts?.props.dispose(); parts?.rings.dispose(); parts?.heroes.dispose(); parts?.ghosts.dispose(); parts?.gates.dispose(); parts?.fx.dispose(); parts?.skyline?.dispose(); parts?.streets?.dispose(); parts?.quarters.dispose(); stage?.dispose(); stage = null; parts = null; }
 
   /** Cells -> surface pixels, as the last frame's camera sees them (the ground). */
   function toScreen(view, wx, wy) { return project(wx, wy, 0); }

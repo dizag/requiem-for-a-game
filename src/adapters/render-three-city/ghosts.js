@@ -6,7 +6,8 @@
 // eyes until the model has loaded (or when it does not).
 // As the 2D canvas (draw.js ghostCol / drawGhost): its own colour; blue and blinking while a hero
 // it fears is on power (frightFor); eaten, its model fades out where it was hit (ghost.eatenFadeS),
-// then only its eyes fly home. Only the ghosts the View lets
+// then only its eyes fly home — or, in a maze with portals, nothing at all: it waits inside the
+// centre one (in-gate.js). Only the ghosts the View lets
 // this viewer see in the maze (see.maze) are drawn.
 import * as THREE from "three";
 import { DIRS, yawOf, yawOfWay } from "./coords.js";
@@ -16,6 +17,7 @@ import { GhostShadow } from "./ghost-shadow.js";
 import { freeMaterials, freeShapes } from "./free-own.js";
 import { glowPoolOf } from "./glow-pool.js";
 import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
+import { guardInGate } from "../render-canvas2d/in-gate.js";
 import { GhostPaint } from "./ghost-paint.js";
 import { buildNeonTrim, neonOf } from "./neon-trim.js";
 
@@ -94,12 +96,12 @@ export class Ghosts {
 
   /** @param {Object} view  @param {number} [dt] seconds since the last frame  @param {{calm?:boolean}} [ex] the frame's extras */
   update(view, dt = 0, ex) {
-    const { cellM, ghost } = this.cfg, off = ghost.model.offDeg * Math.PI / 180, shown = view.ghosts.filter((g) => !g.see || g.see.maze);
+    const { cellM, ghost } = this.cfg, off = ghost.model.offDeg * Math.PI / 180, shown = view.ghosts.map((g, n) => ({ g, inside: guardInGate(view, n) })).filter(({ g }) => !g.see || g.see.maze);
     const scared = frightFor(view, view.me, !!(ex && ex.calm));
-    this.drawn = shown.map((g) => String(g.ci));
+    this.drawn = shown.filter((s) => !s.inside).map(({ g }) => String(g.ci));
     while (this.list.length < shown.length) this.list.push(this.#make());
     this.list.forEach((m, i) => {
-      const g = shown[i];
+      const g = shown[i]?.g, inside = !!shown[i]?.inside;
       m.g.visible = m.shade.visible = m.halo.visible = !!g;
       m.ci = g ? g.ci : null;
       if (!g) { m.chase = m.fly = m.fade = null; m.wasEaten = undefined; return; }
@@ -114,7 +116,8 @@ export class Ghosts {
       const want = chaseMoving(m.chase, ghost.chase) ? yawOfWay(m.chase.vx, m.chase.vy, off) : yawOf(g.h, off);
       m.fly = m.fly ? stepFlight(m.fly, want, dt, ghost.flight) : startFlight(want);
       this.shadow.place(m.shade, g.x * cellM, g.y * cellM);
-      m.shade.visible = m.halo.visible = !g.eaten;
+      m.shade.visible = m.halo.visible = !g.eaten && !inside;
+      m.g.visible = !inside || !!m.fade;              // in a portal: only the hit one's fading model
       this.pool.place(m.halo, m.chase.x, m.chase.y); this.pool.paint(m.halo, color);
       if (m.ship) {                                  // the model; eaten: it fades, then only the eyes fly home
         m.ship.visible = !g.eaten || !!m.fade; m.look.visible = !!g.eaten && !m.fade;

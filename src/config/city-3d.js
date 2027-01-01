@@ -1,9 +1,12 @@
+import { CITY_GATES } from "./city-gates.js";
+
 // src/config/city-3d.js — the 3D city renderer's numbers (src/adapters/render-three-city).
 // Metres in the scene; one maze cell is `cellM` metres. Colours are 0xRRGGBB.
 // The render choice: ?render=city in the page address (the 2D canvas stays the default).
 export const CITY_3D = Object.freeze({
   query: { key: "render", value: "city" },
   cellM: 40,                         // one maze cell
+  gates: CITY_GATES,                 // the portals (city-gates.js)
   // the graphics card: maxDpr the sharpest the 3D canvas gets (x the screen's CSS px); lostReloadS how
   // long the picture may stay lost (black) before the page reloads itself
   gpu: { antialias: true, maxDpr: 3, lostReloadS: 4 },

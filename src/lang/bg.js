@@ -73,6 +73,7 @@ export default {
   "load.amount": "{done}/{all} · {mb} MB",
   "load.hero": "твоят кораб",
   "load.ghost": "корабите-стражи",
+  "load.gate": "порталите",
   "load.buildings": "сградите на града",
   "load.nature": "дърветата и камъните",
   "load.landmark": "забележителност",

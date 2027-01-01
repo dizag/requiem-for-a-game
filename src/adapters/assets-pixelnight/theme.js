@@ -94,6 +94,13 @@ const PIXEL_NIGHT = {
            // 2026-12-14: "too big" at 74 px, ~1.5 squares), min/max px; px, ms, degrees
            ring: { cells: 1.5, min: 28, max: 90, w: 1.25, alpha: 0.7, glow: 6, ticks: 36, tickLen: 3, majorEvery: 6, majorLen: 7,
                    tickAlpha: 0.55, spinMs: 12000, arcDeg: 40, arcW: 2.5, arrow: 11, lift: 3 } },
+  // the portals in the flat look (render-canvas2d/gates.js): radii in cells
+  // (centre, edge), inner = the plasma's share of it, arcs in radians; look =
+  // each state: fill the plasma's strength, alpha the ring's, turns or still
+  gates: { stone: "#8d8676", stoneW: 5, sign: "#58b4ff", signW: 2.5, signs: 8, signArc: 0.35,
+           plasma: "#2f8dff", inner: 0.85, centreR: 1.3, edgeR: 0.95, turnMs: 3000,
+           look: { rest: { fill: 0, alpha: 0.5, turns: false }, active: { fill: 0.55, alpha: 1, turns: true },
+                   burst: { fill: 0.95, alpha: 1, turns: true } } },
   // artifacts T11: the artifacts' drawings (artifacts.js DRAW, in the pack
   // HUD and on the floor) and the maze's marks: pile = a floor pile's side
   // in cells, halo = the ring round a hero whose selected slot is a shield

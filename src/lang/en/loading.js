@@ -7,6 +7,7 @@ export default {
   "load.amount": "{done}/{all} · {mb} MB",
   "load.hero": "your ship",
   "load.ghost": "the guard ships",
+  "load.gate": "the portals",
   "load.buildings": "the city's buildings",
   "load.nature": "the trees and rocks",
   "load.landmark": "a landmark",
