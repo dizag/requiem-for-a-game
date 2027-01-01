@@ -11,7 +11,7 @@ import { warmFx } from "./fx-warm.js";
 export class Fx {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D */
   constructor(scene, cfg) {
-    this.cfg = cfg; this.kit = new FxKit(scene, cfg); this.watch = new FxWatch(); this.live = []; this.trails = new Map(); this.auras = new Map();
+    this.cfg = cfg; this.kit = new FxKit(scene, cfg); this.watch = new FxWatch(cfg.fx.gapTicks); this.live = []; this.trails = new Map(); this.auras = new Map();
   }
 
   /**
@@ -30,7 +30,7 @@ export class Fx {
   #inMetres(ev, at) {
     const { cellM, hero, ghost } = this.cfg, m = (c) => c * cellM, ground = this.cfg.decal.liftM;
     const base = { ...ev, x: m(ev.x ?? ev.x1), z: m(ev.y ?? ev.y1), ground };
-    const height = { blast: ground, zap: ghost.hoverM, wreck: hero.hoverM, jump: hero.hoverM };
+    const height = { blast: ground, zap: ghost.hoverM, appear: hero.hoverM, leave: hero.hoverM, jump: hero.hoverM };
     const extra = { zap: () => ({ color: at.ghostColor(ev.ci) }),
                     jump: () => ({ from: { x: m(ev.x0), z: m(ev.y0) } }),
                     blast: () => ({ cells: ev.cells.map((c) => ({ x: m(c.x), z: m(c.y) })) }) };

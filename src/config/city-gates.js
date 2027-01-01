@@ -5,15 +5,31 @@ const TURN = 2 * Math.PI;
 
 export const CITY_GATES = Object.freeze({
   url: "media/city/models/portal.glb",
-  // metres per unit of the model (the opening is 1.72 units in radius)
-  scale: Object.freeze({ centre: 20, edge: 15 }),
-  heightM: 40,            // the middle of the rings: the ships' flying height
+  // scale: metres per unit of the model (the opening is 1.72 units in radius);
+  // heightM: the middle of the rings; a ship flies at 40 m, through the
+  // middle of an edge one and the lower half of the centre one (whose rings
+  // would stand in the water if they hung lower)
+  kinds: Object.freeze({
+    centre: Object.freeze({ scale: 20, heightM: 62 }),
+    edge: Object.freeze({ scale: 15, heightM: 40 }),
+  }),
+  // the stone's colours by material name, the signs another shade that
+  // stands out: near the maze's own stones, not brown (owner 2027-01-01). Here the night's dark plinths; a
+  // look with other stones gives its own (city-looks.js)
+  paint: Object.freeze({
+    stone_base: 0x2a3150, stone_maya: 0x2a3150, stone_zodiac: 0x242a46,
+    signs_base: 0x5a6690, signs_maya: 0x5a6690, signs_zodiac: 0x5a6690,
+  }),
+  stains: Object.freeze([0.84, 1.14]),   // the stone's darkest and lightest stains, times its colour
+  // the signs light up as the rings turn: so the turning is seen from far (owner 2027-01-01)
+  signs: Object.freeze({ glow: 0x35b6ff, rest: 0, active: 1.6 }),
   poolRadius: 1.72,
   octaves: 2,             // layers of the plasma's noise: fewer is lighter
-  // speed: the full one, its sign is the way; step: at rest a sign stands at the top
+  // speed: the full one, its sign is the way; step: at rest a sign stands at the top;
+  // blocks: the stone in so many blocks, every other one times `dark` (a plain ring does not seem to turn)
   rings: Object.freeze({
-    maya: Object.freeze({ speed: 1.5, step: TURN / 20 }),
-    zodiac: Object.freeze({ speed: -1.1, step: TURN / 12 }),
+    maya: Object.freeze({ speed: 2, step: TURN / 20, blocks: 10, dark: 0.74 }),
+    zodiac: Object.freeze({ speed: -1.5, step: TURN / 12, blocks: 12, dark: 0.74 }),
     plasma: Object.freeze({ speed: 3.2, step: TURN }),
   }),
   motion: Object.freeze({

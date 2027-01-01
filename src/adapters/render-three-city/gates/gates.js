@@ -4,9 +4,9 @@
 // page's (the frame's extras.gates). A portal runs for either reason.
 import { freeMaterials, freeShapes } from "../free-own.js";
 import { createMotion } from "./motion.js";
-import { facing } from "./facing.js";
+import { placing } from "./placing.js";
 import { Portal } from "./portal.js";
-import { weather } from "./stone.js";
+import { paint, weather } from "./stone.js";
 
 const placesOf = (gates) => gates.map((g) => `${g.x},${g.y},${!!g.centre}`).join(" ");
 
@@ -23,7 +23,9 @@ export class Gates {
     model.traverse((o) => {
       if (!o.isMesh || o.name.startsWith("plasma")) return;
       o.castShadow = o.receiveShadow = true;
-      weather(o.material, this.cfg.gates.octaves);
+      const cfg = this.cfg.gates, [part, what] = o.name.split("_");
+      paint(o.material, cfg.paint);
+      if (what === "stone") weather(o.material, cfg, cfg.rings[part]);
     });
     this.model = model;
   }
@@ -37,10 +39,11 @@ export class Gates {
     const { cellM, gates: cfg } = this.cfg;
     this.#clear();
     this.list = gates.map((g) => {
+      const at = placing(view, g), { scale, heightM } = cfg.kinds[at.kind];
       const portal = new Portal(this.model, cfg), o = portal.object;
-      o.position.set(g.x * cellM, cfg.heightM, g.y * cellM);
-      o.rotation.y = facing(view, g);
-      o.scale.setScalar(g.centre ? cfg.scale.centre : cfg.scale.edge);
+      o.position.set(at.x * cellM, heightM, at.y * cellM);
+      o.rotation.y = at.turn;
+      o.scale.setScalar(scale);
       this.scene.add(o);
       return { portal, motion: createMotion(cfg) };
     });

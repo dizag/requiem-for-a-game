@@ -14,7 +14,7 @@ import { ArcSparks } from "./fx-shock-sparks.js";
 const CENTRE = {
   bomb:  (ev) => [ev.x, ev.ground, ev.z],
   ghost: (ev) => [ev.x, ev.y, ev.z],
-  boat:  (ev) => [ev.x, ev.y, ev.z],
+  ship:  (ev) => [ev.x, ev.y, ev.z],
   land:  (ev) => [ev.x, ev.ground, ev.z],
 };
 
@@ -96,5 +96,5 @@ class Shock {
   }
 }
 
-/** @param {"bomb"|"ghost"|"boat"|"land"} kind  @returns {{update(dt): boolean, dispose(): void}} */
+/** @param {"bomb"|"ghost"|"ship"|"land"} kind  @returns {{update(dt): boolean, dispose(): void}} */
 export function makeShock(kit, ev, cfg, kind) { return new Shock(kit, ev, cfg, kind); }

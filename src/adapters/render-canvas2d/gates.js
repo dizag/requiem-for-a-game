@@ -2,7 +2,9 @@
 // look: a ring that lies still at rest; active, its signs turn and plasma
 // fills it, brighter as someone is about to come out. World space.
 //   gateState(gate, near)  -> "rest" | "active" | "burst" (pure)
-//   drawGates(ctx, P, gates, near, simMs, CELL)   P: the theme's "gates"
+//   drawGates(ctx, P, view, near, CELL)   P: the theme's "gates"
+import { houseMiddle } from "./house-middle.js";
+
 const TAU = Math.PI * 2;
 
 export const gateState = (gate, near) => {
@@ -29,10 +31,10 @@ function drawGate(ctx, P, look, { x, y, r }, turn){
   ctx.restore();
 }
 
-export function drawGates(ctx, P, gates, near, simMs, CELL){
-  gates.forEach((g, i) => {
+export function drawGates(ctx, P, v, near, CELL){
+  v.plugins.gates.gates.forEach((g, i) => {
     const look = P.look[gateState(g, !!near?.[i])];
-    const r = CELL * (g.centre ? P.centreR : P.edgeR);
-    drawGate(ctx, P, look, { x: g.x * CELL, y: g.y * CELL, r }, turnOf(P, look, simMs));
+    const r = CELL * (g.centre ? P.centreR : P.edgeR), at = g.centre ? houseMiddle(v, g) : g;
+    drawGate(ctx, P, look, { x: at.x * CELL, y: at.y * CELL, r }, turnOf(P, look, v.simMs));
   });
 }

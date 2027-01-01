@@ -3,31 +3,41 @@
 //   blast  {x, y, cells}  a bomb went off: its cell and the cells its flames reached
 //   zap    {x, y, ci}     a ghost was eaten (ci: its colour index) where it was hit: its last place
 //                         before (an eaten ghost is sent home the same tick)
-//   wreck  {x, y, id}     a hero went down
+//   appear {x, y, id}     a hero came onto the streets (out of its portal, or back)
+//   leave  {x, y, id}     a hero is gone from them (caught, or left): its last place there
 //   jump   {x0, y0, x1, y1, id}  a hero jumped (from, to)
 // trailed(view): the heroes that leave a speed trail when they move (every living one: owner
 // 2026-12-12 "always when you move"); powered(view): the heroes in power time (the electric aura).
 const key = (p) => `${p.x},${p.y}`;
 const arts = (view) => (view.plugins && view.plugins.artifacts) || null;
+// the heroes on the streets: alive, not out by the exit, not waiting inside a portal
+const onStreets = (view) => {
+  const inside = new Set(view.plugins?.gates?.ships ?? []);
+  return new Map((view.heroes ?? []).filter((h) => h.alive && !h.done && !inside.has(h.id)).map((h) => [h.id, { x: h.x, y: h.y }]));
+};
 
 export class FxWatch {
-  constructor() { this.bombs = new Map(); this.flames = new Set(); this.eaten = new Map(); this.at = new Map(); this.alive = new Map(); this.jumps = new Set(); this.primed = false; }
+  /** @param {number} [gapTicks]  two Views farther apart than this tell nothing (another maze, a page back from sleep) */
+  constructor(gapTicks = Infinity) { this.gapTicks = gapTicks; this.tick = 0; this.bombs = new Map(); this.flames = new Set(); this.eaten = new Map(); this.at = new Map(); this.ships = new Map(); this.attempt = null; this.jumps = new Set(); this.primed = false; }
 
-  /** @returns {Array<Object>} this frame's new events (none on the first View: nothing "just" happened) */
+  /** @returns {Array<Object>} this frame's new events (none on the first View, or after a gap: nothing "just" happened) */
   step(view) {
     const out = [], a = arts(view), bombs = new Map((a?.bombs ?? []).map((b) => [key(b), b]));
-    const flames = new Set((a?.flames ?? []).map(key)), first = !this.primed;
+    const flames = new Set((a?.flames ?? []).map(key)), first = !this.primed || Math.abs((view.tick ?? 0) - this.tick) > this.gapTicks;
+    this.tick = view.tick ?? 0;
+    const attempt = view.conquest?.attempt ?? null, anew = attempt !== this.attempt;   // a new attempt: the guards go back inside, nobody ate them
+    this.attempt = attempt;
     for (const [k, b] of this.bombs) if (!bombs.has(k) && flames.has(k)) out.push({ kind: "blast", x: b.x, y: b.y, cells: this.#arms(b, a.flames) });
     for (const g of view.ghosts ?? []) {
       const hit = this.at.get(g.ci) ?? g;
-      if (g.eaten && this.eaten.get(g.ci) === false) out.push({ kind: "zap", x: hit.x, y: hit.y, ci: g.ci });
+      if (g.eaten && !anew && this.eaten.get(g.ci) === false) out.push({ kind: "zap", x: hit.x, y: hit.y, ci: g.ci });
       this.eaten.set(g.ci, !!g.eaten);
       if (!g.eaten) this.at.set(g.ci, { x: g.x, y: g.y });
     }
-    for (const h of view.heroes ?? []) {
-      if (!h.alive && this.alive.get(h.id) === true) out.push({ kind: "wreck", x: h.x, y: h.y, id: h.id });
-      this.alive.set(h.id, !!h.alive);
-    }
+    const ships = onStreets(view);
+    for (const [id, at] of this.ships) if (!ships.has(id)) out.push({ kind: "leave", ...at, id });
+    for (const [id, at] of ships) if (!this.ships.has(id)) out.push({ kind: "appear", ...at, id });
+    this.ships = ships;
     const jumps = new Set();
     for (const j of a?.jumps ?? []) {
       const k = `${j.id}:${j.tick}`;

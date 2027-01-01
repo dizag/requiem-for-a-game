@@ -5,7 +5,13 @@ import { createGateSight, walkTo } from "../src/app/gates/near.js";
 import { shipInGate, guardInGate } from "../src/adapters/render-canvas2d/in-gate.js";
 import { gateState } from "../src/adapters/render-canvas2d/gates.js";
 import { createMotion, surgeAt } from "../src/adapters/render-three-city/gates/motion.js";
+import { readFileSync } from "node:fs";
+import { houseMiddle } from "../src/adapters/render-canvas2d/house-middle.js";
+import { placing } from "../src/adapters/render-three-city/gates/placing.js";
 import { facing } from "../src/adapters/render-three-city/gates/facing.js";
+import { cityLook } from "../src/app/city-look.js";
+import { CITY_LOOKS } from "../src/config/city-looks.js";
+import { CITY_3D } from "../src/config/city-3d.js";
 import { CITY_GATES } from "../src/config/city-gates.js";
 
 const N = { GATE_NEAR: 4, GATE_FAR: 5 };
@@ -64,6 +70,12 @@ test("motion: the rings turn first, the plasma opens before 1.5 s with one burst
   const tops = all.filter((f, i) => i && all[i + 1] && f.surge > all[i - 1].surge && f.surge >= all[i + 1].surge);
   assert.equal(tops.length, 1);
 });
+test("motion: an active portal's rings do turn, the two stone ones opposite ways", () => {
+  const { angles } = play(createMotion(CITY_GATES), 3, () => ({ active: true })).at(-1);
+  assert.ok(angles.maya > 1, `maya ${angles.maya}`);
+  assert.ok(angles.zodiac < -1, `zodiac ${angles.zodiac}`);
+  assert.ok(angles.plasma > 1, `plasma ${angles.plasma}`);
+});
 test("motion: an open portal bursts again for the next one out", () => {
   const m = createMotion(CITY_GATES);
   play(m, 4, () => ({ active: true }));
@@ -80,17 +92,38 @@ test("motion: at rest the plasma closes and a sign settles at the top", () => {
   assert.equal(surgeAt(Infinity, 0.28), 0);
 });
 
-test("facing: an edge portal looks into the maze, the centre along the longer street", () => {
+test("facing: an edge portal looks into the maze", () => {
   const v = view([]);
-  assert.equal(facing(v, { x: 0, y: 1, centre: false }), 0);
-  assert.equal(facing(v, { x: 9, y: 1, centre: false }), Math.PI);   // the long street runs to -x
-  assert.equal(facing(v, { x: 5, y: 3, centre: true }), 0);
+  assert.equal(facing(v, { x: 0, y: 1 }), 0);
+  assert.equal(facing(v, { x: 9, y: 1 }), Math.PI);   // the long street runs to -x
   const tall = { cols: 3, rows: 5, maze: "###" .concat("#.#", "#.#", "#.#", "###").split("").map((c) => +(c === "#")) };
-  assert.equal(facing(tall, { x: 1, y: 1, centre: false }), -Math.PI / 2);
-  assert.equal(facing(tall, { x: 1, y: 2, centre: true }), -Math.PI / 2);
+  assert.equal(facing(tall, { x: 1, y: 1 }), -Math.PI / 2);
+});
+
+const mapOf = (name) => {
+  const rows = readFileSync(new URL(`../mazes/${name}.txt`, import.meta.url), "utf8").split("\n").filter((r) => r && !r.startsWith(";"));
+  const y = rows.findIndex((r) => r.includes("C"));
+  return { cols: rows[0].length, rows: rows.length, maze: rows.join("").split("").map((c) => +(c === "#")), gate: { x: rows[y].indexOf("C"), y, centre: true } };
+};
+test("the centre portal stands across the middle of the guards' house, in both mazes", () => {
+  const classic = mapOf("maze-28x31-portals"), weave = mapOf("weave-50x70-portals");
+  assert.deepEqual(houseMiddle(classic, classic.gate), { x: 13.5, y: 15 });
+  assert.deepEqual(houseMiddle(weave, weave.gate), { x: 24.5, y: 34.5 });
+  assert.deepEqual(placing(classic, classic.gate), { kind: "centre", x: 13.5, y: 15, turn: -Math.PI / 2 });
+  assert.equal(placing(classic, { x: 0, y: 15, centre: false }).turn, 0);
 });
 
 test("the flat look: burst over active over rest", () => {
   const s = (g, near) => gateState({ on: false, burst: false, ...g }, near);
   assert.deepEqual([s({}), s({}, true), s({ on: true }), s({ on: true, burst: true })], ["rest", "active", "active", "burst"]);
+});
+
+test("by day the portals are of light grey stone, not brown, by night of the dark plinths'", () => {
+  const day = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, night = cityLook(CITY_3D, CITY_LOOKS, "neon").config;
+  for (const part of ["stone_base", "stone_maya", "stone_zodiac"]) {
+    const c = day.gates.paint[part], red = c >> 16, blue = c & 255;
+    assert.ok(red - blue <= 4, `${part} is brown`);
+  }
+  assert.deepEqual(Object.keys(day.gates.paint).sort(), Object.keys(night.gates.paint).sort());
+  assert.notEqual(night.gates.paint.stone_maya, day.gates.paint.stone_maya);
 });

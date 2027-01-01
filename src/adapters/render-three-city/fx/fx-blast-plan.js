@@ -1,7 +1,7 @@
 // render-three-city/fx/fx-blast-plan.js — where and when the parts of a blast go off (pure, no
 // Three.js): the spots a particle layer is spread over, each { x, y, z, delay } (metres, seconds).
 // centre: the blast itself; cells: the flame cross, each cell later the farther it is from the
-// middle (the fire runs out along the streets); fall: the path of a wreck dropping to the ground.
+// middle (the fire runs out along the streets).
 
 // keep at most max of the spots, evenly picked, the first (nearest) always in
 function thin(spots, max) {
@@ -32,20 +32,8 @@ export function crossSpots(ev, c) {
   return thin(spots, c.maxCells);
 }
 
-/** A wreck falling: c.spots points every c.stepSec down the free fall (c.gravity m/s²), not under the ground. */
-export function fallSpots(ev, c) {
-  const out = [];
-  for (let i = 0; i < c.spots; i++) {
-    const t = i * c.stepSec, y = ev.y - 0.5 * c.gravity * t * t;
-    if (y < ev.ground) break;
-    out.push({ x: ev.x + c.driftMps[0] * t, y, z: ev.z + c.driftMps[1] * t, delay: t });
-  }
-  return out;
-}
-
 /** Spots by layer "at": a table, so a new placement is one more line. */
 export const SPOTS = {
   centre: (ev) => [{ x: ev.x, y: ev.y, z: ev.z, delay: 0 }],
   cells: (ev, plan) => crossSpots(ev, plan.cross),
-  fall: (ev, plan) => fallSpots(ev, plan.fall),
 };

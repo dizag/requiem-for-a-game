@@ -1,7 +1,7 @@
 // render-three-city/fx/fx-blast.js — a blast: a white-hot flash, then layers of particles read from
 // the config (CITY_3D.fx.blast[kind].layers): a glowing core, darker real-coloured fire, fire running
 // out along the flame cross, rising dark smoke, sparks, embers and debris. Each layer says how it is
-// drawn (type: a point cloud or spark lines) and where it starts (at: centre, cells, fall).
+// drawn (type: a point cloud or spark lines) and where it starts (at: centre, cells).
 import { Cloud } from "./fx-blast-cloud.js";
 import { Streaks } from "./fx-blast-streaks.js";
 import { SPOTS } from "./fx-blast-plan.js";
@@ -31,5 +31,5 @@ class Blast {
   dispose() { for (const p of this.parts) p.dispose(); this.parts = []; }
 }
 
-/** @param {"bomb"|"boat"} kind  @param {Object} cfg CITY_3D.fx */
+/** @param {"bomb"} kind  @param {Object} cfg CITY_3D.fx */
 export function makeBlast(kit, ev, cfg, kind) { return new Blast(kit, ev, cfg.blast[kind]); }

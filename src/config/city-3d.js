@@ -117,14 +117,15 @@ export const CITY_3D = Object.freeze({
            chase: { perS: 8, snapCells: 1.5, minSpeed: 0.8, maxStepS: 0.05 },
            flight: { stiffness: 150, damping: 25, bankPerRate: 0.1, maxBankDeg: 22, slipPerRate: 1, maxSlipM: 5,
                      settle: 7, bobM: 3, bobPeriodS: 2.2, maxStepS: 0.05 } },
-  // the effects (render-three-city/fx/): blast: a bomb's or a downed boat's fire, smoke and sparks
-  // (fx-blast.js); shock: the electric shockwave of a blast, an eaten ghost, a landing (fx-shock.js);
+  // the effects (render-three-city/fx/): blast: a bomb's fire, smoke and sparks
+  // (fx-blast.js); shock: the electric shockwave of a blast, an eaten ghost, a ship that appears or leaves, a landing (fx-shock.js);
   // trail: behind a boat on a speed boost (fx-trail.js). Metres, seconds, 0xRRGGBB.
   fx: {
+    gapTicks: 40,   // 2 s: two Views farther apart start nothing (another maze, a page back from sleep)
     // blast (fx-blast.js): per kind a flash (kit.flash: colour, intensity, rangeM, seconds, upM over the
     // blast) and layers drawn in order (smoke first, so the fire glows over it). A layer: type cloud (points, fx-blast-cloud.js) | streaks (spark
     // lines, fx-blast-streaks.js); at centre | cells (the flame cross: cross.speedMps how fast the fire
-    // runs out, a spot per cell and one fillM before it, maxCells kept) | fall (a wreck's drop: fall.gravity, spots every stepSec, driftMps x/z);
+    // runs out, a spot per cell and one fillM before it, maxCells kept);
     // liftM (start that high), then Burst's options (fx-kit.js: count, tex, additive, life, speed, dir, up, radius, drag, gravity,
     // size, colors over life, alpha, spin, delay) and fadeIn (share of life), shade (per-puff brightness),
     // floor (stops on the street). Additive layers glow (hot core, sparks); the rest have real colour and
@@ -169,34 +170,6 @@ export const CITY_3D = Object.freeze({
             tailSec: 0.07, colors: [0xffffff, 0xffc050, 0xff3a08], floor: true },
         ],
       },
-      boat: {
-        flash: { color: 0xffc888, intensity: 3e4, rangeM: 240, seconds: 0.4, upM: 0 },
-        fall: { gravity: 28, spots: 16, stepSec: 0.1, driftMps: [0, 0] },
-        layers: [
-          // the smoke ball where it blew up
-          { type: "cloud", at: "centre", count: 50, tex: "smoke", life: [2, 3.2], speed: [8, 26], up: 0.6, radius: 10, drag: 1.4,
-            gravity: -4, size: [36, 110], colors: [0x8a5a44, 0x6e6864, 0x8a8682], alpha: [0.7, 0], spin: 0.5,
-            delay: [0.05, 0.3], fadeIn: 0.12, shade: [0.5, 1.15] },
-          { type: "cloud", at: "fall", count: 96, tex: "smoke", life: [1.4, 2.6], speed: [3, 10], radius: 5, drag: 1,
-            gravity: -4, size: [18, 64], colors: [0x7a5a48, 0x5e5854, 0x8a8682], alpha: [0.7, 0], spin: 0.6,
-            delay: [0.02, 0.12], fadeIn: 0.1, shade: [0.55, 1.15] },
-          { type: "cloud", at: "centre", count: 60, tex: "smoke", life: [0.6, 1.2], speed: [25, 70], radius: 6, drag: 4,
-            gravity: -6, size: [30, 76], colors: [0xfff0b0, 0xffc050, 0xff8a20, 0xd8440c, 0x7a3020, 0x5a4440],
-            alpha: [1, 0], spin: 1.2, fadeIn: 0.04, shade: [0.7, 1.1] },
-          // the wreck's fall: burning bits then a smoke trail down to the ground
-          { type: "cloud", at: "fall", count: 48, tex: "smoke", life: [0.3, 0.6], speed: [3, 10], radius: 4, drag: 2,
-            size: [16, 34], colors: [0xfff0b0, 0xff9a2a, 0xc0400c, 0x3a2420], alpha: [1, 0], spin: 1.5, shade: [0.75, 1.1] },
-          // more debris: the boat's pieces raining down
-          { type: "cloud", at: "centre", count: 20, tex: "spark", life: [1.6, 2.6], speed: [15, 60], up: 0.2, drag: 0.4,
-            gravity: 45, size: [6, 4], colors: [0x2a2018, 0x1a1412], alpha: [1, 0.6], spin: 7, floor: true },
-          { type: "cloud", at: "centre", count: 24, tex: "soft", additive: true, life: [0.2, 0.4], speed: [15, 50],
-            radius: 4, drag: 6, size: [32, 70], colors: [0xffffff, 0xfff2b0, 0xffa040, 0x501000], alpha: [0.9, 0] },
-          { type: "cloud", at: "centre", count: 16, tex: "spark", additive: true, life: [0.8, 1.5], speed: [30, 90], up: 0.3,
-            drag: 0.8, gravity: 40, size: [5, 2], colors: [0xffffff, 0xffd060, 0xff5a10], alpha: [1, 0.2], floor: true },
-          { type: "streaks", at: "centre", count: 16, life: [0.4, 0.9], speed: [70, 160], drag: 1.2, gravity: 50,
-            tailSec: 0.07, colors: [0xffffff, 0xffc050, 0xff3a08], floor: true },
-        ],
-      },
     },
     // the electric shockwave (fx-shock.js), per kind. lifeS: how long it lasts; waitS: a wait before
     // it starts. rings: maxM widest radius, growS to get there (ease: how hard it slows), lifeS/fade
@@ -232,14 +205,10 @@ export const CITY_3D = Object.freeze({
         sparks: { count: 110, lifeS: [0.2, 0.5], speed: [20, 65], up: 0, gravity: 40, drag: 2.5, size: [5, 1], windowS: 0.8,
                   additive: true, colors: [0xffffff, "ghost"] },
         flash: { color: "ghost", power: 7000, rangeM: 320, seconds: 0.35, upM: 0 } },
-      boat: { lifeS: 0.9,
-        rings: [{ face: true, maxM: 60, growS: 0.3, ease: 3, lifeS: 0.55, fade: 1.5, alpha: 1, edgeM: 1.6, trailM: 16, noiseM: 2, glowA: 0.8, edge: 0xfff4e0, glow: 0xff7a1f }],
-        bolt: { maxSeg: 400, arcS: 0.6, reforkS: [0.035, 0.06], blank: 0.08, flicker: [0.6, 1], fade: 1.2, growShare: 4, widthM: 5, taper: 0.3,
-                look: { core: 0.2, halo: 0.9, deep: 0.75 },
-                tree: { levels: 3, jag: 0.28, flat: 0, forks: 1.2, forkLen: [0.25, 0.5], forkTurn: 0.8, depth: 1, thin: 0.55, dim: 0.75 } },
-        arcs: { star: { n: 8, lenM: [30, 60], tall: 1, minGrow: 0.4, colors: [0xff7a1f, 0x14c8ff] } },
-        sparks: { count: 50, lifeS: [0.2, 0.4], speed: [15, 45], up: 0, gravity: 50, drag: 2.5, size: [5, 1], windowS: 0.5,
-                  additive: true, colors: [0xffffff, 0xffa040, 0x14c8ff] } },
+      // a ship appears or leaves: rings only, no fire, bolts or sparks (owner 2027-01-01), blue as the portals' plasma
+      ship: { lifeS: 1,
+        rings: [{ face: true, maxM: 70, growS: 0.45, ease: 3, lifeS: 0.7, fade: 1.5, alpha: 0.9, edgeM: 2, trailM: 20, noiseM: 2, glowA: 0.6, edge: 0xffffff, glow: 0x3fb4ff },
+                { maxM: 120, growS: 0.7, ease: 3, delayS: 0.06, lifeS: 0.95, fade: 1.8, alpha: 0.9, edgeM: 2, trailM: 26, noiseM: 3, glowA: 0.5, edge: 0xffffff, glow: 0x3fb4ff }] },
       // waitS: the 3D jump flies 16 frames (the theme's art.jumpFrames, ~0.27 s) before the boat lands
       land: { lifeS: 0.8, waitS: 0.3,
         rings: [{ maxM: 50, growS: 0.5, ease: 2.5, lifeS: 0.75, fade: 1.6, alpha: 0.9, edgeM: 1.6, trailM: 14, noiseM: 1, glowA: 0.4, liftM: 0.4, edge: 0xffffff, glow: 0x6fd0ff }],

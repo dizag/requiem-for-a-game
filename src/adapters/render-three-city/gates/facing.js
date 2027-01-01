@@ -1,6 +1,6 @@
-// src/adapters/render-three-city/gates/facing.js — which way a portal looks:
-// through it runs the street it stands on. Pure: (view, gate) -> the turn
-// about the vertical axis that points the model's +X along the street.
+// src/adapters/render-three-city/gates/facing.js — which way an edge portal
+// looks: along its longest street, into the maze. Pure: (view, gate) -> the
+// turn about the vertical axis that points the model's +X there.
 const WALL = 1;
 const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -13,14 +13,8 @@ function run(view, gate, [dx, dy]){
   return n;
 }
 
-// an edge portal looks into the maze; the centre one stands across its
-// longest street, and across the x street when both are as long
-const PICK = {
-  true: (len) => (len[2] + len[3] > len[0] + len[1] ? WAYS[2] : WAYS[0]),
-  false: (len) => WAYS[len.indexOf(Math.max(...len))],
-};
-
 export function facing(view, gate){
-  const [dx, dy] = PICK[!!gate.centre](WAYS.map((w) => run(view, gate, w)));
+  const len = WAYS.map((w) => run(view, gate, w));
+  const [dx, dy] = WAYS[len.indexOf(Math.max(...len))];
   return Math.atan2(0 - dy, dx);
 }

@@ -97,7 +97,7 @@ const PIXEL_NIGHT = {
   // the portals in the flat look (render-canvas2d/gates.js): radii in cells
   // (centre, edge), inner = the plasma's share of it, arcs in radians; look =
   // each state: fill the plasma's strength, alpha the ring's, turns or still
-  gates: { stone: "#8d8676", stoneW: 5, sign: "#58b4ff", signW: 2.5, signs: 8, signArc: 0.35,
+  gates: { stone: "#4f7ea3", stoneW: 5, sign: "#58b4ff", signW: 2.5, signs: 8, signArc: 0.35,
            plasma: "#2f8dff", inner: 0.85, centreR: 1.3, edgeR: 0.95, turnMs: 3000,
            look: { rest: { fill: 0, alpha: 0.5, turns: false }, active: { fill: 0.55, alpha: 1, turns: true },
                    burst: { fill: 0.95, alpha: 1, turns: true } } },

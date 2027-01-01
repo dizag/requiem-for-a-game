@@ -30,6 +30,7 @@ export function createMotion({ motion: M, rings }){
     step(dt, { active, burst = false }){
       const before = openness(drive);
       drive = approach(drive, active ? 1 : 0, active ? M.spinUp : M.spinDown, dt);
+      for (const name of names) turn(name, active, dt);
       const open = openness(drive);
       since += dt;
       const opened = before < 0.5 && open >= 0.5;

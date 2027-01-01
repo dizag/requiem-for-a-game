@@ -164,7 +164,7 @@ function createCanvas2D(opts){
     drawPlugins(v);
     drawArtifacts(v, false);
     drawSiege(v);
-    const gates = v.plugins?.gates?.gates; if (gates) drawGates(ctx, A.get("gates"), gates, ex?.gates, v.simMs, CELL);
+    if (v.plugins?.gates) drawGates(ctx, A.get("gates"), v, ex?.gates, CELL);
     const dc = door(v); if (dc) drawDoor(ctx, G, dc, v.simMs, CELL);
     ctx.restore();
 
