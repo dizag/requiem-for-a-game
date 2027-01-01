@@ -17,11 +17,11 @@ const PAGES = ["index.html", "admin.html"];
 test("the site command is an explicit list, no /app wildcard", () => {
   assert.ok(cmd, "a site command");
   assert.doesNotMatch(cmd, /\/app\/\*/);
-  for (const f of [...PAGES, "/app/src", "/app/mazes"]) assert.ok(cmd.includes(f), f);
+  for (const f of [...PAGES, "/app/src", "/app/mazes", "/app/media/start"]) assert.ok(cmd.includes(f), f);
 });
 
 test("every local file the two pages load is under the list", () => {
-  const listed = (f) => PAGES.includes(f) || /^(src|mazes)\//.test(f);
+  const listed = (f) => PAGES.includes(f) || /^(src|mazes|media\/start)\//.test(f);
   for (const page of PAGES) {
     const refs = [...read(page).matchAll(/(?:src|href)="([^"#?]+)"/g)].map((m) => m[1])
       .filter((r) => !/^[a-z]+:|^\/\//.test(r));

@@ -65,5 +65,5 @@ for (const [name, W, send] of [["fee", FeeWiring, "fee"], ["tempo", TempoWiring,
 test("index.html: a busy button spins, slower when motion is reduced", () => {
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(page, /\[aria-busy="true"\]::before\{[^}]*animation:busySpin/);
-  assert.match(page, /prefers-reduced-motion:reduce\)\{\[aria-busy="true"\]::before/);
+  assert.match(page, /prefers-reduced-motion:reduce\)\{:where\(button,\.stage-wait\)\[aria-busy="true"\]::before/);
 });

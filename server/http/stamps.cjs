@@ -10,10 +10,10 @@ const path = require("path");
 const crypto = require("crypto");
 
 const MAP_TAG = /<script type="importmap">([\s\S]*?)<\/script>/;
-const SRC_ATTR = /(<script\b[^>]*\bsrc=")([^"]+)(")/g;
+const SRC_ATTR = /(<(?:script|img)\b[^>]*\bsrc=")([^"]+)(")/g;
 const keyOf = (u) => "/" + u.replace(/^\.?\//, "");
 
-/** html with the list put in: merged into its import map, its own <script src> stamped */
+/** html with the list put in: merged into its import map, its own <script src> and <img src> stamped */
 function stampPage(html, to) {
   const list = Object.fromEntries(to);
   const map = MAP_TAG.exec(html);
