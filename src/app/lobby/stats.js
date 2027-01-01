@@ -6,7 +6,7 @@
 //     number not known yet is a dash, so the panel never changes its height
 import { t } from "../../lang/index.js";
 
-const ROWS = ["online", "today", "players", "mazes", "attacked"];
+const ROWS = ["online", "today", "mazes", "attacked"];
 const NONE = "—";
 
 function createStatsFeed({ fetch, now, cfg }){

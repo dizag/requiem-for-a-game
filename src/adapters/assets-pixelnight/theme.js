@@ -11,9 +11,9 @@ const PLAYERS = Object.freeze(["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd
                                "#ff8a3d", "#b48cff"]);
 const PIXEL_NIGHT = {
   bg: { fill: "#0b1826", waiting: "#04070f",
-        // the poster behind the waiting words: the sideways cut, how strong the one filling
-        // a wide screen behind the whole one is, and the dark foot (shares of the height) the words stand on
-        poster: { focusX: 0.62, behind: 0.22, footFrom: 0.62, footIn: "rgba(4,7,15,0)", footFull: 0.5, footOut: "rgba(4,7,15,.85)", textAt: 0.86 },
+        // the poster behind the waiting words: the sideways cut,
+        // and the dark foot (shares of the height) the words stand on
+        poster: { focusX: 0.62, footFrom: 0.62, footIn: "rgba(4,7,15,0)", footFull: 0.5, footOut: "rgba(4,7,15,.85)", textAt: 0.86 },
         vignetteIn: "rgba(14,26,58,0)", vignetteOut: "rgba(1,2,8,.9)" },
   wall: { shade: "rgba(0,0,0,.5)", body: "#2d5476", plate: "rgba(0,0,0,.16)",
           seam: "rgba(2,6,12,.62)", rim: "rgba(150,214,246,.30)",

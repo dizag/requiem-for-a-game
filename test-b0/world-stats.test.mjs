@@ -25,7 +25,7 @@ function rig(){
 }
 
 test("counts only: players by id, owned squares, awake owned mazes with an attacker", () => {
-  assert.deepEqual(rig().stats.read(), { online: 2, today: 3, players: 4, mazes: 2, attacked: 1 });
+  assert.deepEqual(rig().stats.read(), { online: 2, today: 3, mazes: 2, attacked: 1 });
 });
 
 test("a count is kept keepMs, then taken again", () => {

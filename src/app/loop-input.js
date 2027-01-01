@@ -32,14 +32,22 @@ export function installInput(L) {
       what a key does. Net only (pressDir): solo has no input delay, its codes stay as they were */
   function sawCell(d){
     const w = S.world, h = w.heroes[S.seat];
-    if (!h || w.keepsAhead?.(h, null)) return null;   // a portal sends it straight ahead (plugins/gates)
+    if (!h) return null;
     return seenCell({ x: h.x, y: h.y, h: h.h }, d, (cx, cy) => w.canEnter("hero", cx, cy), STEER.earlyMc, STEER.lateMc);
+  }
+  // owner 2027-01-02: while a portal sends my ship straight ahead (plugins/gates
+  // w.keepsAhead) a turn is dropped at the press: sent, it would land a few
+  // ticks later, at the first crossing outside, and turn the ship there
+  function keptAhead(){
+    const w = S.world, h = w.heroes[S.seat];
+    return !!h && !!w.keepsAhead?.(h, null);
   }
   // a net press to compass direction d: queued with the junction it means (none = null);
   // the code is worked out when it is sent (net-steer.js)
   const pressDir = (d) => steer.push({ d, seen: L.sawCell(d) });
   function turn(s){
     if (!L.playing()){ L.startOrNext(); return; }
+    if (keptAhead()) return;
     const gap = S.world.simMs - S.tapT;
     const dbl = gap >= 0 && gap < DBL_MS && S.tapDir === s;
     S.tapT = S.world.simMs; S.tapDir = s;
@@ -61,6 +69,7 @@ export function installInput(L) {
   // s: solo only, another hero of this world (the dev visit's bot, seat 1)
   function dir(d, s){
     if (!L.playing() || !(d >= 0 && d < 4)) return;
+    if (!(s >= 0) && keptAhead()) return;
     if (!net){ S.wantQ.push([s >= 0 ? s | 0 : S.seat, d | 0]); return; }
     // the net carries codes only: net-steer.js works them out when each is
     // sent, against the hero's heading then and the codes already stamped

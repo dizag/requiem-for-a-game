@@ -371,7 +371,7 @@ Firestore adapter serves it from its in-memory mirror, so it costs no Firestore 
 | nginx | exposed (`location = /stats`, zone `http`) |
 | Status | `200` |
 
-`{"online", "today", "players", "mazes", "attacked"}`, whole numbers only, no ids or names
+`{"online", "today", "mazes", "attacked"}`, whole numbers only, no ids or names
 ([server/http/world-stats.cjs](server/http/world-stats.cjs)). Counted at most every `STATS_KEEP_MS`
 (2000 ms). The page also times this answer and shows it as the lag.
 

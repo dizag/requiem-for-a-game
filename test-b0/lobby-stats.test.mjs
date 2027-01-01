@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createStatsFeed, statRows } from "../src/app/lobby/stats.js";
 import { LOBBY_STATS as CFG } from "../src/config/lobby-stats.js";
 
-const COUNTS = { online: 2, today: 3, players: 14, mazes: 9, attacked: 0 };
+const COUNTS = { online: 2, today: 3, mazes: 9, attacked: 0 };
 // each answer takes the next of `times`
 function feed(times, answer = { ok: true, json: async () => COUNTS }){
   let t = 0, i = 0;
@@ -30,7 +30,7 @@ test("no answer, or a refused one, is null", async () => {
 
 test("rows: every number has its label; the lag has its level; unknown = a dash, same rows", () => {
   const rows = statRows({ counts: COUNTS, lag: 42 }, CFG);
-  assert.deepEqual(rows.map((r) => r.value), ["2", "3", "14", "9", "0", "42 ms"]);
+  assert.deepEqual(rows.map((r) => r.value), ["2", "3", "9", "0", "42 ms"]);
   assert.equal(rows.at(-1).level, "good");
   assert.equal(statRows({ counts: COUNTS, lag: 150 }, CFG).at(-1).level, "fair");
   assert.equal(statRows({ counts: COUNTS, lag: 900 }, CFG).at(-1).level, "poor");

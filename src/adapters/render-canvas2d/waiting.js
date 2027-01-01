@@ -16,11 +16,9 @@ export const posterWhole = (pw, ph, W, H) => boxAt(Math.min(W / pw, H / ph), pw,
 const hasCome = (img) => !!(img && img.complete && img.naturalWidth);
 
 function drawPoster(ctx, P, W, H, img){
-  const size = [img.naturalWidth, img.naturalHeight, W, H], wide = W > H;
-  ctx.globalAlpha = wide ? P.behind : 1;     // a wide surface: a dim one fills it, the whole one stands on it
-  ctx.drawImage(img, ...posterFill(...size, P.focusX));
-  ctx.globalAlpha = 1;
-  if (wide) ctx.drawImage(img, ...posterWhole(...size));
+  const size = [img.naturalWidth, img.naturalHeight, W, H];
+  // once only (owner 2027-01-02): a wide surface shows all of it on the dark ground, a tall one is filled
+  ctx.drawImage(img, ...(W > H ? posterWhole(...size) : posterFill(...size, P.focusX)));
   const foot = ctx.createLinearGradient(0, H * P.footFrom, 0, H);
   foot.addColorStop(0, P.footIn); foot.addColorStop(P.footFull, P.footOut); foot.addColorStop(1, P.footOut);
   ctx.fillStyle = foot; ctx.fillRect(0, H * P.footFrom, W, H * (1 - P.footFrom));

@@ -41,10 +41,10 @@ test("the fill leaves no gaps; the whole one is all there, in the middle", () =>
   assert.ok(Math.abs(h - 800) < 1e-6 && y === 0 && Math.abs(x + w / 2 - 650) < 1e-6);
 });
 
-test("a wide surface gets both: the fill behind, the whole poster on it; a tall one only the fill", () => {
-  for (const [W, H, n] of [[1300, 800, 2], [460, 640, 1]]) {
+test("the poster is there once: the whole one on a wide surface, the fill on a tall one", () => {   // owner 2027-01-02: a big one showed behind a bright one
+  for (const [W, H, place] of [[1300, 800, posterWhole(854, 1192, 1300, 800)], [460, 640, posterFill(854, 1192, 460, 640, T.bg.poster.focusX)]]) {
     const { ctx, calls } = rec();
     drawWaiting(ctx, T, t, W, H, come);
-    assert.equal(names(calls).filter((c) => c === "drawImage").length, n);
+    assert.deepEqual(calls.filter((c) => c[0] === "drawImage").map((c) => c.slice(2)), [place]);
   }
 });

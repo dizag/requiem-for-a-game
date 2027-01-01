@@ -127,7 +127,7 @@ test("static files: kept by the browser (ETag, 304) and gzipped when asked", asy
 });
 
 test("/stats answers the injected counts, nothing else; no stats = no route", async () => {
-  const counts = { online: 1, today: 2, players: 3, mazes: 4, attacked: 0 };
+  const counts = { online: 1, today: 2, mazes: 4, attacked: 0 };
   const r = await (await serve({ stats: { read: () => counts } })).get("/stats");
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("cache-control"), "no-store");

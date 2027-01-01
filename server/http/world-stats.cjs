@@ -1,10 +1,9 @@
 // world-stats.cjs — WorldStats: what the start screen tells about the world
 // (GET /stats, owner 2027-01-02). Counts only: no id, name or address ever
 // leaves here.
-//   read() -> {online, today, players, mazes, attacked}
+//   read() -> {online, today, mazes, attacked}
 //     online    players with an open tab now (two tabs are one player)
 //     today     players seen since today's UTC midnight (the admin tab's count)
-//     players   every player there has been, the live ones included
 //     mazes     squares of the world map that have an owner
 //     attacked  mazes with an attacker inside now
 // One count is kept keepMs: many start screens ask, the rows are walked once.
@@ -36,7 +35,7 @@ class WorldStats {
     const rows = mergedRows(this.directory.rows(), live);
     const seen = statsOf({ rows, live, now, days: 1 });
     return {
-      online: seen.now, today: seen.today, players: rows.length,
+      online: seen.now, today: seen.today,
       mazes: this.homes.grid.all().filter((sq) => sq.owner !== null).length,
       attacked: [...this.rooms.values()].filter((r) => this.isAttacked(r)).length,
     };
