@@ -52,6 +52,7 @@ const { RoomWake } = require("./server/rooms/room-wake.cjs");
 const { SeatHandover } = require("./server/rooms/seat-handover.cjs");
 const { buildAdminSide } = require("./server/compose/admin-side.cjs");
 const { HttpRoutes } = require("./server/http/routes.cjs");
+const { WorldStats } = require("./server/http/world-stats.cjs");
 const { refuse, refuseC, sendX } = require("./server/protocol/wire.cjs");
 const { MessageRouter } = require("./server/protocol/message-router.cjs");
 const { buildJoinFlow } = require("./server/compose/join-side.cjs");
@@ -245,7 +246,8 @@ function startServer(port) {
   seats.start(); adminFeed.start(); vacancy.start(); eco.start(); netlog.start();
   srv.on("close", () => { adminFeed.stop(); eco.stop(); clanSide.stop(); linkSide.stop(); netlog.stop(); players.stop(); });
   // the HTTP side: /rooms, /room-map, /debug, /drop, /export and the static files
-  const routes = new HttpRoutes({ root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
+  const stats = new WorldStats({ tracker: players.tracker, directory: players.directory, homes, rooms: registry, records, conquests, clock, keepMs: L.STATS_KEEP_MS });   // /stats
+  const routes = new HttpRoutes({ stats, root: __dirname, debugOpen: DEBUG_OPEN, pass: ADMIN_PASS,
                                   rooms: registry, records, conquests, lockstep, homes, archive,
                                   tagOf: cidTag, mime: L.MIME, fs, clock,
                                   trustProxy: process.env.PAC_TRUST_PROXY === "1",   // Task 13: nginx

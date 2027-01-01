@@ -33,18 +33,18 @@ export class GlowPool {
     this.tex = fadeTexture();
   }
 
-  /** A new pool mesh in this colour (the caller adds it to the scene and removes it). */
-  make(color) {
+  /** A new pool mesh in this colour, this strong (the caller adds it to the scene and removes it). */
+  make(color, power = this.o.power) {
     const m = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending }));
-    m.renderOrder = 1; this.paint(m, color);
+    m.renderOrder = 1; m.userData.power = power; this.paint(m, color);
     return m;
   }
 
   /** Its colour (only when it changes). */
   paint(mesh, color) {
     if (mesh.userData.color === color) return;
-    mesh.userData.color = color; mesh.material.color.set(color).multiplyScalar(this.o.power);
+    mesh.userData.color = color; mesh.material.color.set(color).multiplyScalar(mesh.userData.power);
   }
 
   /** At (x, z) cells. */

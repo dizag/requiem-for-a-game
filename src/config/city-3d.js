@@ -63,7 +63,7 @@ export const CITY_3D = Object.freeze({
   // metalnessScale: less metal, so it is not dark
   // a soft pool of neon light on the ground under every hero and ghost (glow-pool.js; owner
   // 2026-12-12): radiusCells wide, its colour (a ghost's own, the heroes' hero) times power, liftM up
-  glowPool: { radiusCells: 1.2, power: 1.3, liftM: 0.4, hero: 0xffd23f },
+  glowPool: { radiusCells: 1.2, power: 1.3, liftM: 0.4, hero: 0xffd23f, heroPower: 0.5 },   // heroPower: the heroes' own, weaker (owner 2027-01-02)
   hero: { hoverM: 40, lengthM: 60,   // owner 2026-12-13: 15% smaller (was 70); the trail's nozzles and the aura with it
           look: { glow: 0.35, metalnessScale: 0.2, shade: 1 }, markerColor: 0xffd23f, yawOffsetDeg: 180,   // the .glb bow points to -X; shade: its colour times this (brighter than the boat before it: this hull is darker and was lost in the night)
           // the boat in its player's colour (hero-paint.js; owner 2026-12-22), by the model's material names: the hull
@@ -250,7 +250,7 @@ export const CITY_3D = Object.freeze({
   // the ground, redrawn every everyMs; ringCells: the player's colour ring under a boat (cells), ringW its width (2D px)
   decal: { pxPerCell: 48, liftM: 0.6, everyMs: 33, anisotropy: 8, ringCells: 0.62, ringW: 3,
            ringPxPerUnit: 4, ringLiftM: 0.2,   // the boat rings (hero-rings.js): sharpness, just over the sheet
-           tag: { font: "900 12px Arial, sans-serif", fill: "#ffffff", rim: "#10161f", edge: 3, stepDeg: 29, tall: 1.5 },   // the player's characters on the ring (ring-tag.js)
+           tag: { font: "bold 8px Arial, sans-serif", fill: "#0a0f1e", y: 7, tall: 1.4 },   // the player's characters in the ring (ring-tag.js): dark on its pool of light; by day there is none: white (city-looks.js)
   },
   // what stands up on the streets (props/): the towers' flags, the bombs, and a beacon (rings running out
   // from fromM to toM metres every periodS, a beam of light heightM tall) under every pile to pick up,

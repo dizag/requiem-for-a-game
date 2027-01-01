@@ -48,7 +48,7 @@
  *           flags while the owner is away)
  * @property {function(number): (string|null)} [seatTag] a seat -> its
  *           player's three characters (app/worldmap/tint.js tagOf), null
- *           when unknown; written on the ring under its ship (owner 2027-01-01)
+ *           when unknown; written in the ring under its ship (owner 2027-01-01)
  * @property {{cellMin:number, cellMax:number, edgeCells:number}} [desktop]
  *           the desktop numbers (src/config/desktop.js DESKTOP); the
  *           fixed-north camera needs them

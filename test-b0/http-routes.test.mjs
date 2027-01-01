@@ -20,7 +20,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".json": "application/json" 
 const live = (nick) => ({ readyState: 1, nick, __idx: 0 });
 const servers = [];
 after(() => { for (const s of servers) s.close(); });
-async function serve({ debugOpen = false } = {}) {
+async function serve({ debugOpen = false, stats = null } = {}) {
   const clock = { now: () => 105000 };
   const registry = new RoomRegistry({ endedMs: 60000, clock });
   const owned = { label: "Ann's maze" };
@@ -31,7 +31,7 @@ async function serve({ debugOpen = false } = {}) {
     lockstep: { joinFeasible: (r) => r.code !== "FULL" },
     homes: { grid: { byCode: (c) => (c === "MAZE-7" ? { form: "hex" } : null) } },
     archive: { list: () => [{ code: "OLD" }] },
-    tagOf: (cid) => "tag-" + cid, mime: MIME, fs, clock });
+    tagOf: (cid) => "tag-" + cid, mime: MIME, fs, clock, stats });
   const srv = http.createServer((req, res) => routes.handle(req, res));
   servers.push(srv);
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -124,4 +124,13 @@ test("static files: kept by the browser (ETag, 304) and gzipped when asked", asy
   const packed = await get("/index.html", { "Accept-Encoding": "gzip" });
   assert.equal(packed.headers.get("content-encoding"), "gzip");
   assert.equal(packed.text, a.text);   // the same page, unpacked by the browser
+});
+
+test("/stats answers the injected counts, nothing else; no stats = no route", async () => {
+  const counts = { online: 1, today: 2, players: 3, mazes: 4, attacked: 0 };
+  const r = await (await serve({ stats: { read: () => counts } })).get("/stats");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(JSON.parse(r.text), counts);
+  assert.equal((await (await serve()).get("/stats")).status, 404);
 });

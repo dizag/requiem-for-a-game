@@ -13,7 +13,7 @@ import { t } from "../../lang/index.js";
 
 /** The lobby's state. err is a lang key ("" = none). */
 function initial(){
-  return { open: false, err: "", refused: "", refusedArgs: null, owned: false, loading: null };
+  return { open: false, err: "", refused: "", refusedArgs: null, owned: false, loading: null, stats: null };
 }
 
 /** Pure updates: (state, ...args) -> new state. The store applies them by name. */
@@ -25,6 +25,8 @@ const update = {
   owned: (S, v) => ({ ...S, owned: !!v }),
   // the 3D models still coming ({done, all, mb}), or null: PLAY waits for them (owner 2026-12-12)
   loading: (S, v) => ({ ...S, loading: v || null }),
+  // the numbers under PLAY ({counts, lag}), or null: no answer (stats.js)
+  stats: (S, v) => ({ ...S, stats: v || null }),
 };
 
 /** A tiny store: get, apply(name, ...args) by the update table, subscribe. */
@@ -65,10 +67,10 @@ function rowsOf(S){
   return [...errors, enterRow(S)];
 }
 
-/** The panel's fixed texts: the title (id · nick), the nick field, CLOSE. */
+/** The panel's fixed texts: the title (id · nick), the nick field. */
 function panelOf(id, nick){
   return { title: t("lobby.title", { id }) + (nick ? " · " + nick : ""),
-           hint: t("lobby.nickHint", { id }), nick: nick || "", close: t("lobby.close") };
+           hint: t("lobby.nickHint", { id }), nick: nick || "" };
 }
 
 export { initial, update, createStore, rowsOf, panelOf };

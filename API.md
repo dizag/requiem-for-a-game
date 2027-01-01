@@ -31,7 +31,7 @@ the two disagree, this file and the code win.
 | Production | `https://<domain>` (nginx, [deploy/nginx/site.conf.template](deploy/nginx/site.conf.template)) | `wss://<domain>/room` |
 
 In production the relay runs behind nginx. nginx proxies only `/room`, `/ident`, `/auth-config`,
-`/rooms` and `/room-map` to the relay, and serves the static site itself. The other relay routes
+`/rooms`, `/room-map` and `/stats` to the relay, and serves the static site itself. The other relay routes
 (`/debug`, `/drop`, `/export`, `/client-log`) cannot be reached from outside (§2).
 
 ### 1.2 Conventions
@@ -362,6 +362,18 @@ Firestore adapter serves it from its in-memory mirror, so it costs no Firestore 
 - `.html`, `.js`, `.json`, `.txt`, `.css`, `.svg` and `.glb` are gzipped (`STATIC_GZIP`, level 6).
 - A missing file returns `404 404`.
 - In production nginx serves the static site itself, and this handler is dev-only.
+
+### 2.10 `GET /stats` — the start screen's numbers
+
+| | |
+|---|---|
+| Auth | none |
+| nginx | exposed (`location = /stats`, zone `http`) |
+| Status | `200` |
+
+`{"online", "today", "players", "mazes", "attacked"}`, whole numbers only, no ids or names
+([server/http/world-stats.cjs](server/http/world-stats.cjs)). Counted at most every `STATS_KEEP_MS`
+(2000 ms). The page also times this answer and shows it as the lag.
 
 ---
 

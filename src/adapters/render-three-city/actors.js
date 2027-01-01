@@ -81,7 +81,7 @@ export class Heroes {
   // pivot: where the hero is and its heading; tilt (inside it): the lean, the slide and the bob
   #make() {
     const pivot = new THREE.Group(), tilt = new THREE.Group(), body = this.#body();
-    const halo = this.pool.make(this.cfg.glowPool?.hero), shade = this.shadow.make();
+    const halo = this.pool.make(this.cfg.glowPool?.hero, this.cfg.glowPool?.heroPower), shade = this.shadow.make();
     tilt.add(body); pivot.add(tilt); this.scene.add(pivot, halo, shade);
     return { pivot, halo, shade, tilt, body, engines: enginesOf(body, this.cfg.hero.engines), flames: flamesOf(body, this.cfg.hero.flames), fly: null, chase: null, aim: null, boat: !!this.boat, alpha: 1, css: null };
   }

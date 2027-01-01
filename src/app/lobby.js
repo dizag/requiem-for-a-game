@@ -18,6 +18,8 @@
 import { createStore, rowsOf, panelOf } from "./lobby/model.js";
 import { createCommands } from "./lobby/commands.js";
 import { createView } from "./lobby/view.js";
+import { statRows } from "./lobby/stats.js";
+import { LOBBY_STATS } from "../config/lobby-stats.js";
 
 function createLobby(o){
   const shell = o.shell;
@@ -30,17 +32,28 @@ function createLobby(o){
   const view = createView(o.root, cmd);
   // any change while open repaints the list (only the list: the caret stays)
   store.subscribe((S) => { if (S.open) view.drawList(rowsOf(S)); });
+  // owner 2027-01-02: the numbers under PLAY; o.stats = the feed (stats.js)
+  const drawStats = () => view.drawStats(statRows(store.get().stats, LOBBY_STATS));
+  async function askStats(){
+    if (!o.stats) return;
+    const s = await o.stats.ask();
+    if (!store.get().open) return;
+    store.apply("stats", s);
+    drawStats();
+  }
+  const tick = () => { cmd.refresh(); askStats(); };
 
   function open(){
     if (store.get().open) return;
     store.apply("open", true);
     view.show();
     view.draw(panelOf(shell.myId(), shell.myNick()), rowsOf(store.get()));
+    drawStats();
     // containers-login Task 11: the account panel at the end of the panel
     if (o.account) o.account.mount(o.root.querySelector(".panel"));
     clearInterval(timer);
-    timer = setInterval(cmd.refresh, 2000);
-    cmd.refresh();
+    timer = setInterval(tick, 2000);
+    tick();
   }
 
   return {

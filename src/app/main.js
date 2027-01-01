@@ -30,6 +30,8 @@ import { replayBundle } from "../adapters/net-relay/catchup.js";
 import { createLoop, exitPick } from "./loop.js";
 import { bindPageClose } from "./page-close.js";
 import { createLobby } from "./lobby.js";
+import { createStatsFeed } from "./lobby/stats.js";
+import { LOBBY_STATS } from "../config/lobby-stats.js";
 import { createPreloader } from "./preloader.js";
 import { ModelsGate } from "./models-gate.js";
 import { ClientLog } from "./client-log.js";
@@ -363,8 +365,8 @@ const worldMap = new WorldMapWiring({ state, roots: { root: $("worldMap") },
   marks: () => command.marks(), onPick: mapPick, book: command.book, startOpen: true });
 // economy Task 14: the shop window and the owner's fee field. They send on
 // the room's net in a maze, else on the lobby socket (opened for the shop);
-// a SHOP button in the lobby panel and the HUD (not the world map: it opens
-// right above the HUD's, the row would show twice); a fee field in all three
+// a SHOP button in the HUD (not the world map: it opens
+// right above the HUD's, the row would show twice); a fee field in the HUD and the map
 const lobbyLine = () => { signals.ensurePresence(true); return state.presence; };
 const econNet = () => (state.cur && state.cur.net) || lobbyLine();
 const shop = new ShopWiring({ doc: document, net: econNet, wait: newWaitBook() });
@@ -419,15 +421,15 @@ const account = createAccount({ auth, book, ids, url: ROOM_URL, doc: document, p
   },
   playHere(){ resetPresence(); signals.ensurePresence(); },
 } });
-// the lobby panel's own parts, on every open: the account, the shop, the fee
+// the lobby panel's own parts, on every open: the account and the view toggle.
+// Owner 2027-01-02: no shop, fee, tempo or CLOSE before PLAY; they are under the maze
 const lobbyParts = { mount(host){
   account.mount(host);
-  shop.mount(slotIn(host, "shop")); fee.mount("lobby", slotIn(host, "fee"));
-  tempo.mount("lobby", slotIn(host, "tempo"));
   viewMode.paint();   // the panel's view toggle (a fresh clone)
 } };
 const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.bind(globalThis), onPick: play, line: lobbyLine,
   account: lobbyParts,
+  stats: createStatsFeed({ fetch: fetch.bind(globalThis), now: () => performance.now(), cfg: LOBBY_STATS }),
   // the list says the alerted maze has no attackers left: the alert is over
   onRooms(l){
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);

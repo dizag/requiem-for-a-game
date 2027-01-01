@@ -2,8 +2,8 @@
 // 2D power ring just outside it (draw.js heroCol / powerRing — shared, not copied). Each ring is
 // its own small flat sheet that moves with its boat every frame (owner 2026-12-12: painted on the
 // street sheet, ground-decal.js, it lagged behind the boat in steps and flickered). A sheet is
-// repainted only when its colour, power or tag changes. The player's three characters stand on the
-// ring's side nearest the viewer (ring-tag.js; owner 2027-01-01): the sheet turns with the camera.
+// repainted only when its colour, power or tag changes. The player's three characters stand in the
+// ring, upright for the viewer (ring-tag.js; owner 2027-01-02): the sheet turns with the camera.
 import * as THREE from "three";
 import { shipInGate } from "../render-canvas2d/in-gate.js";
 import { drawRingTag } from "../render-canvas2d/ring-tag.js";
@@ -24,7 +24,8 @@ export class HeroRings {
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = d.anisotropy;
     const sideM = 2 * half / CELL * this.cfg.cellM;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sideM, sideM),
-      new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, toneMapped: false }));   // solid: the boat over it hides it
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));   // see-through edges: cut hard, the small letters crumble
+    mesh.renderOrder = 2;   // over the pool of light (glow-pool.js), or it washes the characters out
     mesh.rotation.x = -Math.PI / 2; this.scene.add(mesh);
     return { mesh, canvas, tex, half, key: null };
   }
@@ -40,7 +41,7 @@ export class HeroRings {
     ctx.strokeStyle = col; ctx.lineWidth = this.cfg.decal.ringW;
     ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
     powerRing(ctx, this.T, pow, 0, 0, R);
-    drawRingTag(ctx, this.cfg.decal.tag, tag, R);
+    drawRingTag(ctx, this.cfg.decal.tag, tag);
     r.tex.needsUpdate = true;
   }
 

@@ -24,7 +24,7 @@ const READ_METHODS = new Set(["GET", "HEAD"]);   // final fix wave M8: /auth-con
 class HttpRoutes {
   constructor({ root, debugOpen, pass, rooms, records, conquests, lockstep, homes, archive, tagOf,
                 mime, fs, clock, idents, authWeb, store, trustProxy, home = "/index.html", clientLogOn = false, stamp = false,
-                sections = {}, banned = () => false }) {
+                sections = {}, banned = () => false, stats = null }) {
     this.root = root;               // the directory of the static files
     this.home = home;               // the page `/` serves (PAC_HOME_PAGE)
     this.debugOpen = debugOpen;     // PAC_DEBUG_OPEN=1: /debug and /drop open
@@ -54,6 +54,8 @@ class HttpRoutes {
       // owner 2026-12-12: what a phone's page reports (PAC_CLIENT_LOG=1 only; client-log.cjs)
       "/client-log": clientLog({ on: clientLogOn }),
     };
+    // owner 2027-01-02: stats = WorldStats (read(): counts only), the start screen's numbers
+    if (stats) this.table["/stats"] = (req, res) => { res.writeHead(200, JSON_HEAD); res.end(JSON.stringify(stats.read())); };
     // containers-login Task 2: idents = { tickets, limiter } (account-side.cjs)
     if (idents) {
       this.idents = idents;

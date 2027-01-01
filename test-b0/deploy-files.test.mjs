@@ -123,8 +123,8 @@ test("nginx: port 80 only ACME and a 301; 443 has the security headers", () => {
 });
 
 // the allow-list: the only relay paths the pages use (routes.cjs table,
-// src/app/*: fetch /auth-config, /rooms, /room-map, POST /ident, socket /room)
-const ALLOW = ["/room", "/ident", "/auth-config", "/rooms", "/room-map"];
+// src/app/*: fetch /auth-config, /rooms, /room-map, /stats, POST /ident, socket /room)
+const ALLOW = ["/room", "/ident", "/auth-config", "/rooms", "/room-map", "/stats"];
 
 test("nginx proxies only the allow-listed paths, each to its literal path", () => {
   const passes = ngx.match(/proxy_pass [^;]+;/g) || [];

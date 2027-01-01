@@ -61,9 +61,9 @@ test("lobby: the MY ROOM machine layer is gone", () => {
   assert.ok(!existsSync(new URL("../src/core/machine/lobby.js", import.meta.url)));
 });
 
-test("panelOf: title with the nick when there is one, the hint, the bar", () => {
+test("panelOf: title with the nick when there is one, the hint", () => {
   assert.deepEqual(panelOf("ABC123", ""), { title: "YOU: ABC123", hint: "display name — maps to ID ABC123 (optional)",
-                                            nick: "", close: "CLOSE MENU" });
+                                            nick: "" });
   assert.equal(panelOf("ABC123", "zed").title, "YOU: ABC123 · zed");
 });
 

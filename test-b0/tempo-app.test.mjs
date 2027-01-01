@@ -162,9 +162,9 @@ test("every tempo key exists in en and bg", () => {
   assert.equal(t("tempo.wait", { n: 9 }), "Next change in 9 s.");
 });
 
-test("index.html has tpl-tempo and the three slots; no markup in src/app/tempo", () => {
+test("index.html has tpl-tempo and the two slots; no markup in src/app/tempo", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /<template id="tpl-tempo">/); assert.equal(html.split('data-slot="tempo"').length - 1, 2);
+  assert.match(html, /<template id="tpl-tempo">/); assert.equal(html.split('data-slot="tempo"').length - 1, 1);
   assert.match(html, /id="hudTempo"/);
   assert.match(html, /type="range"[^>]*data-tempo-input/);
   for (const f of ["model", "view", "wiring"]) {

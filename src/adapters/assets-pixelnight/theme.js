@@ -30,8 +30,8 @@ const PIXEL_NIGHT = {
   hero: { power: "#fff2b0", glow: "rgba(255,214,110,.9)", rim: "rgba(255,240,180,.35)",
           dead: "rgba(155,165,185,.8)", marker: "rgba(120,240,255,.55)",
           mini: "#ffd94a",
-          // the player's three characters under the ship (ring-tag.js): r px from its middle
-          tag: { font: "bold 9px monospace", fill: "#ffffff", rim: "#0a1222", edge: 3, stepDeg: 22, tall: 1, r: 20 } },
+          // the player's three characters under the ship (ring-tag.js)
+          tag: { font: "bold 8px monospace", fill: "#ffffff", y: 21, tall: 1 } },
   // the admin page's map cards (render-canvas2d/whole.js): the ghost nest's
   // cells, the seats' start cells, the cells that start with an energizer,
   // the portal cells (terrain PORTAL)

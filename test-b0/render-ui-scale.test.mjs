@@ -52,7 +52,7 @@ test("follow-rotate (mobile): the same calls as before the fix, whatever uiScale
   const a = frames("follow-rotate", DESKTOP), b = frames("follow-rotate", big(2));
   assert.equal(hash(a.main), hash(b.main));
   assert.equal(hash(a.mini), hash(b.mini));
-  assert.ok(a.main.some((c) => c[0] === "fillText" && c[1] === "E") && a.main.some((c) => c[1] === "banner.newGame"));
+  assert.ok(a.main.some((c) => c[1] === "9E1") && a.main.some((c) => c[1] === "banner.newGame"));
 });
 
 test("fixed-north at uiScale 1 draws no UI scale", () => {

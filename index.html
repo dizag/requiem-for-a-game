@@ -264,8 +264,7 @@
     padding:13px 12px;text-align:left;font:inherit;font-size:14px;font-weight:700;
     background:#030614;color:#cfe0ff;border:1px solid rgba(77,242,255,.28);border-radius:12px;cursor:pointer}
   #menu .row.mine{border-color:rgba(255,94,200,.55);background:#160821}
-  /* owner 2026-12-06: PLAY is the menu's one call to action (the brightest);
-     CLOSE MENU and the shop step back to outlines */
+  /* owner 2026-12-06: PLAY is the menu's one call to action (the brightest) */
   #menu .row.mine{flex-direction:column;align-items:stretch;gap:4px;padding:16px 14px;
     color:#04121a;background:linear-gradient(180deg,#7dffb0,#16c96a);border:0;
     box-shadow:0 0 18px rgba(77,255,150,.55)}
@@ -275,7 +274,15 @@
   @media (min-aspect-ratio:1/1){#menu .panel{inline-size:100%}}
   #menu .row.mine:disabled{filter:grayscale(.7) brightness(.7);cursor:progress}   /* PLAY while the 3D models load */
   #menu .bar button.alt{background:transparent;color:#9fb0e8;border:1px solid rgba(159,176,232,.35)}
-  #menu .shop-btn{background:transparent;color:#ffd27a;border:1px solid rgba(255,210,122,.45)}
+  /* owner 2027-01-02: the world's numbers and the lag under PLAY, the value over its label */
+  #menu .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}
+  #menu .stats>div{display:flex;flex-direction:column-reverse;gap:2px;padding:8px 4px;text-align:center;
+    background:#030614;border:1px solid rgba(77,242,255,.18);border-radius:10px}
+  #menu .stats dt{font-size:11px;color:#9fb0e8}
+  #menu .stats dd{margin:0;font-size:17px;font-weight:700;color:#dfe6ff;font-variant-numeric:tabular-nums}
+  #menu .stats dd[data-level=good]{color:#7dffb0}
+  #menu .stats dd[data-level=fair]{color:#ffd27a}
+  #menu .stats dd[data-level=poor]{color:#ff8a8a}
   #menu .bar button{font:inherit;font-size:13px;font-weight:700;padding:8px 10px;
     color:#04121a;background:linear-gradient(180deg,#5ff2d8,#18b9d6);border:0;border-radius:10px;cursor:pointer}
   #menu .bar{display:flex;gap:6px}
@@ -542,7 +549,8 @@
 <div id="mazeWait" class="preload poster-page gone" role="status" aria-busy="false"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""><img class="poster-art poster-strip" src="media/start/strip.svg" width="854" height="1192" alt=""><div class="preload-box"><p class="wait-word" data-t="wait.maze">LOADING</p></div></div>
 <div id="market" hidden></div>
 <!-- the lobby's markup (src/app/lobby/view.js clones these) -->
-<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><div class="shop-slot" data-slot="shop"></div><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div><div class="bar"><button class="alt" data-x="close"></button><button type="button" class="alt" data-view-toggle hidden></button></div></div></template>
+<template id="lobbyStatTpl"><div><dt></dt><dd></dd></div></template>
+<template id="lobbyPanelTpl"><div class="panel"><h2></h2><div class="nickrow"><input id="lobbyNick" maxlength="20"></div><div class="list" id="roomList"></div><dl class="stats"></dl><div class="bar"><button type="button" class="alt" data-view-toggle hidden></button></div></div></template>
 <template id="lobbyErrTpl"><div class="err"></div></template>
 <template id="lobbyPickTpl"><button class="row mine"><span class="label"></span><span class="info"></span></button></template>
 <!-- PLAY while the 3D models still load: the same row, not clickable -->
@@ -585,8 +593,8 @@
 <!-- world-map Task 11: the world map (src/app/worldmap/view.js clones it) -->
 <template id="tpl-worldmap"><div class="worldmap"><h3 data-t="map.title"></h3><div class="wallet-map" data-slot="wallet"></div><div class="worldmap-scroll"><canvas width="1" height="1"></canvas></div><div class="worldmap-key" data-t="map.here"></div><p class="worldmap-key" role="status" data-map-note hidden></p><div class="own-row"><div class="fee-slot" data-slot="fee"></div><div class="tempo-slot" data-slot="tempo"></div></div></div></template>
 <!-- economy Task 14: the shop and the owner's fee field (src/app/shop/view.js
-     and src/app/fee/view.js clone these into each slot: the shop in the lobby
-     panel and the HUD, the fee also in the world map; [data-shop-x] / [data-fee-x] = a command, [data-t] = its key) -->
+     and src/app/fee/view.js clone these into each slot: the shop in the
+     HUD, the fee also in the world map; [data-shop-x] / [data-fee-x] = a command, [data-t] = its key) -->
 <template id="tpl-shop-btn"><button type="button" class="shop-btn" data-shop-x="open" data-t="shop.title"></button></template>
 <!-- owner 2026-12-13: the shop window sits in this modal (src/app/shop/view.js) -->
 <template id="tpl-shop-modal"><dialog class="shop-modal" aria-labelledby="shopTitle"></dialog></template>

@@ -100,6 +100,11 @@ server {
         limit_req zone=http burst=${BURST_HTTP} nodelay;
         proxy_pass $relay/rooms$is_args$args;
     }
+    # the start screen's numbers (counts only)
+    location = /stats {
+        limit_req zone=http burst=${BURST_HTTP} nodelay;
+        proxy_pass $relay/stats$is_args$args;
+    }
     # one room code's map
     location = /room-map {
         limit_req zone=http burst=${BURST_HTTP} nodelay;

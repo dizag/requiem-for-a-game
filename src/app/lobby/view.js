@@ -36,13 +36,23 @@ function createView(root, cmd){
     const el = root.querySelector(".list");
     if (el) el.replaceChildren(...rows.map(rowEl));
   }
+  // the numbers under PLAY: {label, value, level?} per cell of the <dl>
+  function statEl({ label, value, level = "" }){
+    const el = clone("lobbyStatTpl");
+    setText(el, "dt", label); setText(el, "dd", value);
+    el.querySelector("dd").dataset.level = level;
+    return el;
+  }
+  function drawStats(rows){
+    const el = root.querySelector(".stats");
+    if (el) el.replaceChildren(...rows.map(statEl));
+  }
   function draw(panel, rows){
     const p = clone("lobbyPanelTpl");
     setText(p, "h2", panel.title);
     const nick = p.querySelector("#lobbyNick");
     nick.placeholder = panel.hint;
     nick.value = panel.nick;
-    setText(p, "[data-x=close]", panel.close);
     // only the panel is the lobby's: the page's poster stays behind it
     const old = root.querySelector(".panel");
     if (old) old.replaceWith(p); else root.append(p);
@@ -79,7 +89,7 @@ function createView(root, cmd){
   root.addEventListener("change", change);
 
   return {
-    draw, drawList, drawTitle, showNick,
+    draw, drawList, drawStats, drawTitle, showNick,
     show(){ root.classList.add("show"); },
     hide(){ root.classList.remove("show"); },
     dispose(){

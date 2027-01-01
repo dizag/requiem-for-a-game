@@ -126,7 +126,7 @@ function createCanvas2D(opts){
     ctx.save();
     ctx.globalAlpha = a;
     ctx.translate(p[0], p[1]); cam.grow(ctx); ctx.scale(k, k);
-    drawRingTag(ctx, T.hero.tag, opts.seatTag ? opts.seatTag(seat) : null, T.hero.tag.r);
+    drawRingTag(ctx, T.hero.tag, opts.seatTag ? opts.seatTag(seat) : null);
     ctx.restore();
   }
 

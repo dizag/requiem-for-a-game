@@ -1,5 +1,5 @@
 // test-b0/player-tag.test.mjs — owner 2027-01-01: a player is known by the
-// first three characters of its ID: on the ring under its ship and, tiny, on its map
+// first three characters of its ID: in the ring under its ship and, on its map
 // squares (they replace the signs). The CID itself never leaves the relay.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -45,21 +45,38 @@ test("the map: an owned square carries its owner's tag, written in its bottom-ri
   assert.ok(t[0][2] > 80 && t[0][2] < 100 && t[0][3] > 80 && t[0][3] < 100);
 });
 
-const LOOK = { font: "9px a", fill: "#fff", rim: "#000", edge: 3, stepDeg: 30, tall: 1.5 };
+const LOOK = { font: "6px a", fill: "#fff", y: 4, tall: 1.5 };
 
-test("the ring's tag: letters left to right along its lower side, the middle one lowest; none: nothing", () => {
+test("the ring's tag: one plain word, across its middle, a little under it, no rim; none: nothing", () => {
   const ctx = recorder(), none = recorder();
-  drawRingTag(ctx, LOOK, "9E1", 20); drawRingTag(none, LOOK, null, 20);
-  assert.deepEqual(texts(ctx), ["9", "E", "1"]);
-  const spots = ctx.calls.filter((c) => c[0] === "translate").slice(0, 3);
-  assert.ok(spots[0][1] < 0 && spots[1][1] === 0 && spots[2][1] > 0);
-  assert.ok(spots[1][2] === 20 && spots[0][2] < 20 && spots[0][2] > 0);
-  const kinds = ctx.calls.map((c) => c[0]).filter((k) => k.endsWith("Text"));
-  assert.deepEqual(kinds, ["strokeText", "strokeText", "strokeText", "fillText", "fillText", "fillText"]);
+  drawRingTag(ctx, LOOK, "9E1"); drawRingTag(none, LOOK, null);
+  assert.deepEqual(texts(ctx), ["9E1"]);
+  assert.deepEqual(ctx.calls.find((c) => c[0] === "translate"), ["translate", 0, 4]);
+  assert.ok(!ctx.calls.some((c) => c[0] === "strokeText"));
   assert.equal(none.calls.length, 0);
+});
+
+test("the map: on my own square the tag is written once, over the here dot", () => {
+  const m = mapModel({ t: "map", here: { x: 0, y: 0 }, fog: [], squares: [{ x: 0, y: 0, whose: "mine", tag: "9E1" }] });
+  const ctx = recorder();
+  paintWorldMap(ctx, m, { cellPx: 100, palette: loadAssets().get("worldmap") });
+  const names = ctx.calls.map((c) => c[0] + (c[0] === "fillText" ? c[1] : ""));
+  assert.equal(names.filter((n) => n === "fillText9E1").length, 1);
+  assert.ok(names.indexOf("fillText9E1") > names.lastIndexOf("arc"));
 });
 
 test("every look of the city, and the classic one, says how the tag is written", () => {
   const looks = Object.keys(CITY_LOOKS.list).map((name) => cityLook(CITY_3D, CITY_LOOKS, name).config.decal.tag);
   for (const look of [...looks, loadAssets().get("hero").tag]) assert.deepEqual(Object.keys(LOOK).filter((k) => !look[k]), []);
+});
+
+test("the city: dark characters over the night's weaker pool of light, white ones by day", () => {
+  const look = (name) => cityLook(CITY_3D, CITY_LOOKS, name).config;
+  for (const n of ["neon", "neon-city"]) {
+    assert.equal(look(n).decal.tag.fill, "#0a0f1e", n);
+    assert.ok(look(n).glowPool.heroPower < look(n).glowPool.power, n);
+  }
+  const day = look("buildings");
+  assert.equal(day.glowPool, null);
+  assert.deepEqual(day.decal.tag, { ...CITY_3D.decal.tag, fill: "#ffffff" });
 });

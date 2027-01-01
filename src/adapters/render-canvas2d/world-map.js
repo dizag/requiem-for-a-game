@@ -18,7 +18,7 @@ const BADGE_FONT = 0.26; // the tempo badge's font size, as a part of the square
 const BADGE_PAD = 0.04;  // its distance from the square's corner, as a part of the square
 const BADGE_FAMILY = "monospace";
 const NUMBER_FONT = 0.26; // the maze number's font size, as a part of the square (top-right corner)
-const TAG_FONT = 0.2;     // the owner's three characters' font size (bottom-right corner), as a part of the square
+const TAG_FONT = 0.32;    // the owner's three characters' font size (bottom-right corner), as a part of the square
 
 // an owner's colour by its index (any integer, negatives too)
 const ownerColour = (owners, k) => owners[((k % owners.length) + owners.length) % owners.length];
@@ -85,7 +85,8 @@ function rimmed(ctx, P, r, text, part, y, baseline){
 const number = (ctx, P, c, r) => rimmed(ctx, P, r, String(c.no), NUMBER_FONT, r.y + r.s * BADGE_PAD, "top");
 const NUMBER = { true: number, false: () => undefined };
 // owner 2027-01-01: an owned square names its owner by three characters of
-// its ID, in tiny print in the bottom-right corner (it was a sign before)
+// its ID in the bottom-right corner (2027-01-02: bigger, to be read); mine is
+// written over the here dot
 const tag = (ctx, P, c, r) => rimmed(ctx, P, r, c.tag, TAG_FONT, r.y + r.s * (1 - BADGE_PAD), "bottom");
 const TAG = { true: tag, false: () => undefined };
 // owner 2026-12-08: my own squares carry a frame on the square's edge, a
@@ -131,7 +132,7 @@ function paintWorldMap(ctx, model, o){
     GOAL[c.goal === true](ctx, P.goal, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
     SIGN[c.fill === "market"](ctx, P, r);
-    TAG[typeof c.tag === "string"](ctx, P, c, r);
+    TAG[typeof c.tag === "string" && c.here !== true](ctx, P, c, r);
     NUMBER[Number.isInteger(c.no)](ctx, P, c, r);
     const box = { x: (c.x - b.x0) * px, y: (c.y - b.y0) * px, s: px }, fo = { alpha, f, c };
     CLAN[typeof c.clan === "string" && inset > 0](ctx, c, box, inset);
@@ -149,6 +150,7 @@ function paintWorldMap(ctx, model, o){
   dot(ctx, P, r);
   const clock = o.pingMs > 0 && Number.isFinite(o.t);
   PING[clock](ctx, P, r, clock ? (o.t % o.pingMs) / o.pingMs : 0);
+  TAG[typeof me.tag === "string"](ctx, P, me, r);
 }
 
 export { paintWorldMap, ownerColour };
