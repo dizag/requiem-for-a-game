@@ -82,6 +82,7 @@ const MIME = Object.freeze({
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json",
   ".webp": "image/webp",
+  ".svg": "image/svg+xml",
   ".txt": "text/plain; charset=utf-8",   // layout-картите (mazes/*.txt)
 });
 /* the static files (server/http/static-file.cjs; owner 2026-12-12: the phone downloaded everything

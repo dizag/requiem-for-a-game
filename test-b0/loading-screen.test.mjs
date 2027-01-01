@@ -1,23 +1,41 @@
-// loading-screen: owner 2026-12-12 — one component owns the start screen and the spinner over the game
+// loading-screen: owner 2026-12-12 — one component owns the start screen and the wait for a picked maze
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { LoadingScreen } from "../src/app/wait/loading-screen.js";
+import { createMazeWait } from "../src/app/wait/maze-wait.js";
+import { painted } from "../src/app/wait/painted.js";
 import { WaitBook } from "../src/app/wait/wait-book.js";
 
 const mk = () => {
-  const c = { t: 0, timers: [] }, stage = { hidden: false, textContent: "" }, start = { drawn: [], gone: false };
+  const c = { t: 0, timers: [] }, stage = { hidden: false }, start = { drawn: [], gone: false };
   const ls = new LoadingScreen({ start: { draw: (p) => start.drawn.push(p.done), hide: () => { start.gone = true; } },
-    stage, label: "Loading…", now: () => c.t, after: (ms, f) => c.timers.push(f), maxMs: 1000 });
+    maze: { show: (on) => { stage.hidden = !on; } }, now: () => c.t, after: (ms, f) => c.timers.push(f), maxMs: 1000, frames: 3 });
   return { c, stage, start, ls };
 };
 
-test("the spinner: hidden at first; a pick shows it; the first View hides it", () => {
+test("the spinner: hidden at first; a pick shows it; the new maze's third View hides it", () => {
   const { stage, ls } = mk();
-  assert.equal(stage.hidden, true); assert.equal(stage.textContent, "Loading…");
+  assert.equal(stage.hidden, true);
   ls.on("pick"); assert.equal(stage.hidden, false);
+  ls.on("opening");
+  ls.on("shown"); ls.on("shown"); assert.equal(stage.hidden, false);
   ls.on("shown"); assert.equal(stage.hidden, true);
   ls.on("shown"); assert.equal(stage.hidden, true);
+});
+
+test("the old maze still drawing after a pick does not hide it", () => {
+  const { stage, ls } = mk();
+  ls.on("pick"); for (let i = 0; i < 9; i++) ls.on("shown");
+  assert.equal(stage.hidden, false);
+});
+
+test("painted: after the frame is drawn, not in it; a hidden tab goes on after maxMs", async () => {
+  const mkP = () => { const c = { frames: [], timers: [], done: false };
+    const p = painted({ frame: (f) => c.frames.push(f), after: (ms, f) => c.timers.push([ms, f]), maxMs: 100 }).then(() => { c.done = true; });
+    return { c, p }; };
+  const seen = mkP(); seen.c.frames[0](); await Promise.resolve(); assert.equal(seen.c.done, false);
+  assert.equal(seen.c.timers[1][0], 0); seen.c.timers[1][1](); await seen.p; assert.equal(seen.c.done, true);
+  const hidden = mkP(); assert.equal(hidden.c.timers[0][0], 100); hidden.c.timers[0][1](); await hidden.p; assert.equal(hidden.c.done, true);
 });
 
 test("no answer: the cap hides it", () => {
@@ -28,7 +46,7 @@ test("no answer: the cap hides it", () => {
 
 test("the phone's bug: a View after the cap, the timer late — the spinner still goes", () => {
   const { c, stage, ls } = mk();
-  ls.on("pick"); c.t = 1200; ls.on("shown"); c.timers[0]();
+  ls.on("pick"); ls.on("opening"); c.t = 1200; ls.on("shown"); c.timers[0]();
   assert.equal(stage.hidden, true);
 });
 
@@ -74,7 +92,11 @@ test("WaitBook: a wait has() let go at the cap still gets its onOver when the ti
   assert.equal(over, 1);
 });
 
-test("index.html: #stageWait sits over the game, busy, hidden", () => {
-  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(page, /<div class="cv-box">.*<div id="stageWait" class="stage-wait" role="status" aria-busy="true" hidden><\/div>/s);
+test("the maze's wait: its word from the language file, shown and hidden by one class", () => {
+  const on = new Set(["gone"]), attrs = {}, word = { getAttribute: () => "wait.maze", textContent: "" };
+  const w = createMazeWait({ querySelectorAll: () => [word], setAttribute: (k, v) => { attrs[k] = v; },
+    classList: { toggle: (c, yes) => (yes ? on.add(c) : on.delete(c)) } }, (k) => "<" + k + ">");
+  assert.equal(word.textContent, "<wait.maze>");
+  w.show(true); assert.equal(on.has("gone"), false); assert.equal(attrs["aria-busy"], "true");
+  w.show(false); assert.equal(on.has("gone"), true); assert.equal(attrs["aria-busy"], "false");
 });

@@ -108,6 +108,8 @@ import { createExitConfirm } from "./view-mode/exit-confirm.js";
 import { createClansModal } from "./view-mode/clans-modal.js";
 import { WaitBook } from "./wait/wait-book.js";
 import { LoadingScreen } from "./wait/loading-screen.js";
+import { painted } from "./wait/painted.js";
+import { createMazeWait } from "./wait/maze-wait.js";
 import { startPage, marketAsking } from "./start-page.js";
 
 // ?lang=bg picks the language of every on-screen text (English otherwise);
@@ -298,10 +300,13 @@ const CLANS_PAGE = "clans.html"; // the clans page (src/clans/page), live with t
 // Market T8 fix round 1: any way into a maze (the alert bar, the map, an exit) closes the market page
 // owner 2026-12-12: every way in (PLAY, the map, a ?room= link, a portal) waits until the 3D models are in
 const modelsGate = new ModelsGate({ ready: !render.watchModels });
-// owner 2026-12-12: the one owner of what shows while the page loads (the start screen, the spinner
-// over the game); the rest only reports to it (loading.on) or listens (loading.watch)
-const loading = new LoadingScreen({ start: createPreloader($("preload"), t), stage: $("stageWait"), label: t("wait.maze"),
-  now: () => performance.now(), after: (ms, f) => { setTimeout(f, ms); }, maxMs: DEFAULTS.WAIT_MAX });
+// owner 2026-12-12: the one owner of what shows while the page loads (the start screen, the
+// poster while a maze opens); the rest only reports to it (loading.on) or listens (loading.watch)
+const loading = new LoadingScreen({ start: createPreloader($("preload"), t), maze: createMazeWait($("mazeWait"), t),
+  now: () => performance.now(), after: (ms, f) => { setTimeout(f, ms); }, maxMs: DEFAULTS.WAIT_MAX,
+  frames: DEFAULTS.WAIT_MAZE_FRAMES });
+// the poster is on the screen before the maze's building keeps the page busy
+const posterOut = () => painted({ frame: requestAnimationFrame, after: (ms, f) => { setTimeout(f, ms); }, maxMs: DEFAULTS.WAIT_PAINT });
 loading.watch((s) => { if (s.modelsIn) modelsGate.open(); });
 // owner 2026-12-12: the phone's own story on the relay's console (dev only: PAC_CLIENT_LOG)
 const clientLog = new ClientLog({ id: shell.cid, now: () => performance.now(),
@@ -312,7 +317,7 @@ const snapStory = () => { const i = state.cur?.loop.restored?.(); return i && !i
 const play = (pick) => { market.leave(); signals.releaseEcon(); heroBack.note(pick); loading.on("pick");
   const t0 = performance.now(), what = pick.kind + " " + (pick.code || "");
   clientLog.say("pick " + what + (modelsGate.ready ? "" : " (held: models loading)"));
-  return modelsGate.pass(() => opener.play(pick))
+  return modelsGate.pass(() => posterOut().then(() => { loading.on("opening"); return opener.play(pick); }))
     .then((r) => { clientLog.say("pick " + what + " open in " + Math.round(performance.now() - t0) + " ms" + snapStory()); return r; })
     .catch((e) => { clientLog.say("pick " + what + " failed: " + (e && e.message)); loading.on("stopped"); throw e; }); };
 // owner 2026-12-06: while I watch, BACK TO MY HERO plays the pick my hero came in by

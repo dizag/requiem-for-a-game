@@ -1,0 +1,10 @@
+<!-- the light along the white line between the two people on poster.webp: the same size as the picture, so the
+     page lays it over the picture with the same rule (index.html .poster-art); the page makes it flash -->
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="1192" viewBox="0 0 854 1192">
+  <defs><filter id="glow" filterUnits="userSpaceOnUse" x="-80" y="60" width="1014" height="1030"><feGaussianBlur stdDeviation="14"/></filter></defs>
+  <g fill="none" stroke-linecap="butt">
+    <path d="M894 120 L-40 1029" stroke="#4df2ff" stroke-width="40" filter="url(#glow)"/>
+    <path d="M894 120 L-40 1029" stroke="#b8fbff" stroke-width="12"/>
+    <path d="M894 120 L-40 1029" stroke="#fff" stroke-width="6"/>
+  </g>
+</svg>

@@ -154,6 +154,8 @@ export const TABLE = {
   // world-map Task 11: the page's world map, screen pixels per square
   // owner 2026-12-09: a click shows it was taken (a spinner) until the answer
   WAIT_MAX:       N("wait.maxMs",                      "plain",         1000,  60000,  "ms",    "A spinner (a placed bait, a purchase, a maze loading) stops by itself after this long if no answer came."),
+  WAIT_PAINT:     N("wait.paintMs",                    "plain",         0,     1000,   "ms",    "A picked maze: its building starts once the LOADING poster is on the screen, or after this long in a tab no one sees."),
+  WAIT_MAZE_FRAMES: N("wait.mazeFrames",               "plain",         1,     60,     "count", "A picked maze: how many of its pictures are drawn under the LOADING poster before the poster goes."),
   MARKET_WAIT_MS: N("wait.marketMs",                   "plain",         1000,  60000,  "ms",    "Market T7: how long a step onto a market waits for the relay's answer before it counts as refused and the player goes home."),
   WAIT_SPIN:      N("wait.spinMs",                     "plain",         200,   5000,   "ms",    "How long a spinner takes for one turn."),
   WORLDMAP_CELL_PX: N("worldMap.cell",                 "plain",         4,     200,    "px",    "The world map on the page: screen pixels per square."),
