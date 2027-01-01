@@ -11,7 +11,7 @@
 // this viewer see in the maze (see.maze) are drawn.
 import * as THREE from "three";
 import { DIRS, yawOf, yawOfWay } from "./coords.js";
-import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
+import { startChase, stepChase, noseOnWay } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { GhostShadow } from "./ghost-shadow.js";
 import { freeMaterials, freeShapes } from "./free-own.js";
@@ -116,7 +116,7 @@ export class Ghosts {
       if (justEaten && m.ship && m.chase) m.fade = { t: 0 };
       if (m.fade && (!g.eaten || (m.fade.t += dt) >= ghost.eatenFadeS)) { m.fade = null; this.#alpha(m, 1); }
       if (!m.fade) m.chase = m.chase ? stepChase(m.chase, g.x, g.y, dt, ghost.chase) : startChase(g.x, g.y);
-      const want = chaseMoving(m.chase, ghost.chase) ? yawOfWay(m.chase.vx, m.chase.vy, off) : yawOf(g.h, off);
+      const want = noseOnWay(m.chase, g.h, ghost.chase) ? yawOfWay(m.chase.vx, m.chase.vy, off) : yawOf(g.h, off);
       m.fly = m.fly ? stepFlight(m.fly, want, dt, ghost.flight) : startFlight(want);
       this.shadow.place(m.shade, g.x * cellM, g.y * cellM);
       m.shade.visible = m.halo.visible = !g.eaten && !inside;

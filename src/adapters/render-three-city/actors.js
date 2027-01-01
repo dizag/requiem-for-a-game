@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { batchStatic } from "./static-batch.js";
 import { yawOf, yawOfWay } from "./coords.js";
-import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
+import { startChase, stepChase, noseOnWay } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
 import { startAim, stepAim, angleOf } from "./engine-aim.js";
 import { takeEngines, enginesOf } from "./engine-rig.js";
@@ -113,7 +113,7 @@ export class Heroes {
       this.spots[i] = { x: p.x, y: p.y };                    // the ring: the hero's own place (hero-rings.js)
       // the boat flies after it (boat-chase.js); a jump carries it exactly; its nose: its own way
       h.chase = !h.chase || jump || p.down ? startChase(p.x, p.y) : stepChase(h.chase, p.x, p.y, dt, hero.chase);
-      const want = chaseMoving(h.chase, hero.chase) ? yawOfWay(h.chase.vx, h.chase.vy, o) : yawOf(v.h, o);
+      const want = noseOnWay(h.chase, v.h, hero.chase) ? yawOfWay(h.chase.vx, h.chase.vy, o) : yawOf(v.h, o);
       h.fly = h.fly ? stepFlight(h.fly, want, dt, hero.flight) : startFlight(want);
       // the boat's bow is its -X (left: +Z), the marker's tip its +X (left: -Z)
       const left = h.boat ? 1 : -1;
