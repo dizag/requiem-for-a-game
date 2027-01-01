@@ -42,3 +42,9 @@ test("its picture is asked for first, is there, and goes out under a stamped nam
 test("the live site gets the picture's folder", () => {
   assert.match(readFileSync(new URL("deploy/compose.prod.yml", root), "utf8"), /cp -r [^&]*\/app\/media\/start[^&]* \/site\/www\/media\//);
 });
+
+test("no script file holds back the first paint, and the early socket still runs before the game", () => {
+  const files = [...page.matchAll(/<script\b[^>]*\bsrc="[^"]+"[^>]*>/g)].map((m) => m[0]);
+  for (const s of files) { assert.match(s, /\bdefer\b|type="module"/); assert.doesNotMatch(s, /\basync\b/); }
+  assert.ok(files.findIndex((s) => s.includes("app/warm.js")) < files.findIndex((s) => s.includes("app/main.js")));
+});

@@ -1,5 +1,6 @@
 // src/app/warm.js — moved verbatim from index.html's inline <script> (task 6):
-// a classic script, loaded before the modules (not defer/async), same timing.
+// a classic script with defer: the first paint does not wait for it, and it still runs before
+// main.js (deferred scripts run in page order). Never async: a late run would open a second socket.
 // A ?room= link opens the relay socket here, before the module graph
 // runs: the handshake overlaps the app's start-up, as on the old page
 // whose classic scripts connected before load. The open event is

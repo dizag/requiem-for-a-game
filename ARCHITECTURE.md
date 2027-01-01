@@ -508,7 +508,7 @@ flowchart LR
   - the 3D renderer (`?render=city`);
   - plugin view modules;
   - the Firebase SDK (only when `/auth-config` returns 200).
-- **Preconnect.** [src/app/warm.js](src/app/warm.js) runs before the app module. For `?room=` links it
+- **Preconnect.** [src/app/warm.js](src/app/warm.js) is deferred: the first paint does not wait for it, and it runs before the app module. For `?room=` links it
   opens the WebSocket early and exposes it as `window.__PAC_WARM` for adoption.
 
 ## III.3 Component view
