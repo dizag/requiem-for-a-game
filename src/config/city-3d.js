@@ -296,7 +296,8 @@ export const CITY_3D = Object.freeze({
   // the cameras (camera-rig.js): follow — behind my boat, turning with it, looking aheadM past it;
   // On a screen narrower than wideAspect (a phone held upright) follow stands farther, by
   // wideAspect / aspect, at most maxScale times, so as much width of the city shows (owner
-  // 2026-12-12: "on mobile the camera is too close").
+  // 2026-12-12: "on mobile the camera is too close"; 2027-01-01: a little
+  // farther still, 2.1 -> 2.45, to see more of the map).
   // north — north up (desktop), following the boat; zoomed all the way out: the whole maze, inside
   // marginShare of the edges (corners topM high counted). The fog (light.fog) starts and ends that
   // much farther as the camera stands beyond follow.distanceM, so a far camera still sees the city.
@@ -304,7 +305,7 @@ export const CITY_3D = Object.freeze({
   // startM away; the wheel zooms by wheelStep a notch (exp), no nearer than minM, out to the whole
   // maze; a drag moves the view, which glides back to the boat (backPerS) holdMs after the last drag
   camera: { fovDeg: 40, followLerp: 6, nearM: 5, farM: 20000,
-            follow: { tiltDeg: 52, distanceM: 560, aheadM: 90, turnLerp: 7, wideAspect: 1.35, maxScale: 2.1 },
+            follow: { tiltDeg: 52, distanceM: 560, aheadM: 90, turnLerp: 7, wideAspect: 1.6, maxScale: 2.45 },
             north: { tiltDeg: 60, marginShare: 0.03, topM: 30 },
             look: { startM: 900, minM: 300, wheelStep: 0.12, holdMs: 4000, backPerS: 2 } },
   // the night city round the maze (skyline*.js; owner 2026-12-12: "a background like this", a neon
