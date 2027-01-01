@@ -1,5 +1,5 @@
 // render-canvas2d/ui-scale.js — the screen-space UI (banners, overlay texts,
-// emblems, P labels, the minimap) at the surface's UI scale u. The desktop
+// the minimap) at the surface's UI scale u. The desktop
 // surface is CSS px x devicePixelRatio (the app's surface.js), so its UI is
 // drawn x u to keep its CSS size; the mobile surface has u = 1.
 // inUi(ctx, u, draw): draw() under ctx.scale(u, u) — it draws in UI units

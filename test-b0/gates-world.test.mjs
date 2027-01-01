@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 
 const Base = await import("./fixtures/core.mjs");
 const { cellOf, shieldOn } = await import("../src/core/machine/util.js");
+const { withSeen } = await import("../src/core/input-code.js");
 
 const MAPS = ["maze-28x31-portals", "weave-50x70-portals"];
 const NUMBERS = { GATE_OPEN: 30, GATE_GAP: 20, GATE_HOLD: 20, GATE_MAX_WAIT: 120, GATE_BURST: 10,
@@ -53,6 +54,48 @@ test("a waiting ship stands still, is out of reach, and keeps its full shield fo
   until(w, () => !shieldOn(w, h) || !h.alive);
   assert.ok(Math.abs(w.tick - t0 - NUMBERS.SPAWN_SHIELD) <= 2, String(w.tick - t0));
   assert.equal(same(h, w.entryCell), false, "it has flown off");
+});
+
+// owner 2027-01-01: always straight ahead out of the centre portal, whatever
+// is pressed inside it or on the way out; the keys count again outside.
+// The codes go in as the players' do, with and without the junction seen.
+const KEYS = { left: 1, right: 2, back: 3 };
+const SEEN = { plain: () => null, seen: (w) => w.entryCell };
+for (const map of MAPS) for (const [name, key] of Object.entries(KEYS)) for (const [how, cell] of Object.entries(SEEN))
+  test(`${map}: "${name}" (${how}) does not turn a ship that leaves the centre portal`, () => {
+    const w = make(map, { nHeroes: 1 }), h = w.heroes[0], [x, y] = w.entryCell;
+    const code = withSeen(key, cell(w), w.COLS);
+    w.stepTick();
+    const d = h.h, cam = h.camTarget;
+    assert.equal(d, 0, "ahead is north");
+    for (let t = 0; cellOf(h).y > y - 2; t++){
+      assert.ok(t < 200, "never left");
+      assert.deepEqual([h.h, h.want, h.camTarget, h.x], [d, d, cam, x * w.SCALE], `tick ${t}`);
+      w.stepTick([code]);
+    }
+  });
+
+for (const map of MAPS) test(`${map}: a turn pressed in the portal that comes after the ship left does not bring it back`, () => {
+  for (let late = 0; late < 16; late++){
+    const w = make(map, { nHeroes: 1 }), h = w.heroes[0], [x, y] = w.entryCell;
+    until(w, () => w.tick > 1 && h.rest === 0);
+    for (let t = 0; t < late; t++) w.stepTick();
+    const was = h.y;
+    w.stepTick([withSeen(KEYS.left, w.entryCell, w.COLS)]);
+    assert.ok(h.y <= was, `late ${late}: it went back`);
+    assert.ok(cellOf(h).y !== y || h.x === x * w.SCALE, `late ${late}: it turned in the portal`);
+  }
+});
+
+test("outside the keys count again, and in the house too once the shield is over", () => {
+  const w = make(MAPS[0], { nHeroes: 1 }), h = w.heroes[0], [x, y] = w.entryCell;
+  until(w, () => cellOf(h).y <= y - 2);
+  w.stepTick([KEYS.left]);
+  assert.equal(h.want, 3);
+  until(w, () => { safe(w); return !shieldOn(w, h); });
+  Object.assign(h, { x: x * w.SCALE, y: y * w.SCALE, h: 0, want: 0, moving: true });
+  w.stepTick([KEYS.left]);
+  assert.equal(h.h, 3);
 });
 
 test("an eaten guard goes back to the portal and comes out after its rest", () => {

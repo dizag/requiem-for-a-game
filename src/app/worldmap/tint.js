@@ -12,24 +12,19 @@
 //   square I am in (its home square), null when free or unknown — the
 //   colour of that maze's flags while its owner is away.
 //
-// emblemOf({x, y}) -> an integer emblem index (owner 2026-12-08: a small
-//   sign over each hero and on its squares, so two players of one colour
-//   still differ; the painter takes it modulo its emblem list): 6y - x.
-//   With 8 colours and 8 emblems, (colour, emblem) is one of 64 pairs and no
-//   two colour squares in any 8 x 8 block share a pair; neighbours,
-//   diagonals too, never share an emblem either. Set by the colour square,
-//   so it never changes, like the colour.
-// createSeatTints().emblem(seat) -> the seat's emblem index or null.
-const STEP_Y = 3, EMBLEM_Y = 6;
+// tagOf(v) -> v when it is a player's tag (three characters of its ID, the
+//   relay's; owner 2027-01-01), else null: nothing else is ever painted.
+// createSeatTints().tag(seat) -> the seat's player's tag or null.
+const STEP_Y = 3;
 const tintOf = (sq) => sq.x + STEP_Y * sq.y;
-const emblemOf = (sq) => EMBLEM_Y * sq.y - sq.x;
+const tagOf = (v) => (typeof v === "string" && /^[0-9A-F]{3}$/.test(v) ? v : null);
 const isSq = (s) => !!s && Number.isInteger(s.x) && Number.isInteger(s.y);
 
 const sameSq = (a, b) => a.x === b.x && a.y === b.y;
 // a square's owner's colour square, the one rule for the world map and the
 // maze's flags (owner 2026-12-09: a pink maze flew yellow flags): an owned
 // square (foreign or mine) by its owner's colour square; none known, or a
-// free square: null — nobody's colour, nobody's emblem ("if it is not clear
+// free square: null — nobody's colour ("if it is not clear
 // whose it is, it must not be coloured")
 const ownerSq = (s) => (isSq(s) && isSq(s.home) ? s.home : null);
 // the colour square of the owner of the square `here`, from the map's squares
@@ -39,13 +34,17 @@ function ownerHome(msg){
 }
 
 function createSeatTints(){
-  let seats = [], home = null;
+  let seats = [], tags = [], home = null;
   return {
-    onMap(msg){ seats = msg && Array.isArray(msg.seats) ? msg.seats : []; home = ownerHome(msg); },
+    onMap(msg){
+      seats = Array.isArray(msg?.seats) ? msg.seats : [];
+      tags = Array.isArray(msg?.tags) ? msg.tags : [];
+      home = ownerHome(msg);
+    },
     of(seat){ const s = seats[seat]; return isSq(s) ? tintOf(s) : null; },
-    emblem(seat){ const s = seats[seat]; return isSq(s) ? emblemOf(s) : null; },
+    tag(seat){ return tagOf(tags[seat]); },
     owner(){ return home ? tintOf(home) : null; },
   };
 }
 
-export { tintOf, emblemOf, ownerSq, createSeatTints };
+export { tintOf, tagOf, ownerSq, createSeatTints };

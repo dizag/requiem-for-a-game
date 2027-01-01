@@ -1,27 +1,26 @@
 // render-three-city/hud-layer.js — the screen-space interface of the 3D city, drawn on the
 // see-through top layer the app mounts over the surface (#miniCv): the same drawings as the 2D
-// canvas (render-canvas2d: overlays.js, emblems.js, guide.js, banner-text.js — shared skin, not
+// canvas (render-canvas2d: overlays.js, guide.js, banner-text.js — shared skin, not
 // copied), placed by the 3D camera.
-//   waiting screen · emblem and P label over every hero · north marker (follow-rotate) ·
+//   waiting screen · north marker (follow-rotate) ·
 //   arrow to the way out (delivery guide) · queued turn, wall hint, near-ghost frame · banner ·
 //   minimap (last: no text covers it; not while the whole maze shows)
 // project(wx, wy, upM) -> surface pixels of a point in cells, upM metres above the ground;
-// overBoat(i, upM) -> the same over seat i's boat as drawn (the emblems and the arrow hang on the boat).
+// overBoat(i, upM) -> the same over seat i's boat as drawn (the arrow hangs on the boat).
 import { drawBanner, drawMinimap, drawHints } from "../render-canvas2d/overlays.js";
 import { drawWaiting } from "../render-canvas2d/waiting.js";
-import { heroEmblem } from "../render-canvas2d/emblems.js";
 import { guideCell } from "../render-canvas2d/guide.js";
 import { cellSpan, ringRadius, drawRing } from "../render-canvas2d/guide-ring.js";
 import { sightOf } from "./guide-sight.js";
-import { inUi, atUi } from "../render-canvas2d/ui-scale.js";
-import { themeOf, heroCol as colOf, font } from "../render-canvas2d/draw.js";
+import { inUi } from "../render-canvas2d/ui-scale.js";
+import { themeOf, heroCol as colOf } from "../render-canvas2d/draw.js";
 import { heroDown } from "../render-canvas2d/down.js";
 import { shipInGate } from "../render-canvas2d/in-gate.js";
 import { bannerOf, waitingOf } from "../render-canvas2d/banner-text.js";
 import { MODES, HINTS } from "../render-canvas2d/camera-modes.js";
 
 export class HudLayer {
-  /** @param {Object} opts  the renderer's options (assets, t, desktop, seatTint, seatEmblem, goal, portal) @param {Object} cfg CITY_3D.hud */
+  /** @param {Object} opts  the renderer's options (assets, t, desktop, seatTint, goal, portal) @param {Object} cfg CITY_3D.hud */
   constructor(opts, cfg) {
     this.o = opts; this.cfg = cfg; this.T = themeOf(opts.assets); this.t = opts.t || ((k) => k);
     this.G = opts.goal ? opts.assets.get("guide") : null;
@@ -60,7 +59,6 @@ export class HudLayer {
     if (!hero) return false;
     const down = heroDown(hero, ex);
     const over = (i, h, upM) => (s.overBoat && s.overBoat(i, upM)) || s.project(h.x, h.y, upM);
-    this.#labels(v, u, over, down);
     if (s.mode === "follow-rotate") this.#marker(W);
     this.project = s.project; this.#guide(v, over(v.me, hero, 0), over(v.me, hero, this.cfg.guideUpM));
     inUi(ctx, u, () => drawHints(ctx, T, v, hero, HINTS[s.mode], this.t, W / u, H / u, !!(ex && ex.calm), (ex && ex.lift) || 0));
@@ -74,25 +72,6 @@ export class HudLayer {
         ctx.restore();
       });
     return false;
-  }
-
-  // every hero on the board: its emblem over the boat, and (others) its P label in its colour
-  #labels(v, u, over, down) {
-    const ctx = this.ctx, F = this.T.hud.font, up = this.cfg.labelUpM;
-    v.heroes.forEach((h, i) => {
-      const mine = i === v.me;
-      if (!h.alive || (mine && down) || (!mine && h.done) || shipInGate(v, h.id)) return;
-      const p = over(i, h, up);
-      if (!p) return;
-      inUi(ctx, u, () => heroEmblem(ctx, this.T.emblem, this.o.seatEmblem, i, atUi(p, u)));
-      if (mine || v.nHeroes < 2) return;
-      const q = atUi(p, u);
-      inUi(ctx, u, () => {
-        ctx.fillStyle = colOf(this.T, v, i, this.o.seatTint);
-        ctx.font = font(11, true, F);
-        ctx.fillText("P" + (i + 1), q[0] + 13, q[1] - 9);
-      });
-    });
   }
 
   // the north marker: a small triangle at the top centre (as the 2D canvas)

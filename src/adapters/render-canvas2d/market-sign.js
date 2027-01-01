@@ -1,6 +1,6 @@
 // render-canvas2d/market-sign.js — owner 2026-12-09: the market square on the
 // world map carries a small market stall (a striped awning with a scalloped
-// edge over a counter), upright, light body with a dark rim like the emblems,
+// edge over a counter), upright, light body with a dark rim,
 // so it is told from a plain bronze square at a glance. The colours come from
 // the theme (worldmap.marketSign {awning, stripe, rim, counter, coin,
 // coinMark, coinSign, frame}); the sign is

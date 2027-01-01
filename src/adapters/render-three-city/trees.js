@@ -22,10 +22,11 @@ export class Trees {
 
   /**
    * Trees on a grid of spacingM inside {minX, maxX, minZ, maxZ} at height y, each nudged and
-   * sized a little by a fixed hash of its spot (the same maze always grows the same trees).
+   * sized a little by a fixed hash of its spot (the same maze always grows the same trees);
+   * none where taken(p) says the ground is (a portal).
    */
-  fill(area, y) {
-    for (const p of gridSpots(area, this.cfg.spacingM)) this.#one(p.x, y, p.z, 0.8 + p.h * 0.4, p.h);
+  fill(area, y, { taken = () => false } = {}) {
+    for (const p of gridSpots(area, this.cfg.spacingM)) if (!taken(p)) this.#one(p.x, y, p.z, 0.8 + p.h * 0.4, p.h);
   }
 
   #one(x, y, z, size, h) {

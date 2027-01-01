@@ -5,11 +5,9 @@
 // of (extras.myGates: open at once). A portal runs for any of these.
 import { freeMaterials, freeShapes } from "../free-own.js";
 import { createMotion } from "./motion.js";
-import { placing } from "./placing.js";
+import { gatePlaces, placing } from "./placing.js";
 import { Portal } from "./portal.js";
 import { paint, weather } from "./stone.js";
-
-const placesOf = (gates) => gates.map((g) => `${g.x},${g.y},${!!g.centre}`).join(" ");
 
 export class Gates {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} models model-loads.js */
@@ -54,7 +52,7 @@ export class Gates {
    *  @returns {boolean} whether the portals were built anew (the sun's shadows are then drawn again) */
   update(view, dt, extras){
     if (!this.model) return false;
-    const gates = view.plugins?.gates?.gates ?? [], places = placesOf(gates), anew = places !== this.places;
+    const gates = view.plugins?.gates?.gates ?? [], places = gatePlaces(view), anew = places !== this.places;
     if (anew){ this.places = places; this.#build(view, gates); }
     this.list.forEach(({ portal, motion }, i) => {
       const ready = !!extras?.myGates?.[i], active = ready || !!gates[i].on || !!extras?.gates?.[i];

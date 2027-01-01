@@ -201,7 +201,7 @@ const qualityNow = () => (quality ? quality.settings() : settingsOf(QUALITY.leve
 // the canvas's sharpness: the screen's, no more than the city's maxDpr and the quality level's cap
 const dprOf = () => Math.min(window.devicePixelRatio || 1, cityWanted ? Math.min(look.config.gpu.maxDpr, qualityNow().dprCap) : Infinity);
 const renderOpts = { assets: loadAssets(), views, t, desktop: scaledDesk(DESKTOP, dprOf), followZoom: MOBILE.followZoom, sprites: DRAW, reload: () => location.reload(),
-                     seatTint: seatTints.of, seatEmblem: seatTints.emblem, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
+                     seatTint: seatTints.of, seatTag: seatTints.tag, ownerTint: seatTints.owner, portal: TERRAIN.PORTAL,
                      goal: () => mission.goal()?.side ?? null, poster: document.querySelector("#mazeWait .poster-art") };
 // owner 2026-12-13: the map's photo lens (dim / blur the edges), the 3D map's desktop view only, on / off
 // in Settings; its clear middle follows the boat (the city renderer's onFocus)

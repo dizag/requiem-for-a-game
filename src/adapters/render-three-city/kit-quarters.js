@@ -30,8 +30,8 @@ export class KitQuarters {
     Promise.all(cfg.landmarks.list.map(load)).then((landmarks) => { this.landmarks = landmarks; ready(); });
   }
 
-  /** New maze: rects from MazeMesh, the board size for the edge test. */
-  build(rects, cols, rows) { this.plan = { rects, cols, rows }; this.#draw(); }
+  /** New maze: rects from MazeMesh, the board size for the edge test; taken(p): ground kept free (gates/clearing.js). */
+  build(rects, cols, rows, taken) { this.plan = { rects, cols, rows, taken }; this.#draw(); }
 
   /** Centred on its own origin, standing on y = 0, softer materials; strip: drop the street pieces first. */
   #prepare(model, strip) {
@@ -59,7 +59,7 @@ export class KitQuarters {
     const { rects, cols, rows } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
     const lm = this.cfg.landmarks, needs = ready.map((m) => this.#spec(m).sizeM * lm.footShare + 2 * lm.plazaM);
     const chosen = landmarkBlocks(rects, cols, rows, needs, (r) => this.#free(r));
-    const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, this.trees.one ? this.trees : null), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
+    const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, { trees: this.trees.one ? this.trees : null, taken: this.plan.taken }), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
     this.batch = batchStatic(this.group, this.cfg.batch);   // houses and lawns never move: few draw calls (static-batch.js)
     this.scene.add(this.group);
@@ -83,7 +83,7 @@ export class KitQuarters {
 
   #park(r) {
     const { x0, z0, w, d } = this.#inner(r, this.cfg.plinths.park.insetM + this.cfg.trees.edgeM);
-    this.trees.fill({ minX: x0, maxX: x0 + w, minZ: z0, maxZ: z0 + d }, this.cfg.plinths.park.heightM, this.rocks);
+    this.trees.fill({ minX: x0, maxX: x0 + w, minZ: z0, maxZ: z0 + d }, this.cfg.plinths.park.heightM, { rocks: this.rocks, taken: this.plan.taken });
   }
 
   #quarter(r, i) {
@@ -109,7 +109,7 @@ export class KitQuarters {
     this.group.add(lawn);
     const e = this.cfg.yard.treeEdgeM;
     if (a.maxX - a.minX > 2 * e && a.maxZ - a.minZ > 2 * e)
-      this.trees.fill({ minX: a.minX + e, maxX: a.maxX - e, minZ: a.minZ + e, maxZ: a.maxZ - e }, y);
+      this.trees.fill({ minX: a.minX + e, maxX: a.maxX - e, minZ: a.minZ + e, maxZ: a.maxZ - e }, y, { taken: this.plan.taken });
   }
 
   /** A building alone in the middle of its block, a paved square all around it. */

@@ -329,3 +329,16 @@ test("clan frame: a home square with no maze record yet still carries its owner'
   assert.equal(sq.whose, "mine");
   assert.equal(sq.frame, "#5ff2d8");
 });
+
+test("mapOf gives three characters of each seat's and each owned square's player, never the CID", () => {
+  const { homes, knowledge: k } = make();
+  homes.load([]);
+  const a = homes.placeHome("9e1f6a77"), s = sock("9e1f6a77");
+  s.room = { N: 3, sq: { x: a.x, y: a.y }, seatCid: ["9e1f6a77", null, "0bc55511"] };
+  s.idx = 0;
+  const m = k.mapOf("9e1f6a77", s);
+  assert.deepEqual(m.tags, ["9E1", null, "0BC"]);
+  assert.equal(m.squares.find((q) => q.x === a.x && q.y === a.y).tag, "9E1");
+  assert.ok(!/9e1f6a77|0bc55511/i.test(JSON.stringify(m)), "no CID on the wire");
+  assert.deepEqual(k.mapOf("9e1f6a77", null).tags, []);
+});

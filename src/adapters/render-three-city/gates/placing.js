@@ -11,6 +11,9 @@ const PLACE = {
   edge: (view, gate) => ({ x: gate.x, y: gate.y, turn: facing(view, gate) }),
 };
 
+/** Where the view's portals are, as one text: it changes when they become known or move. */
+export const gatePlaces = (view) => (view.plugins?.gates?.gates ?? []).map((g) => `${g.x},${g.y},${!!g.centre}`).join(" ");
+
 export function placing(view, gate){
   const kind = gate.centre ? "centre" : "edge";
   return { kind, ...PLACE[kind](view, gate) };

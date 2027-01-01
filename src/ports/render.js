@@ -46,9 +46,9 @@
  * @property {function(): (number|null)} [ownerTint] the colour index of
  *           the owner of the maze I am in, null when free or unknown (its
  *           flags while the owner is away)
- * @property {function(number): (number|null)} [seatEmblem] a seat -> its
- *           player's emblem index (app/worldmap/tint.js emblemOf), null when
- *           unknown; drawn upright above the hero (owner 2026-12-08)
+ * @property {function(number): (string|null)} [seatTag] a seat -> its
+ *           player's three characters (app/worldmap/tint.js tagOf), null
+ *           when unknown; written on the ring under its ship (owner 2027-01-01)
  * @property {{cellMin:number, cellMax:number, edgeCells:number}} [desktop]
  *           the desktop numbers (src/config/desktop.js DESKTOP); the
  *           fixed-north camera needs them

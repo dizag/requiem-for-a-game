@@ -1,6 +1,6 @@
 // render-ui-scale.test.mjs — desktop fix wave (final review I1): the desktop
 // surface is CSS px x devicePixelRatio, so the renderer draws its screen UI
-// (banner, hints, P labels, emblems, the minimap) x the UI scale
+// (banner, hints, the minimap) x the UI scale
 // (opts.desktop.uiScale, fixed-north only). follow-rotate (mobile) draws
 // the same calls whatever the UI scale (the golden hash of 2026-11 is gone:
 // the renderer has changed on purpose since).
@@ -27,11 +27,11 @@ function recCanvas(W, H){
   return { log, canvas: { width: W, height: H, dataset: {}, getContext: () => ctx } };
 }
 
-// three frames: play with 2 heroes (emblems, P labels, hints), the WAITING
+// three frames: play with 2 heroes (their characters, hints), the WAITING
 // screen, a banner (over)
 function frames(mode, desk){
   const cv = recCanvas(460, 640), mini = recCanvas(460, 640);
-  const r = createCanvas2D({ assets: loadAssets(), t: (k) => k, desktop: desk, seatEmblem: (i) => i });
+  const r = createCanvas2D({ assets: loadAssets(), t: (k) => k, desktop: desk, seatTag: (i) => "9E" + i });
   r.mount(cv.canvas, mini.canvas);
   r.setCamera(mode);
   const w = createWorld({ seed: 7, nHeroes: 2 });
@@ -52,7 +52,7 @@ test("follow-rotate (mobile): the same calls as before the fix, whatever uiScale
   const a = frames("follow-rotate", DESKTOP), b = frames("follow-rotate", big(2));
   assert.equal(hash(a.main), hash(b.main));
   assert.equal(hash(a.mini), hash(b.mini));
-  assert.ok(a.main.some((c) => c[1] === "P2") && a.main.some((c) => c[1] === "banner.newGame"));
+  assert.ok(a.main.some((c) => c[0] === "fillText" && c[1] === "E") && a.main.some((c) => c[1] === "banner.newGame"));
 });
 
 test("fixed-north at uiScale 1 draws no UI scale", () => {
@@ -61,7 +61,7 @@ test("fixed-north at uiScale 1 draws no UI scale", () => {
   assert.ok(!mini.some((c) => c[0] === "scale"));
 });
 
-test("fixed-north at uiScale 2: the banner, hints, labels and emblems are drawn x2", () => {
+test("fixed-north at uiScale 2: the banner, and hints are drawn x2", () => {
   const { main } = frames("fixed-north", big(2));
   const i = (pred, from = 0) => main.findIndex((c, j) => j >= from && pred(c));
   // the banner font comes right after a scale(2, 2) and its text sits at the
@@ -72,10 +72,6 @@ test("fixed-north at uiScale 2: the banner, hints, labels and emblems are drawn 
   const lastRestore = main.slice(0, banner).map((c) => c[0]).lastIndexOf("restore");
   assert.ok(lastScale > lastRestore, "the banner is inside scale(2, 2)");
   assert.equal(main[banner][2], 460 / 2 / 2);
-  // the P label of the other hero sits at its point / 2, under scale(2, 2)
-  const p2 = i((c) => c[0] === "fillText" && c[1] === "P2");
-  assert.ok(p2 > 0);
-  assert.equal(main.slice(0, p2).map((c) => c[0] + ":" + c[1]).lastIndexOf("scale:2") > main.slice(0, p2).map((c) => c[0]).lastIndexOf("restore"), true);
   // the WAITING text: centre in UI units
   const wt = i((c) => c[0] === "fillText" && c[1] === "wait.start");
   assert.deepEqual(main[wt].slice(2), [115, 160]);

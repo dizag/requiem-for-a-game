@@ -15,10 +15,11 @@ export class ModelTrees {
   dispose() { this.scatter.dispose(); }
 
   /** Trees on a grid of models.spacingM inside the area at height y, each heightM ± jitter tall; with rocks
-   *  (one(p, y, sizeM, jitter)), a fixed random share models.rockShare of the spots holds a rock instead. */
-  fill(area, y, rocks) {
+   *  (one(p, y, sizeM, jitter)), a fixed random share models.rockShare of the spots holds a rock instead;
+   *  nothing where taken(p) says the ground is (a portal). */
+  fill(area, y, { rocks = null, taken = () => false } = {}) {
     const m = this.cfg.models;
-    for (const p of gridSpots(area, m.spacingM))
+    for (const p of gridSpots(area, m.spacingM).filter((q) => !taken(q)))
       if (rocks && rockHere(p, m.rockShare)) rocks.one(p, y, m.rockSizeM, m.rockJitter);
       else this.one(p, y);
   }

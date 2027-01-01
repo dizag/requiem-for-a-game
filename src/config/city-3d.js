@@ -249,7 +249,9 @@ export const CITY_3D = Object.freeze({
   // the sheet of the 2D drawings over the streets (ground-decal.js): pxPerCell its sharpness, liftM over
   // the ground, redrawn every everyMs; ringCells: the player's colour ring under a boat (cells), ringW its width (2D px)
   decal: { pxPerCell: 48, liftM: 0.6, everyMs: 33, anisotropy: 8, ringCells: 0.62, ringW: 3,
-           ringPxPerUnit: 4, ringLiftM: 0.2 },   // the boat rings (hero-rings.js): sharpness, just over the sheet
+           ringPxPerUnit: 4, ringLiftM: 0.2,   // the boat rings (hero-rings.js): sharpness, just over the sheet
+           tag: { font: "900 12px Arial, sans-serif", fill: "#ffffff", rim: "#10161f", edge: 3, stepDeg: 29, tall: 1.5 },   // the player's characters on the ring (ring-tag.js)
+  },
   // what stands up on the streets (props/): the towers' flags, the bombs, and a beacon (rings running out
   // from fromM to toM metres every periodS, a beam of light heightM tall) under every pile to pick up,
   // under a flag still to take, under a bomb (red, faster as its fuse burns: bomb.hz from .. to) and on
@@ -265,9 +267,9 @@ export const CITY_3D = Object.freeze({
     parcel: { color: 0x3dffb0, scale: 1.3 },   // the beacon on a mission package to pick up
     goal: { scale: 1.3 },   // the beacon on my delivery's spot (or the door to leave by), in the guide's colour
   },
-  // the interface layer (hud-layer.js): emblems and P labels this high over a boat
+  // the interface layer (hud-layer.js)
   // guideUpM: the delivery ring's height, on the ship as drawn, apart from its ground circle (owner 2026-12-14)
-  hud: { labelUpM: 34, guideUpM: 48, minimapScale: 1.8, minimapAlpha: 0.82, uiBaseWidthPx: 460 },   // minimapAlpha: 1 solid .. 0 unseen
+  hud: { guideUpM: 48, minimapScale: 1.8, minimapAlpha: 0.82, uiBaseWidthPx: 460 },   // minimapAlpha: 1 solid .. 0 unseen
   // the cameras (camera-rig.js): follow — behind my boat, turning with it, looking aheadM past it;
   // On a screen narrower than wideAspect (a phone held upright) follow stands farther, by
   // wideAspect / aspect, at most maxScale times, so as much width of the city shows (owner

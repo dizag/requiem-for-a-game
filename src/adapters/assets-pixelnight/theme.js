@@ -5,13 +5,6 @@
 // Pixel checks: no colour here may enter r(50..100), g>190, b>235 (the
 // window the gates count player 2's cyan in) — the values are the old ones.
 
-// the players' signs (emblem below), one list for the hero and the map
-const EMBLEM = Object.freeze({
-  kinds: Object.freeze(["crown", "feather", "bow", "horns", "heart", "leaf", "moon", "antenna"]),
-  fill: "#f4f7ff", rim: "rgba(2,6,18,.9)",
-  size: 15, lift: 27,   // over a hero: its height and its centre's rise, px
-});
-
 // the players' colours: an owned maze's 8 seats, and a player's own colour
 // by its home square (worldmap.owners below)
 const PLAYERS = Object.freeze(["#ffd94a", "#4ad9ff", "#ff5ad9", "#7dff5a", "#ffd9c0", "#5affc8",
@@ -36,7 +29,9 @@ const PIXEL_NIGHT = {
            flag: { pole: 1.2, poleX: 0.3, foot: 0.2, w: 0.8, h: 0.55, poleW: 3, edgeW: 2 } },
   hero: { power: "#fff2b0", glow: "rgba(255,214,110,.9)", rim: "rgba(255,240,180,.35)",
           dead: "rgba(155,165,185,.8)", marker: "rgba(120,240,255,.55)",
-          mini: "#ffd94a" },
+          mini: "#ffd94a",
+          // the player's three characters under the ship (ring-tag.js): r px from its middle
+          tag: { font: "bold 9px monospace", fill: "#ffffff", rim: "#0a1222", edge: 3, stepDeg: 22, tall: 1, r: 20 } },
   // the admin page's map cards (render-canvas2d/whole.js): the ghost nest's
   // cells, the seats' start cells, the cells that start with an energizer,
   // the portal cells (terrain PORTAL)
@@ -65,17 +60,13 @@ const PIXEL_NIGHT = {
   // owners: a player's colour by its home square's tint (worldmap/tint.js);
   // owner 2026-12-05: one colour per player everywhere, so it is the same
   // list as palette.seat (the hero, its tower flags, its squares)
-  // owner 2026-12-08: each player's sign over its hero and on its map
-  // squares (render-canvas2d/emblems.js draws them by name; the index is
-  // worldmap/tint.js emblemOf): a light body, a dark rim, on any colour
-  emblem: EMBLEM,
   worldmap: { mine: "#ffd94a", empty: "#3a4658", market: "#b8742e" /* Market T3: bronze, unlike any player neon */,
               marketSign: { awning: "#f4ecd8", stripe: "#d8453a", rim: "rgba(2,6,18,.9)", counter: "#6b4423", coin: "#ffd94a", coinMark: "#6b4423", coinSign: "$", frame: "#ffb347" } /* owner 2026-12-09: the stall on the market square */, fog: "rgba(150,214,246,.45)",
               here: "#ffffff", hereRim: "rgba(2,6,18,.9)" /* owner 2026-12-09: the here dot's dark rim */, owners: PLAYERS, unknown: "#8b93a3" /* owner 2026-12-09: an owned square of nobody known */, goal: "#ffb02e",
               goalPulse: { from: 0.5, to: 1.15, w: 2, rings: 2 } /* owner 2026-12-14: the destination pulses; parts of the square */,
               // remote command: the red pulsing frame of a maze under attack and
               // the clear white frame of the one the command panel watches
-              attack: "#ff3b30", viewing: "#ffffff", emblem: EMBLEM,
+              attack: "#ff3b30", viewing: "#ffffff",
               // owner 2026-12-08: the frame round my own squares, a light
               // line with a dark one inside, readable on any owner colour
               own: "#fff2b0", ownRim: "rgba(2,6,18,.9)",

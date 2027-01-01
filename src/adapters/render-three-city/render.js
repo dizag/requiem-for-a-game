@@ -16,6 +16,8 @@ import { DotsMesh } from "./dots-mesh.js";
 import { Heroes } from "./actors.js";
 import { Ghosts } from "./ghosts.js";
 import { Gates } from "./gates/gates.js";
+import { gateClearing } from "./gates/clearing.js";
+import { gatePlaces } from "./gates/placing.js";
 import { GroundDecal } from "./ground-decal.js";
 import { themeOf } from "../render-canvas2d/draw.js";
 import { CameraRig } from "./camera-rig.js";
@@ -45,13 +47,13 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
 
 /**
  * @param {Object} opts  config: src/config/city-3d.js CITY_3D; the rest as the 2D canvas's options
- *        (assets, t, desktop, seatTint, seatEmblem, goal, portal) for the interface layer (hud-layer.js);
+ *        (assets, t, desktop, seatTint, seatTag, goal, portal) for the interface layer (hud-layer.js);
  *        onFocus([fx, fy] | null): owner 2026-12-13, each frame, where the followed boat is drawn, as
  *        fractions of the surface (the map lens centres on it, lens-layers.js); null: no boat
  */
 export function createThreeCity(opts) {
   const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(stampedLoader(), { ...cfg.load, urlOf: pageStamp });
-  let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false;
+  let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false, cleared = "";   // cleared: the portals whose ground is free of trees
   let qualityNow = opts.quality ?? null;   // the quality level's settings (quality())
   models.watch((p) => { stage?.reshade(); if (p.all && p.done === p.all) warm = true; });   // a model in: its shadow; all in: to the video card next frame
 
@@ -67,7 +69,7 @@ export function createThreeCity(opts) {
               heroes: new Heroes(stage.scene, cfg, T, models, tint), ghosts: new Ghosts(stage.scene, cfg, T, models, thin),
               gates: new Gates(stage.scene, cfg, models),
               decal: new GroundDecal(stage.scene, cfg, opts, T),
-              rings: new HeroRings(stage.scene, cfg, T, tint),
+              rings: new HeroRings(stage.scene, cfg, T, tint, (i) => opts.seatTag?.(i) ?? null),
               cam: new CameraRig(stage.camera, cfg.camera), fx: new Fx(stage.scene, cfg), skyline: cfg.skyline ? new Skyline(stage.scene, cfg) : null, streets: cfg.mazeStreets ? new MazeStreets(stage.scene, cfg) : null };
     parts.props = new Props3D(stage.scene, cfg, opts, T, parts.decal.theme);   // the flags, bombs and beacons standing up
     parts.cam.set(mode);
@@ -117,20 +119,23 @@ export function createThreeCity(opts) {
   function frame(view, alpha, extras) {
     if (!stage || !view || !view.maze) return;
     const now = extras?.at ?? performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
-    if (parts.maze.update(view)) {
-      parts.quarters.build(parts.maze.rects, view.cols, view.rows);
+    const anew = parts.maze.update(view), places = gatePlaces(view);
+    if (anew || places !== cleared) {   // a maze can be drawn before its portals are known: then the trees are set again
+      cleared = places;
+      parts.quarters.build(parts.maze.rects, view.cols, view.rows, gateClearing(view, cfg.cellM, cfg.gates));
+      stage.reshade(); warm = true;
+    }
+    if (anew) {
       parts.skyline?.build(view.cols, view.rows); parts.streets?.build(view);
       stage.shadeArea({ minX: -cfg.cellM, maxX: view.cols * cfg.cellM, minZ: -cfg.cellM, maxZ: view.rows * cfg.cellM });
-      stage.reshade();
-      warm = true;
     }
     parts.dots.update(view); parts.skyline?.step(dt);
     parts.heroes.update(view, dt, extras); parts.ghosts.update(view, dt, extras);
     if (parts.gates.update(view, dt, extras)) { stage.reshade(); warm = true; }   // portals just built
     parts.decal.update(view, dt, (i) => parts.heroes.spot(i));
-    parts.rings.update(view, (i) => parts.heroes.spot(i));
     parts.props.update(view, dt, stage.camera);
     parts.cam.update({ hero: target(view), view, area: areaOf(view), dt });
+    parts.rings.update(view, (i) => parts.heroes.spot(i), stage.camera);   // after the camera: their letters face it
     parts.fx.update(view, dt, stage.camera, stage.canvas.height, fxAt);
     stage.fogFor(cfg.light.fog, parts.cam.dist - cfg.camera.follow.distanceM);
     stage.draw();

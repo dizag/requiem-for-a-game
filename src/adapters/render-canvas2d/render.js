@@ -12,10 +12,10 @@
 //      plugin's draw2d in plugin order (Object.keys(view.plugins)) with its
 //      own entry and the plugin theme, then the siege towers (owned only)
 //   3. screen space: ghosts (only those the View says this viewer sees in
-//      the maze, see.maze), other heroes, my hero (each with its emblem
-//      above, emblems.js), the north marker (follow-rotate only)
+//      the maze, see.maze), other heroes, my hero (each with its
+//      player's three characters under it, ring-tag.js), the north marker (follow-rotate only)
 //   4. overlays: queued turn, wall hint, near-ghost frame, banner (overlays.js)
-//   (3's emblems and P labels, 4 and 5 at the UI scale: ui-scale.js)
+//   (4 and 5 at the UI scale: ui-scale.js)
 //   5. the minimap, last of all (owner 2026-12-08: no text may cover it), on
 //      the top layer when mount was given one (a canvas over every HUD text),
 //      else on the surface itself
@@ -35,11 +35,11 @@ import { drawBanner, drawMinimap as minimap, drawHints } from "./overlays.js";
 import { drawWaiting } from "./waiting.js";
 import { guideCell, drawDoor } from "./guide.js";
 import { ringAt, cellSpan, ringRadius, drawRing } from "./guide-ring.js";
-import { heroEmblem } from "./emblems.js";
+import { drawRingTag } from "./ring-tag.js";
 import { bannerOf, waitingOf } from "./banner-text.js";
 import { MODES } from "./camera-modes.js";
-import { inUi, atUi } from "./ui-scale.js";
-import { CELL, font, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf, powerRing,
+import { inUi } from "./ui-scale.js";
+import { CELL, themeOf, pluginTheme as themeForPlugins, frightFor, heroCol as colOf, powerRing,
          drawWalls, drawDots, drawEnergizers, drawPlugins as drawPluginsOn, drawTowers,
          ghostCol, drawGhost, drawPiles, drawHalos, createArcs } from "./draw.js";
 
@@ -121,8 +121,14 @@ function createCanvas2D(opts){
 
   // the minimap's players: their own colour, as in the maze
   function drawMinimap(u, v, px, py){ const mc = topCtx || ctx; inUi(mc, u, () => minimap(mc, T, v, px, py, heroCol)); }
-  // a hero's emblem and P label: screen-space UI, sized by u
-  const emblemAt = (u, seat, p) => inUi(ctx, u, () => heroEmblem(ctx, T.emblem, opts.seatEmblem, seat, atUi(p, u)));
+  // a ship's three characters, upright under it, as big as the ship (k: a jump's growth, a: how see-through)
+  function tagAt(seat, p, k, a){
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(p[0], p[1]); cam.grow(ctx); ctx.scale(k, k);
+    drawRingTag(ctx, T.hero.tag, opts.seatTag ? opts.seatTag(seat) : null, T.hero.tag.r);
+    ctx.restore();
+  }
 
   /** @param {View} v @param {number} alpha @param {{away?:boolean, calm?:boolean}} [ex] */
   function frame(v, alpha, ex){             // alpha: drawn as is (see the port)
@@ -130,7 +136,6 @@ function createCanvas2D(opts){
     if (!ctx || !v) return;
     clearTop();
     const W = el.width, H = el.height;
-    const F = T.hud.font;
     const u = MODES[mode].ui(opts.desktop);
     if (waitingOf(v)){                       // the shared maze has not started
       inUi(ctx, u, () => drawWaiting(ctx, T, t, W / u, H / u, opts.poster));
@@ -203,14 +208,7 @@ function createCanvas2D(opts){
         ctx.arc(0, 0, 13 * (f ? f.k : 1), mo, Math.PI * 2 - mo);
         ctx.closePath(); ctx.fill();
         ctx.restore();
-        if (h.done) continue;
-        emblemAt(u, i, p);
-        const q = atUi(p, u);
-        inUi(ctx, u, () => {
-          ctx.fillStyle = heroCol(v, i);
-          ctx.font = font(11, true, F);
-          ctx.fillText("P" + (i + 1), q[0] + 13, q[1] - 9);
-        });
+        if (!h.done) tagAt(i, p, f ? f.k : 1, blink(i));
       }
     }
     const mouth = 0.2 + 0.5 * Math.abs(Math.sin(v.simMs / 110));
@@ -241,7 +239,7 @@ function createCanvas2D(opts){
       ctx.closePath(); ctx.stroke();
     }
     ctx.restore();
-    if (shown && !down) emblemAt(u, v.me, mp);
+    if (shown && !down) tagAt(v.me, mp, mf ? mf.k : 1, blink(v.me));
     if (cam.marker) drawMarker(W);
     const ring = dc && !inside && ringAt(mp, toScreen(dc.x, dc.y), ringRadius(G.ring, cellSpan(toScreen, dc))); if (ring) drawRing(ctx, G, ring, v.simMs);
 

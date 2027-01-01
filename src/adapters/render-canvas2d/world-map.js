@@ -6,7 +6,6 @@
 // cellPx is the config's WORLDMAP_CELL_PX. The map's top-left cell is its
 // model's bounds corner (x0, y0); y grows to the south, as on the grid.
 
-import { drawEmblem } from "./emblems.js";
 import { drawMarketSign } from "./market-sign.js";
 import { goalPulse } from "./world-map-goal.js";
 
@@ -19,7 +18,7 @@ const BADGE_FONT = 0.26; // the tempo badge's font size, as a part of the square
 const BADGE_PAD = 0.04;  // its distance from the square's corner, as a part of the square
 const BADGE_FAMILY = "monospace";
 const NUMBER_FONT = 0.26; // the maze number's font size, as a part of the square (top-right corner)
-const EMBLEM_SIZE = 0.42; // an owner's sign in the square's bottom-right corner, as a part of the square
+const TAG_FONT = 0.2;     // the owner's three characters' font size (bottom-right corner), as a part of the square
 
 // an owner's colour by its index (any integer, negatives too)
 const ownerColour = (owners, k) => owners[((k % owners.length) + owners.length) % owners.length];
@@ -72,24 +71,23 @@ function badge(ctx, P, c, r, text){
   ctx.fillText(text(c.tempo), r.x + r.s * BADGE_PAD, r.y + r.s * BADGE_PAD);
 }
 const BADGE = { true: badge, false: () => undefined };
-// owner 2026-12-08: an owned square carries its owner's emblem (palette.emblem)
-function emblem(ctx, P, c, r){
-  const z = r.s * EMBLEM_SIZE;
-  drawEmblem(ctx, P.emblem, c.emblem, r.x + r.s - z * 0.6, r.y + r.s - z * 0.6, z);
-}
-const EMBLEM = { true: emblem, false: () => undefined };
 // owner 2026-12-09: the market square carries a market stall sign (market-sign.js)
 const SIGN = { true: (ctx, P, r) => drawMarketSign(ctx, P.marketSign, r), false: () => undefined };
 // owner 2026-12-08: a known square shows its maze number (worldmap/number.js)
 // small in its top-right corner, a light figure with a dark rim
-function number(ctx, P, c, r){
-  const t = String(c.no), x = r.x + r.s * (1 - BADGE_PAD), y = r.y + r.s * BADGE_PAD;
-  ctx.font = Math.max(1, Math.round(r.s * NUMBER_FONT)) + "px " + BADGE_FAMILY;
-  ctx.textAlign = "right"; ctx.textBaseline = "top";
-  ctx.strokeStyle = P.numberRim; ctx.lineWidth = 2; ctx.strokeText(t, x, y);
-  ctx.fillStyle = P.number; ctx.fillText(t, x, y);
+function rimmed(ctx, P, r, text, part, y, baseline){
+  const x = r.x + r.s * (1 - BADGE_PAD);
+  ctx.font = Math.max(1, Math.round(r.s * part)) + "px " + BADGE_FAMILY;
+  ctx.textAlign = "right"; ctx.textBaseline = baseline;
+  ctx.strokeStyle = P.numberRim; ctx.lineWidth = 2; ctx.strokeText(text, x, y);
+  ctx.fillStyle = P.number; ctx.fillText(text, x, y);
 }
+const number = (ctx, P, c, r) => rimmed(ctx, P, r, String(c.no), NUMBER_FONT, r.y + r.s * BADGE_PAD, "top");
 const NUMBER = { true: number, false: () => undefined };
+// owner 2027-01-01: an owned square names its owner by three characters of
+// its ID, in tiny print in the bottom-right corner (it was a sign before)
+const tag = (ctx, P, c, r) => rimmed(ctx, P, r, c.tag, TAG_FONT, r.y + r.s * (1 - BADGE_PAD), "bottom");
+const TAG = { true: tag, false: () => undefined };
 // owner 2026-12-08: my own squares carry a frame on the square's edge, a
 // light line (palette.own, f px) with a dark 1 px line inside it
 // (palette.ownRim), so it reads on any owner's colour
@@ -133,7 +131,7 @@ function paintWorldMap(ctx, model, o){
     GOAL[c.goal === true](ctx, P.goal, r);
     BADGE[Number.isInteger(c.tempo)](ctx, P, c, r, text);
     SIGN[c.fill === "market"](ctx, P, r);
-    EMBLEM[Number.isInteger(c.emblem)](ctx, P, c, r);
+    TAG[typeof c.tag === "string"](ctx, P, c, r);
     NUMBER[Number.isInteger(c.no)](ctx, P, c, r);
     const box = { x: (c.x - b.x0) * px, y: (c.y - b.y0) * px, s: px }, fo = { alpha, f, c };
     CLAN[typeof c.clan === "string" && inset > 0](ctx, c, box, inset);

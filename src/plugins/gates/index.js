@@ -3,11 +3,13 @@
 // neighbour maze at the edge portal ("@") it came through: the rings turn
 // first, then they come out one by one.
 /* Files: queue.js (one portal's queue, pure), layer.js (the state),
-   waiters.js (who waits, held and let go); here: the tick, the page's view
+   waiters.js (who waits, held and let go), way-out.js (straight ahead out
+   of the centre portal); here: the tick, the page's view
    and the seams.
    The seams: w.entryCell (the core's start and entry spots stand there),
    w.gateArrive(seat, x, y) (the plugin portals: a ship came from a
-   neighbour). Numbers: config.json group gates; GATE_OPEN 0 or a map
+   neighbour), w.keepsAhead(h, seen) (the core's input: this ship takes no
+   turn now). Numbers: config.json group gates; GATE_OPEN 0 or a map
    without the centre portal = no portals, as before the plugin.
    A ship near a portal also turns its rings, but only on the page: no state
    here (src/app/gates). Clocks are ticks that count down and stand still
@@ -16,6 +18,7 @@ import { keyOf, keyXY, cellOf, shieldOn } from "../../core/machine/util.js";
 import { st, gatesLayer, addGates } from "./layer.js";
 import { REST, tickGate, bursts, isIdle } from "./queue.js";
 import { meetAll, arrive, hold, free, leaveLine, leftOf } from "./waiters.js";
+import { keepsAhead } from "./way-out.js";
 import tables from "./tables.json" with { type: "json" };
 
 const clocksOf = (n) => ({ open: n.GATE_OPEN, gap: n.GATE_GAP, hold: n.GATE_HOLD, maxWait: n.GATE_MAX_WAIT,
@@ -83,6 +86,7 @@ const hooks = {
     if (st(w) && w.gateCells.centre && w.numbers.GATE_OPEN > 0){
       w.entryCell = w.gateCells.centre;
       w.gateArrive = (seat, x, y) => arrive(w, seat, x, y);
+      w.keepsAhead = (h, seen) => keepsAhead(w, h, seen);
     }
   },
   // a conquest attempt again from the start: everyone is new

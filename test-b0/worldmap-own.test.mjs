@@ -11,7 +11,7 @@ import { loadAssets } from "../src/adapters/assets-pixelnight/theme.js";
 
 const P = loadAssets().get("worldmap");
 const MSG = { t: "map", here: null, fog: [{ x: 5, y: 5 }], squares: [
-  { x: 0, y: 0, whose: "mine", label: "a", home: { x: 0, y: 0 } },
+  { x: 0, y: 0, whose: "mine", label: "a", tag: "9E1", home: { x: 0, y: 0 } },
   { x: 1, y: 0, whose: "mine", label: "a", home: { x: 0, y: 0 } },
   { x: 2, y: 0, whose: "foreign", label: "b", home: { x: 2, y: 0 } },
   { x: 3, y: 0, whose: "empty" }] };
@@ -48,12 +48,12 @@ test("each of my squares gets one light frame and one dark line; nobody else's",
   for (const i of [0, 1]) assert.ok(dark[i][1] > light[i][1] && dark[i][3] < light[i][3]);
 });
 
-test("the frame is under the emblem: drawn before it", () => {
+test("the frame is under the owner's characters: drawn before them", () => {
   const ctx = fakeCtx();
   paint(ctx);
   const firstFrame = ctx.calls.findIndex((c) => c[0] === "strokeRect" && c[5] === P.own);
-  const firstEmblem = ctx.calls.findIndex((c) => c[0] === "save");
-  assert.ok(firstFrame >= 0 && firstFrame < firstEmblem);
+  const firstTag = ctx.calls.findIndex((c) => c[0] === "fillText" && c[1] === "9E1");
+  assert.ok(firstFrame >= 0 && firstFrame < firstTag);
 });
 
 test("no frame without my squares", () => {

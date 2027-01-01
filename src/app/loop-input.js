@@ -32,7 +32,7 @@ export function installInput(L) {
       what a key does. Net only (pressDir): solo has no input delay, its codes stay as they were */
   function sawCell(d){
     const w = S.world, h = w.heroes[S.seat];
-    if (!h) return null;
+    if (!h || w.keepsAhead?.(h, null)) return null;   // a portal sends it straight ahead (plugins/gates)
     return seenCell({ x: h.x, y: h.y, h: h.h }, d, (cx, cy) => w.canEnter("hero", cx, cy), STEER.earlyMc, STEER.lateMc);
   }
   // a net press to compass direction d: queued with the junction it means (none = null);

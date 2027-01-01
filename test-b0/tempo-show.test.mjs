@@ -65,7 +65,7 @@ function fakeCtx(){
            fillRect: rec("fillRect"), strokeRect: rec("strokeRect"), clearRect: rec("clearRect"),
            beginPath: rec("beginPath"), arc: rec("arc"), fill: rec("fill"), stroke: rec("stroke"),
            lineTo: rec("lineTo"), closePath: rec("closePath"), fillText: rec("fillText"), strokeText: rec("strokeText"),
-           // an owner's emblem (emblems.js) draws a path of its own
+           // the signs' own paths
            save: rec("save"), restore: rec("restore"), translate: rec("translate"), moveTo: rec("moveTo"),
            quadraticCurveTo: rec("quadraticCurveTo"), bezierCurveTo: rec("bezierCurveTo"), rect: rec("rect") };
 }

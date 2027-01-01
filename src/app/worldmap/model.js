@@ -7,7 +7,7 @@
 //     {x, y, whose, label, home}; fog = their unknown neighbours {x, y}.
 //   goal: the square my carried package goes to {x, y}, or null (owner
 //     2026-12-06: a star on it); a cell's goal is true on that square.
-//   cells: [{x, y, fill, ownerIdx, emblem, here, goal, label, tempo}] — fill is "mine",
+//   cells: [{x, y, fill, ownerIdx, tag, here, goal, label, tempo}] — fill is "mine",
 //     "foreign", "empty" or "fog"; ownerIdx = a foreign square's owner's
 //     colour, the tint of its home square (tint.js); a mine square's my
 //     home square's tint (null without one: the palette's "mine"); null
@@ -15,6 +15,7 @@
 //     Only the label is kept of an owner (never a CID).
 //     tempo = the square's tempo percent when it is off the normal speed
 //     (maze tempo Task 9: the badge), null otherwise and in the fog.
+//     tag = the owner's three characters (tint.js tagOf), null without an owner.
 //     code = my maze's code ("" without one); attacked = my maze whose code is
 //     in marks.attacked; viewing = code is marks.viewing (remote command Task 3).
 //     clan = the owner's clan frame colour "#rrggbb" (clans part 2), else null.
@@ -22,7 +23,7 @@
 //   bounds: {x0, y0, x1, y1} over every cell ({0, 0, -1, -1} with none).
 //   note: marks.note, a lang key for the line under the map (owner
 //     2026-12-13: my picked maze is empty), or null.
-import { tintOf, emblemOf, ownerSq } from "./tint.js";
+import { tintOf, tagOf, ownerSq } from "./tint.js";
 import { mazeNo } from "./number.js";
 import { TEMPO_PCT } from "../../config/tempo.js";
 
@@ -54,20 +55,17 @@ function mapModel(msg, goal = null, marks = NO_MARKS){
   const known = (f) => (s) => { const o = ownerSq(s); return o ? f(o) : null; };
   const IDX = { foreign: known(tintOf), mine: known(tintOf) };
   const idxOf = (fill, s) => (Object.hasOwn(IDX, fill) ? IDX[fill](s) : null);
-  // the owner's emblem index (tint.js emblemOf), by the same square as its colour
-  const EMB = { foreign: known(emblemOf), mine: known(emblemOf) };
-  const embOf = (fill, s) => (Object.hasOwn(EMB, fill) ? EMB[fill](s) : null);
 
   const cells = [];
   for (const s of list(m.squares)){
     const fill = fillOf(s.whose), label = String(s.label || "");
     const code = typeof s.code === "string" ? s.code : "";
-    cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), emblem: embOf(fill, s), here: isHere(s), goal: isGoal(s), label,
+    cells.push({ x: s.x, y: s.y, fill, ownerIdx: idxOf(fill, s), tag: tagOf(s.tag), here: isHere(s), goal: isGoal(s), label,
                  tempo: tempoOf(s), no: mazeNo(s), code, clan: clanOf(s), attacked: fill === "mine" && code !== "" && attackedSet.has(code),
                  viewing: code !== "" && code === viewingCode });
   }
   for (const f of list(m.fog))
-    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, emblem: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null, no: null, clan: null,
+    cells.push({ x: f.x, y: f.y, fill: "fog", ownerIdx: null, tag: null, here: isHere(f), goal: isGoal(f), label: "", tempo: null, no: null, clan: null,
                  code: "", attacked: false, viewing: false });
 
   const bounds = cells.length === 0 ? { x0: 0, y0: 0, x1: -1, y1: -1 } : {

@@ -8,7 +8,10 @@ import { gateState } from "../src/adapters/render-canvas2d/gates.js";
 import { createMotion, surgeAt } from "../src/adapters/render-three-city/gates/motion.js";
 import { readFileSync } from "node:fs";
 import { houseMiddle } from "../src/adapters/render-canvas2d/house-middle.js";
-import { placing } from "../src/adapters/render-three-city/gates/placing.js";
+import { gatePlaces, placing } from "../src/adapters/render-three-city/gates/placing.js";
+import { gateClearing } from "../src/adapters/render-three-city/gates/clearing.js";
+import { wallRects, kindOf, rectInMetres } from "../src/adapters/render-three-city/wall-rects.js";
+import { lineSpots } from "../src/adapters/render-three-city/scatter-spots.js";
 import { facing } from "../src/adapters/render-three-city/gates/facing.js";
 import { cityLook } from "../src/app/city-look.js";
 import { CITY_LOOKS } from "../src/config/city-looks.js";
@@ -138,10 +141,35 @@ const mapOf = (name) => {
 };
 test("the centre portal stands across the middle of the guards' house, in both mazes", () => {
   const classic = mapOf("maze-28x31-portals"), weave = mapOf("weave-50x70-portals");
-  assert.deepEqual(houseMiddle(classic, classic.gate), { x: 13.5, y: 15 });
-  assert.deepEqual(houseMiddle(weave, weave.gate), { x: 24.5, y: 34.5 });
-  assert.deepEqual(placing(classic, classic.gate), { kind: "centre", x: 13.5, y: 15, turn: -Math.PI / 2 });
+  assert.deepEqual(houseMiddle(classic, classic.gate), { x: 13, y: 15 });
+  assert.deepEqual(houseMiddle(weave, weave.gate), { x: 24, y: 34.5 });
+  assert.deepEqual(placing(classic, classic.gate), { kind: "centre", x: 13, y: 15, turn: -Math.PI / 2 });
   assert.equal(placing(classic, { x: 0, y: 15, centre: false }).turn, 0);
+});
+
+test("no tree or rock stands in an edge portal, on either side", () => {
+  const { gates: cfg, cellM, rocks } = cityLook(CITY_3D, CITY_LOOKS, "buildings").config;
+  const m = mapOf("maze-28x31-portals"), open = (x, y) => m.maze[y * m.cols + x] === 0;
+  const y = [...Array(m.rows).keys()].find((r) => open(0, r) && open(m.cols - 1, r));
+  const gates = [0, m.cols - 1].map((x) => ({ x, y, centre: false }));
+  const taken = gateClearing({ ...m, plugins: { gates: { gates } } }, cellM, cfg);
+  const spots = wallRects(m.maze, m.cols, m.rows).filter((r) => kindOf(r, m.cols, m.rows) === "fence")
+    .flatMap((r) => lineSpots(rectInMetres(r, cellM), rocks.stepM, rocks.endM));
+  const inGate = (p, g) => Math.abs(p.x - g.x * cellM) < 41 && Math.abs(p.z - g.y * cellM) < 67;
+  for (const g of gates){
+    assert.ok(spots.some((p) => inGate(p, g)), "the map has a fence there");
+    assert.ok(!spots.filter((p) => !taken(p)).some((p) => inGate(p, g)));
+    assert.ok(taken({ x: g.x * cellM, z: g.y * cellM }));
+  }
+  assert.ok(spots.filter((p) => !taken(p)).length > spots.length / 2, "the rest stay");
+});
+test("the ground kept free turns with the portal; none without portals", () => {
+  const cfg = { ...CITY_GATES, clear: { along: 1, across: 3, marginM: 0 }, kinds: { centre: { scale: 10 }, edge: { scale: 10 } } };
+  const v = view([]), at = gateClearing(v, 40, cfg);                    // at cell (0, 1), looking along +x
+  assert.ok(at({ x: 9, z: 69 }) && !at({ x: 11, z: 40 }) && !at({ x: 0, z: 71 }));
+  const tall = gateClearing({ cols: 3, rows: 5, maze: "####.##.##.####".split("").map((c) => +(c === "#")), plugins: { gates: { gates: [{ x: 1, y: 1 }] } } }, 40, cfg);
+  assert.ok(tall({ x: 69, z: 40 }) && !tall({ x: 40, z: 51 }));
+  assert.equal(gateClearing({ plugins: {} }, 40, cfg)({ x: 0, z: 0 }), false);
 });
 
 test("the flat look: burst over active over rest", () => {
@@ -172,4 +200,12 @@ test("by night the neon portal, in its model's own colours", () => {
 test("both portal models have the same parts and materials", () => {
   const names = (look) => { const { nodes, materials } = partsOf(gatesOf(look).url); return [nodes, materials.map((m) => m.name).sort()]; };
   assert.deepEqual(names("neon"), names("buildings"));
+});
+
+test("the places of the portals change when they become known, not when one runs", () => {
+  const at = (gates) => gatePlaces({ plugins: { gates: { gates } } });
+  assert.equal(gatePlaces({}), "");
+  assert.notEqual(at([{ x: 1, y: 2 }]), "");
+  assert.equal(at([{ x: 1, y: 2, on: true }]), at([{ x: 1, y: 2 }]));
+  assert.notEqual(at([{ x: 1, y: 2 }]), at([{ x: 1, y: 2, centre: true }]));
 });

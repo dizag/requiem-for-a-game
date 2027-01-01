@@ -14,6 +14,9 @@ export const CITY_GATES = Object.freeze({
     centre: Object.freeze({ scale: 20, heightM: 62 }),
     edge: Object.freeze({ scale: 15, heightM: 40 }),
   }),
+  // the ground round a portal where no tree or rock stands: along its way and across it, in units
+  // of the model (its foot is 2.72 by 4.48), and marginM more for a tree's crown
+  clear: Object.freeze({ along: 2.72, across: 4.48, marginM: 14 }),
   paint: null,            // colours by material name; null: the model's own (dark metal, neon signs)
   stains: Object.freeze([0.84, 1.14]),   // the stone's darkest and lightest stains, times its colour
   // the signs light up as the rings turn: so the turning is seen from far (owner 2027-01-01).

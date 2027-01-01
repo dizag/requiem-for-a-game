@@ -6,6 +6,7 @@
 // known lists (the order a CID first got a list), as the scan gave it.
 "use strict";
 const { cellOf } = require("./home-squares.cjs");
+const { playerTag } = require("./player-tag.cjs");
 const { TEMPO_PCT } = require("../../src/config/tempo.js");
 
 class MapKnowledge {
@@ -121,8 +122,9 @@ class MapKnowledge {
      speed percent, a gray one's is its map's base); fog: the
      existing squares next to them (and next to the market squares) that it
      does not know, only {x, y};
-     seats: my room's seats' colour squares (seatsOf).
-     Never a CID (labels are owner labels). Pushed to every socket of the
+     seats: my room's seats' colour squares (seatsOf); tags: their players'
+     three characters (tagsOf; an owned square's owner's are its `tag`).
+     Never a CID (labels are owner labels, a tag is three characters). Pushed to every socket of the
      CID when it enters a square (it becomes known) and when a known square
      changes owner or is freed. */
   mapOf(cid, sock) {
@@ -140,13 +142,13 @@ class MapKnowledge {
       if (!sq) continue;
       const whose = this.whoseOf(sq, cid);
       squares.push({ x: x, y: y, whose: whose, label: this.labelOf(sq),
-                     home: this.ownerHome(sq), tempo: this.tempoOf(sq), normal: this.normalOf(sq), ...this.mineExtra(sq, whose), ...this.clanExtra(sq) });
+                     home: this.ownerHome(sq), tempo: this.tempoOf(sq), normal: this.normalOf(sq), ...this.mineExtra(sq, whose), ...this.clanExtra(sq), ...this.tagExtra(sq) });
     }
     const markets = this.homes.grid.markets().map((m) => cellOf(m.x, m.y));
     // fog around the CID's own known squares, and around the market (owner
     // 2026-12-09: it is entered only by a portal from a neighbour, so those show)
     for (const c of [...cells, ...markets]) this.fogAround(c, seen, fog);
-    return { t: "map", here: here, squares: squares, fog: fog, seats: this.seatsOf(r) };
+    return { t: "map", here: here, squares: squares, fog: fog, seats: this.seatsOf(r), tags: this.tagsOf(r) };
   }
   // push the existing grid neighbours of cell "x,y" not yet in `seen` into `fog`
   fogAround(c, seen, fog) {
@@ -196,6 +198,16 @@ class MapKnowledge {
   ownerHome(sq) {
     const rec = this.records.recAt(sq);
     return rec ? this.hueOf(rec.cid) : null;
+  }
+  // an owned square's owner's three characters, as `tag` (a home with no record yet too); no owner: no field
+  tagExtra(sq) {
+    const rec = this.records.recAt(sq), tag = playerTag(rec ? rec.cid : sq.owner);
+    return tag ? { tag } : {};
+  }
+  // tags: per seat of my room, its player's three characters, or null
+  tagsOf(r) {
+    if (!r || !Array.isArray(r.seatCid)) return [];
+    return Array.from({ length: r.N || r.seatCid.length }, (_, i) => playerTag(r.seatCid[i]));
   }
   /* seats: per seat of my room, its player's colour square {x, y} (the
      colour both maps give that player) or null — never the CID. */

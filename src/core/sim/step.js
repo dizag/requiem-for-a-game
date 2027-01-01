@@ -12,6 +12,8 @@ import { earlyTurn } from "../controllers/early-turn.js";
 import { seenTurn } from "../controllers/seen-turn.js";
 import { intentOf, seenOf } from "../input-code.js";
 
+const TURNS = new Set(["left", "right", "back"]);
+
 // c: {w, MACH, HK}; f: {hitWall, HERO_MAZE, GHOST_MAZE, heroAtCenter,
 // aimGhost, killCheck, setPowAtTick} -> {tick}
 function installStep(c, f){
@@ -107,6 +109,15 @@ function installStep(c, f){
     }
   }
 
+  // seat i's input code this tick, 0 = none. A turn (left, right, back) of a
+  // ship that a portal sends straight ahead is no code at all (the seam
+  // w.keepsAhead(h, seen), plugins/gates; without it every code counts)
+  function codeOf(frame, i){
+    const code = frame ? ((frame[i] | 0) || 0) : 0;
+    const turns = TURNS.has(INTENT[intentOf(code)]);
+    return turns && w.keepsAhead?.(w.heroes[i], seenOf(code, w.COLS, w.ROWS)) ? 0 : code;
+  }
+
   /* ---------- tick: входът влиза ПЪРВИ, после 10 substep-а -------------
      frame = масив кодове по герой (0..4); отсъстващ/undefined = 0. */
   // state machine Task 9: the timers layer's phases, in this fixed order
@@ -137,7 +148,7 @@ function installStep(c, f){
       // the seat's input code through the intent layer (final review:
       // turn left / right, turn back; machine/intent.js), by its name;
       // the code's intent is its low bits (input-code.js)
-      const code = frame ? ((frame[i] | 0) || 0) : 0;
+      const code = codeOf(frame, i);
       MACH.value("intent", "hero", INTENT[intentOf(code)] ?? INTENT[0], w, h);
     }
     // the seen turn (controllers/seen-turn.js): a turn code that carries
@@ -148,7 +159,7 @@ function installStep(c, f){
     // walks on to it and turns now, not "QUEUED"
     for (let i = 0; i < w.heroes.length; i++){
       const h = w.heroes[i];
-      const seen = frame ? seenOf((frame[i] | 0) || 0, w.COLS, w.ROWS) : null;
+      const seen = seenOf(codeOf(frame, i), w.COLS, w.ROWS);
       seenTurn(h, seen, w.numbers.SEEN_TURN_MC, enterHero, walkHero) ||
         lateTurn(h, w.numbers.LATE_TURN_MC, enterHero, walkHero) ||
         earlyTurn(h, w.numbers.EARLY_TURN_MC, enterHero, walkHero);

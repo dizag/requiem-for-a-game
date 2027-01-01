@@ -3,43 +3,31 @@
 /* A held hero stands with rest > 0: no move, no turn, nothing touches it
    (util.js shieldOn), its spawn shield starts when it is let go. A held
    guard is `eaten` with rest left; the core's own revival frees it. */
-import { DIRS, TICK_MS } from "../../core/units.js";
+import { TICK_MS } from "../../core/units.js";
 import { keyOf, keyXY, cellKey } from "../../core/machine/util.js";
 import { rotateCamTo } from "../../core/machine/lifecycle.js";
+import { centreKey, wayOut } from "./way-out.js";
 import { st } from "./layer.js";
 
 const HELD = 1;                       // a held hero's rest (only > 0 counts)
 const REST_MIN = 2 * TICK_MS;         // a held guard's rest never runs out
-
-const centreKey = (w) => keyOf(w.entryCell[0], w.entryCell[1]);
-
-// the heading from cell (x, y) along the shortest way out of the ghost house
-function wayOut(w, who, key){
-  const [x, y] = keyXY(key), open = w.openFor[who];
-  const q = [[x, y, null]], met = new Set([key]);
-  for (let i = 0; i < q.length; i++){
-    const [cx, cy, first] = q[i];
-    if (first !== null && !w.nest.has(keyOf(cx, cy))) return first;
-    DIRS.forEach(([dx, dy], d) => {
-      const nx = cx + dx, ny = cy + dy, k = keyOf(nx, ny);
-      if (met.has(k) || !open(nx, ny)) return;
-      met.add(k); q.push([nx, ny, first === null ? d : first]);
-    });
-  }
-  return 0;
-}
 
 const put = (w, o, key) => { const [x, y] = keyXY(key); o.x = x * w.SCALE; o.y = y * w.SCALE; };
 const addTo = (ids, id) => [...ids, id].sort((a, b) => a - b);
 
 const holdShip = (h) => { h.moving = false; h.rest = HELD; };
 const holdGuard = (g) => { g.eaten = true; g.moving = true; g.rest = Math.max(g.rest, REST_MIN); };
-const freeShip = (h) => { h.rest = 0; };      // stopped: the core starts it again
+// stopped: the core starts it again. Out of the centre portal it goes straight
+// ahead: what was pressed inside is forgotten (owner 2027-01-01)
+function freeShip(h, w, e){
+  h.rest = 0;
+  if (e.gate === centreKey(w)) h.want = h.h;
+}
 const freeGuard = (g) => { g.rest = 0; };     // the core revives it this tick
 
 const bodyOf = (w, e) => (e.ship ? w.heroes : w.ghosts)[e.id];
 const hold = (w, e) => (e.ship ? holdShip : holdGuard)(bodyOf(w, e));
-const free = (w, e) => (e.ship ? freeShip : freeGuard)(bodyOf(w, e));
+const free = (w, e) => (e.ship ? freeShip : freeGuard)(bodyOf(w, e), w, e);
 
 const leaveLine = (s, ship, id) => { s.line = s.line.filter((e) => e.ship !== ship || e.id !== id); };
 function join(w, ship, id, gate){
@@ -102,4 +90,4 @@ function arrive(w, seat, x, y){
 // ticks until a waiter may come out at all
 const leftOf = (w, e) => (e.ship ? 0 : Math.max(0, Math.ceil(w.ghosts[e.id].rest / TICK_MS) - 1));
 
-export { centreKey, meetAll, arrive, hold, free, leaveLine, leftOf };
+export { meetAll, arrive, hold, free, leaveLine, leftOf };
