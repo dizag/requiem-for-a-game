@@ -20,6 +20,7 @@
 // default STD_PLUGINS (the world does not expose the list it was built with).
 import { STD_PLUGINS } from "../plugins/index.js";
 import { seeGhost, PLACES } from "./visibility.js";
+import { hunts } from "./hunts.js";
 import { MS_PER_S } from "./units.js";
 import { keyXY, winnerSeat, shieldOn } from "./machine/util.js";
 
@@ -51,6 +52,9 @@ import { keyXY, winnerSeat, shieldOn } from "./machine/util.js";
  *           w.ghostTags(g) and whether the viewer is the maze's owner: my
  *           seat is w.ownerSeat or extras.commander is set); a renderer does
  *           not draw it where false
+ * @property {boolean} hunts  it has found a ship and is after it
+ *           (src/core/hunts.js); false in a stopped or won round, and for a
+ *           ghost this viewer is not shown in the maze
  */
 
 /**
@@ -139,8 +143,8 @@ function buildView(w, me, extras){
   // not the seat-0 fallback) or its commander tab
   const owner = me === w.ownerSeat || !!ex.commander;
 
-  const plugins = {}, own = new Set();
-  for (const p of (ex.plugins || STD_PLUGINS)){
+  const plugins = {}, own = new Set(), loaded = ex.plugins || STD_PLUGINS;
+  for (const p of loaded){
     if (typeof p.viewData !== "function") continue;
     const d = p.viewData(w, ex, mine);
     if (d === null || d === undefined) continue;
@@ -168,6 +172,8 @@ function buildView(w, me, extras){
     shield: sg.shield.slice(),
   } : null;
 
+  // conquered stays true in a maze its winner then owns: there the guards serve on
+  const won = w.conquered && w.mode !== "owned", running = w.state === "play" && !won;
   return deepFreeze({
     tick: w.tick, simMs: w.simMs, state: w.state, msg: w.msg,
     msgArgs: w.msgArgs ? { ...w.msgArgs } : null, mode: w.mode,
@@ -188,7 +194,8 @@ function buildView(w, me, extras){
     ghosts: w.ghosts.map(g => {
       const tags = w.ghostTags(g);
       const see = Object.fromEntries(PLACES.map(place => [place, seeGhost({ owner, place, tags })]));
-      return { x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten, see };
+      return { x: g.x / S, y: g.y / S, h: g.h, ci: g.ci, eaten: !!g.eaten, see,
+               hunts: running && see.maze && hunts(w, g, loaded) };
     }),
     me: seat,
     watching: follow,

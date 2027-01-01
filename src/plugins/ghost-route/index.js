@@ -20,7 +20,7 @@
 // No world layer, no legacyHash: the only state, i, rides in the template entry.
 // View (Task 5): viewData -> the route for the owner's panel (view.js).
 // Pure: no DOM, no Math.random, no time. `view` names the adapter-side module.
-import { detect, key, reachableCell, ON_DETECT, ON_DETECT_KEYS } from "../ghost-patrol/index.js";
+import { afterSeen, detect, key, reachableCell, ON_DETECT, ON_DETECT_KEYS } from "../ghost-patrol/index.js";
 import tables from "./tables.json" with { type: "json" };
 import { cellOf } from "../../core/machine/util.js";
 
@@ -115,6 +115,7 @@ export default {
   tables,
   methods,
   checks,
+  hunts: { templated: (w, g) => mine(w, g) && afterSeen(w, g, w.tpl[g.ci]) },
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,

@@ -116,6 +116,9 @@
 // condition naming a state or check nobody provides (ghost-hunt's "!rush"
 // without ghost-mods) or an unknown method is an error at load, named with
 // the contributors. (`layers` stays the net snapshot layers above.)
+// Hunts: a plugin whose state leads a ghost (obeying, templated) says through
+// `hunts` {state: fn(w, g) -> bool} whether that is after a hero; only the
+// View asks (src/core/hunts.js). Read from the plugin itself, in no hash.
 // `view` is adapter-side: the core never imports it.
 import { fnv1a, canon } from "./hash.js";
 import { DEFAULTS } from "../config/numbers.js";
