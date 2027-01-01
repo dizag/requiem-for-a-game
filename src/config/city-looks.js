@@ -2,6 +2,8 @@
 // ?render=city&look=<name> (owner 2026-12-12; owner 2026-12-14: the day city, buildings, is the default,
 // the others and the classic 2D a button away; src/app/look/choice.js). Each look is only what it changes in CITY_3D
 // (city-3d.js, the neon look); src/app/city-look.js lays it over. null switches a part off.
+import { CITY_GUARD_LIGHTS_DAY } from "./city-guard-lights.js";
+
 // the ready-made buildings, landmarks and trees (kit-quarters.js), shared by both building looks
 const KITS = {
   yard: { color: 0x4f7a3c, minM: 12, treeEdgeM: 4 },       // the green courtyard inside a block
@@ -87,7 +89,8 @@ const KITS = {
 // the ghost as it was by day: ghost5, a model with orange parts that take the ghost's colour (owner
 // 2026-12-13: ghost3 is for the night map only); a phone takes its 1024 px copy (city-look.js: phone)
 const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.15, shade: 1 } },
-  ghost: { model: { url: "media/city/models/vehicles/veh-ghost5.glb", glow: 0.35, shade: 1, metal: 1, glowOwn: false, neon: null } },
+  ghost: { model: { url: "media/city/models/vehicles/veh-ghost5.glb", glow: 0.35, shade: 1, metal: 1, glowOwn: false, neon: null },
+           lights: CITY_GUARD_LIGHTS_DAY },   // the police lights of a guard after a ship, as by day
   phone: { ghost: { model: { url: "media/city/models/vehicles/veh-ghost5-phone.glb" } } } };
 
 // the ready-made buildings (Kenney kits), three landmarks and trees, by day as they were before the

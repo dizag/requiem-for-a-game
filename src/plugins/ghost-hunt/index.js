@@ -51,5 +51,6 @@ export default {
   hooks: {},
   tables,
   methods: { huntIntruder },
+  hunts: { templated: mine },                // it aims at nothing but an intruder
   checks: { tplHunt: (w, g) => w.mode === "owned" && mine(w, g) },
 };

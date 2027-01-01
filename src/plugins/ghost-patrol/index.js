@@ -125,6 +125,15 @@ function detect(w, gx, gy, range){
   return n ? n.h : null;
 }
 
+// what onDetect makes of a hero in range for hunts() (src/core/hunts.js)
+const AFTER = { aggressive: true, passive: false };
+// ghost g, led by the entry p {onDetect, range}, is after a hero it detects
+// (GUARD / PATROL, ghost-route)
+function afterSeen(w, g, p){
+  const c = cellOf(g);
+  return AFTER[p.onDetect] && detect(w, c.x, c.y, p.range) !== null;
+}
+
 // a new tgt from `cands` (never the ghost's own cell), by `how`: "draw" =
 // one w.rnd() draw (the target), "first" = the first, no draw (the aim)
 const PICK = {
@@ -237,9 +246,10 @@ export default {
   methods,
   checks,
   cmds,
+  hunts: { templated: (w, g) => mine(w, g) && afterSeen(w, g, w.tpl[g.ci]) },
   // adapter side only: `await import(plugin.view)`; the core never loads it
   view: new URL("./view.js", import.meta.url).href,
   viewData,
 };
 
-export { areaCells, bfs, detect, key, nearestIntruder, reachableCell, ON_DETECT, ON_DETECT_KEYS };
+export { afterSeen, areaCells, bfs, detect, key, nearestIntruder, reachableCell, ON_DETECT, ON_DETECT_KEYS };

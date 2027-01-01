@@ -181,12 +181,18 @@ function ordersPrune(acc, { world: w }){
   return acc;
 }
 
+// is an ordered ghost after the event's hero (src/core/hunts.js)? A hold is a
+// jaw of the pincer: its point closes the hero's way
+const AFTER = Object.freeze({ chase: true, hold: true, flee: false });
+const huntsByOrder = (w, g) => AFTER[orderAt(w, g.ci)?.act] === true;
+
 export default {
   id: "ghost-orders", version: 1,
   layers: [ordersLayer],
   kinds: [],
   templates: [],
   hooks: { onTplSet },
+  hunts: { obeying: huntsByOrder },
   tables,
   methods: mergeUnique("method", METHODS, { ordersPrune }),
   // hasOrders: the world has the orders layer (the state ordersClock)
