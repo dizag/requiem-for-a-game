@@ -108,8 +108,10 @@ export const TABLE = {
   GATE_HOLD:      N("gates.hold",                      "secTicks",      0,     600,    "ticks", "A portal stays on this long after the last one came out."),
   GATE_MAX_WAIT:  N("gates.maxWait",                   "secTicks",      0,     1200,   "ticks", "A ghost waits at most this long for the heroes at the centre portal to be safe or gone; then it comes out."),
   GATE_BURST:     N("gates.burst",                     "secTicks",      0,     200,    "ticks", "The plasma bursts this long before each one comes out (the warning)."),
-  GATE_NEAR:      N("gates.near",                      "cells",         0,     30,     "cells", "Picture only: a portal turns on when a living hero is this close (path steps)."),
-  GATE_FAR:       N("gates.far",                       "cells",         0,     30,     "cells", "Picture only: a portal that is on goes off when every hero is farther than this (path steps)."),
+  GATE_NEAR:      N("gates.near",                      "cells",         0,     30,     "cells", "Picture only: the centre portal turns on when a living hero is this close (path steps)."),
+  GATE_FAR:       N("gates.far",                       "cells",         0,     30,     "cells", "Picture only: the centre portal, when on, goes off when every hero is farther than this (path steps)."),
+  GATE_EDGE_NEAR: N("gates.edgeNear",                  "cells",         0,     30,     "cells", "Picture only: an edge portal turns on when a living hero is this close (path steps): early enough to be fully open when the fastest hero gets there."),
+  GATE_EDGE_FAR:  N("gates.edgeFar",                   "cells",         0,     30,     "cells", "Picture only: an edge portal that is on goes off when every hero is farther than this (path steps)."),
   GATE_CLEAR:     N("gates.clear",                     "cells",         0,     30,     "cells", "No ghost comes out while an unshielded hero is this close to the centre portal (path steps)."),
   AWAY_TICKS:     N("relay.resume",                    "secTicks",      0,     72000,  "ticks", "How long an away player's seat waits before it counts as out — the relay's resume time, in ticks."),
   // ---- relay (net-server.js)

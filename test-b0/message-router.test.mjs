@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { MessageRouter } = require("../server/protocol/message-router.cjs");
 
-const TABLE_TYPES = ["snap", "O", "XC", "beyond", "map", "earned", "wallet", "join", "create",
+const TABLE_TYPES = ["snap", "O", "XC", "beyond", "near", "map", "earned", "wallet", "join", "create",
                      "start", "resume", "leave", "X", "I", "N", "F", "H", "p"];
 const ADMIN_TYPES = new Set(["join", "create", "resume", "start", "leave", "X", "XC", "O", "snap"]);
 

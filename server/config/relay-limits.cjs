@@ -156,10 +156,15 @@ const RELAY_ONLY = new Set(["portalIn", "pkgPlace", "pkgDrop", "pkgClear", "carr
 const NOT_ATTACK = new Set(["transit", "enter", "own"]);
 // Самоличност per-tab: a socket's CID is its first id, cut to this many characters
 const ID_MAX = 40;
+/* Portals in pairs (portal-pair.cjs): a ship near a portal is forgotten this
+   long after its last {t:"near"} (the page repeats it each second); a
+   "near" sooner than the gap after the last one is dropped. */
+const NEAR_KEEP_MS = 3000;
+const NEAR_GAP_MS = 100;
 
 module.exports = Object.freeze({
   PROTO, WORLD_OPTS_MAX, CMD_MAX, X_HORIZON, X_PER_TICK, TOP_JUMP, SNAP_MAX, XC_TTL, O_WAIT,
   SWAP_MS, O_LAG, O_AHEAD, O_POLL, HREC_MAX, SLEEP_MAX, MIME, STATIC_GZIP, STATIC_STAMP, PAUSE_KEEP_MS, ADMIN_WAIT_MS,
   ADMIN_TRIES, ADMIN_LIST_MS, ADMIN_PLAYERS_MS, ADMIN_DOWN_MS, ADMIN_ADD_MAX, HOLD_MS, PEER_PAUSE_MS, TICK_MS, DLY, TAIL, RELAY_ONLY, NOT_ATTACK,
-  ID_MAX,
+  ID_MAX, NEAR_KEEP_MS, NEAR_GAP_MS,
 });

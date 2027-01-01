@@ -26,10 +26,10 @@ export function createMotion({ motion: M, rings }){
   }
 
   return {
-    // active: should it run; burst: someone is about to come out
-    step(dt, { active, burst = false }){
+    // active: should it run; burst: someone is about to come out; ready: fully open at once, no slow start
+    step(dt, { active, burst = false, ready = false }){
       const before = openness(drive);
-      drive = approach(drive, active ? 1 : 0, active ? M.spinUp : M.spinDown, dt);
+      drive = ready ? 1 : approach(drive, active ? 1 : 0, active ? M.spinUp : M.spinDown, dt);
       for (const name of names) turn(name, active, dt);
       const open = openness(drive);
       since += dt;

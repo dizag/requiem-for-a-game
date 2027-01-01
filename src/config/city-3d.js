@@ -1,5 +1,6 @@
 import { CITY_GATES } from "./city-gates.js";
 import { CITY_GUARD_LIGHTS } from "./city-guard-lights.js";
+import { CITY_POD, CITY_POD_NOZZLES } from "./city-pod.js";
 
 // src/config/city-3d.js — the 3D city renderer's numbers (src/adapters/render-three-city).
 // Metres in the scene; one maze cell is `cellM` metres. Colours are 0xRRGGBB.
@@ -64,7 +65,7 @@ export const CITY_3D = Object.freeze({
   // 2026-12-12): radiusCells wide, its colour (a ghost's own, the heroes' hero) times power, liftM up
   glowPool: { radiusCells: 1.2, power: 1.3, liftM: 0.4, hero: 0xffd23f },
   hero: { hoverM: 40, lengthM: 60,   // owner 2026-12-13: 15% smaller (was 70); the trail's nozzles and the aura with it
-          look: { glow: 0.12, metalnessScale: 0.2, shade: 0.8 }, markerColor: 0xffd23f, yawOffsetDeg: 180,   // the .glb bow points to -X; shade: its colour times this (owner 2026-12-12: darker)
+          look: { glow: 0.35, metalnessScale: 0.2, shade: 1 }, markerColor: 0xffd23f, yawOffsetDeg: 180,   // the .glb bow points to -X; shade: its colour times this (brighter than the boat before it: this hull is darker and was lost in the night)
           // the boat in its player's colour (hero-paint.js; owner 2026-12-22), by the model's material names: the hull
           // the colour times value, the stripes off-white; fade: how light by height on the hull, bottom under
           // the share from, top over the share to (more than 1: lighter than the colour); the engines hang under the hull, so they have a fade of
@@ -83,13 +84,10 @@ export const CITY_3D = Object.freeze({
           // move over snapCells (portal, respawn) is not flown; under minSpeed cells/s the nose keeps the
           // hero's heading; a long frame is cut to maxStepS
           chase: { perS: 9, snapCells: 1.5, minSpeed: 0.8, maxStepS: 0.05 },
-          boatUrl: "media/city/models/vehicles/own-hero-main.glb",   // our own (Sculta), nose to -X
+          ...CITY_POD,   // the boat: its model, its engines that tilt, its jets (city-pod.js); engines, flames null: a boat that has none
           // the boat comes as 43 parts of 7 materials, and none moves against another: drawn as one mesh per
           // material, whole (static-batch.js; no squares of ground and no size limit for one small model)
           batch: { tileM: Infinity, maxTriangles: Infinity },
-          // engines: the engines that tilt as it flies and turns (engine-aim.js, engine-rig.js), flames: its jets as
-          // light (hero-flames.js); null: a boat that has none (the pod has both: city-looks.js)
-          engines: null, flames: null,
           // as the 2D canvas: a jump lifts the boat up to jumpLiftM at its middle; a shield blinks between
           // these see-throughs (every 64 ms); my hero, down: lies hoverM over the water, rolled, dim
           jumpLiftM: 60, shieldAlpha: [0.5, 0.2], down: { hoverM: 6, rollDeg: 35, alpha: 0.45 },
@@ -218,7 +216,7 @@ export const CITY_3D = Object.freeze({
                   additive: true, colors: [0xffffff, 0x9fe4ff] } },
     },
     // the speed trail on a boost (fx/fx-trail.js), metres and seconds
-    trail: { sternM: 28, dropM: 3, engineM: 7.5,       // the nozzles: behind the boat's middle, lower, out to each side
+    trail: { ...CITY_POD_NOZZLES,       // where it starts: the boat's back nozzles
              historyS: 0.7, stepM: 4, points: 110,     // ribbon length (seconds of flight); a point every stepM; ring size (room for the boost length)
              widthM: [3.5, 10], flareShare: 0.2, taper: 0.6,   // half width at the nozzle / widest (by flareShare of the length); tail taper
              colors: { hot: 0xfff8e8, mid: 0x14d8ff, cold: 0x4433ff }, midAt: 0.14,   // white-hot -> cyan (at midAt) -> electric blue

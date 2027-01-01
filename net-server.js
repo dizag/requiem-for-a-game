@@ -166,12 +166,12 @@ function startServer(port) {
   // knowledge, SeatQueries, Conquest, Transits, OwnerCommands, Cooldowns,
   // PortalEntry, with their "homeKnown" and "tellCid" subscriptions
   const { homes, hues, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
-          portal } = buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps,
+          portal, portalPair } = buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps,
                                       clients: () => wss.clients, profiles: account.profiles,
                                       cfg: { world: WORLD, notAttack: L.NOT_ATTACK,
                                              relayOnly: L.RELAY_ONLY, xcTtl: L.XC_TTL,
                                              cmdMax: L.CMD_MAX, xcHoldMs: XC_HOLD_MS,
-                                             coolMs: ATTACK_COOL_MS, feeOf } });
+                                             coolMs: ATTACK_COOL_MS, feeOf, nearKeepMs: L.NEAR_KEEP_MS, nearGapMs: L.NEAR_GAP_MS } });
   const netlog = require("./server/telemetry/netlog.cjs").buildNetlog({ env: process.env, fs, clock, timeline, events, tickMs: L.TICK_MS, relayNums: { lagCutMs: LAG_CUT, dly: L.DLY, holdMs: PAUSE_HOLD, awayMs: AWAY_MS } });   // PAC_NETLOG: the network log (off: no-ops, today's protocol)
   // the seat lifecycle; labels go out as "sendNames", the last seat gone as "roomEmpty"; netlog watches its lag
   const seats = new Seats({ registry, timeline, clock, queries: seatQueries, ownerCommands, transits,
@@ -255,7 +255,7 @@ function startServer(port) {
   const worldQueries = new WorldQueries({ homes, records, knowledge, wallets });
   const router = new MessageRouter({ admin: adminFeed, idMax: L.ID_MAX, identity: account.identity,
                                      ...netlog.tapped(messageTable({ worldQueries, snapJudge, outcomes, ownerCommands,
-                                                       portal, transits, joinFlow, lockstep,
+                                                       portal, portalPair, transits, joinFlow, lockstep,
                                                        frameRelay, profileQueries: account.profileQueries,
                                                        accountDesk, clanSide: clanSide.side, linkSide, nickDesk: players.nickDesk, ...eco })) });   // economy: K, shop, fee
   const clientKey = routes.clientKey;   // final fix I1/I3: what the limiters count (XFF behind nginx)

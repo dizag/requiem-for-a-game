@@ -8,6 +8,11 @@ export const X_PER_TICK = 4;      // net-server.js: at most 4 X per seat per tic
 export const CMD_MAX = 1024;      // net-server.js: bytes of the X message
 export const TOP_JUMP = 40;       // net-server.js: the frontier moves at most 40
 export const SNAP_MAX = 65536;    // net-server.js: JSON of snap.data (Task 9)
+// portals in pairs: {t:"near"} again this often while a ship is near one
+// (relay-limits.cjs NEAR_KEEP_MS forgets it after 3 s), and never sooner
+// than the gap (NEAR_GAP_MS drops what comes sooner)
+export const NEAR_BEAT_MS = 1000;
+export const NEAR_GAP_MS = 200;
 export const PROTO = 1;           // net-server.js: the net protocol version (§6.9)
 
 // net-server.js RELAY_ONLY (world-map Task 8): commands only the relay

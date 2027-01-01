@@ -27,6 +27,7 @@ const { WalletTeller } = require("../world/wallet-teller.cjs");
 const { Cooldowns } = require("../transit/cooldowns.cjs");
 const { Transits } = require("../transit/transits.cjs");
 const { PortalEntry } = require("../portal/portal-entry.cjs");
+const { PortalPair } = require("../portal/portal-pair.cjs");
 const { ClanMates } = require("../clans/clan-mates.cjs");
 const { ownerStatsOf } = require("../portal/owner-stats.cjs");
 const { OwnerCommands } = require("../owner/owner-commands.cjs");
@@ -35,7 +36,7 @@ const { tempoOf, tempoBase } = require("../../src/config/tempo.js");
 // maze tempo Task 7: a square's final tempo percent (the map and the portal show it)
 const tempoOfSq = (sq) => tempoOf(sq.form, sq.tempo);
 
-// cfg: { world, notAttack, relayOnly, xcTtl, cmdMax, xcHoldMs, coolMs, feeOf }
+// cfg: { world, notAttack, relayOnly, xcTtl, cmdMax, xcHoldMs, coolMs, feeOf, nearKeepMs, nearGapMs }
 // profiles: the accounts' ProfileBook (economy Task 13: the portal's owner stats)
 function buildWorldSide({ events, clock, timeline, registry, store, wallets, roomMaps, clients, profiles,
                           cfg }) {
@@ -109,8 +110,11 @@ function buildWorldSide({ events, clock, timeline, registry, store, wallets, roo
                                    mates: (a, b) => clanMates.mates(a, b),
                                    world: cfg.world, notAttack: cfg.notAttack,
                                    statsOf: ownerStatsOf({ profiles, records }), tempoOf: tempoOfSq });
+  // the two ends of a passage light up together
+  const portalPair = new PortalPair({ homes, rooms: registry, world: cfg.world, clock,
+                                      keepMs: cfg.nearKeepMs, gapMs: cfg.nearGapMs });
   return { homes, hues, records, knowledge, seatQueries, conquests, transits, ownerCommands, cooldowns,
-           portal };
+           portal, portalPair };
 }
 
 module.exports = { buildWorldSide };

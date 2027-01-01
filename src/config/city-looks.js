@@ -111,18 +111,6 @@ const DAY = { ...KITS, ...OLD_BOATS, skyline: null,
   light: { background: 0x7cc4cf, fog: { nearM: 1600, farM: 6000 } },
 };
 
-// the egg-shaped boat with four engines that tilt (owner 2027-01-01): hull and engines in the player's colour.
-// engines (engine-aim.js, engine-rig.js): the model's part names — pivot + corner the axle, parts + corner what
-// turns on it, sides +1 left, -1 right; the jets blow hoverDeg back from straight down when it stands, flyDeg at
-// fullSpeed cells/s; in a turn steerDegPerRate more on the outer side and less on the inner per rad/s (at most
-// maxSteerDeg), easing in at settle per second. flames (hero-flames.js): colour times bright, fading to the tip
-const POD = { boatUrl: "media/city/models/vehicles/own-hero-pod.glb",
-  engines: { pivot: "gimbal_", parts: ["nacelle_", "nozzle_", "plume_"], sides: { fl: 1, rl: 1, fr: -1, rr: -1 },
-             hoverDeg: 0, flyDeg: 50, fullSpeed: 6, steerDegPerRate: 6, maxSteerDeg: 30, settle: 9, maxStepS: 0.05 },
-  flames: { plume: { color: 0x3f9dff, bright: 1.2, fade: { bottom: 0, top: 1, from: 0, to: 1 } } } };
-// its speed trail starts at its two back nozzles in flight (metres, as CITY_3D.fx.trail): further out than the other boat's
-const POD_TRAIL = { sternM: 28, dropM: 5, engineM: 19.5 };
-
 export const CITY_LOOKS = Object.freeze({
   key: "look", fallback: "buildings",   // owner 2026-12-14: the day city is the default
   list: {
@@ -132,7 +120,5 @@ export const CITY_LOOKS = Object.freeze({
     "neon-city": { skyline: { around: true } },
     // by day, among the ready-made buildings (DAY)
     buildings: DAY,
-    // the day city with the egg-shaped boat (POD)
-    pod: { ...DAY, hero: { ...DAY.hero, ...POD }, fx: { trail: POD_TRAIL } },
   },
 });

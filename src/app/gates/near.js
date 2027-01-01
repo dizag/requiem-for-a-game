@@ -2,8 +2,15 @@
 // only: every page works it out for itself from the View, the core never
 // reads it. On when a ship is within `near` cells of walking, off only when
 // every ship is beyond `far` — so a ship on the border does not make it blink.
+// An edge portal turns on from farther away than the centre one (owner
+// 2027-01-01): ships fly into it at full speed.
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const WALL = 1;
+const CENTRE = { near: "GATE_NEAR", far: "GATE_FAR" };
+const EDGE = { near: "GATE_EDGE_NEAR", far: "GATE_EDGE_FAR" };
+
+// how far a portal looks for a ship, in steps
+const reachOf = (gate, lit, numbers) => numbers[(gate.centre ? CENTRE : EDGE)[lit ? "far" : "near"]];
 
 const cellOf = (h) => ({ x: Math.round(h.x), y: Math.round(h.y) });
 
@@ -37,7 +44,7 @@ export function walkTo(view, from, cells, limit){
   return Infinity;
 }
 
-// -> step(view, {GATE_NEAR, GATE_FAR}) -> a boolean per portal, in the View's order
+// -> step(view, {GATE_NEAR, GATE_FAR, GATE_EDGE_NEAR, GATE_EDGE_FAR}) -> a boolean per portal, in the View's order
 export function createGateSight(){
   const lit = new Set();   // the portals that are on, by place
   return {
@@ -47,7 +54,7 @@ export function createGateSight(){
       const places = gates.map((g) => g.x + "," + g.y);
       for (const p of lit) if (!places.includes(p)) lit.delete(p);   // another maze
       return gates.map((g, i) => {
-        const on = walkTo(view, g, ships, lit.has(places[i]) ? numbers.GATE_FAR : numbers.GATE_NEAR) < Infinity;
+        const on = walkTo(view, g, ships, reachOf(g, lit.has(places[i]), numbers)) < Infinity;
         lit[on ? "add" : "delete"](places[i]);
         return on;
       });

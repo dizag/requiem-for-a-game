@@ -54,6 +54,7 @@ export function installInbox(R) {
     }
     if (m.t === "lost" && m.code === S.room) S.owned = false;
     if (m.t === "alert" || m.t === "lost") { R.signal(m); return; }
+    if (m.t === "gateNear") { R.onGateNear(ws, m); return; }   // relay-gates.js
     if (m.t === "map") { if (onMap) try { onMap(m); } catch (e) {} return; }
     if (TRANSIT_T.has(m.t)) { if (onTransit) try { onTransit(m); } catch (e) {} return; }
     if (ECON_T.has(m.t)) { R.signal(m); return; }

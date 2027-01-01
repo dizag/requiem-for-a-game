@@ -38,10 +38,11 @@ test("the engines ease to their angle, a long frame does not fling them", () => 
 
 const looks = Object.keys(CITY_LOOKS.list).map((n) => [n, cityLook(CITY_3D, CITY_LOOKS, n).config.hero]);
 
-test("the pod has tilting engines, painted in the player's colour with its hull; the day map's boat has none", () => {
-  const by = Object.fromEntries(looks);
-  assert.ok(by.pod.engines); assert.equal(by.buildings.engines, null);
-  for (const part of ["body", "engine"]) assert.ok(by.pod.paint.parts[part].value > 0 && by.pod.paint.parts[part].color === undefined, part);
+test("every look flies the pod: tilting engines, painted in the player's colour with its hull", () => {
+  for (const [n, hero] of looks) {
+    assert.ok(hero.boatUrl.endsWith("own-hero-pod.glb") && hero.engines && hero.flames, n);
+    for (const part of ["body", "engine"]) assert.ok(hero.paint.parts[part].value > 0 && hero.paint.parts[part].color === undefined, `${n}: ${part}`);
+  }
 });
 
 test("every look's boat file has the parts its settings name", () => {
@@ -56,7 +57,7 @@ test("every look's boat file has the parts its settings name", () => {
 });
 
 test("the pod's speed trail starts at its back nozzles as they point in flight", () => {
-  const { hero, fx } = cityLook(CITY_3D, CITY_LOOKS, "pod").config, b = readFileSync(new URL("../" + hero.boatUrl, import.meta.url));
+  const { hero, fx } = cityLook(CITY_3D, CITY_LOOKS, CITY_LOOKS.fallback).config, b = readFileSync(new URL("../" + hero.boatUrl, import.meta.url));
   const g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
   const box = (o) => { const a = g.accessors[g.meshes[o.mesh].primitives[0].attributes.POSITION], t = o.translation ?? [0, 0, 0];
     return { min: a.min.map((v, i) => v + t[i]), max: a.max.map((v, i) => v + t[i]) }; };

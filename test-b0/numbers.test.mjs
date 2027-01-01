@@ -33,6 +33,7 @@ const TODAY = {
   SHIELD_TICKS: 60, SPAWN_SHIELD: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
   GATE_OPEN: 30, GATE_GAP: 20, GATE_HOLD: 20, GATE_MAX_WAIT: 120, GATE_BURST: 10,   // the portals, owner 2027-01-01 (new numbers)
   GATE_NEAR: 4, GATE_FAR: 5, GATE_CLEAR: 2,
+  GATE_EDGE_NEAR: 10, GATE_EDGE_FAR: 12,   // owner 2027-01-01: the edge portals turn on earlier (new numbers)
   LAG_CUT: 1000, RESUME_MS: 15000,
   XC_HOLD: 60000,                      // siege-answers Q7 (new number)
   PAUSE_HOLD: 10000,                   // owner 2026-12-05: a hidden tab holds the others at most 10 s (new number)

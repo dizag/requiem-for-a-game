@@ -1,7 +1,8 @@
 // src/adapters/render-three-city/gates/gates.js — the maze's portals: the
 // big one in the centre and the smaller ones on the exits. Where they stand
 // and who comes out is the View's (plugins.gates); a ship close by is the
-// page's (the frame's extras.gates). A portal runs for either reason.
+// page's (the frame's extras.gates), and so is the one its own ship comes out
+// of (extras.myGates: open at once). A portal runs for any of these.
 import { freeMaterials, freeShapes } from "../free-own.js";
 import { createMotion } from "./motion.js";
 import { placing } from "./placing.js";
@@ -49,15 +50,15 @@ export class Gates {
     });
   }
 
-  /** @param {Object} view  @param {number} dt seconds  @param {{gates?:boolean[]}} [extras]
+  /** @param {Object} view  @param {number} dt seconds  @param {{gates?:boolean[], myGates?:boolean[]}} [extras]
    *  @returns {boolean} whether the portals were built anew (the sun's shadows are then drawn again) */
   update(view, dt, extras){
     if (!this.model) return false;
     const gates = view.plugins?.gates?.gates ?? [], places = placesOf(gates), anew = places !== this.places;
     if (anew){ this.places = places; this.#build(view, gates); }
     this.list.forEach(({ portal, motion }, i) => {
-      const active = !!gates[i].on || !!extras?.gates?.[i];
-      portal.show(motion.step(dt, { active, burst: !!gates[i].burst }), dt);
+      const ready = !!extras?.myGates?.[i], active = ready || !!gates[i].on || !!extras?.gates?.[i];
+      portal.show(motion.step(dt, { active, burst: !!gates[i].burst, ready }), dt);
     });
     return anew;
   }

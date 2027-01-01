@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createGateSight, walkTo } from "../src/app/gates/near.js";
+import { myGates } from "../src/app/gates/mine.js";
 import { shipInGate, guardInGate } from "../src/adapters/render-canvas2d/in-gate.js";
 import { gateState } from "../src/adapters/render-canvas2d/gates.js";
 import { createMotion, surgeAt } from "../src/adapters/render-three-city/gates/motion.js";
@@ -13,8 +14,9 @@ import { cityLook } from "../src/app/city-look.js";
 import { CITY_LOOKS } from "../src/config/city-looks.js";
 import { CITY_3D } from "../src/config/city-3d.js";
 import { CITY_GATES } from "../src/config/city-gates.js";
+import { DEFAULTS } from "../src/config/numbers.js";
 
-const N = { GATE_NEAR: 4, GATE_FAR: 5 };
+const N = { GATE_NEAR: 2, GATE_FAR: 3, GATE_EDGE_NEAR: 4, GATE_EDGE_FAR: 5 };
 const MAP = [
   "###########",
   "..........#",
@@ -33,6 +35,18 @@ test("near: on within near, off only beyond far", () => {
   const at = (x) => s.step(view([[x, 1]]), N)[0];
   assert.deepEqual([6, 5, 4, 5, 6, 5].map(at), [false, false, true, true, false, false]);
 });
+test("near: the centre portal has its own, shorter reach", () => {
+  const s = createGateSight();
+  const at = (x) => s.step(view([[x, 1]], { gates: [{ x: 0, y: 1, centre: true }] }), N)[0];
+  assert.deepEqual([4, 3, 2, 3, 4].map(at), [false, false, true, true, false]);
+});
+test("an edge portal is fully open before the fastest ship gets there", () => {
+  const FASTEST = 5.2, FPS = 60;                         // cells/s (spec 2027-01-01-gates-design.md)
+  const m = createMotion(CITY_GATES);
+  let open = 0;
+  for (let i = 0; i < DEFAULTS.GATE_EDGE_NEAR / FASTEST * FPS; i++) open = m.step(1 / FPS, { active: true }).open;
+  assert.ok(open > 0.95, `open: ${open}`);
+});
 test("near: counts the walk, not the straight line", () => {
   assert.equal(walkTo(view([]), { x: 1, y: 1 }, [{ x: 1, y: 3 }], 5), Infinity);
   assert.equal(createGateSight().step(view([[1, 3]]), N)[0], false);
@@ -49,6 +63,23 @@ test("near: another maze starts afresh", () => {
   s.step(view([[4, 1]]), N);
   s.step(view([[4, 1]], { gates: [{ x: 9, y: 3 }] }), N);
   assert.equal(s.step(view([[5, 1]]), N)[0], false);
+});
+test("my portal: only the one my own living ship waits in", () => {
+  const gates = [{ x: 5, y: 1, centre: true }, { x: 0, y: 1, centre: false }];
+  const mine = (me, ships, waiting) => myGates({ ...view(ships, { gates, waiting }), me });
+  assert.deepEqual(mine(0, [[0, 1]], [0]), [false, true]);
+  assert.deepEqual(mine(0, [[5, 1]], [0]), [true, false]);
+  assert.deepEqual(mine(0, [[0, 1]], []), [false, false]);                       // already out
+  assert.deepEqual(mine(1, [[0, 1], [3, 1]], [0]), [false, false]);              // another's ship
+  assert.deepEqual(mine(0, [[0, 1, { alive: false }]], [0]), [false, false]);
+  assert.deepEqual(mine(null, [[0, 1]], [0]), [false, false]);                   // a watcher
+  assert.deepEqual(myGates({ heroes: [], plugins: { gates: null } }), []);
+});
+test("a ready portal is fully open on its first frame and stays so", () => {
+  const m = createMotion(CITY_GATES);
+  const first = m.step(1 / 60, { active: true, ready: true });
+  assert.deepEqual([first.drive, first.open], [1, 1]);
+  assert.equal(m.step(1 / 60, { active: true }).open, 1);
 });
 test("inside a portal: ships and guards of the list; none without portals", () => {
   const v = view([], { waiting: [2] });
@@ -125,13 +156,11 @@ const partsOf = (url) => {
   return { nodes: json.nodes.map((n) => n.name).sort(), materials: json.materials };
 };
 test("by day the portals are of light grey stone, not brown", () => {
-  for (const look of ["buildings", "pod"]) {
-    const { paint, url, signs, rings } = gatesOf(look);
-    for (const part of ["stone_base", "stone_maya", "stone_zodiac"]) assert.ok((paint[part] >> 16) - (paint[part] & 255) <= 4, `${part} is brown`);
-    assert.equal(url, "media/city/models/portal.glb");
-    assert.equal(signs.glow, 0x35b6ff);
-    assert.ok(rings.maya.dark < 1 && rings.zodiac.dark < 1);
-  }
+  const { paint, url, signs, rings } = gatesOf("buildings");
+  for (const part of ["stone_base", "stone_maya", "stone_zodiac"]) assert.ok((paint[part] >> 16) - (paint[part] & 255) <= 4, `${part} is brown`);
+  assert.equal(url, "media/city/models/portal.glb");
+  assert.equal(signs.glow, 0x35b6ff);
+  assert.ok(rings.maya.dark < 1 && rings.zodiac.dark < 1);
 });
 test("by night the neon portal, in its model's own colours", () => {
   for (const look of ["neon", "neon-city"]) {

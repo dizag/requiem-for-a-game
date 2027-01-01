@@ -9,7 +9,7 @@
 function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal, transits,
                         joinFlow, lockstep, frameRelay, profileQueries, accountDesk,
                         missionReports, shop, ownerFees, ownerTempo, ownerBait, marketDesk, missionSale, courier, clanSide = { table: {} },
-                        linkSide = { table: {} }, nickDesk = { onNick: () => {} } }) {
+                        linkSide = { table: {} }, nickDesk = { onNick: () => {} }, portalPair = { onNear: () => {} } }) {
   return {
     // Фаза A / world-map Task 6: {t:"home"} -> the CID's home square
     before: { home: (ws) => worldQueries.onHome(ws) },
@@ -45,6 +45,8 @@ function messageTable({ worldQueries, snapJudge, outcomes, ownerCommands, portal
       bait: (ws, m) => ownerBait.onBait(ws, m),
       // world-map Task 8: what is past a portal; the player's map
       beyond: (ws, m) => portal.onBeyond(ws, m),
+      // the two ends of a passage light up together {t:"near", sides} (PortalPair)
+      near: (ws, m) => portalPair.onNear(ws, m),
       map: (ws) => worldQueries.onMap(ws),
       // world-map Task 9: the wallet — points of a stay in, the balance out
       earned: (ws, m) => transits.onEarned(ws, m),

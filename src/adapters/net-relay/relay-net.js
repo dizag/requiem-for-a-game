@@ -71,6 +71,7 @@ import { installSocket } from "./relay-socket.js";
 import { installBack } from "./relay-back.js";
 import { installPump } from "./relay-pump.js";
 import { installApi } from "./relay-api.js";
+import { installGates } from "./relay-gates.js";
 import { installTelemetry } from "./relay-telemetry.js";
 import { installLink } from "./relay-link.js";
 import { openPresence } from "./relay-presence.js";
@@ -87,6 +88,7 @@ export function createRelayNet(o) {
   installSocket(R);
   installBack(R);
   installApi(R);
+  installGates(R);           // the portals lit in pairs across mazes
   installPump(R);
   installTelemetry(R);       // last: it wraps advance, setHidden, onMessage
   return R.net;

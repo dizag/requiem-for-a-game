@@ -43,7 +43,7 @@ test("the engines are lighter than the hull's bottom, in the player's colour, on
 });
 
 test("the boat's model has the parts the paint names", () => {
-  const b = readFileSync(new URL("../media/city/models/vehicles/own-hero-main.glb", import.meta.url));
+  const b = readFileSync(new URL("../" + CITY_3D.hero.boatUrl, import.meta.url));
   const names = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).materials.map((m) => m.name);
   for (const part of Object.keys(CITY_3D.hero.paint.parts)) assert.ok(names.includes(part), part);
 });
