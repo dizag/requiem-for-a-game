@@ -1,4 +1,5 @@
 import { CITY_GATES } from "./city-gates.js";
+import { CITY_GUARD_LIGHTS } from "./city-guard-lights.js";
 
 // src/config/city-3d.js — the 3D city renderer's numbers (src/adapters/render-three-city).
 // Metres in the scene; one maze cell is `cellM` metres. Colours are 0xRRGGBB.
@@ -112,6 +113,7 @@ export const CITY_3D = Object.freeze({
                     // ghost's own colour (owner 2026-12-13: ghost3 is grey and metal, dark on the night map)
                     // neon: glowing lines on it in its colour (neon-trim.js; owner 2026-12-13): strips along it (degs: 0 one
                     // side, 180 the other), rings round it at shares of its length; tubeM thick, liftM off the hull, the hull's cut sliceShare of the length thick, smooth: legs and antennae not followed; bright: the colour times this; null: none
+           lights: CITY_GUARD_LIGHTS,         // the police lights of a guard after a ship (city-guard-lights.js)
            eatenFadeS: 0.25,                  // eaten: the model fades out where it was hit this fast, then only the eyes fly home
            shadow: { radiusCells: 0.45, liftM: 0.1, opacity: 0.55, color: 0x0a1020 },
            chase: { perS: 8, snapCells: 1.5, minSpeed: 0.8, maxStepS: 0.05 },

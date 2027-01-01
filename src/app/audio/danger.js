@@ -8,6 +8,7 @@
 //   info.away: my hero is parked / due back.
 
 import { ghostsMine } from "../ghosts-mine.js";
+import { frightened } from "../frightened.js";   // the ghosts run from a powered hero
 
 const mine = (v) => v.heroes[v.me];
 
@@ -21,13 +22,6 @@ const CALM = [
   ghostsMine,
 ];
 
-// the ghosts run from a powered hero: outside owned any alive hero on power,
-// in owned only from my powered hero (an attacker; draw.js frightFor's rule)
-const FRIGHT = {
-  owned: (v) => !!mine(v) && mine(v).pow > 0,
-  other: (v) => v.heroes.some((h) => h.alive && h.pow > 0),
-};
-const frightened = (v) => (v.mode === "owned" ? FRIGHT.owned : FRIGHT.other)(v);
 const hunts = (g) => !g.eaten && !(g.see && g.see.maze === false);
 
 /** the distance in cells from my hero to the nearest hunting ghost; Infinity when calm or none */

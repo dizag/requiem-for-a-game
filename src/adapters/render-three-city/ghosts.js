@@ -20,6 +20,7 @@ import { frightFor, ghostCol } from "../render-canvas2d/draw.js";
 import { guardInGate } from "../render-canvas2d/in-gate.js";
 import { GhostPaint } from "./ghost-paint.js";
 import { buildNeonTrim, neonOf } from "./neon-trim.js";
+import { guardLightsOf } from "./guard-lights.js";
 
 export class Ghosts {
   /** @param {THREE.Scene} scene  @param {Object} cfg CITY_3D  @param {Object} T the 2D theme (draw.js themeOf) */
@@ -31,6 +32,7 @@ export class Ghosts {
                  pupil: new THREE.SphereGeometry(r * e.pupilShare, 10, 6) };
     this.mat = { eye: new THREE.MeshBasicMaterial({ color: T.ghost.eye }), pupil: new THREE.MeshBasicMaterial({ color: T.ghost.pupil }) };
     this.model = null; this.paint = null; this.shadow = new GhostShadow(cfg); this.pool = glowPoolOf(cfg);
+    this.lights = guardLightsOf(scene, cfg.ghost.lights);   // the police lights of one after a ship
     models.load(cfg.ghost.model.url, "load.ghost").then((g) => this.#take(g.scene),
       (e) => console.warn("city-3d: ghost model did not load", e?.message ?? e));
   }
@@ -42,6 +44,7 @@ export class Ghosts {
     const c = box.getCenter(new THREE.Vector3()), s = m.lengthM / Math.max(size.x, size.y, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
     model.traverse((o) => { if (o.isMesh) { this.paint ??= o.material.map ? new GhostPaint(o.material.map, m.accent) : null; } });
+    this.lights.seat(model);
     this.model = model; this.trim = m.neon ? buildNeonTrim(model, m.neon) : null;   // neon bands round it (neon-trim.js)
     // every colour a ghost can take, painted now (in the menu), not the first time it shows in the game
     [...this.T.pal.ghost, this.T.ghost.frightA, this.T.ghost.frightB].forEach((c) => this.paint?.map(c));
@@ -94,9 +97,9 @@ export class Ghosts {
     return made;
   }
 
-  /** @param {Object} view  @param {number} [dt] seconds since the last frame  @param {{calm?:boolean}} [ex] the frame's extras */
+  /** @param {Object} view  @param {number} [dt] seconds since the last frame  @param {{calm?:boolean, alarms?:boolean[]}} [ex] the frame's extras */
   update(view, dt = 0, ex) {
-    const { cellM, ghost } = this.cfg, off = ghost.model.offDeg * Math.PI / 180, shown = view.ghosts.map((g, n) => ({ g, inside: guardInGate(view, n) })).filter(({ g }) => !g.see || g.see.maze);
+    const { cellM, ghost } = this.cfg, off = ghost.model.offDeg * Math.PI / 180, shown = view.ghosts.map((g, n) => ({ g, inside: guardInGate(view, n), lit: !!ex?.alarms?.[n] })).filter(({ g }) => !g.see || g.see.maze);
     const scared = frightFor(view, view.me, !!(ex && ex.calm));
     this.drawn = shown.filter((s) => !s.inside).map(({ g }) => String(g.ci));
     while (this.list.length < shown.length) this.list.push(this.#make());
@@ -134,6 +137,8 @@ export class Ghosts {
       m.look.rotation.y = yaw;
       m.g.position.set(m.chase.x * cellM, ghost.hoverM, m.chase.y * cellM);
     });
+    this.lights.update(this.list.map((m, i) => Object.assign(m, { lit: !!shown[i]?.lit,
+      shown: !!m.ship && !!shown[i] && !shown[i].g.eaten && !shown[i].inside })), dt);
   }
 
   // the model see-through by a (1: solid again)
@@ -151,7 +156,7 @@ export class Ghosts {
     this.list = []; this.drawn = [];
     Object.values(this.geo).forEach((g) => g.dispose()); Object.values(this.mat).forEach((m) => m.dispose());
     if (this.trim) { freeShapes(this.trim); freeMaterials(this.trim); this.trim = null; }   // the bands' shared shape (each ghost's copy had its own material)
-    this.paint?.dispose(); this.shadow.dispose(); this.pool.dispose();
+    this.paint?.dispose(); this.shadow.dispose(); this.pool.dispose(); this.lights.dispose();
   }
 
   /** The ghosts drawn last frame, by ci (as strings). */
