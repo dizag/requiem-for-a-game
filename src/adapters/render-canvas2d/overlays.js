@@ -8,7 +8,6 @@
 //     py: my hero in cells), the ghosts this viewer sees there, the other
 //     heroes (an arrow when off the strip) and me; heroCol(v, i) a hero's
 //     colour;
-//   drawWaiting(ctx, T, W, H)  the WAITING text before the shared maze starts;
 //   drawHints(ctx, T, v, hero, cam, t, W, H, calm, lift)  lift: the share of H the event log covers
 //   from the bottom (0..1): the two bottom lines go above it;  the queued turn, the wall
 //     hint, the near-ghost frame (none when calm: the ghosts are mine).
@@ -108,19 +107,6 @@ export function drawMinimap(ctx, T, v, px, py, heroCol){
     const OY = FULL ? Math.round(py) - ROFF : FWD;
     ctx.fillRect(MX + Math.round(px) * MM - 1, MY + OY * MM - 1, MM + 2, MM + 2);
   }
-}
-
-// the shared maze has not started: the waiting text (the fill is the caller's)
-export function drawWaiting(ctx, T, W, H){
-  const F = T.hud.font;
-  ctx.fillStyle = T.hud.text;
-  ctx.font = font(19, true, F);
-  ctx.textAlign = "center";
-  ctx.fillText("WAITING FOR THE MAZE TO START", W / 2, H / 2);
-  ctx.font = font(14, false, F);
-  ctx.fillStyle = T.hud.sub;
-  ctx.fillText("button / Space = start now", W / 2, H / 2 + 30);
-  ctx.textAlign = "left";
 }
 
 // the play hints: the queued turn, the wall hint (cam: the frame's camera,

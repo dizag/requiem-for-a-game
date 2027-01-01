@@ -7,7 +7,8 @@
 //   minimap (last: no text covers it; not while the whole maze shows)
 // project(wx, wy, upM) -> surface pixels of a point in cells, upM metres above the ground;
 // overBoat(i, upM) -> the same over seat i's boat as drawn (the emblems and the arrow hang on the boat).
-import { drawBanner, drawMinimap, drawWaiting, drawHints } from "../render-canvas2d/overlays.js";
+import { drawBanner, drawMinimap, drawHints } from "../render-canvas2d/overlays.js";
+import { drawWaiting } from "../render-canvas2d/waiting.js";
 import { heroEmblem } from "../render-canvas2d/emblems.js";
 import { guideCell } from "../render-canvas2d/guide.js";
 import { cellSpan, ringRadius, drawRing } from "../render-canvas2d/guide-ring.js";
@@ -52,8 +53,7 @@ export class HudLayer {
     if (!this.#clear(W, H)) return false;
     const ctx = this.ctx, T = this.T, u = MODES[s.mode].ui(this.o.desktop) * this.#fill(s);
     if (waitingOf(v)) {
-      ctx.fillStyle = T.bg.waiting; ctx.fillRect(0, 0, W, H);
-      inUi(ctx, u, () => drawWaiting(ctx, T, W / u, H / u));
+      inUi(ctx, u, () => drawWaiting(ctx, T, this.t, W / u, H / u, this.o.poster));
       return true;
     }
     const hero = v.heroes[v.me];

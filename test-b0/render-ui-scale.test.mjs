@@ -77,7 +77,7 @@ test("fixed-north at uiScale 2: the banner, hints, labels and emblems are drawn 
   assert.ok(p2 > 0);
   assert.equal(main.slice(0, p2).map((c) => c[0] + ":" + c[1]).lastIndexOf("scale:2") > main.slice(0, p2).map((c) => c[0]).lastIndexOf("restore"), true);
   // the WAITING text: centre in UI units
-  const wt = i((c) => c[0] === "fillText" && c[1] === "WAITING FOR THE MAZE TO START");
+  const wt = i((c) => c[0] === "fillText" && c[1] === "wait.start");
   assert.deepEqual(main[wt].slice(2), [115, 160]);
 });
 

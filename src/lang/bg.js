@@ -12,6 +12,8 @@ export default {
   "classic.allCaught": "КРАЙ — ВСИЧКИ ХВЪНАТИ",
   "death.banner": "ЗАГИБНАХТЕ",
   "start.prompt": "Натисни БУТОН или Space за старт",
+  "wait.start": "ЛАБИРИНТЪТ ВСЕ ОЩЕ НЕ Е ЗАПОЧНАЛ",
+  "wait.startNow": "бутон / Space = започни сега",
   "owned.snapMismatch": "Снимката не пасна — лабиринтът е чист",
   "attempt.retryIn": "ОПИТЪТ ПРОПАДНА — нов след {s} с",
   "attempt.n": "ОПИТ {n}",

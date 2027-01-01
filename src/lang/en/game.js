@@ -25,6 +25,8 @@ export default {
   "classic.allCaught": "GAME OVER — ALL CAUGHT",
   "death.banner": "YOU DIED",
   "start.prompt": "Press BUTTON or Space to start",
+  "wait.start": "WAITING FOR THE MAZE TO START",
+  "wait.startNow": "button / Space = start now",
   "owned.snapMismatch": "The snapshot did not fit — the maze is clean",
   // banner (render)
   "attempt.retryIn": "ATTEMPT FAILED — retry in {s} s",

@@ -31,7 +31,8 @@ import { heroDown } from "./down.js";
 import { shipInGate, guardInGate } from "./in-gate.js";
 import { drawGates } from "./gates.js";
 import { createFlights } from "./jump.js";
-import { drawBanner, drawMinimap as minimap, drawWaiting, drawHints } from "./overlays.js";
+import { drawBanner, drawMinimap as minimap, drawHints } from "./overlays.js";
+import { drawWaiting } from "./waiting.js";
 import { guideCell, drawDoor } from "./guide.js";
 import { ringAt, cellSpan, ringRadius, drawRing } from "./guide-ring.js";
 import { heroEmblem } from "./emblems.js";
@@ -132,9 +133,7 @@ function createCanvas2D(opts){
     const F = T.hud.font;
     const u = MODES[mode].ui(opts.desktop);
     if (waitingOf(v)){                       // the shared maze has not started
-      ctx.fillStyle = T.bg.waiting;
-      ctx.fillRect(0, 0, W, H);
-      inUi(ctx, u, () => drawWaiting(ctx, T, W / u, H / u));
+      inUi(ctx, u, () => drawWaiting(ctx, T, t, W / u, H / u, opts.poster));
       return;
     }
     const hero = v.heroes[v.me];

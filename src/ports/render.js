@@ -52,6 +52,8 @@
  * @property {{cellMin:number, cellMax:number, edgeCells:number}} [desktop]
  *           the desktop numbers (src/config/desktop.js DESKTOP); the
  *           fixed-north camera needs them
+ * @property {HTMLImageElement} [poster] the page's poster, behind the words while the shared maze
+ *           has not started; without it (or until it has come) that screen is plain dark
  * @property {number} [followZoom]  the 2D canvas's follow-rotate size
  *           (src/config/mobile.js), 1 without it; the 3D city has its own
  */
