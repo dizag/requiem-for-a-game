@@ -1,5 +1,5 @@
 // src/app/models-gate.js — owner 2026-12-12: "the player goes in only when every asset needed is in".
-// ENTER already waited, but a maze is also picked by the world map, a ?room= link, a portal, BACK TO MY
+// PLAY already waited, but a maze is also picked by the world map, a ?room= link, a portal, BACK TO MY
 // HERO: every way in goes through here. While the 3D models load, a pick waits (the last one wins) and
 // goes the moment all are in; with nothing to load (the 2D canvas) it goes at once.
 

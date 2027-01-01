@@ -43,7 +43,9 @@ function createView(root, cmd){
     nick.placeholder = panel.hint;
     nick.value = panel.nick;
     setText(p, "[data-x=close]", panel.close);
-    root.replaceChildren(p);
+    // only the panel is the lobby's: the page's poster stays behind it
+    const old = root.querySelector(".panel");
+    if (old) old.replaceWith(p); else root.append(p);
     drawList(rows);
   }
   // the id changed (login, logout): only the title and the nick hint; the

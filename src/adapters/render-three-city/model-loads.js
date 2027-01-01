@@ -1,6 +1,6 @@
 // render-three-city/model-loads.js — every 3D model the city downloads goes through here, each with a
 // name (a lang key: "load.ghost", "landmark.nevsky"…), so the start screen can say what is coming and
-// the menu's ENTER can wait until all are in (owner 2026-12-12: on a phone the game started before the
+// the menu's PLAY can wait until all are in (owner 2026-12-12: on a phone the game started before the
 // 20 MB ghost came, then froze waiting). Models with the same name are one line (the city's buildings).
 // A model that fails counts as done (it was already only a warning: the game draws without it).
 // A model that stalls (no byte for o.stallMs; owner 2026-12-12: a phone stuck on the last building) is

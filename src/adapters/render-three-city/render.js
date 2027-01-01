@@ -145,7 +145,7 @@ export function createThreeCity(opts) {
   /** "follow-rotate" or "fixed-north" (camera-rig.js); an unknown mode keeps the current one. */
   function setCamera(m) { if (m === "follow-rotate" || m === "fixed-north") { mode = m; parts?.cam.set(m); } }
 
-  /** f({done, all, mb}) as the 3D models come in (the menu's ENTER waits for them); returns stop */
+  /** f({done, all, mb}) as the 3D models come in (the menu's PLAY waits for them); returns stop */
   const watchModels = (f) => models.watch(f);
   /** owner 2026-12-18: the quality level's settings (src/ports/quality.js); kept for a later mount */
   function quality(s) { qualityNow = s; if (stage && s) stage.quality(s); }

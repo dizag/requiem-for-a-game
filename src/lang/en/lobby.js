@@ -6,7 +6,7 @@ export default {
   "lobby.nickHint": "display name — maps to ID {id} (optional)",
   "lobby.noRooms": "can't reach the relay — is the server up?",
   "lobby.close": "CLOSE MENU",
-  "lobby.enter": "ENTER",
+  "lobby.enter": "PLAY",
   "lobby.loading": "LOADING {done}/{all} · {mb} MB",
   "lobby.enterSub": "your maze on the world map · others can come in",
   // siege

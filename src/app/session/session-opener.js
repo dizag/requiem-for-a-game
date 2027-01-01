@@ -1,6 +1,6 @@
 // src/app/session/session-opener.js — SOLID split Task 16: opening and
 // closing a session, moved from main.js (play / leave / soloNow / saveOwned)
-// as they were. One session at a time: MY MAZE (ENTER, the lobby's one
+// as they were. One session at a time: MY MAZE (PLAY, the lobby's one
 // button: this tab's home square on the world map), SOLO (a local world, the
 // tests only), JOIN / WATCH / CREATE by code (a portal's square, the alert
 // bar, EXIT's watch, the tests), or ?room=CODE straight from the link.
@@ -109,7 +109,7 @@ export class SessionOpener {
   // world-map Task 10), url? (the relay; default this host), resumeSeat? (a
   // BACK link), mode?/coolTicks? (a conquest room by code), worldOpts? (test
   // harness only: extra world options of a room this page creates)}.
-  // kind: "maze" — ENTER (the lobby), DEFEND on my own code and the portal's
+  // kind: "maze" — PLAY (the lobby), DEFEND on my own code and the portal's
   // way home (portal/wiring.js home); "join" — a portal's square (with
   // via), DEFEND on another code, ?room=; "watch" — EXIT's watch, the alert
   // bar's WATCH; "solo" and "create" — the tests and harnesses only

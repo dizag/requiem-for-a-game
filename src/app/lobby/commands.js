@@ -2,7 +2,7 @@
 // commands, cmd[name](args). The view's clicks call them by the button's
 // data-x; tests and the harness call them directly, without the DOM. A pick
 // closes the lobby, then hands onPick what the page enters. Owner
-// 2026-11-28: the only pick is ENTER (maze); refresh stays because the
+// 2026-11-28: the only pick is PLAY (maze); refresh stays because the
 // relay's list feeds onRooms (main.js: the alert bar).
 //
 // ctx: { store, shell, fetch, onPick, onRooms?, onClose, line? } — onClose is the

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { setLang, t } from "../src/lang/index.js";
+import { createView } from "../src/app/lobby/view.js";
 const require = createRequire(import.meta.url);
 const { stampPage } = require("../server/http/stamps.cjs");
 const { STATIC_STAMP } = require("../server/config/relay-limits.cjs");
@@ -47,4 +48,30 @@ test("no script file holds back the first paint, and the early socket still runs
   const files = [...page.matchAll(/<script\b[^>]*\bsrc="[^"]+"[^>]*>/g)].map((m) => m[0]);
   for (const s of files) { assert.match(s, /\bdefer\b|type="module"/); assert.doesNotMatch(s, /\basync\b/); }
   assert.ok(files.findIndex((s) => s.includes("app/warm.js")) < files.findIndex((s) => s.includes("app/main.js")));
+});
+
+// owner 2027-01-01: the poster stays when the loading ends, and the menu's box comes where the loader's was
+test("the menu stands on the same poster page, with the same picture", () => {
+  const menu = /<div id="menu".*<\/div>/.exec(page)[0], src = (s) => /<img class="poster-art" src="([^"]+)"/.exec(s)[1];
+  for (const s of [menu, screen]) assert.match(s, /^<div id="\w+" class="[^"]*\bposter-page\b/);
+  assert.equal(src(menu), src(screen));
+});
+
+test("drawing the menu puts its panel beside the poster, and again in the same place", () => {
+  const made = [];
+  const panel = () => { const p = { querySelector: () => ({}), replaceWith(n){ kids[kids.indexOf(p)] = n; } }; made.push(p); return p; };
+  const kids = ["poster"];
+  const view = createView({ ownerDocument: { getElementById: () => ({ content: { firstElementChild: { cloneNode: panel } } }) },
+    querySelector: (s) => (s === ".panel" && kids[1]) || null, append: (n) => kids.push(n), addEventListener(){} }, {});
+  const texts = { title: "T", hint: "H", nick: "", close: "C" };
+  view.draw(texts, []); assert.deepEqual(kids, ["poster", made[0]]);
+  view.draw(texts, []); assert.equal(kids.length, 2); assert.equal(kids[1], made[1]);
+});
+
+test("the menu's one big button says PLAY", () => { setLang("en"); assert.equal(t("lobby.enter"), "PLAY"); });
+
+// the mask on the picture makes it a layer of its own: without an order it covered the PLAY button
+test("the box is always above the picture", () => {
+  assert.match(css, /\.poster-page>\*\{[^}]*z-index:1/);
+  assert.match(css, /\.poster-page>\.poster-art\{[^}]*z-index:0/);
 });

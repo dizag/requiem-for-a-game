@@ -1,5 +1,5 @@
 // src/app/lobby.js — the page's one menu (B0 T14, from the old
-// pac-rooms.js). Owner 2026-11-28: its one button is ENTER (your maze, the
+// pac-rooms.js). Owner 2026-11-28: its one button is PLAY (your maze, the
 // home square on the world map); it lists no rooms to join. A page without
 // ?room= opens on it; the end of a round and a dead net come back to it.
 // The relay's list still refreshes every 2 s while open (never cached):

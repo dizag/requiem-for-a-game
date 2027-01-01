@@ -296,7 +296,7 @@ const makeWorld = worldMaker({ core: Core, shell, registry: PLUGIN_REG });
 // T14 fix round 1: a room's net carries the shop; the shop-only lobby socket closes
 const CLANS_PAGE = "clans.html"; // the clans page (src/clans/page), live with this game's ticket
 // Market T8 fix round 1: any way into a maze (the alert bar, the map, an exit) closes the market page
-// owner 2026-12-12: every way in (ENTER, the map, a ?room= link, a portal) waits until the 3D models are in
+// owner 2026-12-12: every way in (PLAY, the map, a ?room= link, a portal) waits until the 3D models are in
 const modelsGate = new ModelsGate({ ready: !render.watchModels });
 // owner 2026-12-12: the one owner of what shows while the page loads (the start screen, the spinner
 // over the game); the rest only reports to it (loading.on) or listens (loading.watch)
@@ -428,7 +428,7 @@ const lobby = state.lobby = createLobby({ root: $("menu"), shell, fetch: fetch.b
     const c = alertBar.code(), r = c && l.find((x) => x.code === c);
     if (r && r.kind === "owned" && !(r.attackers > 0)) alertBar.hide();
   } });
-// the 3D city's models: the start screen says which is coming, ENTER waits until all are in;
+// the 3D city's models: the start screen says which is coming, PLAY waits until all are in;
 // the 2D canvas has none, so its start screen goes at once
 loading.watch((s) => lobby.setLoading(s.models));
 if (render.watchModels) render.watchModels((p) => loading.on("models", p));

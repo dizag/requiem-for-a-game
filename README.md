@@ -132,9 +132,9 @@ too.
 <p align="center">
   <img src="media/readme/phone.jpg" alt="The game on a phone: 3D neon city above, TURN LEFT and TURN RIGHT buttons below" width="300">
   &nbsp;&nbsp;&nbsp;
-  <img src="media/readme/menu.jpg" alt="The game menu: player ID, display name, ENTER, Shop, Close menu" width="360">
+  <img src="media/readme/menu.jpg" alt="The game menu: player ID, display name, PLAY, Shop, Close menu" width="360">
   <br>
-  <sub>Left: a phone in the mobile view. Right: the menu. ENTER puts you in your own maze on the world map.</sub>
+  <sub>Left: a phone in the mobile view. Right: the menu. PLAY puts you in your own maze on the world map.</sub>
 </p>
 
 ## The world map
