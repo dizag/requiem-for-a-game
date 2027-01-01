@@ -30,6 +30,7 @@ const { upgradeSnap: upgradeArtifacts } = require("../../src/plugins/artifacts/u
 const { CATALOG } = require("../../src/plugins/artifacts/catalog.js");
 const { DEFAULTS } = require("../../src/config/numbers.js");
 const { TEMPO_PCT } = require("../../src/config/tempo.js");
+const { upgradeTerrain } = require("./terrain-upgrade.cjs");
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const ART = Object.freeze({ heroHp: DEFAULTS.HERO_HP, cat: CATALOG });
@@ -64,6 +65,7 @@ function upgradeSnap(old, pluginSet) {
   const layers = { ...data.layers };
   for (const [id, add] of Object.entries(ADD))
     if (ids.has(id) && !(id in layers)) layers[id] = add();
+  if ("terrain" in layers) layers.terrain = upgradeTerrain(layers.terrain);
   if ("ownership" in layers) layers.ownership = freeSquarePatrols(layers.ownership);
   return { ...data, layers };
 }
