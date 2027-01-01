@@ -83,6 +83,9 @@ export const CITY_3D = Object.freeze({
           // the boat comes as 43 parts of 7 materials, and none moves against another: drawn as one mesh per
           // material, whole (static-batch.js; no squares of ground and no size limit for one small model)
           batch: { tileM: Infinity, maxTriangles: Infinity },
+          // engines: the engines that tilt as it flies and turns (engine-aim.js, engine-rig.js), flames: its jets as
+          // light (hero-flames.js); null: a boat that has none (the pod has both: city-looks.js)
+          engines: null, flames: null,
           // as the 2D canvas: a jump lifts the boat up to jumpLiftM at its middle; a shield blinks between
           // these see-throughs (every 64 ms); my hero, down: lies hoverM over the water, rolled, dim
           jumpLiftM: 60, shieldAlpha: [0.5, 0.2], down: { hoverM: 6, rollDeg: 35, alpha: 0.45 },

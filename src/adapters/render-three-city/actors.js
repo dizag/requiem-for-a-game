@@ -12,6 +12,10 @@ import { batchStatic } from "./static-batch.js";
 import { yawOf, yawOfWay } from "./coords.js";
 import { startChase, stepChase, chaseMoving } from "./boat-chase.js";
 import { startFlight, stepFlight, bobOf } from "./flight.js";
+import { startAim, stepAim, angleOf } from "./engine-aim.js";
+import { takeEngines, enginesOf } from "./engine-rig.js";
+import { lightFlames } from "./hero-flames.js";
+import { flamesOf } from "./flame-parts.js";
 import { createFlights } from "../render-canvas2d/jump.js";
 import { heroPose } from "./hero-pose.js";
 
@@ -27,7 +31,7 @@ export class Heroes {
    *  @param {(i:number)=>any} tint a seat's own colour (hero-rings.js: the same) */
   constructor(scene, cfg, T, models, tint) {
     this.tint = tint;
-    this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null; this.batch = null;
+    this.scene = scene; this.cfg = cfg; this.T = T; this.byId = new Map(); this.boat = null; this.batch = null; this.rig = null;
     this.jumps = createFlights(T); this.spots = []; this.pool = glowPoolOf(cfg); this.spare = null;
     this.shadow = new GhostShadow(cfg, cfg.hero.shadow);
     this.shelf = warmShelf(scene);   // one spare boat, hidden: its shaders are built before a hero first shows (gpu-warm.js)
@@ -37,8 +41,10 @@ export class Heroes {
 
   /** Scales a loaded boat to the hero length and centres it on its own origin. */
   #fit(model) {
-    this.batch?.dispose();
-    this.batch = batchStatic(model, this.cfg.hero.batch);   // its parts never move against each other: one mesh per material (static-batch.js); the batch owns its shape: dispose()
+    this.batch?.dispose(); this.rig?.dispose();
+    this.rig = takeEngines(model, this.cfg.hero.engines);   // the parts that tilt (engine-rig.js) stay out of the batch
+    this.batch = batchStatic(model, this.cfg.hero.batch);   // its other parts never move against each other: one mesh per material (static-batch.js); the batch owns its shape: dispose()
+    this.rig.attach();
     const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3()), s = this.cfg.hero.lengthM / Math.max(size.x, size.z);
     model.position.set(-c.x * s, -c.y * s, -c.z * s); model.scale.setScalar(s);
@@ -54,7 +60,7 @@ export class Heroes {
       });
       if (o.material.length === 1) o.material = o.material[0];
     });
-    shadeHull(model, this.cfg.hero.paint);
+    shadeHull(model, this.cfg.hero.paint); lightFlames(model, this.cfg.hero.flames);
     return model;
   }
 
@@ -76,12 +82,12 @@ export class Heroes {
     const pivot = new THREE.Group(), tilt = new THREE.Group(), body = this.#body();
     const halo = this.pool.make(this.cfg.glowPool?.hero), shade = this.shadow.make();
     tilt.add(body); pivot.add(tilt); this.scene.add(pivot, halo, shade);
-    return { pivot, halo, shade, tilt, body, fly: null, chase: null, boat: !!this.boat, alpha: 1, css: null };
+    return { pivot, halo, shade, tilt, body, engines: enginesOf(body, this.cfg.hero.engines), flames: flamesOf(body, this.cfg.hero.flames), fly: null, chase: null, aim: null, boat: !!this.boat, alpha: 1, css: null };
   }
 
   /** The boat arrived after some heroes got markers: swap their bodies. */
   #reskin() {
-    for (const h of this.byId.values()) { h.tilt.remove(h.body); this.#free(h); h.body = this.#body(); h.tilt.add(h.body); h.boat = true; h.fly = null; h.alpha = 1; h.css = null; }
+    for (const h of this.byId.values()) { h.tilt.remove(h.body); this.#free(h); h.body = this.#body(); h.tilt.add(h.body); h.engines = enginesOf(h.body, this.cfg.hero.engines); h.flames = flamesOf(h.body, this.cfg.hero.flames); h.boat = true; h.fly = h.aim = null; h.alpha = 1; h.css = null; }
   }
 
   // a body that leaves: its materials are its own copies; its shape too when it is a marker (a boat's
@@ -114,6 +120,7 @@ export class Heroes {
       h.pivot.scale.setScalar(p.grow);
       h.tilt.rotation.set(p.down ? hero.down.rollDeg * Math.PI / 180 : left * h.fly.bank, 0, 0);
       h.tilt.position.set(0, p.down ? 0 : bobOf(h.fly, hero.flight), p.down ? 0 : left * h.fly.slip);
+      this.#steer(h, dt, hero.engines); h.flames.burn(!p.down);   // down: its jets are out
       h.pivot.visible = h.halo.visible = h.shade.visible = p.visible;
       this.pool.place(h.halo, h.chase.x, h.chase.y);
       this.shadow.place(h.shade, h.chase.x * cellM, h.chase.y * cellM);
@@ -121,6 +128,13 @@ export class Heroes {
       this.#see(h, p.alpha);
     });
     for (const [id, h] of this.byId) if (!seen.has(id)) { this.#leave(h); this.byId.delete(id); }
+  }
+
+  // the engines that tilt (none on a boat without them): by its speed and how fast it turns (engine-aim.js)
+  #steer(h, dt, cfg) {
+    if (!h.engines.length) return;
+    h.aim = stepAim(h.aim ?? startAim(cfg), Math.hypot(h.chase.vx, h.chase.vy), h.fly.rate, dt, cfg);
+    for (const e of h.engines) e.turn(angleOf(h.aim, e.side));
   }
 
   // the boat in its player's colour (hero-paint.js); its materials change only when the colour does
@@ -150,7 +164,7 @@ export class Heroes {
     this.byId.clear(); this.spots = [];
     if (this.spare) { freeMaterials(this.spare); this.spare = null; }
     this.shelf.dispose(); this.shadow.dispose(); this.pool.dispose();
-    this.batch?.dispose(); this.batch = null; this.boat = null;
+    this.batch?.dispose(); this.batch = null; this.rig?.dispose(); this.rig = null; this.boat = null;
   }
 
   /** Where hero seat i is drawn this frame (cells; a jump in flight too), or null. */

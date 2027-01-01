@@ -84,6 +84,36 @@ const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.1
   ghost: { model: { url: "media/city/models/vehicles/veh-ghost5.glb", glow: 0.35, shade: 1, metal: 1, glowOwn: false, neon: null } },
   phone: { ghost: { model: { url: "media/city/models/vehicles/veh-ghost5-phone.glb" } } } };
 
+// the ready-made buildings (Kenney kits), three landmarks and trees, by day as they were before the
+// night city: light plinths, light blue water, a pale sky (owner 2026-12-12: "further back, when
+// there was the pink, right after it without the pink"); the boats as they were then
+const DAY = { ...KITS, ...OLD_BOATS, skyline: null,
+  plinths: {
+    block: { color: 0xa99c88, topColor: 0xcfc6b4, neon: null },
+    park: { color: 0x8f8a7c, topColor: 0x86b04e, neon: null },
+    fence: { heightM: 0.6, insetM: 12, color: 0x9a9488, topColor: 0xb8ae9c, neon: null },   // a low gravel strip under the rocks (rocks)
+  },
+  yard: { ...KITS.yard, color: 0x9ccf7e },
+  ground: { color: 0x7cc4cf, opacity: 1 },
+  street: { canalColor: 0x6cb6c4 },
+  // the sky: once pink (0xf4cfdc), then pale (0xdde8f0), then the night's dark one; owner 2026-12-13:
+  // "the background from black to the light blue of the ground" (ground.color); fog: where the far
+  // city starts to fade into it, where it is gone
+  light: { background: 0x7cc4cf, fog: { nearM: 1600, farM: 6000 } },
+};
+
+// the egg-shaped boat with four engines that tilt (owner 2027-01-01): hull and engines in the player's colour.
+// engines (engine-aim.js, engine-rig.js): the model's part names — pivot + corner the axle, parts + corner what
+// turns on it, sides +1 left, -1 right; the jets blow hoverDeg back from straight down when it stands, flyDeg at
+// fullSpeed cells/s; in a turn steerDegPerRate more on the outer side and less on the inner per rad/s (at most
+// maxSteerDeg), easing in at settle per second. flames (hero-flames.js): colour times bright, fading to the tip
+const POD = { boatUrl: "media/city/models/vehicles/own-hero-pod.glb",
+  engines: { pivot: "gimbal_", parts: ["nacelle_", "nozzle_", "plume_"], sides: { fl: 1, rl: 1, fr: -1, rr: -1 },
+             hoverDeg: 0, flyDeg: 50, fullSpeed: 6, steerDegPerRate: 6, maxSteerDeg: 30, settle: 9, maxStepS: 0.05 },
+  flames: { plume: { color: 0x3f9dff, bright: 1.2, fade: { bottom: 0, top: 1, from: 0, to: 1 } } } };
+// its speed trail starts at its two back nozzles in flight (metres, as CITY_3D.fx.trail): further out than the other boat's
+const POD_TRAIL = { sternM: 28, dropM: 5, engineM: 19.5 };
+
 export const CITY_LOOKS = Object.freeze({
   key: "look", fallback: "buildings",   // owner 2026-12-14: the day city is the default
   list: {
@@ -91,22 +121,9 @@ export const CITY_LOOKS = Object.freeze({
     neon: {},
     // the same, with the neon city round the maze
     "neon-city": { skyline: { around: true } },
-    // the ready-made buildings (Kenney kits), three landmarks and trees, by day as they were before the
-    // night city: light plinths, light blue water, a pale sky (owner 2026-12-12: "further back, when
-    // there was the pink, right after it without the pink"); the boats as they were then
-    buildings: { ...KITS, ...OLD_BOATS, skyline: null,
-      plinths: {
-        block: { color: 0xa99c88, topColor: 0xcfc6b4, neon: null },
-        park: { color: 0x8f8a7c, topColor: 0x86b04e, neon: null },
-        fence: { heightM: 0.6, insetM: 12, color: 0x9a9488, topColor: 0xb8ae9c, neon: null },   // a low gravel strip under the rocks (rocks)
-      },
-      yard: { ...KITS.yard, color: 0x9ccf7e },
-      ground: { color: 0x7cc4cf, opacity: 1 },
-      street: { canalColor: 0x6cb6c4 },
-      // the sky: once pink (0xf4cfdc), then pale (0xdde8f0), then the night's dark one; owner 2026-12-13:
-      // "the background from black to the light blue of the ground" (ground.color); fog: where the far
-      // city starts to fade into it, where it is gone
-      light: { background: 0x7cc4cf, fog: { nearM: 1600, farM: 6000 } },
-    },
+    // by day, among the ready-made buildings (DAY)
+    buildings: DAY,
+    // the day city with the egg-shaped boat (POD)
+    pod: { ...DAY, hero: { ...DAY.hero, ...POD }, fx: { trail: POD_TRAIL } },
   },
 });
