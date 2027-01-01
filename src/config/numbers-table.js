@@ -103,6 +103,14 @@ export const TABLE = {
   SHIELD_TICKS:   N("siege.shield",                    "secTicks",      1,     6000,   "ticks", "Short safe time for a hero right after entering a maze."),
   // ---- spawn shield (src/plugins/spawn-shield/index.js)
   SPAWN_SHIELD:   N("spawn.shield",                    "secTicks",      0,     6000,   "ticks", "Safe time (blinking, see-through) after every entry and respawn: nobody catches the hero, the hero catches nobody (0 = off)."),
+  GATE_OPEN:      N("gates.open",                      "secTicks",      0,     200,    "ticks", "A portal's rings turn this long before the first one comes out (0 = the portals are off: everyone appears as on a map without a centre portal)."),
+  GATE_GAP:       N("gates.gap",                       "secTicks",      1,     200,    "ticks", "Time between two that come out of the same portal, one after another."),
+  GATE_HOLD:      N("gates.hold",                      "secTicks",      0,     600,    "ticks", "A portal stays on this long after the last one came out."),
+  GATE_MAX_WAIT:  N("gates.maxWait",                   "secTicks",      0,     1200,   "ticks", "A ghost waits at most this long for the heroes at the centre portal to be safe or gone; then it comes out."),
+  GATE_BURST:     N("gates.burst",                     "secTicks",      0,     200,    "ticks", "The plasma bursts this long before each one comes out (the warning)."),
+  GATE_NEAR:      N("gates.near",                      "cells",         0,     30,     "cells", "Picture only: a portal turns on when a living hero is this close (path steps)."),
+  GATE_FAR:       N("gates.far",                       "cells",         0,     30,     "cells", "Picture only: a portal that is on goes off when every hero is farther than this (path steps)."),
+  GATE_CLEAR:     N("gates.clear",                     "cells",         0,     30,     "cells", "No ghost comes out while an unshielded hero is this close to the centre portal (path steps)."),
   AWAY_TICKS:     N("relay.resume",                    "secTicks",      0,     72000,  "ticks", "How long an away player's seat waits before it counts as out — the relay's resume time, in ticks."),
   // ---- relay (net-server.js)
   LAG_CUT:        N("relay.lagCut",                    "secMs",         0,     60000,  "ms",    "A seat that holds the others back this long is cut; 0 = never cut."),

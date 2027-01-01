@@ -11,7 +11,8 @@
     "P": "heroStart",
     "G": "ghostStart",
     "T": "tower",
-    "@": "portal"
+    "@": "portal",
+    "C": "gate"
   },
   "pickups": { "energizer": "energ", "artifact": "artFloor" },
   "pickupSets": { "dot": "dots", "energizer": "energ", "artifact": "artFloor", "package": "parcels" },

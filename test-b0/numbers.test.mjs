@@ -31,6 +31,8 @@ const TODAY = {
   NEED_PCT: 0,                         // owner 2026-12-06: the flags alone take a foreign maze too
   DOT_BACK: 400, TOWER_BACK: 600, ATTACK_COOL: 0,
   SHIELD_TICKS: 60, SPAWN_SHIELD: 60, AWAY_TICKS: 300,   // siege-answers Q6: = relay.resume
+  GATE_OPEN: 30, GATE_GAP: 20, GATE_HOLD: 20, GATE_MAX_WAIT: 120, GATE_BURST: 10,   // the portals, owner 2027-01-01 (new numbers)
+  GATE_NEAR: 4, GATE_FAR: 5, GATE_CLEAR: 2,
   LAG_CUT: 1000, RESUME_MS: 15000,
   XC_HOLD: 60000,                      // siege-answers Q7 (new number)
   PAUSE_HOLD: 10000,                   // owner 2026-12-05: a hidden tab holds the others at most 10 s (new number)

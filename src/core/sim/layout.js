@@ -38,6 +38,8 @@ const LAYOUT_CHECKS = [
   // is a load error, not silently the first in row-major order
   [(L) => L.pawns.length > 1, "map: more than one hero start"],
   [(L) => L.gsawns.length === 0, "map: no ghost start"],
+  // the centre portal (gates plugin): none, or one cell
+  [(L) => (L.gates || []).length > 1, "map: more than one centre portal"],
   [(L) => L.dots.length < MIN_LAYOUT_DOTS, "map: fewer than " + MIN_LAYOUT_DOTS + " dots"],
 ];
 // text -> {COLS, ROWS, maze, ...one list per cells.json lists key} (today:
