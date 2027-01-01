@@ -51,7 +51,7 @@
   "queueDue":        ["leads", "queueReady", "ghostRoom"],
   "turning":         ["wantTurn", "wantFree"],
   "walled":          ["!turning", "!headFree"],
-  "idle":            ["alive", "!moving"],
+  "idle":            ["alive", "!moving", "!restLeft"],
   "resumeTurn":      ["idle", "centred", "wantFree"],
   "resumeHead":      ["idle", "centred", "!wantFree", "headFree"],
   "resumeAhead":     ["idle", "!centred", "aheadFree"],

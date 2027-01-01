@@ -17,6 +17,7 @@
 // env = {world, subject}:
 //   setAlive(on)   hero.alive = on;
 //   setMoving(on)  hero.moving = on;
+//   atGate()       the hero stands in the map's centre portal, if any;
 //   setStartAlive(on)  a conquest attempt's start copy of the seat's hero
 //                  (w.cq.start.he, world.created) gets alive = on, so a
 //                  reset (world.reset) keeps an empty seat off the scene
@@ -36,7 +37,14 @@ const CORE = "seatFree";
 // the start copy of the seat's hero, or a dummy (no attempt, no copy)
 const startHero = (w, seat) => (w.cq && w.cq.start && w.cq.start.he[seat]) || {};
 
+// on a map with a centre portal (w.entryCell) the hero enters there
+const AT_GATE = {
+  true:  (w, h) => { const [x, y] = w.entryCell; h.x = x * w.SCALE; h.y = y * w.SCALE; },
+  false: () => undefined,
+};
+
 const METHODS = {
+  atGate: (acc, { world: w, subject }) => { AT_GATE[!!w.entryCell](w, subject.hero); return acc; },
   setStartAlive: (acc, { world, subject }, on) => { startHero(world, subject.seat).alive = on; return acc; },
   setAlive:  (acc, { subject }, on) => { subject.hero.alive = on; return acc; },
   setMoving: (acc, { subject }, on) => { subject.hero.moving = on; return acc; },

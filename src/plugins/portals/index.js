@@ -198,6 +198,7 @@ const cmds = {
       unpark(w, seat);
       leaveTransit(w, seat);
       HOW_IN[c.how](w, seat);
+      w.gateArrive?.(seat, c.x, c.y);       // the portal opens first (plugins/gates)
     },
   },
   portalOut: {

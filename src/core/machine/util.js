@@ -77,4 +77,5 @@ const SPAWN_ON = {
                       (spawnLeft(s, w, h) > 0 && spawnLeft(s, w, h) <= w.numbers.SPAWN_SHIELD),
 };
 const spawnOn = (w, h) => SPAWN_ON[spawnOf(w) !== null](spawnOf(w), w, h);
-export const shieldOn = (w, h) => w.tick < Math.max(siegeEnd(w, h), safeEnd(w, h)) || spawnOn(w, h);
+// a hero held in a portal (rest > 0, plugins/gates) is out of reach
+export const shieldOn = (w, h) => h.rest > 0 || w.tick < Math.max(siegeEnd(w, h), safeEnd(w, h)) || spawnOn(w, h);

@@ -42,6 +42,8 @@ const ADD = Object.freeze({
   tempo: () => ({ pct: TEMPO_PCT, next: null }),
   // bait radar (ghost-command Task 3): an old maze wakes with the radar rested never
   radar: () => ({ restUntil: -1 }),
+  // portals (2027-01-01): in an old maze everyone comes out of the portal once
+  gates: () => ({ ships: [], guards: [], line: [], at: {} }),
 });
 
 const layerIdsOf = (pluginSet) =>

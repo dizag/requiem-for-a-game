@@ -30,7 +30,11 @@ function installSpots(c){
   // спирала около старта — без rnd(), за да остане светът възпроизводим.
   // spawn.heroGap: no two start spots closer (mc, squared here)
   const GAP2 = NUM.HERO_GAP * NUM.HERO_GAP;
+  // a map with a centre portal (w.entryCell): all of them stand in it, held
+  // and untouchable until they come out one by one (plugins/gates)
+  const inGate = (n) => Array.from({ length: n }, () => w.entryCell.slice());
   function freeSpots(n){
+    if (w.entryCell) return inGate(n);
     const out = [], sx = PSX, sy = PSY;
     for (let r = 0; r <= NUM.HERO_RING && out.length < n; r++){
       for (let dy = -r; dy <= r && out.length < n; dy++)
@@ -51,6 +55,7 @@ function installSpots(c){
   // aside) closer than KILL2 to its centre; none free = the start spot.
   // Pure, no w.rnd() draw.
   function entrySpot(seat){
+    if (w.entryCell) return w.entryCell.slice();
     const sp = freeSpots(Math.max(nHeroes, seat + 1))[seat];
     const sx = Math.round(sp[0]), sy = Math.round(sp[1]);
     const near = (o, px, py) => (o.x - px) * (o.x - px) + (o.y - py) * (o.y - py) < KILL2;

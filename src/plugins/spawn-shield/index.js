@@ -53,7 +53,9 @@ const MARK = {
   living: () => {},
   dead:   (s, h) => { delete s.was[h.id]; },
 };
-const heroState = (s, h) => (!h.alive ? "dead" : (s.was[h.id] === WAS ? "living" : "born"));
+// a hero held in a portal (rest > 0) is not in the maze yet: its shield
+// starts when it comes out
+const heroState = (s, h) => (!h.alive || h.rest > 0 ? "dead" : (s.was[h.id] === WAS ? "living" : "born"));
 
 function spawnMark(acc, { world: w }){
   const s = st(w);

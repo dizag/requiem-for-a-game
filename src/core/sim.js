@@ -36,7 +36,7 @@ import { DEFAULTS } from "../config/numbers.js";
 import { passageGrid } from "./cells.js";
 import { SCALE, TICK_MS, SUB_MS, DIRS } from "./units.js";
 import { createMachine } from "./machine/machine.js";
-import { openNeighbors as openAround } from "./machine/util.js";
+import { openNeighbors as openAround, keyXY } from "./machine/util.js";
 import { nestOf } from "./machine/nest.js";
 import { parseLayout } from "./sim/layout.js";
 import { readOptions } from "./sim/options.js";
@@ -136,6 +136,11 @@ function createWorld(opts){
   // the siege's flag count, and no random pickup lands on one). Set before
   // the layers' init: the siege layer sizes its flags from it.
   w.towerCells = Object.freeze(L.towers.slice());
+  // the map's portals as [x, y]: the centre one (null = none) and the edges'
+  // (the gates plugin). w.entryCell: where everyone appears, set by that
+  // plugin; null = the start spots around the map's P (spots.js)
+  w.gateCells = Object.freeze({ centre: (L.gates || [])[0] || null, edges: (L.portals || []).map(keyXY) });
+  w.entryCell = null;
   const LS = createLayerSet(PB.layers.filter(l => !l.modes || l.modes.some(m => FAM.indexOf(m) >= 0)));
   LS.init(w, {
     mode: MODE, ct: NUM.HERO_PACE,

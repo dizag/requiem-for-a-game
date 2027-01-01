@@ -24,7 +24,8 @@ export const MAP = loadMap();
 // shield's own tests (spawn-shield.test.mjs) turn it on by numbers.
 // The owned maze's fill to ghosts.owned (owner 2026-12-08) is off here too:
 // the tests pin their own ghost counts; owned-ghosts.test.mjs turns it on.
-const SPAWN_OFF = { SPAWN_SHIELD: 0, GHOSTS_OWNED: 0 };
+// The portals (owner 2027-01-01) too: gates-*.test.mjs turn them on.
+const SPAWN_OFF = { SPAWN_SHIELD: 0, GHOSTS_OWNED: 0, GATE_OPEN: 0 };
 // only a plain object (or none) gets the default; a bad `numbers` (an
 // array, a string) reaches the core as it is, so its refusal stays tested
 const SPAWN_INTO = {

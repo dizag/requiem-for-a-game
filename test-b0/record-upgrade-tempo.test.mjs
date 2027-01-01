@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import * as Core from "../src/core/index.js";
 
 const require = createRequire(import.meta.url);
-const { upgradeRecord, PRE_TEMPO_IDS, PRE_POSITION_IDS, PRE_SPREAD_IDS } = require("../server/world/record-upgrade.cjs");
+const { upgradeRecord, PRE_TEMPO_IDS, PRE_POSITION_IDS, PRE_SPREAD_IDS, PRE_GATES_IDS } = require("../server/world/record-upgrade.cjs");
 const { upgradeSnap } = require("../server/world/snap-upgrade.cjs");
 const { readPlugins } = require("../server/config/plugins.cjs");
 const Maps = require("../tools/maps.cjs");
@@ -30,7 +30,7 @@ function snapWithoutTempo() {
 }
 
 test("PRE_TEMPO_IDS is today's standard list without tempo", () => {
-  assert.deepEqual(PRE_TEMPO_IDS, std.stdIds.filter(id => id !== "tempo" && id !== "ghost-position" && id !== "ghost-spread"));   // owner 2026-12-08: POSITION, ghost-spread
+  assert.deepEqual(PRE_TEMPO_IDS, std.stdIds.filter(id => id !== "tempo" && id !== "ghost-position" && id !== "ghost-spread" && id !== "gates"));   // owner 2026-12-08: POSITION, ghost-spread
   assert.equal(PRE_TEMPO_IDS.length, 13);
   assert.equal(Object.isFrozen(PRE_TEMPO_IDS), true);
 });
@@ -38,7 +38,7 @@ test("review focus 1: a record of the pre-tempo standard set takes today's ids a
   const rec = { code: "c", cid: "o", rules: "00000000", plugins: PRE_TEMPO_IDS.slice() };
   const up = upgradeRecord(rec, std);
   assert.deepEqual(up.plugins, std.stdIds); assert.equal(up.rules, std.stdRulesHex);
-  assert.equal(up.plugins.at(-1), "tempo");
+  assert.ok(up.plugins.includes("tempo"));
   assert.equal(upgradeRecord(up, std), up, "already today's: the same object");
 });
 test("a custom set without tempo keeps its ids", () => {
@@ -60,7 +60,7 @@ test("a set without the tempo plugin gets no tempo layer", () => {
 
 // owner 2026-12-08: POSITION: a record of the standard set before ghost-position
 test("a record of the pre-position standard set takes today's ids and hex", () => {
-  assert.deepEqual(PRE_POSITION_IDS, std.stdIds.filter(id => id !== "ghost-position" && id !== "ghost-spread"));
+  assert.deepEqual(PRE_POSITION_IDS, std.stdIds.filter(id => id !== "ghost-position" && id !== "ghost-spread" && id !== "gates"));
   assert.equal(Object.isFrozen(PRE_POSITION_IDS), true);
   const rec = { code: "c", cid: "o", rules: "00000000", plugins: PRE_POSITION_IDS.slice() };
   const up = upgradeRecord(rec, std);
@@ -69,7 +69,7 @@ test("a record of the pre-position standard set takes today's ids and hex", () =
 });
 // owner 2026-12-08: the ghosts keep apart: a record of the standard set before ghost-spread
 test("a record of the pre-spread standard set takes today's ids and hex", () => {
-  assert.deepEqual(PRE_SPREAD_IDS, std.stdIds.filter(id => id !== "ghost-spread"));
+  assert.deepEqual(PRE_SPREAD_IDS, std.stdIds.filter(id => id !== "ghost-spread" && id !== "gates"));
   assert.equal(Object.isFrozen(PRE_SPREAD_IDS), true);
   const rec = { code: "c", cid: "o", rules: "00000000", plugins: PRE_SPREAD_IDS.slice() };
   const up = upgradeRecord(rec, std);
@@ -87,4 +87,14 @@ test("upgradeSnap turns a square ghost.patrol tpl entry into null and leaves the
   const up = upgradeSnap(data, Core.STD_PLUGINS);
   assert.deepEqual(up.layers.ownership.tpl, [null, round, other, null]);
   assert.equal(data.layers.ownership.tpl[0], square, "the input is not changed");
+});
+// owner 2027-01-01: the portals: a record of the standard set before gates
+test("a record of the pre-gates standard set takes today's ids; its snap gets an empty gates layer", () => {
+  assert.deepEqual(PRE_GATES_IDS, std.stdIds.filter(id => id !== "gates"));
+  const rec = { code: "c", cid: "o", rules: "00000000", plugins: PRE_GATES_IDS.slice() };
+  const up = upgradeRecord(rec, std);
+  assert.deepEqual(up.plugins, std.stdIds); assert.equal(up.rules, std.stdRulesHex);
+  const data = JSON.parse(freshWorld().serialize());
+  delete data.layers.gates;
+  assert.deepEqual(upgradeSnap(data, Core.STD_PLUGINS).layers.gates, { ships: [], guards: [], line: [], at: {} });
 });

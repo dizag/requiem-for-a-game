@@ -1,0 +1,4 @@
+{
+  "states": { "gatesClock": ["hasGates"] },
+  "timers": { "gatesClock": { "world": { "tick": [["gatesTick"]] } } }
+}

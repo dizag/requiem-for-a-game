@@ -45,7 +45,10 @@
    The ghosts keep apart (owner 2026-12-08): the plugin "ghost-spread" came
    right after "ghost-position". A record of the standard set of before it
    (PRE_SPREAD_IDS) takes today's standard ids and hex the same way; the
-   plugin has no state of its own, so a snap needs nothing. */
+   plugin has no state of its own, so a snap needs nothing.
+   Portals (owner 2027-01-01): the plugin "gates" came last. A record of the
+   standard set of before it (PRE_GATES_IDS) takes today's standard ids and
+   hex the same way; its snap gets the gates layer where it is read. */
 "use strict";
 
 const { DEFAULTS } = require("../../src/config/numbers.js");
@@ -76,8 +79,14 @@ const PRE_SPREAD_IDS = Object.freeze([
   "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "artifacts",
   "portals", "mission", "spawn-shield", "tempo",
 ]);
+// the standard list right before gates (owner 2027-01-01)
+const PRE_GATES_IDS = Object.freeze([
+  "core-cmds", "towers", "siege", "ghost-mods", "ghost-patrol", "ghost-route",
+  "ghost-hunt", "ghost-orders", "ghost-ambush", "ghost-position", "ghost-spread",
+  "artifacts", "portals", "mission", "spawn-shield", "tempo",
+]);
 const OLD_STD = Object.freeze([PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS, PRE_POSITION_IDS,
-                               PRE_SPREAD_IDS]);
+                               PRE_SPREAD_IDS, PRE_GATES_IDS]);
 
 const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) &&
   a.length === b.length && a.every((id, i) => id === b[i]);
@@ -125,4 +134,4 @@ const KIT = {
 const upgradeKit = (kit) => KIT[isOldKit(kit)](kit);
 
 module.exports = { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS, ECONOMY_IDS, PRE_TEMPO_IDS,
-                   PRE_POSITION_IDS, PRE_SPREAD_IDS };
+                   PRE_POSITION_IDS, PRE_SPREAD_IDS, PRE_GATES_IDS };
