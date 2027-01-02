@@ -1,0 +1,28 @@
+/* showcase/ship/ship.css — the ship's own page: the 3D view fills the window, the controls lie over it */
+:root{color-scheme:dark;--ink:#cfe0ff;--line:rgb(77 242 255 / .35);--panel:rgb(8 12 26 / .78);--glow:#7dffb2}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#070a14;color:var(--ink);font:1rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+main{position:relative;height:100dvh;min-height:22rem;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:absolute;inset:0 0 auto;padding:1rem 1.25rem;pointer-events:none}
+h1{margin:0;font-size:1.25rem;letter-spacing:.06em}
+header p{margin:.25rem 0 0;opacity:.8;font-size:.875rem}
+#status{position:absolute;inset:50% 0 auto;margin:0;text-align:center}
+#status:empty{display:none}
+#controls{position:absolute;inset:auto 0 max(1rem,env(safe-area-inset-bottom));margin-inline:auto;width:fit-content;max-width:calc(100% - 1rem);
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem 1.25rem;padding:.6rem 1rem;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:.875rem}
+#controls[hidden]{display:none}
+#controls label{display:inline-flex;align-items:center;gap:.5rem;min-height:2rem}
+#controls a{color:#06140c;background:var(--glow);border-radius:8px;padding:.4rem .9rem;text-decoration:none;font-weight:700}
+fieldset{display:flex;align-items:center;gap:.35rem;margin:0;padding:0;border:0}
+legend{float:left;margin-inline-end:.4rem;padding:0}
+.swatch input{appearance:none;width:1.75rem;height:1.75rem;margin:0;border-radius:50%;border:2px solid transparent;
+  background:var(--swatch);background-clip:content-box;padding:2px;cursor:pointer}
+.swatch input:checked{border-color:#fff}
+input[type=range]{accent-color:var(--glow);width:8rem}
+input[type=checkbox]{accent-color:var(--glow)}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+canvas:focus-visible{outline-offset:-4px}

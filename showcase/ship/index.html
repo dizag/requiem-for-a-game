@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The ship — Requiem for a Game</title>
+<meta name="description" content="Turn the player's ship from Requiem for a Game around in 3D.">
+<link rel="stylesheet" href="ship.css">
+<link rel="preload" as="fetch" crossorigin href="../../media/city/models/vehicles/own-hero-pod.glb">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+<script type="module" src="ship-page.js"></script>
+</head>
+<body>
+<main>
+  <canvas id="ship" role="img" tabindex="0"></canvas>
+  <header>
+    <h1 data-text="title"></h1>
+    <p data-text="hint"></p>
+  </header>
+  <p id="status" role="status" data-text="loading"></p>
+  <form id="controls" hidden>
+    <fieldset id="colours"><legend data-text="colour"></legend></fieldset>
+    <label><span data-text="engines"></span><input id="tilt" type="range" min="0" max="1" step="0.01" value="0.35"></label>
+    <label><input id="spin" type="checkbox"><span data-text="spin"></span></label>
+    <a href="https://play.zagwww.eu" data-text="play"></a>
+  </form>
+</main>
+<template id="swatch"><label class="swatch"><input type="radio" name="colour"></label></template>
+</body>
+</html>

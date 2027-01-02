@@ -56,6 +56,16 @@ are looking at yours.
   <sub>Real gameplay in the day city, captured in the browser. <a href="media/readme/gameplay.mp4">Watch it as MP4</a>.</sub>
 </p>
 
+## Your ship
+
+<p align="center">
+  <a href="https://dizag.github.io/requiem-for-a-game/showcase/ship/"><img src="media/readme/ship.webp" alt="The player's ship turning round: a yellow open boat under a glass dome, its driver inside with a gamepad and a curved screen, and four engines with blue jets" width="820"></a>
+  <br>
+  <b><a href="https://dizag.github.io/requiem-for-a-game/showcase/ship/">Turn it yourself in 3D</a></b>
+  <br>
+  <sub>Drag it round, change its colour and tilt its engines. It is the same model that flies in the game.</sub>
+</p>
+
 ## In the game now
 
 Everything on this page is playable in the current build. Plans live in
