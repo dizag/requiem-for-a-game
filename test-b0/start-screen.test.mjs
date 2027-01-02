@@ -60,7 +60,7 @@ test("the menu stands on the same poster page, with the same picture", () => {
 test("the light on the poster's line is on every page with the poster", () => {   // owner 2027-01-02
   const pages = page.match(/<div id="\w+" class="[^"]*\bposter-page\b.*<\/div>/g);
   assert.equal(pages.length, 3);
-  for (const p of pages) assert.match(p, /class="poster-art" src="[^"]+poster\.webp"[^>]*><img class="poster-art poster-strip" src="media\/start\/strip\.svg"/);
+  for (const p of pages) assert.match(p, /class="poster-art" src="[^"]+poster\.webp"[^>]*><span class="poster-art poster-light"><img class="poster-glint" src="media\/start\/glint\.svg"[^>]*><img class="poster-glint" src="media\/start\/glint-police\.svg"/);
 });
 
 test("drawing the menu puts its panel beside the poster, and again in the same place", () => {
@@ -99,14 +99,17 @@ test("the maze's wait is the poster page again: hidden at first, the same pictur
 
 test("the light is as big as the picture, so it stays on the line however the picture is cut", () => {
   const size = (s) => /width="(\d+)" height="(\d+)"/.exec(s).slice(1).join("x");
-  const [art, strip] = wait.match(/<img[^>]*>/g), file = /src="([^"]+)"/.exec(strip)[1];
-  assert.match(strip, /class="poster-art poster-strip"/);
-  assert.equal(size(strip), size(art)); assert.equal(size(readFileSync(new URL(file, root), "utf8")), size(art));
+  const [art, ...glints] = wait.match(/<img[^>]*>/g); assert.equal(glints.length, 2);
+  for (const glint of glints) {
+  const file = /src="([^"]+)"/.exec(glint)[1];
+  assert.match(glint, /class="poster-glint"/);
+  assert.equal(size(glint), size(art)); assert.equal(size(readFileSync(new URL(file, root), "utf8")), size(art));
+  }
   assert.equal(MIME[".svg"], "image/svg+xml");
 });
 
 test("showing it is at once (only the going fades), and it moves only for who did not ask for less motion", () => {
   assert.doesNotMatch(/\.preload\{[^}]*\}/.exec(css)[0], /transition/);
   const calm = css.replace(/@media \(prefers-reduced-motion:no-preference\)\{(?:[^{}]*\{[^}]*\})*\s*\}/g, "");
-  assert.doesNotMatch(calm, /animation:wait-/); assert.match(css, /animation:wait-pulse/); assert.match(css, /animation:wait-flash/);
+  assert.doesNotMatch(calm, /animation:(wait|poster)-/); assert.match(css, /animation:wait-pulse/); assert.match(css, /animation:poster-glint/);
 });

@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { drawWaiting, posterFill, posterWhole } from "../src/adapters/render-canvas2d/waiting.js";
 import { loadAssets } from "../src/adapters/assets-pixelnight/theme.js";
 import { themeOf } from "../src/adapters/render-canvas2d/draw.js";
-import { createStripLight } from "../src/app/wait/strip-light.js";
-import { POSTER_FLASH } from "../src/config/poster.js";
+import { createPosterGlint } from "../src/app/wait/poster-glint.js";
+import { POSTER_GLINT } from "../src/config/poster.js";
 import { setLang, t } from "../src/lang/index.js";
 
 const T = themeOf(loadAssets());
@@ -52,25 +52,35 @@ test("the poster is there once: the whole one on a wide surface, the fill on a t
   }
 });
 
-test("the light flashes on the poster's line: the same place as the poster, its own brightness", () => {   // owner 2027-01-02: on every screen with the poster
-  const img = { ...come }, { ctx, calls } = rec(), seen = [];
-  ctx.globalAlpha = 1;
-  const draw = ctx.drawImage; ctx.drawImage = (...a) => { seen.push([a[0], ctx.globalAlpha]); draw(...a); };
-  drawWaiting(ctx, T, t, 460, 640, come, { img, glow: () => 0.4 });
-  const pics = calls.filter((c) => c[0] === "drawImage");
-  assert.deepEqual(pics.map((c) => c.slice(2)), [pics[0].slice(2), pics[0].slice(2)]);
-  assert.deepEqual(seen.map(([, a]) => a), [1, 0.4]); assert.equal(seen[1][0], img);
-  const late = rec(); drawWaiting(late.ctx, T, t, 460, 640, come, { img: { ...come, complete: false }, glow: () => 1 });
+test("the glint runs on the poster's line: as big as the poster, moved by its shares, cut at its edges", () => {   // owner 2027-01-02: on every screen with the poster
+  const img = { ...come }, { ctx, calls } = rec();
+  drawWaiting(ctx, T, t, 460, 640, come, () => ({ img, shift: [0.1, -0.2] }));
+  const [[, , x, y, w, h], light] = calls.filter((c) => c[0] === "drawImage");
+  assert.deepEqual(light.slice(1), [img, x + 0.1 * w, y - 0.2 * h, w, h]);
+  const order = names(calls).slice(names(calls).indexOf("save"));
+  assert.deepEqual(order.slice(0, 6), ["save", "beginPath", "rect", "clip", "drawImage", "restore"]);
+  assert.deepEqual(calls.find((c) => c[0] === "rect").slice(1), [x, y, w, h]);
+  const late = rec(); drawWaiting(late.ctx, T, t, 460, 640, come, () => ({ img: { ...come, complete: false }, shift: [0, 0] }));
   assert.equal(names(late.calls).filter((n) => n === "drawImage").length, 1);
 });
 
-test("the flash is the page's own: out, full at a quarter, out again; still and lit for less motion", () => {
-  let now = 0;
-  const light = createStripLight({ img: null, flash: POSTER_FLASH, now: () => now, calm: false });
-  const at = (share) => { now = POSTER_FLASH.ms * (3 + share); return Math.round(light.glow() * 1000) / 1000; };
-  assert.deepEqual([0, 0.25, 0.55, 0.9].map(at), [0, 1, 0, 0]); assert.ok(at(0.1) > 0 && at(0.4) > 0);
-  assert.equal(createStripLight({ img: null, flash: POSTER_FLASH, now: () => 0, calm: true }).glow(), 1);
-  const css = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.ok(css.includes(`wait-flash ${POSTER_FLASH.ms / 1000}s`));
-  assert.ok(css.includes(`@keyframes wait-flash{0%,${POSTER_FLASH.dark * 100}%,100%{opacity:0}${POSTER_FLASH.peak * 100}%{opacity:1}}`.replace(/55\.0+\d*/, "55")));
+test("the glint is the page's own: slowly across, then a rest; still in the middle for less motion", () => {
+  const { ms, pass, from: [x, y] } = POSTER_GLINT; let now = 0;
+  const imgs = ["headlights", "police"], glint = createPosterGlint({ imgs, run: POSTER_GLINT, now: () => now, calm: false });
+  const at = (share) => { now = ms * (3 + share); return glint().shift.map((v) => Math.round(v * 1e6) / 1e6 + 0); };
+  assert.deepEqual([0, pass / 2, pass, 0.9].map(at), [[x, y], [0, 0], [-x, -y], [-x, -y]]);
+  assert.ok(ms * pass >= 3000);   // owner 2027-01-02: slow
+  // owner 2027-01-02: red and blue too, as from a police car: the two take turns
+  assert.deepEqual([0, 1, 2, 3].map((round) => { now = ms * (round + 0.1); return glint().img; }), [...imgs, ...imgs]);
+  assert.deepEqual(createPosterGlint({ imgs, run: POSTER_GLINT, now: () => ms, calm: true })(), { img: "headlights", shift: [0, 0] });
+  const css = readFileSync(new URL("../index.html", import.meta.url), "utf8"), pc = (v) => `${+(v * 100).toFixed(3)}%`;
+  assert.ok(css.includes(`poster-glint ${ms * imgs.length / 1000}s linear`));
+  assert.ok(css.includes(`.poster-glint+.poster-glint{animation-delay:-${ms / 1000}s}`));
+  assert.ok(css.includes(`.poster-glint+.poster-glint{transform:translate(${pc(x)},${pc(y)})}`));
+  assert.ok(css.includes(`@keyframes poster-glint{0%{transform:translate(${pc(x)},${pc(y)})}${pc(pass / imgs.length)},100%{transform:translate(${pc(-x)},${pc(-y)})}}`));
+});
+
+test("it stays on the line: its way has the slope of the poster's white line", () => {
+  const [x, y] = POSTER_GLINT.from;   // the line on the 854 x 1192 picture: from 894,120 to -40,1029
+  assert.ok(Math.abs((y * 1192) / (x * 854) - (120 - 1029) / (894 + 40)) < 0.003);
 });

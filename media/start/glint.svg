@@ -1,0 +1,14 @@
+<!-- a glint, as from a passing car's headlights, on the middle of the white line between the two people on
+     poster.webp: the same size as the picture; the page (index.html .poster-glint) moves it along the line -->
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="1192" viewBox="0 0 854 1192">
+  <defs>
+    <radialGradient id="halo"><stop offset="0" stop-color="#f4ffff" stop-opacity=".95"/><stop offset=".3" stop-color="#a8f6ff" stop-opacity=".6"/><stop offset=".65" stop-color="#4df2ff" stop-opacity=".2"/><stop offset="1" stop-color="#4df2ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="core"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#d8fdff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g transform="translate(427 574.5) rotate(-44.2)">
+    <ellipse rx="300" ry="75" fill="url(#halo)"/>
+    <ellipse rx="130" ry="130" fill="url(#halo)"/>
+    <ellipse rx="260" ry="16" fill="url(#core)"/>
+    <ellipse rx="42" ry="42" fill="url(#core)"/>
+  </g>
+</svg>

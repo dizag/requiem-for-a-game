@@ -17,6 +17,7 @@ import { DEFAULTS } from "../src/config/numbers.js";
 
 const require = createRequire(import.meta.url);
 const { upgradeSnap } = require("../server/world/snap-upgrade.cjs");
+const { upgradeTowers } = require("../server/world/towers-upgrade.cjs");
 const { upgradeRecord, upgradeKit, PRE_ECONOMY_IDS } = require("../server/world/record-upgrade.cjs");
 const { readPlugins } = require("../server/config/plugins.cjs");
 const { KitBook } = require("../server/mission/kit-book.cjs");
@@ -79,8 +80,10 @@ test("old record upgrades", () => {
   assert.equal(back.layers.actors.he[0].hp, 5);
   // the relay's upgrade gives the same data the page restores
   const relay = upgradeSnap(oldSnap(), NewCore.pluginsFor(newIds, NewCore.REGISTRY));
-  // (plus the layers the relay fills in: the bait radar, ghost-command Task 3)
-  assert.deepEqual(relay, { ...up, layers: { ...up.layers, radar: { restUntil: -1 } } });
+  // (plus what the relay does: the bait radar, ghost-command Task 3; the flags in the corners, 2027-01-02)
+  const inCorners = { ...up, layers: { ...upgradeTowers(up.layers), radar: { restUntil: -1 } } };
+  assert.deepEqual(relay, inCorners);
+  w.restore(inCorners);
   const w2 = worldOf(newIds);
   w2.restore(relay);
   assert.equal(w2.wireHash() >>> 0, w.wireHash() >>> 0);

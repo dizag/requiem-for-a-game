@@ -52,7 +52,7 @@ export class HudLayer {
     if (!this.#clear(W, H)) return false;
     const ctx = this.ctx, T = this.T, u = MODES[s.mode].ui(this.o.desktop) * this.#fill(s);
     if (waitingOf(v)) {
-      inUi(ctx, u, () => drawWaiting(ctx, T, this.t, W / u, H / u, this.o.poster, this.o.strip));
+      inUi(ctx, u, () => drawWaiting(ctx, T, this.t, W / u, H / u, this.o.poster, this.o.glint));
       return true;
     }
     const hero = v.heroes[v.me];

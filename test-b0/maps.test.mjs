@@ -79,7 +79,7 @@ test("parseLayout: the legend gives each cell its kind", () => {
 // (no placement rule: findTowers is gone); in classic a T cell is an
 // energizer through the legend's tower row, the same as an o.
 test("towers are the map's T cells; in classic a T is an energizer", () => {
-  const T = [1005, 26005, 1022, 26022];          // the corner T cells, row by row
+  const T = [1003, 26003, 1027, 26027];          // the corner T cells, row by row
   const cq = Raw.createWorld({ seed: 4, mode: "conquest", layout: PAC, plugins: Raw.STD_PLUGINS });
   assert.deepEqual([...cq.towerCells], T);
   assert.deepEqual(cq.layerState.towers.list, T.map(key => ({ key, taken: false, holder: -1, back: -1 })));

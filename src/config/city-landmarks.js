@@ -4,7 +4,7 @@
 // The list's order counts: the flags' blocks take the first ones that fit (owner 2027-01-02: "beside
 // every flag one of these landmark buildings"); the others spread over the rest of the maze.
 //   plazaM: the paved square's least width around a building
-//   reachCells: how far from a flag its building's block may begin (1: side by side, 1.5: across a corner)
+//   reachCells: how far from a flag its building's block may begin (1: side by side, 1.5: across a corner, 3: across the ring road too, from the weave's very corner)
 //   minShare: a block too small for a building shrinks it, but never below this share of its sizeM
 //   list: url; sizeM: its longer side on the ground, in metres — not its height, so a slim tower asks for
 //     little (heights at these sizes: Eiffel 131 m, Big Ben 120, Pisa 85); street: the model came with a
@@ -15,7 +15,7 @@
 const NEW = "media/city/models/landmarks/";
 
 export const CITY_LANDMARKS = Object.freeze({
-  plazaM: 4, plazaColor: 0xc8bfae, reachCells: 1.5, minShare: 0.7,
+  plazaM: 4, plazaColor: 0xc8bfae, reachCells: 3, minShare: 0.7,
   list: [
     { url: NEW + "eiffel.glb", sizeM: 52, name: "landmark.eiffel" },
     { url: NEW + "pisa.glb", sizeM: 46, turns: 0, name: "landmark.pisa" },

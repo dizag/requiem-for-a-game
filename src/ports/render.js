@@ -54,8 +54,9 @@
  *           fixed-north camera needs them
  * @property {HTMLImageElement} [poster] the page's poster, behind the words while the shared maze
  *           has not started; without it (or until it has come) that screen is plain dark
- * @property {{img:HTMLImageElement|null, glow:function(): number}} [strip] the light over the poster's line,
- *           a picture of the poster's size, and how bright it is now, 0..1 (app/wait/strip-light.js)
+ * @property {function(): {img:HTMLImageElement|undefined, shift:number[]}} [glint] the glint on the poster's
+ *           line now: a picture of the poster's size, and how far along it is, in shares of its
+ *           width and height (app/wait/poster-glint.js)
  * @property {number} [followZoom]  the 2D canvas's follow-rotate size
  *           (src/config/mobile.js), 1 without it; the 3D city has its own
  */

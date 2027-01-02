@@ -203,11 +203,18 @@
   /* a phone: the picture ends behind the box, so both faces are above it */
   .poster-page>.poster-art{z-index:0;align-self:start;inline-size:100%;block-size:80%;min-block-size:0;object-fit:cover;object-position:62% 0;
     mask-image:linear-gradient(#000 75%,#0000)}
+  /* the glint on the poster's line: a frame in the picture's place, and in it the glint's own picture, as big
+     and as far left as object-fit makes the poster; it runs along the line (owner 2027-01-02) */
+  .poster-light{container-type:size;overflow:clip;position:relative}
+  .poster-glint{--w:max(100cqw,100cqh*854/1192);position:absolute;inset-block-start:0;inset-inline-start:calc((100cqw - var(--w))*.62);
+    inline-size:var(--w);block-size:auto;max-inline-size:none}
+  .poster-glint+.poster-glint{transform:translate(78.7%,-54.9%)}   /* the police car's waits off the picture for its turn */
   /* wider than the picture: all of it, the box on its left, where the woman looks (owner 2027-01-01) */
   @media (min-aspect-ratio:1/1){
     .poster-page{grid-template:100%/minmax(0,420px) auto;align-items:center;justify-content:center;column-gap:clamp(16px,4vw,64px);padding-inline:16px}
     .poster-page>*{grid-area:1/1}
     .poster-page>.poster-art{grid-area:1/2;inline-size:auto;block-size:100%;object-fit:contain;mask-image:none}
+    .poster-page>.poster-light{inline-size:100%}
   }
   /* the start screen (preloader.js) over everything until the game has all it needs */
   .preload{position:fixed;inset:0;z-index:100;display:grid;
@@ -237,17 +244,19 @@
   @media (max-height:420px){.preload-box{gap:6px;padding-block:10px}.preload-list{gap:2px;font-size:12px}}
   @media (prefers-reduced-motion:reduce){.preload.gone,.preload-bar i{transition:none}.preload-list:empty::before{animation:none}}
   /* a picked maze opens (src/app/wait/maze-wait.js; owner 2027-01-01): the same page, LOADING pulses and a
-     light flashes along the poster's white line. Only opacity moves, so it runs on while the maze is
-     being built; one slow flash in 1.6 s; who asked for less motion sees both still */
+     glint runs slowly along the poster's white line, as from passing headlights, then a police car (src/config/poster.js:
+     the same numbers). Only opacity and transform move, so it runs on while the maze is being built; who
+     asked for less motion sees both still */
   #mazeWait{z-index:90}
   .wait-word{margin:0;font-size:clamp(24px,7vw,34px);font-weight:700;letter-spacing:.3em;text-indent:.3em;color:#7ff3ff;text-align:center}
   @media (prefers-reduced-motion:no-preference){
     .wait-word{animation:wait-pulse 1.6s ease-in-out infinite}
-    .poster-strip{animation:wait-flash 1.6s ease-in-out infinite}
-    .gone :is(.wait-word,.poster-strip){animation-play-state:paused}
+    .poster-glint{animation:poster-glint 14s linear infinite}
+    .poster-glint+.poster-glint{animation-delay:-7s}
+    .gone :is(.wait-word,.poster-glint){animation-play-state:paused}
   }
   @keyframes wait-pulse{50%{opacity:.3}}
-  @keyframes wait-flash{0%,55%,100%{opacity:0}25%{opacity:1}}
+  @keyframes poster-glint{0%{transform:translate(78.7%,-54.9%)}30%,100%{transform:translate(-78.7%,54.9%)}}
   #menu{position:fixed;inset:0;z-index:30;display:none}
   #menu.show{display:grid}
   #menu .panel{box-sizing:border-box;inline-size:min(100% - 24px,420px);max-block-size:calc(100dvh - 24px);overflow:auto;
@@ -542,11 +551,11 @@
 <body>
 <!-- the start screen: what the game is downloading (src/app/preloader.js fills it; shown from the first
      moment, before the code has come: so its two texts stand here too, in English as in src/lang/en/loading.js) -->
-<div id="preload" class="preload poster-page" role="status" aria-live="polite" aria-busy="true"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt="" fetchpriority="high"><img class="poster-art poster-strip" src="media/start/strip.svg" width="854" height="1192" alt=""><div class="preload-box"><h2 data-t="load.title">LOADING THE GAME</h2><p class="preload-note" data-t="load.note">everything the game needs comes now, so nothing stops it later</p><ul class="preload-list"></ul><div class="preload-bar"><i></i></div></div></div>
+<div id="preload" class="preload poster-page" role="status" aria-live="polite" aria-busy="true"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt="" fetchpriority="high"><span class="poster-art poster-light"><img class="poster-glint" src="media/start/glint.svg" width="854" height="1192" alt=""><img class="poster-glint" src="media/start/glint-police.svg" width="854" height="1192" alt=""></span><div class="preload-box"><h2 data-t="load.title">LOADING THE GAME</h2><p class="preload-note" data-t="load.note">everything the game needs comes now, so nothing stops it later</p><ul class="preload-list"></ul><div class="preload-bar"><i></i></div></div></div>
 <template id="preloadItemTpl"><li><span class="name"></span><span class="amount"></span></li></template>
-<div id="menu" class="poster-page"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""><img class="poster-art poster-strip" src="media/start/strip.svg" width="854" height="1192" alt=""></div>
+<div id="menu" class="poster-page"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""><span class="poster-art poster-light"><img class="poster-glint" src="media/start/glint.svg" width="854" height="1192" alt=""><img class="poster-glint" src="media/start/glint-police.svg" width="854" height="1192" alt=""></span></div>
 <!-- a picked maze opens: the poster again, over everything but the start screen (src/app/wait/maze-wait.js) -->
-<div id="mazeWait" class="preload poster-page gone" role="status" aria-busy="false"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""><img class="poster-art poster-strip" src="media/start/strip.svg" width="854" height="1192" alt=""><div class="preload-box"><p class="wait-word" data-t="wait.maze">LOADING</p></div></div>
+<div id="mazeWait" class="preload poster-page gone" role="status" aria-busy="false"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""><span class="poster-art poster-light"><img class="poster-glint" src="media/start/glint.svg" width="854" height="1192" alt=""><img class="poster-glint" src="media/start/glint-police.svg" width="854" height="1192" alt=""></span><div class="preload-box"><p class="wait-word" data-t="wait.maze">LOADING</p></div></div>
 <div id="market" hidden></div>
 <!-- the lobby's markup (src/app/lobby/view.js clones these) -->
 <template id="lobbyStatTpl"><div><dt></dt><dd></dd></div></template>

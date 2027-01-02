@@ -84,7 +84,7 @@ const cfg = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, lm = cfg.landmark
 const landmarks = lm.list.map((l) => ({ ...l, size: groundSize(l.url) }));
 
 for (const name of ["maze-28x31-portals", "weave-50x70-portals"]) test(`${name}: one beside every flag, and every landmark has a block`, () => {
-  const lines = fs.readFileSync(new URL(`../mazes/${name}.txt`, import.meta.url), "utf8").split("\n").filter((l) => /^[#.@]/.test(l));
+  const lines = fs.readFileSync(new URL(`../mazes/${name}.txt`, import.meta.url), "utf8").split("\n").filter((l) => /^[#.@T]/.test(l));
   const cols = Math.max(...lines.map((l) => l.length)), rows = lines.length;
   const maze = lines.flatMap((l) => [...l.padEnd(cols)].map((c) => (c === "#" ? 1 : 0)));
   const flags = lines.flatMap((l, y) => [...l].flatMap((c, x) => (c === "T" ? [{ x, y }] : [])));
@@ -94,7 +94,8 @@ for (const name of ["maze-28x31-portals", "weave-50x70-portals"]) test(`${name}:
   assert.equal(flags.length, 4);
   for (const f of flags) assert.ok([...got].some(([i, n]) => {
     const r = rects[i];
-    return f.x >= r.x - 1 && f.x <= r.x + r.w && f.y >= r.y - 1 && f.y <= r.y + r.h && lm.list[n].url.includes("/landmarks/");
+    const far = Math.hypot(Math.max(r.x - f.x, 0, f.x - (r.x + r.w - 1)), Math.max(r.y - f.y, 0, f.y - (r.y + r.h - 1)));
+    return far <= lm.reachCells && lm.list[n].url.includes("/landmarks/");
   }), `flag ${f.x},${f.y}`);
   assert.equal(got.size, lm.list.length);
   const hasPark = rects.some((r) => kindOf(r, cols, rows) === "park");

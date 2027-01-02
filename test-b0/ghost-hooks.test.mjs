@@ -225,7 +225,8 @@ test("ghostTags stealth: the renderer draws the ghost in the maze for every view
 // own way to its target and the one right behind another is slower): 935213050 -> 583541486.
 // owner 2026-12-12: the early turn (controllers/early-turn.js: a side press just before an open
 // entrance turns now) moves the driven heroes differently: 583541486 -> 3906276476.
-const PATROL_HASH_600 = 3906276476;
+// owner 2027-01-02: the flags (T) stand in the very corners of the map: 3906276476 -> 1914841644.
+const PATROL_HASH_600 = 1914841644;
 
 test("a world with only ghost.patrol templates hashes as before", () => {
   const w = ownedWorld(2, 7, Core.STD_PLUGINS);

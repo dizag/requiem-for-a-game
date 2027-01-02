@@ -241,8 +241,8 @@ test("everyone takes", () => {
   w.heroes[0].moving = false;
   assert.equal(w.applyCmd(1, { k: "portalIn", x: PAC.S[0], y: PAC.S[1], how: "enter" }), true);
   assert.equal(w.transit(1), false);
-  // a dot (1,4), the tower (1,5), an energizer (1,6) south of (1,3)
-  const dot = keyOf(1, 4), tower = keyOf(1, 5), en = keyOf(1, 6);
+  // from the corner south: the tower (1,3), a dot (1,4), an energizer (1,5)
+  const tower = keyOf(1, 3), dot = keyOf(1, 4), en = keyOf(1, 5);
   w.dots.delete(en); w.energ.add(en);
   const ti = w.layerState.towers.list.findIndex(t => t.key === tower);
   assert.ok(ti >= 0 && w.dots.has(dot));

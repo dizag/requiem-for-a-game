@@ -207,8 +207,9 @@ test("GSPD_FRT and HPOW change a powered run", () => {
 });
 
 test("GSPD_DOT, RECHARGE_TICKS and ENERG_MAX change the run", () => {
-  const def = walkHashes({}, 600);
-  assert.notEqual(walkHashes({ numbers: { GSPD_DOT: 900 } }, 600), def);
+  // seed 2: in the seed 1 run no guard ever stands on a dot
+  const def = walkHashes({ seed: 2 }, 600);
+  assert.notEqual(walkHashes({ seed: 2, numbers: { GSPD_DOT: 900 } }, 600), def);
   // owner 2026-12-09: the default recharge (180 s) is past this run and the
   // default cap (2) is under the map's own energizers, so ENERG_MAX is
   // compared on a fast recharge with room under the cap

@@ -1,0 +1,15 @@
+<!-- the second glint of the poster's line, as from a passing police car: red goes first, blue comes after it
+     (owner 2027-01-02). The same size and place as glint.svg; the two take turns -->
+<svg xmlns="http://www.w3.org/2000/svg" width="854" height="1192" viewBox="0 0 854 1192">
+  <defs>
+    <radialGradient id="red"><stop offset="0" stop-color="#ff5a66" stop-opacity=".95"/><stop offset=".3" stop-color="#ff1f3d" stop-opacity=".65"/><stop offset=".65" stop-color="#ff1236" stop-opacity=".22"/><stop offset="1" stop-color="#ff1236" stop-opacity="0"/></radialGradient>
+    <radialGradient id="blue"><stop offset="0" stop-color="#6f9dff" stop-opacity=".95"/><stop offset=".3" stop-color="#2b62ff" stop-opacity=".65"/><stop offset=".65" stop-color="#1f48ff" stop-opacity=".22"/><stop offset="1" stop-color="#1f48ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="core"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g transform="translate(427 574.5) rotate(-44.2)">
+    <ellipse cx="-125" rx="230" ry="75" fill="url(#red)"/><ellipse cx="-125" rx="130" ry="130" fill="url(#red)"/>
+    <ellipse cx="125" rx="230" ry="75" fill="url(#blue)"/><ellipse cx="125" rx="130" ry="130" fill="url(#blue)"/>
+    <ellipse cx="-125" rx="120" ry="12" fill="url(#core)"/><ellipse cx="-125" rx="30" ry="30" fill="url(#core)"/>
+    <ellipse cx="125" rx="120" ry="12" fill="url(#core)"/><ellipse cx="125" rx="30" ry="30" fill="url(#core)"/>
+  </g>
+</svg>
