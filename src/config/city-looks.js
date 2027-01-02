@@ -3,6 +3,7 @@
 // the others and the classic 2D a button away; src/app/look/choice.js). Each look is only what it changes in CITY_3D
 // (city-3d.js, the neon look); src/app/city-look.js lays it over. null switches a part off.
 import { CITY_GUARD_LIGHTS_DAY } from "./city-guard-lights.js";
+import { CITY_LANDMARKS } from "./city-landmarks.js";
 
 // the ready-made buildings, landmarks and trees (kit-quarters.js), shared by both building looks
 const KITS = {
@@ -36,20 +37,20 @@ const KITS = {
   // streets, a courtyard inside. The models: Kenney city kits (CC0, media/city/kenney/<kit>/License.txt),
   // each kit one folder with its own Textures/colormap.png. Which kit a lot takes: by its block's
   // zone (distance from the board's centre, 0 middle .. 1 corner; the first zone with d <= upTo),
-  // `mix` gives each kit's weight. lotM: one lot's side; fill: the share of the lot a building's
+  // `mix` gives each kit's weight. Owner 2027-01-02: fewer of these beside the new landmarks — the
+  // factories and water towers are out, and half of the small houses. lotM: one lot's side; fill: the share of the lot a building's
   // longest side takes (the rest is a gap to the next one); heightJitter: ± share of height
   quarter: { kind: "kits",
     kits: {
       commercial: { dir: "media/city/kenney/commercial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n"] },
       tall: { dir: "media/city/kenney/commercial/", names: ["building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e"] },
-      suburban: { dir: "media/city/kenney/suburban/", names: ["building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e", "building-type-f", "building-type-g", "building-type-h", "building-type-i", "building-type-j", "building-type-k", "building-type-l", "building-type-m", "building-type-n", "building-type-o", "building-type-p", "building-type-q", "building-type-r", "building-type-s", "building-type-t", "building-type-u"] },
-      industrial: { dir: "media/city/kenney/industrial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n", "building-o", "building-p", "building-q", "building-r", "building-s", "building-t", "water-tower"] },
+      suburban: { dir: "media/city/kenney/suburban/", names: ["building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e", "building-type-f", "building-type-g", "building-type-h", "building-type-i", "building-type-j", "building-type-k", "building-type-l"] },
       modular: { dir: "media/city/kenney/modular/", names: ["building-sample-house-a", "building-sample-house-b", "building-sample-house-c", "building-sample-tower-a", "building-sample-tower-b", "building-sample-tower-c", "building-sample-tower-d"] },
     },
     zones: [
       { upTo: 0.3, mix: { tall: 3, commercial: 4, modular: 1 } },
-      { upTo: 0.65, mix: { commercial: 3, modular: 2, suburban: 2, industrial: 1 } },
-      { upTo: 1, mix: { suburban: 4, industrial: 2, modular: 1 } },
+      { upTo: 0.65, mix: { commercial: 3, modular: 2, suburban: 2 } },
+      { upTo: 1, mix: { suburban: 4, commercial: 2, modular: 1 } },
     ],
     // a dreamlike city: each building's colour map repainted by one palette (palette-math.js
     // repaint: hueDeg turns the colour wheel, sat scales saturation, lift pulls toward white,
@@ -68,20 +69,10 @@ const KITS = {
     },
     lotM: 54, fill: 0.7, heightJitter: 0.12, marginM: 2, fallbackColor: 0xc9b9a4,
   },
-  // the generated models (the landmarks) carry a piece of street (asphalt, cars, lamps): drop what lies in the
+  // some generated models (landmarks with street: true) carry a piece of street (asphalt, cars, lamps): drop what lies in the
   // bottom cutShare of the height and what is outside the footprint of the part above coreShare
   strip: { cutShare: 0.05, coreShare: 0.35, marginShare: 0.04 },
-  // here and there a building alone on a block of its own size, a paved square plazaM wide around
-  // it; sizeM: its longest side; footShare: how much of sizeM its short side needs, for the block choice; grow: this much bigger than its block allows, onto its own square (same block, same square)
-  landmarks: { plazaM: 12, footShare: 0.8, plazaColor: 0xc8bfae, list: [
-    // St Alexander Nevsky, Sofia (owner 2026-12-12); first, so it always gets a block. The generated
-    // model with its colour picture as JPEG (nevsky_trellis.glb → 14 MB, the shape the same)
-    { url: "media/city/models/nevsky.glb", sizeM: 85, grow: 1.18, name: "landmark.nevsky" },
-    // Sacré-Cœur: its colour picture as JPEG 2048 like Nevsky (owner 2026-12-12: phones waited on it; 41.7 → 19.8 MB)
-    { url: "media/city/models/sacreCoeurD.glb", sizeM: 90, name: "landmark.sacreCoeur" },
-    { url: "media/city/models/brandenburg_trellis.glb", sizeM: 70, name: "landmark.brandenburg" },
-    { url: "media/city/models/nyBricksW_trellis.glb", sizeM: 60, name: "landmark.nyBricks" },
-  ] },
+  landmarks: CITY_LANDMARKS,
   material: { metalnessScale: 0.1, roughnessMin: 0.6 },   // the generated models come out too shiny
 };
 
@@ -93,7 +84,7 @@ const OLD_BOATS = { glowPool: null, mazeStreets: null, hero: { look: { glow: 0.1
            lights: CITY_GUARD_LIGHTS_DAY },   // the police lights of a guard after a ship, as by day
   phone: { ghost: { model: { url: "media/city/models/vehicles/veh-ghost5-phone.glb" } } } };
 
-// the ready-made buildings (Kenney kits), three landmarks and trees, by day as they were before the
+// the ready-made buildings (Kenney kits), the landmarks and trees, by day as they were before the
 // night city: light plinths, light blue water, a pale sky (owner 2026-12-12: "further back, when
 // there was the pink, right after it without the pink"); the boats as they were then
 const DAY = { ...KITS, ...OLD_BOATS, skyline: null,

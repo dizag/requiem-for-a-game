@@ -1,0 +1,72 @@
+// city-landmark-places.test.mjs — a landmark beside every flag, all of them in the city (owner 2027-01-02)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { flagCells, landmarkPlaces, shareIn } from "../src/adapters/render-three-city/landmark-places.js";
+import { wallRects } from "../src/adapters/render-three-city/wall-rects.js";
+import { cityLook } from "../src/app/city-look.js";
+import { CITY_3D } from "../src/config/city-3d.js";
+import { CITY_LOOKS } from "../src/config/city-looks.js";
+import en from "../src/lang/en/loading.js";
+
+const o = { cols: 20, rows: 20, flags: [], reachCells: 1.5, minShare: 0.7, roomOf: (r) => ({ w: r.w * 10, d: r.h * 10 }) };
+const house = (sizeM, x = 1, z = 1) => ({ size: { x, z }, sizeM });
+
+test("a flag's block takes the first landmark that fits; the tightest block chooses first", () => {
+  const rects = [{ x: 2, y: 2, w: 4, h: 4 }, { x: 10, y: 10, w: 2, h: 2 }];
+  const got = landmarkPlaces(rects, { ...o, flags: [{ x: 1, y: 3 }, { x: 9, y: 10 }], landmarks: [house(40), house(20), house(15)] });
+  assert.deepEqual([...got].sort(), [[0, 0], [1, 1]]);
+});
+
+test("a wall on the map's edge, a thin wall and a far block are not for a flag", () => {
+  const rects = [{ x: 0, y: 0, w: 3, h: 3 }, { x: 4, y: 1, w: 1, h: 4 }, { x: 9, y: 9, w: 3, h: 3 }];
+  const got = landmarkPlaces(rects, { ...o, flags: [{ x: 3, y: 2 }], landmarks: [house(20)] });
+  assert.deepEqual([...got], [[2, 0]]);   // placed as one of the others
+});
+
+test("the others spread out; one that fits nowhere is left out", () => {
+  const rects = [1, 4, 7, 16].map((x) => ({ x, y: 2, w: 2, h: 2 }));
+  const got = landmarkPlaces(rects, { ...o, flags: [{ x: 1, y: 1 }], landmarks: [house(20), house(20), house(90)] });
+  assert.deepEqual([...got], [[0, 0], [3, 1]]);
+});
+
+test("the flags of a View: the siege's towers, else the plugin's, else none", () => {
+  assert.deepEqual(flagCells({ siege: { towers: [{ x: 1, y: 2, holder: 0 }] }, plugins: {} }), [{ x: 1, y: 2 }]);
+  assert.deepEqual(flagCells({ siege: null, plugins: { towers: { towers: [{ x: 3, y: 4, taken: true }] } } }), [{ x: 3, y: 4 }]);
+  assert.deepEqual(flagCells({}), []);
+});
+
+// the true size on the ground of each model, from the file itself (glTF keeps every shape's box)
+function groundSize(url) {
+  const b = fs.readFileSync(new URL("../" + url, import.meta.url)), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+  const boxes = g.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => g.meshes[n.mesh].primitives.map((p) => {
+    const a = g.accessors[p.attributes.POSITION], t = n.translation ?? [0, 0, 0], s = n.scale ?? [1, 1, 1];
+    return [0, 2].map((k) => [a.min[k] * s[k] + t[k], a.max[k] * s[k] + t[k]]);
+  }));
+  const side = (k) => Math.max(...boxes.map((q) => q[k][1])) - Math.min(...boxes.map((q) => q[k][0]));
+  return { x: side(0), z: side(1) };
+}
+
+const cfg = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, lm = cfg.landmarks;
+const landmarks = lm.list.map((l) => ({ size: groundSize(l.url), sizeM: l.sizeM }));
+
+for (const name of ["maze-28x31-portals", "weave-50x70-portals"]) test(`${name}: one beside every flag, and every landmark has a block`, () => {
+  const lines = fs.readFileSync(new URL(`../mazes/${name}.txt`, import.meta.url), "utf8").split("\n").filter((l) => /^[#.]/.test(l));
+  const cols = Math.max(...lines.map((l) => l.length)), rows = lines.length;
+  const maze = lines.flatMap((l) => [...l.padEnd(cols)].map((c) => (c === "#" ? 1 : 0)));
+  const flags = lines.flatMap((l, y) => [...l].flatMap((c, x) => (c === "T" ? [{ x, y }] : [])));
+  const rects = wallRects(maze, cols, rows), lost = 2 * (cfg.plinths.block.insetM + cfg.quarter.marginM + lm.plazaM);
+  const roomOf = (r) => ({ w: r.w * cfg.cellM - lost, d: r.h * cfg.cellM - lost });
+  const got = landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf, reachCells: lm.reachCells, minShare: lm.minShare });
+  assert.equal(flags.length, 4);
+  for (const f of flags) assert.ok([...got].some(([i, n]) => {
+    const r = rects[i];
+    return f.x >= r.x - 1 && f.x <= r.x + r.w && f.y >= r.y - 1 && f.y <= r.y + r.h && lm.list[n].url.includes("/landmarks/");
+  }), `flag ${f.x},${f.y}`);
+  assert.equal(got.size, lm.list.length);
+  for (const [i, n] of got) assert.ok(shareIn(landmarks[n], roomOf(rects[i])) >= lm.minShare);
+});
+
+test("every landmark has its name for the loading screen", () => {
+  for (const l of lm.list) assert.ok(en[l.name], l.name);
+});

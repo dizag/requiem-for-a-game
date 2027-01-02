@@ -39,23 +39,3 @@ export function landmarkFit(size, inner, sizeM) {
   const straight = Math.min(inner.w / size.x, inner.d / size.z), turned = Math.min(inner.w / size.z, inner.d / size.x);
   return { scale: Math.min(Math.max(straight, turned), sizeM / Math.max(size.x, size.z)), turns: turned > straight ? 1 : 0 };
 }
-
-/**
- * Which block each landmark stands on: for every landmark in turn, the smallest free inner
- * block (not on the map's edge) that holds a square of needM metres — so each sits on a block
- * of its own size, a modest square left around it.
- * blockM(r): the block's free {w, d} in metres.
- * @returns {Map<number, number>} block index -> landmark index
- */
-export function landmarkBlocks(rects, cols, rows, needs, blockM) {
-  const inner = rects.map((r, i) => ({ r, i, m: blockM(r) }))
-    .filter(({ r }) => r.x > 0 && r.y > 0 && r.x + r.w < cols && r.y + r.h < rows)
-    .sort((a, b) => a.m.w * a.m.d - b.m.w * b.m.d);
-  const out = new Map();
-  needs.forEach((need, n) => {
-    const fits = ({ m }) => Math.min(m.w, m.d) >= need;
-    const pick = inner.find((b) => !out.has(b.i) && fits(b));
-    if (pick) out.set(pick.i, n);
-  });
-  return out;
-}

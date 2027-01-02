@@ -12,6 +12,7 @@ import { Stage } from "./stage.js";
 import { MazeMesh } from "./maze-mesh.js";
 import { Quarters } from "./quarters.js";
 import { KitQuarters } from "./kit-quarters.js";
+import { flagCells } from "./landmark-places.js";
 import { DotsMesh } from "./dots-mesh.js";
 import { Heroes } from "./actors.js";
 import { Ghosts } from "./ghosts.js";
@@ -53,7 +54,7 @@ const QUARTERS = { towers: Quarters, kits: KitQuarters };
  */
 export function createThreeCity(opts) {
   const cfg = opts.config, hud = new HudLayer(opts, cfg.hud), T = themeOf(opts.assets), models = createModelLoads(stampedLoader(), { ...cfg.load, urlOf: pageStamp });
-  let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false, cleared = "";   // cleared: the portals whose ground is free of trees
+  let stage = null, parts = null, last = 0, mode = "follow-rotate", unwatch = null, warm = false, cleared = "";   // cleared: the portals and flags the city was built around
   let qualityNow = opts.quality ?? null;   // the quality level's settings (quality())
   models.watch((p) => { stage?.reshade(); if (p.all && p.done === p.all) warm = true; });   // a model in: its shadow; all in: to the video card next frame
 
@@ -119,10 +120,10 @@ export function createThreeCity(opts) {
   function frame(view, alpha, extras) {
     if (!stage || !view || !view.maze) return;
     const now = extras?.at ?? performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
-    const anew = parts.maze.update(view), places = gatePlaces(view);
-    if (anew || places !== cleared) {   // a maze can be drawn before its portals are known: then the trees are set again
+    const anew = parts.maze.update(view), flags = flagCells(view), places = gatePlaces(view) + "|" + JSON.stringify(flags);
+    if (anew || places !== cleared) {   // a maze can be drawn before its portals and flags are known: then the city is set again
       cleared = places;
-      parts.quarters.build(parts.maze.rects, view.cols, view.rows, gateClearing(view, cfg.cellM, cfg.gates));
+      parts.quarters.build(parts.maze.rects, view.cols, view.rows, gateClearing(view, cfg.cellM, cfg.gates), flags);
       stage.reshade(); warm = true;
     }
     if (anew) {

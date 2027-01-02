@@ -1,11 +1,12 @@
 // render-three-city/kit-quarters.js — the "buildings" look (?look=buildings, city-looks.js): city buildings side by side along
 // every block's edges, fronts to the streets, a green courtyard inside (which kits by the block's
-// zone, towers in the middle, houses outside; kits.js); here and there a landmark alone on a paved square;
+// zone, towers in the middle, houses outside; kits.js); beside every flag, and here and there, a landmark alone on a paved square (landmark-places.js);
 // trees in the parks around the maze; rocks along the thin walls. Models load once; every house is a copy that shares
 // geometry and materials with the original.
 import * as THREE from "three";
 import { kindOf, rectInMetres } from "./wall-rects.js";
-import { terraceSlots, landmarkFit, landmarkBlocks } from "./house-layout.js";
+import { terraceSlots, landmarkFit } from "./house-layout.js";
+import { landmarkPlaces } from "./landmark-places.js";
 import { batchStatic } from "./static-batch.js";
 import { stripGround } from "./model-strip.js";
 import { Trees } from "./trees.js";
@@ -22,7 +23,7 @@ export class KitQuarters {
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.lawn = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.yard.color }) };
     this.plaza = { geo: flat, mat: new THREE.MeshLambertMaterial({ color: cfg.landmarks.plazaColor }) };
-    const load = (l) => models.load(l.url, l.name ?? "load.landmark").then((g) => { const m = this.#prepare(g.scene, true); thin(m, l.sizeM); return m; },
+    const load = (l) => models.load(l.url, l.name ?? "load.landmark").then((g) => { const m = this.#prepare(g.scene, !!l.street); thin(m, l.sizeM); return m; },
       (e) => { console.warn("city-3d: model did not load", l.url, e?.message ?? e); return null; });
     let waiting = 2;
     const ready = () => { if (--waiting === 0) { this.loaded = true; this.#draw(); } };
@@ -30,8 +31,9 @@ export class KitQuarters {
     Promise.all(cfg.landmarks.list.map(load)).then((landmarks) => { this.landmarks = landmarks; ready(); });
   }
 
-  /** New maze: rects from MazeMesh, the board size for the edge test; taken(p): ground kept free (gates/clearing.js). */
-  build(rects, cols, rows, taken) { this.plan = { rects, cols, rows, taken }; this.#draw(); }
+  /** New maze: rects from MazeMesh, the board size for the edge test; taken(p): ground kept free (gates/clearing.js);
+   *  flags: the flags' cells, each gets a landmark beside it. */
+  build(rects, cols, rows, taken, flags = []) { this.plan = { rects, cols, rows, taken, flags }; this.#draw(); }
 
   /** Centred on its own origin, standing on y = 0, softer materials; strip: drop the street pieces first. */
   #prepare(model, strip) {
@@ -56,9 +58,10 @@ export class KitQuarters {
     this.batch?.dispose();                               // the batches own their geometry; the copies share theirs
     if (this.group) this.scene.remove(this.group);
     this.group = new THREE.Group(); this.trees.clear(); this.rocks?.clear();
-    const { rects, cols, rows } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
-    const lm = this.cfg.landmarks, needs = ready.map((m) => this.#spec(m).sizeM * lm.footShare + 2 * lm.plazaM);
-    const chosen = landmarkBlocks(rects, cols, rows, needs, (r) => this.#free(r));
+    const { rects, cols, rows, flags } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
+    const { reachCells, minShare } = this.cfg.landmarks;
+    const landmarks = ready.map((m) => ({ size: m.userData.size, sizeM: this.#spec(m).sizeM }));
+    const chosen = landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf: (r) => this.#room(r), reachCells, minShare });
     const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, { trees: this.trees.one ? this.trees : null, taken: this.plan.taken }), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
     this.batch = batchStatic(this.group, this.cfg.batch);   // houses and lawns never move: few draw calls (static-batch.js)
@@ -75,6 +78,9 @@ export class KitQuarters {
 
   // a block's free ground: its cells less the plinth's inset (which widens the street) and marginM
   #free(r) { return this.#inner(r, this.cfg.plinths.block.insetM + this.cfg.quarter.marginM); }
+
+  // what a landmark may take of it: the paved square stays around it
+  #room(r) { const { w, d } = this.#free(r), p = this.cfg.landmarks.plazaM; return { w: w - 2 * p, d: d - 2 * p }; }
 
   #inner(r, marginM) {
     const b = rectInMetres(r, this.cfg.cellM), m = marginM;
@@ -114,14 +120,14 @@ export class KitQuarters {
 
   /** A building alone in the middle of its block, a paved square all around it. */
   #landmark(r, model, spec) {
-    const { b, w, d } = this.#free(r), p = this.cfg.landmarks.plazaM;
-    const fit = landmarkFit(model.userData.size, { w: w - 2 * p, d: d - 2 * p }, spec.sizeM);
+    const { b, w, d } = this.#free(r);
+    const fit = landmarkFit(model.userData.size, this.#room(r), spec.sizeM);
     const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2, square = new THREE.Mesh(this.plaza.geo, this.plaza.mat);
     square.scale.set(w, 1, d);
     square.position.set(x, this.cfg.plinths.block.heightM + 0.1, z);
     square.receiveShadow = true;
     this.group.add(square);
-    this.#put(model, fit.scale * (spec.grow ?? 1), fit.turns, x, z);
+    this.#put(model, fit.scale, fit.turns, x, z);
   }
 
   #put(model, scale, turns, x, z, tall = 1) { this.#place(model.clone(true), scale, turns, x, z, tall); }

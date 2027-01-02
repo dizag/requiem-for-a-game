@@ -1,0 +1,33 @@
+// src/config/city-landmarks.js — the landmark buildings of the city by day (kit-quarters.js draws them,
+// landmark-places.js picks their blocks): each alone on a block, a paved square around it.
+// The list's order counts: the flags' blocks take the first ones that fit (owner 2027-01-02: "beside
+// every flag one of these landmark buildings"); the others spread over the rest of the maze.
+//   plazaM: the paved square's least width around a building
+//   reachCells: how far from a flag its building's block may begin (1: side by side, 1.5: across a corner)
+//   minShare: a block too small for a building shrinks it, but never below this share of its sizeM
+//   list: url; sizeM: its longer side on the ground, in metres — not its height, so a slim tower asks for
+//     little (heights at these sizes: Eiffel 131 m, Big Ben 120, Pisa 85); street: the model came with a
+//     piece of its street, which is cut off (CITY_3D.strip); name: what the loading screen calls it
+const NEW = "media/city/models/landmarks/";
+
+export const CITY_LANDMARKS = Object.freeze({
+  plazaM: 4, plazaColor: 0xc8bfae, reachCells: 1.5, minShare: 0.7,
+  list: [
+    { url: NEW + "eiffel.glb", sizeM: 52, name: "landmark.eiffel" },
+    { url: NEW + "liberty.glb", sizeM: 60, name: "landmark.liberty" },
+    { url: NEW + "colosseum.glb", sizeM: 110, name: "landmark.colosseum" },
+    { url: NEW + "basil.glb", sizeM: 62, name: "landmark.basil" },
+    { url: NEW + "bigben.glb", sizeM: 18, name: "landmark.bigben" },
+    { url: NEW + "pisa.glb", sizeM: 38, name: "landmark.pisa" },
+    { url: NEW + "christ.glb", sizeM: 66, name: "landmark.christ" },
+    { url: NEW + "salzburg.glb", sizeM: 125, name: "landmark.salzburg" },
+    { url: NEW + "sphinx.glb", sizeM: 90, name: "landmark.sphinx" },
+    { url: NEW + "sun.glb", sizeM: 92, name: "landmark.sun" },
+    // St Alexander Nevsky, Sofia (owner 2026-12-12): the colour picture as JPEG, the shape the same
+    { url: "media/city/models/nevsky.glb", sizeM: 90, street: true, name: "landmark.nevsky" },
+    // Sacré-Cœur: its colour picture as JPEG 2048 like Nevsky (owner 2026-12-12: phones waited on it)
+    { url: "media/city/models/sacreCoeurD.glb", sizeM: 90, street: true, name: "landmark.sacreCoeur" },
+    { url: "media/city/models/brandenburg_trellis.glb", sizeM: 70, street: true, name: "landmark.brandenburg" },
+    { url: "media/city/models/nyBricksW_trellis.glb", sizeM: 60, street: true, name: "landmark.nyBricks" },
+  ],
+});
