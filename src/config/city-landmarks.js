@@ -26,7 +26,7 @@ export const CITY_LANDMARKS = Object.freeze({
     { url: NEW + "christ.glb", sizeM: 118, turns: 0, ground: "park", name: "landmark.christ" },
     { url: NEW + "taj.glb", sizeM: 127, turns: 0, name: "landmark.taj" },
     { url: NEW + "salzburg.glb", sizeM: 200, minShare: 0.45, name: "landmark.salzburg" },
-    { url: NEW + "sphinx.glb", sizeM: 130, turns: 0, name: "landmark.sphinx" },
+    { url: NEW + "sphinx.glb", sizeM: 120, turns: 0, name: "landmark.sphinx" },
     { url: NEW + "sun.glb", sizeM: 92, turns: 0, name: "landmark.sun" },
     { url: NEW + "brandenburg.glb", sizeM: 120, turns: 0, name: "landmark.brandenburg" },
     // St Alexander Nevsky, Sofia (owner 2026-12-12): the colour picture as JPEG, the shape the same
