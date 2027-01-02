@@ -28,6 +28,5 @@ export const CITY_LANDMARKS = Object.freeze({
     // Sacré-Cœur: its colour picture as JPEG 2048 like Nevsky (owner 2026-12-12: phones waited on it)
     { url: "media/city/models/sacreCoeurD.glb", sizeM: 90, street: true, name: "landmark.sacreCoeur" },
     { url: "media/city/models/brandenburg_trellis.glb", sizeM: 70, street: true, name: "landmark.brandenburg" },
-    { url: "media/city/models/nyBricksW_trellis.glb", sizeM: 60, street: true, name: "landmark.nyBricks" },
   ],
 });

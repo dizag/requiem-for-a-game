@@ -14,7 +14,6 @@ export default {
   "landmark.nevsky": "St Alexander Nevsky Cathedral",
   "landmark.sacreCoeur": "Sacré-Cœur",
   "landmark.brandenburg": "Brandenburg Gate",
-  "landmark.nyBricks": "New York brick block",
   "landmark.eiffel": "Eiffel Tower",
   "landmark.pisa": "Leaning Tower of Pisa",
   "landmark.colosseum": "Colosseum",

@@ -81,7 +81,6 @@ export default {
   "landmark.nevsky": "Храм-паметник „Св. Александър Невски“",
   "landmark.sacreCoeur": "Сакре Кьор",
   "landmark.brandenburg": "Бранденбургската врата",
-  "landmark.nyBricks": "тухлен блок от Ню Йорк",
   "landmark.eiffel": "Айфеловата кула",
   "landmark.pisa": "Наклонената кула в Пиза",
   "landmark.colosseum": "Колизеумът",
