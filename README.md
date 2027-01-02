@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/readme/hero.jpg" alt="The player's ship flying down a street of the day city, between a park, low buildings and a corner flag" width="100%">
+  <img src="media/start/poster.webp" alt="The game's poster, split along a diagonal: above, a driver in a neon cockpit with police ships over a night city; below, a biker in round goggles riding past a cathedral by day" width="520">
 </p>
 
 <h1 align="center">Requiem for a Game</h1>
@@ -51,7 +51,7 @@ through, and set its tempo. Then you look at the next square. Other players
 are looking at yours.
 
 <p align="center">
-  <img src="media/readme/gameplay.gif" alt="Gameplay in the day city: the ship flies down the streets eating dots while the guard ships close in" width="720">
+  <img src="media/readme/gameplay.gif" alt="Gameplay in the day city: the ship takes a corner flag near the Statue of Liberty while guard ships with flashing police lights chase it" width="720">
   <br>
   <sub>Real gameplay in the day city, captured in the browser. <a href="media/readme/gameplay.mp4">Watch it as MP4</a>.</sub>
 </p>
@@ -64,31 +64,33 @@ Everything on this page is playable in the current build. Plans live in
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="media/readme/streets.jpg" alt="The ship with an electric aura flying down a neon street towards a corner flag">
+      <img src="media/readme/streets.jpg" alt="The ship at a corner flag of the day city, beside the Statue of Liberty and St Basil's Cathedral">
       <h3>Eat, run, take the towers</h3>
-      Eat dots for score. Energizers give a few seconds of power to turn the
-      hunt around. The more of the maze is eaten, the faster everyone moves.
+      The flags stand in the very corners of the maze. Eat dots for score on
+      the way. Energizers give a few seconds of power to turn the hunt around. The more of the maze is eaten, the faster everyone moves.
     </td>
     <td width="50%" valign="top">
-      <img src="media/readme/guardians.jpg" alt="Four guard ships closing in on the player's ship near a flag">
+      <img src="media/readme/guardians.jpg" alt="A guard ship right behind the player's ship, near St Basil's Cathedral">
       <h3>Guards that work for someone</h3>
       In a maze someone owns, the guards follow that player's orders:
       <b>POSITION</b>, <b>PATROL</b> or <b>AMBUSH</b>, with bait from the pack.
+      They fly with red and blue police lights.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="media/readme/beam.jpg" alt="A tall beam of yellow light over a shield item in the street, beside the player's ship">
+      <img src="media/readme/beam.jpg" alt="Beams of yellow light over items lying in the streets, beside the player's ship and the start portal">
       <h3>Loot in the streets</h3>
       A new artifact drops every 45 seconds: <b>Bombs</b>, <b>Shield</b>,
       <b>Speed boots</b>, <b>Dash</b>, <b>Jump</b> or <b>Extra life</b>. It goes
       into your pack, up to nine slots.
     </td>
     <td width="50%" valign="top">
-      <img src="media/readme/city.jpg" alt="Close-up of glowing neon towers lining the maze streets">
+      <img src="media/readme/city.jpg" alt="The day city from above: the start portal in the middle, world landmarks on the blocks and guard ships in the streets">
       <h3>A day city and a night city</h3>
-      The maze is a live 3D city. By day it has parks, trees and low
-      buildings; by night the walls become neon towers over glowing streets.
+      The maze is a live 3D city. By day it has parks, trees, houses and
+      <a href="#the-look">landmarks from around the world</a>; by night the
+      walls become neon towers over glowing streets.
     </td>
   </tr>
 </table>
@@ -102,11 +104,7 @@ downloads the 3D city once; after that, your browser keeps it and later visits
 start faster.
 
 The city comes in two looks: a day city and a night city. You can switch
-between them in the menu.
-
-| Day city | Night city |
-|---|---|
-| <img src="media/readme/play-day.jpg" alt="The day city on the live server: low buildings, trees and the player's ship on a lit street" width="420"> | <img src="media/readme/play-night.jpg" alt="The night city on the live server: neon towers and glowing streets around the player's ship" width="420"> |
+between them in the settings. See [The look](#the-look).
 
 ## How to play
 
@@ -130,19 +128,20 @@ action. Keys work by their place on the keyboard, so non-Latin layouts work
 too.
 
 <p align="center">
-  <img src="media/readme/phone.jpg" alt="The game on a phone: 3D neon city above, TURN LEFT and TURN RIGHT buttons below" width="300">
+  <img src="media/readme/phone.jpg" alt="The game on a phone: the 3D day city above, TURN LEFT, the item button and TURN RIGHT below, then the world map" width="300">
   &nbsp;&nbsp;&nbsp;
-  <img src="media/readme/menu.jpg" alt="The game menu: player ID, display name, PLAY, Shop, Close menu" width="360">
+  <img src="media/readme/menu.jpg" alt="The start menu beside the poster: display name, PLAY, live numbers of players and mazes, MOBILE VIEW, Log in" width="480">
   <br>
-  <sub>Left: a phone in the mobile view. Right: the menu. PLAY puts you in your own maze on the world map.</sub>
+  <sub>Left: a phone in the mobile view. Right: the start menu. PLAY puts you in your own maze on the world map.</sub>
 </p>
 
 ## The world map
 
-<img align="right" src="media/readme/world-map.png" alt="The world map panel: your own square in the middle, the market square to the east, unexplored squares around" width="300">
+<img align="right" src="media/readme/world-map.jpg" alt="The world map panel: coloured squares with maze numbers and owner tags, the market stall, and a ring around the square you are in" width="300">
 
 - **One shared world.** The mazes are squares on one map that grows in a
-  spiral. Each maze has portals on its four sides into its neighbours.
+  spiral. Each maze has portals on its four sides into its neighbours, and
+  a start portal in the centre, where you fly out.
 - **Fog.** Squares you have not seen are only outlines.
 - **You are here.** Your square pings, and the map re-centres when you move.
 - **On every square:** its maze number, its owner's colour and sign, and its
@@ -237,9 +236,9 @@ The **CLANS** button opens the clan page in a new tab, signed in as you.
   **Play here** as a guest. **Your record** counts games, wins, deaths,
   conquests, defended attacks and transit fees. A guest who signs up keeps
   their clan.
-- **Loading.** While the 3D models download, a start screen lists what is
-  loading. After 8 seconds it offers **PLAY NOW**, and the rest arrives while
-  you play.
+- **Loading.** Everything the game needs comes before you play, so nothing
+  stops it later. Under the poster, a list shows each part and landmark with
+  its size.
 - **Admin page** (`/admin.html`), for the server owner. It shows the whole
   world map without fog, every room live (click one to watch it), the maps,
   and the game numbers.
@@ -249,9 +248,9 @@ The **CLANS** button opens the clan page in a new tab, signed in as you.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="media/readme/play-day.jpg" alt="The day city: parks, trees, low buildings and the player's ship on a street">
-      <b>Day city</b> (the default). Parks, trees and landmark buildings on
-      the blocks, beams over loot, standing flags and animated ship models.
+      <img src="media/readme/play-day.jpg" alt="The day city: the start portal, a fortress on a green hill, houses, trees and the player's ship">
+      <b>Day city</b> (the default). Parks, trees and houses, with world
+      landmarks between them and one beside each corner flag.
     </td>
     <td width="50%" valign="top">
       <img src="media/readme/play-night.jpg" alt="The night city: neon towers and glowing streets around the player's ship">
@@ -261,6 +260,11 @@ The **CLANS** button opens the clan page in a new tab, signed in as you.
     </td>
   </tr>
 </table>
+
+**Landmarks in the day city:** Eiffel Tower, Leaning Tower of Pisa, Statue of
+Liberty, Colosseum, St Basil's Cathedral, Big Ben, Christ the Redeemer, Taj
+Mahal, Hohensalzburg Fortress, Great Sphinx and pyramid, Pyramid of the Sun,
+Brandenburg Gate, St Alexander Nevsky Cathedral and Sacré-Cœur.
 
 ## What's next
 
@@ -285,7 +289,6 @@ None of this is in the game yet. Each line names where it comes from.
 
 **Later (vision)**
 
-- [ ] Isometric 3D city with a post-punk hero ship and Meshy models (*old README TODO; design-visual.md*)
 - [ ] Moving mazes and maze styles (*old README TODO; GDD:97-114*)
 - [ ] Bombs with a remote detonator (*design-gdd-vs-code.md; GDD:118-146*)
 - [ ] Diplomacy: escrow and lending guards (*old README TODO; GDD:200-228*)
@@ -332,4 +335,4 @@ described in [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Server:** Node.js with [`ws`](https://github.com/websockets/ws) and
   `firebase-admin`.
 
-<p align="center"><sub>Requiem for a Game is an original game, made by one developer. Screenshots and the clip are real captures from the current build.</sub></p>
+<p align="center"><sub>Requiem for a Game is an original game, made by one developer. Screenshots and the clip are real captures from the current build; the poster is artwork.</sub></p>

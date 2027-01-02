@@ -927,7 +927,7 @@ flowchart LR
 | GPU first-use stalls | Pre-upload textures and compile shaders before play | `gpu-warm` in render-three-city |
 | Heavy city on a weak machine | The four landmark models and the ghost are 1.6 M of the city's 1.8 M triangles: on quality levels 1–3 they are thinned as they load (`detailM` 0.5 / 0.8 / 1 m; level 0 untouched; applies on the next page load). Houses and lawns that share a material within a `tileM` square, and the 43 parts of a boat, are merged into single meshes on every level. The quality monitor steps down above a 21 ms mean frame gap (was 25) | [mesh-thin.js](src/adapters/render-three-city/mesh-thin.js), [model-thin.js](src/adapters/render-three-city/model-thin.js), [static-plan.js](src/adapters/render-three-city/static-plan.js), [static-batch.js](src/adapters/render-three-city/static-batch.js), [quality.js](src/config/quality.js) |
 | Model download stall | Retry with `?try=n` after `stallMs` (15 s), up to 3 tries; a final failure counts as done (graceful degradation) | [model-loads.js](src/adapters/render-three-city/model-loads.js) |
-| Endless loading screen | PLAY NOW offered after 8 s; auto-release after 60 s (bounded wait) | [loading-screen.js](src/app/wait/loading-screen.js) |
+| Endless loading screen | A model that keeps failing counts as done, so the start screen always ends; the wait for a picked maze is capped (`wait.maxMs`) | [loading-screen.js](src/app/wait/loading-screen.js) |
 | Overlapping picks | Generation counter; stale picks self-cancel | [session-opener.js](src/app/session/session-opener.js) |
 | Peer slow or lost | wait → stall/NACK → lost → `comeBack()` with backoff | net-relay |
 | Desync | Fail-stop with `net.desyncTick` | relay-pump.js |
