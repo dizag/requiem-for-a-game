@@ -1,11 +1,11 @@
 // render-three-city/kit-quarters.js — the "buildings" look (?look=buildings, city-looks.js): city buildings side by side along
 // every block's edges, fronts to the streets, a green courtyard inside (which kits by the block's
-// zone, towers in the middle, houses outside; kits.js); beside every flag, and here and there, a landmark alone on a paved square (landmark-places.js);
+// zone; kits.js); beside every flag, and here and there, a landmark alone on a paved square (landmark-places.js);
 // trees in the parks around the maze; rocks along the thin walls. Models load once; every house is a copy that shares
 // geometry and materials with the original.
 import * as THREE from "three";
 import { kindOf, rectInMetres } from "./wall-rects.js";
-import { terraceSlots, landmarkFit } from "./house-layout.js";
+import { terraceSlots, houseScale, landmarkFit } from "./house-layout.js";
 import { landmarkPlaces } from "./landmark-places.js";
 import { batchStatic } from "./static-batch.js";
 import { stripGround } from "./model-strip.js";
@@ -60,7 +60,7 @@ export class KitQuarters {
     this.group = new THREE.Group(); this.trees.clear(); this.rocks?.clear();
     const { rects, cols, rows, flags } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
     const { reachCells, minShare } = this.cfg.landmarks;
-    const landmarks = ready.map((m) => { const { sizeM, front } = this.#spec(m); return { size: m.userData.size, sizeM, front }; });
+    const landmarks = ready.map((m) => ({ ...this.#spec(m), size: m.userData.size }));
     const chosen = landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf: (r) => this.#room(r), reachCells, minShare });
     const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, { trees: this.trees.one ? this.trees : null, taken: this.plan.taken }), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
@@ -101,7 +101,7 @@ export class KitQuarters {
       const pick = this.kits.pick(zone, i * 97 + k);
       if (!pick) return;
       const size = pick.model.userData.size, tall = 1 + q.heightJitter * (2 * hash(i * 131 + k) - 1);
-      this.#place(this.kits.copy(pick), lot * q.fill / Math.max(size.x, size.z), s.turns, x0 + s.u, z0 + s.v, tall);
+      this.#place(this.kits.copy(pick), houseScale(size, lot * q.fill, q.maxHeightM), s.turns, x0 + s.u, z0 + s.v, tall);
     });
     if (yard) this.#yard({ minX: x0 + yard.u0, maxX: x0 + yard.u1, minZ: z0 + yard.v0, maxZ: z0 + yard.v1 });
   }
@@ -121,7 +121,7 @@ export class KitQuarters {
   /** A building alone in the middle of its block, a paved square all around it. */
   #landmark(r, model, spec) {
     const { b, w, d } = this.#free(r);
-    const fit = landmarkFit(model.userData.size, this.#room(r), spec.sizeM, spec.front);
+    const fit = landmarkFit(model.userData.size, this.#room(r), spec.sizeM, spec.turns);
     const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2, square = new THREE.Mesh(this.plaza.geo, this.plaza.mat);
     square.scale.set(w, 1, d);
     square.position.set(x, this.cfg.plinths.block.heightM + 0.1, z);

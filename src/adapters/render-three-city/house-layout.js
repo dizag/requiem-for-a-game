@@ -31,12 +31,16 @@ function turnsOf(k, j, nx, nz) {
   return e ? 1 : 3;
 }
 
+/** An ordinary house's scale: its longest side sideM, but no higher than maxHeightM (the landmarks stand out). */
+export function houseScale(size, sideM, maxHeightM) { return Math.min(sideM / Math.max(size.x, size.z), maxHeightM / size.y); }
+
 /**
  * The scale and quarter turns for a building whose longest side should be sizeM metres, shrunk
- * if it does not fit inner {w, d}; turned a quarter when that fits better, never when it must keep
- * its front to the camera (front).
+ * if it does not fit inner {w, d}. turns: the quarter turns it must keep (its good side to the
+ * camera); left out, it turns a quarter when that fits better.
  */
-export function landmarkFit(size, inner, sizeM, front = false) {
-  const straight = Math.min(inner.w / size.x, inner.d / size.z), turned = front ? 0 : Math.min(inner.w / size.z, inner.d / size.x);
-  return { scale: Math.min(Math.max(straight, turned), sizeM / Math.max(size.x, size.z)), turns: turned > straight ? 1 : 0 };
+export function landmarkFit(size, inner, sizeM, turns) {
+  const room = [Math.min(inner.w / size.x, inner.d / size.z), Math.min(inner.w / size.z, inner.d / size.x)];
+  const t = turns ?? (room[1] > room[0] ? 1 : 0);
+  return { scale: Math.min(room[t % 2], sizeM / Math.max(size.x, size.z)), turns: t };
 }

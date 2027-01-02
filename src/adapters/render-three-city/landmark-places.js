@@ -8,7 +8,7 @@ export const flagCells = (view) =>
   (view.siege?.towers ?? view.plugins?.towers?.towers ?? []).map(({ x, y }) => ({ x, y }));
 
 /** How much of the size it asks for a landmark gets in a room {w, d} (1: all of it). */
-export const shareIn = ({ size, sizeM, front }, room) => landmarkFit(size, room, sizeM, front).scale * Math.max(size.x, size.z) / sizeM;
+export const shareIn = ({ size, sizeM, turns }, room) => landmarkFit(size, room, sizeM, turns).scale * Math.max(size.x, size.z) / sizeM;
 
 // cells between a flag and the nearest cell of a block, straight (1: side by side)
 const gap = (f, r) => Math.hypot(Math.max(r.x - f.x, 0, f.x - (r.x + r.w - 1)), Math.max(r.y - f.y, 0, f.y - (r.y + r.h - 1)));
@@ -18,10 +18,11 @@ const area = ({ room }) => room.w * room.d;
 /**
  * First the flags: each takes the nearest free block within reachCells (the roomier of two as near), and
  * on it, the tightest block first, the first landmark of the list that fits. Then the others, the widest
- * first: each on the block that holds it farthest from the landmarks already placed, so they spread out.
- * A landmark fits where it keeps at least minShare of its size; one that fits nowhere is left out.
+ * first: each on a block that gives it the most of its size, and of those the one farthest from the
+ * landmarks already placed, so they spread out. A landmark fits where it keeps at least minShare of its
+ * size (its own minShare, if it has one); one that fits nowhere is left out.
  * @param {{x:number, y:number, w:number, h:number}[]} rects wallRects
- * @param {{cols:number, rows:number, flags:{x:number, y:number}[], landmarks:{size:{x:number, z:number}, sizeM:number, front?:boolean}[],
+ * @param {{cols:number, rows:number, flags:{x:number, y:number}[], landmarks:{size:{x:number, z:number}, sizeM:number, turns?:number, minShare?:number}[],
  *          roomOf:(r:Object) => {w:number, d:number}, reachCells:number, minShare:number}} o
  *        roomOf: the metres a block has for a landmark
  * @returns {Map<number, number>} block index -> landmark index
@@ -29,7 +30,7 @@ const area = ({ room }) => room.w * room.d;
 export function landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf, reachCells, minShare }) {
   const blocks = rects.map((r, i) => ({ r, i, room: roomOf(r) })).filter(({ r }) => kindOf(r, cols, rows) === "block");
   const out = new Map(), left = new Set(landmarks.keys());
-  const fits = (n, b) => shareIn(landmarks[n], b.room) >= minShare;
+  const fits = (n, b) => shareIn(landmarks[n], b.room) >= (landmarks[n].minShare ?? minShare);
   const put = (b, n) => { out.set(b.i, n); left.delete(n); };
 
   const beside = new Set();
@@ -47,8 +48,8 @@ export function landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf, re
   const lonely = (b) => Math.min(Infinity, ...blocks.filter((o) => out.has(o.i)).map((o) => {
     const p = middle(b.r), q = middle(o.r); return Math.hypot(p.x - q.x, p.y - q.y); }));
   for (const n of [...left].sort((p, q) => short(q) - short(p))) {
-    const free = blocks.filter((b) => !out.has(b.i) && fits(n, b)).map((b) => ({ b, far: lonely(b) }));
-    if (free.length) put(free.reduce((best, c) => (c.far > best.far ? c : best)).b, n);
+    const free = blocks.filter((b) => !out.has(b.i) && fits(n, b)).map((b) => ({ b, far: lonely(b), share: Math.round(shareIn(landmarks[n], b.room) * 100) }));
+    if (free.length) put(free.reduce((best, c) => (c.share - best.share || c.far - best.far) > 0 ? c : best).b, n);
   }
   return out;
 }

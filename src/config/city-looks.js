@@ -39,16 +39,17 @@ const KITS = {
   // zone (distance from the board's centre, 0 middle .. 1 corner; the first zone with d <= upTo),
   // `mix` gives each kit's weight. Owner 2027-01-02: fewer of these beside the new landmarks — the
   // factories and water towers are out, and half of the small houses. lotM: one lot's side; fill: the share of the lot a building's
-  // longest side takes (the rest is a gap to the next one); heightJitter: ± share of height
+  // longest side takes (the rest is a gap to the next one); heightJitter: ± share of height;
+  // maxHeightM: no house is higher (a tall one shrinks whole), so the landmarks stand above them (owner 2027-01-02: the
+  // skyscrapers, as tall as the landmarks, are out too)
   quarter: { kind: "kits",
     kits: {
       commercial: { dir: "media/city/kenney/commercial/", names: ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n"] },
-      tall: { dir: "media/city/kenney/commercial/", names: ["building-skyscraper-a", "building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-d", "building-skyscraper-e"] },
       suburban: { dir: "media/city/kenney/suburban/", names: ["building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e", "building-type-f", "building-type-g", "building-type-h", "building-type-i", "building-type-j", "building-type-k", "building-type-l"] },
       modular: { dir: "media/city/kenney/modular/", names: ["building-sample-house-a", "building-sample-house-b", "building-sample-house-c", "building-sample-tower-a", "building-sample-tower-b", "building-sample-tower-c", "building-sample-tower-d"] },
     },
     zones: [
-      { upTo: 0.3, mix: { tall: 3, commercial: 4, modular: 1 } },
+      { upTo: 0.3, mix: { commercial: 5, modular: 2 } },
       { upTo: 0.65, mix: { commercial: 3, modular: 2, suburban: 2 } },
       { upTo: 1, mix: { suburban: 4, commercial: 2, modular: 1 } },
     ],
@@ -67,7 +68,7 @@ const KITS = {
         dusk: { hueDeg: 240, sat: 0.55, lift: 0.15, tint: 0xa898c8, tintShare: 0.15 },
       },
     },
-    lotM: 54, fill: 0.7, heightJitter: 0.12, marginM: 2, fallbackColor: 0xc9b9a4,
+    lotM: 54, fill: 0.6, maxHeightM: 42, heightJitter: 0.12, marginM: 2, fallbackColor: 0xc9b9a4,
   },
   // some generated models (landmarks with street: true) carry a piece of street (asphalt, cars, lamps): drop what lies in the
   // bottom cutShare of the height and what is outside the footprint of the part above coreShare

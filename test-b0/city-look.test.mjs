@@ -26,7 +26,9 @@ test("every real look picks a quarter kind the renderer knows", () => {
     assert.ok(["towers", "kits"].includes(cityLook(CITY_3D, CITY_LOOKS, n).config.quarter.kind), n);
   const day = cityLook(CITY_3D, CITY_LOOKS, "buildings").config;
   assert.equal(day.skyline, null); assert.equal(day.plinths.block.neon, null); assert.equal(day.yard.color, 0x9ccf7e);
-  assert.equal(day.glowPool, null); assert.equal(day.mazeStreets, null); assert.equal(day.quarter.zones[0].mix.tall, 3);
+  assert.equal(day.glowPool, null); assert.equal(day.mazeStreets, null); assert.equal(day.quarter.maxHeightM, 42);
+  // owner 2027-01-02: no skyscrapers beside the landmarks; every kit a zone names exists
+  for (const z of day.quarter.zones) for (const k of Object.keys(z.mix)) assert.ok(k !== "tall" && day.quarter.kits[k], k);
   // owner 2026-12-12: the day buildings inside the moving night city — not wanted
   assert.equal(CITY_LOOKS.list["buildings-night"], undefined);
 });
