@@ -21,6 +21,7 @@ export default {
   "landmark.bigben": "Big Ben",
   "landmark.liberty": "Statue of Liberty",
   "landmark.christ": "Christ the Redeemer",
+  "landmark.taj": "Taj Mahal",
   "landmark.sphinx": "Great Sphinx and pyramid",
   "landmark.sun": "Pyramid of the Sun",
   "landmark.basil": "St Basil's Cathedral",

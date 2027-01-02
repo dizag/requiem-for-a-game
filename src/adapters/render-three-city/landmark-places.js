@@ -16,26 +16,34 @@ const middle = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const area = ({ room }) => room.w * room.d;
 
 /**
- * First the flags: each takes the nearest free block within reachCells (the roomier of two as near), and
+ * First those for a park (ground: "park"): each takes the free park that gives it the most of its size, and
+ * of those the northmost — behind the maze for the camera, so a tall one hides no street. Then the flags: each takes the nearest free block within reachCells (the roomier of two as near), and
  * on it, the tightest block first, the first landmark of the list that fits. Then the others, the widest
  * first: each on a block that gives it the most of its size, and of those the one farthest from the
  * landmarks already placed, so they spread out. A landmark fits where it keeps at least minShare of its
  * size (its own minShare, if it has one); one that fits nowhere is left out.
  * @param {{x:number, y:number, w:number, h:number}[]} rects wallRects
- * @param {{cols:number, rows:number, flags:{x:number, y:number}[], landmarks:{size:{x:number, z:number}, sizeM:number, turns?:number, minShare?:number}[],
+ * @param {{cols:number, rows:number, flags:{x:number, y:number}[], landmarks:{size:{x:number, z:number}, sizeM:number, turns?:number, minShare?:number, ground?:string}[],
  *          roomOf:(r:Object) => {w:number, d:number}, reachCells:number, minShare:number}} o
  *        roomOf: the metres a block has for a landmark
  * @returns {Map<number, number>} block index -> landmark index
  */
 export function landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf, reachCells, minShare }) {
-  const blocks = rects.map((r, i) => ({ r, i, room: roomOf(r) })).filter(({ r }) => kindOf(r, cols, rows) === "block");
+  const sites = rects.map((r, i) => ({ r, i, room: roomOf(r) })), of = (kind) => sites.filter(({ r }) => kindOf(r, cols, rows) === kind);
+  const blocks = of("block"), parks = of("park");
   const out = new Map(), left = new Set(landmarks.keys());
   const fits = (n, b) => shareIn(landmarks[n], b.room) >= (landmarks[n].minShare ?? minShare);
   const put = (b, n) => { out.set(b.i, n); left.delete(n); };
 
+  for (const n of [...left].filter((k) => landmarks[k].ground === "park")) {
+    const share = (b) => Math.round(shareIn(landmarks[n], b.room) * 100);
+    const [best] = parks.filter((b) => !out.has(b.i) && fits(n, b)).sort((a, b) => share(b) - share(a) || a.r.y - b.r.y);
+    if (best) put(best, n);
+  }
+
   const beside = new Set();
   for (const f of flags) {
-    const near = blocks.filter((b) => !beside.has(b) && gap(f, b.r) <= reachCells && landmarks.some((_, n) => fits(n, b)))
+    const near = blocks.filter((b) => !beside.has(b) && gap(f, b.r) <= reachCells && [...left].some((n) => fits(n, b)))
       .sort((a, b) => gap(f, a.r) - gap(f, b.r) || area(b) - area(a));
     if (near.length) beside.add(near[0]);
   }

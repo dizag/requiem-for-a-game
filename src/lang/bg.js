@@ -88,6 +88,7 @@ export default {
   "landmark.bigben": "Биг Бен",
   "landmark.liberty": "Статуята на свободата",
   "landmark.christ": "Христос Спасителят",
+  "landmark.taj": "Тадж Махал",
   "landmark.sphinx": "Сфинксът с пирамида",
   "landmark.sun": "Пирамидата на слънцето",
   "landmark.basil": "„Свети Василий Блажени“",

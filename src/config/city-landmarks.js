@@ -1,5 +1,6 @@
 // src/config/city-landmarks.js — the landmark buildings of the city by day (kit-quarters.js draws them,
-// landmark-places.js picks their blocks): each alone on a block, a paved square around it.
+// landmark-places.js picks their blocks): each alone on a block, a paved square around it,
+// or in a park on the maze's edge.
 // The list's order counts: the flags' blocks take the first ones that fit (owner 2027-01-02: "beside
 // every flag one of these landmark buildings"); the others spread over the rest of the maze.
 //   plazaM: the paved square's least width around a building
@@ -9,7 +10,8 @@
 //     little (heights at these sizes: Eiffel 131 m, Big Ben 120, Pisa 85); street: the model came with a
 //     piece of its street, which is cut off (CITY_3D.strip); turns: the quarter turns
 //     (counter-clockwise) it always keeps, so its good side is to the camera; left out, it turns as it fits
-//     best; minShare: its own, for one that is large where there is room; name: what the loading screen calls it
+//     best; ground: "park" — it stands in one of the parks around the maze, trees about it (a maze with no
+//     park deep enough gives it a block); minShare: its own, for one that is large where there is room; name: what the loading screen calls it
 const NEW = "media/city/models/landmarks/";
 
 export const CITY_LANDMARKS = Object.freeze({
@@ -21,7 +23,8 @@ export const CITY_LANDMARKS = Object.freeze({
     { url: NEW + "colosseum.glb", sizeM: 110, name: "landmark.colosseum" },
     { url: NEW + "basil.glb", sizeM: 92, name: "landmark.basil" },
     { url: NEW + "bigben.glb", sizeM: 18, name: "landmark.bigben" },
-    { url: NEW + "christ.glb", sizeM: 66, name: "landmark.christ" },
+    { url: NEW + "christ.glb", sizeM: 118, turns: 0, ground: "park", name: "landmark.christ" },
+    { url: NEW + "taj.glb", sizeM: 127, turns: 0, name: "landmark.taj" },
     { url: NEW + "salzburg.glb", sizeM: 200, minShare: 0.45, name: "landmark.salzburg" },
     { url: NEW + "sphinx.glb", sizeM: 120, turns: 3, name: "landmark.sphinx" },
     { url: NEW + "sun.glb", sizeM: 92, turns: 0, name: "landmark.sun" },

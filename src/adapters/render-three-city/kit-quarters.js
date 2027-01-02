@@ -1,6 +1,6 @@
 // render-three-city/kit-quarters.js — the "buildings" look (?look=buildings, city-looks.js): city buildings side by side along
 // every block's edges, fronts to the streets, a green courtyard inside (which kits by the block's
-// zone; kits.js); beside every flag, and here and there, a landmark alone on a paved square (landmark-places.js);
+// zone; kits.js); beside every flag, and here and there, a landmark alone on a paved square or in a park (landmark-places.js);
 // trees in the parks around the maze; rocks along the thin walls. Models load once; every house is a copy that shares
 // geometry and materials with the original.
 import * as THREE from "three";
@@ -62,7 +62,7 @@ export class KitQuarters {
     const { reachCells, minShare } = this.cfg.landmarks;
     const landmarks = ready.map((m) => ({ ...this.#spec(m), size: m.userData.size }));
     const chosen = landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf: (r) => this.#room(r), reachCells, minShare });
-    const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, { trees: this.trees.one ? this.trees : null, taken: this.plan.taken }), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
+    const draw = { park: (r, i) => this.#park(r, chosen.get(i), ready), fence: (r) => this.rocks?.line(r, { trees: this.trees.one ? this.trees : null, taken: this.plan.taken }), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
     this.batch = batchStatic(this.group, this.cfg.batch);   // houses and lawns never move: few draw calls (static-batch.js)
     this.scene.add(this.group);
@@ -79,17 +79,29 @@ export class KitQuarters {
   // a block's free ground: its cells less the plinth's inset (which widens the street) and marginM
   #free(r) { return this.#inner(r, this.cfg.plinths.block.insetM + this.cfg.quarter.marginM); }
 
-  // what a landmark may take of it: the paved square stays around it
-  #room(r) { const { w, d } = this.#free(r), p = this.cfg.landmarks.plazaM; return { w: w - 2 * p, d: d - 2 * p }; }
+  // what a landmark may take: a park to its edge; of a block, the paved square stays around it
+  #room(r) {
+    if (kindOf(r, this.plan.cols, this.plan.rows) === "park") return this.#inner(r, this.cfg.plinths.park.insetM);
+    const { w, d } = this.#free(r), p = this.cfg.landmarks.plazaM; return { w: w - 2 * p, d: d - 2 * p };
+  }
 
   #inner(r, marginM) {
     const b = rectInMetres(r, this.cfg.cellM), m = marginM;
     return { x0: b.minX + m, z0: b.minZ + m, w: b.maxX - b.minX - 2 * m, d: b.maxZ - b.minZ - 2 * m, b };
   }
 
-  #park(r) {
+  #park(r, n, ready) {
+    const under = n === undefined ? () => false : this.#monument(r, ready[n], this.#spec(ready[n]));
     const { x0, z0, w, d } = this.#inner(r, this.cfg.plinths.park.insetM + this.cfg.trees.edgeM);
-    this.trees.fill({ minX: x0, maxX: x0 + w, minZ: z0, maxZ: z0 + d }, this.cfg.plinths.park.heightM, { rocks: this.rocks, taken: this.plan.taken });
+    this.trees.fill({ minX: x0, maxX: x0 + w, minZ: z0, maxZ: z0 + d }, this.cfg.plinths.park.heightM, { rocks: this.rocks, taken: (p) => under(p) || this.plan.taken?.(p) });
+  }
+
+  /** A landmark in the middle of a park; returns whether a spot is under it (round, as a hill is): no tree there. */
+  #monument(r, model, spec) {
+    const { b } = this.#room(r), { size } = model.userData, { scale, turns } = landmarkFit(size, this.#room(r), spec.sizeM, spec.turns);
+    const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2, [w, d] = turns % 2 ? [size.z, size.x] : [size.x, size.z];
+    this.#place(model.clone(true), scale, turns, x, z, 1, this.cfg.plinths.park.heightM);
+    return (p) => Math.hypot((p.x - x) / (w * scale / 2), (p.z - z) / (d * scale / 2)) < 1;
   }
 
   #quarter(r, i) {
@@ -132,10 +144,10 @@ export class KitQuarters {
 
   #put(model, scale, turns, x, z, tall = 1) { this.#place(model.clone(true), scale, turns, x, z, tall); }
 
-  #place(copy, scale, turns, x, z, tall = 1) {
+  #place(copy, scale, turns, x, z, tall = 1, y = this.cfg.plinths.block.heightM) {
     copy.scale.set(scale, scale * tall, scale);
     copy.rotation.y = turns * Math.PI / 2;
-    copy.position.set(x, this.cfg.plinths.block.heightM, z);
+    copy.position.set(x, y, z);
     this.group.add(copy);
   }
 

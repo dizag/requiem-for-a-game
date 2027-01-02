@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { flagCells, landmarkPlaces, shareIn } from "../src/adapters/render-three-city/landmark-places.js";
 import { houseScale, landmarkFit } from "../src/adapters/render-three-city/house-layout.js";
-import { wallRects } from "../src/adapters/render-three-city/wall-rects.js";
+import { kindOf, wallRects } from "../src/adapters/render-three-city/wall-rects.js";
 import { cityLook } from "../src/app/city-look.js";
 import { CITY_3D } from "../src/config/city-3d.js";
 import { CITY_LOOKS } from "../src/config/city-looks.js";
@@ -44,6 +44,13 @@ test("one of the others takes the block that gives it the most of its size, befo
   assert.deepEqual([...got], [[0, 0], [1, 1]]);
 });
 
+test("one for a park takes the northmost park as good as any, never a flag's block; with no park, a block", () => {
+  const south = { x: 0, y: 17, w: 9, h: 3 }, north = { x: 0, y: 0, w: 9, h: 3 }, block = { x: 5, y: 8, w: 4, h: 4 };
+  const statue = { ...house(28), ground: "park" }, flags = [{ x: 4, y: 9 }];
+  assert.deepEqual([...landmarkPlaces([south, north, block], { ...o, flags, landmarks: [statue, house(20)] })], [[1, 0], [2, 1]]);
+  assert.deepEqual([...landmarkPlaces([block], { ...o, flags, landmarks: [statue] })], [[0, 0]]);
+});
+
 test("turns: a building keeps its own quarter turns, its sides swapped on an odd one", () => {
   const long = { x: 4, z: 1 };
   assert.deepEqual(landmarkFit(long, { w: 20, d: 80 }, 80, 3), { scale: 20, turns: 3 });
@@ -77,12 +84,12 @@ const cfg = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, lm = cfg.landmark
 const landmarks = lm.list.map((l) => ({ ...l, size: groundSize(l.url) }));
 
 for (const name of ["maze-28x31-portals", "weave-50x70-portals"]) test(`${name}: one beside every flag, and every landmark has a block`, () => {
-  const lines = fs.readFileSync(new URL(`../mazes/${name}.txt`, import.meta.url), "utf8").split("\n").filter((l) => /^[#.]/.test(l));
+  const lines = fs.readFileSync(new URL(`../mazes/${name}.txt`, import.meta.url), "utf8").split("\n").filter((l) => /^[#.@]/.test(l));
   const cols = Math.max(...lines.map((l) => l.length)), rows = lines.length;
   const maze = lines.flatMap((l) => [...l.padEnd(cols)].map((c) => (c === "#" ? 1 : 0)));
   const flags = lines.flatMap((l, y) => [...l].flatMap((c, x) => (c === "T" ? [{ x, y }] : [])));
   const rects = wallRects(maze, cols, rows), lost = 2 * (cfg.plinths.block.insetM + cfg.quarter.marginM + lm.plazaM);
-  const roomOf = (r) => ({ w: r.w * cfg.cellM - lost, d: r.h * cfg.cellM - lost });
+  const roomOf = (r) => { const m = kindOf(r, cols, rows) === "park" ? 2 * cfg.plinths.park.insetM : lost; return { w: r.w * cfg.cellM - m, d: r.h * cfg.cellM - m }; };
   const got = landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf, reachCells: lm.reachCells, minShare: lm.minShare });
   assert.equal(flags.length, 4);
   for (const f of flags) assert.ok([...got].some(([i, n]) => {
@@ -90,6 +97,8 @@ for (const name of ["maze-28x31-portals", "weave-50x70-portals"]) test(`${name}:
     return f.x >= r.x - 1 && f.x <= r.x + r.w && f.y >= r.y - 1 && f.y <= r.y + r.h && lm.list[n].url.includes("/landmarks/");
   }), `flag ${f.x},${f.y}`);
   assert.equal(got.size, lm.list.length);
+  const hasPark = rects.some((r) => kindOf(r, cols, rows) === "park");
+  for (const [i, n] of got) assert.equal(kindOf(rects[i], cols, rows), hasPark && lm.list[n].ground === "park" ? "park" : "block");
   for (const [i, n] of got) assert.ok(shareIn(landmarks[n], roomOf(rects[i])) >= (lm.list[n].minShare ?? lm.minShare));
 });
 
