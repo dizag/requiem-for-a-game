@@ -30,6 +30,13 @@ test("the others spread out; one that fits nowhere is left out", () => {
   assert.deepEqual([...got], [[0, 0], [3, 1]]);
 });
 
+test("one that keeps its front to the camera is never turned: a narrow block is not for it", () => {
+  const gate = { size: { x: 3, z: 1 }, sizeM: 30 }, rects = [{ x: 2, y: 2, w: 2, h: 5 }, { x: 8, y: 8, w: 3, h: 2 }];
+  assert.equal(shareIn(gate, { w: 20, d: 50 }), 1);
+  assert.ok(shareIn({ ...gate, front: true }, { w: 20, d: 50 }) < 0.7);
+  assert.deepEqual([...landmarkPlaces(rects, { ...o, landmarks: [{ ...gate, front: true }] })], [[1, 0]]);
+});
+
 test("the flags of a View: the siege's towers, else the plugin's, else none", () => {
   assert.deepEqual(flagCells({ siege: { towers: [{ x: 1, y: 2, holder: 0 }] }, plugins: {} }), [{ x: 1, y: 2 }]);
   assert.deepEqual(flagCells({ siege: null, plugins: { towers: { towers: [{ x: 3, y: 4, taken: true }] } } }), [{ x: 3, y: 4 }]);
@@ -48,7 +55,7 @@ function groundSize(url) {
 }
 
 const cfg = cityLook(CITY_3D, CITY_LOOKS, "buildings").config, lm = cfg.landmarks;
-const landmarks = lm.list.map((l) => ({ size: groundSize(l.url), sizeM: l.sizeM }));
+const landmarks = lm.list.map((l) => ({ size: groundSize(l.url), sizeM: l.sizeM, front: l.front }));
 
 for (const name of ["maze-28x31-portals", "weave-50x70-portals"]) test(`${name}: one beside every flag, and every landmark has a block`, () => {
   const lines = fs.readFileSync(new URL(`../mazes/${name}.txt`, import.meta.url), "utf8").split("\n").filter((l) => /^[#.]/.test(l));

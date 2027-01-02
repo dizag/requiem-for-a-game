@@ -7,7 +7,8 @@
 //   minShare: a block too small for a building shrinks it, but never below this share of its sizeM
 //   list: url; sizeM: its longer side on the ground, in metres — not its height, so a slim tower asks for
 //     little (heights at these sizes: Eiffel 131 m, Big Ben 120, Pisa 85); street: the model came with a
-//     piece of its street, which is cut off (CITY_3D.strip); name: what the loading screen calls it
+//     piece of its street, which is cut off (CITY_3D.strip); front: never turned, its
+//     front stays to the camera (a gate seen from its side is only a roof); name: what the loading screen calls it
 const NEW = "media/city/models/landmarks/";
 
 export const CITY_LANDMARKS = Object.freeze({
@@ -23,10 +24,10 @@ export const CITY_LANDMARKS = Object.freeze({
     { url: NEW + "salzburg.glb", sizeM: 125, name: "landmark.salzburg" },
     { url: NEW + "sphinx.glb", sizeM: 90, name: "landmark.sphinx" },
     { url: NEW + "sun.glb", sizeM: 92, name: "landmark.sun" },
+    { url: NEW + "brandenburg.glb", sizeM: 75, front: true, name: "landmark.brandenburg" },
     // St Alexander Nevsky, Sofia (owner 2026-12-12): the colour picture as JPEG, the shape the same
     { url: "media/city/models/nevsky.glb", sizeM: 90, street: true, name: "landmark.nevsky" },
     // Sacré-Cœur: its colour picture as JPEG 2048 like Nevsky (owner 2026-12-12: phones waited on it)
     { url: "media/city/models/sacreCoeurD.glb", sizeM: 90, street: true, name: "landmark.sacreCoeur" },
-    { url: "media/city/models/brandenburg_trellis.glb", sizeM: 70, street: true, name: "landmark.brandenburg" },
   ],
 });

@@ -60,7 +60,7 @@ export class KitQuarters {
     this.group = new THREE.Group(); this.trees.clear(); this.rocks?.clear();
     const { rects, cols, rows, flags } = this.plan, ready = (this.landmarks ?? []).filter(Boolean);
     const { reachCells, minShare } = this.cfg.landmarks;
-    const landmarks = ready.map((m) => ({ size: m.userData.size, sizeM: this.#spec(m).sizeM }));
+    const landmarks = ready.map((m) => { const { sizeM, front } = this.#spec(m); return { size: m.userData.size, sizeM, front }; });
     const chosen = landmarkPlaces(rects, { cols, rows, flags, landmarks, roomOf: (r) => this.#room(r), reachCells, minShare });
     const draw = { park: (r) => this.#park(r), fence: (r) => this.rocks?.line(r, { trees: this.trees.one ? this.trees : null, taken: this.plan.taken }), block: (r, i) => this.#block(r, i, chosen.get(i), ready) };
     rects.forEach((r, i) => draw[kindOf(r, cols, rows)](r, i));
@@ -121,7 +121,7 @@ export class KitQuarters {
   /** A building alone in the middle of its block, a paved square all around it. */
   #landmark(r, model, spec) {
     const { b, w, d } = this.#free(r);
-    const fit = landmarkFit(model.userData.size, this.#room(r), spec.sizeM);
+    const fit = landmarkFit(model.userData.size, this.#room(r), spec.sizeM, spec.front);
     const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2, square = new THREE.Mesh(this.plaza.geo, this.plaza.mat);
     square.scale.set(w, 1, d);
     square.position.set(x, this.cfg.plinths.block.heightM + 0.1, z);

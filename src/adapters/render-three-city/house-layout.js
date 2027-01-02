@@ -33,9 +33,10 @@ function turnsOf(k, j, nx, nz) {
 
 /**
  * The scale and quarter turns for a building whose longest side should be sizeM metres, shrunk
- * if it does not fit inner {w, d}; turned a quarter when that fits better.
+ * if it does not fit inner {w, d}; turned a quarter when that fits better, never when it must keep
+ * its front to the camera (front).
  */
-export function landmarkFit(size, inner, sizeM) {
-  const straight = Math.min(inner.w / size.x, inner.d / size.z), turned = Math.min(inner.w / size.z, inner.d / size.x);
+export function landmarkFit(size, inner, sizeM, front = false) {
+  const straight = Math.min(inner.w / size.x, inner.d / size.z), turned = front ? 0 : Math.min(inner.w / size.z, inner.d / size.x);
   return { scale: Math.min(Math.max(straight, turned), sizeM / Math.max(size.x, size.z)), turns: turned > straight ? 1 : 0 };
 }

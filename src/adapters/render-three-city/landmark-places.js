@@ -8,7 +8,7 @@ export const flagCells = (view) =>
   (view.siege?.towers ?? view.plugins?.towers?.towers ?? []).map(({ x, y }) => ({ x, y }));
 
 /** How much of the size it asks for a landmark gets in a room {w, d} (1: all of it). */
-export const shareIn = ({ size, sizeM }, room) => landmarkFit(size, room, sizeM).scale * Math.max(size.x, size.z) / sizeM;
+export const shareIn = ({ size, sizeM, front }, room) => landmarkFit(size, room, sizeM, front).scale * Math.max(size.x, size.z) / sizeM;
 
 // cells between a flag and the nearest cell of a block, straight (1: side by side)
 const gap = (f, r) => Math.hypot(Math.max(r.x - f.x, 0, f.x - (r.x + r.w - 1)), Math.max(r.y - f.y, 0, f.y - (r.y + r.h - 1)));
@@ -21,7 +21,7 @@ const area = ({ room }) => room.w * room.d;
  * first: each on the block that holds it farthest from the landmarks already placed, so they spread out.
  * A landmark fits where it keeps at least minShare of its size; one that fits nowhere is left out.
  * @param {{x:number, y:number, w:number, h:number}[]} rects wallRects
- * @param {{cols:number, rows:number, flags:{x:number, y:number}[], landmarks:{size:{x:number, z:number}, sizeM:number}[],
+ * @param {{cols:number, rows:number, flags:{x:number, y:number}[], landmarks:{size:{x:number, z:number}, sizeM:number, front?:boolean}[],
  *          roomOf:(r:Object) => {w:number, d:number}, reachCells:number, minShare:number}} o
  *        roomOf: the metres a block has for a landmark
  * @returns {Map<number, number>} block index -> landmark index
