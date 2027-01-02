@@ -74,7 +74,10 @@ function groundSize(url) {
   const b = fs.readFileSync(new URL("../" + url, import.meta.url)), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
   const boxes = g.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => g.meshes[n.mesh].primitives.map((p) => {
     const a = g.accessors[p.attributes.POSITION], t = n.translation ?? [0, 0, 0], s = n.scale ?? [1, 1, 1];
-    return [0, 2].map((k) => [a.min[k] * s[k] + t[k], a.max[k] * s[k] + t[k]]);
+    const [, qy, , qw] = n.rotation ?? [0, 0, 0, 1], sin = 2 * qy * qw, cos = 1 - 2 * qy * qy; // turned only about the height
+    const corners = [a.min[0], a.max[0]].flatMap((x) => [a.min[2], a.max[2]].map((z) => [x * s[0], z * s[2]]))
+      .map(([x, z]) => [x * cos + z * sin + t[0], z * cos - x * sin + t[2]]);
+    return [0, 1].map((k) => [Math.min(...corners.map((c) => c[k])), Math.max(...corners.map((c) => c[k]))]);
   }));
   const side = (k) => Math.max(...boxes.map((q) => q[k][1])) - Math.min(...boxes.map((q) => q[k][0]));
   return { x: side(0), z: side(1) };

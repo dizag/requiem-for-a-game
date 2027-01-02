@@ -57,6 +57,12 @@ test("the menu stands on the same poster page, with the same picture", () => {
   assert.equal(src(menu), src(screen));
 });
 
+test("the light on the poster's line is on every page with the poster", () => {   // owner 2027-01-02
+  const pages = page.match(/<div id="\w+" class="[^"]*\bposter-page\b.*<\/div>/g);
+  assert.equal(pages.length, 3);
+  for (const p of pages) assert.match(p, /class="poster-art" src="[^"]+poster\.webp"[^>]*><img class="poster-art poster-strip" src="media\/start\/strip\.svg"/);
+});
+
 test("drawing the menu puts its panel beside the poster, and again in the same place", () => {
   const made = [];
   const panel = () => { const p = { querySelector: () => ({}), replaceWith(n){ kids[kids.indexOf(p)] = n; } }; made.push(p); return p; };

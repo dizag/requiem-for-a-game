@@ -37,6 +37,9 @@ function shapeOf(ctx, f) {
   return { sieged, openSq, nSeat, hotOn };
 }
 
+// the seat the guards of a saved world obey (0: a snap with no owner in it)
+const worldOwnerSeat = (data) => data?.layers?.ownership?.os ?? 0;
+
 // the conquest maze: one seat (or the owned maze's), the creator's square
 function conquestRoom(ctx, f, r, sieged, openSq) {
   const { ws, m } = ctx;
@@ -78,6 +81,7 @@ function conquestRoom(ctx, f, r, sieged, openSq) {
   if (own.snap && r.rules) {
     // economy T16: an older code's snap, upgraded to the room's set
     r.base = upgradeSnap(own.snap.data, r.pluginSet);
+    r.ownerSeat = worldOwnerSeat(r.base);
     // final review I1: a saved base — its heroes may hold kit / a package,
     // so the relay's kit and carry stamps read it (seat-marks.cjs). Not
     // r.baseAt: that names a wake's base for the catch-up (no rebase).

@@ -1,8 +1,9 @@
 // render-canvas2d/waiting.js — the screen while the shared maze has not started: the poster, and its
 // words over a dark foot (owner 2027-01-01: no black screen behind a text). Shared by the 2D canvas and
 // the 3D city's top layer (hud-layer.js).
-//   drawWaiting(ctx, T, t, W, H, poster)  W, H: UI units (ui-scale.js); t: the text port; poster: the
-//   page's own picture (RenderOpts.poster) or null: until it has come, the plain dark screen.
+//   drawWaiting(ctx, T, t, W, H, poster, strip)  W, H: UI units (ui-scale.js); t: the text port; poster: the
+//   page's own picture (RenderOpts.poster) or null: until it has come, the plain dark screen;
+//   strip: the light on the line between its two people, {img, glow()} (RenderOpts.strip) or null.
 import { font } from "./draw.js";
 
 // the picture scaled by k, at the top; its spare or cut width shared out by focusX
@@ -15,20 +16,24 @@ export const posterWhole = (pw, ph, W, H) => boxAt(Math.min(W / pw, H / ph), pw,
 
 const hasCome = (img) => !!(img && img.complete && img.naturalWidth);
 
-function drawPoster(ctx, P, W, H, img){
+function drawPoster(ctx, P, W, H, img, strip){
   const size = [img.naturalWidth, img.naturalHeight, W, H];
   // once only (owner 2027-01-02): a wide surface shows all of it on the dark ground, a tall one is filled
-  ctx.drawImage(img, ...(W > H ? posterWhole(...size) : posterFill(...size, P.focusX)));
+  const place = W > H ? posterWhole(...size) : posterFill(...size, P.focusX);
+  ctx.drawImage(img, ...place);
+  if (strip && hasCome(strip.img)) {              // the same size as the poster, so the same place
+    ctx.save(); ctx.globalAlpha = strip.glow(); ctx.drawImage(strip.img, ...place); ctx.restore();
+  }
   const foot = ctx.createLinearGradient(0, H * P.footFrom, 0, H);
   foot.addColorStop(0, P.footIn); foot.addColorStop(P.footFull, P.footOut); foot.addColorStop(1, P.footOut);
   ctx.fillStyle = foot; ctx.fillRect(0, H * P.footFrom, W, H * (1 - P.footFrom));
 }
 
-export function drawWaiting(ctx, T, t, W, H, poster = null){
+export function drawWaiting(ctx, T, t, W, H, poster = null, strip = null){
   const F = T.hud.font, P = T.bg.poster, on = hasCome(poster), y = on ? H * P.textAt : H / 2;
   ctx.fillStyle = T.bg.waiting;
   ctx.fillRect(0, 0, W, H);
-  if (on) drawPoster(ctx, P, W, H, poster);
+  if (on) drawPoster(ctx, P, W, H, poster, strip);
   ctx.fillStyle = T.hud.text;
   ctx.font = font(19, true, F);
   ctx.textAlign = "center";

@@ -542,9 +542,9 @@
 <body>
 <!-- the start screen: what the game is downloading (src/app/preloader.js fills it; shown from the first
      moment, before the code has come: so its two texts stand here too, in English as in src/lang/en/loading.js) -->
-<div id="preload" class="preload poster-page" role="status" aria-live="polite" aria-busy="true"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt="" fetchpriority="high"><div class="preload-box"><h2 data-t="load.title">LOADING THE GAME</h2><p class="preload-note" data-t="load.note">everything the game needs comes now, so nothing stops it later</p><ul class="preload-list"></ul><div class="preload-bar"><i></i></div></div></div>
+<div id="preload" class="preload poster-page" role="status" aria-live="polite" aria-busy="true"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt="" fetchpriority="high"><img class="poster-art poster-strip" src="media/start/strip.svg" width="854" height="1192" alt=""><div class="preload-box"><h2 data-t="load.title">LOADING THE GAME</h2><p class="preload-note" data-t="load.note">everything the game needs comes now, so nothing stops it later</p><ul class="preload-list"></ul><div class="preload-bar"><i></i></div></div></div>
 <template id="preloadItemTpl"><li><span class="name"></span><span class="amount"></span></li></template>
-<div id="menu" class="poster-page"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""></div>
+<div id="menu" class="poster-page"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""><img class="poster-art poster-strip" src="media/start/strip.svg" width="854" height="1192" alt=""></div>
 <!-- a picked maze opens: the poster again, over everything but the start screen (src/app/wait/maze-wait.js) -->
 <div id="mazeWait" class="preload poster-page gone" role="status" aria-busy="false"><img class="poster-art" src="media/start/poster.webp" width="854" height="1192" alt=""><img class="poster-art poster-strip" src="media/start/strip.svg" width="854" height="1192" alt=""><div class="preload-box"><p class="wait-word" data-t="wait.maze">LOADING</p></div></div>
 <div id="market" hidden></div>

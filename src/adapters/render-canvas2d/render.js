@@ -138,7 +138,7 @@ function createCanvas2D(opts){
     const W = el.width, H = el.height;
     const u = MODES[mode].ui(opts.desktop);
     if (waitingOf(v)){                       // the shared maze has not started
-      inUi(ctx, u, () => drawWaiting(ctx, T, t, W / u, H / u, opts.poster));
+      inUi(ctx, u, () => drawWaiting(ctx, T, t, W / u, H / u, opts.poster, opts.strip));
       return;
     }
     const hero = v.heroes[v.me];

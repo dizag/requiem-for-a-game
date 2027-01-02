@@ -187,7 +187,9 @@ class RoomSleep {
       hid: "", map: rec.map || "",
       rules: rec.rules, cmds: new Map(), plugins: rec.plugins, pluginSet: rec.pluginSet,
       worldOpts: wo, kind: "conquest", mode: "conquest", creator: rec.cid,
-      owner: rec.cid, ownerSeat: rec.ownerSeat, ownedAt: rec.ownedAt,
+      // the world decides the owner's seat (the guards obey it): the record's snap can be from before
+      // the last win, or none (the clean world: seat 0) (owner 2027-01-02: a stranger had the guards)
+      owner: rec.cid, ownerSeat: w.ownerSeat, ownedAt: rec.ownedAt,
       ownedHash: rec.ownedHash, sieged: true, watch: [],
       snap: { tick: live ? live.tick : 0, at: live ? live.at : 1, wtick: w.tick,
               h: w.wireHash() >>> 0, data: JSON.parse(w.serialize()) },
