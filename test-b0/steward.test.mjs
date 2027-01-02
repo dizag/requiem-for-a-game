@@ -322,8 +322,8 @@ async function until(pred, ms, what) {
 // a real page: createLoop + the relay adapter + replayBundle; records the
 // ticks it delivered with their cmds, its carries, its wireHash per tick
 // and the bundle it replayed
-function realLoop(id, code, opts) {
-  const net = createRelayNet({ url: URL, id, rulesHex: RULES_HEX, WebSocket, wireMax: 100000 });
+function realLoop(id, code, opts, Socket = WebSocket) {
+  const net = createRelayNet({ url: URL, id, rulesHex: RULES_HEX, WebSocket: Socket, wireMax: 100000 });
   nets.push(net);
   const rec = { net, loop: null, ticks: [], carried: [], hs: new Map(), bundle: null };
   const spy = { ...net, onTick(cb) {
@@ -456,5 +456,33 @@ test("MY MAZE reopens from the exit snap with the owner's hero in, on the page a
     let common = 0;
     for (const [t, hs] of W.hs) if (P.hs.has(t)) { assert.equal(hs, P.hs.get(t), "hash at tick " + t); common++; }
     assert.ok(common > 5, "too few common ticks: " + common);
+  } finally { clearInterval(iv); }
+});
+
+// ---- owner 2027-01-02: "desync" on the way from one maze into another ----
+// the wake bundle and the relay's {t:"V"} for the same free seat are two
+// messages; here everything after the bundle lands 120 ms later, so the page
+// has played the bundle's first tick by then. It must play on.
+class SplitSocket extends WebSocket {
+  set onmessage(fn) {
+    let late = false;
+    super.onmessage = (e) => {
+      if (late) { setTimeout(() => fn(e), 120); return; }
+      late = JSON.parse(String(e.data)).t === "C";
+      fn(e);
+    };
+  }
+}
+test("entering a sleeping maze survives a gap between its bundle and the free seats", async () => {
+  const { a, b } = await ownedRoom("SVG", ["cid-svg-a", "cid-svg-b"]);
+  a.send({ t: "leave" }); b.send({ t: "leave" });
+  await sleep(300);
+  assert.equal((await debugRoom("SVG")).sleeping, true);
+  const E = realLoop("cid-svg-e", "SVG", {}, SplitSocket);
+  const iv = setInterval(() => E.loop.frame(50), 20);
+  try {
+    await E.loop.start({ frames: false });
+    await until(() => E.ticks.length > 20 || E.net.status().dead, 6000, "the entrant runs");
+    assert.equal(E.net.status().dead, false, "the page died: " + E.net.status().msg);
   } finally { clearInterval(iv); }
 });

@@ -37,6 +37,12 @@ export function installSeats(ls) {
     if (to !== undefined && T >= to) return false;
     return T >= from;
   };
+  // the relay repeats the free seats of a seat bundle as V right after it;
+  // the page may have played the bundle's first ticks by then. A V inside a
+  // hole that is already open, without codes, tells nothing new (the row
+  // feed of the watchers has the same rule: catchup-rowfeed.js).
+  const toldAlready = (p, from, codes) =>
+    ls.out.has(p) && !ls.outTo.has(p) && ls.out.get(p) <= from && !(codes && codes.length);
   ls.vacant = function (p, from, codes, kind) {
     if (p === ls.me) return;
     if (kind === "out" && ls.out.has(p) && !ls.outTo.has(p)) {
@@ -50,6 +56,7 @@ export function installSeats(ls) {
       a.push([p, "out"]);
       return;
     }
+    if (toldAlready(p, from, codes)) return;
     if (from < ls.execTick) {               // долу от execTick = вече-
       ls.desync = "vacant:" + p + "@tick" + from + " (вече-извършен " + ls.execTick + ")";
       return;                                // изпълнен тик — протоколен
